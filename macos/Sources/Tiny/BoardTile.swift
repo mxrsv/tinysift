@@ -90,7 +90,7 @@ struct BoardTile: View {
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
-            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.graphicWidth(content.graphic) + BoardLayout.gap)
+            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
             .padding(.bottom, BoardLayout.tileInset)
         }
         .overlay(alignment: .bottomLeading) {
@@ -163,7 +163,7 @@ struct BoardTile: View {
             } else {
                 labelText
             }
-            if content.lowLimit { AgentsSheetWarning() }
+            if content.low { AgentsSheetWarning() }
             if let age = content.limit?.age {
                 Spacer(minLength: 0)
                 Text(age).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption).fixedSize()
@@ -215,25 +215,20 @@ struct BoardTile: View {
             if let share = content.barShare, !BoardLayout.limitCaptionUnder {
                 BoardBar(share: share)
             } else if let text = content.captionText {
-                // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else the words
-                // without the green dot; else constrained to the tile's width so a long string never bleeds outside the tile.
+                // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
-                    captionRow(text, dot: content.captionDot)
-                    if let short = content.shortCaption { captionRow(short, dot: content.captionDot) }
-                    if content.captionDot { captionRow(content.shortCaption ?? text, dot: false) }
-                    captionRow(content.shortCaption ?? text, dot: false, naturalWidth: false)
+                    captionRow(text)
+                    if let short = content.shortCaption { captionRow(short) }
+                    captionRow(content.shortCaption ?? text, naturalWidth: false)
                 }
             }
         }
     }
 
-    private func captionRow(_ text: String, dot: Bool, naturalWidth: Bool = true) -> some View {
+    private func captionRow(_ text: String, naturalWidth: Bool = true) -> some View {
         HStack(spacing: Theme.Space.s1) {
             if case .failed = content.state {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
-            } else if dot {
-                Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
-                    .accessibilityHidden(true)
             }
             Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
                 .lineLimit(content.state.wraps ? 2 : 1)
@@ -243,18 +238,20 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title) }
 
-    /// White; green for Smart Clean's found total (D8); a reading in warning takes its tone (menu bar spec M14).
+    /// White; green for Smart Clean's found total (D8); orange while what the tile counts down runs low (D259); a reading in warning takes
+    /// its tone (menu bar spec M14).
     private var valueColor: Color {
-        if content.lowLimit { return Theme.Look.Board.warning }
+        if content.low { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
     }
 
-    /// The value at the board's figure step, or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile), then the figure's
+    /// The value at the board's figure step (the lead tile's at `hero` first, D258), or a smaller step when it would not fit the tile (`987.6 GB` in a 1x tile), then the figure's
     /// short form at the smallest step (`988 GB max`, D250): a value never runs past the tile's inset and never cuts. Each try keeps its
     /// natural width, so the first that fits is the largest.
     private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step, String?) -> Value) -> some View {
         ViewThatFits(in: .horizontal) {
+            if content.lead { value(BoardFigure.leadStep, nil).fixedSize() }
             value(BoardFigure.steps[0], nil).fixedSize()
             value(BoardFigure.steps[1], nil).fixedSize()
             value(BoardFigure.steps[2], nil).fixedSize()
@@ -272,7 +269,7 @@ struct BoardTile: View {
             // A toned value keeps its words in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
             func small(_ words: String) -> Text {
                 let text = Text(words).font(.scaled(step.unit, .value))
-                return content.severity == .normal ? text : text.foregroundColor(Theme.Look.Board.label)
+                return content.severity == .normal && !content.low ? text : text.foregroundColor(Theme.Look.Board.label)
             }
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
         }
@@ -369,7 +366,7 @@ private struct BoardTileGraphic: View {
         case .dots(let used):
             BoardDotGrid(used: used).padding(.bottom, BoardLayout.captionDescent)
         case .halfDots(let used):
-            BoardDotGrid(used: used, columns: BoardLayout.halfDotColumns, dot: BoardLayout.halfDot, gap: BoardLayout.halfDotGap)
+            BoardDotGrid(used: used, dot: BoardLayout.halfDot, gap: BoardLayout.halfDotGap)
                 .padding(.bottom, BoardLayout.captionDescent)
         case .go:
             // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
@@ -377,17 +374,6 @@ private struct BoardTileGraphic: View {
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.action, in: Circle())
                 .accessibilityHidden(true)
-        case .review(let words):
-            // Decoration as well: the tile is the button and VoiceOver says the words with it (B13). The sheets' action button's look.
-            HStack(spacing: BoardLayout.reviewGap) {
-                Text(words).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
-                Image(systemName: "arrow.right").font(.icon(.small, .value))
-            }
-            .foregroundStyle(Theme.Look.onFill)
-            .padding(.horizontal, BoardLayout.reviewPadding)
-            .frame(height: BoardLayout.goButton)
-            .background(Theme.Look.Board.action, in: Capsule())
-            .accessibilityHidden(true)
         case .stop:
             // Decoration too: while the scan runs the whole tile is Stop, as it was the arrow before (the scanning draft's gray button).
             Image(systemName: "stop.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -427,7 +413,7 @@ struct BoardBar: View {
     }
 }
 
-/// Smart Clean's found total as one full green bar (D56): a part per CLEAN child and More, in their order, 2 pt apart, round ends.
+/// Smart Clean's found total as one full green bar (D56): a part for each of its largest groups and one for the rest, 2 pt apart, round ends.
 private struct BoardSegmentBar: View {
     let shares: [Double]
 
@@ -444,15 +430,14 @@ private struct BoardSegmentBar: View {
     }
 }
 
-/// The startup disk's dots (4x): one per hundredth of the disk, used ones white first, row by row, the rest at 14% white.
+/// The startup disk's dots: one per 2% of the disk, used ones white first, row by row, the rest at 14% white.
 private struct BoardDotGrid: View {
     let used: Int
-    var columns = BoardLayout.dotColumns
     var dot = BoardLayout.dot
     var gap = BoardLayout.dotGap
 
     var body: some View {
-        let rows = BoardLayout.dotRows
+        let columns = BoardLayout.dotColumns, rows = BoardLayout.dotRows
         let step = dot + gap
         Canvas { context, _ in
             for index in 0..<(columns * rows) {

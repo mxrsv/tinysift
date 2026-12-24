@@ -10,11 +10,11 @@ import TinyEngine
 //                                    Large Files', Duplicates', Projects', Docker's, Browsers', Applications', Login Items' and the Agents
 //                                    sheets, CPU's and Memory's popovers
 //   AppState.openProcessesSheet(_:)  the popovers' Show all processes: the Processes sheet on that measure (D99)
-//   AppState.boardClean(now:)        the CLEAN strip: Smart Clean, its four largest groups and More
+//   AppState.boardClean(now:)        CLEAN's Smart Clean tile
 //   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
-//   AppState.openReviewSheet(_:)     CLEAN's arrow, children and More: the Smart Clean Review sheet at its top, a group or the rest (D29, D30)
+//   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
@@ -115,9 +115,7 @@ enum BoardSheet: Equatable, Sendable {
     var tiles: Set<String> {
         switch self {
         case .disk: ["disk"]
-        case .review(.top), .result: ["smart-clean"]
-        case .review(.more): ["clean-more"]
-        case .review(.group(let id)): ["clean-\(id)"]
+        case .review, .result: [BoardClean.smartCleanID]
         case .largeFiles: [AppState.Screen.largeFiles.rawValue]
         case .duplicates: [AppState.Screen.duplicates.rawValue]
         case .projects: [AppState.Screen.projects.rawValue]
@@ -125,14 +123,14 @@ enum BoardSheet: Equatable, Sendable {
         case .browsers: [AppState.Screen.browsers.rawValue]
         case .applications: ["applications"]
         case .processes(let kind): [kind.rawValue]
-        case .agents: ["sessions-more", "agents-none"]
+        case .agents: ["sessions", "agents-none"]
         case .loginItems: ["login-items"]
         }
     }
 }
 
 extension AppState {
-    /// CLEAN as its strip draws it: this session's scan or the last one kept for 7 days, its groups' safety pills, and a failed scan.
+    /// Smart Clean as CLEAN draws it: this session's scan or the last one kept for 7 days, its groups' safety pills, and a failed scan.
     func boardClean(now: Date) -> BoardClean {
         let source = OverviewCleanLists.source(clean: clean, now: now)
         let pills = Dictionary(clean.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
@@ -174,23 +172,23 @@ extension AppState {
         })
     }
 
-    /// AGENTS' live sessions: the tool, the folder's name and the CPU as a percent of one core.
+    /// AGENTS' live sessions: the tool, the folder's name, the CPU as a percent of one core, and whether it is at work.
     var boardSessions: [BoardAgents.Session] {
-        agentSessions.map { BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent) }
+        let working = workingAgentIDs
+        return agentSessions.map {
+            BoardAgents.Session(id: $0.id, tool: $0.tool, label: $0.label, cpu: $0.usage.cpuPercent, working: working.contains($0.id))
+        }
     }
 
     /// A popover tile's click (menu bar spec, inferred): the window on what its board tile opens, and nothing scans or cleans. On the
-    /// board, Smart Clean and its groups open the Review sheet, the disk its sheet, and CPU and Memory their popovers under their tiles
+    /// board, Smart Clean opens the Review sheet, the disk its sheet, and CPU and Memory their popovers under their tiles
     /// (`openBoardPopover`; before 2026-12-16 they opened pages the board bounced). The sidebar window, which a release still draws, has no sheets: Smart Clean
     /// opens its page's Review (`openCleanReview`, as today's popover's Review cleanup did) and the disk opens Storage.
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
-        case .smartClean, .smartCleanScan, .smartCleanStop, .cleanMore:
+        case .smartClean, .smartCleanScan, .smartCleanStop:
             screen = .overview
-            openReviewSheet(target == .cleanMore ? .more : .top)
-        case .cleanGroup(let id):
-            screen = .overview
-            openReviewSheet(.group(id))
+            openReviewSheet(.top)
         case .diskSheet:
             screen = .overview
             openDiskSheet()
@@ -391,7 +389,7 @@ extension AppState {
             boardTrail = []
             boardSheet = .applications
             return true
-        // The AGENTS strip's Sessions, More and session tiles, Search and the menu bar open the Agents sheet as a new trail (D154); a
+        // The AGENTS strip's Sessions tile, Search and the menu bar open the Agents sheet as a new trail (D154); a
         // session's landing opens its repo there (`statsOpenRequest`).
         case .agents:
             boardAfterDisk = nil
@@ -544,8 +542,8 @@ extension AppState {
         let capacity = storage.diskCapacity ?? machine?.disk
         let failure: String? = if case .failed(let message) = breakdown.phase { message } else { nil }
         let found: String? = {
-            let model = boardClean(now: now)
-            guard let smart = model.tiles.first, smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
+            let smart = boardClean(now: now).smart
+            guard smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
             return figure
         }()
         let observed: Bool = if case .observed = permissions.observation(.fullDiskAccess) { true } else { false }

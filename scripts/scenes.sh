@@ -29,7 +29,7 @@ BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks
   blocks-surfaces-glass blocks-broom blocks-board-tiles blocks-confirm-dialogs)
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
-  agents-sheet-session-popover board-session-popover board-session-popover-worst
+  agents-sheet-session-popover board-session-popover-worst
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-result-unread board-empty-trash

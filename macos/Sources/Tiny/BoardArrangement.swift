@@ -14,10 +14,11 @@ import Observation
 
 /// One strip of the board.
 enum BoardStripID: String, CaseIterable, Sendable {
-    case system, clean, tools, apps, agents
+    case storage, clean, tools, apps, system, agents
 
     var label: String {
         switch self {
+        case .storage: BoardSystem.storageLabel
         case .system: BoardSystem.label
         case .clean: BoardClean.label
         case .tools: BoardTools.label
@@ -26,29 +27,27 @@ enum BoardStripID: String, CaseIterable, Sendable {
         }
     }
 
-    /// The row the strip is drawn in: TOOLS and APPS share one (D16, D26).
+    /// The row the strip is drawn in: every row holds two strips (D26, D258).
     var row: BoardRowID {
         switch self {
-        case .system: .system
-        case .clean: .clean
+        case .storage, .clean: .storageAndClean
         case .tools, .apps: .toolsAndApps
-        case .agents: .agents
+        case .system, .agents: .systemAndAgents
         }
     }
 
-    /// Why some of the strip's tiles have no controls, said once beside its label while editing (D25).
-    var lockedNote: String? {
-        switch self {
-        case .clean: "Groups sort by size after each scan"
-        case .agents: "Sessions come and go"
-        case .system, .tools, .apps: nil
-        }
-    }
+    /// SYSTEM shares its row with the limits' bars, so both strips keep the bar's lane and their values one baseline (D14, D231).
+    var keepsBarLane: Bool { row == .systemAndAgents }
 }
 
-/// One row of the board, the unit that moves up and down (D26).
+/// One row of the board, the unit that moves up and down (D26). A layout saved with the four earlier rows (`system`, `clean`, `agents`)
+/// keeps its tiles; its unknown rows take their default places.
 enum BoardRowID: String, CaseIterable, Sendable {
-    case system, clean, toolsAndApps, agents
+    case storageAndClean, toolsAndApps, systemAndAgents
+
+    /// The row's strips, in order, and its name to VoiceOver and in the arrows' help.
+    var strips: [BoardStripID] { BoardStripID.allCases.filter { $0.row == self } }
+    var name: String { strips.map(\.label).joined(separator: " and ") }
 }
 
 struct BoardArrangement: Equatable, Codable, Sendable {
@@ -68,11 +67,8 @@ struct BoardArrangement: Equatable, Codable, Sendable {
 
     static func key(of tool: AppState.Screen) -> String { "tool.\(String(describing: tool))" }
 
-    /// A tile with no hide control and no drag: Smart Clean (D58), and what the app generates, CLEAN's groups and More, agent sessions and
-    /// their More, and the tile that says no agent runs (D25).
-    static func isLocked(_ tileID: String) -> Bool {
-        ["smart-clean", "sessions-more", "agents-none"].contains(tileID) || tileID.hasPrefix("clean-") || tileID.hasPrefix("session-")
-    }
+    /// A tile with no hide control and no drag: Smart Clean (D58), and the tile that says no agent runs (D25).
+    static func isLocked(_ tileID: String) -> Bool { ["smart-clean", "agents-none"].contains(tileID) }
 
     /// The tiles whose sidebar page was hidden in Settings, for the board's first opening (D123).
     static func keys(hiding page: AppState.Screen) -> [String] {

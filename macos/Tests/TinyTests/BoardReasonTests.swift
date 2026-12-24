@@ -49,13 +49,16 @@ import TinyEngine
 
     /// The board behind a sheet rings the tile the sheet belongs to (spec 0.17, T2), by the ids the strips give their tiles.
     private static func anOpenSheetRingsItsOwnTile() throws {
-        let tools = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now).tiles.map(\.id)
+        let derived = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now)
+        let tools = (derived.tiles + [derived.projects].compactMap { $0 }).map(\.id)
         for (sheet, screen) in [(BoardSheet.largeFiles, AppState.Screen.largeFiles), (.duplicates, .duplicates), (.projects, .projects), (.browsers, .browsers)] {
             try check(sheet.tiles == [screen.rawValue] && tools.contains(screen.rawValue), "\(screen.rawValue): \(sheet.tiles), \(tools)")
         }
         let apps = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .count(1)).tiles.map(\.id)
         try check(BoardSheet.applications.tiles.union(BoardSheet.loginItems.tiles) == Set(apps), "APPS: \(apps)")
-        try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["clean-xc"], "CLEAN by where it opened")
+        try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["smart-clean"], "Smart Clean, wherever it opened")
+        let agents = BoardAgents(limits: [], sessions: [BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: 1)]).tiles.map(\.id)
+        try check(agents.allSatisfy(BoardSheet.agents.tiles.contains), "the Sessions tile: \(agents)")
     }
 
     private static let gigabyte: UInt64 = 1_000_000_000
@@ -136,10 +139,11 @@ import TinyEngine
     private static func everyFailedTileOpensItsReason() throws {
         let kept = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400),
                                  cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
-        let smart = [BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], failed: true, now: now).tiles[0],
-                     BoardClean(phase: .results, cards: [], lastScan: kept, pills: ["xc": "Review first"], failed: true, now: now).tiles[0]]
+        let smart = [BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], failed: true, now: now).smart,
+                     BoardClean(phase: .results, cards: [], lastScan: kept, pills: ["xc": "Review first"], failed: true, now: now).smart]
         let lost = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map { ($0, BoardTools.Found(page: .lost, kept: nil)) })
-        let tools = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now).tiles
+        let derived = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now)
+        let tools = derived.tiles + [derived.projects].compactMap { $0 }
         let apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed).tiles
         let limits = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: []).tiles
         let failing = smart + tools + apps + limits

@@ -5,13 +5,13 @@ import TinyEngine
 
 /// The Smart Clean Review sheet's scenes (spec 2026-12-13-widget-board, D28 to D30, D55) over the board, on the busy Mac of
 /// `SmartCleanFixture` through a real `CleanState` and the fixture engine; nothing is cleaned. Each is a render, not the running app.
-/// `board-review`: this session's scan with the ticks it starts with, Select all over the groups, the board's four groups above the
-/// divider, the footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
+/// `board-review`: this session's scan with the ticks it starts with, Select all over the groups, the
+/// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
 /// window in the app, so the scene draws its card over the scrim. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
-/// `board-review-items` (track A, D79 to D81, D85): a child tile opened the sheet at App Caches, its 50 items open inside the row, the ten
+/// `board-review-items` (track A, D79 to D81, D85): a link opened the sheet at App Caches, its 50 items open inside the row, the ten
 /// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
 /// render "TinySift — Review Sheet — App Caches" has 38: the busy Mac's two Electron caches are App Caches too).
 /// `board-review-items-worst`: the same group at the window's minimum width with long

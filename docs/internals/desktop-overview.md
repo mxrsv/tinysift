@@ -27,7 +27,7 @@ Memory popovers) and otherwise posts `<Page> isn’t on the board yet.` ([`Board
 The tool sheets reuse parts of the old page views and their states (`LargeFilesState`, `DuplicatesState`, `BrowsersState`,
 `ProjectsState`, `DockerState`, uninstall and Homebrew). Severity (warning and critical) is computed in [`Severity.swift`](../../macos/Sources/Tiny/Severity.swift).
 
-The window opens at the board's own size and keeps its four rows at the minimum height
+The window opens at the board's own size, three rows and one row's room for the sheets, at the minimum height
 ([`BoardLayout`](../../macos/Sources/Tiny/BoardLayout.swift)); `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift))
 holds the minimum width. The portrait size policy ([`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift),
 [`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift)) stays off in every build (`WindowPolicySwitch`).

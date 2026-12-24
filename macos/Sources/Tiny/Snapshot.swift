@@ -58,7 +58,6 @@ extension Main {
         case agentsSheetWorst = "agents-sheet-worst"
         // An agent session's popover
         case agentsSheetSessionPopover = "agents-sheet-session-popover"
-        case boardSessionPopover = "board-session-popover"
         case boardSessionPopoverWorst = "board-session-popover-worst"
         // The widget board
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",

@@ -11,7 +11,9 @@ import Foundation
         try aTileNeverCrossesStrips()
         try aHiddenTileComesBackToItsPlace()
         try aTileNewToTheBoardTakesItsDefaultPlace()
-        try rowsReorderWithToolsAndAppsAsOne()
+        try rowsReorderAsPairs()
+        try anEarlierLayoutKeepsItsTiles()
+        try aRowWrapsStripByStrip()
         try resetIsUndoneUntilDone()
         try theLayoutSurvivesARelaunch()
         try keysAreNotPageTitles()
@@ -20,7 +22,7 @@ import Foundation
         try escapePutsADragBack()
         try theTrayWraps()
         try aRetiredTileLeavesTheSavedLayoutWorking()
-        print("PASS: 15 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines, a retired tile's saved place)")
+        print("PASS: 17 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows as pairs, an earlier layout, a row's wrap, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines, a retired tile's saved place)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -42,20 +44,22 @@ import Foundation
     }
 
     private static func generatedTilesAreLocked() throws {
-        for id in ["clean-xc", "clean-more", "session-42", "sessions-more", "agents-none"] {
-            try check(BoardArrangement.isLocked(id), "\(id) is generated, so it is locked (D25)")
+        for id in ["smart-clean", "agents-none"] {
+            try check(BoardArrangement.isLocked(id), "\(id) has no controls (D25, D58)")
         }
-        for id in ["cpu", "disk", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
+        for id in ["cpu", "disk", "tool.projects", "sessions", "applications", "login-items", "limit-codex", "limit-claudeCode-work"] {
             try check(!BoardArrangement.isLocked(id), "\(id) is a fixed tile (D25, D122)")
         }
-        let agents = [tile("limit-claudeCode"), tile("limit-codex"), tile("session-1"), tile("sessions-more")]
+        let agents = [tile("limit-claudeCode"), tile("limit-codex"), tile("sessions")]
         var layout = BoardArrangement.standard
-        layout.move("session-1", to: 0, in: .agents, tiles: agents)
-        try check(layout == .standard, "a session tile does not move")
-        layout.move("limit-codex", to: 0, in: .agents, tiles: agents)
-        try check(shown(layout, agents, .agents) == ["limit-codex", "limit-claudeCode", "session-1", "sessions-more"],
-                  "a limit tile moves ahead of the other, the sessions stay last")
-        try check(!layout.canMove("limit-claudeCode", by: 1, in: .agents, tiles: agents), "the last fixed tile cannot move right onto a session")
+        layout.move("sessions", to: 0, in: .agents, tiles: agents)
+        try check(shown(layout, agents, .agents) == ["sessions", "limit-claudeCode", "limit-codex"], "the Sessions tile moves as a limit does (D261)")
+        // CLEAN: Projects hides, Smart Clean stays, last and in place.
+        let clean = [tile(AppState.Screen.projects.rawValue, .two), tile("smart-clean", .two)]
+        layout.move("smart-clean", to: 0, in: .clean, tiles: clean)
+        try check(shown(layout, clean, .clean) == clean.map(\.id), "Smart Clean does not move")
+        layout.hide(AppState.Screen.projects.rawValue)
+        try check(shown(layout, clean, .clean) == ["smart-clean"], "Projects hides, by the key it was saved under in TOOLS")
     }
 
     private static func aTileReordersInsideItsStrip() throws {
@@ -97,15 +101,39 @@ import Foundation
         try check(shown(layout, before) == ["disk", "cpu"] && shown(layout, system) == ["disk", "cpu", "pressure"], "and a hidden one stays hidden")
     }
 
-    private static func rowsReorderWithToolsAndAppsAsOne() throws {
+    private static func rowsReorderAsPairs() throws {
         var layout = BoardArrangement.standard
-        try check(layout.rowOrder == [.system, .clean, .toolsAndApps, .agents], "the default order")
-        try check(BoardStripID.tools.row == BoardStripID.apps.row, "TOOLS and APPS are one row (D26)")
-        try check(!layout.canMove(.system, by: -1) && !layout.canMove(.agents, by: 1), "the first row cannot go up, nor the last down")
+        try check(layout.rowOrder == [.storageAndClean, .toolsAndApps, .systemAndAgents], "the default order (D258)")
+        try check(BoardRowID.allCases.map(\.strips) == [[.storage, .clean], [.tools, .apps], [.system, .agents]], "two strips a row (D26)")
+        try check(BoardRowID.toolsAndApps.name == "Tools and Apps", "the row's name in its arrows' help: \(BoardRowID.toolsAndApps.name)")
+        try check(!layout.canMove(.storageAndClean, by: -1) && !layout.canMove(.systemAndAgents, by: 1), "the first row cannot go up, nor the last down")
         layout.move(.toolsAndApps, by: -1)
-        try check(layout.rowOrder == [.system, .toolsAndApps, .clean, .agents], "the pair moves up together")
-        layout.move(.system, by: -1)
-        try check(layout.rowOrder == [.system, .toolsAndApps, .clean, .agents], "an edge move changes nothing")
+        try check(layout.rowOrder == [.toolsAndApps, .storageAndClean, .systemAndAgents], "a pair moves up together")
+        layout.move(.toolsAndApps, by: -1)
+        try check(layout.rowOrder == [.toolsAndApps, .storageAndClean, .systemAndAgents], "an edge move changes nothing")
+    }
+
+    /// D258: a layout saved with the four earlier rows keeps its hidden tiles and draws every new row, in the default order.
+    private static func anEarlierLayoutKeepsItsTiles() throws {
+        let saved = #"{"rows":["agents","system","clean","toolsAndApps"],"order":{"system":["disk","memory","cpu"]},"hidden":["tool.docker"]}"#
+        let layout = try JSONDecoder().decode(BoardArrangement.self, from: Data(saved.utf8))
+        try check(layout.rowOrder == BoardRowID.allCases, "every row, in the default order: \(layout.rowOrder)")
+        try check(shown(layout, [tile("cpu"), tile("memory")]) == ["memory", "cpu"], "SYSTEM keeps the order of the tiles it still has")
+        try check(shown(layout, [tile("disk")], .storage) == ["disk"], "the Disk is shown in its new strip")
+        try check(layout.hidden == ["tool.docker"], "and a hidden tile stays hidden")
+    }
+
+    /// D42, D258: a row's strips stand side by side while they fit, else one under the other, centred; an empty strip takes no room.
+    private static func aRowWrapsStripByStrip() throws {
+        let sizes = [CGSize(width: 340, height: 140), CGSize(width: 450, height: 140)]
+        let beside = BoardRowLayout.frames(sizes, width: 810)
+        try check(beside.size == CGSize(width: 810, height: 140) && beside.frames.map(\.minX) == [0, 360] && beside.frames.map(\.minY) == [0, 0],
+                  "side by side at exactly their width: \(beside)")
+        let stacked = BoardRowLayout.frames(sizes, width: 809)
+        try check(stacked.size == CGSize(width: 450, height: 300) && stacked.frames.map(\.minX) == [55, 0] && stacked.frames.map(\.minY) == [0, 160],
+                  "one under the other when a point short: \(stacked)")
+        try check(BoardRowLayout.frames([.zero, sizes[1]], width: 810).frames[1].origin == .zero, "a strip with nothing to show leaves no gap")
+        try check(BoardRowLayout.frames([.zero, .zero], width: 810).size == .zero, "and two leave no row")
     }
 
     private static func defaults() -> UserDefaults {
@@ -119,7 +147,7 @@ import Foundation
         let store = defaults()
         let editor = BoardEditor(defaults: store)
         editor.begin()
-        editor.change { $0.hide("cpu"); $0.move(.clean, by: -1) }
+        editor.change { $0.hide("cpu"); $0.move(.toolsAndApps, by: -1) }
         let mine = editor.arrangement
         editor.reset()
         try check(editor.arrangement == .standard && editor.beforeReset == mine, "Reset Board acts at once and offers Undo (D57)")
@@ -133,7 +161,7 @@ import Foundation
         try check(editor.beforeReset == nil && editor.arrangement == .standard, "Done forgets the Undo (D121)")
     }
 
-    /// D253: a layout saved while SYSTEM had Pressure, moved or hidden there, still draws and moves the three tiles left.
+    /// D253: a layout saved while SYSTEM had Pressure, moved or hidden there, still draws and moves the tiles left.
     private static func aRetiredTileLeavesTheSavedLayoutWorking() throws {
         let now = ["cpu", "memory", "disk"].map { tile($0) }
         var moved = BoardArrangement.standard
@@ -150,7 +178,7 @@ import Foundation
     private static func theLayoutSurvivesARelaunch() throws {
         let store = defaults()
         let editor = BoardEditor(defaults: store)
-        editor.change { $0.hide("pressure"); $0.move(.agents, by: -1); $0.move("disk", to: 0, in: .system, tiles: system) }
+        editor.change { $0.hide("pressure"); $0.move(.systemAndAgents, by: -1); $0.move("disk", to: 0, in: .system, tiles: system) }
         try check(BoardEditor(defaults: store).arrangement == editor.arrangement, "every change is saved at once")
         store.set(Data("not json".utf8), forKey: BoardEditor.storageKey)
         try check(BoardEditor(defaults: store).arrangement == .standard, "a layout that does not read is the default one")

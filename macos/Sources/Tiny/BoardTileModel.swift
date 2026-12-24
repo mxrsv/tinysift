@@ -46,13 +46,10 @@ struct BoardTileContent: Equatable, Identifiable {
     enum Graphic: Equatable {
         /// The startup disk's dots: `used` of `BoardLayout.dotColumns × dotRows` white, the rest free.
         case dots(used: Int)
-        /// The startup disk's dots in a 2x tile (the menu bar popover): `used` of `BoardLayout.halfDotColumns × dotRows`, one per 2%.
+        /// The startup disk's dots in a 2x tile (the menu bar popover): the same count, drawn smaller.
         case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
-        /// The arrow with its words, once this session's scan found something (release 0.17 B13, owner 2026-12-21): `Review and clean`
-        /// and the arrow in one blue capsule, so a first scan's result says what to press; the tile opens its Review.
-        case review(String)
         /// Smart Clean's round gray Stop while its scan runs (D34, the scanning draft): the tile stops the scan.
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
@@ -73,9 +70,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var caption: String?
     var graphic: Graphic?
     var valueTone: Tone = .plain
-    /// A small green dot before the caption: a CLEAN group's cleanable mark (D8).
-    var captionDot = false
-    /// What VoiceOver calls the tile when its label is a short form (a CLEAN group's board name, D51); nil says the label.
+    /// What VoiceOver calls the tile when its label is a short form ; nil says the label.
     var spokenLabel: String?
     /// What VoiceOver says for the figure when the tile writes it short (`2.1 MB max` is `up to 2.1 MB`); nil says the figure.
     var spokenFigure: String?
@@ -86,8 +81,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
     /// an empty bar, before core's first count; nil when no scan runs.
     var progress: Double?
-    /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the children's order then
-    /// More, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
+    /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the largest groups then
+    /// the rest, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
     var segments: [Double]?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
     /// every value, so the values do not move when a bar comes or goes (D231).
@@ -96,10 +91,14 @@ struct BoardTileContent: Equatable, Identifiable {
     /// App-chosen labels leave this false so `check-scene-text.py` catches accidental truncation.
     var labelMayCut = false
     /// A reading in warning says so on its tile (menu bar spec M14): the value in the warning or critical tone and a small triangle after
-    /// the label. Only the menu bar popover sets it; the board's tiles stay normal.
+    /// the label. Only the menu bar popover sets it; the board's tiles use `low`.
     var severity = Severity.normal
     var limit: BoardAgents.Limit?
-    var lowLimit = false
+    /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. Its figure is orange and a small
+    /// triangle follows its label, on the board and in the Agents sheet.
+    var low = false
+    /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
+    var lead = false
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -148,11 +147,9 @@ struct BoardTileContent: Equatable, Identifiable {
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
         if graphic == .stop, target == .smartCleanStop { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
-        // What the click does comes last, after what the tile reads (B13).
-        if case .review(let words) = graphic { parts.append(words) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
-        if lowLimit { parts.append(BoardTileContent.warning) }
+        if low { parts.append(BoardTileContent.warning) }
         if target == .reason { parts.append(BoardReason.showWhy) }
         if severity != .normal { parts.append(severity == .critical ? BoardTileContent.critical : BoardTileContent.warning) }
         return parts.joined(separator: ", ")
@@ -186,6 +183,8 @@ enum BoardFigure {
     static let units = ["KB", "MB", "GB", "TB"]
     /// The steps a value tries, largest first, until one fits its tile: the board's figure (D41), then two smaller text steps.
     static let steps: [TypeScale.Step] = [.figure, .title, .subfigure]
+    /// The lead tile's first try (D258), above `steps`.
+    static let leadStep = TypeScale.Step.hero
 
     /// A ceiling's word in a 1x tile, after the unit (`2.1 MB max`): `up to` before the number never fits 84 pt (owner, 2026-12-21, D250).
     static let ceilingWord = "max"
@@ -236,17 +235,19 @@ enum BoardRingTone: Equatable, Sendable {
     case cpu, memory
 }
 
-/// The SYSTEM strip (D13, D18, D253; spec "Tiles and their data"): CPU 2x, Memory 2x, Disk 4x, live, with no scan.
-/// Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
+/// The machine's live tiles, with no scan (D13, D18, D258; spec "Tiles and their data"): the SYSTEM strip's CPU and Memory, 1x each, and the
+/// STORAGE strip's Disk, 3x. Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
 /// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent
     private(set) var disk: BoardTileContent
 
-    var tiles: [BoardTileContent] { [cpu, memory, disk] }
+    /// The SYSTEM strip's.
+    var tiles: [BoardTileContent] { [cpu, memory] }
 
     static let label = "System"
+    static let storageLabel = "Storage"
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
@@ -263,7 +264,7 @@ struct BoardSystem: Equatable {
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).
     static func cpu(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "cpu", label: "CPU", glyph: .ring(.cpu, level: nil), width: .two, state: missing)
+        var tile = BoardTileContent(id: "cpu", label: "CPU", glyph: .ring(.cpu, level: nil), width: .one, state: missing)
         guard let usage else { return tile }
         let reading = LookOverviewModel.cpu(usage, line: .empty)
         if let figure = reading.figure, let percent = usage.cpuPercent {
@@ -279,7 +280,7 @@ struct BoardSystem: Equatable {
     /// `14.8 GB` and `62% of 24 GB` (`LookMemoryModel.reading`, as the Processes sheet writes them): the amount leads (D253), the ring
     /// keeps the share.
     static func memory(_ usage: FfiSystemUsage?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "memory", label: "Memory", glyph: .ring(.memory, level: nil), width: .two, state: missing)
+        var tile = BoardTileContent(id: "memory", label: "Memory", glyph: .ring(.memory, level: nil), width: .one, state: missing)
         guard let usage else { return tile }
         let (reading, _) = LookMemoryModel.reading(usage, line: .empty)
         guard let ram = OverviewRAM(usage: usage), let figure = reading.figure else {
@@ -292,9 +293,11 @@ struct BoardSystem: Equatable {
         return tile
     }
 
-    /// `69.5 GB free` over `of 494.4 GB` and one dot per hundredth of the disk, all from one capacity reading (AGENTS.md).
+    /// `69.5 GB free` over `of 494.4 GB` and one dot per 2% of the disk, all from one capacity reading (AGENTS.md); low from
+    /// 85% used, the level the menu bar's Disk warns at (D259).
     static func disk(_ capacity: FfiDiskCapacity?, missing: BoardTileContent.State) -> BoardTileContent {
-        var tile = BoardTileContent(id: "disk", label: "Disk", glyph: .symbol("internaldrive"), width: .four, state: missing)
+        var tile = BoardTileContent(id: "disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three, state: missing)
+        tile.lead = true
         guard let capacity else { return tile }
         guard capacity.totalBytes > 0 else {
             tile.state = .unavailable
@@ -304,6 +307,7 @@ struct BoardSystem: Equatable {
         tile.state = .value("\(size(free)) free")
         tile.caption = "of \(size(capacity.totalBytes))"
         tile.graphic = .dots(used: BoardLayout.usedDots(used: capacity.totalBytes - free, total: capacity.totalBytes))
+        tile.low = Severity.disk(usedBytes: capacity.totalBytes - free, totalBytes: capacity.totalBytes) != .normal
         return tile
     }
 
