@@ -44,10 +44,10 @@ extension Theme {
     static let scrim = adaptive(dark: NSColor(white: 0, alpha: 0.62), light: NSColor(white: 0, alpha: 0.22))
     static let panelShadow = adaptive(dark: NSColor(white: 0, alpha: 0.45), light: NSColor(white: 0, alpha: 0.16))
 
-    /// The sidebar mark inverts the surface: a light tile on dark, a dark tile on light (`LogoMark`).
-    static let logoTileTop = adaptive(dark: NSColor(hex: 0xF4F5F7), light: NSColor(hex: 0x3A3D44))
-    static let logoTileBottom = adaptive(dark: NSColor(hex: 0xC4C8CF), light: NSColor(hex: 0x14151A))
-    static let logoInk = adaptive(dark: NSColor(hex: 0x16171B), light: .white)
+    /// The logo in the app icon's own blue, the same in both appearances (`LogoMark`, spec D263).
+    static let logoTileTop = Color(hex: 0x4FA3FF)
+    static let logoTileBottom = Color(hex: 0x1A5CF5)
+    static let logoInk = Color.white
 
     // Text and neutral marks
     static let text = reskin(Look.ink, adaptive(dark: NSColor(hex: 0xF1F3F5), light: NSColor(hex: 0x0A0A0A)))

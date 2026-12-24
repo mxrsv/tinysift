@@ -11,7 +11,8 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
 
 - **A fresh worktree cannot `swift build`**: bindings are [gitignored](../../.gitignore) output
   of [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh); rerun it after any `tiny-ffi` change.
-- **The app links the core checkout's `target/<host>/release/libtiny_ffi.a`.** The script passes `--target-dir` and
+- **The app links `macos/Generated/libtiny_ffi.a`**, a copy of the core checkout's `target/<host>/release/libtiny_ffi.a` or of the
+  same build in the [bridge cache](../operations/development.md#the-local-bridge-cache). The script passes `--target-dir` and
   `--target` so `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET` cannot redirect it; a plain
   `cargo build --release` output is never linked.
 - **SwiftPM links Rust through a system-library target**, not an XCFramework, because Command

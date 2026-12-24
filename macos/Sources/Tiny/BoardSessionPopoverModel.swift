@@ -7,7 +7,6 @@ import TinyEngine
 // Public API
 //   BoardSessionPopover.make(panel:session:live:line:label:held:)   the popover from the session panel's own model (`AgentsDetailPanelModel`)
 //   BoardSessionPopover.line(in:session:)                            the session's line of the Agents sheet: working, or idle and for how long
-//   BoardTileContent.sessionPopover                                  the session a tile's click opens a popover for, with the switch on
 //   AppState.boardSessionPopover(_:opened:board:label:)              the popover on the window's live state
 //   BoardSessionPopoverActions.perform(_:session:state:)             Quit…, Open Folder and Copy Path, through the Agents sheet's own calls
 
@@ -125,15 +124,8 @@ extension SessionPopoverModel {
 }
 
 extension BoardTileContent {
-    /// The session whose popover this tile opens under itself (D127): an AGENTS session tile; nil for
-    /// every other tile.
-    var sessionPopover: String? {
-        guard case .session(let id)? = target else { return nil }
-        return id
-    }
-
-    /// The tile opens a popover under itself: a failed or unavailable tile's reason (D150), a limit's (D136), or a session's (D127).
-    var opensPopover: Bool { target == .reason || limit != nil || sessionPopover != nil }
+    /// The tile opens a popover under itself: a failed or unavailable tile's reason (D150), or a limit's (D136).
+    var opensPopover: Bool { target == .reason || limit != nil }
 }
 
 extension AppState {

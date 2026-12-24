@@ -60,6 +60,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
   - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run in CI only, when
     the maintainer asks ([CI](#ci)); until then the PR and the report say `native checks: not run`.
   - `scripts/release*`, `scripts/test-release-safety.py` or `ci.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
+  - `scripts/build-ffi.sh` or `scripts/build-tiny-ffi.sh`: `python3 scripts/test-ffi-cache.py` (seconds, compiles nothing; no CI job
+    runs it), then `scripts/build-tiny-ffi.sh` once for real.
   - `.githooks/**`: the changed hook by hand, on an input it must refuse and one it must pass.
   - Anything else (docs, specs): the commit hooks alone; no cargo and no CI.
   Why: two thirds of commits touch only `macos/` and a third only docs, and no Rust test reads a file outside `crates/` (2026-12-22).
@@ -82,7 +84,7 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `cargo test -p tiny-core <name>` | Only one package's tests whose path contains `<name>`; the packages are `tiny-core`, `tinysift` (`sift`) and `tiny-ffi` |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust lint |
 | `cargo run -p tinysift -- clean --dry-run` | Read-only cleanup discovery |
-| `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift` |
+| `scripts/build-tiny-ffi.sh` | Build static `libtiny_ffi.a` and regenerate `macos/Sources/TinyEngine/tiny_ffi.swift`; reuses a bridge another worktree built from the same Rust ([cache](docs/operations/development.md#the-local-bridge-cache)) |
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |

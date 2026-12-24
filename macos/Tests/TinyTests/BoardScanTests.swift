@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -22,20 +23,24 @@ import TinyEngine
 
     private static func theScanningTileShowsWhereItIs() throws {
         let line = SmartCleanScanLine(screen: nil, place: "Xcode", completed: 21, total: 37)
-        let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).tiles[0]
+        let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart
         try check(first.state == .scanning && first.captionText == "Scanning · Xcode · 21 of 37 places"
                   && first.shortCaption == "Scanning · 21 of 37 places", "the caption names the place and the count: \(first)")
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.micro)), room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        try check(first.middleCaption == "Xcode · 21 of 37"
+                  && (first.middleCaption! as NSString).size(withAttributes: [.font: font]).width <= room,
+                  "where the words do not fit, the place and the count do, beside Stop: \(String(describing: first.middleCaption))")
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
         try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
                   "the arrow becomes Stop, and the tile stops the scan")
-        let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).tiles[0]
+        let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).smart
         try check(waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,
                   "before core's first count: Scanning… over an empty bar")
         let saved = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400),
                                   cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
-        let again = BoardClean(phase: .scanning, cards: [], lastScan: saved, pills: [:], scan: line, now: now).tiles[0]
+        let again = BoardClean(phase: .scanning, cards: [], lastScan: saved, pills: [:], scan: line, now: now).smart
         try check(again.dimmed && again.graphic == .stop && again.progress == 21.0 / 37.0, "a rescan keeps its figure dimmed and shows the same")
-        let done = BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], now: now).tiles[0]
+        let done = BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], now: now).smart
         try check(done.progress == nil && done.graphic == .go && done.target == .smartCleanScan, "no scan, no bar: the arrow scans")
     }
 
@@ -119,7 +124,7 @@ import TinyEngine
         defer { cleanup() }
         state.screen = .overview
         let scan = state.boardScanSmartClean()
-        try check(state.boardClean(now: now).tiles[0].target == .smartCleanStop, "while it scans the tile is Stop")
+        try check(state.boardClean(now: now).smart.target == .smartCleanStop, "while it scans the tile is Stop")
         state.boardStopSmartClean()
         await engine.releaseDiscovery()
         await scan?.value
@@ -134,9 +139,9 @@ import TinyEngine
         state.screen = .overview
         // A card page's scan of one place runs: Smart Clean still says Scan this Mac.
         let other = state.clean.scan(categoryIDs: [SmartCleanPlaces.scanIDs[0]])
-        try check(state.boardClean(now: now).tiles[0].target == .smartCleanScan, "a narrower scan leaves Scan this Mac")
+        try check(state.boardClean(now: now).smart.target == .smartCleanScan, "a narrower scan leaves Scan this Mac")
         try check(state.boardScanSmartClean() == nil && state.screen == .overview, "a press while it runs stays on the board")
-        let tile = state.boardClean(now: now).tiles[0]
+        let tile = state.boardClean(now: now).smart
         try check(tile.caption == BoardClean.waitingToScan, "and the tile says it waits: \(tile)")
         await engine.releaseDiscovery()
         await other?.value

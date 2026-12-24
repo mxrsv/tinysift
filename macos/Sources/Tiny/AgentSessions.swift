@@ -116,7 +116,7 @@ enum AgentSessions {
         }
     }
 
-    /// The session tiles' order, on the board and in the menu bar popover: the busiest first by the figure a tile shows (cores to one
+    /// The menu bar popover's session tiles' order: the busiest first by the figure a tile shows (cores to one
     /// decimal), equal figures by id, so sessions that read the same never swap. An unmeasured session goes last.
     static func tileOrder<Session>(_ sessions: [Session], cpu: (Session) -> Double?, id: (Session) -> String) -> [Session] {
         let posix = Locale(identifier: "en_US_POSIX")

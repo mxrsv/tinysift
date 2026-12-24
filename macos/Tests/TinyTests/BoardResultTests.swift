@@ -127,12 +127,12 @@ import TinyEngine
         try await until { await engine.removalHeld }
         try check(state.boardSheet == nil, "the Review sheet closed while the run goes: \(String(describing: state.boardSheet))")
         // D78: the tile shows the run, with its white bar and the whole tile as Stop.
-        let tile = state.boardClean(now: Date()).tiles[0]
+        let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
-        try check(state.boardClean(now: Date()).tiles[0].target != .smartCleanStop, "the tile leaves the run once it ended")
+        try check(state.boardClean(now: Date()).smart.target != .smartCleanStop, "the tile leaves the run once it ended")
         let result = try require(state.boardResult(now: Date()), "the Result sheet has the run's result")
         try check(result.figures.map(\.kind) == [.freed, .moved, .stayed] && result.leadIsCleanable,
                   "freed leads in green, then the Trash and stayed: \(result.figures)")
@@ -489,10 +489,10 @@ import TinyEngine
         await engine.holdRemoval()
         pressClean(state)
         try await until { await engine.removalHeld }
-        let running = state.boardClean(now: Date()).tiles[0]
+        let running = state.boardClean(now: Date()).smart
         try check(running.target == .smartCleanStop && running.spoken.contains(", \(BoardTileContent.stop),"), "running, the tile is Stop: \(running.spoken)")
         state.boardStopSmartClean()
-        let stopping = state.boardClean(now: Date()).tiles[0]
+        let stopping = state.boardClean(now: Date()).smart
         try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == nil,
                   "pressed, it says so and Stop is off: \(String(describing: stopping.captionText))")
         try check(stopping.graphic == running.graphic && stopping.figure != nil && stopping.progress != nil, "nothing else on the tile moves")
@@ -506,7 +506,7 @@ import TinyEngine
         await engine.holdRemoval()
         pressClean(state)
         try await until { await engine.removalHeld }
-        let next = state.boardClean(now: Date()).tiles[0]
+        let next = state.boardClean(now: Date()).smart
         try check(next.target == .smartCleanStop && next.caption?.hasPrefix("Cleaning") == true, "a new run has a fresh Stop: \(String(describing: next.caption))")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }

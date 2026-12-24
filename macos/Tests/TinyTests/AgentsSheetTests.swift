@@ -57,7 +57,7 @@ import TinyEngine
         let tab = AgentsSheetModel(AgentsBoardInputs(sessions: [], limits: source, history: history, now: now))
         try check(tab.tiles.count == 3 && Set(tab.tiles.map(\.id)).count == 3, "one distinct tile per window after Sessions")
         let short = tab.tiles[1], long = tab.tiles[2]
-        try check(short.lowLimit && !long.lowLimit && short.figure == "10%" && long.figure == "80%", "inclusive low threshold")
+        try check(short.low && !long.low && short.figure == "10%" && long.figure == "80%", "inclusive low threshold")
         try check(short.limit?.runsOut != nil && short.limit?.resets != nil && long.limit?.runsOut == nil, "project only the rising window")
         try check(short.spoken.contains("2m ago") && long.limit?.removable == true, "age and local tap controls on each window")
         let words = short.limit?.explanation ?? ""

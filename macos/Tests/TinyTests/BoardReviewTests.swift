@@ -2,14 +2,14 @@ import Foundation
 import TinyEngine
 
 /// The board's Smart Clean Review sheet (spec 2026-12-13-widget-board, step 4; AC9, AC10): the ticks start as the code sets them; groups
-/// come largest first with the board's four above the divider; report-only groups and a kept scan have no tick; Clean sends only the ticked
+/// come largest first; report-only groups and a kept scan have no tick; Clean sends only the ticked
 /// IDs through the app's one preview and confirmation; the footer is the confirmation's split in its words (D55); the sheet's ticks are the
 /// selection a group popover reads (D54); the Trash alone confirms as "Empty the Trash?" with Cancel the default (D28). Every engine is
 /// `FakeCleanEngine`: nothing is cleaned.
 @MainActor enum BoardReviewTests {
     static func run() async throws {
         try await ticksStartAsTheCodeSetsThem()
-        try await groupsComeLargestFirstWithTheBoardsFourAboveTheDivider()
+        try await groupsComeLargestFirst()
         try await reportOnlyGroupsAndAKeptScanHaveNoTick()
         try await cleanSendsOnlyTheTickedIDs()
         try await cancelSendsNothingAndKeepsTheTicks()
@@ -30,7 +30,7 @@ import TinyEngine
         print("PASS: 19 board Review sheet checks (a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
               + "the figure, its bar and the count follow the ticks, every group not read in full is in one row and none of them reads as clean, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
-              + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first with the board's four above the divider, no tick on report-only "
+              + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first, no tick on report-only "
               + "groups or a kept scan, Clean sends only the ticked IDs, Cancel sends nothing, the footer is the confirmation's split, one "
               + "selection, Empty the Trash with Cancel the default, CLEAN's arrow, children and More open the sheet)")
     }
@@ -158,20 +158,15 @@ import TinyEngine
                   "Clean names the round button's figure: \(sheet.cleanTitle)")
     }
 
-    /// D29, D30: one flat list, largest first in CLEAN's order (`BoardClean.ordered`), so the first four are the board's children and the
-    /// divider counts the rest; More opens at the fifth, a child at its own row.
-    private static func groupsComeLargestFirstWithTheBoardsFourAboveTheDivider() async throws {
+    /// D29, D30, D258: one flat list, largest first in CLEAN's order (`BoardClean.ordered`); a group opens at its own row.
+    private static func groupsComeLargestFirst() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let sheet = review(clean)
         let source = OverviewCleanLists.source(clean: clean, now: Date())
-        let board = BoardClean(phase: source.phase, cards: source.cards, lastScan: nil, pills: [:], now: Date())
-        let children = board.tiles.compactMap { tile -> String? in if case .cleanGroup(let id) = tile.target { id } else { nil } }
-        try check(Array(sheet.rows.prefix(sheet.onBoard).map(\.id)) == children, "the first four are the board's: \(sheet.rows.map(\.id)) vs \(children)")
-        let rest = sheet.rows.count - 4
-        try check(rest > 0 && sheet.divider == "Not on the board · \(rest) \(rest == 1 ? "group" : "groups")", "the divider: \(String(describing: sheet.divider))")
-        try check(sheet.row(for: .more) == sheet.rows[4].id, "More opens at the first group under the divider")
-        try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a child at its row, the arrow at the top")
+        let largest = BoardClean.ordered(source.cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) }).prefix(4).map(\.id)
+        try check(sheet.rows.count > 4 && Array(sheet.rows.prefix(4).map(\.id)) == largest, "largest first: \(sheet.rows.map(\.id)) vs \(largest)")
+        try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a group at its row, the arrow at the top")
         let trash = sheet.rows.first { $0.id == "trash" }
         try check(trash?.pill == "Can’t undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")
     }
@@ -324,13 +319,11 @@ import TinyEngine
         try check(clean.selection == ["tr-1"], "Cancel keeps the tick")
     }
 
-    /// D29, D30: CLEAN's arrow opens the sheet at its top, a child at its row, More at the groups after the board's four.
+    /// D29, D258: Smart Clean's arrow opens the sheet at its top.
     private static func theCleanTargetsOpenTheSheet() throws {
         let cards = BoardFixtureCards.cards([("xc", 900), ("models", 800), ("user-caches", 700), ("homebrew", 600), ("logs", 500), ("pkg", 400)])
         let board = BoardClean(phase: .results, cards: cards, lastScan: nil, pills: [:], now: Date())
-        try check(board.tiles.first?.target == .smartClean, "the arrow: \(String(describing: board.tiles.first?.target))")
-        try check(board.tiles.dropFirst().first?.target == .cleanGroup("xc"), "a child: \(String(describing: board.tiles.dropFirst().first?.target))")
-        try check(board.tiles.last?.target == .cleanMore, "More: \(String(describing: board.tiles.last?.target))")
+        try check(board.smart.target == .smartClean, "the arrow: \(String(describing: board.smart.target))")
     }
 }
 
@@ -492,12 +485,12 @@ extension BoardReviewTests {
         try check(app.actions.notice == nil, "no not-yet toast posted: \(String(describing: app.actions.notice))")
         guard let folder = app.smartCleanFolder else { throw CheckFailure(message: "smartCleanFolder expected") }
         let sheet = BoardReview.make(clean: folder.clean, busy: false, now: Date(), xcode: .absent, folder: folder.display)
-        try check(sheet.folder == "~/dev" && sheet.divider == nil, "folder scope chip and no board divider: \(String(describing: sheet.folder))")
+        try check(sheet.folder == "~/dev", "folder scope chip: \(String(describing: sheet.folder))")
         let removal = SmartCleanCards.make(clean: folder.clean, basis: folder.clean.cachedHeadroomBasis).selection
         let scope = BoardReviewClean.scope(removal: removal, clean: folder.clean, folder: folder.display)
         try check(scope.folder == "~/dev", "confirmation scope names the folder: \(String(describing: scope.folder))")
         let tileAfter = app.boardClean(now: Date())
-        try check(tileAfter.tiles.first?.state == tileBefore.tiles.first?.state, "Smart Clean tile keeps whole Mac's figure")
+        try check(tileAfter.smart.state == tileBefore.smart.state, "Smart Clean tile keeps whole Mac's figure")
 
         // Release 0.17 C3 on a folder: Back while the Clean's preview loads drops it, so the folder can be left at once.
         await cleanEngine.home.holdPreviews()
