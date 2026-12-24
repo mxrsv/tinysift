@@ -38,7 +38,7 @@ bridge_key() {
   (
     set -euo pipefail
     cd "$CORE"
-    files="$(git ls-files --cached --others --exclude-standard -- crates/tiny-core crates/tiny-ffi Cargo.toml Cargo.lock .cargo \
+    files="$(git -c core.quotePath=false ls-files --cached --others --exclude-standard -- crates/tiny-core crates/tiny-ffi Cargo.toml Cargo.lock .cargo \
       rust-toolchain rust-toolchain.toml scripts/build-ffi.sh scripts/build-tiny-ffi.sh | LC_ALL=C sort -u)"
     toolchain="$(rustc -vV)"
     {
@@ -49,14 +49,16 @@ bridge_key() {
       printf '%s\n' "$toolchain"
       cc --version 2>/dev/null || true
       xcrun --show-sdk-version 2>/dev/null || true
-      env | grep -E '^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_(BUILD|PROFILE|TARGET)_|MACOSX_DEPLOYMENT_TARGET|SDKROOT|CC|CFLAGS|AR)' |
+      env | grep -E '^(RUSTC|RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_(BUILD|PROFILE|TARGET)_|MACOSX_DEPLOYMENT_TARGET|SDKROOT|((HOST|TARGET)_)?(CC|CXX|CFLAGS|AR)|LIBSQLITE3_|SQLITE_)' |
         grep -vE '^CARGO_(BUILD_)?(TARGET|BUILD)_DIR=' | LC_ALL=C sort || true
       cargo_home="${CARGO_HOME:-$HOME/.cargo}"
       cat "$cargo_home/config.toml" "$cargo_home/config" 2>/dev/null || true
+      # From the checkout itself up: its own config may be ignored by git and so missing from the list above.
       dir="$CORE"
-      while [ "$dir" != / ]; do
-        dir="$(dirname "$dir")"
+      while :; do
         cat "${dir%/}/.cargo/config.toml" "${dir%/}/.cargo/config" 2>/dev/null || true
+        if [ "$dir" = / ]; then break; fi
+        dir="$(dirname "$dir")"
       done
     } | shasum -a 256 | cut -c1-32
   )
@@ -80,13 +82,14 @@ restore_bridge() {
     # Entries appear complete, so one with a file missing was damaged later: drop it, or it blocks its replacement.
     if [ ! -s "$entry/$file" ]; then rm -rf "$entry"; return 1; fi
   done
-  touch "$entry" # Pruning drops the entries unused for longest.
+  touch -c "$entry" # Pruning drops the entries unused for longest; -c, as another worktree may have just dropped this one.
   install_bridge "$entry" || return 1
   printf 'Reusing the native bridge built from the same Rust inputs (%s)\n' "$KEY"
 }
+# Best effort: another worktree may prune the same entries, and that must not fail a build that worked.
 prune_newest() { # <directory> <entries to keep>
   local name
-  ls -t "$1" | tail -n "+$(($2 + 1))" | while IFS= read -r name; do rm -rf "${1:?}/$name"; done
+  { ls -t "$1" 2>/dev/null || true; } | tail -n "+$(($2 + 1))" | while IFS= read -r name; do rm -rf "${1:?}/$name" || true; done
 }
 # CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 on a hit (ci.yml), so an unchanged core
 # is not compiled again (~3 min a job). A distribution build always compiles: it must come from the exact tree it names.
@@ -98,7 +101,7 @@ elif [ -n "$CACHE" ]; then
   if ! restore_bridge; then
     mkdir -p "$CACHE/bridge"
     # A killed build leaves its folder behind; a day is far longer than any build takes.
-    find "$CACHE" -mindepth 1 -maxdepth 1 -name 'tmp.*' -mtime +1 -exec rm -rf {} +
+    find "$CACHE" -mindepth 1 -maxdepth 1 -name 'tmp.*' -mtime +1 -exec rm -rf {} + 2>/dev/null || true
     STAGE="$(mktemp -d "$CACHE/tmp.XXXXXX")"
     trap 'rm -rf "$STAGE"' EXIT
     TINY_FFI_CACHE_DIR="$CACHE" "$CORE/scripts/build-ffi.sh" "$STAGE"

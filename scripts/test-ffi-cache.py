@@ -125,6 +125,10 @@ class BridgeCache(unittest.TestCase):
             lambda: (a / 'crates/tiny-core/new.rs').write_text('untracked'),
             lambda: (a / 'crates/tiny-core/new.rs').unlink() or (a / 'crates/tiny-ffi/added.rs').write_text('x'),
             lambda: (a / 'crates/tiny-ffi/src/bin/uniffi-bindgen.rs').write_text('other'),
+            lambda: (a / 'crates/tiny-core/caf\u00e9.rs').write_text('not ASCII'),
+            lambda: (a / 'crates/tiny-core/caf\u00e9.rs').write_text('edited'),
+            lambda: ((a / '.git/info/exclude').write_text('/.cargo/'), (a / '.cargo').mkdir(),
+                     (a / '.cargo/config.toml').write_text('ignored by git')),
             lambda: (a / 'Cargo.lock').write_text('0.34'),
             lambda: ((self.dir / '.cargo').mkdir(), (self.dir / '.cargo/config.toml').write_text('[profile.release]')),
         ]
@@ -135,8 +139,11 @@ class BridgeCache(unittest.TestCase):
         self.build(a, FIXTURE_RUST='1.100.0')
         self.build(a, RUSTFLAGS='-C target-cpu=native')
         self.assertEqual(self.built(), len(changes) + 3)
+        for name in ('RUSTC_BOOTSTRAP', 'TARGET_CFLAGS', 'HOST_CC', 'LIBSQLITE3_FLAGS'):
+            self.build(a, **{name: '1'})
+        self.assertEqual(self.built(), len(changes) + 7)
         self.build(a, CARGO_TARGET_DIR='/elsewhere')
-        self.assertEqual(self.built(), len(changes) + 3, 'a target directory does not change what is built')
+        self.assertEqual(self.built(), len(changes) + 7, 'a target directory does not change what is built')
 
     def test_distribution_ci_and_empty_setting_bypass_the_cache(self):
         a = self.checkout('a')
@@ -172,6 +179,15 @@ class BridgeCache(unittest.TestCase):
         self.assert_bridge(b, 'one')
         self.build(c)
         self.assertEqual(self.built(), 2, 'the damaged entry was not replaced')
+
+    def test_an_older_core_without_a_cached_generator_still_builds(self):
+        a = self.checkout('a')
+        script = a / 'scripts/build-ffi.sh'
+        script.write_text(script.read_text().replace('TINY_FFI_CACHE_DIR', 'UNKNOWN_TO_THIS_CORE'))
+        self.build(a)
+        self.assert_bridge(a, 'one')
+        self.assertEqual(self.built('bindgen'), 1)
+        self.assertFalse((self.cache / 'bindgen').exists())
 
     def test_parallel_worktrees(self):
         roots = [self.checkout(f'w{n}', core=f'core{n % 2}') for n in range(6)]

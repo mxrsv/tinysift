@@ -28,18 +28,19 @@ if [ -n "${TINY_FFI_CACHE_DIR:-}" ]; then
   BINDGEN_KEY="$(printf '%s\n' "$RUSTC_VERSION" "$CRATES" | sed 's| (/.*||' | cat - crates/tiny-ffi/src/bin/uniffi-bindgen.rs |
     shasum -a 256 | cut -c1-32)"
   BINDGEN="$TINY_FFI_CACHE_DIR/bindgen/$BINDGEN_KEY"
-  if [ ! -x "$BINDGEN" ]; then
-    mkdir -p "$TINY_FFI_CACHE_DIR/bindgen"
-    WORK="$(mktemp -d "$TINY_FFI_CACHE_DIR/tmp.XXXXXX")"
-    trap 'rm -rf "$WORK"' EXIT
+  WORK="$(mktemp -d "$TINY_FFI_CACHE_DIR/tmp.XXXXXX")"
+  trap 'rm -rf "$WORK"' EXIT
+  # Run a copy: another worktree may prune the cached one at any moment.
+  if ! cp "$BINDGEN" "$WORK/uniffi-bindgen" 2>/dev/null; then
     bindgen_in "$WORK/target" build
-    # Renamed into place, so a second worktree never runs a half-copied binary.
     cp "$WORK/target/$NATIVE_TARGET/debug/uniffi-bindgen" "$WORK/uniffi-bindgen"
-    mv -f "$WORK/uniffi-bindgen" "$BINDGEN"
-    rm -rf "$WORK"
+    # Renamed into place, so a second worktree never copies a half-written binary.
+    mkdir -p "$TINY_FFI_CACHE_DIR/bindgen"
+    cp "$WORK/uniffi-bindgen" "$WORK/publish"
+    mv -f "$WORK/publish" "$BINDGEN"
   fi
-  touch "$BINDGEN"
-  "$BINDGEN" "${GENERATE[@]}"
+  touch -c "$BINDGEN"
+  "$WORK/uniffi-bindgen" "${GENERATE[@]}"
 else
   bindgen_in "$ROOT/target" build
   "$ROOT/target/$NATIVE_TARGET/debug/uniffi-bindgen" "${GENERATE[@]}"
