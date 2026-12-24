@@ -748,8 +748,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
-  or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM too since it stands beside AGENTS, so those values
-  sit 8 pt higher than the other strips' and never move when a bar comes or goes (owner 2026-12-20, spec D231).
+  or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
+  beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
   caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).
@@ -771,7 +771,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile radius 20, strip and sheet radius 30, row radius 10 | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred; built |
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
-| Window size | The board's own default: the widest row (810 pt) and 40 pt each side, never under the 1024 pt minimum, by four rows' height: three for the board and one so the sheets keep their room; computed by `BoardLayout.defaultWindow` | Owner, D49; D258 |
+| Window size | The board's own default: the widest row (810 pt) and 40 pt each side, never under the 1024 pt minimum, by four rows' height: three for the board and one so the sheets keep their room, with the board centred in a taller window; it can shrink to 640 pt; computed by `BoardLayout.defaultWindow` | Owner, D49; D258 |
 | A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it; the words around a size (`up to`, `found`, `max`, `~`) take the unit's step too | Agent, step 2; words owner, D250 |
 | A value too wide for its tile | Steps down to `title`, then `subfigure` (`987.6 GB` in a 1x tile), never past the tile's inset and never cut; every size the app writes fits a 1x tile at `subfigure` (`BoardStripsTests`) | Agent, 2026-12-14 |
 | Tile inside (no Stitch value) | 10 pt top and bottom, 8 pt at the sides (`tileInset`, `tileSideInset`), the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |

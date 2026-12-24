@@ -36,8 +36,9 @@ enum BoardStripID: String, CaseIterable, Sendable {
         }
     }
 
-    /// SYSTEM shares its row with the limits' bars, so both strips keep the bar's lane and their values one baseline (D14, D231).
-    var keepsBarLane: Bool { row == .systemAndAgents }
+    /// STORAGE stands beside Smart Clean's bar and SYSTEM beside the limits', so both strips of those rows keep the bar's lane and their
+    /// values one baseline (D14, D231, D258). TOOLS and APPS draw no bar.
+    var keepsBarLane: Bool { row != .toolsAndApps }
 }
 
 /// One row of the board, the unit that moves up and down (D26). A layout saved with the four earlier rows (`system`, `clean`, `agents`)

@@ -121,11 +121,13 @@ struct BoardTile: View {
                     valueSlot
                     captionLine
                 }
-                // The bar's lane; a graphic (the arrow, the Stop) keeps the bottom inset, its foot level with the bar's.
+                // The bar's lane; an arrow or a Stop keeps the bottom inset, its foot level with the bar's.
                 .padding(.bottom, lane ? BoardLayout.barLane : 0)
                 Spacer(minLength: 0)
                 if let graphic = content.graphic, content.barShare == nil {
+                    // A dot grid stands on the caption's baseline, so it rises with the caption.
                     BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
+                        .padding(.bottom, lane && graphic.isDots ? BoardLayout.barLane : 0)
                 }
             }
         }

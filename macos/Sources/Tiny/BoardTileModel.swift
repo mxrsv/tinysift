@@ -54,6 +54,14 @@ struct BoardTileContent: Equatable, Identifiable {
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
+
+        /// A dot grid, whose last row stands on the caption's baseline.
+        var isDots: Bool {
+            switch self {
+            case .dots, .halfDots: true
+            case .go, .stop, .bar: false
+            }
+        }
     }
 
     /// The value's colour: white, or green for Smart Clean's found total only (D8).

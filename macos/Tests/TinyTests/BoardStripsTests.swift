@@ -209,6 +209,7 @@ import TinyEngine
         try check(BoardLayout.rowWidth([[], BoardLayout.appTiles]) == 340, "a strip with no tiles takes no room")
         let window = BoardLayout.defaultWindow(listed: every)
         try check(window.width == max(890, WindowLayout.minimumWidth), "40 pt a side, or the minimum width: \(window.width)")
+        try check(BoardStripID.allCases.filter { !$0.keepsBarLane } == [.tools, .apps], "both strips of a row share one baseline (D258)")
         try check(window.height > 680 && window.height < 760 && window.height > BoardLayout.height(rows: 3), "about 720 pt, room for the sheets: \(window.height)")
     }
 

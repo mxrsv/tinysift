@@ -394,7 +394,8 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
             }
             // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
             // HIDDEN tray (D42, D52). The top bar stays.
-            BoardScroll(inlinePopover: inlinePopover) { _, _ in
+            // A window taller than the board stands it in the middle (D258); a scene's popover needs the room below, so there it stays at the top.
+            BoardScroll(inlinePopover: inlinePopover, centred: inlinePopover == nil) { _, _ in
                 BoardRowsLayout {
                     ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
                         switch row {
@@ -431,6 +432,8 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
 struct BoardScroll<Content: View>: View {
     var inlinePopover: AnyView? = nil
     var padding = BoardLayout.stripGap
+    /// Content shorter than the scroll stands in its middle, not at its top.
+    var centred = false
     @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
 
     var body: some View {
@@ -449,6 +452,7 @@ struct BoardScroll<Content: View>: View {
                             }
                         }
                         .padding(padding)
+                        .frame(minHeight: centred ? window.size.height : nil)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
