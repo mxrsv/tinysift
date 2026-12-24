@@ -34,6 +34,11 @@ struct BoardReviewItemsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let after = items.after {
+                Text("\(Text(CleanCopy.afterCleaningLead).fontWeight(TypeScale.Weight.value.font)) \(after)")
+                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Self.lead).padding(.trailing, Self.trail).padding(.vertical, Theme.Space.s2)
+            }
             if let trash = items.trash {
                 trashList(trash)
             } else {

@@ -95,7 +95,8 @@ extension Main {
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",
              boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
-             boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
+             boardProjectsNever = "board-projects-never", boardProjectsKept = "board-projects-kept",
+             boardProjectsKeptScanning = "board-projects-kept-scanning", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",

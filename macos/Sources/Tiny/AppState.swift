@@ -346,6 +346,10 @@ final class AppState {
     /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
     @ObservationIgnored var foundSeen: Set<String> = []
     @ObservationIgnored var foundRescanned: Set<String> = []
+    /// Each Clean page's last list, kept across launches beside its figure (`KeptList.swift`); no store keeps none.
+    var keptLists: [String: KeptList] = [:]
+    @ObservationIgnored var keptListStore: KeptListStore?
+    @ObservationIgnored var keptListExpiry: Task<Void, Never>?
     private static let claudeOfferKey = "claudeLimitsOfferCollapsed"
     /// Where the Agents screen should open when something outside it sends the user there; the screen consumes and clears it.
     var agentsOpening: AgentsOpening?

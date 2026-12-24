@@ -58,9 +58,10 @@ their own. Clean's run reports already keep paths on this Mac
 2. **Scanning again.** The kept rows stay, dimmed, until the new list replaces them. A scan that is stopped or fails says so in the header
    and on the tile, as today, and leaves the kept list and its figure stored. Today `recordFound` drops the figure then; that changes.
 3. **Gone since.** On opening, a row whose path no longer exists is left out. The check reads the path's own metadata off the main thread,
-   and never follows a link. It does not ask for a folder permission: a row it cannot check stays.
+   and never follows a link. It runs only while Full Disk Access is on, so it can raise no folder permission question; without it every row
+   stays, as does a row macOS refuses to read. When every row is gone the sheet says so and offers the scan.
 4. **One truth.** The list and the tile's figure are kept and dropped together. A figure with no readable list falls back to today's body.
-   When rows were left out, the sheet's total counts only what it lists, and the tile keeps its figure and its age.
+   A kept list draws no total of its own, so rows left out contradict nothing; the tile keeps its figure and its age.
 5. **Nothing found** keeps no list; the tile says so, as today.
 
 ### Storage
@@ -79,8 +80,8 @@ their own. Clean's run reports already keep paths on this Mac
    of the group, as `SmartCleanResultRow.line` already decides. A kept scan's row shows the caption too. A long caption may cut off.
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
    `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none.
-8. **True to the scan.** The line comes from the found items' own `FfiComesBack`, not from the group's name. Items that differ get the
-   gravest answer that applies: Xcode warns about archives only where the scan found some.
+8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
+   items differ, it follows what the scan found: Xcode warns about archives only where there are some.
 
 ## Copy
 
@@ -88,11 +89,11 @@ their own. Clean's run reports already keep paths on this Mac
 | --- | --- |
 | Kept list, footer | `From your last scan. Scan again to choose what to clean.` |
 | Scanning over a kept list, footer | `Checking what changed since your last scan` |
-| Test browsers | `After cleaning: tests that need them stop working until you run the tool’s install command again.` |
+| Test browsers | `After cleaning: Tests that need them stop working until you run the tool’s install command again.` |
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
 | Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
-| Your files | `After cleaning: they wait in the Trash until you empty it.` |
-| Trash | `After cleaning: they’re gone for good.` |
+| Your files | `After cleaning: They wait in the Trash until you empty it.` |
+| Trash | `After cleaning: They’re gone for good.` |
 
 ## Agent's choices, open to the owner
 
@@ -105,11 +106,13 @@ their own. Clean's run reports already keep paths on this Mac
 
 ## Build
 
-1. Part B, its own pull request: the caption on the row, then the line in an open group.
+Both parts in one pull request, each behind its own switch (the owner asked for the build on 2026-12-24, before 0.17.0).
+
+1. Part B: the caption on the row, then the line in an open group.
 2. Part A's store as pure logic: write, read, age, version, limit, delete.
 3. Part A on Projects, then Large Files, Duplicates and Browsers.
-4. In the pull request that builds each part: the widget-board spec (D30 for the row, D94's never-scanned body), DESIGN.md and the
-   [desktop guide](../user/desktop.md), which says what is kept and where.
+4. With the build: the widget-board spec (D269) and DESIGN.md. With the cut-over that turns a part on for release: the
+   [desktop guide](../user/desktop.md), which says what is kept and where, since it describes the released app.
 
 [PR 276](https://github.com/mxrsv/tinysift/pull/276) adds build output to Smart Clean: its group needs both sentences.
 [PR 283](https://github.com/mxrsv/tinysift/pull/283) covers a held `Scan Again`; its waiting body is for a sheet with no list, so a kept list
@@ -131,4 +134,6 @@ takes its footer instead.
 
 ## Status
 
-- 2026-12-24: pictures approved, spec written. No code. Build starts after 0.17.0 is released.
+- 2026-12-24: pictures approved, spec written.
+- 2026-12-24: both parts written in a Linux container with no Swift compiler: not compiled, no native check run, no scene rendered, AC10's
+  look at the running app open. Both switches are off for release.

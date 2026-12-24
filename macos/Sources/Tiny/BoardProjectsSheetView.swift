@@ -32,6 +32,10 @@ struct BoardProjectsSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
+    /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
+    var checksFiles = false
     var actions = Actions()
     /// `Show N more` was opened.
     @State private var expanded = false
@@ -42,12 +46,14 @@ struct BoardProjectsSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle, scanHeld: held, scanAgain: scan, stop: stopClicked,
+                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
             if let result = BoardProjectsSheet.Result.of(projects, finder: finder) { resultLine(result) }
             if listed {
@@ -60,6 +66,9 @@ struct BoardProjectsSheetView: View {
                 .padding(.bottom, Theme.Space.s3)
                 list
                 footer(sheet)
+            } else if let shownKept {
+                BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
+                                  picture: .folder)
             } else {
                 BoardSheetCentred { message }
             }
@@ -345,6 +354,8 @@ struct BoardProjectsSheetHost: View {
                                        scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
+                                       kept: state.keptList(.projects, now: context.date),
+                                       checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                        actions: actions)
             }
         }

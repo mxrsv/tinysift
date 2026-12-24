@@ -28,7 +28,8 @@ import TinyEngine
         try await aPreviewThatTakesNothingSaysWhy()
         try await theFigureFollowsTheTicks()
         try await everyGroupNotReadIsInOneRow()
-        print("PASS: 19 board Review sheet checks (a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+        try await everyRowSaysWhatItsGroupIs()
+        print("PASS: 20 board Review sheet checks (every row says what its group is unless an app in use takes the line, a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
               + "the figure, its bar and the count follow the ticks, every group not read in full is in one row and none of them reads as clean, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
               + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first, no tick on report-only "
@@ -37,6 +38,31 @@ import TinyEngine
     }
 
     private typealias T = CleanTests
+
+    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC7: the catalogue's caption on every live and kept row; an app in use replaces it.
+    private static func everyRowSaysWhatItsGroupIs() async throws {
+        GroupReasonsSwitch.override = true
+        defer { GroupReasonsSwitch.override = nil }
+        let captions = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.caption) }, uniquingKeysWith: { first, _ in first })
+        try check(captions.values.allSatisfy { !$0.isEmpty }, "every catalogue card has a caption")
+        let kept = BoardReview.kept(captions.keys.map { CleanLastScan.Card(id: $0, found: 1_000, ticked: 0) }, age: nil)
+        try check(kept.rows.count == captions.count && kept.rows.allSatisfy { $0.about == captions[$0.id] }, "a kept scan's rows say it")
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        var held = T.candidate("uc-1", size: 100, path: "/c/uc-1")
+        held.inUseBy = "Slack"
+        await engine.useCategories([
+            T.category("user-caches", candidates: [held, T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+            T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
+        ])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        func rows() -> [BoardReview.Row] { BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows }
+        let logs = rows().first { $0.id == "logs" }
+        try check(logs?.about == captions["logs"] && logs?.inUse == nil, "a live row says what the group is: \(String(describing: logs?.about))")
+        try check(rows().allSatisfy { ($0.about == nil) != ($0.inUse == nil) }, "each row has one line, the app in use or the caption")
+        GroupReasonsSwitch.override = false
+        try check(rows().allSatisfy { $0.about == nil }, "off, no caption")
+    }
 
     // MARK: Fixtures
 

@@ -9,6 +9,7 @@ import TinyEngine
 // Public API
 //   CleanReviewFact                      one line of the box: an SF Symbol, the sentence, and whether it cannot be undone
 //   CleanCopy.reviewFacts(cardID:...)    the box's lines for one card, the for-good warning first when Clean deletes its items for good
+//   CleanCopy.afterCleaning(_:categories:)   the board's one line on what follows from cleaning a group that needs a decision
 //   CleanCopy.trashAdded(_:now:)         "Added 12 days ago", "Added today"; nil without a date
 
 struct CleanReviewFact: Hashable, Sendable {
@@ -128,6 +129,31 @@ extension CleanCopy {
         case .rebuild: CleanReviewFact(symbol: rebuildSymbol, text: "Made again on the next build.")
         case .trashOnly: CleanReviewFact(symbol: undoSymbol, text: reviewMovesToTrash)
         case .notRecoverable: .warning(reviewNotRecoverable)
+        }
+    }
+
+    static let afterCleaningLead = "After cleaning:"
+    static let afterTestBrowsers = "Tests that need them stop working until you run the tool’s install command again."
+    static let afterGatekeeper = "macOS asks once more before it opens a download you approved."
+    static let afterYourFiles = "They wait in the Trash until you empty it."
+    static let afterTrash = "They’re gone for good."
+
+    /// What follows from cleaning `card`, for a group that needs a decision (`Review first`, `Your files`, `Large downloads`, `Can’t undo`);
+    /// nil for one that rebuilds itself or downloads again. `categories` are what the scan found of it: Xcode's line names archives only
+    /// where some were found.
+    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
+        guard ["Review first", "Your files", "Large downloads", "Can’t undo"].contains(card.pill) else { return nil }
+        switch card.id {
+        case "trash": return afterTrash
+        case "adv": return afterGatekeeper
+        case "test-browsers": return afterTestBrowsers
+        case "tools": return reviewToolchainsByHand
+        case "models": return CleanModelNames.reviewComesBack
+        case "out", "recent": return reviewProjectComesBack
+        case "xc":
+            let archives = categories.contains { $0.id == xcodeArchivesID && !$0.candidates.isEmpty }
+            return archives ? "\(reviewXcodeRebuilds) \(reviewArchivesLost)" : reviewXcodeRebuilds
+        default: return card.pill == "Your files" ? afterYourFiles : nil
         }
     }
 

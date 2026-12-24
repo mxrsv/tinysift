@@ -46,6 +46,8 @@ enum PermissionObservation: Equatable, Sendable {
         }
     }
 
+    var isObserved: Bool { if case .observed = self { true } else { false } }
+
     /// Shape differs per state, so colour is never the only signal.
     var symbol: String {
         switch self {

@@ -42,7 +42,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
-  board-projects-worktrees-off board-projects-never board-projects-scanning board-projects-empty board-projects-failed board-projects-more
+  board-projects-worktrees-off board-projects-never board-projects-kept board-projects-kept-scanning board-projects-scanning board-projects-empty board-projects-failed board-projects-more
   board-docker board-docker-removing board-docker-done board-docker-not-running board-docker-first board-docker-empty board-docker-failed
   board-docker-more
   board-login-items board-login-items-undo board-login-items-pending board-login-items-locked board-login-items-reading

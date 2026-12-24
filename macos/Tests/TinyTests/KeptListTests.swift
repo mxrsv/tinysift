@@ -1,0 +1,318 @@
+import Foundation
+import TinyEngine
+
+/// The lists kept across a relaunch (spec 2026-12-24-kept-lists-and-group-reasons, Part A; AC1 to AC6, AC9), over a temporary folder and
+/// fake engines: nothing on this Mac is scanned, moved or cleaned.
+@MainActor enum KeptListTests {
+    private typealias T = CleanTests
+    private typealias Screen = AppState.Screen
+    private static let mb: UInt64 = 1_000_000
+
+    static func run() async throws {
+        KeptListsSwitch.override = true
+        defer { KeptListsSwitch.override = nil }
+        try await everyToolsListComesBackAfterARelaunch()
+        try await theKeptRowsStandWhileAScanRunsAndAfterItStopsOrFails()
+        try await aStoppedFirstScanOfTheOtherToolsKeepsTheirLists()
+        try await aNewScanReplacesTheListAndAnEmptyOneDropsIt()
+        try await staleDamagedAndForeignFilesAreDeleted()
+        try await resetDeletesEveryListAndFigure()
+        try await theFileHoldsOnlyWhatARowDrawsForThePersonAlone()
+        try theLargest500RowsStayInTheirOrder()
+        try onlyAPathThatIsGoneIsLeftOut()
+        try await switchedOffItKeepsNothingAndDeletesWhatWasKept()
+        print("PASS: 10 kept list checks (every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
+              + "scan and after a stop or a failure, a new scan replaces them and an empty one drops them, a stale, damaged or foreign file is "
+              + "deleted, Reset deletes all, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
+              + "off keeps nothing)")
+    }
+
+    // MARK: Fixtures
+
+    private final class Clock: @unchecked Sendable {
+        var date = Date(timeIntervalSince1970: 1_800_000_000)
+    }
+
+    /// One Mac: its preferences and its folder outlive each `launch`, as they do the app.
+    @MainActor private final class Rig {
+        let suite = "tiny-kept-lists-\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-kept-lists-\(UUID().uuidString)")
+        let clock = Clock()
+        let clean = FakeCleanEngine(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
+        let browsers = FakeBrowsersEngine(report: BrowsersPageTests.report())
+        let defaults: UserDefaults
+        var store: KeptListStore { KeptListStore(directory: folder.appendingPathComponent(KeptListStore.folderName)) }
+
+        init() { defaults = UserDefaults(suiteName: suite)! }
+
+        func launch() -> AppState {
+            let state = AppState(cleanEngine: clean, largeFilesEngine: largeFiles, duplicatesEngine: duplicates,
+                                 worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
+                                 browsersEngine: browsers, markerDirectory: folder.appendingPathComponent("markers"), cleanDefaults: defaults,
+                                 now: { [clock] in clock.date }, settings: AppSettings(defaults: defaults))
+            state.browsers.safariData = { .observed("readable") }
+            state.keepLists(in: store)
+            return state
+        }
+
+        func useEverything() async {
+            await largeFiles.use([KeptListTests.file("old.dmg", "installers", 900), KeptListTests.file("talk.mov", "only_copy", 2_000, exact: false)])
+            await duplicates.use([
+                DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", "/Users/alice/Downloads/film.mov"]),
+                DuplicatesTests.Spec(id: "scan", kind: "document", megabytes: 20, paths: ["/Users/alice/Documents/scan.pdf", "/Users/alice/Desktop/scan.pdf"]),
+            ])
+            await clean.useCategories(BrowsersPageTests.categories() + [
+                T.category("node-modules", risk: .review, candidates: [T.candidate("s-node", risk: .review, size: 900 * KeptListTests.mb, path: "/Users/alice/Code/shop/node_modules")]),
+            ])
+            let output = FfiProjectOutput(candidateId: "s-node", path: "/Users/alice/Code/shop/node_modules", kind: "node_modules",
+                                          sizeBytes: 900 * KeptListTests.mb, keptReason: nil, inUseBy: nil)
+            await clean.useProjects([FfiProject(root: "/Users/alice/Code/shop", name: "shop", gitRoot: "/Users/alice/Code/shop", outputs: [output],
+                                                totalBytes: output.sizeBytes, lastActivityAt: nil, activitySource: .commit, sleeping: true,
+                                                activityProven: true, linkedWorktree: false)])
+        }
+
+        func scanEverything(_ state: AppState) async {
+            await state.largeFiles.scan()?.value
+            await state.duplicates.scan()?.value
+            await state.projects.scan()?.value
+            await state.browsers.scan()?.value
+            state.recordFound()
+        }
+
+        func end() {
+            try? FileManager.default.removeItem(at: folder)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+    }
+
+    nonisolated private static func file(_ name: String, _ group: String, _ megabytes: UInt64, exact: Bool = true) -> FfiLargeFile {
+        FfiLargeFile(id: "l1-\(name)", path: "/Users/alice/Downloads/\(name)", name: name, group: group, reason: "not changed for 90 days",
+                     freesBytes: megabytes * 1_000_000, freesIsExact: exact, matchedAppPath: nil)
+    }
+
+    private static func require<Value>(_ value: Value?, _ message: String) throws -> Value {
+        guard let value else { throw CheckFailure(message: message) }
+        return value
+    }
+
+    private static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    // MARK: Checks
+
+    /// AC1, AC2: the same rows, order and total in a new state over the same folder, which asked no engine for anything.
+    private static func everyToolsListComesBackAfterARelaunch() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        let first = rig.launch()
+        await rig.scanEverything(first)
+        let calls = await rig.largeFiles.calls, compared = await rig.duplicates.calls, scans = await rig.browsers.scans
+        rig.clock.date += 86_400
+        let second = rig.launch()
+        for screen in AppState.foundScreens {
+            let before = try require(first.keptList(screen, now: rig.clock.date), "\(screen.rawValue) keeps its list")
+            let after = try require(second.keptList(screen, now: rig.clock.date), "\(screen.rawValue) shows it after a relaunch")
+            try check(before == after && !after.rows.isEmpty, "\(screen.rawValue): the same rows in the same order: \(after.rows)")
+            let figure = try require(second.foundTotals[screen.rawValue], "\(screen.rawValue)'s figure")
+            try check(after.rows.reduce(UInt64(0)) { $0 + $1.bytes } == figure.bytes && after.finishedAt == figure.finishedAt,
+                      "\(screen.rawValue): the rows are the tile's figure: \(after.rows.map(\.bytes)) for \(figure.bytes)")
+        }
+        let files = try require(second.keptLists[Screen.largeFiles.rawValue], "Large Files' list")
+        try check(files.sections().map(\.group) == ["Installers", "Only copy on this Mac"] && files.rows.map(\.mark) == [.exact, .upTo],
+                  "under the sheet's headings, a ceiling still marked: \(files.rows)")
+        try check(KeptList.size(files.rows[1]).hasPrefix("up to"), "and written so: \(KeptList.size(files.rows[1]))")
+        try check(second.keptLists[Screen.projects.rawValue]?.rows.first?.path == "/Users/alice/Code/shop", "a project's row is its folder")
+        let callsAfter = await rig.largeFiles.calls, comparedAfter = await rig.duplicates.calls, scansAfter = await rig.browsers.scans
+        try check(callsAfter == calls && comparedAfter == compared && scansAfter == scans, "a kept list asks no engine for anything")
+        try check(second.largeFiles.phase == .idle && second.duplicates.phase == .notScanned && second.projects.ticked.isEmpty,
+                  "and leaves the pages unscanned, with nothing ticked")
+    }
+
+    /// AC3, D3: the rows and the figure stay while a new scan runs, and after one that was stopped or failed, across another relaunch too.
+    private static func theKeptRowsStandWhileAScanRunsAndAfterItStopsOrFails() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        await rig.scanEverything(rig.launch())
+        let state = rig.launch()
+        let kept = try require(state.keptList(.largeFiles, now: rig.clock.date), "the kept list")
+        for error in [FfiError.Cancelled, FfiError.Operation(detail: "disk")] {
+            await rig.largeFiles.failScan(error)
+            let scan = state.largeFiles.scan()
+            state.recordFound()
+            try check(state.largeFiles.phase == .scanning && state.keptList(.largeFiles, now: rig.clock.date) == kept, "it stands during the scan")
+            await scan?.value
+            state.recordFound()
+            try check(state.keptList(.largeFiles, now: rig.clock.date) == kept && state.foundTotals[Screen.largeFiles.rawValue] != nil,
+                      "and after \(error), with its figure")
+            try check(rig.launch().keptList(.largeFiles, now: rig.clock.date) == kept, "and after the next relaunch")
+        }
+    }
+
+    /// Duplicates goes back to `.notScanned` when its first scan is stopped: that is no discarded list.
+    private static func aStoppedFirstScanOfTheOtherToolsKeepsTheirLists() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        await rig.scanEverything(rig.launch())
+        let state = rig.launch()
+        await rig.duplicates.stallScans()
+        let scan = state.duplicates.scan()
+        state.recordFound()
+        state.duplicates.cancel()
+        await scan?.value
+        state.recordFound()
+        try check(state.duplicates.phase == .notScanned, "stopped before any list: \(state.duplicates.phase)")
+        try check(state.keptList(.duplicates, now: rig.clock.date) != nil && state.foundTotals[Screen.duplicates.rawValue] != nil,
+                  "the last list and its figure stay")
+    }
+
+    private static func aNewScanReplacesTheListAndAnEmptyOneDropsIt() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        let state = rig.launch()
+        await rig.scanEverything(state)
+        await rig.largeFiles.use([file("new.zip", "only_copy", 300)])
+        rig.clock.date += 60
+        let scan = state.largeFiles.scan()
+        state.recordFound()
+        await scan?.value
+        state.recordFound()
+        let list = try require(state.keptList(.largeFiles, now: rig.clock.date), "the new list")
+        try check(list.rows.map(\.name) == ["new.zip"] && list.finishedAt == rig.clock.date, "the new scan's rows and time: \(list)")
+        await rig.largeFiles.use([])
+        let empty = state.largeFiles.scan()
+        state.recordFound()
+        await empty?.value
+        state.recordFound()
+        try check(state.keptList(.largeFiles, now: rig.clock.date) == nil && !exists(rig.store.file(.largeFiles)), "nothing found keeps no list")
+        try check(state.foundTotals[Screen.largeFiles.rawValue]?.bytes == 0, "the tile still says so")
+    }
+
+    /// AC4: 7 days old (at launch, and while the app stays open), damaged, another version, or another scan than the figure's.
+    private static func staleDamagedAndForeignFilesAreDeleted() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        let state = rig.launch()
+        await rig.scanEverything(state)
+        let url = rig.store.file(.largeFiles)
+        let good = try Data(contentsOf: url)
+        let list = try require(state.keptLists[Screen.largeFiles.rawValue], "the list")
+        func refused(_ data: Data, _ why: String) throws {
+            try data.write(to: url)
+            try check(rig.launch().keptLists[Screen.largeFiles.rawValue] == nil && !exists(url), "\(why) is deleted and not shown")
+        }
+        try refused(Data("{".utf8), "a damaged file")
+        var other = try require(try JSONSerialization.jsonObject(with: good) as? [String: Any], "a JSON object")
+        other["version"] = KeptList.currentVersion + 1
+        try refused(try JSONSerialization.data(withJSONObject: other), "another version's")
+        try refused(try JSONEncoder().encode(KeptList(rows: list.rows, finishedAt: list.finishedAt.addingTimeInterval(-60))), "another scan's")
+        try good.write(to: url)
+        try check(rig.launch().keptLists[Screen.largeFiles.rawValue] == list, "the good file still reads")
+        rig.clock.date = list.finishedAt.addingTimeInterval(CleanLastScan.freshFor)
+        try check(state.keptList(.largeFiles, now: rig.clock.date) == nil, "at 7 days the open app no longer shows it")
+        state.expireKeptLists()
+        for screen in AppState.foundScreens { try check(!exists(rig.store.file(screen)), "and deletes \(screen.rawValue)'s file") }
+        try good.write(to: url)
+        try check(rig.launch().keptLists.isEmpty && !exists(url), "a launch after 7 days deletes it too")
+    }
+
+    private static func resetDeletesEveryListAndFigure() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        await rig.scanEverything(rig.launch())
+        let state = rig.launch()
+        try check(state.keptLists.count == AppState.foundScreens.count, "four lists before Reset")
+        state.forgetKeptLists()
+        for screen in AppState.foundScreens {
+            try check(state.keptLists[screen.rawValue] == nil && state.foundTotals[screen.rawValue] == nil && !exists(rig.store.file(screen)),
+                      "\(screen.rawValue)'s list, figure and file are gone")
+        }
+        try check(rig.launch().foundTotals.isEmpty, "after a relaunch too")
+        try check(AppSettings.resetCopy(namesLook: false).message.contains("The lists kept from your last scans are deleted."), "Reset's question says so")
+    }
+
+    /// AC5: only the fields the spec names; a browser's list holds no account and no path.
+    private static func theFileHoldsOnlyWhatARowDrawsForThePersonAlone() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        await rig.scanEverything(rig.launch())
+        let allowed: Set<String> = ["id", "name", "reason", "path", "bytes", "mark", "group"]
+        for screen in AppState.foundScreens {
+            let url = rig.store.file(screen)
+            let object = try require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], "a JSON object")
+            try check(Set(object.keys) == ["version", "finishedAt", "rows", "cut"], "\(screen.rawValue): \(object.keys.sorted())")
+            let rows = try require(object["rows"] as? [[String: Any]], "rows")
+            try check(rows.allSatisfy { Set($0.keys).isSubset(of: allowed) }, "\(screen.rawValue)'s rows hold only what they draw")
+            let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+            try check(mode == 0o600, "\(screen.rawValue)'s file is the person's alone: \(String(describing: mode))")
+        }
+        let folder = try FileManager.default.attributesOfItem(atPath: rig.store.directory.path)[.posixPermissions] as? Int
+        try check(folder == 0o700, "and so is the folder: \(String(describing: folder))")
+        try check(try rig.store.directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true, "left out of backups")
+        let browsers = try String(contentsOf: rig.store.file(.browsers), encoding: .utf8)
+        try check(!browsers.contains("me@example.com") && !browsers.contains("\"path\""), "no account and no path of a browser: \(browsers)")
+    }
+
+    private static func theLargest500RowsStayInTheirOrder() throws {
+        // Sizes rise to the middle and fall again, so the largest are neither the first nor the last rows.
+        let rows = (0..<700).map { KeptList.Row(id: $0, name: "f\($0)", bytes: UInt64($0 < 350 ? $0 : 700 - $0) + 1) }
+        let list = KeptList(rows: rows, finishedAt: Date())
+        try check(list.cut && list.rows.count == KeptList.limit, "500 of 700: \(list.rows.count)")
+        try check(list.rows.map(\.id) == list.rows.map(\.id).sorted(), "in the sheet's order")
+        let left = Set(rows.map(\.id)).subtracting(list.rows.map(\.id))
+        let smallestKept = list.rows.map(\.bytes).min() ?? 0
+        try check(rows.filter { left.contains($0.id) }.allSatisfy { $0.bytes <= smallestKept }, "none left out is larger than one kept")
+        let whole = KeptList(rows: Array(rows.prefix(KeptList.limit)), finishedAt: Date())
+        try check(!whole.cut && whole.rows.count == KeptList.limit, "500 rows are all of them")
+    }
+
+    /// AC6: a missing file goes; a link to nowhere and a path in a folder that may not be read stay.
+    private static func onlyAPathThatIsGoneIsLeftOut() throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent("tiny-kept-gone-\(UUID().uuidString)")
+        let closed = folder.appendingPathComponent("closed")
+        try manager.createDirectory(at: closed, withIntermediateDirectories: true)
+        defer {
+            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: closed.path)
+            try? manager.removeItem(at: folder)
+        }
+        let here = folder.appendingPathComponent("here"), link = folder.appendingPathComponent("link")
+        let missing = folder.appendingPathComponent("missing"), refused = closed.appendingPathComponent("inside")
+        try Data("x".utf8).write(to: here)
+        try Data("x".utf8).write(to: refused)
+        try manager.createSymbolicLink(at: link, withDestinationURL: folder.appendingPathComponent("nowhere"))
+        try manager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: closed.path)
+        let paths = [here, link, missing, refused].map(\.path)
+        let gone = KeptList.gone(paths)
+        try check(gone == [missing.path], "only the missing file: \(gone)")
+        let rows = paths.enumerated().map { KeptList.Row(id: $0.offset, name: "row", path: $0.element, bytes: 1) } + [KeptList.Row(id: 9, name: "profile", bytes: 1)]
+        let shown = KeptList(rows: rows, finishedAt: Date()).sections(without: gone).flatMap(\.rows)
+        try check(shown.map(\.id) == [0, 1, 3, 9], "its row is left out, one with no path stays: \(shown.map(\.id))")
+    }
+
+    /// AC9: off, no list is kept or shown, a failed scan forgets the figure as before, and what an earlier build kept is deleted.
+    private static func switchedOffItKeepsNothingAndDeletesWhatWasKept() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        await rig.scanEverything(rig.launch())
+        KeptListsSwitch.override = false
+        defer { KeptListsSwitch.override = true }
+        let state = rig.launch()
+        for screen in AppState.foundScreens {
+            try check(state.keptList(screen, now: rig.clock.date) == nil && !exists(rig.store.file(screen)), "\(screen.rawValue): no list, no file")
+        }
+        await rig.scanEverything(state)
+        try check(state.keptLists.isEmpty && !exists(rig.store.file(.largeFiles)), "a scan keeps none")
+        await rig.largeFiles.failScan(FfiError.Cancelled)
+        await state.largeFiles.scan()?.value
+        state.recordFound()
+        try check(state.foundTotals[Screen.largeFiles.rawValue] == nil, "and a stopped scan forgets the figure")
+        try check(!AppSettings.resetCopy(namesLook: false).message.contains("lists kept"), "Reset names no lists")
+    }
+}

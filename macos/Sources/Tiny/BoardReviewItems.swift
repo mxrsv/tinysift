@@ -42,6 +42,8 @@ import TinyEngine
     let items: [Item]
     /// More than one category in the group: each line names its tool first, as the panel's modal does (RM7).
     let showsTool: Bool
+    /// What follows from cleaning the group, for one that needs a decision (`CleanCopy.afterCleaning`); nil otherwise.
+    let after: String?
     /// The Trash's five largest and the rest in one line: it empties whole, so no tick (RP10).
     var trash: CleanReviewPanelModel.TrashContents? { panel.trash }
 
@@ -68,6 +70,10 @@ import TinyEngine
         self.panel = panel
         items = tickable + rest
         showsTool = panel.sections.count > 1
+        after = GroupReasonsSwitch.isOn ? clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
+            let ids = Set(entry.card.categoryIDs)
+            return CleanCopy.afterCleaning(entry.card, categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) })
+        } : nil
     }
 
     /// Why the shown items have no tick, and the paths core never offers beside them, once each: a note about items `Show N more` still

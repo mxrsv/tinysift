@@ -30,6 +30,8 @@ struct BoardToolHeader<Extras: View>: View {
     var scanning = false
     /// No scan button: the body already holds the sheet's one start (a sheet never scanned).
     var offersScan = true
+    /// Scan Again is the sheet's one next step (a kept list), so it takes the blue.
+    var scanLeads = false
     /// Why Scan Again cannot act now; nil when it can.
     var scanHeld: String?
     let scanAgain: () -> Void
@@ -63,6 +65,11 @@ struct BoardToolHeader<Extras: View>: View {
             extras
             if scanning {
                 BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
+            } else if offersScan, scanLeads {
+                BoardActionButton(title: "Scan Again", action: scanAgain)
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(scanHeld != nil)
+                    .help(scanHeld ?? "")
             } else if offersScan {
                 BoardSheetButton(title: "Scan Again", action: scanAgain)
                     .keyboardShortcut("r", modifiers: .command)

@@ -14,7 +14,8 @@ import TinyEngine
         try await anItemsTickMovesOnlyItsID()
         try await anItemAProcessHoldsWarns()
         try await theTrashListsItsFiveLargestWithNoTick()
-        print("PASS: 6 board Review item checks (a child opens its group and a kept scan opens nothing, the ten largest across categories "
+        try await aGroupThatNeedsADecisionSaysWhatFollows()
+        print("PASS: 7 board Review item checks (a group that needs a decision says what follows from cleaning it and no other does, a child opens its group and a kept scan opens nothing, the ten largest across categories "
               + "then Show N more for exactly the rest, report only last with no tick and why, an item's tick moves only its ID, an item a "
               + "process holds warns, the Trash's five largest with no tick)")
     }
@@ -62,6 +63,30 @@ import TinyEngine
     }
 
     // MARK: Checks
+
+    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card with one of the four pills has its line and no other card
+    /// does; Xcode names archives only where the scan found some; off, an open group has none.
+    private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
+        let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo"]
+        for entry in CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true) {
+            let after = CleanCopy.afterCleaning(entry.card, categories: [])
+            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+        }
+        let xcode = try require(CleanCatalog.smartCards.first { $0.card.id == "xc" }?.card, "the Xcode card")
+        func line(_ archives: [FfiCleanCandidate]) -> String? {
+            CleanCopy.afterCleaning(xcode, categories: [T.category(CleanCopy.xcodeArchivesID, risk: .review, candidates: archives)])
+        }
+        try check(line([]) == CleanCopy.reviewXcodeRebuilds, "no archive found, none named: \(line([]) ?? "nil")")
+        try check(line([T.candidate("ar-1")])?.hasSuffix(CleanCopy.reviewArchivesLost) == true, "an archive cannot be made again")
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        GroupReasonsSwitch.override = true
+        defer { GroupReasonsSwitch.override = nil }
+        try check(try items("trash", in: clean).after == CleanCopy.afterTrash, "the Trash says it is for good")
+        try check(try items("user-caches", in: clean).after == nil, "caches that rebuild themselves say nothing")
+        GroupReasonsSwitch.override = false
+        try check(try items("trash", in: clean).after == nil, "off, no line")
+    }
 
     /// D79: a child tile's focus opens its own group; the arrow and More open none; a kept scan's rows have no items to open.
     private static func aChildOpensItsGroupAndAKeptScanOpensNothing() async throws {
