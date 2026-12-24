@@ -15,8 +15,9 @@ import TinyEngine
         try await theQuestionStandsInTheSheet()
         try await theFlowEndsWithNothingToChoose()
         try await anotherSheetEndsTheFlow()
+        try accessIsAskedAfterTheWelcome()
         try theFlowOutlivesTheRelaunch()
-        print("PASS: 5 guided clean checks (only a fresh install; the question and the scan in the sheet; nothing found ends it; another sheet ends it; the relaunch keeps it)")
+        print("PASS: 6 guided clean checks (only a fresh install; access asked after the welcome; the question and the scan in the sheet; nothing found ends it; another sheet ends it; the relaunch keeps it)")
     }
 
     private static func onlyAFreshInstallIsWelcomed() throws {
@@ -73,17 +74,37 @@ import TinyEngine
         try check(state.guided.step == nil && state.boardSheet == .disk, "what was asked for opens and the flow ends")
     }
 
+    private static func accessIsAskedAfterTheWelcome() throws {
+        let (state, _, cleanup) = make(fullDisk: .blocked("blocked"))
+        defer { cleanup() }
+        state.guided.go(to: .welcome)
+        state.guidedStart()
+        try check(state.permissions.sheet == .guide(.fullDiskAccess) && state.guidedStep == nil, "Get Started opens the guide, and no step shows over it")
+        state.permissions.dismiss()
+        state.guidedPermissionChanged()
+        try check(state.guidedStep == .open && state.boardScanAsks, "Not Now goes on to the tile, and the first scan still asks")
+        try check(state.guided.takeResume() == nil, "a later quit does not bring the flow back")
+        let (granted, _, clean) = make(fullDisk: .observed("read"))
+        defer { clean() }
+        granted.guided.go(to: .welcome)
+        granted.guidedStart()
+        try check(granted.permissions.sheet == nil && granted.guidedStep == .open, "with access already there nothing asks")
+    }
+
     private static func theFlowOutlivesTheRelaunch() throws {
         let name = "tinysift-guided-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         let before = GuidedClean(defaults: defaults)
-        before.keepForRelaunch()
-        try check(!GuidedClean(defaults: defaults).takeResume(), "outside the flow nothing is kept")
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        before.keepForRelaunch(now: now)
+        try check(GuidedClean(defaults: defaults).takeResume(now: now) == nil, "outside the flow nothing is kept")
         before.go(to: .choose)
-        before.keepForRelaunch()
+        before.keepForRelaunch(now: now)
         let after = GuidedClean(defaults: defaults)
-        try check(after.takeResume() && !after.takeResume(), "the kept flow goes on once")
+        try check(after.takeResume(now: now) == .choose && after.takeResume(now: now) == nil, "the kept flow goes on once")
+        before.keepForRelaunch(now: now)
+        try check(after.takeResume(now: now.addingTimeInterval(86_400)) == nil, "and not a day later")
     }
 
     /// The tile's press during the tour, and the window's answer to the sheet it opens.

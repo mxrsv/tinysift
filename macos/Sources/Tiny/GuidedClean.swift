@@ -28,7 +28,7 @@ enum GuidedCleanSwitch {
 @MainActor @Observable final class GuidedClean {
     enum Step: Int, CaseIterable, Sendable { case welcome, open, scan, choose, clean }
 
-    /// The flow waits for the scan `Allow Full Disk Access` keeps across macOS's relaunch.
+    /// Where the flow goes on after macOS quits and reopens TinySift for Full Disk Access, and since when: `["step": Int, "at": Date]`.
     nonisolated static let resumeKey = "guidedCleanResumes"
 
     private(set) var step: Step?
@@ -48,13 +48,20 @@ enum GuidedCleanSwitch {
         defaults.removeObject(forKey: Self.resumeKey)
     }
 
-    /// `Allow Full Disk Access` pressed inside the flow.
-    func keepForRelaunch() { if step != nil { defaults.set(true, forKey: Self.resumeKey) } }
+    /// The guide to Full Disk Access opened inside the flow: a relaunch goes on from here.
+    func keepForRelaunch(now: Date = Date()) {
+        if let step { defaults.set(["step": step.rawValue, "at": now], forKey: Self.resumeKey) }
+    }
 
-    /// At launch, once: whether the flow goes on with the kept scan.
-    func takeResume() -> Bool {
-        defer { defaults.removeObject(forKey: Self.resumeKey) }
-        return defaults.bool(forKey: Self.resumeKey)
+    /// The guide closed with TinySift still running: a later quit does not bring the flow back.
+    func forgetRelaunch() { defaults.removeObject(forKey: Self.resumeKey) }
+
+    /// At launch, once: the step to go on from, while the relaunch is as recent as a kept scan may be.
+    func takeResume(now: Date = Date()) -> Step? {
+        defer { forgetRelaunch() }
+        guard let kept = defaults.dictionary(forKey: Self.resumeKey), let step = kept["step"] as? Int, let at = kept["at"] as? Date,
+              (0...PermissionsState.pendingScanLifetime).contains(now.timeIntervalSince(at)) else { return nil }
+        return Step(rawValue: step)
     }
 }
 
@@ -78,7 +85,21 @@ extension AppState {
     /// `Show Tour` can start: nothing scans, cleans or covers the board.
     var canShowTour: Bool { GuidedCleanSwitch.isOn && boardSheet == nil && smartCleanFolder == nil && !clean.isBusy }
 
-    /// `Get Started`, and `Show Tour`: Smart Clean's tile, which the person presses, so they know where to come back to. No sheet opens
+    /// `Get Started`: the Full Disk Access guide first, where macOS has not granted it (owner, 2026-12-24), then the tile once the guide
+    /// closes. `Not Now` leaves the first scan's own question standing.
+    func guidedStart() {
+        guidedBegin()
+        guard permissions.asksBeforeScan else { return }
+        permissions.showGuide(.fullDiskAccess)
+        guided.keepForRelaunch()
+    }
+
+    /// The guide opened or closed. Closed before the scan, the flow goes on at the tile and a later quit ends it.
+    func guidedPermissionChanged() {
+        if permissions.sheet == nil, guided.step == .open { guided.forgetRelaunch() }
+    }
+
+    /// `Get Started`'s next step, and `Show Tour`: Smart Clean's tile, which the person presses, so they know where to come back to. No sheet opens
     /// by itself (owner, 2026-12-24).
     func guidedBegin() { guided.go(to: .open) }
 

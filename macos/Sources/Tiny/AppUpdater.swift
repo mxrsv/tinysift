@@ -277,10 +277,12 @@ import TinyEngine
         }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
-        let resumesGuide = state.guided.takeResume()
+        let resumed = GuidedCleanSwitch.isOn && !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
         if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
-            if resumesGuide, scan == .boardSmartClean, GuidedCleanSwitch.isOn { state.guided.go(to: .choose) }
+            if resumed == .choose, scan == .boardSmartClean { state.guided.go(to: .choose) }
             state.resumeScan(scan)
+        } else if resumed == .open {
+            state.guided.go(to: .open)
         }
 #if !TINY_LOGIC_CHECKS
         startMenuBar()

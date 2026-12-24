@@ -22,7 +22,7 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 
 ## Out of scope
 
-- The Full Disk Access guide's own screen, Finder Automation, and Settings › Permissions.
+- What the Full Disk Access guide says and draws, Finder Automation, and Settings › Permissions.
 - What a scan finds, what is ticked ahead, the confirmation, and every deletion route.
 - The scans of Large Files, Duplicates, Projects, Docker and Browsers: they already run in their sheets (D94).
 - A folder's Smart Clean, which already runs in the sheet (D103).
@@ -38,11 +38,12 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 | D3 | Onboarding is a card with a picture (kind B of the five shown), cut from three cards to one. | The welcome is one card: picture, title, one line, the promise of D6, `Skip`, `Get Started`. | AC4, AC8 |
 | D4 | The tour mainly teaches how to clean. | The steps after the welcome point at Smart Clean's tile, Scan, the groups and Clean, and at nothing else. | AC4 |
 | D5 | A dark overlay surrounds what a step points at (chosen over no overlay). | Everything but the pointed control is dimmed; the control keeps its colours and wears the blue ring. | AC8 |
-| D6 | The welcome says that nothing is deleted without the person's yes; the permission stays with the scan, with no screen of its own. | `Nothing is deleted until you confirm.` stands on the card. Full Disk Access is asked when `Scan this Mac` is pressed. | AC2, AC8 |
+| D6 | The welcome says that nothing is deleted without the person's yes; the first scan still asks for access it does not have. | `Nothing is deleted until you confirm.` stands on the card. Full Disk Access is asked when `Scan this Mac` is pressed. | AC2, AC8 |
 | D7 | The tour starts on the board; no sheet opens by itself (after trying the first build, 2026-12-24). | `Get Started` and `Show Tour` light Smart Clean's tile alone. The person presses it, the sheet opens, and the next step points at Scan. | AC4, AC5 |
+| D8 | Onboarding asks for Full Disk Access right after the welcome, with a button that opens System Settings and `Not Now` (2026-12-24; replaces asking only at the scan). | `Get Started` opens the app's own three-step guide where macOS has not granted access, else goes on. Closing it, granted or not, goes on to the tile. | AC2, AC4 |
 
 These change decisions of [widget-board](2026-12-13-widget-board.md), whose rows are amended in the commit that builds each part:
-D32 (the question under the tile) and D151 (the failed tile's Scan Again scans on the board) by D1; D33 and D65 (no welcome step; the look
+D32 (the question under the tile) and D151 (the failed tile's Scan Again scans on the board) by D1; D33 and D65 (no welcome step, which D33 also says of Full Disk Access, now asked by D8; the look
 picker stays gone) by D3; D27 (the board is not dimmed) by D5; D23 (the `…` menu) by `Show Tour`. D34 stands for the bar in both places.
 D265 stands: on a scanning tile only the round Stop takes a click.
 
@@ -68,6 +69,7 @@ Drawn in the mock the owner approved, but for the tile's step (D7). The words on
 | Opening the sheet any other way still scans nothing (D94). During the tour the tile opens it without scanning, so the next step can point at the real button; outside the tour the same press scans (D1). | D94; Agent's choice |
 | Closing the sheet during a scan does not stop it; the tile shows the progress, as today. | D94 |
 | A fresh install is a launch whose defaults hold neither [`PermissionState.introKey`](../../macos/Sources/Tiny/PermissionState.swift) nor a stored look, read where [`FirstRunLook`](../../macos/Sources/Tiny/FirstRunLook.swift) reads them, before this launch writes any key. Today's app writes the first one at every launch that finds it missing. Step 2 of the build checks that the released 0.16 does too; if not, it adds a key 0.16 always writes. | Code read; 0.16 not checked |
+| The guide has no dot of its own: it is the app's existing sheet, and a Mac with access granted never sees it. `Show Tour` does not open it. Reopened by macOS within 30 minutes of the guide, the flow goes on at the tile. | Agent's choice |
 | The welcome shows once and counts as seen when it appears, so quitting halfway does not bring it back. | Agent's choice, from Apple's onboarding guidance |
 | `Skip`, on the card or a step, and Esc end the whole flow and leave the sheet as it is. A click on the dim does nothing, so a stray click does not lose the tour. | Agent's choice |
 | Pressing the tile and `Scan this Mac` is how steps 2 and 3 end. In step 4 the ticks work too. In step 5 the Clean button does not act until `Done`: the tour never leads into a deletion by itself. | Agent's choice |

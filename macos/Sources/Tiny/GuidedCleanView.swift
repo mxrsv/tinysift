@@ -69,7 +69,7 @@ struct GuidedCleanHost: View {
                 switch step {
                 case nil: EmptyView()
                 case .welcome:
-                    GuidedWelcome(skip: { state.guided.end() }, start: { state.guidedBegin() }).transition(.opacity)
+                    GuidedWelcome(skip: { state.guided.end() }, start: { state.guidedStart() }).transition(.opacity)
                 case let step?:
                     GuidedStepOverlay(step: step, target: target(step, in: geometry), last: step == .clean || state.clean.selection.isEmpty,
                                       skip: { state.guided.end() }, next: { step == .choose ? state.guidedNext() : state.guided.end() })
@@ -82,6 +82,7 @@ struct GuidedCleanHost: View {
         .environment(\.colorScheme, .dark)
         .onChange(of: state.clean.phase) { state.guidedPhaseChanged() }
         .onChange(of: state.boardSheet?.kind) { state.guidedSheetChanged() }
+        .onChange(of: state.permissions.sheet == nil) { state.guidedPermissionChanged() }
     }
 
     private func target(_ step: GuidedClean.Step, in geometry: GeometryProxy) -> CGRect? {
