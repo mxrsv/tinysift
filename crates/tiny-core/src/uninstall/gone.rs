@@ -13,6 +13,8 @@
 //! - the identifier was an app's, not a library's: it has a container or a
 //!   saved window state, or settings beside something else;
 //! - all of it could be read, and nothing in it changed for [`IDLE_DAYS`].
+//!   One that fails this keeps every app of its vendor off the list: the rest
+//!   may be its parts.
 //!
 //! An app on a disk that is not connected, or one outside the app folders that
 //! Spotlight has not indexed, can still be listed.
@@ -25,9 +27,11 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use rayon::prelude::*;
+
 use super::ownership::valid_bundle_id;
 use super::AppEntry;
-use crate::clean::fs_safe::{is_dir_safe, read_entries, size_all_newest_checked};
+use crate::clean::fs_safe::{is_dir_safe, size_all_newest_checked};
 use crate::clean::providers::app_orphans::spotlight_bundle_ids;
 use crate::clean::scan_context::ScanContext;
 use crate::engine_error;
@@ -70,6 +74,15 @@ const fn place(folder: &'static str, suffix: &'static str, is_folder: bool, proo
         suffix,
         is_folder,
         proof,
+    }
+}
+
+impl Place {
+    /// The identifier an entry's name gives. A name with another place's
+    /// suffix gives none: `x.y.savedState`.
+    fn id_in<'a>(&self, name: &'a OsStr) -> Option<&'a str> {
+        let id = name.to_str()?.strip_suffix(self.suffix)?;
+        (valid_bundle_id(id) && !is_macos_own(id)).then_some(id)
     }
 }
 
@@ -231,7 +244,11 @@ const NO_APPS_INSIDE: [&str; 3] = [".git", "_cacache", "node_modules"];
 /// `applications`, and in [`TOOL_APP_DIRS`]. The Trash is left out: an app
 /// there is gone, and macOS asks before it is read. So is macOS's own data,
 /// where Contacts' folder makes it ask too. Links are not followed.
-fn unindexed_apps(home: &Path, applications: &Path, cancelled: &dyn Fn() -> bool) -> Vec<PathBuf> {
+fn unindexed_apps(
+    home: &Path,
+    applications: &Path,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Vec<PathBuf> {
     let subfolders = |folder: &Path| -> Vec<PathBuf> {
         let entries = fs::read_dir(folder).into_iter().flatten().flatten();
         entries
@@ -246,22 +263,30 @@ fn unindexed_apps(home: &Path, applications: &Path, cancelled: &dyn Fn() -> bool
     let hidden = [home, applications]
         .into_iter()
         .flat_map(|root| subfolders(root).into_iter().filter(is_hidden));
-    let mut folders: Vec<(PathBuf, usize)> = hidden
+    let mut folders: Vec<PathBuf> = hidden
         .chain(TOOL_APP_DIRS.map(|dir| home.join(dir)))
-        .map(|folder| (folder, 1))
         .collect();
+    let list = |folder: &PathBuf| match cancelled() {
+        true => Vec::new(),
+        false => subfolders(folder),
+    };
+    // Tens of thousands of folders on a developer's Mac.
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .thread_name(|i| format!("tiny-unindexed-apps-{i}"))
+        .build()
+        .ok();
     let mut apps = Vec::new();
-    while let Some((folder, depth)) = folders.pop() {
-        if cancelled() {
-            break;
-        }
-        for path in subfolders(&folder) {
-            if path.extension() == Some(OsStr::new("app")) && is_bundle(&path) {
-                apps.push(path);
-            } else if depth < TOOL_APP_DEPTH && !is_skipped(&path) {
-                folders.push((path, depth + 1));
-            }
-        }
+    for _ in 0..TOOL_APP_DEPTH {
+        let below: Vec<PathBuf> = match &pool {
+            Some(pool) => pool.install(|| folders.par_iter().flat_map_iter(list).collect()),
+            None => folders.iter().flat_map(list).collect(),
+        };
+        let (found, rest): (Vec<_>, Vec<_>) = below
+            .into_iter()
+            .partition(|path| path.extension() == Some(OsStr::new("app")) && is_bundle(path));
+        apps.extend(found);
+        folders = rest.into_iter().filter(|path| !is_skipped(path)).collect();
     }
     apps
 }
@@ -356,6 +381,8 @@ fn running_bundle_ids(home: &Path) -> Vec<String> {
 /// One app that is gone and what it left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GoneApp {
+    /// The labels all its identifiers share: its own, or the start of its
+    /// parts' when only those are left.
     pub bundle_id: String,
     /// Largest first; its helpers' and extensions' included.
     pub paths: Vec<PathBuf>,
@@ -392,12 +419,7 @@ pub fn find_gone_apps(
             continue;
         }
         let listing = ScanContext::worker(cancel);
-        found.extend(
-            read_entries(&folder, &folder, &listing)
-                .into_iter()
-                .filter_map(|(path, meta)| Found::new(path, &meta, place))
-                .filter(|found| !present.claims(&found.id)),
-        );
+        found.extend(entries_of_gone(place, &folder, present, &listing));
         if !listing.take_findings().unreadable.is_empty() {
             unread_places.push(folder);
         }
@@ -414,6 +436,8 @@ pub fn find_gone_apps(
     let sizing = ScanContext::worker(cancel);
     let mut measured = size_all_newest_checked(&paths, &sizing).into_iter();
     let unreadable = sizing.take_findings().unreadable;
+    // The vendors with an app that may still be in use.
+    let mut in_use: HashSet<Option<String>> = HashSet::new();
     let mut apps: Vec<GoneApp> = kept
         .into_iter()
         .filter_map(|(bundle_id, found)| {
@@ -430,17 +454,23 @@ pub fn find_gone_apps(
                 .collect();
             if !unread.is_empty() {
                 unread_places.extend(unread);
+                in_use.insert(vendor(&bundle_id));
+                return None;
+            }
+            let last_changed = sized.iter().map(|(_, at, _)| *at).max().unwrap_or(now);
+            if now - last_changed < IDLE_DAYS * SECONDS_PER_DAY {
+                in_use.insert(vendor(&bundle_id));
                 return None;
             }
             Some(GoneApp {
                 bundle_id,
                 size: sized.iter().map(|(size, ..)| size).sum(),
-                last_changed: sized.iter().map(|(_, at, _)| *at).max().unwrap_or(now),
+                last_changed,
                 paths: sized.into_iter().map(|(.., path)| path).collect(),
             })
         })
-        .filter(|app| now - app.last_changed >= IDLE_DAYS * SECONDS_PER_DAY)
         .collect();
+    apps.retain(|app| !in_use.contains(&vendor(&app.bundle_id)));
     apps.sort_by(|a, b| {
         b.size
             .cmp(&a.size)
@@ -464,29 +494,56 @@ struct Found {
     changed: i64,
 }
 
-impl Found {
-    fn new(path: PathBuf, meta: &fs::Metadata, place: &Place) -> Option<Self> {
-        let kind = meta.file_type();
-        if !(if place.is_folder {
-            kind.is_dir()
-        } else {
-            kind.is_file()
-        }) {
-            return None;
+/// The entries of `folder` that belong to no app in `present`. Names are read
+/// before anything else: Preferences can hold a hundred thousand files that
+/// name no app.
+fn entries_of_gone(
+    place: &Place,
+    folder: &Path,
+    present: &PresentApps,
+    listing: &ScanContext<'_>,
+) -> Vec<Found> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) => {
+            listing.note_unreadable(folder, &e);
+            return Vec::new();
         }
-        let name = path.file_name().and_then(OsStr::to_str)?;
-        let id = name.strip_suffix(place.suffix)?;
-        // A name with another place's suffix is no identifier: `x.y.savedState`.
-        if !valid_bundle_id(id) || is_macos_own(id) {
-            return None;
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                listing.note_unreadable(folder, &e);
+                continue;
+            }
+        };
+        let name = entry.file_name();
+        let Some(id) = place.id_in(&name).filter(|id| !present.claims(id)) else {
+            continue;
+        };
+        let path = entry.path();
+        match fs::symlink_metadata(&path) {
+            Ok(meta)
+                if (if place.is_folder {
+                    meta.is_dir()
+                } else {
+                    meta.is_file()
+                }) =>
+            {
+                found.push(Found {
+                    id: id.to_string(),
+                    proof: place.proof,
+                    changed: meta.mtime(),
+                    path,
+                });
+            }
+            Ok(_) => {}
+            Err(e) => listing.note_unreadable(folder, &e),
         }
-        Some(Self {
-            id: id.to_string(),
-            proof: place.proof,
-            changed: meta.mtime(),
-            path,
-        })
     }
+    found
 }
 
 /// macOS's own names, `com.apple.` also behind a prefix (`group.com.apple.`).
@@ -494,8 +551,21 @@ fn is_macos_own(id: &str) -> bool {
     format!(".{}.", id.to_ascii_lowercase()).contains(".com.apple.")
 }
 
-/// Groups by identifier, without case. An identifier that extends another
-/// found one at a dot (`com.acme.Notes.Widget`) counts as that app's.
+/// Second labels that name a host or a country's domain, not a vendor:
+/// `com.github.acme.Paint`, `uk.co.acme.Paint`.
+const SHARED_SECOND_LABELS: [&str; 6] = ["github", "gitlab", "co", "com", "net", "org"];
+
+/// How many labels name an app: `com.acme.Paint`. What follows names a part or
+/// an edition of it.
+fn app_labels(id: &str) -> usize {
+    match id.split('.').nth(1) {
+        Some(second) if SHARED_SECOND_LABELS.contains(&second) => 4,
+        _ => 3,
+    }
+}
+
+/// Groups by app, without case: identifiers that share the labels that name an
+/// app, or that extend a shorter one found.
 fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
     let ids: HashSet<String> = found
         .iter()
@@ -504,25 +574,36 @@ fn by_app(found: Vec<Found>) -> Vec<(String, Vec<Found>)> {
     let mut groups: BTreeMap<String, Vec<Found>> = BTreeMap::new();
     for found in found {
         let id = found.id.to_ascii_lowercase();
+        let named_by = app_labels(&id);
         let app = id
             .match_indices('.')
-            .map(|(dot, _)| &id[..dot])
-            .find(|shorter| ids.contains(*shorter))
-            .unwrap_or(&id)
+            .enumerate()
+            .map(|(dots, (at, _))| (dots + 1, &id[..at]))
+            .find(|(labels, shorter)| *labels == named_by || ids.contains(*shorter))
+            .map_or(id.as_str(), |(_, shorter)| shorter)
             .to_string();
         groups.entry(app).or_default().push(found);
     }
     groups
-        .into_iter()
-        .map(|(app, found)| {
-            // As the app writes it, not lowercased.
-            let id = found
-                .iter()
-                .find(|found| found.id.eq_ignore_ascii_case(&app))
-                .map_or(app, |found| found.id.clone());
-            (id, found)
-        })
+        .into_values()
+        .map(|found| (shared_labels(&found), found))
         .collect()
+}
+
+/// The labels the identifiers of `found` all start with, as the first writes them.
+fn shared_labels(found: &[Found]) -> String {
+    let mut shared: Vec<&str> = found
+        .first()
+        .map_or_else(Vec::new, |first| first.id.split('.').collect());
+    for other in found {
+        let same = shared
+            .iter()
+            .zip(other.id.split('.'))
+            .take_while(|(a, b)| a.eq_ignore_ascii_case(b))
+            .count();
+        shared.truncate(same);
+    }
+    shared.join(".")
 }
 
 fn was_an_app(found: &[Found]) -> bool {
@@ -659,6 +740,52 @@ mod tests {
         assert!(home.ids(&["com.other.App"]).is_empty());
         home.file("Preferences/org.acme.Paint.plist", 10, edge);
         assert_eq!(home.ids(&["com.other.App"]), ["org.acme.Paint"]);
+    }
+
+    #[test]
+    fn an_app_that_may_be_in_use_keeps_its_vendors_other_parts_off_the_list() {
+        let home = Home::new();
+        home.file("Containers/org.acme.Paint/Data/a", 10, NOW);
+        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        assert_eq!(home.ids(&["com.other.App"]), ["net.site.Draw"]);
+    }
+
+    #[test]
+    fn parts_and_editions_of_one_app_are_one_row() {
+        let home = Home::new();
+        for id in [
+            // Only parts are left.
+            "org.acme.paint-pro.Share",
+            "org.acme.paint-pro.Preview",
+            // An edition, its part, and a part of another edition.
+            "net.site.draw.mas",
+            "net.site.draw.mas.Focus",
+            "net.site.draw.Focus",
+            // One part alone keeps its whole name.
+            "org.lone.Writer.Widget",
+            // Two apps of one author, on a host and under a country's domain.
+            "com.github.author.One",
+            "com.github.author.Two",
+            "uk.co.maker.One",
+            "uk.co.maker.Two",
+        ] {
+            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+        }
+        let mut ids = home.ids(&["com.other.App"]);
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "com.github.author.One",
+                "com.github.author.Two",
+                "net.site.draw",
+                "org.acme.paint-pro",
+                "org.lone.Writer.Widget",
+                "uk.co.maker.One",
+                "uk.co.maker.Two",
+            ]
+        );
     }
 
     #[test]
