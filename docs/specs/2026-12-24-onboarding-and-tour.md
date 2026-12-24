@@ -35,9 +35,10 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 | --- | --- | --- | --- |
 | D1 | Smart Clean scans in one place, its sheet. | Pressing `Scan this Mac` on the tile opens the sheet and starts there; the question, the progress and the results show in it. No popover hangs from the tile for a scan. | AC1, AC2 |
 | D2 | Onboarding and the tour are one flow. | One row of four dots: welcome, scan, choose, Clean. | AC4 |
-| D3 | Onboarding is a card with a picture (kind B of the five shown), cut from three cards to one. | The welcome is one card: picture, title, one line, `Skip`, `Get Started`. | AC4, AC8 |
+| D3 | Onboarding is a card with a picture (kind B of the five shown), cut from three cards to one. | The welcome is one card: picture, title, one line, the promise of D6, `Skip`, `Get Started`. | AC4, AC8 |
 | D4 | The tour mainly teaches how to clean. | The three steps after the welcome point at Scan, the groups and Clean, and at nothing else. | AC4 |
 | D5 | A dark overlay surrounds what a step points at (chosen over no overlay). | Everything but the pointed control is dimmed; the control keeps its colours and wears the blue ring. | AC8 |
+| D6 | The welcome says that nothing is deleted without the person's yes; the permission stays with the scan, with no screen of its own. | `Nothing is deleted until you confirm.` stands on the card. Full Disk Access is asked when `Scan this Mac` is pressed. | AC2, AC8 |
 
 These change decisions of [widget-board](2026-12-13-widget-board.md), whose rows are amended in the commit that builds each part:
 D32 (the question under the tile) and D151 (the failed tile's Scan Again scans on the board) by D1; D33 and D65 (no welcome step; the look
@@ -50,7 +51,7 @@ Drawn in the mock the owner approved. The words on the sheet itself are today's,
 
 | Place | Title | Line | Buttons |
 | --- | --- | --- | --- |
-| Welcome card, with a picture of the board | Welcome to TinySift | See what fills your Mac, and clear it safely. | Skip, Get Started |
+| Welcome card, with a picture of the board | Welcome to TinySift | See what fills your Mac, and clear it safely. Under it, quieter: Nothing is deleted until you confirm. | Skip, Get Started |
 | Step 2, at the sheet's `Scan this Mac` | Scan first | It only reads. Nothing is removed. | Skip |
 | The question, in the sheet | Full Disk Access | Without it, some folders are left out. Scanning only reads. | Scan Without It, Allow Full Disk Access |
 | Step 3, at the groups | Choose what goes | Uncheck anything you want to keep. | Skip, Next |
@@ -72,6 +73,7 @@ Drawn in the mock the owner approved. The words on the sheet itself are today's,
 | Steps are drawn inside the window, found by anchor (`BoardPopoverAnchor`, [`BoardView`](../../macos/Sources/Tiny/BoardView.swift)); a system popover closes on an outside click and sits outside the dim. | Agent's choice |
 | The welcome's picture is drawn by the app's own views over fixed sample figures, so it never shows an old design. VoiceOver skips it. | Agent's choice |
 | `Show Tour` opens the sheet at the first step that fits: scan when nothing was scanned, else choose. It is off while Smart Clean scans or cleans, and while another sheet or Edit Board is open. | Agent's choice |
+| D6's promise holds on every page: Smart Clean, Large Files, Duplicates, Projects, Docker, Browsers, Applications and Leftovers each confirm first. `Scheduled Clean`, off for release, moves caches to the Trash with no dialog once chosen in Settings: read the line again before that switch goes on. | Code read |
 | Built after 0.17.0, whose scope is frozen (R6 of [release-0.17](2026-12-20-release-0.17.md)). | R6 |
 
 ## Behavior and error cases

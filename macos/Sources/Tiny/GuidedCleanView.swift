@@ -216,7 +216,7 @@ struct GuidedDots: View {
     }
 }
 
-/// The welcome: a picture of the board, one title, one line, `Skip` and `Get Started`.
+/// The welcome: a picture of the board, one title, one line, the promise about deleting, `Skip` and `Get Started`.
 struct GuidedWelcome: View {
     let skip: () -> Void
     let start: () -> Void
@@ -236,6 +236,7 @@ struct GuidedWelcome: View {
                     Text("Welcome to TinySift").font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value)
                         .accessibilityAddTraits(.isHeader).accessibilityFocused($titled)
                     Text("See what fills your Mac, and clear it safely.").font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
+                    Text("Nothing is deleted until you confirm.").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
                 }
                 .padding(.top, Theme.Space.s4)
                 Spacer(minLength: Theme.Space.s4)
