@@ -290,7 +290,7 @@ extension AppState {
     }
 
     /// What follows a finished scheduled scan: the schedule's own Clean when the person turned it on, then one notice. A Clean's words are
-    /// also shown in the app, since files moved and macOS may not be allowed to say so.
+    /// also shown in the app until dismissed, since files moved and macOS may not be allowed to say so.
     func scheduledScanFinished(sayFound: @escaping () async -> Void, say: @escaping (String) async -> Void) async {
         let isOn = { ScheduledCleanSwitch.isOn && self.settings.scanAlsoCleans && self.settings.scanSchedule != .off }
         let isQuiet = { self.isQuietForScheduledScan }
@@ -306,7 +306,7 @@ extension AppState {
             sayFound: sayFound,
             say: { words in
                 // A run that broke off has its own notice already (`CleanState.execute`).
-                if words != ScheduledCleanCopy.unknown { self.actions.post(ActionNotice(tone: .info, text: words)) }
+                if words != ScheduledCleanCopy.unknown { self.actions.post(ActionNotice(tone: .info, text: words, staysUntilDismissed: true)) }
                 await say(words)
             },
             amount: CleanCopy.bytes

@@ -48,6 +48,8 @@ struct ActionNotice: Equatable {
     enum Tone { case success, info, warning, failure, unknown }
     let tone: Tone
     let text: String
+    /// It speaks for work done while nobody watched, so it waits for the person (`ActionToast.lingers`).
+    var staysUntilDismissed = false
 }
 
 /// User-facing copy for every action, outcome and refusal. Rust decides; Swift explains.

@@ -791,23 +791,26 @@ final class CleanState {
 
     /// The schedule's own Clean, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
     /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has. `stillWanted` is asked after the wait
-    /// for core: the person may have turned it off, or come back to the app.
+    /// for core: the person may have turned it off, or opened something the run would disturb.
     func cleanUnattended(stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
         guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended() else { return .nothing }
         guard phase == .ready, !isBusy, pendingConfirmation == nil, stillWanted(), let run = execute(preview) else { return .nothing }
         let id = operation
         unattendedRun = id
         await run.value
+        // What vanished by itself did not stay, and nothing is left of it to tick.
+        let vanished = Set(id != nil && reportRun == id ? (report?.results ?? []).filter {
+            if case .skipped(reason: .missing, detail: _) = $0.outcome { true } else { false }
+        }.map(\.candidateId) : [])
         if let held = deferredStart {
-            let left = ScheduledCleanRule.heldTicks(held.ids, afterCleaning: cleanedIDs)
+            let left = ScheduledCleanRule.heldTicks(held.ids, afterCleaning: cleanedIDs.union(vanished))
             deferredStart = left.isEmpty ? nil : (held.discovery, left)
+            followSelectionInLastScan()
         }
         if let id, brokenRun == id { return .unknown }
         guard let id, reportRun == id, let report else { return .nothing }
-        // What vanished by itself did not stay.
-        let vanished = report.results.filter { if case .skipped(reason: .missing, detail: _) = $0.outcome { true } else { false } }.count
         return .done(moved: report.bytesMovedToTrash, items: Int(report.movedCount),
-                     stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount) - vanished, stopped: report.stopped == .cancelled)
+                     stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount) - vanished.count, stopped: report.stopped == .cancelled)
     }
 
     /// The person turned the schedule or its Clean off: its run ends before the next item. What moved already stays in the Trash.
