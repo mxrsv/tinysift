@@ -711,7 +711,7 @@ is on, so a release build does not look.
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
 whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four

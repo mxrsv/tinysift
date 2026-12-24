@@ -177,7 +177,13 @@ pub fn present_apps(
             && !inventory.iter().any(|app| path.starts_with(&app.path))
     });
     let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
-    for app in unindexed_apps(home, Path::new(super::APPLICATIONS_DIR), &cancelled) {
+    let applications = Path::new(super::APPLICATIONS_DIR);
+    let mut others = unindexed_apps(home, applications, &cancelled);
+    for folder in [applications, &home.join("Applications")] {
+        others.extend(apps_in_subfolders(folder, full_access));
+    }
+    others.retain(|path| !inventory.iter().any(|app| app.path == *path));
+    for app in others {
         if cancelled() {
             break;
         }
@@ -304,6 +310,30 @@ fn unindexed_apps(
     apps
 }
 
+/// The apps in the folders of `applications`, one level down, which can be
+/// links to where Spotlight does not look. Links are followed only with
+/// `full_access`: they can lead where macOS would ask.
+fn apps_in_subfolders(applications: &Path, full_access: bool) -> Vec<PathBuf> {
+    let folders = |folder: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries
+            .filter(|entry| {
+                entry.file_type().is_ok_and(|kind| {
+                    kind.is_dir() || (kind.is_symlink() && full_access && entry.path().is_dir())
+                })
+            })
+            .map(|entry| entry.path())
+            .collect()
+    };
+    let is_app = |path: &PathBuf| path.extension() == Some(OsStr::new("app"));
+    folders(applications)
+        .iter()
+        .filter(|path| !is_app(path))
+        .flat_map(|folder| folders(folder))
+        .filter(is_app)
+        .collect()
+}
+
 fn is_skipped(folder: &Path) -> bool {
     let name = folder.file_name().and_then(OsStr::to_str);
     name.is_none_or(|name| {
@@ -318,10 +348,14 @@ fn is_bundle(folder: &Path) -> bool {
         .any(|plist| folder.join(plist).is_file())
 }
 
+/// Whether a bundle's plist could be read, so that one without an identifier
+/// has none. A linked plist is not read.
 fn can_read_plist(bundle: &Path) -> bool {
-    ["Contents/Info.plist", "Info.plist"]
-        .iter()
-        .any(|plist| fs::File::open(bundle.join(plist)).is_ok())
+    ["Contents/Info.plist", "Info.plist"].iter().any(|plist| {
+        let plist = bundle.join(plist);
+        fs::symlink_metadata(&plist).is_ok_and(|meta| meta.is_file())
+            && fs::File::open(&plist).is_ok()
+    })
 }
 
 /// How far below an app its helpers are looked for:
@@ -426,9 +460,9 @@ const PLUG_IN_DEPTH: usize = 3;
 
 /// The identifiers of the plug-ins in a `Library` folder, and what could not be
 /// read. A plug-in without an identifier names no vendor and is passed over, as
-/// is a hidden folder, where macOS stages its own. A plug-in may be a link, as
-/// Homebrew's Java is; it is read only with `full_access`, since it can lead
-/// where macOS would ask. No other link is followed.
+/// is a hidden folder, where macOS stages its own. A plug-in, or a folder of
+/// them, may be a link, as Homebrew's Java is; it is followed only with
+/// `full_access`, since it can lead where macOS would ask.
 fn plug_in_ids(library: &Path, full_access: bool) -> (Vec<String>, Vec<PathBuf>) {
     let (mut ids, mut unread) = (Vec::new(), Vec::new());
     let mut folders: Vec<(PathBuf, usize)> = PLUG_IN_DIRS
@@ -445,20 +479,20 @@ fn plug_in_ids(library: &Path, full_access: bool) -> (Vec<String>, Vec<PathBuf>)
             }
         };
         for entry in entries.flatten() {
-            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-            let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
-            if hidden || !(is_folder || is_link && full_access) {
+            let path = entry.path();
+            let is_folder = entry.file_type().is_ok_and(|kind| {
+                kind.is_dir() || (kind.is_symlink() && full_access && path.is_dir())
+            });
+            if !is_folder || entry.file_name().as_encoded_bytes().starts_with(b".") {
                 continue;
             }
-            let path = entry.path();
             if is_bundle(&path) {
                 match bundle_id(&path) {
                     Some(id) => ids.push(id),
                     None if !can_read_plist(&path) => unread.push(path),
                     None => {}
                 }
-            } else if is_folder && depth < PLUG_IN_DEPTH {
+            } else if depth < PLUG_IN_DEPTH {
                 folders.push((path, depth + 1));
             }
         }
@@ -1036,6 +1070,10 @@ mod tests {
         let elsewhere = home.0.path().join("linked");
         fs::rename(home.path("Java/JavaVirtualMachines/c.jdk"), &elsewhere).unwrap();
         symlink(&elsewhere, links.join("c.jdk")).unwrap();
+        // A whole folder of plug-ins kept somewhere else.
+        let moved = home.0.path().join("sounds");
+        fs::rename(home.path("Audio/Plug-Ins/VST3"), &moved).unwrap();
+        symlink(&moved, home.path("Audio/Plug-Ins/VST3")).unwrap();
         fs::create_dir_all(home.path("PreferencePanes/.staging")).unwrap();
         let close = |path: &Path, bits| {
             use std::os::unix::fs::PermissionsExt;
@@ -1048,10 +1086,24 @@ mod tests {
         assert_eq!(ids, ["net.java.c", "org.pane.A", "org.sound.B"]);
         assert!(unread.is_empty());
         let (ids, _) = plug_in_ids(&home.path(""), false);
-        assert_eq!(ids.len(), 2);
+        assert_eq!(ids, ["org.pane.A"]);
 
         use crate::clean::runner::test_support::MockRunner;
-        let maker = home.path("Audio/Plug-Ins/VST3/Closed");
+        let maker = home.path("Audio/Plug-Ins/Closed");
+        let linked = home.0.path().join("store/Z.app/Contents");
+        fs::create_dir_all(&linked).unwrap();
+        fs::copy(
+            elsewhere.join("Contents/Info.plist"),
+            linked.join("Info.plist"),
+        )
+        .unwrap();
+        fs::create_dir_all(home.0.path().join("Applications")).unwrap();
+        symlink(
+            home.0.path().join("store"),
+            home.0.path().join("Applications/Linked Apps"),
+        )
+        .unwrap();
+        fs::remove_file(links.join("c.jdk")).unwrap();
         fs::create_dir_all(&maker).unwrap();
         close(&maker, 0o000);
         let runner = MockRunner::new().with_exit(
@@ -1060,10 +1112,12 @@ mod tests {
             0,
             "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n",
         );
-        let present = present_apps(home.0.path(), &[], &runner, false, None).unwrap();
+        let present = present_apps(home.0.path(), &[], &runner, true, None).unwrap();
         close(&maker, 0o755);
         close(&staging, 0o755);
         assert!(present.claims("org.pane.Other"));
+        // Only the app in the linked folder has this vendor now.
+        assert!(present.claims("net.java.Other"));
         assert!(present.unidentified.contains(&maker));
     }
 
