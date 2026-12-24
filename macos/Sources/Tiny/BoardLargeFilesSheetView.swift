@@ -80,8 +80,7 @@ struct BoardLargeFilesSheetView: View {
                 list
                 footer(sheet)
             } else {
-                body(files)
-                Spacer(minLength: 0)
+                BoardSheetCentred { body(files) }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: files.detailsID)

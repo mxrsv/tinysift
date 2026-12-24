@@ -90,6 +90,13 @@ Things that are not obvious from reading one file.
   folder and `user-caches` leave it out; without one (pyenv, conda, python.org) it stays a
   `user-caches` folder, so it is never counted twice or left uncleanable
   ([`purged_caches.rs`](../../crates/tiny-core/src/clean/providers/purged_caches.rs)).
+- **A `pip3` empties only the parts of the cache its version knows.** pip before 23.3 purges `http`
+  and `wheels`, never the `http-v2` a later pip fills, and before pip 22 a purge that finds nothing exits
+  1 with `No matching packages`. The Command Line Tools ship pip 21.2.4, so the same bytes were
+  offered and failed on every Clean (2026-12-22). `pip-cache` lists the folder only while that
+  `pip3 cache info` counts an HTTP file or a wheel, and an unclear answer keeps it listed. What the
+  `pip3` cannot empty is then offered nowhere, in Trash mode too, and while it can empty part, the
+  "up to" size is still the whole folder's.
 
 ## Cleanup sizes
 

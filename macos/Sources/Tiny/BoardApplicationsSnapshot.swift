@@ -15,20 +15,22 @@ import TinyEngine
 /// `board-applications-quit-refused` (D216): the app was asked to quit and did not. `board-applications-updating`: an update running.
 /// `board-applications-updates` (D213): the update review in the sheet's place.
 /// `board-applications-uninstall` (D97): Discord's review. `board-applications-uninstall-running`: Spotify's, with the app-running banner.
+/// `board-applications-uninstall-named`: Claude's, with a folder found by its name unticked, one ticked and one another app uses too.
 /// `board-applications-uninstalled`: the list after a run, its result line. `board-applications-report` (D213): Show Details.
 extension Main {
     static let boardApplicationsScenes: Set<SnapshotScene> = [
         .boardApplications, .boardApplicationsBlocked, .boardApplicationsMany, .boardApplicationsCalculating, .boardApplicationsFirst,
         .boardApplicationsEmpty, .boardApplicationsFailed, .boardApplicationsWaiting, .boardApplicationsNoMatch, .boardApplicationsNoHomebrew,
         .boardApplicationsQuitRefused, .boardApplicationsUpdating, .boardApplicationsUpdates, .boardApplicationsUninstall,
-        .boardApplicationsUninstallRunning, .boardApplicationsUninstalled, .boardApplicationsReport,
+        .boardApplicationsUninstallRunning, .boardApplicationsUninstallNamed, .boardApplicationsUninstalled, .boardApplicationsReport,
     ]
 
     @MainActor static func renderBoardApplications(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let engine: any UninstallEngine = switch scene {
         case .boardApplicationsFirst: DisplayUninstallEngine(listing: .stalls)
         case .boardApplicationsEmpty: DisplayUninstallEngine(listing: .empty)
-        case .boardApplicationsUninstall, .boardApplicationsUninstallRunning, .boardApplicationsUninstalled, .boardApplicationsReport:
+        case .boardApplicationsUninstall, .boardApplicationsUninstallRunning, .boardApplicationsUninstallNamed, .boardApplicationsUninstalled,
+             .boardApplicationsReport:
             DisplayUninstallEngine()
         case .boardApplicationsCalculating: AppsTableFixtureEngine(mode: .partly, long: false)
         case .boardApplicationsFailed: AppsTableFixtureEngine(mode: .fails, long: false)
@@ -84,6 +86,10 @@ extension Main {
             await uninstall.openReview(try app("Discord"))?.value
         case .boardApplicationsUninstallRunning:
             await uninstall.openReview(try app("Spotify"))?.value
+        case .boardApplicationsUninstallNamed:
+            let claude = try app("Claude")
+            await uninstall.openReview(claude)?.value
+            uninstall.toggle(DisplayUninstallEngine.itemID(claude, "Logs/name"))
         case .boardApplicationsUninstalled, .boardApplicationsReport:
             await uninstall.openReview(try app("Discord"))?.value
             if uninstall.requestMove() != nil, let id = uninstall.pendingConfirmation { await uninstall.finishConfirmation(true, previewId: id)?.value }

@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use tempfile::TempDir;
 
 use super::*;
+use crate::clean::open_files::{NoOpenFiles, ProcessOpenFiles, Running};
 use crate::clean::process::test_support::{FailingProbe, MockChecker};
 use crate::clean::protection::{ProtectionRule, RuleScope, RulesDocument};
 use crate::clean::protection_store::ProtectionStore;
@@ -21,6 +22,7 @@ const CACHE: usize = 1;
 const DATA: usize = 2;
 const GROUP: usize = 3;
 const ODD: usize = 4;
+const NAMED: usize = 5;
 
 /// Records each move. `before` runs first (to swap the filesystem under the
 /// mover), `after` once the move is recorded.
@@ -134,6 +136,7 @@ impl World {
             lib.join("Application Support").join(ID),
             lib.join("Group Containers").join(format!("group.{ID}")),
             lib.join("Containers").join(ID),
+            lib.join("Application Support/App"),
         ];
         paths.iter().for_each(|p| make_dir(p));
         let items_gone: Vec<_> = vanish.iter().map(|&i| paths[i].clone()).collect();
@@ -149,6 +152,7 @@ impl World {
             Ownership::Uncertain {
                 reason: reason("odd"),
             },
+            Ownership::Named,
         ];
         let items = paths
             .into_iter()
@@ -207,6 +211,7 @@ impl World {
             home: &self.home,
             probe,
             trash,
+            open_files: &NoOpenFiles,
             cancel,
             progress: None,
             policy: &lease,
@@ -269,6 +274,131 @@ fn explicit_selection_moves_bundle_first_then_leftovers() {
     assert_eq!(
         (report.moved_count(), report.bytes_moved_to_trash()),
         (3, 12)
+    );
+}
+/// A folder found by the app's name goes only from the desktop's review, where
+/// it was picked by itself, and under the checks every leftover gets.
+#[test]
+fn a_named_folder_moves_only_when_picked_and_unchanged() {
+    let world = World::new();
+    let trash = TestTrash::new();
+    world.run(&[BUNDLE, NAMED], &trash);
+    assert_eq!(trash.moved(), [world.path(BUNDLE), world.path(NAMED)]);
+
+    let world = World::new();
+    let named = world.path(NAMED);
+    fs::rename(&named, named.with_file_name("Older")).unwrap();
+    make_dir(&named);
+    let trash = TestTrash::new();
+    let report = world.run(&[BUNDLE, NAMED], &trash);
+    assert_eq!(outcomes(&report)[1], skipped(SkipReason::Changed));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
+
+    let world = World::new();
+    world.keep(&world.path(NAMED), RuleScope::Directory);
+    let trash = TestTrash::new();
+    let report = world.run(&[BUNDLE, NAMED], &trash);
+    assert!(matches!(outcomes(&report)[1], ItemOutcome::Skipped(_)));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
+}
+/// Answers `holder` for the path named `folder` from the given question on.
+struct UsedFrom {
+    asked: AtomicUsize,
+    from: usize,
+}
+
+impl OpenFiles for UsedFrom {
+    fn holder_inside(&self, path: &Path) -> Option<String> {
+        assert!(path.ends_with("Application Support/App"), "{path:?}");
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+        (asked >= self.from).then(|| "node".into())
+    }
+    fn running_from(&self, _path: &Path) -> Running {
+        Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+        Running::Nobody
+    }
+}
+
+fn run_using(
+    world: &World,
+    select: &[usize],
+    trash: &dyn Trash,
+    open_files: &dyn OpenFiles,
+) -> Result<UninstallReport, UninstallRefusal> {
+    let lease = world.store.lease().unwrap();
+    let ctx = UninstallContext {
+        home: &world.home,
+        probe: &MockChecker::none(),
+        trash,
+        open_files,
+        cancel: None,
+        progress: None,
+        policy: &lease,
+    };
+    execute_checked_uninstall(&world.plan, &select.iter().copied().collect(), &ctx)
+}
+
+/// A named folder can hold programs that outlive the app or were started by
+/// something else (Claude keeps Claude Code in its own). The run is refused
+/// while the app is still there, or its folder could not be reviewed again.
+#[test]
+fn a_program_using_a_picked_named_folder_refuses_the_run() {
+    use crate::clean::process::test_support::run_from;
+    let world = World::new();
+    let mut child = run_from(&world.path(NAMED).join("sub/bin"), "tiny-fixture-inside");
+    let trash = TestTrash::new();
+    let run = run_using(&world, &[BUNDLE, NAMED], &trash, &ProcessOpenFiles::new());
+    let moved = trash.moved();
+    // Left unpicked, it holds nothing up.
+    let trash = TestTrash::new();
+    let without = run_using(&world, &[BUNDLE, CACHE], &trash, &ProcessOpenFiles::new());
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(
+        run.unwrap_err(),
+        UninstallRefusal::FolderInUse {
+            path: world.path(NAMED),
+            holder: "tiny-fixture-inside".into(),
+        }
+    );
+    assert!(moved.is_empty());
+    assert_eq!(without.unwrap().moved_count(), 2);
+}
+#[test]
+fn a_program_that_starts_using_it_mid_run_keeps_the_folder() {
+    let world = World::new();
+    let trash = TestTrash::new();
+    let used = UsedFrom {
+        asked: AtomicUsize::new(0),
+        from: 1,
+    };
+    let report = run_using(&world, &[BUNDLE, NAMED], &trash, &used).unwrap();
+    let in_use = SkipReason::InUse {
+        holder: "node".into(),
+    };
+    assert_eq!(outcomes(&report)[1], skipped(in_use));
+    assert_eq!(trash.moved(), [world.path(BUNDLE)]);
+}
+#[test]
+fn a_named_folder_on_another_volume_is_refused() {
+    let world = World::new();
+    let lease = world.store.lease().unwrap();
+    let trash = TestTrash::new();
+    let ctx = UninstallContext {
+        // devfs is a different device than the temp folder's volume.
+        home: Path::new("/dev"),
+        probe: &MockChecker::none(),
+        trash: &trash,
+        open_files: &NoOpenFiles,
+        cancel: None,
+        progress: None,
+        policy: &lease,
+    };
+    assert_eq!(
+        check_path(&world.plan.items[NAMED], &ctx),
+        Err(SkipReason::NotOnHomeVolume)
     );
 }
 #[test]
@@ -667,7 +797,7 @@ fn build_refuses_blocked_inconsistent_and_unreadable_plans() {
 #[test]
 fn a_vanished_leftover_keeps_every_index_in_place() {
     let world = World::build(Some(EXE), &[CACHE]);
-    assert_eq!(world.plan.items().len(), 5);
+    assert_eq!(world.plan.items().len(), 6);
     let trash = TestTrash::new();
     let report = world.run(&[CACHE, DATA], &trash);
     assert_eq!(

@@ -5,13 +5,13 @@ import TinyEngine
 // draws them, and the checks feed them without a view.
 //
 // Public API
-//   BoardPopoverKind        which popover a SYSTEM tile opens: CPU's, or Memory's (Memory and Pressure, D22)
+//   BoardPopoverKind        which popover a SYSTEM tile opens: CPU's, or Memory's
 //   BoardPopoverRow         one of the top five apps: its icon, name and figure, and whether its Quit shows
 //   BoardCPUPopover         CPU: the figure and caption with the hour's peak, the chip, the last hour's line, the load, the top five
 //   BoardMemoryPopover      Memory: the figure and caption with swap, the pressure, "Where it went" in three parts, the top five
 //   BoardPopoverQuit        a row's Quit, through the app's own confirmation (`AppQuitControl`)
 
-/// Which popover a SYSTEM tile opens (D27); Pressure opens Memory's (D22).
+/// Which popover a SYSTEM tile opens (D27).
 enum BoardPopoverKind: String, Equatable, Sendable {
     case cpu, memory
 
@@ -109,7 +109,7 @@ struct BoardCPUPopover: Equatable {
     }
 }
 
-/// The Memory popover (D27, D53): `62%` over `14.8 of 24 GB · 1.2 GB swap`, the pressure word, "Where it went" as one bar of three
+/// The Memory popover (D27, D53): `14.8 GB` over `62% of 24 GB · 1.2 GB swap`, the pressure word, "Where it went" as one bar of three
 /// parts that add up to the used figure, and the top five apps by memory.
 struct BoardMemoryPopover: Equatable {
     /// One part of "Where it went" (D53): apps, compressed, and macOS (the wired memory the Memory page already calls macOS).

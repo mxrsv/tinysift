@@ -7,6 +7,7 @@ import SwiftUI
 // Public API
 //   BoardReviewSheetView(review:focus:actions:)   the header, the held line, Select all, the groups with the board's divider (one open
 //                                                 with its items, D80), what TinySift cannot remove, and the footer's split and Clean
+//   BoardReviewSummaryView, BoardReviewGapRow …   its figure, warning row, grid and locked rows (D254 to D257; their own file)
 //   BoardReviewSheetHost(state:focus:)            the sheet on the window's live state: ticks are the selection, Clean confirms first
 
 struct BoardReviewSheetView: View {
@@ -58,6 +59,8 @@ struct BoardReviewSheetView: View {
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
     @State private var expanded = false
+    /// The warning row shows its groups (D255).
+    @State private var gapOpen: Bool
     /// The line held under the pointer while the list above it shrinks (`BoardReviewPlaces`); nil once the scroll is set.
     @State private var pin: String?
     /// The group whose items open once the group above it has closed and its row is held in place.
@@ -71,7 +74,7 @@ struct BoardReviewSheetView: View {
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
          folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
          items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
-         expanded: Bool = false, actions: Actions = Actions()) {
+         expanded: Bool = false, gapOpen: Bool = false, actions: Actions = Actions()) {
         self.review = review
         self.focus = focus
         self.trail = trail
@@ -84,7 +87,11 @@ struct BoardReviewSheetView: View {
         self.actions = actions
         _open = State(initialValue: review.opened(by: focus))
         _expanded = State(initialValue: expanded)
+        _gapOpen = State(initialValue: gapOpen)
     }
+
+    /// D254 to D257, until they are on for release.
+    private var summarized: Bool { SmartCleanSummarySwitch.isOn }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -100,15 +107,32 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
+            if summarized, let summary = review.summary {
+                BoardReviewSummaryView(summary: summary)
+                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
-            BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
-            if let held = review.heldLine { heldLine(held) }
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, BoardLayout.sheetInset)
-                .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+            if summarized, let gap = review.gap {
+                // Over the list, so a sheet opened at More or at a group still shows it; its groups open at the head of the list.
+                BoardReviewGapRow(gap: gap, access: access, locked: review.locked, open: gapOpens, disclose: discloseGap,
+                                  allow: actions.allowAccess, scanAgain: actions.scanAgain)
+                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetRowGap)
+            }
+            if !summarized {
+                BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
+                if let held = review.heldLine { heldLine(held) }
+            }
+            if centred {
+                BoardSheetCentred { content }
+                    .padding(.horizontal, BoardLayout.sheetInset)
+            } else {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, BoardLayout.sheetInset)
+                    .padding(.bottom, Theme.Space.s4)
+                    .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+            }
             footer
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
@@ -150,7 +174,9 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            Text(review.subtitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            if let caption = summarized ? review.caption : review.subtitle {
+                Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            }
         } buttons: {
             if let schedule {
                 BoardScheduleButton(schedule: schedule, pick: actions.pickSchedule, settings: actions.scheduleSettings)
@@ -212,7 +238,22 @@ struct BoardReviewSheetView: View {
 
     // MARK: List
 
+    /// Nothing to scroll: a scan, a sheet never scanned, or a scan that found nothing and leaves no line to list.
+    private var centred: Bool {
+        if gapOpens { return false }
+        switch review.body {
+        case .scanning, .never: return true
+        case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
+        case .groups, .kept: return false
+        }
+    }
+
     @ViewBuilder private var content: some View {
+        if gapOpens, let gap = review.gap {
+            BoardReviewGapGroups(groups: gap.groups, locked: review.locked, scanAgain: actions.scanAgain)
+                .padding(.bottom, BoardLayout.sheetRowGap)
+                .id(Self.gapGroups)
+        }
         switch review.body {
         case .groups, .kept:
             groups
@@ -220,7 +261,11 @@ struct BoardReviewSheetView: View {
         case .scanning:
             scanningBody
         case .nothing:
-            message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)
+            if summarized, review.gap != nil {
+                message(BoardReviewGap.nothingInTheRest)
+            } else {
+                message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)
+            }
             leftovers
         case .never:
             message(review.subtitle)
@@ -325,6 +370,17 @@ struct BoardReviewSheetView: View {
         }
     }
 
+    private static let gapGroups = "gap#groups"
+    /// The warning row shows its groups now.
+    private var gapOpens: Bool { summarized && gapOpen && review.gap?.heldOnly == false }
+
+    /// The warning row's groups open under it, at the head of the list, which comes back to its top to show them.
+    private func discloseGap() {
+        let opens = !gapOpen
+        withAnimation(motion) { gapOpen = opens }
+        target = opens ? Self.gapGroups : nil
+    }
+
     /// The items' motion: `base`, none under Reduce Motion.
     private var motion: Animation? { reduceMotion ? nil : Theme.Motion.base }
 
@@ -335,12 +391,25 @@ struct BoardReviewSheetView: View {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                 sectionLabel(SmartCleanManual.title)
                 ForEach(review.manual) { line in
-                    BoardReviewManualRow(line: line, action: { actions.manual(line) })
+                    if summarized {
+                        BoardReviewLockedRow(line: line, action: { actions.manual(line) })
+                    } else {
+                        BoardReviewManualRow(line: line, action: { actions.manual(line) })
+                    }
                 }
             }
             .padding(.top, BoardLayout.sheetRowGap)
         }
-        if !review.empty.isEmpty {
+        if summarized {
+            ForEach(review.emptySections) { section in
+                VStack(alignment: .leading, spacing: 0) {
+                    // A scan that found nothing says so over the grid already.
+                    if review.body != .nothing || section.reason != .nothing { sectionLabel(section.title) }
+                    BoardReviewEmptyGrid(groups: section.groups)
+                }
+                .padding(.top, BoardLayout.sheetRowGap)
+            }
+        } else if !review.empty.isEmpty {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                 sectionLabel(BoardReview.nothingToClean)
                 ForEach(review.empty) { row in
@@ -383,7 +452,7 @@ struct BoardReviewSheetView: View {
         HStack(spacing: Theme.Space.s4) {
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
             // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
-            Text(review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+            Text(summarized ? review.countWords : review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s4)
             switch review.body {

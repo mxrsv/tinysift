@@ -13,7 +13,7 @@ import TinyEngine
         try ratesReadInBytesAndInBits()
         try boardSizesHaveOneRulePerUnit()
         print(
-            "PASS: 9 format checks (span never over-claims, one decimal mark, process readings, connecting, shared chart axis, zero file size, countable hero numbers, byte rates, bit rates, the board's disk and memory sizes)"
+            "PASS: 9 format checks (span never over-claims, one decimal mark, process readings, connecting, shared chart axis, zero file size, countable hero numbers, byte rates, bit rates, the board's disk sizes)"
         )
     }
 
@@ -21,19 +21,12 @@ import TinyEngine
     /// memory in binary units with the unit written once, so `14.8 of 24 GB` fits a 1x tile.
     private static func boardSizesHaveOneRulePerUnit() throws {
         let english = Locale(identifier: "en_US"), german = Locale(identifier: "de_DE")
-        let gib = UInt64(1) << 30
         try check(ResourceFormat.diskSize(69_500_000_000, locale: english) == "69.5 GB" && ResourceFormat.diskSize(494_384_795_648, locale: english) == "494.4 GB",
                   "one decimal in GB, decimal units as Finder counts")
         try check(ResourceFormat.diskSize(400_000_000, locale: english) == "400 MB" && ResourceFormat.diskSize(999_600_000, locale: english) == "1.0 GB"
                   && ResourceFormat.diskSize(2_345_000_000_000, locale: english) == "2.3 TB" && ResourceFormat.diskSize(999_960_000_000, locale: english) == "1.0 TB",
                   "whole MB under 1 GB, a size that rounds up reads in the next unit, one decimal in TB")
         try check(ResourceFormat.diskSize(69_500_000_000, locale: german) == "69,5 GB", "the Mac's decimal mark")
-        try check(ResourceFormat.memoryOf(used: UInt64(14.8 * Double(gib)), total: 24 * gib, locale: english) == "14.8 of 24 GB",
-                  "memory: the part to one decimal, the whole as macOS names it")
-        try check(ResourceFormat.memoryOf(used: 800 * gib, total: 1_536 * gib, locale: english) == "0.8 of 1.5 TB"
-                  && ResourceFormat.memoryOf(used: 300 << 20, total: 512 << 20, locale: english) == "300 of 512 MB",
-                  "the unit follows the whole")
-        try check(ResourceFormat.memoryOf(used: UInt64(14.8 * Double(gib)), total: 24 * gib, locale: german) == "14,8 of 24 GB", "the Mac's decimal mark")
     }
 
     /// A hero counts up to the number it shows: the value and decimals come back from the text, in its locale.
@@ -74,6 +67,10 @@ import TinyEngine
         try check(!ResourceFormat.fileBytes(0).contains("Zero") && ResourceFormat.fileBytes(0) == CleanCopy.bytes(0),
                   "zero is a number: \(ResourceFormat.fileBytes(0))")
         try check(ResourceFormat.fileBytes(48_000_000) == CleanCopy.bytes(48_000_000), "one file-size format")
+        for size: UInt64 in [1_000_000, 45_300_000, 2_000_000_000, 2_840_000_000, 999_960_000_000, 1_240_000_000_000] {
+            try check(ResourceFormat.fileBytes(size) == ResourceFormat.diskSize(size), "a list rounds as the board does: \(ResourceFormat.fileBytes(size))")
+        }
+        try check(ResourceFormat.fileBytes(640_000).hasSuffix("KB"), "under 1 MB it stays in KB, never 0 MB: \(ResourceFormat.fileBytes(640_000))")
     }
 
     private static func spanNeverOverclaims() throws {

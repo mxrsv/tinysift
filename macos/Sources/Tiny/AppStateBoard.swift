@@ -109,6 +109,26 @@ enum BoardSheet: Equatable, Sendable {
         case .loginItems: .loginItems
         }
     }
+
+    /// The ids of the tiles that open this sheet: they show the selected ring while it is open. A sheet opened from another sheet, Search
+    /// or the menu bar rings its own tile too, since the ring says what is open, not what was clicked. AGENTS has one of two such tiles.
+    var tiles: Set<String> {
+        switch self {
+        case .disk: ["disk"]
+        case .review(.top), .result: ["smart-clean"]
+        case .review(.more): ["clean-more"]
+        case .review(.group(let id)): ["clean-\(id)"]
+        case .largeFiles: [AppState.Screen.largeFiles.rawValue]
+        case .duplicates: [AppState.Screen.duplicates.rawValue]
+        case .projects: [AppState.Screen.projects.rawValue]
+        case .docker: [AppState.Screen.docker.rawValue]
+        case .browsers: [AppState.Screen.browsers.rawValue]
+        case .applications: ["applications"]
+        case .processes(let kind): [kind.rawValue]
+        case .agents: ["sessions-more", "agents-none"]
+        case .loginItems: ["login-items"]
+        }
+    }
 }
 
 extension AppState {

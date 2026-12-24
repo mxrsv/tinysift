@@ -79,8 +79,7 @@ struct BoardBrowsersSheetView: View {
                 case .tabs: tabsSegment(page)
                 }
             } else {
-                hub
-                Spacer(minLength: 0)
+                BoardSheetCentred { hub }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.detail)

@@ -89,14 +89,11 @@ enum BoardLayout {
     static let dotRows = 5
     static let dot: CGFloat = 6
     static let dotGap: CGFloat = 4
-    /// The 2x grid of the menu bar popover's Startup disk (menu bar spec, inferred): ten columns of the five rows, one dot per 2% of the
+    /// The 2x grid of the menu bar popover's Disk (menu bar spec, inferred): ten columns of the five rows, one dot per 2% of the
     /// disk, smaller than the board's so the grid fits beside the figure.
     static let halfDotColumns = 10
     static let halfDot: CGFloat = 4
     static let halfDotGap: CGFloat = 2
-    /// Pressure's swap line beside its value group (D129).
-    static let tileLine = CGSize(width: 64, height: 24)
-    static let tileLineWidth: CGFloat = 1.5
     /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
 
@@ -162,7 +159,7 @@ enum BoardLayout {
     static let windowMargin: CGFloat = 40
 
     /// SYSTEM's tiles and CLEAN's at their widest (Smart Clean 3x, four groups and More): 890 pt each.
-    static let systemTiles: [Width] = [.one, .one, .two, .four]
+    static let systemTiles: [Width] = [.two, .two, .four]
     static let cleanTiles: [Width] = [.three, .one, .one, .one, .one, .one]
 
     /// The TOOLS strip's screens in display order, and each tool's width class (Projects 2x, the others 1x).
@@ -263,6 +260,10 @@ enum BoardLayout {
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
     static let sheetItemRow: CGFloat = 36
     static let sheetItemMore: CGFloat = 32
+    /// The Smart Clean sheet's groups with nothing to clean (D256): 30 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
+    /// holds three and a narrow window two.
+    static let sheetNameRow: CGFloat = 30
+    static let sheetNameColumn: CGFloat = 200
     /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 28
     static let sheetPicture: CGFloat = 28

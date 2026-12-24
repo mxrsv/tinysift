@@ -61,8 +61,7 @@ struct BoardProjectsSheetView: View {
                 list
                 footer(sheet)
             } else {
-                message
-                Spacer(minLength: 0)
+                BoardSheetCentred { message }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.selectedProject?.root)

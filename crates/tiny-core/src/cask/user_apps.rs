@@ -13,6 +13,7 @@
 //! touching what Uninstall lists.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::time::Duration;
 
@@ -72,6 +73,28 @@ pub fn list_apps_one_level_in(dir: &Path, runner: &dyn CommandRunner) -> Vec<App
         .collect();
     apps.sort_by(|a, b| a.path.cmp(&b.path));
     apps
+}
+
+/// Whether every folder the two listings read could be read: `applications`
+/// with the folders inside it, and each of `others`. One that is not there
+/// holds no app; one that cannot be read may hold any.
+pub fn app_folders_readable(applications: &Path, others: &[&Path]) -> bool {
+    let entries = |dir: &Path| match fs::read_dir(dir) {
+        Ok(entries) => entries.collect::<Result<Vec<_>, _>>().ok(),
+        Err(error) => (error.kind() == ErrorKind::NotFound).then(Vec::new),
+    };
+    let nested_readable = || {
+        entries(applications).is_some_and(|found| {
+            found
+                .iter()
+                .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
+                .all(|entry| match entry.file_type() {
+                    Ok(kind) => !kind.is_dir() || entries(&entry.path()).is_some(),
+                    Err(_) => false,
+                })
+        })
+    };
+    others.iter().all(|dir| entries(dir).is_some()) && nested_readable()
 }
 
 fn bundle_id(app: &Path, runner: &dyn CommandRunner) -> Option<String> {
@@ -200,5 +223,34 @@ mod tests {
             Some("com.knollsoft.Rectangle")
         );
         assert!(list_apps_in(&dir.path().join("missing"), &MockRunner::new()).is_empty());
+    }
+
+    #[test]
+    fn a_folder_of_apps_that_cannot_be_read_is_told_from_a_missing_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (apps, user) = (dir.path().join("Applications"), dir.path().join("user"));
+        let suite = apps.join("Suite");
+        fs::create_dir_all(&suite).unwrap();
+        // A bundle's own folders are not searched, so one that is closed says nothing.
+        let bundle = apps.join("Closed.app");
+        fs::create_dir(&bundle).unwrap();
+        let mode = |path: &Path, bits| {
+            fs::set_permissions(path, fs::Permissions::from_mode(bits)).unwrap();
+        };
+        mode(&bundle, 0o000);
+        assert!(
+            app_folders_readable(&apps, &[&user]),
+            "no user folder is fine"
+        );
+        mode(&suite, 0o000);
+        assert!(!app_folders_readable(&apps, &[&user]));
+        mode(&suite, 0o755);
+        fs::create_dir(&user).unwrap();
+        mode(&user, 0o000);
+        assert!(!app_folders_readable(&apps, &[&user]));
+        mode(&user, 0o755);
+        mode(&bundle, 0o755);
+        assert!(app_folders_readable(&apps, &[&user]));
     }
 }

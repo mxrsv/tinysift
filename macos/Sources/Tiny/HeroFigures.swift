@@ -368,7 +368,7 @@ extension HeroFigures {
                 else { notMoved = notMoved.adding(result.sizeBytes) }
             }
             for item in items where !chosen.contains(item.itemId) {
-                if item.ownership == .data { unselected = unselected.adding(item.sizeBytes) } else { left += 1 }
+                if item.ownership.isPersonsData { unselected = unselected.adding(item.sizeBytes) } else { left += 1 }
             }
             movedBytes = report.bytesMovedToTrash
             self.moved = moved

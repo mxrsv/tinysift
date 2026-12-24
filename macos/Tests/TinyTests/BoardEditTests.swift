@@ -19,13 +19,15 @@ import Foundation
         try aDragDropsWhereItsLineStands()
         try escapePutsADragBack()
         try theTrayWraps()
-        print("PASS: 14 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines)")
+        try aRetiredTileLeavesTheSavedLayoutWorking()
+        print("PASS: 15 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines, a retired tile's saved place)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
         BoardTileContent(id: id, label: id, glyph: .symbol("circle"), width: width, state: .value("1"))
     }
 
+    /// Four ids, so a tile has two others to move between; `pressure` is the tile SYSTEM no longer has (D253).
     private static let system = ["cpu", "memory", "pressure", "disk"].map { tile($0) }
 
     private static func shown(_ layout: BoardArrangement, _ tiles: [BoardTileContent], _ strip: BoardStripID = .system) -> [String] {
@@ -131,6 +133,20 @@ import Foundation
         try check(editor.beforeReset == nil && editor.arrangement == .standard, "Done forgets the Undo (D121)")
     }
 
+    /// D253: a layout saved while SYSTEM had Pressure, moved or hidden there, still draws and moves the three tiles left.
+    private static func aRetiredTileLeavesTheSavedLayoutWorking() throws {
+        let now = ["cpu", "memory", "disk"].map { tile($0) }
+        var moved = BoardArrangement.standard
+        moved.move("pressure", to: 0, in: .system, tiles: system)
+        try check(shown(moved, now) == ["cpu", "memory", "disk"], "Pressure's old place leaves no hole: \(shown(moved, now))")
+        moved.move("disk", by: -1, in: .system, tiles: now)
+        try check(shown(moved, now) == ["cpu", "disk", "memory"], "and the tiles left still move: \(shown(moved, now))")
+        var hidden = BoardArrangement.standard
+        hidden.hide("pressure")
+        try check(shown(hidden, now) == ["cpu", "memory", "disk"] && hidden.arranged(now, in: .system).hidden.isEmpty,
+                  "a hidden Pressure does not wait in the HIDDEN tray")
+    }
+
     private static func theLayoutSurvivesARelaunch() throws {
         let store = defaults()
         let editor = BoardEditor(defaults: store)
@@ -174,7 +190,7 @@ import Foundation
         try check(BoardDragMath.target(widths: widths, from: 0, translation: .zero) == 0, "no movement, no change")
         try check(BoardDragMath.line(widths: widths, from: 0, target: 0) == nil, "and no line")
         try check(BoardDragMath.target(widths: widths, from: 0, translation: CGSize(width: 120, height: 0)) == 1, "past the next tile's middle")
-        try check(BoardDragMath.line(widths: widths, from: 0, target: 1) == 215, "the line stands in the gap before Pressure")
+        try check(BoardDragMath.line(widths: widths, from: 0, target: 1) == 215, "the line stands in the gap before the third tile")
         try check(BoardDragMath.line(widths: widths, from: 0, target: 3) == 875, "and half a gap after the last tile")
         try check(BoardDragMath.line(widths: widths, from: 3, target: 0) == -5, "and half a gap before the first")
         let classes: [BoardLayout.Width] = [.one, .one, .two, .four]

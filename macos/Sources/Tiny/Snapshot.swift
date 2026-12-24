@@ -72,7 +72,8 @@ extension Main {
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
-             boardReviewUnread = "board-review-unread", boardResultUnread = "board-result-unread"
+             boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
+             boardReviewSummaryOff = "board-review-summary-off", boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
@@ -117,6 +118,7 @@ extension Main {
              boardApplicationsQuitRefused = "board-applications-quit-refused", boardApplicationsUpdating = "board-applications-updating",
              boardApplicationsUpdates = "board-applications-updates", boardApplicationsUninstall = "board-applications-uninstall",
              boardApplicationsUninstallRunning = "board-applications-uninstall-running",
+             boardApplicationsUninstallNamed = "board-applications-uninstall-named",
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",

@@ -1,7 +1,7 @@
 # Seeing what takes the space
 
 `sift analyze` measures one folder and lists what is in it, largest first. It never deletes,
-moves or changes anything. In the desktop app, the Startup disk sheet opens a folder's own level
+moves or changes anything. In the desktop app, the Disk sheet opens a folder's own level
 ([desktop guide](desktop.md#the-board)). For single large or old files, see [Scanning files](scan.md).
 
 ```bash

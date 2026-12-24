@@ -115,10 +115,7 @@ struct BoardApplicationsSheetView: View {
     private func messageBody<Actions: View>(title: String, text: String? = nil, spinning: Bool = false,
                                          @ViewBuilder actions: () -> Actions) -> some View {
         let buttons = actions()
-        return VStack(spacing: 0) {
-            BoardToolMessage(title: title, text: text, spinning: spinning) { buttons }
-            Spacer(minLength: 0)
-        }
+        return BoardSheetCentred { BoardToolMessage(title: title, text: text, spinning: spinning) { buttons } }
     }
 
     /// The filter and `Update All (N)…` beside it (D207).

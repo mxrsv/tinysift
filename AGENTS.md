@@ -49,6 +49,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Before saying a fix to shipping Rust is done, commit it and run `python3 scripts/check-fix-tests.py`, or push where
   `git config core.hooksPath` prints `.githooks`, whose pre-push hook runs it: its tests must fail on the code before it.
 - Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
+- Before merging a pull request or asking the maintainer to, pick its review level in the [review guide](docs/operations/review.md) by what the code touches:
+  docs, tests and small cleanups need none; deletion, consent, permissions and release code need the most. What to flag: [REVIEW.md](REVIEW.md).
 - Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
   the ones left out and why:
   - `crates/**`, `Cargo.*`, a Rust, rustfmt or clippy config file, `scripts/check-deletion-calls.py` or `scripts/deletion-call-sites.txt`: `python3 scripts/check-deletion-calls.py`,

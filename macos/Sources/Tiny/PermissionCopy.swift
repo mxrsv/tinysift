@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// The two macOS permissions TinySift explains. They are independent: neither replaces the other, and neither
 /// replaces preview, selection or confirmation.
@@ -80,49 +80,51 @@ enum PermissionCopy {
         }
     }
 
-    static func lead(_ kind: PermissionKind) -> String {
-        switch kind {
-        case .fullDiskAccess:
-            "macOS keeps some folders private. With Full Disk Access, TinySift can read them when it scans."
-        case .finderAutomation:
-            "Emptying the Trash, and Uninstall’s moves to the Trash, go through Finder, so macOS asks whether TinySift may control Finder. Clean moves items to the Trash itself."
+    // MARK: The Full Disk Access guide (T6)
+
+    static let fullDiskLead = "Lets TinySift scan protected folders."
+
+    /// One step of the guide: what it draws and what VoiceOver says.
+    struct Step {
+        let spoken: String
+        private let draw: (Image) -> Text
+
+        init(_ spoken: String, draw: @escaping (Image) -> Text) {
+            self.spoken = spoken
+            self.draw = draw
         }
+
+        func text(icon: Image) -> Text { draw(icon) }
     }
 
-    static func facts(_ kind: PermissionKind) -> [String] {
-        switch kind {
-        case .fullDiskAccess: [
-            "It opens protected folders, which can hold private app data.",
-            "Without it, some folders may be left out and scan totals can be incomplete.",
-            "Scanning reads files and changes nothing. Cleanup still needs its own review and confirmation.",
-            "It cannot promise every file: ownership, ACLs and unavailable volumes can still block a read."]
-        case .finderAutomation: [
-            "macOS shows its own prompt when a confirmed operation first needs Finder. TinySift never asks at launch or while scanning.",
-            "Uninstall moves items to the Trash through Finder; Clean’s moves skip Finder. Either way, they stay in the Trash until it is emptied. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
-            "If you decline, remaining Finder work stops. Earlier successful removals are not undone; the report keeps each outcome and nothing is retried.",
-            "Turning it on later does not replay anything: scan again and confirm again."]
-        }
+    /// The same three steps on every macOS. `Bypass System Protections` is macOS 27.3's button for the whole disk, beside `Choose Folders`,
+    /// which leaves scans incomplete (support.apple.com/en-us/149699); earlier versions never ask.
+    static var fullDiskSteps: [Step] {
+        [
+            Step("Open System Settings.") { _ in Text("Open System Settings.") },
+            Step("Click + and add \(appName), or turn it on if listed.") { icon in
+                Text("Click \(Image(systemName: "plus.square")) and add \(icon) \(Text(appName).fontWeight(.semibold)), or turn it on if listed.")
+            },
+            Step("If macOS asks, choose Bypass System Protections.") { _ in
+                Text("If macOS asks, choose \(Text("Bypass System Protections").fontWeight(.semibold)).")
+            }
+        ]
     }
 
-    /// `resumes`: the scan `Allow Full Disk Access` asked for (R7), which runs once access is observed, here or after a relaunch (B10); the last step says so.
-    static func steps(_ kind: PermissionKind, resumes: PendingScan? = nil) -> [String] {
-        switch kind {
-        case .fullDiskAccess: [
-            "In System Settings → Privacy & Security → Full Disk Access, turn on \(appName). If it is not listed, drag the icon below into the list, or click + and add \(appName) from \(bundleLocation).",
-            "If macOS offers to quit and reopen \(appName), do it when nothing is running. Reopening discards old previews.",
-            resumes.map { "Come back here, or let macOS quit and reopen \(appName): once access is observed, it returns to \($0.placeName) and runs the scan you asked for." }
-                ?? "Come back and choose Check Again. Granting access never starts a scan by itself."]
-        case .finderAutomation: [
-            "Choose Open System Settings, or open System Settings → Privacy & Security → Automation yourself.",
-            "Find \(appName) in the list and turn on Finder under it.",
-            "Come back and choose Check Again, then scan and review again before moving anything."]
-        }
-    }
+    // MARK: The Finder Automation guide
 
-    /// Where the running app lives, so a user adding it by hand picks the right copy.
-    static var bundleLocation: String {
-        (Bundle.main.bundlePath as NSString).abbreviatingWithTildeInPath
-    }
+    static let finderFacts = [
+        "macOS shows its own prompt when a confirmed operation first needs Finder. TinySift never asks at launch or while scanning.",
+        "Uninstall moves items to the Trash through Finder; Clean’s moves skip Finder. Either way, they stay in the Trash until it is emptied. Permanent deletion, pruning, emptying the Trash and runtime removal cannot be undone.",
+        "If you decline, remaining Finder work stops. Earlier successful removals are not undone; the report keeps each outcome and nothing is retried.",
+        "Turning it on later does not replay anything: scan again and confirm again."
+    ]
+
+    static let finderSteps = [
+        "Choose Open System Settings, or open System Settings → Privacy & Security → Automation yourself.",
+        "Find \(appName) in the list and turn on Finder under it.",
+        "Come back and choose Check Again, then scan and review again before moving anything."
+    ]
 
     static func manualPath(_ kind: PermissionKind) -> String {
         switch kind {
@@ -162,9 +164,6 @@ enum PermissionCopy {
             : "If access is denied, remaining moves stop. Nothing is retried or deleted permanently."
         return "\(access) \(route) \(stopped)"
     }
-
-    static let dragHint = "Drag this icon into the Full Disk Access list."
-    static let revealApp = "Show in Finder"
 
     static let scanWarningAction = "Review Permissions"
     static let reviewHelp = "How to let TinySift read the folders it left out"
@@ -212,6 +211,22 @@ enum PermissionCopy {
     /// anything else stays an ordinary failure.
     static func deniesAccess(_ message: String) -> Bool {
         message.contains("Operation not permitted") || message.contains("Permission denied")
+    }
+
+    /// A refused read in words, from core's text of it (`failed to read /p: Operation not permitted (os error 1)`); nil for any other
+    /// failure, a refusal that names no read (a signal to a process) included. Full Disk Access is offered only for what it opens: a
+    /// folder in the home that macOS itself refused. Outside the home the refusal is System Integrity Protection's, and
+    /// `Permission denied` is the file's own mode; neither changes with that switch.
+    static func readRefusal(_ detail: String, home: String = NSHomeDirectory()) -> String? {
+        guard deniesAccess(detail), let read = detail.range(of: "read "),
+              let end = detail.range(of: ": Operation not permitted") ?? detail.range(of: ": Permission denied"),
+              read.upperBound < end.lowerBound else { return nil }
+        let path = String(detail[read.upperBound..<end.lowerBound])
+        guard path.hasPrefix("/") || path.hasPrefix("~/") else { return nil }
+        let shown = path.hasPrefix("/") ? CleanReviewPresentation.abbreviate(path, home: home) : path
+        let refused = "macOS didn’t let TinySift read \(shown)."
+        guard shown.hasPrefix("~"), detail.contains("Operation not permitted") else { return refused }
+        return "\(refused) \(allowFullDisk), then scan again."
     }
 
     // MARK: Guide actions

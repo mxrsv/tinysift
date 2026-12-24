@@ -5,7 +5,8 @@
 - Smart Clean's results list every scanned group, not only the groups with something found: a group with nothing to clean is
   drawn dimmed and cannot be ticked or opened. This replaces "empty cards are not drawn" (HC34). (Owner, 2026-12-11.)
 - The dimmed groups sit under the groups found, all of them visible at once, each with its reason; they are not folded into one
-  line. (Owner, 2026-12-11.)
+  line. (Owner, 2026-12-11.) On the board's Smart Clean sheet the reason moves to a heading over a grid of names, all still
+  visible (owner, 2026-12-22, [widget-board](2026-12-13-widget-board.md) D256; behind `SmartCleanSummarySwitch`).
 - It is on for release with no development switch: it changes a released screen. (Owner, 2026-12-11.)
 - Groups another page owns stay out: build output on the Projects page, and Docker. (Owner, 2026-12-11.)
 

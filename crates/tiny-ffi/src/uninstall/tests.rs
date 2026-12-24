@@ -80,7 +80,7 @@ fn preview_refuses_unknown_and_blocked_apps() {
     let world = World::new();
     let early = world
         .session
-        .preview_uninstall("a1-0", &world.catalog, &world.probe);
+        .preview_uninstall("a1-0", true, &world.catalog, &world.probe);
     assert!(
         matches!(early, Err(FfiError::PreviewInvalid { .. })),
         "no listing yet"
@@ -88,12 +88,13 @@ fn preview_refuses_unknown_and_blocked_apps() {
     let apps = world.list();
     let forged = world
         .session
-        .preview_uninstall("a99-0", &world.catalog, &world.probe);
+        .preview_uninstall("a99-0", true, &world.catalog, &world.probe);
     assert!(matches!(forged, Err(FfiError::PreviewInvalid { .. })));
     let system = apps.iter().find(|a| a.blocked_reason.is_some()).unwrap();
-    let blocked = world
-        .session
-        .preview_uninstall(&system.app_id, &world.catalog, &world.probe);
+    let blocked =
+        world
+            .session
+            .preview_uninstall(&system.app_id, true, &world.catalog, &world.probe);
     assert!(matches!(
         expect_refusal(blocked.unwrap_err()),
         FfiUninstallRefusal::Blocked { .. }
@@ -103,7 +104,7 @@ fn preview_refuses_unknown_and_blocked_apps() {
     world.list();
     let stale = world
         .session
-        .preview_uninstall(&old, &world.catalog, &world.probe);
+        .preview_uninstall(&old, true, &world.catalog, &world.probe);
     assert!(matches!(stale, Err(FfiError::PreviewInvalid { .. })));
 }
 
@@ -361,7 +362,7 @@ fn an_unreadable_inventory_at_preview_makes_leftovers_report_only() {
     let id = world.app_id();
     let preview = world
         .session
-        .preview_uninstall(&id, &world.catalog, &world.probe)
+        .preview_uninstall(&id, true, &world.catalog, &world.probe)
         .unwrap();
     let selectable: Vec<_> = preview.items.iter().filter(|i| i.selectable).collect();
     assert_eq!(selectable.len(), 1);
@@ -536,9 +537,10 @@ fn uninstall_shares_the_gate_with_storage_and_clean() {
         Err(FfiError::Busy)
     ));
     let apps_id = world.app_id();
-    let busy_preview = world
-        .session
-        .preview_uninstall(&apps_id, &world.catalog, &world.probe);
+    let busy_preview =
+        world
+            .session
+            .preview_uninstall(&apps_id, true, &world.catalog, &world.probe);
     assert!(matches!(busy_preview, Err(FfiError::Busy)));
     let trash = FakeTrash::default();
     assert!(matches!(
@@ -579,7 +581,7 @@ fn the_app_list_loads_beside_a_scan_and_a_preview_waits_for_it() {
     let preview = || {
         world
             .session
-            .preview_uninstall(&app_id, &world.catalog, &world.probe)
+            .preview_uninstall(&app_id, true, &world.catalog, &world.probe)
     };
     assert!(matches!(preview(), Err(FfiError::Busy)));
     drop(scan);
@@ -607,7 +609,7 @@ fn an_untrusted_home_refuses_preview_and_execute() {
     let id = world.app_id();
     let again = world
         .session
-        .preview_uninstall(&id, &world.catalog, &world.probe);
+        .preview_uninstall(&id, true, &world.catalog, &world.probe);
     assert!(matches!(again, Err(FfiError::UntrustedHome { .. })));
     // Nothing was spent: the preview runs once HOME is trusted.
     world
@@ -630,7 +632,7 @@ fn preview_of(world: &World, name: &str) -> Result<FfiUninstallPreview, FfiError
     let app = apps.iter().find(|a| a.name == name).unwrap();
     world
         .session
-        .preview_uninstall(&app.app_id, &world.catalog, &world.probe)
+        .preview_uninstall(&app.app_id, true, &world.catalog, &world.probe)
 }
 
 #[test]
@@ -681,7 +683,7 @@ fn an_app_removed_since_the_listing_cannot_be_previewed() {
     world.catalog.apps.lock().unwrap().clear();
     let run = world
         .session
-        .preview_uninstall(&id, &world.catalog, &world.probe);
+        .preview_uninstall(&id, true, &world.catalog, &world.probe);
     assert!(
         matches!(run, Err(FfiError::PreviewInvalid { detail }) if detail.contains("no longer installed"))
     );
@@ -771,7 +773,7 @@ fn a_preview_opens_before_the_details_and_survives_them() {
         .clone();
     let preview = world
         .session
-        .preview_uninstall(&app_id, &world.catalog, &world.probe)
+        .preview_uninstall(&app_id, true, &world.catalog, &world.probe)
         .unwrap();
     let bundle = preview
         .items
@@ -789,4 +791,188 @@ fn a_preview_opens_before_the_details_and_survives_them() {
         Some(preview.preview_id),
         "details never drop the preview"
     );
+}
+
+const NAMED: &str = "Application Support/Orchard";
+
+/// D3: a folder under the app's declared name is listed apart from its data
+/// and moves only when it was picked. Without `by_name` it is not looked up.
+#[test]
+fn a_named_folder_is_offered_and_moves_only_when_picked() {
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    let named = item(&preview, NAMED);
+    assert_eq!(named.ownership, FfiUninstallOwnership::Named);
+    assert!(named.selectable && named.size_bytes >= 4);
+    let report = world.run(&trash, &preview, &[BUNDLE]).unwrap();
+    assert_eq!(report.moved_count, 1);
+    assert_eq!(trash.moved_names(), [BUNDLE]);
+
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    let report = world.run(&trash, &preview, &[BUNDLE, NAMED]).unwrap();
+    assert_eq!(report.moved_count, 2);
+    assert_eq!(trash.moved_names(), [BUNDLE, "Orchard"]);
+
+    let without = world
+        .session
+        .preview_uninstall(&world.app_id(), false, &world.catalog, &world.probe)
+        .unwrap();
+    assert!(!without.items.iter().any(|i| i.path.ends_with(NAMED)));
+}
+
+/// The four places an app that claims a name can be installed.
+fn claim_from(world: &World, place: usize) -> std::path::PathBuf {
+    let (list, dir) = match place {
+        0 => (&world.catalog.apps, world.catalog.root.clone()),
+        1 => (&world.catalog.nested, world.catalog.root.join("Suite")),
+        2 => (&world.catalog.user, world.home.join("Applications")),
+        _ => (&world.catalog.system, world.root.join("system")),
+    };
+    let entry = app_entry(&dir, "Other App", Some("com.example.other"));
+    declare(&entry.path, "orchard");
+    let path = entry.path.clone();
+    list.lock().unwrap().push(entry);
+    path
+}
+
+/// D2: another app with the name, wherever it is installed, locks the folder.
+#[test]
+fn a_folder_another_app_claims_is_shown_and_locked() {
+    for place in 0..4 {
+        let world = World::with_named_folder("Orchard");
+        claim_from(&world, place);
+        let trash = FakeTrash::default();
+        let preview = world.preview();
+        let named = item(&preview, NAMED);
+        assert_eq!(
+            named.ownership,
+            FfiUninstallOwnership::ReportOnly {
+                reason: "Other App uses this name too".into()
+            },
+            "place {place}"
+        );
+        assert!(!named.selectable);
+        let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+        assert!(invalid_input(run.unwrap_err()).contains("uses this name too"));
+        assert!(trash.moved_names().is_empty());
+        // The app's own leftovers are not in doubt.
+        assert!(item(&preview, "Caches/com.example.Fixture").selectable);
+    }
+}
+
+/// D4: the claim is read again before the move, and only for picked folders.
+#[test]
+fn an_app_that_claims_the_name_after_the_preview_refuses_the_run() {
+    for place in 0..4 {
+        let world = World::with_named_folder("Orchard");
+        let trash = FakeTrash::default();
+        let preview = world.preview();
+        claim_from(&world, place);
+        let run = world.run(&trash, &preview, &[BUNDLE, PREFS, NAMED]);
+        assert_eq!(
+            expect_refusal(run.unwrap_err()),
+            FfiUninstallRefusal::NameClaimed {
+                app: "Other App".into(),
+                path: item(&preview, NAMED).path.clone(),
+            },
+            "place {place}"
+        );
+        assert!(trash.moved_names().is_empty());
+
+        let world = World::with_named_folder("Orchard");
+        let preview = world.preview();
+        claim_from(&world, place);
+        let run = world.run(&trash, &preview, &[BUNDLE, PREFS]);
+        assert_eq!(run.unwrap().moved_count, 2);
+    }
+}
+
+#[test]
+fn a_named_folder_that_changed_or_is_held_does_not_move() {
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    let folder = world.lib(NAMED);
+    std::fs::rename(&folder, world.lib("Application Support/Older")).unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    let report = world.run(&trash, &preview, &[BUNDLE, NAMED]).unwrap();
+    assert_eq!((report.moved_count, report.skipped_count), (1, 1));
+    assert_eq!(trash.moved_names(), [BUNDLE]);
+
+    let world = World::with_named_folder("Orchard");
+    world.save_rule(&world.lib(NAMED));
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    let named = item(&preview, NAMED);
+    assert!(!named.selectable && named.held_by.is_some());
+    let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+    assert!(invalid_input(run.unwrap_err()).contains("held by a saved rule"));
+    assert!(trash.moved_names().is_empty());
+}
+
+/// An app in a folder that cannot be read may use the name: the named folder is
+/// held at the preview and refused at the run, and nothing else is.
+#[test]
+fn an_unread_folder_of_apps_holds_a_named_folder() {
+    let world = World::with_named_folder("Orchard");
+    world.catalog.unread_folder.store(true, Ordering::SeqCst);
+    let preview = world.preview();
+    assert!(matches!(
+        &item(&preview, NAMED).ownership,
+        FfiUninstallOwnership::ReportOnly { reason } if reason.contains("could not be read")
+    ));
+    assert!(item(&preview, "Caches/com.example.Fixture").selectable);
+
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    world.catalog.unread_folder.store(true, Ordering::SeqCst);
+    let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+    assert_eq!(
+        expect_refusal(run.unwrap_err()),
+        FfiUninstallRefusal::ClaimsUnknown
+    );
+    assert!(trash.moved_names().is_empty());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, PREFS]);
+    assert_eq!(run.unwrap().moved_count, 2);
+}
+
+/// The real inventory says so too: `~/Applications` is asked first, so this
+/// reads no folder of this Mac.
+#[test]
+fn the_real_catalog_reports_an_unread_user_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let world = World::new();
+    let user = world.home.join("Applications");
+    std::fs::create_dir_all(&user).unwrap();
+    let mode = |bits| std::fs::set_permissions(&user, std::fs::Permissions::from_mode(bits));
+    mode(0o000).unwrap();
+    let known = catalog::SystemCatalog.claims_known(&world.home);
+    mode(0o755).unwrap();
+    assert!(!known);
+}
+
+/// Refused while the app is still installed: once it is gone, its folder can no
+/// longer be reviewed.
+#[test]
+fn a_program_using_a_picked_named_folder_refuses_the_run() {
+    let world = World::with_named_folder("Orchard");
+    let trash = FakeTrash::default();
+    *world.open_files.0.lock().unwrap() = Some("node".into());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, NAMED]);
+    assert_eq!(
+        expect_refusal(run.unwrap_err()),
+        FfiUninstallRefusal::FolderInUse {
+            holder: "node".into(),
+            path: item(&preview, NAMED).path.clone(),
+        }
+    );
+    assert!(trash.moved_names().is_empty());
+    let preview = world.preview();
+    let run = world.run(&trash, &preview, &[BUNDLE, PREFS]);
+    assert_eq!(run.unwrap().moved_count, 2);
 }

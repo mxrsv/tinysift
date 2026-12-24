@@ -414,7 +414,7 @@ fn pid_reads_do_not_shorten_the_full_reads_interval() {
 #[test]
 #[cfg(target_os = "macos")]
 fn cpu_over_a_long_interval_is_the_average_not_a_spike() {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     let mut busy = busy_child();
     let pid = busy.id();
@@ -423,25 +423,40 @@ fn cpu_over_a_long_interval_is_the_average_not_a_spike() {
         sampler.sample_pids(&[pid]);
         std::thread::sleep(Duration::from_millis(250));
     }
+    // The sampler takes its own clock reading inside each call, so its interval lies between
+    // the time from the end of one call to the start of the next and the time around both.
+    let before_warmed = Instant::now();
     let warmed = sampler.sample_pids(&[pid]);
+    let after_warmed = Instant::now();
     std::thread::sleep(Duration::from_secs(1));
     // SAFETY: `kill` with a valid pid of our own child has no memory-safety preconditions.
     unsafe { libc::kill(pid as libc::pid_t, libc::SIGSTOP) };
     std::thread::sleep(Duration::from_secs(1));
+    let shortest = after_warmed.elapsed();
     let after = sampler.sample_pids(&[pid]);
+    let longest = before_warmed.elapsed();
     busy.kill().unwrap();
     busy.wait().unwrap();
-    // How much CPU a busy child gets depends on how loaded the machine is (a CI runner running
-    // hundreds of tests gives it well under one core), so the reading is judged against the
-    // child's own rate while it ran, never against a fixed percentage.
-    let busy_rate = cpu_of(&warmed, pid).expect("the child is measured while busy");
-    assert!(busy_rate > 0.0, "the busy child got no CPU time");
-    // Busy for half the interval, stopped for the other half: about half the busy rate.
-    let cpu = cpu_of(&after, pid).expect("the child is measured");
-    let share = cpu / busy_rate;
+    // How much CPU a busy child gets changes with the machine's load from one second to the
+    // next, so neither a fixed percentage nor the child's rate a moment earlier says what to
+    // expect. The CPU time it really used between the two reads does.
+    let cpu_time = |processes: &[ProcessInfo]| {
+        processes
+            .iter()
+            .find(|p| p.pid == pid)
+            .and_then(|p| p.cpu_time_ns)
+            .expect("the child's CPU time is read")
+    };
+    let used = (cpu_time(&after) - cpu_time(&warmed)) as f64;
+    assert!(used > 0.0, "the busy child got no CPU time");
+    let average_over = |interval: Duration| used / interval.as_nanos() as f64 * 100.0;
+    let (low, high) = (average_over(longest), average_over(shortest));
+    let cpu = f64::from(cpu_of(&after, pid).expect("the child is measured"));
+    // Stopped for the second half, the child reads 0 over any recent slice and about double
+    // over the busy half alone; only the average over the whole interval fits. 0.1% is for f32.
     assert!(
-        (0.2..=0.85).contains(&share),
-        "expected about half of the busy rate {busy_rate}%, read {cpu}% (share {share})"
+        (low * 0.999..=high * 1.001).contains(&cpu),
+        "expected the average over the whole interval, {low}% to {high}%, read {cpu}%"
     );
 }
 

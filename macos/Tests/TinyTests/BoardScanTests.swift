@@ -151,9 +151,6 @@ import TinyEngine
                       "with the board on, the relaunch scans on the board, with no toast (\(pending))")
             await scan?.value
         }
-        try check(
-            PermissionCopy.steps(.fullDiskAccess, resumes: .boardSmartClean).last?.contains("returns to the board") == true,
-            "the guide says where it returns")
     }
 
     /// D68: with the board on, no page opens; a page the board draws its own way opens that, and a page with no board drawing yet

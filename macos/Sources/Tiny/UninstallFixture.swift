@@ -50,11 +50,11 @@ actor DisplayUninstallEngine: UninstallEngine {
         }
     }
 
-    func uninstallPreview(_ appId: String) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         guard let app = apps().first(where: { $0.appId == appId }) else {
             throw FfiError.PreviewInvalid(detail: "unknown app \(appId); list the apps again")
         }
-        let items = Self.items(app)
+        let items = Self.items(app, byName: byName)
         return FfiUninstallPreview(previewId: "preview-\(appId)", appId: appId, appName: app.name, items: items,
                                    runState: Self.running.contains(app.name) ? .running : .notRunning, bundleId: app.bundleId,
                                    leftoversSearched: app.bundleId != nil,
@@ -68,7 +68,7 @@ actor DisplayUninstallEngine: UninstallEngine {
                           progress: any ProgressListener) async throws -> FfiUninstallReport {
         let appId = String(previewId.dropFirst("preview-".count))
         guard let app = apps().first(where: { $0.appId == appId }) else { throw FfiError.PreviewInvalid(detail: previewId) }
-        let results = Self.items(app).filter { itemIds.contains($0.itemId) }.map { item in
+        let results = Self.items(app, byName: true).filter { itemIds.contains($0.itemId) }.map { item in
             FfiUninstallItemResult(itemId: item.itemId, path: item.path, kind: item.kind, sizeBytes: item.sizeBytes,
                                    outcome: item.ownership == .cache ? .skipped(reason: .changed, detail: nil) : .movedToTrash)
         }
@@ -82,17 +82,27 @@ actor DisplayUninstallEngine: UninstallEngine {
     static func itemID(_ app: FfiInstalledApp, _ folder: String) -> String { "\(app.appId)/\(folder)" }
 
     /// The mock's leftovers under the real home folder: one cache, four data items (one held by a kept path),
-    /// two shared and one unverified. An app without a bundle ID has only its bundle (O1).
-    private static func items(_ app: FfiInstalledApp) -> [FfiUninstallItem] {
+    /// two shared and one unverified. An app without a bundle ID has only its bundle (O1). Claude keeps its data under its own name:
+    /// one folder to take or leave, a small one, and one that another app uses too.
+    private static func items(_ app: FfiInstalledApp, byName: Bool) -> [FfiUninstallItem] {
         let bundle = FfiUninstallItem(itemId: itemID(app, "app"), path: app.path, sizeBytes: app.sizeBytes, kind: .appBundle,
                                       ownership: .app, selectable: true, heldBy: nil)
         guard let id = app.bundleId else { return [bundle] }
         let library = "\(home)/Library"
         func leftover(_ folder: String, _ name: String, _ bytes: Double, _ ownership: FfiUninstallOwnership,
                       held: FfiProtectionGuard? = nil) -> FfiUninstallItem {
-            let selectable = held == nil && [.cache, .data].contains(ownership)
+            let selectable = held == nil && [.cache, .data, .named].contains(ownership)
             return FfiUninstallItem(itemId: itemID(app, folder), path: "\(library)/\(folder)/\(name)", sizeBytes: UInt64(bytes),
                                     kind: .leftover, ownership: ownership, selectable: selectable, heldBy: held)
+        }
+        if app.name == "Claude" {
+            func named(_ folder: String, _ bytes: Double, _ ownership: FfiUninstallOwnership) -> FfiUninstallItem {
+                FfiUninstallItem(itemId: itemID(app, "\(folder)/name"), path: "\(library)/\(folder)/\(app.name)", sizeBytes: UInt64(bytes),
+                                 kind: .leftover, ownership: ownership, selectable: ownership == .named, heldBy: nil)
+            }
+            return [bundle, leftover("Caches", id, 1.9e6, .cache), leftover("Preferences", "\(id).plist", 4e3, .data)]
+                + (byName ? [named("Application Support", 1.6e9, .named), named("Logs", 12e6, .named),
+                             named("Caches", 240e6, .reportOnly(reason: "Claude Nightly uses this name too"))] : [])
         }
         let kept = "\(library)/Application Support/\(id)"
         return [bundle,

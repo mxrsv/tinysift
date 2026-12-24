@@ -143,7 +143,7 @@ struct BoardResultSheetView: View {
                 // A caption in plain digits (build line (9)), then Show Disk in Empty Trash's face (D155, build line (8)).
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                     Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
-                    BoardSheetButton(title: BoardResult.showDisk, action: actions.showDisk).help("Open the Startup disk sheet")
+                    BoardSheetButton(title: BoardResult.showDisk, action: actions.showDisk).help("Open the Disk sheet")
                 }
             }
             ForEach(result.notes, id: \.self) { note in
