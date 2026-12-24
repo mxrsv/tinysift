@@ -5,8 +5,8 @@ mod ownership;
 
 pub use checked::{
     build_checked_plan, execute_checked_leftovers, execute_checked_uninstall, CheckedItem,
-    CheckedLeftovers, CheckedPlan, ItemResult, LeftoversContext, StopReason, UninstallContext,
-    UninstallRefusal, UninstallReport,
+    CheckedLeftovers, CheckedPlan, ItemResult, LeftoversContext, StillGone, StopReason,
+    UninstallContext, UninstallRefusal, UninstallReport,
 };
 pub use gone::{find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, IDLE_DAYS};
 pub use named::{name_claimant, NAMED_KEPT_REASON};

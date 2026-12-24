@@ -97,6 +97,8 @@ final class BoardApplicationsSheet {
         self.measuring = measuring
         self.isLive = isLive
         self.resolveQuit = resolveQuit
+        // The last sheet went during a leftovers move: this one opens on it, so its Stop and its report are seen.
+        if leftovers?.holdsSheet == true { segment = .leftovers }
     }
 
     static func isRunning(path: String) -> Bool {

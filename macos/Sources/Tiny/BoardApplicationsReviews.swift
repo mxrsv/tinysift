@@ -513,6 +513,7 @@ struct BoardUninstallReport: View {
 /// One item of a run and what happened to it: the uninstall report's row, and the Leftovers report's.
 struct BoardMoveResultRow: View {
     let result: FfiUninstallItemResult
+    var words: (FfiItemOutcome) -> String = UninstallCopy.outcome
 
     var body: some View {
         let outcome: ReportOutcome = switch result.outcome {
@@ -531,7 +532,7 @@ struct BoardMoveResultRow: View {
                 Text(verbatim: CleanReviewPresentation.abbreviate(result.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(result.path)
                 if outcome != .moved {
-                    Text(UninstallCopy.outcome(result.outcome)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    Text(words(result.outcome)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

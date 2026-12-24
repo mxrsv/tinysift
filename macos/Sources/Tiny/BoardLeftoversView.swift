@@ -16,7 +16,7 @@ struct BoardLeftoversView: View {
     @FocusState private var focus: String?
 
     var body: some View {
-        content.task(id: leftovers.needsScan) { if leftovers.needsScan { leftovers.scan() } }
+        content.task(id: leftovers.needsScan) { if leftovers.needsScan { leftovers.scan(keepingMessage: true) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -39,7 +39,9 @@ struct BoardLeftoversView: View {
                     if let reviewAccess { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: reviewAccess) }
                 }
             }
-            if !found.unreadPlaces.isEmpty { BoardToolNotice(text: LeftoversCopy.placesUnread) { EmptyView() } }
+            // Without containers or with an app nobody could identify, another notice says that nothing can be moved.
+            let locked = containers && !found.movable && found.unidentifiedApps.isEmpty && !found.apps.isEmpty
+            if !found.unreadPlaces.isEmpty { BoardToolNotice(text: locked ? LeftoversCopy.placesLockTheList : LeftoversCopy.placesUnread) { EmptyView() } }
             if !found.apps.isEmpty, !found.unidentifiedApps.isEmpty {
                 BoardToolNotice(text: LeftoversCopy.unidentified(found.unidentifiedApps)) { EmptyView() }
             }
@@ -129,12 +131,12 @@ struct BoardLeftoversRunView: View {
                                     back: { leftovers.done() }, close: close)
         BoardToolList(ids: [], rows: report?.results.count ?? 0, focus: $focus, path: { _ in nil }) {
             if let report {
-                if let stopped = UninstallCopy.stopped(report.stopped) {
+                if let stopped = LeftoversCopy.stopped(report.stopped) {
                     BoardApplicationsBanner(text: stopped) {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
                 }
-                ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
+                ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result, words: LeftoversCopy.outcome) }
             }
         }
         HStack(spacing: Theme.Space.s4) {

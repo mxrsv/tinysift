@@ -12,6 +12,7 @@ enum LeftoversCopy {
     static let caption = "Left by apps no longer on this Mac. Nothing is selected for you."
     static let containersUnread = "App containers were not checked, so nothing can be moved. They need Full Disk Access."
     static let placesUnread = "Some folders could not be read, so apps may be missing."
+    static let placesLockTheList = "Some folders could not be read, so apps may be missing and nothing can be moved."
 
     /// An app on this Mac whose identifier, or a helper's, core could not read may own a row.
     static func unidentified(_ names: [String]) -> String {
@@ -40,7 +41,7 @@ enum LeftoversCopy {
     static let recheckLine = "Checking again that these apps are gone…"
     static let moveTitle = "Move to Trash…"
     static let selectionCaption = "Everything a ticked app left goes, its settings and data included."
-    static let expired = "The list was too old to act on, so nothing was moved. It is being read again."
+    static let expired = "The list was too old to act on, so nothing was moved. This is a new one."
 
     private static func items(_ apps: [FfiGoneApp]) -> Int { apps.reduce(0) { $0 + $1.paths.count } }
     private static func bytes(_ apps: [FfiGoneApp]) -> String { CleanCopy.bytes(apps.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }) }
@@ -71,7 +72,7 @@ enum LeftoversCopy {
             confirmLabel: "Move to Trash", isDestructive: false)
         copy.paths = Array(paths.prefix(confirmedPaths))
         copy.pathsMore = count > confirmedPaths ? "and \(count - confirmedPaths) more" : nil
-        copy.note = "TinySift checks again first and leaves an app that is back or was used."
+        copy.note = "TinySift checks again first and leaves an app that is back or was used. It cannot see apps on a drive that is not connected."
         return copy
     }
 
@@ -83,9 +84,21 @@ enum LeftoversCopy {
         case .Cancelled: "You stopped it before anything was moved."
         case .ProtectionChanged: "The list of kept paths changed, so nothing was moved. Check the new list."
         case .PreviewInvalid: "The list could no longer be used, so nothing was moved. Check the new list."
-        case .UninstallRefused(.claimsUnknown): "An installed app could not be read in full, so TinySift cannot tell what is left over. Nothing was moved."
+        case .UninstallRefused(.claimsUnknown): "An app or a folder could not be read, so TinySift cannot tell what is left over. Nothing was moved."
         default: "Nothing was moved. \(ActionCopy.describe(error))"
         }
+    }
+
+    /// The per-item line. Core gives one reason for an app that is back, was used, or is no longer just as listed.
+    static func outcome(_ outcome: FfiItemOutcome) -> String {
+        if case .skipped(.changed, _) = outcome { return "Skipped: its app may be back or in use, or its files changed, so TinySift left it where it was" }
+        return UninstallCopy.outcome(outcome)
+    }
+
+    /// Why a run stopped early.
+    static func stopped(_ stop: FfiUninstallStop?) -> String? {
+        guard case .appCheckFailed(let detail)? = stop else { return UninstallCopy.stopped(stop) }
+        return "Stopped because TinySift could not check again that these apps are gone (\(detail)). Items after that point were not attempted."
     }
 
     static func reportTitle(_ report: FfiUninstallReport?) -> String {

@@ -56,7 +56,7 @@ final class LeftoversState {
     @ObservationIgnored private var expiresAt: Date?
     /// The run whose progress is shown.
     @ObservationIgnored private var run: UUID?
-    /// The sheet closed while the scan ran: its result is dropped.
+    /// The sheet closed while a scan or a move ran: no list it leaves is kept.
     @ObservationIgnored private var left = false
     @ObservationIgnored private var token: CancellationToken?
 
@@ -68,6 +68,8 @@ final class LeftoversState {
 
     var isScanning: Bool { phase == .scanning }
     var isMoving: Bool { phase == .moving }
+    /// A move under way or its unread report: a sheet that opens starts there.
+    var holdsSheet: Bool { if case .moved = phase { true } else { isMoving } }
     var found: FfiGoneApps? { if case .loaded(let found, _) = phase { found } else { nil } }
 
     /// Why Scan Again is off.
@@ -124,16 +126,15 @@ final class LeftoversState {
     }
 
     /// The sheet closed. The next one scans again, so an app installed since is never listed as gone. A move goes on, and the next sheet
-    /// shows its report.
+    /// opens on it (`holdsSheet`).
     func leave() {
         pendingConfirmation = nil
-        guard !isMoving else { return }
-        guard isScanning else {
+        guard isScanning || isMoving else {
             forget()
             return
         }
         left = true
-        stop()
+        if isScanning { stop() }
     }
 
     /// Done on the report: the list is read again.
@@ -160,13 +161,16 @@ final class LeftoversState {
         if selection.remove(app.appId) == nil { selection.insert(app.appId) }
     }
 
-    /// What holds the move, in the words under the button; nil when only a tick is missing or nothing does.
+    /// What holds the move, in the words under the button; nil when only a tick is missing or nothing does. Core reads containers again
+    /// for a move, so Full Disk Access must still be on.
     var moveHeld: String? {
         if let scan = scanElsewhere() { return ActionCopy.waitsForScan(scan) }
-        return writeElsewhere().map(RunningScan.waitFor)
+        if let write = writeElsewhere() { return RunningScan.waitFor(write) }
+        if actions.isRunning { return CleanCopy.waitForAction }
+        return readsContainers() ? nil : LeftoversCopy.containersUnread
     }
 
-    var canMove: Bool { found?.movable == true && !selection.isEmpty && pendingConfirmation == nil && moveHeld == nil && !actions.isRunning }
+    var canMove: Bool { found?.movable == true && !selection.isEmpty && pendingConfirmation == nil && moveHeld == nil }
 
     /// Opens the confirmation for the ticked apps; an expired list is read again instead.
     func requestMove() -> ConfirmationCopy? {
@@ -181,7 +185,11 @@ final class LeftoversState {
     func finishConfirmation(_ confirmed: Bool, listingId: String) -> Task<Void, Never>? {
         guard pendingConfirmation == listingId else { return nil }
         pendingConfirmation = nil
-        guard confirmed, let found, found.listingId == listingId, canMove else { return nil }
+        guard confirmed, let found, found.listingId == listingId else { return nil }
+        guard canMove else {
+            message = moveHeld.map { "Nothing was moved. \($0)" }
+            return nil
+        }
         guard !isExpired else {
             _ = rereadExpired()
             return nil
@@ -212,6 +220,7 @@ final class LeftoversState {
         let shown = phase, token = CancellationToken(), engine = engine
         self.token = token
         run = marker
+        left = false
         stopping = false
         progress = nil
         message = nil
@@ -232,8 +241,11 @@ final class LeftoversState {
             self.token = nil
             stopping = false
             progress = nil
-            // Refused after the listing was spent: read it again, once this run has let go of the guard.
-            if phase == .idle { scan(keepingMessage: true) }
+            // Refused with the list still good, but the sheet has gone.
+            if left, self.found != nil { (phase, selection) = (.idle, []) }
+            // Refused after the listing was spent: read it again, once this run has let go of the guard. With the sheet gone, the next
+            // one does.
+            if phase == .idle, !left { scan(keepingMessage: true) }
         }
     }
 

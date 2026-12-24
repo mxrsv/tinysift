@@ -711,12 +711,12 @@ is on, so a release build does not look.
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips (five levels down), running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
 whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
-after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, or one outside the app folders that Spotlight has not
-indexed, can still be listed. The call
+after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
+indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
 whose identifier, or a helper's, cannot be read is named above the list, since it may own a row. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
@@ -726,9 +726,11 @@ it was for the CLI.
 
 The list is also the preview of a move: it is stored, frozen by core, under a single-use listing ID that expires like an uninstall
 preview, and nothing in it starts ticked. `uninstall_move_leftovers(listing_id, app_ids, token, progress)` refuses with `InvalidInput`,
-spending nothing, for an unknown, held or empty selection and for a list only for looking (`movable` false: containers were not read, or
-an app on the Mac could not be identified). Under the gate and the rules lease it then spends the listing and scans again. An app the new
-scan does not list with exactly the same items, or one of whose items a program has open, keeps everything
+spending nothing, for an unknown, held or empty selection and for a list only for looking (`movable` false: containers were not read, a
+place could not be listed, or an app on the Mac could not be identified); a changed rule set drops the listing (`ProtectionChanged`). Under
+the gate and the rules lease it then spends the listing and scans again. A new scan that cannot tell enough refuses the whole run
+(`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it is older than
+`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway keeps the rest
 ([`execute_checked_leftovers`](../../crates/tiny-core/src/uninstall/checked/leftovers.rs)); every item then passes the uninstall's own
 rule, identity, folder and volume checks right before Finder moves it to the Trash. There is no permanent route. The reply is the
 uninstall's per-item report.

@@ -18,7 +18,7 @@
 //!   may be its parts.
 //!
 //! An app on a disk that is not connected, or one outside the app folders that
-//! Spotlight has not indexed, can still be listed.
+//! Spotlight has not indexed and that is not running, can still be listed.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
@@ -129,7 +129,8 @@ impl PresentApps {
         }
     }
 
-    fn claims(&self, id: &str) -> bool {
+    /// Whether something on this Mac has the vendor of `id`.
+    pub(super) fn claims(&self, id: &str) -> bool {
         vendor(id).is_none_or(|vendor| self.vendors.contains(&vendor))
     }
 }
@@ -145,13 +146,16 @@ fn vendor(id: &str) -> Option<String> {
 
 /// Everything that shows an app is still on this Mac: `inventory` (the apps in
 /// the app folders, with the bundles inside them), Spotlight's applications
-/// anywhere, the apps it leaves out, what is running and the launch jobs. An error when Spotlight knows no app or a
-/// folder of jobs cannot be read: every app would then look gone. Setting
-/// `cancel` ends it early with a part result the caller must drop.
+/// anywhere, the apps it leaves out, plug-ins, what is running and the launch
+/// jobs. `full_access` also reads running programs where macOS would ask the
+/// person first. An error when Spotlight knows no app or a folder of jobs
+/// cannot be read: every app would then look gone. Setting `cancel` ends it
+/// early with a part result the caller must drop.
 pub fn present_apps(
     home: &Path,
     inventory: &[AppEntry],
     runner: &dyn CommandRunner,
+    full_access: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<PresentApps> {
     let spotlight = spotlight_bundle_ids(runner)?;
@@ -201,7 +205,15 @@ pub fn present_apps(
             ids.extend(inside);
         }
     }
-    ids.extend(running_bundle_ids(home));
+    let running = crate::processes::running_executables();
+    let (running, unread) = running_bundle_ids(home, &running, full_access);
+    ids.extend(running);
+    unidentified.extend(unread);
+    for library in [Path::new("/Library"), &library] {
+        let (plug_ins, unread) = plug_in_ids(library);
+        ids.extend(plug_ins);
+        unidentified.extend(unread);
+    }
     for dir in SYSTEM_LAUNCH_DIRS.map(PathBuf::from) {
         ids.extend(launch_labels(&dir)?);
     }
@@ -356,27 +368,87 @@ fn bundle_id(bundle: &Path) -> Option<String> {
 /// Folders of the home that macOS may ask about before a program reads them.
 const ASKED_ABOUT: [&str; 4] = ["Desktop", "Documents", "Downloads", "Library"];
 
-/// The identifier of every bundle a running program lies in: a helper's and
-/// its app's. Programs in a folder macOS may ask about, or on another disk,
-/// are left to Spotlight.
-fn running_bundle_ids(home: &Path) -> Vec<String> {
+/// The identifier of every bundle the programs `running` lie in, a helper's
+/// and its app's, and the apps none could be read for. Without `full_access`,
+/// programs in a folder macOS may ask about, or on another disk, are left to
+/// Spotlight.
+fn running_bundle_ids(
+    home: &Path,
+    running: &[PathBuf],
+    full_access: bool,
+) -> (Vec<String>, Vec<PathBuf>) {
     let asks = |exe: &Path| {
         exe.starts_with("/Volumes")
             || ASKED_ABOUT
                 .iter()
                 .any(|dir| exe.starts_with(home.join(dir)))
     };
-    let bundles: HashSet<PathBuf> = crate::processes::running_executables()
+    let folders: HashSet<&Path> = running
         .iter()
-        .filter(|exe| !asks(exe))
-        .flat_map(|exe| exe.ancestors().skip(1))
-        .filter(|folder| folder.extension().is_some())
-        .map(Path::to_path_buf)
+        .filter(|exe| full_access || !asks(exe))
+        .filter_map(|exe| exe.parent())
         .collect();
-    bundles
+    let (mut ids, mut unread) = (HashSet::new(), Vec::new());
+    for folder in folders {
+        let bundles = || folder.ancestors().filter(|f| f.extension().is_some());
+        let inside: Vec<String> = bundles().filter_map(bundle_id).collect();
+        let app = bundles().find(|f| f.extension() == Some(OsStr::new("app")));
+        if let (true, Some(app)) = (inside.is_empty(), app) {
+            unread.push(app.to_path_buf());
+        }
+        ids.extend(inside);
+    }
+    (ids.into_iter().collect(), unread)
+}
+
+/// Folders of `/Library` and `~/Library` that hold installed software that is
+/// no app and that Spotlight's applications leave out.
+const PLUG_IN_DIRS: [&str; 10] = [
+    "Audio/Plug-Ins",
+    "Extensions",
+    "Input Methods",
+    "Internet Plug-Ins",
+    "Java/JavaVirtualMachines",
+    "PreferencePanes",
+    "QuickLook",
+    "Screen Savers",
+    "Spotlight",
+    "SystemExtensions",
+];
+/// `Audio/Plug-Ins/VST3/<vendor>/X.vst3` is three down.
+const PLUG_IN_DEPTH: usize = 3;
+
+/// The identifiers of the plug-ins in a `Library` folder, and the folders that
+/// could not be read. One without an identifier names no vendor and is passed
+/// over. Links are not followed.
+fn plug_in_ids(library: &Path) -> (Vec<String>, Vec<PathBuf>) {
+    let (mut ids, mut unread) = (Vec::new(), Vec::new());
+    let mut folders: Vec<(PathBuf, usize)> = PLUG_IN_DIRS
         .iter()
-        .filter_map(|bundle| bundle_id(bundle))
-        .collect()
+        .map(|dir| (library.join(dir), 1))
+        .collect();
+    while let Some((folder, depth)) = folders.pop() {
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                unread.push(folder);
+                continue;
+            }
+        };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            if is_bundle(&path) {
+                ids.extend(bundle_id(&path));
+            } else if depth < PLUG_IN_DEPTH {
+                folders.push((path, depth + 1));
+            }
+        }
+    }
+    (ids, unread)
 }
 
 /// One file or folder a gone app left.
@@ -406,6 +478,10 @@ pub struct GoneApps {
     /// Places that could not be read in full. An app found there may be
     /// missing: one whose last change is unknown is not listed.
     pub unread_places: Vec<PathBuf>,
+    /// A place, or an entry in it, could not be looked at at all. What it
+    /// holds may be a listed app's and have changed yesterday, so nothing
+    /// listed may be moved.
+    pub unlisted: bool,
 }
 
 /// Finds the apps that are gone from `home`. `with_containers` also reads the
@@ -420,16 +496,24 @@ pub fn find_gone_apps(
 ) -> GoneApps {
     let mut found: Vec<Found> = Vec::new();
     let mut unread_places = Vec::new();
+    let mut unlisted = false;
     let places = PLACES.iter().chain(with_containers.then_some(&CONTAINERS));
     for place in places {
         let folder = home.join(place.folder);
-        if !is_dir_safe(&folder) {
-            continue;
+        if let Err(e) = fs::symlink_metadata(&folder) {
+            if e.kind() == io::ErrorKind::NotFound {
+                continue;
+            }
         }
+        // A link is not followed, so what it leads to is unknown.
+        let is_folder = is_dir_safe(&folder);
         let listing = ScanContext::worker(cancel);
-        found.extend(entries_of_gone(place, &folder, present, &listing));
-        if !listing.take_findings().unreadable.is_empty() {
+        if is_folder {
+            found.extend(entries_of_gone(place, &folder, present, &listing));
+        }
+        if !is_folder || !listing.take_findings().unreadable.is_empty() {
             unread_places.push(folder);
+            unlisted = true;
         }
     }
 
@@ -506,6 +590,7 @@ pub fn find_gone_apps(
     GoneApps {
         apps,
         unread_places,
+        unlisted,
     }
 }
 
@@ -864,6 +949,80 @@ mod tests {
     }
 
     #[test]
+    fn a_place_that_cannot_be_listed_is_told_from_an_app_that_cannot_be_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = Home::new();
+        home.file("Caches/net.site.Draw/a", 10, OLD);
+        home.file("Preferences/net.site.Draw.plist", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/a", 10, NOW);
+        let containers = home.path("Containers");
+        let mode =
+            |bits| fs::set_permissions(&containers, fs::Permissions::from_mode(bits)).unwrap();
+        mode(0o000);
+        let scan = home.scan(&["com.other.App"]);
+        mode(0o755);
+        // Its recent change was not seen.
+        assert_eq!(scan.apps.len(), 1);
+        assert!(scan.unlisted);
+        assert_eq!(scan.unread_places, [containers]);
+
+        let home = Home::new();
+        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        assert!(!home.scan(&["com.other.App"]).unlisted);
+        symlink(home.path("Elsewhere"), home.path("Caches")).unwrap();
+        assert!(home.scan(&["com.other.App"]).unlisted);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn a_running_program_names_its_app_and_an_unreadable_one_is_told() {
+        let home = Home::new();
+        let plist = |app: &str, id: &str| {
+            let contents = home.0.path().join(app).join("Contents");
+            fs::create_dir_all(&contents).unwrap();
+            let text = format!(
+                "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>"
+            );
+            fs::write(contents.join("Info.plist"), text).unwrap();
+        };
+        plist("Downloads/Pad.app", "io.pad.App");
+        let exe = |app: &str| home.0.path().join(app).join("Contents/MacOS/x");
+        let running = [
+            exe("Downloads/Pad.app"),
+            exe("Downloads/Odd.app"),
+            home.0.path().join("Downloads/tool"),
+        ];
+        let (ids, unread) = running_bundle_ids(home.0.path(), &running, true);
+        assert_eq!(ids, ["io.pad.App"]);
+        assert_eq!(unread, [home.0.path().join("Downloads/Odd.app")]);
+        // macOS would ask before these are read.
+        let (ids, unread) = running_bundle_ids(home.0.path(), &running, false);
+        assert!(ids.is_empty() && unread.is_empty());
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn installed_plug_ins_are_found() {
+        let home = Home::new();
+        for (bundle, id) in [
+            ("PreferencePanes/A.prefPane", "org.pane.A"),
+            ("Audio/Plug-Ins/VST3/Maker/B.vst3", "org.sound.B"),
+            ("Java/JavaVirtualMachines/c.jdk", "net.java.c"),
+        ] {
+            let contents = home.path(bundle).join("Contents");
+            fs::create_dir_all(&contents).unwrap();
+            let text = format!(
+                "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>"
+            );
+            fs::write(contents.join("Info.plist"), text).unwrap();
+        }
+        let (mut ids, unread) = plug_in_ids(&home.path(""));
+        ids.sort();
+        assert_eq!(ids, ["net.java.c", "org.pane.A", "org.sound.B"]);
+        assert!(unread.is_empty());
+    }
+
+    #[test]
     fn launch_jobs_name_their_apps_and_a_missing_folder_has_none() {
         let home = Home::new();
         home.file("LaunchAgents/org.acme.Paint.agent.plist", 1, OLD);
@@ -980,7 +1139,7 @@ mod tests {
             0,
             "",
         );
-        let present = present_apps(home.0.path(), &[], &empty, None);
+        let present = present_apps(home.0.path(), &[], &empty, false, None);
         assert!(present.is_err());
     }
 
@@ -1012,7 +1171,7 @@ mod tests {
             0,
             &spotlight,
         );
-        let present = present_apps(home.0.path(), &[listed], &runner, None).unwrap();
+        let present = present_apps(home.0.path(), &[listed], &runner, false, None).unwrap();
         assert!(present.claims("com.other.Draw"));
         let mut expected = [PathBuf::from("/Tools/Odd.app"), nameless];
         expected.sort();

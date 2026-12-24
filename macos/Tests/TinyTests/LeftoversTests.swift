@@ -19,8 +19,10 @@ import TinyEngine
         try await aRefusalSaysSoAndReadsAgain()
         try await anExpiredListIsReadAgain()
         try await anUnknownResultIsNeverASuccess()
+        try await aSheetThatGoesDuringAMoveLosesNothing()
+        try await aHeldAnswerSaysWhy()
         try theWordsOfAMove()
-        print("PASS: 14 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a move's words)")
+        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
     }
 
     private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
@@ -126,7 +128,55 @@ import TinyEngine
         }
     }
 
+    private static func aSheetThatGoesDuringAMoveLosesNothing() async throws {
+        defer { LeftoversSwitch.override = nil }
+        LeftoversSwitch.override = true
+        try await withGuard { actions, marker in
+            func sheet(_ leftovers: LeftoversState) -> BoardApplicationsSheet {
+                BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
+                                       cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
+                                       leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })
+            }
+            for (move, scans) in [(Result<Void, any Error>.success(()), 1), (.failure(FfiError.UninstallRefused(refusal: .claimsUnknown)), 1),
+                                  (.failure(FfiError.Busy), 1)] {
+                let engine = FakeLeftoversEngine(.success([app]), move: move), state = made(engine, actions: actions)
+                state.readsContainers = { true }
+                try check(sheet(state).segment == .installed, "a sheet starts on the installed apps")
+                await state.scan()?.value
+                state.toggle(app)
+                _ = state.requestMove()
+                let task = state.finishConfirmation(true, listingId: "g1")
+                state.leave()
+                try check(sheet(state).shownLeftovers === state, "the next sheet opens on the move")
+                await task?.value
+                let asked = await engine.asked.count
+                try check(asked == scans && state.selection.isEmpty == (state.phase == .idle), "no scan runs with no sheet")
+                if case .success = move {
+                    try check(sheet(state).shownLeftovers === state, "and on its report")
+                } else {
+                    try check(state.phase == .idle && state.needsScan && state.message != nil, "a refusal is kept, its old list is not")
+                }
+            }
+        }
+    }
+
+    private static func aHeldAnswerSaysWhy() async throws {
+        let engine = FakeLeftoversEngine(.success([app])), state = made(engine)
+        var access = true
+        state.readsContainers = { access }
+        await state.scan()?.value
+        state.toggle(app)
+        _ = state.requestMove()
+        access = false
+        try check(state.finishConfirmation(true, listingId: "g1") == nil && state.message?.isEmpty == false && !state.canMove,
+                  "Full Disk Access went off under the question: nothing moves, and it says why")
+        let moves = await engine.moves
+        try check(moves.isEmpty, "and core was not asked")
+    }
+
     private static func theWordsOfAMove() throws {
+        try check(LeftoversCopy.outcome(.skipped(reason: .changed, detail: nil)).contains("may be back") && LeftoversCopy.outcome(.movedToTrash) == UninstallCopy.outcome(.movedToTrash),
+                  "an app that is back is not called a changed file")
         let copy = LeftoversCopy.confirmation([app])
         try check(copy.title.contains("com.acme.Paint") && copy.paths == app.paths && copy.pathsMore == nil && !copy.isDestructive, "it names the app and its paths")
         let many = LeftoversCopy.confirmation(Array(repeating: app, count: 8))

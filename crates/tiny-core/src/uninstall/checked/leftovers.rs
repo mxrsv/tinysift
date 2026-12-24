@@ -1,16 +1,17 @@
 //! Checked move of what gone apps left behind: apps no longer on this Mac, as
 //! [`find_gone_apps`](crate::uninstall::find_gone_apps) lists them.
 //!
-//! There is no bundle to ask about, so the caller scans again right before the
-//! run and hands the result in: an app that is back, was used, or whose items
-//! are no longer exactly the ones listed keeps everything. The path, rule and
-//! volume checks are the uninstall's own. Trash only: no permanent route.
+//! There is no bundle to ask about, so a run asks for a new scan
+//! ([`LeftoversContext::still_gone`]): an app that is back, was used, or whose
+//! items are no longer exactly the ones listed keeps everything. The path, rule
+//! and volume checks are the uninstall's own. Trash only: no permanent route.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
+use std::rc::Rc;
 
 use super::*;
-use crate::uninstall::{GoneApp, LeftoverClass};
+use crate::uninstall::{GoneApp, LeftoverClass, PresentApps};
 
 /// The apps of one listing with every item they left, frozen when listed.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +23,7 @@ pub struct CheckedLeftovers {
 #[derive(Debug, Clone)]
 struct LeftoverApp {
     bundle_id: String,
+    last_changed: i64,
     items: Range<usize>,
 }
 
@@ -45,6 +47,7 @@ impl CheckedLeftovers {
             }));
             plan.apps.push(LeftoverApp {
                 bundle_id: app.bundle_id.clone(),
+                last_changed: app.last_changed,
                 items: first..plan.items.len(),
             });
         }
@@ -62,10 +65,21 @@ impl CheckedLeftovers {
     }
 }
 
+/// What a scan made for a run found.
+#[derive(Debug, Default)]
+pub struct StillGone {
+    pub apps: Vec<GoneApp>,
+    pub present: PresentApps,
+}
+
 /// Everything a run needs besides the listing and the selection.
 pub struct LeftoversContext<'a> {
     pub home: &'a Path,
     pub trash: &'a dyn Trash,
+    /// A scan made during this run, asked for before every item: the caller
+    /// makes it again once it is old, since Finder can hold one item for
+    /// minutes. An error ends the run.
+    pub still_gone: &'a dyn Fn() -> Result<Rc<StillGone>, StopReason>,
     pub open_files: &'a dyn OpenFiles,
     pub cancel: Option<&'a AtomicBool>,
     pub progress: ProgressCallback<'a>,
@@ -74,13 +88,13 @@ pub struct LeftoversContext<'a> {
 }
 
 /// Moves everything the selected apps left to Trash. `selection` holds places
-/// in the frozen listing; `still_gone` is what a scan made for this run found.
-/// An app that differs from it, or that a program uses, keeps all its items.
-/// Stops on cancellation, an Automation denial or a change in the saved rules.
+/// in the frozen listing. An app that the run's own scan sees differently, or
+/// that a program uses, keeps all its items; one that comes back halfway keeps
+/// the rest. Stops on cancellation, an Automation denial, a change in the saved
+/// rules or a scan that fails.
 pub fn execute_checked_leftovers(
     plan: &CheckedLeftovers,
     selection: &BTreeSet<usize>,
-    still_gone: &[GoneApp],
     ctx: &LeftoversContext<'_>,
 ) -> Result<UninstallReport, UninstallRefusal> {
     if selection.is_empty() {
@@ -98,8 +112,23 @@ pub fn execute_checked_leftovers(
     let mut report = UninstallReport::default();
     for app in apps {
         let items = &plan.items[app.items.clone()];
-        let kept = keeps_everything(app, items, still_gone, ctx);
+        let mut kept = None;
         for (index, item) in app.items.clone().zip(items) {
+            if report.stopped.is_none() && kept.is_none() {
+                match (ctx.still_gone)() {
+                    Ok(now) if index == app.items.start => {
+                        kept = keeps_everything(app, items, &now.apps, ctx);
+                    }
+                    // Part of it has moved, so only its return is asked.
+                    Ok(now) => {
+                        kept = now
+                            .present
+                            .claims(&app.bundle_id)
+                            .then_some(SkipReason::Changed);
+                    }
+                    Err(stop) => report.stopped = Some(stop),
+                }
+            }
             let outcome = match &kept {
                 _ if report.stopped.is_some() => ItemOutcome::NotAttempted,
                 Some(reason) => ItemOutcome::Skipped(reason.clone()),
@@ -144,13 +173,17 @@ fn keeps_everything(
     still_gone: &[GoneApp],
     ctx: &LeftoversContext<'_>,
 ) -> Option<SkipReason> {
-    let listed: BTreeSet<&Path> = items.iter().map(CheckedItem::path).collect();
+    let listed: BTreeSet<(&Path, u64)> = items
+        .iter()
+        .map(|item| (item.path.as_path(), item.size))
+        .collect();
     let same = still_gone.iter().any(|now| {
         now.bundle_id == app.bundle_id
+            && now.last_changed == app.last_changed
             && now
                 .items
                 .iter()
-                .map(|item| item.path.as_path())
+                .map(|item| (item.path.as_path(), item.size))
                 .collect::<BTreeSet<_>>()
                 == listed
     });

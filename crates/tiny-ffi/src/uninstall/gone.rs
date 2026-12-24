@@ -6,10 +6,12 @@
 //! path. A run scans again under the operation gate and moves an app only when
 //! the new scan finds exactly what was listed.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::finder_trash::FinderTrash;
 use tiny_core::clean::open_files::ProcessOpenFiles;
@@ -17,7 +19,7 @@ use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::runner::CommandRunner;
 use tiny_core::uninstall::{
     execute_checked_leftovers, find_gone_apps, present_apps, CheckedLeftovers, GoneApp, GoneApps,
-    LeftoversContext, PresentApps,
+    LeftoversContext, PresentApps, StillGone, StopReason,
 };
 
 use super::catalog::{AppCatalog, SystemCatalog};
@@ -52,12 +54,16 @@ pub struct FfiGoneApps {
     /// The names of apps on this Mac whose identifier, or a helper's, could not be read: what
     /// they keep may be listed.
     pub unidentified_apps: Vec<String>,
-    /// Whether anything listed may be moved: other apps' containers were read
-    /// and every app on this Mac could be identified.
+    /// Whether anything listed may be moved: other apps' containers were read,
+    /// every place could be listed and every app on this Mac identified.
     pub movable: bool,
     /// How long the listing can be acted on.
     pub expires_in_seconds: u64,
 }
+
+/// How old a run's scan may be before the next item asks for a new one. The
+/// scan takes seconds, and Finder can hold one item for minutes.
+const RESCAN_AFTER: Duration = Duration::from_secs(10);
 
 /// A listing the session holds for one run.
 pub(crate) struct StoredGone {
@@ -99,8 +105,10 @@ impl TinySession {
     /// Finder. An unknown, held or empty selection and a listing that is only
     /// for looking are `InvalidInput` and spend nothing; a changed rule set
     /// drops the listing. The listing is then spent and the scan is made
-    /// again: an app it no longer finds just as listed keeps all its files.
-    /// Every outcome after that is in the report.
+    /// again, or the run is refused: `ClaimsUnknown` when it cannot tell what
+    /// is installed, `Cancelled` when stopped by then. An app it no longer finds
+    /// just as listed keeps all its files, and the scan is repeated during a
+    /// long run. Every outcome after that is in the report.
     pub fn uninstall_move_leftovers(
         &self,
         listing_id: String,
@@ -114,6 +122,7 @@ impl TinySession {
             runner: runner.as_ref(),
             trash: &FinderTrash,
             open_files: &ProcessOpenFiles::new(),
+            rescan_after: RESCAN_AFTER,
         };
         self.move_leftovers(&listing_id, &app_ids, &seams, &token, progress.as_ref())
     }
@@ -125,6 +134,12 @@ pub(crate) struct LeftoverSeams<'a> {
     pub(crate) runner: &'a dyn CommandRunner,
     pub(crate) trash: &'a dyn tiny_core::clean::finder_trash::Trash,
     pub(crate) open_files: &'a dyn tiny_core::clean::open_files::OpenFiles,
+    pub(crate) rescan_after: Duration,
+}
+
+/// Whether a scan says enough to move anything it lists.
+fn tells_enough(found: &GoneApps, present: &PresentApps) -> bool {
+    !found.unlisted && present.unidentified.is_empty()
 }
 
 /// The scan itself, for the listing and again for a run. The caller holds the gate.
@@ -142,7 +157,13 @@ fn scan(
     }
     let inventory = catalog.twin_inventory(home)?;
     token.check()?;
-    let present = present_apps(home, &inventory, runner, Some(token.flag()))?;
+    let present = present_apps(
+        home,
+        &inventory,
+        runner,
+        with_containers,
+        Some(token.flag()),
+    )?;
     token.check()?;
     let now = unix_seconds(SystemTime::now());
     let found = find_gone_apps(home, &present, with_containers, now, Some(token.flag()));
@@ -176,7 +197,7 @@ impl TinySession {
                     .find_map(|item| held_by(&policy, &matcher, item.path()))
             })
             .collect();
-        let movable = with_containers && present.unidentified.is_empty();
+        let movable = with_containers && tells_enough(&found, &present);
         let mut state = self.uninstall_state();
         let ttl = state.ttl.unwrap_or(PREVIEW_TTL);
         let listing_id = format!("g{}", state.next_id());
@@ -233,20 +254,41 @@ impl TinySession {
         self.remember_policy(policy.snapshot())
             .map_err(protection_error)?;
         let (plan, selection) = self.consume_gone(listing_id, app_ids, policy.snapshot())?;
-        let (now, present) = scan(&home, true, token, seams.catalog, seams.runner)?;
-        if !present.unidentified.is_empty() {
-            return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
-        }
+        // Age counts from the start of a scan.
+        let look = || {
+            let started = Instant::now();
+            let (found, present) = scan(&home, true, token, seams.catalog, seams.runner)?;
+            if !tells_enough(&found, &present) {
+                return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
+            }
+            let apps = found.apps;
+            Ok((started, Rc::new(StillGone { apps, present })))
+        };
+        let latest = RefCell::new(look()?);
+        let still_gone = || {
+            if latest.borrow().0.elapsed() >= seams.rescan_after {
+                let fresh = look().map_err(|error| match error {
+                    FfiError::Cancelled => StopReason::Cancelled,
+                    FfiError::UninstallRefused { .. } => {
+                        StopReason::AppCheckFailed("an app or a folder could not be read".into())
+                    }
+                    other => StopReason::AppCheckFailed(other.to_string()),
+                })?;
+                latest.replace(fresh);
+            }
+            Ok(latest.borrow().1.clone())
+        };
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = LeftoversContext {
             home: &home,
             trash: seams.trash,
+            still_gone: &still_gone,
             open_files: seams.open_files,
             cancel: Some(token.flag()),
             progress: Some(&report),
             policy: &policy,
         };
-        let executed = execute_checked_leftovers(&plan, &selection, &now.apps, &ctx)
+        let executed = execute_checked_leftovers(&plan, &selection, &ctx)
             .map_err(|r| refused(records::refusal(r, |index| index.to_string())))?;
         let item_ids: Vec<String> = (0..plan.items().len())
             .map(|index| format!("{listing_id}-item-{index}"))
@@ -326,7 +368,6 @@ fn record(app: GoneApp, app_id: String, held_by: Option<FfiProtectionGuard>) -> 
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::Ordering;
-    use std::time::Duration;
 
     use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput};
 
@@ -359,6 +400,15 @@ mod tests {
         }
     }
 
+    /// Writes `file`, unchanged for a month.
+    fn old_file(file: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+        let month_ago = SystemTime::now() - Duration::from_secs(30 * 86_400);
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(month_ago).unwrap();
+    }
+
     const KNOWN: &str = "/Applications/Kept.app   kMDItemCFBundleIdentifier = zz.kept.App\n";
 
     /// A home with the containers of a gone app, one Spotlight knows and one
@@ -366,12 +416,7 @@ mod tests {
     fn world() -> World {
         let world = World::new();
         for id in ["zz.gone.App", "zz.kept.App", "zz.home.App"] {
-            let file = world.lib("Containers").join(id).join("Data/blob");
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, b"1234").unwrap();
-            let month_ago = SystemTime::now() - Duration::from_secs(30 * 86_400);
-            let file = std::fs::File::options().write(true).open(&file).unwrap();
-            file.set_modified(month_ago).unwrap();
+            old_file(&world.lib("Containers").join(id).join("Data/blob"), b"1234");
         }
         let user = app_entry(&world.home, "Home", Some("zz.home.App"));
         declare(&user.path, "Home");
@@ -446,6 +491,7 @@ mod tests {
             runner: &Spotlight(spotlight),
             trash,
             open_files: &world.open_files,
+            rescan_after: Duration::ZERO,
         };
         let ids: Vec<String> = apps.iter().map(|id| id.to_string()).collect();
         let token = CancellationToken::new();
@@ -496,12 +542,7 @@ mod tests {
         let world = world();
         // Settings and data prove the app without its container.
         for below in ["Preferences/zz.gone.App.plist", "Caches/zz.gone.App/a"] {
-            let file = world.lib(below);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, b"1").unwrap();
-            let month_ago = SystemTime::now() - Duration::from_secs(30 * 86_400);
-            let file = std::fs::File::options().write(true).open(&file).unwrap();
-            file.set_modified(month_ago).unwrap();
+            old_file(&world.lib(below), b"1");
         }
         let found = list(&world, false, KNOWN).unwrap();
         assert!(!found.movable && found.apps.len() == 1);
@@ -565,6 +606,92 @@ mod tests {
         let report = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).unwrap();
         assert_eq!((report.moved_count, report.skipped_count), (0, 1));
         assert!(trash.moved_names().is_empty());
+    }
+
+    /// Files added with their old dates: only the size tells.
+    #[test]
+    fn an_app_with_more_in_it_since_keeps_its_files() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        old_file(
+            &world.lib("Containers/zz.gone.App/Data/restored"),
+            &[1; 9_000],
+        );
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let report = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).unwrap();
+        assert_eq!((report.moved_count, report.skipped_count), (0, 1));
+        assert!(trash.moved_names().is_empty());
+    }
+
+    /// Finder holds the first app; the second is installed again meanwhile.
+    #[test]
+    fn an_app_installed_during_the_run_keeps_its_files() {
+        let world = world();
+        old_file(&world.lib("Containers/yy.late.App/Data/blob"), b"1");
+        let found = list(&world, true, KNOWN).unwrap();
+        assert_eq!(found.apps.len(), 2);
+        let ids: Vec<&str> = found.apps.iter().map(|a| a.app_id.as_str()).collect();
+        let trash = FakeTrash {
+            on_move: Some(Box::new(|moved| {
+                let back = match moved.ends_with("yy.late.App") {
+                    true => "zz.gone.App",
+                    false => "yy.late.App",
+                };
+                let app = app_entry(&world.home, "Back", Some(back));
+                declare(&app.path, "Back");
+                world.catalog.user.lock().unwrap().push(app);
+            })),
+            ..FakeTrash::default()
+        };
+        let report = move_apps(&world, &trash, &found.listing_id, &ids, KNOWN).unwrap();
+        assert_eq!((report.moved_count, report.skipped_count), (1, 1));
+        assert_eq!(trash.moved_names().len(), 1);
+    }
+
+    #[test]
+    fn a_place_that_cannot_be_listed_locks_the_list() {
+        use std::os::unix::fs::PermissionsExt;
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        assert!(found.movable);
+        let logs = world.lib("Logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let mode = |bits| {
+            std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(bits)).unwrap();
+        };
+        mode(0o000);
+        let trash = FakeTrash::default();
+        let app = found.apps[0].app_id.as_str();
+        let refused = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN);
+        let again = list(&world, true, KNOWN);
+        mode(0o755);
+        assert!(matches!(refused, Err(FfiError::UninstallRefused { .. })));
+        assert!(!again.unwrap().movable);
+        assert!(trash.moved_names().is_empty());
+    }
+
+    #[test]
+    fn stop_during_the_new_scan_moves_nothing() {
+        let world = world();
+        let found = list(&world, true, KNOWN).unwrap();
+        let trash = FakeTrash::default();
+        let seams = LeftoverSeams {
+            catalog: &world.catalog,
+            runner: &Spotlight(KNOWN),
+            trash: &trash,
+            open_files: &world.open_files,
+            rescan_after: Duration::ZERO,
+        };
+        let token = CancellationToken::new();
+        token.cancel();
+        let ids = [found.apps[0].app_id.clone()];
+        let ended =
+            world
+                .session
+                .move_leftovers(&found.listing_id, &ids, &seams, &token, &world.listener);
+        assert!(matches!(ended, Err(FfiError::Cancelled)));
+        assert!(trash.moved_names().is_empty() && !world.session.is_busy());
     }
 
     #[test]

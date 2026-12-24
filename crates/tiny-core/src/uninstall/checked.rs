@@ -30,7 +30,7 @@ use crate::uninstall::Consent;
 
 mod leftovers;
 
-pub use leftovers::{execute_checked_leftovers, CheckedLeftovers, LeftoversContext};
+pub use leftovers::{execute_checked_leftovers, CheckedLeftovers, LeftoversContext, StillGone};
 
 /// Progress operation name.
 const OPERATION: &str = "uninstall";

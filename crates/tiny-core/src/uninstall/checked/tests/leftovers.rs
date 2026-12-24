@@ -1,7 +1,9 @@
 //! What gone apps left, moved through the fake `Trash`.
 
 use super::*;
-use crate::uninstall::{GoneApp, GoneItem};
+use std::rc::Rc;
+
+use crate::uninstall::{GoneApp, GoneItem, PresentApps};
 
 const PAINT: usize = 0;
 const DRAW: usize = 1;
@@ -60,16 +62,32 @@ impl Left {
         open_files: &dyn OpenFiles,
         cancel: Option<&AtomicBool>,
     ) -> Result<UninstallReport, UninstallRefusal> {
+        let now = Rc::new(StillGone {
+            apps: now.to_vec(),
+            ..StillGone::default()
+        });
+        self.run_scanning(select, &|| Ok(now.clone()), trash, open_files, cancel)
+    }
+
+    fn run_scanning(
+        &self,
+        select: &[usize],
+        still_gone: &dyn Fn() -> Result<Rc<StillGone>, StopReason>,
+        trash: &dyn Trash,
+        open_files: &dyn OpenFiles,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<UninstallReport, UninstallRefusal> {
         let lease = self.store.lease().unwrap();
         let ctx = LeftoversContext {
             home: &self.home,
             trash,
+            still_gone,
             open_files,
             cancel,
             progress: None,
             policy: &lease,
         };
-        execute_checked_leftovers(&self.plan, &select.iter().copied().collect(), now, &ctx)
+        execute_checked_leftovers(&self.plan, &select.iter().copied().collect(), &ctx)
     }
 
     fn run(&self, select: &[usize], now: &[GoneApp], trash: &dyn Trash) -> UninstallReport {
@@ -136,7 +154,11 @@ fn an_app_the_new_scan_sees_differently_keeps_everything() {
         path: left.home.join("Library/Logs/org.acme.Paint"),
         size: 1,
     });
-    for now in [vec![left.apps[DRAW].clone()], fewer, more] {
+    let mut larger = left.apps.clone();
+    larger[PAINT].items[0].size += 1;
+    let mut used = left.apps.clone();
+    used[PAINT].last_changed += 1;
+    for now in [vec![left.apps[DRAW].clone()], fewer, more, larger, used] {
         let trash = TestTrash::new();
         let report = left.run(&[PAINT, DRAW], &now, &trash);
         assert_eq!(
@@ -149,6 +171,51 @@ fn an_app_the_new_scan_sees_differently_keeps_everything() {
         );
         assert_eq!(trash.moved(), [left.path(DRAW, 0)]);
     }
+}
+
+/// Finder can hold the first item for minutes: what comes back meanwhile keeps
+/// what is left of it, and a scan that then fails ends the run.
+#[test]
+fn an_app_that_comes_back_during_the_run_keeps_the_rest() {
+    let left = Left::new();
+    let trash = TestTrash::new();
+    let scan = || {
+        let back = !trash.moved().is_empty();
+        Ok(Rc::new(StillGone {
+            apps: if back { Vec::new() } else { left.apps.clone() },
+            present: PresentApps::from_ids(back.then_some("org.acme.Paint")),
+        }))
+    };
+    let report = left
+        .run_scanning(&[PAINT, DRAW], &scan, &trash, &NoOpenFiles, None)
+        .unwrap();
+    assert_eq!(
+        outcomes(&report),
+        [
+            ItemOutcome::MovedToTrash,
+            skipped(SkipReason::Changed),
+            skipped(SkipReason::Changed)
+        ]
+    );
+
+    let trash = TestTrash::new();
+    let failed = StopReason::AppCheckFailed("no Spotlight".into());
+    let scan = || match trash.moved().is_empty() {
+        true => Ok(Rc::new(StillGone {
+            apps: left.apps.clone(),
+            ..StillGone::default()
+        })),
+        false => Err(failed.clone()),
+    };
+    let report = left
+        .run_scanning(&[PAINT, DRAW], &scan, &trash, &NoOpenFiles, None)
+        .unwrap();
+    assert_eq!(report.stopped, Some(failed));
+    assert_eq!(trash.moved(), [left.path(PAINT, 0)]);
+    assert_eq!(
+        outcomes(&report)[1..],
+        [ItemOutcome::NotAttempted, ItemOutcome::NotAttempted]
+    );
 }
 
 #[test]
