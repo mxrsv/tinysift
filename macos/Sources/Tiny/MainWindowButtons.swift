@@ -12,6 +12,8 @@ import AppKit
     private static var tokens: [NSObjectProtocol] = []
     /// Placing moves the views it watches; its own moves must not place again.
     private static var placing = false
+    /// Whether one more placing is already queued for after AppKit's own move.
+    private static var again = false
     /// macOS's own distance from one button to the next, read once, before the first move: AppKit moves the buttons one at a time, so
     /// a distance read between two of its moves is wrong.
     private static var step: CGFloat?
@@ -33,8 +35,21 @@ import AppKit
         for view in buttons + [titlebar, titlebar?.superview].compactMap({ $0 }) {
             view.postsFrameChangedNotifications = true
             tokens.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak window] _ in
-                MainActor.assumeIsolated { if let window { place(in: window) } }
+                MainActor.assumeIsolated { if let window { placeAfterMove(in: window) } }
             })
+        }
+    }
+
+    /// AppKit ignores a move of the button it is moving itself, so the last one it moves would keep macOS's place: place once more when
+    /// it is done.
+    private static func placeAfterMove(in window: NSWindow) {
+        guard !placing else { return }
+        place(in: window)
+        guard !again else { return }
+        again = true
+        DispatchQueue.main.async { [weak window] in
+            again = false
+            if let window { place(in: window) }
         }
     }
 
