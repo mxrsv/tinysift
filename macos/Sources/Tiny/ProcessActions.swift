@@ -255,9 +255,12 @@ final class ActionState {
     }
     @ObservationIgnored private var pendingCheck: (() -> ActionNotice?)?
     private(set) var running: RunningAction?
-    /// An unknown outcome stays until it is itself dismissed: a later notice only covers it.
+    /// An unknown outcome, and a notice that waits for the person, stay until dismissed themselves: a later notice only covers them.
     private(set) var notice: ActionNotice? {
-        didSet { if let notice, notice.tone == .unknown, !unresolved.contains(notice) { unresolved.append(notice) } }
+        didSet {
+            guard let notice, notice.tone == .unknown || notice.staysUntilDismissed, !unresolved.contains(notice) else { return }
+            unresolved.append(notice)
+        }
     }
     @ObservationIgnored private var unresolved: [ActionNotice] = []
     /// The last confirmed request's own notice (`outcome(of:)`).

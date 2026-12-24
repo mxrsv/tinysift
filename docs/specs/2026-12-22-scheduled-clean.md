@@ -35,7 +35,7 @@ not come back by itself.
 | A6 | Kept rules, the 15-minute preview, single use, the busy gate and every re-check before acting apply as they do to a Clean by hand. | The run goes through `clean_remove`. | contract |
 | A7 | Behind a `DevFlag` until the owner says it is on for release. | A distribution build has no such choice. | AGENTS.md |
 | A8 | One Review category goes too: `user-caches` (`~/Library/Caches`), and only a folder whose app or tool is known. A folder inside a vendor's (`Google`, `BraveSoftware`) stays: its owner is read from the vendor's name, whichever app made it. Its other rules are A3 to A6's. | A cache no app claims stays; so does every other Review category. | owner: app caches go ("có, cho tự dọn cache của app luôn", 2026-12-22); agent: only with a known owner |
-| A9 | Turning the schedule or `Also clean` off, or opening Smart Clean, Large Files or any sheet before the run starts, stops the scheduled Clean. A run under way ends before its next item; what moved stays in the Trash. | No item moves after the item under way. | agent |
+| A9 | Turning the schedule or `Also clean` off, or opening Smart Clean, Large Files or any sheet before the run starts, stops the scheduled Clean. Turning either off also ends a run under way before its next item; what moved stays in the Trash. | No item moves after the item under way. | agent |
 | A10 | What a scheduled Clean did is shown in the app until dismissed; the notification follows the scan's Notify switch and macOS's permission. | An in-app notice after every run that moved or tried to move something. | agent |
 
 A1 changes two promises the owner has to approve before release: `PRODUCT.md` ("Clean changes nothing until the user confirms") and the
@@ -73,7 +73,8 @@ schedule's note ("Only looks for space; you choose what to clean."). Turning the
 - 2026-12-24, High review of #268 (find, break, then check, each by a fresh agent). Fixed: Last scan fell to 0 after the run; a Review
   sheet opened during it kept no ticks; a vendor folder's caches passed as known; the run went on after the person came back or turned it
   off; one log that vanished during the scan stopped the whole Clean; a run could end with nothing said (A10); agent releases went (A3).
-  A fresh agent read those fixes: the in-app notice left after 4 seconds with nobody there; it now waits.
+  A fresh agent read those fixes: the in-app notice left after 4 seconds with nobody there, and a later notice
+  replaced it for good. It now waits, and comes back after a later one.
 - Known limits from that review: after a scheduled Clean empties a category, the next scan's figure leaves new items in it out until the app
   restarts, as after a Clean by hand (the Clean still takes them). The running-app check asks by process name, which misses tools that run
   as scripts (`pnpm`, perhaps `brew` and others); only the open-files check covers those. The latter is older than this feature and is its own fix.
