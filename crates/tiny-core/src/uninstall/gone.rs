@@ -314,44 +314,57 @@ fn unindexed_apps(
 /// read. Links are followed only with `full_access`: they can lead where macOS
 /// would ask. One that leads nowhere is an unplugged drive's or a stale one.
 fn apps_in_subfolders(applications: &Path, full_access: bool) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let is_app = |path: &Path| path.extension() == Some(OsStr::new("app"));
+    let leads_nowhere = |e: &io::Error| {
+        matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        ) || e.raw_os_error() == Some(libc::ELOOP)
+    };
     let mut unread = Vec::new();
-    let mut folders = |folder: &Path| -> Vec<PathBuf> {
+    let mut folders = |folder: &Path, wanted: &dyn Fn(&Path) -> bool| -> Vec<PathBuf> {
         let entries = match fs::read_dir(folder) {
             Ok(entries) => entries,
             Err(e) => {
-                if e.kind() != io::ErrorKind::NotFound {
+                if !leads_nowhere(&e) {
                     unread.push(folder.to_path_buf());
                 }
                 return Vec::new();
             }
         };
         let mut found = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => found.push(path),
-                Ok(kind) if kind.is_symlink() && full_access => match fs::metadata(&path) {
+        for entry in entries {
+            let Ok((path, kind)) = entry.and_then(|e| Ok((e.path(), e.file_type()?))) else {
+                unread.push(folder.to_path_buf());
+                continue;
+            };
+            if !wanted(&path) {
+                continue;
+            }
+            if kind.is_dir() {
+                found.push(path);
+            } else if kind.is_symlink() && full_access {
+                match fs::metadata(&path) {
                     Ok(meta) if meta.is_dir() => found.push(path),
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => unread.push(path),
+                    Err(e) if !leads_nowhere(&e) => unread.push(path),
                     _ => {}
-                },
-                _ => {}
+                }
             }
         }
         found
     };
-    let is_app = |path: &PathBuf| path.extension() == Some(OsStr::new("app"));
-    // A folder that is only named like an app has neither, and can be read.
-    let holds_app = |path: &PathBuf| {
-        is_bundle(path) || path.join("Wrapper").is_dir() || fs::read_dir(path).is_err()
-    };
     let mut apps = Vec::new();
-    for folder in folders(applications) {
-        if !is_app(&folder) {
-            apps.extend(folders(&folder).into_iter().filter(is_app));
-        }
+    for folder in folders(applications, &|path| !is_app(path)) {
+        apps.extend(folders(&folder, &is_app));
     }
-    apps.retain(holds_app);
+    // A folder only named like an app has none of these; one that cannot be
+    // looked at may be an app.
+    apps.retain(|app| {
+        ["Contents", "Wrapper", "Info.plist"].iter().any(|part| {
+            !fs::symlink_metadata(app.join(part))
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        })
+    });
     (apps, unread)
 }
 
@@ -1127,6 +1140,14 @@ mod tests {
         let shut = home.0.path().join("Applications/Shut");
         fs::create_dir_all(&shut).unwrap();
         close(&shut, 0o000);
+        // Links that are no app, and a link to itself, lock nothing.
+        symlink(shut.join("x"), store.join("logs")).unwrap();
+        let loops = home.0.path().join("Applications/Loop");
+        symlink(&loops, &loops).unwrap();
+        // An app whose insides are closed is no folder only named like one.
+        let closed = home.0.path().join("Applications/Games/Closed.app");
+        fs::create_dir_all(closed.join("Contents")).unwrap();
+        close(&closed.join("Contents"), 0o000);
         // A plug-in whose plist is a link has no identifier that can be read.
         let pane = home.path("PreferencePanes/L.prefPane");
         fs::create_dir_all(pane.join("Contents")).unwrap();
@@ -1149,15 +1170,17 @@ mod tests {
         let (behind_link, _) = apps_in_subfolders(&home.0.path().join("Applications"), false);
         close(&maker, 0o755);
         close(&shut, 0o755);
+        close(&closed.join("Contents"), 0o755);
         close(&staging, 0o755);
         assert!(present.claims("org.pane.Other"));
         assert!(present.claims("zq.linked.Other"));
-        assert!(behind_link.is_empty());
-        for unread in [&maker, &shut, &pane] {
+        assert_eq!(behind_link, [closed.clone()]);
+        for unread in [&maker, &shut, &pane, &closed] {
             assert!(present.unidentified.contains(unread), "{unread:?}");
         }
         let apps = home.0.path().join("Applications/Linked Apps");
         assert!(!present.unidentified.iter().any(|p| p.starts_with(&apps)));
+        assert!(!present.unidentified.contains(&loops));
     }
 
     #[test]
