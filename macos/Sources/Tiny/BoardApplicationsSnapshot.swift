@@ -17,7 +17,7 @@ import TinyEngine
 /// `board-applications-uninstall` (D97): Discord's review. `board-applications-uninstall-running`: Spotify's, with the app-running banner.
 /// `board-applications-uninstall-named`: Claude's, with a folder found by its name unticked, one ticked and one another app uses too.
 /// `board-applications-uninstalled`: the list after a run, its result line. `board-applications-report` (D213): Show Details.
-/// `board-applications-leftovers`: the Leftovers list, read without Full Disk Access.
+/// `board-applications-leftovers`: the Leftovers list with two apps ticked and one a kept path holds.
 extension Main {
     static let boardApplicationsScenes: Set<SnapshotScene> = [
         .boardApplications, .boardApplicationsBlocked, .boardApplicationsMany, .boardApplicationsCalculating, .boardApplicationsFirst,
@@ -99,9 +99,10 @@ extension Main {
             await uninstall.close()?.value
             if scene == .boardApplicationsReport { sheet.showDetails() }
         case .boardApplicationsLeftovers:
-            state.leftovers.readsContainers = { false }
+            state.leftovers.readsContainers = { true }
             sheet.segment = .leftovers
             await state.leftovers.scan()?.value
+            for app in state.leftovers.found?.apps.prefix(2) ?? [] { state.leftovers.toggle(app) }
         default: break
         }
         for listed in (uninstall.sizing ?? uninstall.apps) {
@@ -131,12 +132,20 @@ extension Main {
 /// Made-up leftovers for the scene: nothing is read.
 private struct LeftoversFixtureEngine: LeftoversEngine {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
-        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64) -> FfiGoneApp {
-            FfiGoneApp(bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed)
+        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64, held: FfiProtectionGuard? = nil) -> FfiGoneApp {
+            FfiGoneApp(appId: id, bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed,
+                       heldBy: held)
         }
-        return FfiGoneApps(apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
+        return FfiGoneApps(listingId: "g1", apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
                                   app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400),
-                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400)], unreadPlaces: [], unidentifiedApps: [])
+                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400,
+                                      held: .kept(ruleId: "r1", rulePath: "/Users/sample/Library/Saved Application State/org.example.player"))],
+                           unreadPlaces: [], unidentifiedApps: [], movable: withContainers, expiresInSeconds: 900)
+    }
+
+    func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
+                                progress: any ProgressListener) async throws -> FfiUninstallReport {
+        throw FfiError.Operation(detail: "the scene moves nothing")
     }
 }
 #endif

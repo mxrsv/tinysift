@@ -410,7 +410,7 @@ final class AppState {
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
-    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`). Read-only.
+    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`).
     let leftovers: LeftoversState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
@@ -539,7 +539,7 @@ final class AppState {
                                  actions: sharedActions, worktrees: worktrees, now: now)
         docker = DockerState(engine: dockerEngine ?? engine, actions: actions)
         uninstall = UninstallState(engine: uninstallEngine ?? engine, actions: actions)
-        leftovers = LeftoversState(engine: leftoversEngine ?? engine)
+        leftovers = LeftoversState(engine: leftoversEngine ?? engine, actions: actions, now: now)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
@@ -587,6 +587,7 @@ final class AppState {
         docker.writeElsewhere = { [weak self] in self?.runningWrite(besides: .docker) }
         docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
         leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
+        leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
         leftovers.readsContainers = { [weak self] in
             guard let self else { return false }
             return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
@@ -702,6 +703,7 @@ final class AppState {
         if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
         // A review's preview takes the gate as a write too, for as long as core builds it.
         if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
+        if own != .leftovers, leftovers.isMoving { return "the leftovers move" }
         if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
         if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }

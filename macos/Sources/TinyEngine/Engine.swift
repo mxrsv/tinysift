@@ -545,6 +545,15 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
     }
 
+    /// Moves what the chosen apps of a listing left to the Trash. Core scans again first and spends the listing.
+    public nonisolated func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
+                                                   progress: any ProgressListener) async throws -> FfiUninstallReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.uninstallMoveLeftovers(listingId: listingId, appIds: appIds, token: token, progress: progress)
+        }
+    }
+
     /// Moves the confirmed preview items to the Trash through Finder. Takes the gate; the preview is spent once.
     public nonisolated func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                                              progress: any ProgressListener) async throws -> FfiUninstallReport {

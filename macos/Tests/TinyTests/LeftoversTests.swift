@@ -3,7 +3,7 @@ import TinyEngine
 
 /// The Applications sheet's Leftovers list (`LeftoversState`, `LeftoversCopy`): containers are read only with Full Disk Access and again
 /// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the list exists
-/// only behind its switch, a running scan holds the writes elsewhere, and a row's words.
+/// only behind its switch, a running scan holds the writes elsewhere, and a row's words. A move runs once, only for ticked apps of the confirmed list.
 @MainActor enum LeftoversTests {
     static func run() async throws {
         try await containersWaitForFullDiskAccess()
@@ -14,14 +14,129 @@ import TinyEngine
         try await theListIsBehindItsSwitch()
         try await aRunningScanHoldsWritesElsewhere()
         try theWordsOfARow()
-        print("PASS: 8 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words)")
+        try await nothingStartsTickedAndAHeldAppNeverIs()
+        try await onlyAConfirmedListMovesAndOnce()
+        try await aRefusalSaysSoAndReadsAgain()
+        try await anExpiredListIsReadAgain()
+        try await anUnknownResultIsNeverASuccess()
+        try theWordsOfAMove()
+        print("PASS: 14 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a move's words)")
     }
 
-    private static let app = FfiGoneApp(bundleId: "com.acme.Paint", paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
-                                        lastChangedAt: 1_773_446_400)
+    private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
+                                        lastChangedAt: 1_773_446_400, heldBy: nil)
+
+    private static let kept = FfiGoneApp(appId: "g1-1", bundleId: "org.held.Draw", paths: ["/Users/a/Library/Containers/org.held.Draw"], sizeBytes: 5,
+                                         lastChangedAt: 1_773_446_400, heldBy: .kept(ruleId: "r1", rulePath: "/Users/a/Library/Containers/org.held.Draw"))
+
+    /// A state with a guard of its own, whose marker folder is made only by a move.
+    private static func made(_ engine: FakeLeftoversEngine, actions: ActionState? = nil, now: @escaping () -> Date = Date.init) -> LeftoversState {
+        LeftoversState(engine: engine, actions: actions ?? guardOfItsOwn(FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-none")),
+                       now: now)
+    }
+
+    private static func guardOfItsOwn(_ directory: URL) -> ActionState {
+        ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: InFlightMarker(directory: directory))
+    }
+
+    /// Runs `body` with a guard whose marker folder is removed after it.
+    private static func withGuard(_ body: (ActionState, InFlightMarker) async throws -> Void) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try await body(guardOfItsOwn(directory), InFlightMarker(directory: directory))
+    }
+
+    private static func nothingStartsTickedAndAHeldAppNeverIs() async throws {
+        let looking = made(FakeLeftoversEngine(.success([app])))
+        await looking.scan()?.value
+        looking.toggle(app)
+        try check(looking.selection.isEmpty && !looking.canMove, "a list read without containers is only for looking")
+        let state = made(FakeLeftoversEngine(.success([app, kept])))
+        state.readsContainers = { true }
+        await state.scan()?.value
+        try check(state.selection.isEmpty && !state.canMove && state.requestMove() == nil, "nothing starts ticked")
+        state.toggle(kept)
+        try check(state.selection.isEmpty, "an app a kept path holds has no tick")
+        state.toggle(app)
+        try check(state.selected == [app] && state.canMove, "a ticked app can move")
+        state.scanElsewhere = { "Storage is scanning" }
+        try check(!state.canMove && state.moveHeld != nil, "not while another scan runs")
+    }
+
+    private static func onlyAConfirmedListMovesAndOnce() async throws {
+        try await withGuard { actions, marker in
+            let engine = FakeLeftoversEngine(.success([app, kept])), state = made(engine, actions: actions)
+            state.readsContainers = { true }
+            await state.scan()?.value
+            state.toggle(app)
+            try check(state.requestMove() != nil && !state.canMove && state.scanHeld != nil, "one question at a time, and no new scan under it")
+            try check(state.finishConfirmation(false, listingId: "g1") == nil, "Cancel moves nothing")
+            try check(state.requestMove() != nil && state.finishConfirmation(true, listingId: "other") == nil, "nor does another list's answer")
+            let task = state.finishConfirmation(true, listingId: "g1")
+            try check(state.isMoving && actions.isRunning && marker.pending.count == 1, "a move holds the shared guard and leaves a marker")
+            try check(state.finishConfirmation(true, listingId: "g1") == nil, "one answer runs once")
+            state.leave()
+            try check(state.isMoving, "a closed sheet does not drop a move")
+            await task?.value
+            let moves = await engine.moves
+            try check(moves == [["g1-0"]], "only the ticked app was named: \(moves)")
+            guard case .moved(let report?) = state.phase else { throw CheckFailure(message: "the report shows: \(state.phase)") }
+            try check(report.movedCount == 1 && !actions.isRunning && marker.pending.isEmpty && !state.needsScan, "and the guard is free")
+            state.done()
+            try check(state.needsScan && state.selection.isEmpty, "Done reads the list again")
+        }
+    }
+
+    private static func aRefusalSaysSoAndReadsAgain() async throws {
+        try await withGuard { actions, _ in
+            for (error, kept) in [(FfiError.Busy, true), (.PreviewInvalid(detail: "used"), false), (.ProtectionChanged, false)] {
+                let engine = FakeLeftoversEngine(.success([app]), move: .failure(error)), state = made(engine, actions: actions)
+                state.readsContainers = { true }
+                await state.scan()?.value
+                state.toggle(app)
+                _ = state.requestMove()
+                await state.finishConfirmation(true, listingId: "g1")?.value
+                try check(state.message?.isEmpty == false && !actions.isRunning, "\(error): it says why")
+                try check(state.selection.isEmpty != kept && state.isScanning != kept, "\(error): the ticks stay only while the list can still be used")
+            }
+        }
+    }
+
+    private static func anExpiredListIsReadAgain() async throws {
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let engine = FakeLeftoversEngine(.success([app])), state = made(engine, now: { clock })
+        state.readsContainers = { true }
+        await state.scan()?.value
+        state.toggle(app)
+        clock.addTimeInterval(900)
+        try check(state.requestMove() == nil && state.message == LeftoversCopy.expired && state.isScanning, "too old: read again, nothing asked")
+        let moves = await engine.moves
+        try check(moves.isEmpty, "and nothing moved")
+    }
+
+    private static func anUnknownResultIsNeverASuccess() async throws {
+        try await withGuard { actions, _ in
+            let engine = FakeLeftoversEngine(.success([app]), move: .failure(CheckFailure(message: "bridge"))), state = made(engine, actions: actions)
+            state.readsContainers = { true }
+            await state.scan()?.value
+            state.toggle(app)
+            _ = state.requestMove()
+            await state.finishConfirmation(true, listingId: "g1")?.value
+            try check(state.phase == .moved(nil) && actions.notice?.tone == .unknown, "the result is unknown, and a notice stays")
+        }
+    }
+
+    private static func theWordsOfAMove() throws {
+        let copy = LeftoversCopy.confirmation([app])
+        try check(copy.title.contains("com.acme.Paint") && copy.paths == app.paths && copy.pathsMore == nil && !copy.isDestructive, "it names the app and its paths")
+        let many = LeftoversCopy.confirmation(Array(repeating: app, count: 8))
+        try check(many.paths.count == 6 && many.pathsMore == "and 2 more", "a long list says how many it leaves out")
+        try check(LeftoversCopy.selection([], of: 4) == "0 of 4" && LeftoversCopy.selection([app], of: 4).hasPrefix("1 of 4 · "), "the footer counts")
+        try check(LeftoversCopy.reportTitle(nil) == "Result unknown", "no report is no success")
+    }
 
     private static func containersWaitForFullDiskAccess() async throws {
-        let engine = FakeLeftoversEngine(.success([app])), state = LeftoversState(engine: engine)
+        let engine = FakeLeftoversEngine(.success([app])), state = made(engine)
         var access = false
         state.readsContainers = { access }
         try check(state.needsScan && state.found == nil, "the list scans on its own the first time")
@@ -37,7 +152,7 @@ import TinyEngine
     }
 
     private static func aWriteElsewhereHoldsTheScan() async throws {
-        let engine = FakeLeftoversEngine(.success([])), state = LeftoversState(engine: engine)
+        let engine = FakeLeftoversEngine(.success([])), state = made(engine)
         var write: String? = "Clean"
         state.writeElsewhere = { write }
         try check(state.scan() == nil && !state.needsScan && state.scanHeld == RunningScan.waitFor("Clean"), "held, and it says by what")
@@ -46,7 +161,7 @@ import TinyEngine
     }
 
     private static func stopEndsTheScanAndNoneFollows() async throws {
-        let engine = FakeLeftoversEngine(.waitsForStop), state = LeftoversState(engine: engine)
+        let engine = FakeLeftoversEngine(.waitsForStop), state = made(engine)
         let task = state.scan()
         try check(state.isScanning && state.scan() == nil, "one scan at a time")
         state.stop()
@@ -55,18 +170,18 @@ import TinyEngine
     }
 
     private static func aFailureWaitsForAPress() async throws {
-        let state = LeftoversState(engine: FakeLeftoversEngine(.failure(.Operation(detail: "Spotlight lists no apps"))))
+        let state = made(FakeLeftoversEngine(.failure(.Operation(detail: "Spotlight lists no apps"))))
         await state.scan()?.value
         guard case .failed = state.phase else { throw CheckFailure(message: "the failure shows: \(state.phase)") }
         try check(!state.needsScan && state.found == nil, "no list and no retry on its own")
     }
 
     private static func aClosedSheetForgetsTheList() async throws {
-        let state = LeftoversState(engine: FakeLeftoversEngine(.success([app])))
+        let state = made(FakeLeftoversEngine(.success([app])))
         await state.scan()?.value
         state.leave()
         try check(state.found == nil && state.needsScan, "the next sheet scans again")
-        let running = LeftoversState(engine: FakeLeftoversEngine(.waitsForStop)), task = running.scan()
+        let running = made(FakeLeftoversEngine(.waitsForStop)), task = running.scan()
         running.leave()
         await task?.value
         try check(running.phase == .idle && running.needsScan, "a scan nobody waits for ends, and the next sheet starts its own")
@@ -77,7 +192,7 @@ import TinyEngine
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
-        let leftovers = LeftoversState(engine: FakeLeftoversEngine(.success([app])))
+        let leftovers = made(FakeLeftoversEngine(.success([app])))
         let sheet = BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                            cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                            leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })
@@ -118,14 +233,29 @@ private actor FakeLeftoversEngine: LeftoversEngine {
     enum Answer { case success([FfiGoneApp]), failure(FfiError), waitsForStop }
 
     private(set) var asked: [Bool] = []
+    private(set) var moves: [[String]] = []
     private let answer: Answer
+    private let move: Result<Void, any Error>
 
-    init(_ answer: Answer) { self.answer = answer }
+    init(_ answer: Answer, move: Result<Void, any Error> = .success(())) {
+        self.answer = answer
+        self.move = move
+    }
+
+    func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
+                                progress: any ProgressListener) async throws -> FfiUninstallReport {
+        moves.append(appIds)
+        try move.get()
+        let results = appIds.map { FfiUninstallItemResult(itemId: $0, path: "/Users/a/Library/\($0)", kind: .leftover, sizeBytes: 1, outcome: .movedToTrash) }
+        return FfiUninstallReport(results: results, bytesSelected: 1, bytesMovedToTrash: 1, movedCount: UInt64(results.count), failedCount: 0,
+                                  skippedCount: 0, notAttemptedCount: 0, stopped: nil)
+    }
 
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
         asked.append(withContainers)
         switch answer {
-        case .success(let apps): return FfiGoneApps(apps: apps, unreadPlaces: [], unidentifiedApps: [])
+        case .success(let apps): return FfiGoneApps(listingId: "g1", apps: apps, unreadPlaces: [], unidentifiedApps: [], movable: withContainers,
+                                                       expiresInSeconds: 900)
         case .failure(let error): throw error
         case .waitsForStop:
             while !token.isCancelled() { try await Task.sleep(for: .milliseconds(2)) }

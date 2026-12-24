@@ -302,7 +302,7 @@ final class BoardApplicationsSheet {
     /// Close, a click on the dimmed board, or the sheet leaving the screen: an open review goes with the sheet, so none waits unseen with
     /// a live preview. False while a move runs: the sheet stays, as the page's sheet does.
     func close() -> Bool {
-        guard uninstall.phase != .executing else { return false }
+        guard uninstall.phase != .executing, leftovers?.isMoving != true else { return false }
         if uninstall.isOpen { uninstall.close() }
         if case .reviewing = cask.flow { cask.close() }
         reportOpen = false

@@ -13,11 +13,14 @@ enum LeftoversSwitch {
 /// What the Leftovers list asks of core. `Engine` conforms; fixtures and checks stand in.
 protocol LeftoversEngine: Sendable {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps
+    func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
+                                progress: any ProgressListener) async throws -> FfiUninstallReport
 }
 
 extension Engine: LeftoversEngine {}
 
-/// The scan for what apps no longer on this Mac left behind. Read-only: it holds no selection and starts no write.
+/// What apps no longer on this Mac left behind: scan, tick apps, confirm, move to the Trash, report. Nothing starts ticked. Swift names
+/// the listing and its app IDs, never a path; core scans again before it moves anything and spends the listing, so nothing is replayed.
 @Observable @MainActor
 final class LeftoversState {
     enum Phase: Equatable {
@@ -25,27 +28,56 @@ final class LeftoversState {
         /// `containers`: whether other apps' containers were read too.
         case loaded(FfiGoneApps, containers: Bool)
         case failed(String)
+        case moving
+        /// The run's report; nil when its result could not be confirmed.
+        case moved(FfiUninstallReport?)
     }
 
     private(set) var phase = Phase.idle
     private(set) var stopping = false
+    /// The ticked apps' IDs in the listing on screen.
+    private(set) var selection: Set<String> = []
+    /// The listing shown in the open confirmation; it can be confirmed once.
+    private(set) var pendingConfirmation: String?
+    /// Why the last press moved nothing.
+    private(set) var message: String?
+    private(set) var progress: FfiProgress?
 
     /// A write on another screen, which holds core's gate alone.
     @ObservationIgnored var writeElsewhere: () -> String? = { nil }
     /// Whether Full Disk Access was seen on. Without it a read of another app's container makes macOS ask, so the scan leaves them out.
     @ObservationIgnored var readsContainers: () -> Bool = { false }
+    /// Another feature's running scan, in the words a held control shows; core refuses a write while any scan runs.
+    @ObservationIgnored var scanElsewhere: () -> String? = { nil }
     @ObservationIgnored private let engine: any LeftoversEngine
+    /// Shared guard and notices for every tracked mutation.
+    @ObservationIgnored private let actions: ActionState
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private var expiresAt: Date?
+    /// The run whose progress is shown.
+    @ObservationIgnored private var run: UUID?
     /// The sheet closed while the scan ran: its result is dropped.
     @ObservationIgnored private var left = false
     @ObservationIgnored private var token: CancellationToken?
 
-    init(engine: any LeftoversEngine) { self.engine = engine }
+    init(engine: any LeftoversEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
+        self.engine = engine
+        self.actions = actions
+        self.now = now
+    }
 
     var isScanning: Bool { phase == .scanning }
+    var isMoving: Bool { phase == .moving }
     var found: FfiGoneApps? { if case .loaded(let found, _) = phase { found } else { nil } }
 
     /// Why Scan Again is off.
-    var scanHeld: String? { isScanning ? LeftoversCopy.scanningTitle : writeElsewhere().map(RunningScan.waitFor) }
+    var scanHeld: String? {
+        switch phase {
+        case .scanning: LeftoversCopy.scanningTitle
+        case .moving: LeftoversCopy.movingTitle
+        default: pendingConfirmation != nil ? CleanCopy.waitForAction : writeElsewhere().map(RunningScan.waitFor)
+        }
+    }
 
     /// The list has nothing yet, or Full Disk Access came after a scan without containers. A stopped or failed scan waits for a press.
     var needsScan: Bool {
@@ -53,21 +85,28 @@ final class LeftoversState {
         return switch phase {
         case .idle: true
         case .loaded(_, let containers): !containers && readsContainers()
-        case .scanning, .stopped, .failed: false
+        case .scanning, .stopped, .failed, .moving, .moved: false
         }
     }
 
+    /// Reads the list again. `keepingMessage` leaves why nothing was moved on screen.
     @discardableResult
-    func scan() -> Task<Void, Never>? {
+    func scan(keepingMessage: Bool = false) -> Task<Void, Never>? {
         guard scanHeld == nil else { return nil }
         let containers = readsContainers(), token = CancellationToken(), engine = engine
+        // Expiry counts from the start: a slow scan leaves less time, never more.
+        let askedAt = now()
+        selection = []
+        if !keepingMessage { message = nil }
         self.token = token
         stopping = false
         left = false
         phase = .scanning
         return Task {
             do {
-                phase = .loaded(try await engine.uninstallGoneApps(withContainers: containers, token: token), containers: containers)
+                let found = try await engine.uninstallGoneApps(withContainers: containers, token: token)
+                expiresAt = askedAt.addingTimeInterval(TimeInterval(found.expiresInSeconds))
+                phase = .loaded(found, containers: containers)
             } catch FfiError.Cancelled {
                 phase = .stopped
             } catch {
@@ -79,18 +118,142 @@ final class LeftoversState {
     }
 
     func stop() {
-        guard isScanning else { return }
+        guard isScanning || isMoving else { return }
         stopping = true
         token?.cancel()
     }
 
-    /// The sheet closed. The next one scans again, so an app installed since is never listed as gone.
+    /// The sheet closed. The next one scans again, so an app installed since is never listed as gone. A move goes on, and the next sheet
+    /// shows its report.
     func leave() {
+        pendingConfirmation = nil
+        guard !isMoving else { return }
         guard isScanning else {
-            phase = .idle
+            forget()
             return
         }
         left = true
         stop()
+    }
+
+    /// Done on the report: the list is read again.
+    func done() {
+        guard case .moved = phase else { return }
+        forget()
+    }
+
+    private func forget() {
+        phase = .idle
+        selection = []
+        message = nil
+    }
+
+    // MARK: Selection and move
+
+    var selected: [FfiGoneApp] { (found?.apps ?? []).filter { selection.contains($0.appId) } }
+
+    /// Whether a row can be ticked now.
+    func canSelect(_ app: FfiGoneApp) -> Bool { found?.movable == true && app.heldBy == nil && pendingConfirmation == nil }
+
+    func toggle(_ app: FfiGoneApp) {
+        guard canSelect(app), found?.apps.contains(app) == true else { return }
+        if selection.remove(app.appId) == nil { selection.insert(app.appId) }
+    }
+
+    /// What holds the move, in the words under the button; nil when only a tick is missing or nothing does.
+    var moveHeld: String? {
+        if let scan = scanElsewhere() { return ActionCopy.waitsForScan(scan) }
+        return writeElsewhere().map(RunningScan.waitFor)
+    }
+
+    var canMove: Bool { found?.movable == true && !selection.isEmpty && pendingConfirmation == nil && moveHeld == nil && !actions.isRunning }
+
+    /// Opens the confirmation for the ticked apps; an expired list is read again instead.
+    func requestMove() -> ConfirmationCopy? {
+        guard canMove, let found else { return nil }
+        guard !isExpired else { return rereadExpired() }
+        pendingConfirmation = found.listingId
+        return LeftoversCopy.confirmation(selected)
+    }
+
+    /// Maps the confirmation once: only a confirmed listing that is still the one on screen moves.
+    @discardableResult
+    func finishConfirmation(_ confirmed: Bool, listingId: String) -> Task<Void, Never>? {
+        guard pendingConfirmation == listingId else { return nil }
+        pendingConfirmation = nil
+        guard confirmed, let found, found.listingId == listingId, canMove else { return nil }
+        guard !isExpired else {
+            _ = rereadExpired()
+            return nil
+        }
+        return move(found, selected)
+    }
+
+    /// No window could show the confirmation: nothing runs, and the list says why.
+    func confirmationUnavailable() {
+        pendingConfirmation = nil
+        message = UninstallCopy.confirmationUnavailable.text
+    }
+
+    private var isExpired: Bool { expiresAt.map { now() >= $0 } ?? true }
+
+    private func rereadExpired() -> ConfirmationCopy? {
+        message = LeftoversCopy.expired
+        scan(keepingMessage: true)
+        return nil
+    }
+
+    private func move(_ found: FfiGoneApps, _ chosen: [FfiGoneApp]) -> Task<Void, Never>? {
+        let summary = LeftoversCopy.summary(chosen), marker = UUID()
+        guard actions.beginTracked(marker, summary: summary) else {
+            message = actions.notice?.text ?? UninstallCopy.busy
+            return nil
+        }
+        let shown = phase, token = CancellationToken(), engine = engine
+        self.token = token
+        run = marker
+        stopping = false
+        progress = nil
+        message = nil
+        phase = .moving
+        let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: marker) } }
+        return Task {
+            do {
+                phase = .moved(try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay))
+            } catch let error as FfiError {
+                refused(error, shown: shown)
+            } catch {
+                // A Rust panic or bridge failure: items may or may not have moved. Never retried.
+                actions.post(UninstallCopy.unknownOutcome(summary))
+                phase = .moved(nil)
+            }
+            actions.endTracked(marker)
+            run = nil
+            self.token = nil
+            stopping = false
+            progress = nil
+            // Refused after the listing was spent: read it again, once this run has let go of the guard.
+            if phase == .idle { scan(keepingMessage: true) }
+        }
+    }
+
+    /// Nothing moved. Core raises the first four before it spends the listing, so the list and its ticks stay.
+    private func refused(_ error: FfiError, shown: Phase) {
+        message = LeftoversCopy.moveError(error)
+        switch error {
+        case .Busy, .InvalidInput, .UntrustedHome, .ProtectionUnavailable: phase = shown
+        case .Cancelled:
+            selection = []
+            phase = .stopped
+        default:
+            selection = []
+            phase = .idle
+        }
+    }
+
+    private func receive(_ update: FfiProgress, for id: UUID) {
+        guard run == id else { return }
+        if let progress, update.completed < progress.completed { return }
+        progress = update
     }
 }

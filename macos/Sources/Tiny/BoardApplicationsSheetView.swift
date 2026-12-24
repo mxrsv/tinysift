@@ -54,7 +54,14 @@ struct BoardApplicationsSheetView: View {
         }
     }
 
-    private func leftoversList(_ leftovers: LeftoversState) -> some View {
+    @ViewBuilder private func leftoversList(_ leftovers: LeftoversState) -> some View {
+        switch leftovers.phase {
+        case .moving, .moved: BoardLeftoversRunView(leftovers: leftovers, close: close)
+        default: leftoversScan(leftovers)
+        }
+    }
+
+    private func leftoversScan(_ leftovers: LeftoversState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardApplicationsSheet.title, caption: LeftoversCopy.caption, scanning: leftovers.isScanning,
                             scanHeld: leftovers.scanHeld, scanAgain: { leftovers.scan() }, stop: { leftovers.stop() }, close: close,

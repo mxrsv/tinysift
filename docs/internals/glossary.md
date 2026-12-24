@@ -279,7 +279,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Named folder** (`Ownership::Named`) — A leftover known only by the name the app declares for itself
   ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)). Never removed unless it was picked by itself.
 - **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier
-  ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and removes none. Not: orphan,
+  ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
   the CLI's `app-orphans` category, which guesses from folder names.
 - **Blocked** — A plan that must not run: a system app, or a Homebrew cask without `--force`.
   One blocked plan stops the whole invocation.
