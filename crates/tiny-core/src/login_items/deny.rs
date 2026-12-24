@@ -263,21 +263,25 @@ pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) ->
     })
 }
 
-/// `None` when `codesign` did not finish, as while macOS waits for the person
-/// to answer its question about the file's folder.
+/// `None` when nothing was judged: `codesign` did not finish, as while macOS
+/// waits for the person to answer its question about the file's folder, or
+/// they answered Don't Allow (`EPERM`; a file mode gives `EACCES` instead).
 fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Option<Signature> {
     if let Some(found) = cache.get(path) {
         return Some(found);
     }
     let path_text = path.to_string_lossy();
-    let apple = runner
+    let verified = runner
         .output(
             CODESIGN,
             &["--verify", "-R=anchor apple", "--", &path_text],
             CODESIGN_TIMEOUT,
         )
-        .ok()?
-        .success();
+        .ok()?;
+    if !verified.success() && verified.stderr.contains("Operation not permitted") {
+        return None;
+    }
+    let apple = verified.success();
     let team_id = if apple {
         None
     } else {
