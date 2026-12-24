@@ -746,8 +746,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   because the 2x tile has no room beside the arrow; release 0.17 B13).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
-  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
-  before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
+  `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
   or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
   beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
@@ -909,7 +909,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Edit Board** edits in place from the "…" menu, the rows staying where they stand (spec D262): the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. The rows' arrows stand on their first strip. An AGENTS limit tile and the
-  Sessions tile are editable (D122, D261). Smart Clean has no
+  Sessions tile are editable (D122, D261); the tile that says no agent runs hides and comes back with Sessions. Smart Clean has no
   "−", so CLEAN always keeps a way to scan (D58). Reset Board acts at once with no confirmation and turns into Undo Reset in
   the same place until Done (D57, D121). Tiles keep full opacity while editing; the approved render "Sift — Edit Board"
   dims them, and the spec wins (D120). The "−", "+" and arrow

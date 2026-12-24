@@ -145,7 +145,7 @@ struct BoardLargeFilesSheetView: View {
         let sections = files.sections
         let ids = sections.flatMap { $0.shown(expanded: expanded.contains($0.group), limit: Self.sectionLimit).map(\.id) }
         let path: (String) -> String? = { id in files.found.first { $0.id == id }?.quickLookPath }
-        return BoardToolList(ids: ids, rows: ids.count + sections.count, focus: $focus, path: path, content: {
+        return BoardToolList(ids: ids, rows: ids.count + sections.count, focus: $focus, path: path, openRow: .some(files.detailsID), content: {
             if sections.isEmpty {
                 emptyFilter
             } else {

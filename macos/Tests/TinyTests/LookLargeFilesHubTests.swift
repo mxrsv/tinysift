@@ -263,6 +263,11 @@ import TinyEngine
                   && LookLargeFilesHubModel.takesStopClick(sinceStart: 4, interval: interval), "a click after the interval stops the scan")
         try check(LookLargeFilesHubModel.takesStopClick(sinceStart: nil, interval: interval),
                   "a scan the hub did not start (Storage's Find Large Files Here) stops at the first click")
+        var stop = StopClickGuard()
+        try check(stop.takesStop(at: 10, interval: interval), "a scan the view did not start stops at the first click")
+        stop.started(at: 10)
+        try check(!stop.takesStop(at: 10.2, interval: interval) && stop.takesStop(at: 10.6, interval: interval),
+                  "the view's own scan ignores only the double-click's second click")
     }
 }
 

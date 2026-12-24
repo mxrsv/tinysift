@@ -149,7 +149,8 @@ struct BoardBrowsersSheetView: View {
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)
         let ids = page.profiles.map { Self.rowID($0.key) }
-        BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath) {
+        BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath,
+                      openRow: .some(browsers.detail.map(Self.rowID))) {
             ForEach(Array(page.groups.enumerated()), id: \.element.id) { index, group in
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)

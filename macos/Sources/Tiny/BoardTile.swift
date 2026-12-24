@@ -225,6 +225,7 @@ struct BoardTile: View {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
                     captionRow(text)
+                    if let middle = content.middleCaption { captionRow(middle) }
                     if let short = content.shortCaption { captionRow(short) }
                     captionRow(content.shortCaption ?? text, naturalWidth: false)
                 }

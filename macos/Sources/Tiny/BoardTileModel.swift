@@ -86,6 +86,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var compactFigure: String?
     /// The caption's short form, when the whole one does not fit the tile (D47: `over 100 MB` without its age).
     var shortCaption: String?
+    /// A form between the two, tried before the short one (`Xcode · 21 of 54` while Smart Clean scans).
+    var middleCaption: String?
     /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
     /// an empty bar, before core's first count; nil when no scan runs.
     var progress: Double?
