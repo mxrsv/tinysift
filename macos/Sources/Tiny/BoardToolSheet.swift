@@ -984,15 +984,11 @@ struct BoardToolList<Content: View>: View {
     var openRow: String??
     /// What stands over the rows and scrolls away with them (the Browsers sheet's warnings and summary, D267); each part has its own inset.
     var above: AnyView?
-    /// A failure's words in `above`: when they come, the list scrolls back to its top to show them.
-    var alert: String?
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
     /// The clicked line to put back where it was on screen; nil once the scroll is set.
     @State private var pin: BoardToolHold.Pin?
-    /// A new `alert` asks for the list's top; false once the scroll is set.
-    @State private var raising = false
     @State private var places = BoardReviewPlaces()
 
     var body: some View {
@@ -1006,16 +1002,13 @@ struct BoardToolList<Content: View>: View {
             .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
-            .onChange(of: alert) { _, now in if now != nil { raising = true } }
-            .onChange(of: raising) { _, now in if now { raising = false } }
-            .lookTableScroll(rows: rows, target: pin?.line ?? (raising ? BoardToolHold.topID : lazy ? scrollTarget : nil),
-                             anchor: pin?.anchor ?? (raising ? .top : nil))
+            .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
     }
 
     @ViewBuilder private var column: some View {
         if let above {
             VStack(alignment: .leading, spacing: 0) {
-                above.id(BoardToolHold.topID)
+                above
                 stack.padding(.horizontal, BoardLayout.sheetInset)
             }
         } else {

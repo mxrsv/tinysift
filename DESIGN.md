@@ -846,7 +846,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
   rows' order, 2 pt apart, green for its ticked share and `free` gray for the rest, then the confirmation's split with its words in
   caption gray and its figures in ink. The figure and the warnings scroll away with the groups, here and on the Browsers sheet's Clean
-  segment (spec D267): only the header, the crumb, a run's result line and the footer stay, so no number of warnings squeezes a list.
+  segment (spec D267): only the header, the crumb, a run's result line, a failure's line and the footer stay, so no number of warnings squeezes a list.
   A scan the person stopped is said in the header's caption (`Scan stopped · scanned 16 minutes ago`), with no triangle.
   The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
   one 52 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a

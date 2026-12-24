@@ -107,8 +107,9 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
-            // A run's outcome and its Empty Trash stay in view.
+            // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
+            if let notice = review.notice { noticeLine(notice) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
@@ -117,7 +118,7 @@ struct BoardReviewSheetView: View {
                     .padding(.horizontal, BoardLayout.sheetInset)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) { aboveList }.id(Self.topID)
+                    aboveList
                     VStack(alignment: .leading, spacing: 0) { content }
                         .padding(.horizontal, BoardLayout.sheetInset)
                 }
@@ -126,10 +127,6 @@ struct BoardReviewSheetView: View {
             }
             footer
         }
-        // A failure said while the list is scrolled down comes into view: Clean must never seem to do nothing.
-        .onChange(of: review.notice) { _, notice in if notice != nil { target = Self.topID } }
-        // Each scroll is asked for once, so the same place can be asked for again.
-        .onChange(of: target) { _, now in if now != nil { target = nil } }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
             target = review.row(for: focus)
@@ -144,7 +141,6 @@ struct BoardReviewSheetView: View {
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         }
         if let lastClean { lastCleanLine(lastClean) }
-        if let notice = review.notice { noticeLine(notice) }
         if summarized, let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, locked: review.locked, open: gapOpens, disclose: discloseGap,
                               allow: actions.allowAccess, scanAgain: actions.scanAgain)
@@ -380,7 +376,6 @@ struct BoardReviewSheetView: View {
         }
     }
 
-    private static let topID = "#top"
     /// The warning row shows its groups now.
     private var gapOpens: Bool { summarized && gapOpen && review.gap?.heldOnly == false }
 
