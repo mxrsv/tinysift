@@ -18,3 +18,4 @@
 - Commit reviewed:
 - Found and fixed:
 - Not checked:
+- Risks left: <!-- What can still go wrong and why it is acceptable, or none -->

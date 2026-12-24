@@ -228,8 +228,8 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   run before every native merge). One ask covers one PR or commit, reruns until it is green included. Nothing starts on a push or a pull
   request, and `main` requires no status check. The checks listed under [Map](#map) are the gate before a merge. Why: a full run takes
   14-25 min, and many sessions starting one per PR waited up to 69 min for a runner.
-- A merge without a run is not a tested one: the PR and the report say `native checks: not run`, and a change that needs a run most
-  (file deletion, consent, packaging) says so in one line, once, without waiting for it.
+- A `macos/` change merged without a run is not a tested one: the PR and the report say `native checks: not run`, once, and an agent
+  does not merge it by itself; the maintainer decides ([review guide](docs/operations/review.md#pick-the-level)).
 - Start it with `gh workflow run ci.yml --ref <branch>` (full) or add `-f quick=true` to skip `macos-app`, the packaged app and
   scene renders. It checks the branch against where it left `main`, and its open pull request if any.
 - A branch run reuses what its change cannot affect: the native bridge, the text read in byte-identical scene pictures, a debug build
