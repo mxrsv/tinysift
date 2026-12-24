@@ -718,7 +718,7 @@ whose vendor still has something on the Mac is missed on purpose. Identifiers th
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
-whose identifier, or a helper's, cannot be read is named above the list, since it may own a row. Group containers are
+whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
 on: without it macOS would ask. The list exists only while
 [`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as

@@ -439,13 +439,19 @@ fn bundle_id(bundle: &Path) -> Option<String> {
         .find_map(|plist| crate::plist::read_string(&bundle.join(plist), "CFBundleIdentifier"))
 }
 
+/// Whether macOS itself put `path` there. The data volume, which holds what the
+/// person installed, is mounted below `/System` too.
+fn is_on_system_volume(path: &Path) -> bool {
+    path.starts_with("/System") && !path.starts_with("/System/Volumes/Data")
+}
+
 /// Folders of the home that macOS may ask about before a program reads them.
 const ASKED_ABOUT: [&str; 4] = ["Desktop", "Documents", "Downloads", "Library"];
 
 /// The identifier of every bundle the programs `running` lie in, a helper's
-/// and its app's, and the apps none could be read for. Without `full_access`,
-/// programs in a folder macOS may ask about, or on another disk, are left to
-/// Spotlight.
+/// and its app's, and the apps none could be read for. macOS's own without one
+/// are not told: they name no other vendor. Without `full_access`, programs in
+/// a folder macOS may ask about, or on another disk, are left to Spotlight.
 fn running_bundle_ids(
     home: &Path,
     running: &[PathBuf],
@@ -468,7 +474,9 @@ fn running_bundle_ids(
         let inside: Vec<String> = bundles().filter_map(bundle_id).collect();
         let app = bundles().find(|f| f.extension() == Some(OsStr::new("app")));
         if let (true, Some(app)) = (inside.is_empty(), app) {
-            unread.push(app.to_path_buf());
+            if !is_on_system_volume(app) {
+                unread.push(app.to_path_buf());
+            }
         }
         ids.extend(inside);
     }
@@ -1081,6 +1089,19 @@ mod tests {
         // macOS would ask before these are read.
         let (ids, unread) = running_bundle_ids(home.0.path(), &running, false);
         assert!(ids.is_empty() && unread.is_empty());
+    }
+
+    #[test]
+    fn a_running_part_of_macos_without_an_identifier_is_not_told() {
+        let home = Home::new();
+        // `liquiddetectiond.app` runs from there with no identifier.
+        let odd = |folder: &str| Path::new(folder).join("TinySiftTestOdd.app");
+        let system = odd("/System/Library/CoreServices");
+        let data = odd("/System/Volumes/Data/Applications");
+        let running = [&system, &data].map(|app| app.join("Contents/MacOS/x"));
+        let (ids, unread) = running_bundle_ids(home.0.path(), &running, false);
+        assert!(ids.is_empty());
+        assert_eq!(unread, [data]);
     }
 
     #[test]
