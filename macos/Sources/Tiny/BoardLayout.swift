@@ -40,6 +40,13 @@ enum BoardLayout {
     static let doorIcon: CGFloat = 24
     /// Smart Clean's round arrow.
     static let goButton: CGFloat = 40
+
+    /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets. While Smart Clean runs, a
+    /// click here is Stop and the rest of the tile takes none (D265).
+    static func buttonFrame(in size: CGSize) -> CGRect {
+        CGRect(x: size.width - tileSideInset - goButton, y: size.height - tileInset - goButton, width: goButton, height: goButton)
+    }
+
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4
     /// The clear tile left on each side of a limit bar's projected mark.
