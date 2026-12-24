@@ -49,6 +49,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     var notAppleSigned: Bool
     /// Its signature was not judged: its file lies in a folder macOS asks about, or the check did not finish. Never a warning (D268).
     var unchecked = false
+    /// A check has judged it: a slower, older one that could not does not undo that.
+    private var judged = false
     let turnedBackOn: Bool
     /// TinySift's own item.
     var isTinySift: Bool
@@ -58,7 +60,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
     mutating func apply(_ check: FfiLoginItemCheck) {
         notAppleSigned = notAppleSigned || check.notAppleSigned
-        unchecked = !check.checked
+        judged = judged || check.checked
+        unchecked = !judged
         // An app turned off since the check started keeps what core read back.
         if on, check.pid != nil { running = true }
         guard let found = check.owner else { return }

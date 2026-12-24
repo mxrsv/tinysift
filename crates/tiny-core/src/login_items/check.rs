@@ -34,6 +34,10 @@ pub fn open_deferred(report: &mut LoginItemsReport) {
     for item in report.items.iter_mut().filter(|item| item.deferred) {
         item.deferred = false;
         item.opened = true;
+        // Here the question is waited for; `codesign` below has a time limit.
+        if let Some(path) = &item.check_path {
+            let _ = deny::refused(path);
+        }
         item.runs_app_executable = is_app_executable(item.program.as_deref());
         if item.owner.bundle_id.is_none() {
             if let Some(app) = item.owner.app_path.clone() {

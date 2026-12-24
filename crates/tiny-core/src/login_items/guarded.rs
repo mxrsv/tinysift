@@ -4,14 +4,16 @@
 
 use std::path::{Path, PathBuf};
 
-/// Under the home folder: Files & Folders' three, then iCloud Drive and
-/// other cloud providers.
+/// Under the home folder: Files & Folders' three, iCloud Drive, other cloud
+/// providers, and other apps' data.
 const IN_HOME: &[&str] = &[
     "Desktop",
     "Documents",
     "Downloads",
     "Library/Mobile Documents",
     "Library/CloudStorage",
+    "Library/Containers",
+    "Library/Group Containers",
 ];
 /// Removable and network volumes are asked about too.
 const VOLUMES: &str = "/Volumes";
@@ -85,6 +87,7 @@ mod tests {
             "/Users/nobody-here/Downloads",
             "/Users/nobody-here/Library/Mobile Documents/com~apple~CloudDocs/x",
             "/Users/nobody-here/Library/CloudStorage/Dropbox/x",
+            "/Users/nobody-here/Library/Group Containers/T.app/helper",
             "/Volumes/USB/tool",
         ] {
             assert!(guarded.covers(Path::new(path)), "{path}");
