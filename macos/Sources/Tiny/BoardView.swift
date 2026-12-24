@@ -51,7 +51,7 @@ struct BoardWindow: View {
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
-            searchable: state.shows(.search) && state.boardSheet == nil,
+            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedStep == nil,
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
                                       openSettings: { openSettings() }) },
@@ -81,6 +81,11 @@ struct BoardWindow: View {
                 }
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
+            .environment(\.guidedStep, state.guidedStep)
+        }
+        // The guided first clean stands over the board and its sheet, and finds the control it points at by its anchor.
+        .overlayPreferenceValue(GuidedAnchors.self) { anchors in
+            if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state, anchors: anchors) }
         }
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
@@ -162,7 +167,8 @@ private struct BoardTopBarHost: View {
                                       level: state.settings.alertLevels[.diskFull])
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
-                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil)
+                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
+                    tour: GuidedCleanSwitch.isOn ? BoardTour(enabled: state.canShowTour, start: { state.guidedBegin() }) : nil)
     }
 }
 
@@ -807,6 +813,8 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
+    /// `Show Tour`; nil leaves it out of the menu.
+    var tour: BoardTour? = nil
 
     var body: some View {
         ZStack {
@@ -827,7 +835,14 @@ private struct BoardTopBar: View {
         [LookMenuItem(title: "Edit Board", enabled: edit != nil, action: { edit?() }),
          LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch),
          LookMenuItem(title: "Settings…", key: ",", action: openSettings)]
+            + (tour.map { [LookMenuItem(title: "Show Tour", enabled: $0.enabled, action: $0.start)] } ?? [])
     }
+}
+
+/// The `…` menu's way back to the guided first clean.
+private struct BoardTour {
+    let enabled: Bool
+    let start: () -> Void
 }
 
 /// The disk chip (D45): an orange dot and the alert's words on the app's warning wash. A click opens what the Startup disk tile opens.

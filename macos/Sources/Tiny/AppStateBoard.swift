@@ -216,7 +216,12 @@ extension AppState {
     @discardableResult
     func boardScanSmartClean() -> Task<Void, Never>? {
         if boardScanAsks {
-            boardScanAsking = true
+            if ScanInSheetSwitch.isOn {
+                openScanSheet()
+                boardScanAskInSheet = true
+            } else {
+                boardScanAsking = true
+            }
             return nil
         }
         leaveSmartCleanFolder()
@@ -225,6 +230,7 @@ extension AppState {
             return nil
         }
         if smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard {
+            openScanSheet()
             return Task { [weak self] in
                 await settling.value
                 guard let self, smartCleanFolder == nil else { return }
@@ -236,7 +242,15 @@ extension AppState {
             actions.post(BoardNotYet.cannotScan)
             return nil
         }
+        openScanSheet()
         return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+    }
+
+    /// Part A of the guided first clean: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
+    /// sheet leaves the scan running, on the tile.
+    private func openScanSheet() {
+        guard ScanInSheetSwitch.isOn, boardSheet?.kind != .review else { return }
+        openReviewSheet(.top)
     }
 
     /// ⌘R on the board with no sheet open: Smart Clean's Scan Again once results exist, as in the Review sheet's header (D67, Kept:

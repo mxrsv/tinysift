@@ -139,6 +139,10 @@ final class AppState {
     var listTab: ListTab = .apps
     /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
     var boardScanAsking = false
+    /// The same question asked in the Smart Clean sheet (`ScanInSheetSwitch`); it goes with the sheet.
+    var boardScanAskInSheet = false
+    /// The guided first clean (spec 2026-12-24-onboarding-and-tour).
+    @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -178,6 +182,7 @@ final class AppState {
     var boardSheet: BoardSheet? {
         didSet {
             if boardSheet == nil { boardTrail = [] }
+            if boardSheet?.kind != .review { boardScanAskInSheet = false }
             dropCleansOfClosedSheets()
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()

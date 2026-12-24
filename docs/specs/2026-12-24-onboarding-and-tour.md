@@ -133,8 +133,9 @@ Part B needs Part A: its steps point at the sheet.
 
 ## Status
 
-- Next: Build order step 1, after 0.17.0 is out.
+- Next: the owner tries the first build (2026-12-24, asked for before 0.17.0 is out). Nothing merges before 0.17.0.
 - Mock: approved by the owner on 2026-12-24; kept in the project's files, not in the repository.
 - Open: whether each part is on for release. Until the owner says yes it ships behind its switch.
-- Checks run: none, no code yet.
-- Blockers: 0.17.0.
+- Built, both switches: Part A, the welcome, the steps and `Show Tour`. Not yet: scenes, hiding the dimmed controls from VoiceOver and Tab, the amended
+  widget-board rows, the desktop guide and DESIGN.md.
+- Blockers: 0.17.0, for the merge only.

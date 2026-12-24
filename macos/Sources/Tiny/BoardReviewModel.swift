@@ -160,6 +160,14 @@ struct BoardReview: Equatable {
     /// The header's words before D254 is on for release: the figures and the scan's age.
     var releasedCaption: String { afterStop(subtitle) ?? subtitle }
 
+    /// The whole Mac's sheet before its first results stands on its own body, with its button there: no footer, no schedule
+    /// (`ScanInSheetSwitch`). A folder's keeps the released drawing.
+    var standsAlone: Bool { ScanInSheetSwitch.isOn && folder == nil && (body == .never || body == .scanning) }
+    /// The header's words over that body: only a stop, which the body does not say, or where it stands.
+    var aloneCaption: String { stopped ? Self.scanStopped : body == .scanning ? BoardTileContent.scanning : BoardTools.notScannedYet }
+    /// `Scanning Xcode`, or `Scanning…` before core names a place.
+    var scanTitle: String { scan?.place.map { "Scanning \($0)" } ?? BoardTileContent.scanning }
+
     /// `Scan stopped · scanned 16 minutes ago`. Never scanned, the body says `subtitle` already, so the header says only the stop.
     private func afterStop(_ words: String?) -> String? {
         guard stopped else { return words }
