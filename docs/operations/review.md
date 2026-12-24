@@ -53,7 +53,7 @@ deletion added anywhere else is.
    existing tests; it never runs a real cleanup. It can run beside step 2, and its findings go through step 3.
 5. **Fix together.** Fix every confirmed important finding in scope, run the checks once, then push once. Answer a finding you
    do not fix with a reason. Pre-existing bugs become their own task.
-6. **Look again**, only when step 5 changed code: one fresh agent gets the fix diff and the earlier findings, not the whole
+6. **Look again**, only when step 5 changed the diff: one fresh agent gets the fix diff and the earlier findings, not the whole
    pull request.
 
 Stop after **three rounds** in total. If important findings remain, stop fixing and ask the maintainer: the approach is
@@ -62,11 +62,12 @@ probably wrong.
 ## Record it
 
 Fill the `Review` part of the [pull request template](../../.github/pull_request_template.md): the level and why, the commit
-reviewed, rounds, what was found and fixed, and what nobody checked. A later commit that changes code makes the record stale:
-review that diff, then update the commit. A merge of `main` without conflicts does not.
+reviewed, rounds, what was found and fixed, and what nobody checked. A later commit that changes the pull request's
+own diff, rules and docs included, makes the record stale: review that diff, then update the commit. A merge of `main` without
+conflicts does not.
 
-No record, no merge: an agent neither merges nor asks for a merge before this part is filled for the final code
-([rule](../../AGENTS.md#map)).
+No record, no merge: an agent neither merges nor asks for a merge before this part is filled for the final commit, unless
+the maintainer, told that it is not reviewed, decides to merge ([rule](../../AGENTS.md#map)).
 
 For Medium and High, also send the maintainer a short summary in plain words: what changes for the user, what could go wrong,
 what was checked, what was not, and what to try.

@@ -51,9 +51,13 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
 - Never merge a pull request, or ask or suggest that the maintainer merge it, until its body records the review its level needs. Pick the
   level in the [review guide](docs/operations/review.md) by what the code touches; what to flag is in [REVIEW.md](REVIEW.md).
-  - The `Review` part names the level and why, and the commit reviewed. Code changed after that commit is unreviewed: review that diff first.
+  - The `Review` part names the level and why, and the commit reviewed. Anything the pull request changed after that commit, rules and docs
+    included, is unreviewed: review that diff first. A merge of `main` without conflicts does not count.
+  - A record is not permission: every important finding is fixed or answered with a reason, and the
+    [review guide](docs/operations/review.md#pick-the-level) says who merges.
   - Level None needs no review, but the body still says `None` and why.
-  - Until then, every report on the pull request says `not reviewed`. If the maintainer asks to merge it anyway, say so once, then do as they decide.
+  - Until then, every report on the pull request says `not reviewed`. If the maintainer asks to merge it and has not been told that, say so
+    once and wait for their answer. If they still want it, write `not reviewed, merged on the maintainer's decision` in the `Review` part, then merge.
   Why: #262 was merged with no review, and its body did not say so (owner, 2026-12-24).
 - Before saying a task is done, run the checks its diff against `origin/main` can break, once, on the final commit, and name in the report
   the ones left out and why:
