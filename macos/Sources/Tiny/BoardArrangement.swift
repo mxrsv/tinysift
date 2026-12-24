@@ -79,7 +79,7 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         case .storage: ["disk"]
         case .apps: ["applications"]
         case .loginItems: ["login-items"]
-        case .agents: AgentTool.allCases.map { "limit-\($0.rawValue)" }
+        case .agents: AgentTool.allCases.map { "limit-\($0.rawValue)" } + ["sessions"]
         case .largeFiles, .duplicates, .projects, .docker, .browsers: [key(of: page)]
         default: []
         }

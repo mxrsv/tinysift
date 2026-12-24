@@ -199,7 +199,7 @@ import Foundation
         let editor = BoardEditor(defaults: store)
         editor.seed(hiddenPages: [.cpu, .storage, .duplicates, .agents, .overview, .smartClean])
         let hidden = editor.arrangement.hidden
-        try check(hidden.isSuperset(of: ["cpu", "disk", "tool.duplicates", "limit-claudeCode", "limit-codex"]) && !hidden.contains("memory"),
+        try check(hidden.isSuperset(of: ["cpu", "disk", "tool.duplicates", "limit-claudeCode", "limit-codex", "sessions"]) && !hidden.contains("memory"),
                   "a hidden sidebar page's tile starts hidden (D123): \(hidden)")
         try check(!hidden.contains("smart-clean"), "Smart Clean never")
         editor.change { $0.show("cpu") }
