@@ -53,24 +53,6 @@ private struct PermissionGlyph: View {
 
 // MARK: Guide
 
-/// The running app's own icon, draggable into a privacy list so the user skips the + button and its file picker.
-struct PermissionDragIcon: View {
-    private let bundleURL = Bundle.main.bundleURL
-
-    var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: bundleURL.path)).resizable().frame(width: 40, height: 40)
-                .draggable(bundleURL)
-                .accessibilityLabel("\(PermissionCopy.appName) icon")
-            Text(PermissionCopy.dragHint).font(Theme.caption).foregroundStyle(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button(PermissionCopy.revealApp) { Finder.reveal(bundleURL.path) }.buttonStyle(PillButtonStyle())
-        }
-        .padding(Theme.Space.s3).lookSurface(.card(.well), in: RoundedRectangle(cornerRadius: Theme.Radius.group))
-    }
-}
-
 /// One reusable guide per permission: what it is for, what it cannot promise, how to grant it, and what macOS
 /// currently reports. Opening System Settings is a convenience; the steps work without it.
 struct PermissionGuideView: View {
@@ -115,20 +97,10 @@ struct PermissionGuideView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    section("What to know") { bullets(PermissionCopy.facts(kind)) }
-                    section("How to allow it") {
-                        numbered(PermissionCopy.steps(kind, resumes: kind == .fullDiskAccess ? permissions.pendingScan : nil))
-                        if kind == .fullDiskAccess { PermissionDragIcon() }
-                    }
-                }
+            switch kind {
+            case .fullDiskAccess: fullDiskBody
+            case .finderAutomation: finderBody
             }
-            .frame(maxHeight: 390)
-            // Pinned below the scroll so the identity note, the current observation and Check Again are always in view.
-            Text(PermissionCopy.identityNote).font(Theme.caption).foregroundStyle(Theme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            PermissionStatusBlock(permissions: permissions, kind: kind)
             if permissions.settingsOpenFailed == kind {
                 warningBanner(PermissionCopy.openedSettingsFallback(kind))
             }
@@ -145,6 +117,41 @@ struct PermissionGuideView: View {
         }
     }
 
+    /// Three short steps, gone once access is observed, and what macOS reports (T6). macOS 27.3 took dragging an app into the list away,
+    /// so every version is told to use `+`.
+    @ViewBuilder private var fullDiskBody: some View {
+        if !isObserved {
+            VStack(alignment: .leading, spacing: Theme.Space.s3) {
+                ForEach(Array(PermissionCopy.fullDiskSteps.enumerated()), id: \.offset) { index, step in
+                    numberedRow(index, spoken: step.spoken) { step.text(icon: appIcon) }
+                }
+            }.font(.scaled(.lead)).foregroundStyle(Theme.text)
+        }
+        PermissionStatusRow(permissions: permissions, kind: kind)
+    }
+
+    @ViewBuilder private var finderBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                section("What to know") { bullets(PermissionCopy.finderFacts) }
+                section("How to allow it") { numbered(PermissionCopy.finderSteps) }
+            }
+        }
+        .frame(maxHeight: 390)
+        // Pinned below the scroll so the identity note, the current observation and Check Again are always in view.
+        Text(PermissionCopy.identityNote).font(Theme.caption).foregroundStyle(Theme.textMuted)
+            .fixedSize(horizontal: false, vertical: true)
+        PermissionStatusBlock(permissions: permissions, kind: kind)
+    }
+
+    /// The running app's icon at the size of a line of text, so the person knows which app to add.
+    private var appIcon: Image {
+        let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+        let small = (icon.copy() as? NSImage) ?? icon
+        small.size = NSSize(width: 18, height: 18)
+        return Image(nsImage: small)
+    }
+
     private func warningBanner(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
             .font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
@@ -159,10 +166,15 @@ struct PermissionGuideView: View {
             PermissionGlyph(symbol: kind.symbol)
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(kind.title).font(.scaled(.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 6) {
-                    Text("For").foregroundStyle(Theme.textMuted)
-                    Pill(text: PermissionCopy.appName)
-                }.font(.scaled(.body))
+                switch kind {
+                case .fullDiskAccess:
+                    Text(PermissionCopy.fullDiskLead).font(.scaled(.body)).foregroundStyle(Theme.textMuted)
+                case .finderAutomation:
+                    HStack(spacing: 6) {
+                        Text("For").foregroundStyle(Theme.textMuted)
+                        Pill(text: PermissionCopy.appName)
+                    }.font(.scaled(.body))
+                }
             }
             Spacer(minLength: 0)
         }
@@ -221,15 +233,55 @@ struct PermissionGuideView: View {
     private func numbered(_ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(index + 1)").font(.scaled(.caption, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Theme.textSecondary).frame(width: 20, height: 20)
-                        .background(Theme.Soft.quiet, in: Circle()).accessibilityHidden(true)
-                    Text(item).fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine).accessibilityLabel("Step \(index + 1): \(item)")
+                numberedRow(index, spoken: item) { Text(item) }
             }
         }.font(.scaled(.body)).foregroundStyle(Theme.text)
+    }
+
+    private func numberedRow(_ index: Int, spoken: String, text: () -> Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(index + 1)").font(.scaled(.caption, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Theme.textSecondary).frame(width: 20, height: 20)
+                .background(Theme.Soft.quiet, in: Circle()).accessibilityHidden(true)
+            text().fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Step \(index + 1): \(spoken)")
+    }
+}
+
+/// The Full Disk Access guide's one line on what macOS reports. The scope of the check, which the line leaves out, is its tooltip and
+/// VoiceOver's hint; Settings › Permissions spells it out.
+private struct PermissionStatusRow: View {
+    let permissions: PermissionsState
+    let kind: PermissionKind
+
+    private var tint: Color {
+        switch permissions.observation(kind) {
+        case .observed: Theme.Look.ok
+        case .blocked: Theme.Look.warning
+        case .checking, .notVerified: Theme.Look.ink3
+        }
+    }
+
+    var body: some View {
+        let observation = permissions.observation(kind)
+        let observed: Bool = if case .observed = observation { true } else { false }
+        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+            Divider()
+            HStack(spacing: Theme.Space.s2) {
+                HStack(spacing: Theme.Space.s2) {
+                    Circle().fill(tint).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text(observation.label).font(.scaled(.body)).foregroundStyle(Theme.textSecondary)
+                }
+                .help(observation.scope ?? "")
+                .accessibilityElement(children: .combine).accessibilityHint(observation.scope ?? "")
+                Spacer(minLength: Theme.Space.s2)
+                if !observed {
+                    Button { permissions.refresh([kind]) } label: { Text(PermissionCopy.checkAgain).underline() }
+                        .buttonStyle(.handPlain).font(.scaled(.caption, weight: .medium)).foregroundStyle(Theme.textMuted)
+                }
+            }
+        }
     }
 }
 

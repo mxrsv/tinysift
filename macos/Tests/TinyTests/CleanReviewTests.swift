@@ -244,7 +244,7 @@ import TinyEngine
         let trashCopy = [CleanCopy.restoreFromTrash, CleanCopy.reviewMovesToTrash, AgentWorktreesMoveCopy.explanation,
                          LargeFilesDetails.trashSentence, ProjectsCleanCopy.worktreeSentence(.init(paths: ["/w1"], bytes: 1), toTrash: true),
                          PermissionCopy.finderConsent(blocked: false, removesForGood: false, emptiesTrash: false),
-                         PermissionCopy.facts(.finderAutomation).joined(separator: " "),
+                         PermissionCopy.finderFacts.joined(separator: " "),
                          UninstallCopy.confirmation(app: "Cap", names: ["Cap.app", "Cap prefs"], bytes: 1, dataCount: 1).message]
         let promises = ["put back can", "put back restores", "put back brings", "restores anything", "recoverable", "drag it out",
                         "drag one out", "to keep it"]

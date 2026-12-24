@@ -113,9 +113,6 @@ enum PendingScan: String, CaseIterable, Sendable {
         case .largeFilesHome: .largeFiles
         }
     }
-
-    /// Where the guide's last step says the scan runs once access is observed.
-    var placeName: String { self == .boardSmartClean ? "the board" : screen.title }
 }
 
 /// Only one window presents the shared guide. Settings remains usable when the main window is closed.
