@@ -131,9 +131,8 @@ import TinyEngine
     /// What the row's tick takes; a partly ticked row says how much of it is ticked: `1.2 of 3.2 GB`.
     static func size(_ row: ProjectsModel.Row) -> String {
         guard row.tick == .mixed, row.tickedBytes > 0, row.tickedBytes < row.bytes else { return CleanFigure.sizeText(row.bytes) }
-        let part = CleanFigure(bytes: row.tickedBytes), whole = CleanFigure(bytes: row.bytes)
-        let first = part.unit == whole.unit ? part.value : CleanFigure.sizeText(row.tickedBytes)
-        return "\(first) of \(CleanFigure.sizeText(row.bytes))"
+        let whole = CleanFigure(bytes: row.bytes)
+        return "\(CleanFigure.part(CleanFigure(bytes: row.tickedBytes), of: whole)) of \(whole.text)"
     }
 
     static func size(_ worktree: ProjectsModel.WorktreeRow) -> String {

@@ -59,13 +59,14 @@ struct BoardLoginItemsSheetView: View {
                     .padding(.bottom, Theme.Space.s3)
                 groups(list.groups)
             case .message(let message):
-                BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning) {
-                    if message.retries {
-                        // ⌘R is the header's Refresh, which does the same.
-                        BoardActionButton(title: BoardReason.tryAgain) { items.refresh() }
+                BoardSheetCentred {
+                    BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning) {
+                        if message.retries {
+                            // ⌘R is the header's Refresh, which does the same.
+                            BoardActionButton(title: BoardReason.tryAgain) { items.refresh() }
+                        }
                     }
                 }
-                Spacer(minLength: 0)
             }
         }
     }

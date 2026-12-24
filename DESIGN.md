@@ -684,7 +684,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   invisible on the tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
   gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
   3.4:1 on the sheet; inferred, agent, 2026-12-14), not the render's `#5B5B5B` (2.7:1); `Not measured` is hatched.
-- Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list.
+- Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list (`ResourceFormat.fileBytes`). A partly selected
+  figure says a shared unit once: `4.3 of 12.7 GB`, `640 MB of 3.2 GB` (`CleanFigure.part`; owner, 2026-12-24).
+- A sheet with nothing to list (never scanned, scanning, failed, empty) keeps its height and stands its message in the middle of the
+  room under its header or summary (`BoardSheetCentred`; owner, 2026-12-24).
 
 ### Tiles
 
@@ -733,7 +736,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state (a door, D251), never an invented number.
-- A hovered tile brightens its rim and shows a pointer; a selected tile shows the 2 pt blue ring; arrow keys move
+- A hovered tile brightens its rim and shows a pointer; a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
   2026-12-21).

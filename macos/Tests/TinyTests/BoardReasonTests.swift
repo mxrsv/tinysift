@@ -15,12 +15,47 @@ import TinyEngine
         try aHeldControlSaysWhyOnItsSheet()
         try aToolsScanShowsItsWordsAndCount()
         try await theReviewSheetScansAsTheTileDoes()
-        print("PASS: 9 board reason checks (a stopped Large Files scan is no failure on its tile; every failed or unavailable tile opens its "
+        try aRefusedReadNamesTheFolderAndItsPermission()
+        try anOpenSheetRingsItsOwnTile()
+        print("PASS: 11 board reason checks (a stopped Large Files scan is no failure on its tile; every failed or unavailable tile opens its "
               + "reason, never a page or a toast, and is named Show why; a tool's reason is its own failure and Scan Again scans it in place; "
               + "Smart Clean's reason is its scan's own error, Scan Again scans on the board and Review Last Scan shows only with kept figures; "
               + "Applications' and Login Items' Try Again read again, through Busy; a held Scan Again says why; a limit's reason has no button; a held control's reason in the Review "
               + "footer and the disk sheet's status; a tool's scan shows its words and count, its 1x tile the count alone; the Review sheet "
-              + "scans with the tile's words, count and bar)")
+              + "scans with the tile's words, count and bar; a read macOS refused names the folder, and Full Disk Access only where it "
+              + "helps; an open sheet rings its own tile)")
+    }
+
+    /// A refused read is a permission, never `Not supported` (spec 0.17, T1). Full Disk Access is offered only for a folder in the home
+    /// that macOS refused; a refusal that names no read keeps its own words.
+    private static func aRefusedReadNamesTheFolderAndItsPermission() throws {
+        let home = "/Users/alice", refused = "Operation not permitted (os error 1)"
+        let inHome = "macOS didn’t let TinySift read ~/Library/Group Containers. Allow Full Disk Access, then scan again."
+        for detail in ["failed to read /Users/alice/Library/Group Containers: \(refused)", "Could not read ~/Library/Group Containers: Operation not permitted"] {
+            let said = PermissionCopy.readRefusal(detail, home: home)
+            try check(said == inHome, "a home folder names the way to allow it: \(said ?? "nil")")
+        }
+        try check(PermissionCopy.readRefusal("failed to read /Applications: \(refused)", home: home) == "macOS didn’t let TinySift read /Applications.",
+                  "outside the home Full Disk Access is no promise")
+        try check(PermissionCopy.readRefusal("failed to read /Users/alice/x: Permission denied (os error 13)", home: home) == "macOS didn’t let TinySift read ~/x.",
+                  "nor for a file's own mode")
+        for detail in [refused, "could not signal 412: \(refused)", "could not read the file: \(refused)", "failed to read /p: No such file or directory"] {
+            try check(PermissionCopy.readRefusal(detail, home: home) == nil, "not a refused folder: \(detail)")
+        }
+        let said = ActionCopy.describe(FfiError.Unsupported(detail: "Could not read ~/Library: Operation not permitted"))
+        try check(!said.contains("Not supported") && ActionCopy.describe(FfiError.Unsupported(detail: "x")) == "Not supported: x",
+                  "only what the app does not support says so: \(said)")
+    }
+
+    /// The board behind a sheet rings the tile the sheet belongs to (spec 0.17, T2), by the ids the strips give their tiles.
+    private static func anOpenSheetRingsItsOwnTile() throws {
+        let tools = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now).tiles.map(\.id)
+        for (sheet, screen) in [(BoardSheet.largeFiles, AppState.Screen.largeFiles), (.duplicates, .duplicates), (.projects, .projects), (.browsers, .browsers)] {
+            try check(sheet.tiles == [screen.rawValue] && tools.contains(screen.rawValue), "\(screen.rawValue): \(sheet.tiles), \(tools)")
+        }
+        let apps = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .count(1)).tiles.map(\.id)
+        try check(BoardSheet.applications.tiles.union(BoardSheet.loginItems.tiles) == Set(apps), "APPS: \(apps)")
+        try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["clean-xc"], "CLEAN by where it opened")
     }
 
     private static let gigabyte: UInt64 = 1_000_000_000

@@ -26,13 +26,14 @@ enum ResourceFormat {
     static func processes(_ count: Int) -> String { count == 1 ? "1 process" : "\(Self.count(count)) processes" }
     static func count(_ value: Int) -> String { value.formatted() }
 
-    /// Disk and file sizes in decimal units, as Finder shows them (RAM stays binary in `bytes`).
-    /// "0 KB", never ByteCountFormatter's "Zero KB".
+    /// Disk and file sizes in decimal units (RAM stays binary in `bytes`), by `diskSize`'s rule from 1 MB up, so every size in a list
+    /// rounds alike: `2.0 GB` beside `2.8 GB`, never `2 GB` beside `2.84 GB`. Under 1 MB it keeps the formatter's whole KB or bytes, which
+    /// `diskSize` would call 0 MB: "0 KB", never ByteCountFormatter's "Zero KB".
     static func fileBytes(_ value: UInt64) -> String {
-        fileFormatter.string(fromByteCount: Int64(clamping: value))
+        value >= 1_000_000 ? diskSize(value) : fileFormatter.string(fromByteCount: Int64(value))
     }
 
-    /// A disk size on the board, its sheets and its toasts: decimal units as Finder counts, one rounding rule per unit so a free figure
+    /// A disk size everywhere in the app: decimal units as Finder counts, one rounding rule per unit so a free figure
     /// and its whole match (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and in TB (`69.5 GB free`, `of 494.4 GB`).
     static func diskSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
         let value = Double(bytes)

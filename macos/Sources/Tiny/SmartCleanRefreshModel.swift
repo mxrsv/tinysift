@@ -173,8 +173,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let of: String?
     let check: ListCheck
 
-    /// `value` written with its mark: "1.86 GB", "up to 2.10 GB".
-    var figure: String { mark.write(value) }
+    /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
+    let figure: String
     /// What VoiceOver says for the figure: "at least 1.86 GB".
     var figureSpoken: String { [mark.spokenLead, value].filter { !$0.isEmpty }.joined(separator: " ") }
 
@@ -203,6 +203,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
         value = CleanFigure.sizeText(part ? card.selectedBytes : card.availableBytes)
         mark = part ? card.selected.mark : card.available.mark
+        figure = card.mark == .mixed ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
         of = card.mark == .mixed ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
         check = switch card.mark {
         case .on: .on

@@ -59,6 +59,8 @@ struct BoardWindow: View {
             agents: { BoardAgentsHost(state: state, open: open) },
             tray: { BoardTrayHost(state: state) }
         )
+        // The open sheet's tile shows the ring an open popover's does.
+        .environment(\.boardOpenTiles, state.boardSheet?.tiles ?? [])
         // A sheet covers the board, dimmed behind it (D31). It enters on its own (`BoardSheetFrame`) and fades out as it closes, or as
         // another sheet takes its place (D74). The sheets it was opened from stay drawn behind it, hidden and inert, so Back finds each
         // where it was: its level, its open group, its scroll (D154).

@@ -256,7 +256,7 @@ extension BoardFixture {
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now)
         content.apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .count(9))
         let smart = content.clean.tiles[0]
-        let failure = CleanCopy.error(FfiError.Unsupported(detail: "Could not read ~/Library/Group Containers: Operation not permitted"),
+        let failure = CleanCopy.error(FfiError.Io(detail: "Could not read ~/Library/Group Containers: Operation not permitted"),
                                       during: .scan).message
         content.shown = BoardShownPopover(tile: smart.id, content: .reason(BoardReason(tile: smart.id, glyph: smart.glyph, title: smart.label,
                                                                                       sentence: failure, retry: .smartClean,
@@ -268,7 +268,7 @@ extension BoardFixture {
     static func reasonWorst() -> BoardContent {
         var content = worst()
         let applications = content.apps.tiles[0]
-        let failure = UninstallCopy.listError(FfiError.Unsupported(
+        let failure = UninstallCopy.listError(FfiError.Io(
             detail: "The folder /Applications/Utilities/Some Vendor's Very Long Helper Folder Name could not be read because it changed during the read"))
         content.shown = BoardShownPopover(tile: applications.id, content: .reason(BoardReason(tile: applications.id, glyph: applications.glyph,
                                                                                              title: applications.label, sentence: failure,
@@ -311,6 +311,11 @@ private struct BoardTilesSpecimen: View {
                                               largeFilesFloor: "100 MB", now: BoardFixture.now).tiles[0])
                 BoardTile(content: tile("long", "Application Support caches of every app", glyph: .symbol("folder"), width: .two,
                                         .value("1,234.5 GB"), caption: "of 2,000.4 GB", labelMayCut: true))
+            }
+            // The 2 pt ring: a tile whose popover or sheet is open.
+            BoardStrip(label: "Open") {
+                BoardTile(content: tile("closed", "Large files", glyph: .symbol("doc"), .value("48.3 GB"), caption: "2 days ago"))
+                BoardTile(content: tile("open", "Large files", glyph: .symbol("doc"), .value("48.3 GB"), caption: "2 days ago"), selected: true)
             }
             // Smart Clean's first scan before core's first count, partway with its place, and a place too long for the caption.
             BoardStrip(label: "Smart Clean scanning") {

@@ -67,6 +67,10 @@ import TinyEngine
         try check(!ResourceFormat.fileBytes(0).contains("Zero") && ResourceFormat.fileBytes(0) == CleanCopy.bytes(0),
                   "zero is a number: \(ResourceFormat.fileBytes(0))")
         try check(ResourceFormat.fileBytes(48_000_000) == CleanCopy.bytes(48_000_000), "one file-size format")
+        for size: UInt64 in [1_000_000, 45_300_000, 2_000_000_000, 2_840_000_000, 999_960_000_000, 1_240_000_000_000] {
+            try check(ResourceFormat.fileBytes(size) == ResourceFormat.diskSize(size), "a list rounds as the board does: \(ResourceFormat.fileBytes(size))")
+        }
+        try check(ResourceFormat.fileBytes(640_000).hasSuffix("KB"), "under 1 MB it stays in KB, never 0 MB: \(ResourceFormat.fileBytes(640_000))")
     }
 
     private static func spanNeverOverclaims() throws {

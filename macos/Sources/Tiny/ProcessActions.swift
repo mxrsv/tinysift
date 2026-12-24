@@ -218,8 +218,9 @@ enum ActionCopy {
         case .Busy: return busy.text
         case .Cancelled: return "The operation was cancelled."
         case .InvalidInput(let detail): return "TinySift rejected the request: \(detail)"
-        case .Operation(let detail), .Io(let detail): return detail
-        case .Unsupported(let detail): return "Not supported: \(detail)"
+        case .Operation(let detail), .Io(let detail): return PermissionCopy.readRefusal(detail) ?? detail
+        // A read macOS refused is a permission, never something the app does not support.
+        case .Unsupported(let detail): return PermissionCopy.readRefusal(detail) ?? "Not supported: \(detail)"
         case .AutomationDenied(let detail): return "macOS denied Automation access. \(detail)"
         case .PreviewInvalid(let detail): return "The preview is no longer valid. \(detail)"
         // Smart Clean's folder scan refused a folder that holds apps' or tools' own files (FS15).

@@ -124,10 +124,15 @@ struct BoardReviewSheetView: View {
                 BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
                 if let held = review.heldLine { heldLine(held) }
             }
-            VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.horizontal, BoardLayout.sheetInset)
-                .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+            if centred {
+                BoardSheetCentred { content }
+                    .padding(.horizontal, BoardLayout.sheetInset)
+            } else {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, BoardLayout.sheetInset)
+                    .padding(.bottom, Theme.Space.s4)
+                    .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+            }
             footer
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
@@ -232,6 +237,16 @@ struct BoardReviewSheetView: View {
     }
 
     // MARK: List
+
+    /// Nothing to scroll: a scan, a sheet never scanned, or a scan that found nothing and leaves no line to list.
+    private var centred: Bool {
+        if gapOpens { return false }
+        switch review.body {
+        case .scanning, .never: return true
+        case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
+        case .groups, .kept: return false
+        }
+    }
 
     @ViewBuilder private var content: some View {
         if gapOpens, let gap = review.gap {
