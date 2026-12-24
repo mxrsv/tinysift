@@ -25,7 +25,7 @@ extension EnvironmentValues {
 struct BoardArranged<Content: View>: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]
-    /// Whether this strip's label carries its row's arrows: one pair for TOOLS and APPS (D26).
+    /// Whether this strip's label carries its row's arrows: one pair for a row's two strips (D26).
     var arrows = true
     @ViewBuilder let content: ([BoardTileContent]) -> Content
     @Environment(\.boardEditor) private var editor
@@ -40,7 +40,7 @@ struct BoardArranged<Content: View>: View {
             }
         }
         // A strip showing a tile that can draw a bar keeps the bar's lane under every value, editing or not (D231).
-        .environment(\.boardBarLane, shown.contains(where: \.barLane))
+        .environment(\.boardBarLane, strip.keepsBarLane || shown.contains(where: \.barLane))
     }
 }
 
@@ -101,22 +101,14 @@ private struct BoardEditStrip: View {
                 }
             if arrows {
                 HStack(spacing: 0) {
-                    arrow("chevron.up", step: -1, words: "Move \(rowName) Up")
-                    arrow("chevron.down", step: 1, words: "Move \(rowName) Down")
+                    arrow("chevron.up", step: -1, words: "Move \(strip.row.name) Up")
+                    arrow("chevron.down", step: 1, words: "Move \(strip.row.name) Down")
                 }
-            }
-            if let note = strip.lockedNote {
-                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-                    .padding(.leading, Theme.Space.s2)
             }
         }
         // The label line keeps the board's own height, so opening Edit Board moves no strip: the arrows' 20 pt hit area overhangs it.
         .frame(height: BoardLayout.labelLine)
         .padding(.leading, BoardLayout.stripPadding)
-    }
-
-    private var rowName: String {
-        strip.row == .toolsAndApps ? "Tools and Apps" : strip.label
     }
 
     @ViewBuilder private func arrow(_ symbol: String, step: Int, words: String) -> some View {
@@ -304,8 +296,7 @@ struct BoardEditTopBar: View {
         ZStack {
             LookWindowDragArea()
             HStack(spacing: Theme.Space.s3) {
-                Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.leading, BoardLayout.windowButtons)
+                BoardWordmark()
                 Spacer(minLength: 0)
                 // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`. It is off,
                 // never a press that does nothing, while the board is already in its first order.

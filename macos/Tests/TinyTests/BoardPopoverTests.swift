@@ -29,7 +29,7 @@ import TinyEngine
     /// D27, D31: CPU opens CPU's popover, Memory Memory's; the disk opens its sheet.
     private static func systemTilesOpenTheirPopovers() throws {
         let system = BoardSystem(usage: usage(), capacity: nil, sampling: false, awaitsDisk: true)
-        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory), .diskSheet],
+        try check(system.tiles.map(\.target) == [.popover(.cpu), .popover(.memory)] && system.disk.target == .diskSheet,
                   "CPU, Memory, the disk sheet: \(system.tiles.map(\.target))")
         try check(BoardPopoverKind.cpu.page == .cpu && BoardPopoverKind.memory.page == .memory, "Show all processes opens the page that lists them")
     }

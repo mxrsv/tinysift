@@ -7,7 +7,7 @@ import TinyEngine
 // `CleanState.selection`, the figures `CleanHeadroomBasis`, the dialog `CleanCardsConfirmation`.
 //
 // Public API
-//   BoardReviewFocus                    where the sheet opens: its top, the groups after the board's four (More, D29), or one group
+//   BoardReviewFocus                    where the sheet opens: its top, or one group
 //   BoardReview.make(clean:busy:now:)   the sheet on a live `CleanState`
 //   BoardReview.allCheck / tickAll(in:) Select all over the groups (0.16.4's tick-all): its state and its click, the rows' own rule
 //   BoardReview.Row                     one group: tick (nil when there is nothing to tick), symbol, name, pill, figure, `of`; its items
@@ -23,16 +23,14 @@ enum SmartCleanSummarySwitch {
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.smartCleanSummary) }
 }
 
-/// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, More at the groups after the board's four, a child at its
-/// own row.
+/// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, a link to one group at its own row.
 enum BoardReviewFocus: Equatable, Sendable {
     case top
-    case more
     case group(String)
 }
 
 struct BoardReview: Equatable {
-    /// One group, largest first as CLEAN orders them (`BoardClean.ordered`), so the first four are the board's children.
+    /// One group, largest first as CLEAN orders them (`BoardClean.ordered`).
     struct Row: Equatable, Identifiable {
         let id: String
         let name: String
@@ -175,25 +173,15 @@ struct BoardReview: Equatable {
     /// The scanning body's bar: places checked of the places the scan names (D34, D153); 0 before core's first count.
     var scanShare: Double { scan.map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
 
-    /// The four groups the board shows as CLEAN's children; the rest sit under the divider (D29, D30).
-    var onBoard: Int { min(BoardClean.childCount, rows.count) }
-    /// "Not on the board · 18 groups" under the board's four; nil when every group is on the board or on a folder scan.
-    var divider: String? {
-        guard folder == nil else { return nil }
-        let rest = rows.count - onBoard
-        return rest > 0 ? "Not on the board · \(rest) \(rest == 1 ? "group" : "groups")" : nil
-    }
-
-    /// The row the sheet scrolls to as it opens: none at the top, the first under the divider for More, a group's own row.
+    /// The row the sheet scrolls to as it opens: none at the top, a group's own row.
     func row(for focus: BoardReviewFocus) -> String? {
         switch focus {
         case .top: nil
-        case .more: rows.count > onBoard ? rows[onBoard].id : nil
         case .group(let id): rows.contains { $0.id == id } ? id : nil
         }
     }
 
-    /// The group a focus opens with its items (D79): a child tile's own, when its row can show items; none at the top or for More.
+    /// The group a focus opens with its items (D79), when its row can show items; none at the top.
     func opened(by focus: BoardReviewFocus) -> String? {
         guard case .group(let id) = focus, rows.first(where: { $0.id == id })?.discloses == true else { return nil }
         return id

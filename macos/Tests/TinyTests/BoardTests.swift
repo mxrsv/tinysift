@@ -30,20 +30,18 @@ import TinyEngine
         try check(BoardLayout.Width.allCases.map(\.points) == [100, 210, 320, 430], "four width classes: \(BoardLayout.Width.allCases.map(\.points))")
         try check(BoardLayout.Width.two.points == 2 * BoardLayout.Width.one.points + BoardLayout.gap, "a 2x tile spans one gap")
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
-        try check(system.tiles.map(\.width) == [.two, .two, .four], "SYSTEM: CPU 2x, Memory 2x, Disk 4x (D253)")
-        try check(system.tiles.map(\.label) == ["CPU", "Memory", "Disk"], "three tiles, and no Pressure: \(system.tiles.map(\.label))")
+        try check(system.tiles.map(\.width) == [.one, .one] && system.disk.width == .three, "SYSTEM: CPU 1x, Memory 1x; STORAGE: Disk 3x (D258)")
+        try check(system.tiles.map(\.label) == ["CPU", "Memory"], "two tiles, and no Pressure: \(system.tiles.map(\.label))")
         try check(system.tiles.map(\.width) == BoardLayout.systemTiles, "the window's default size counts the tiles the strip draws")
     }
 
     /// D10: a strip's width is its tiles, the gaps between them and its padding; its radius is the tile's plus that padding.
     private static func aStripHugsItsTiles() throws {
         let tiles: CGFloat = 210 + 210 + 430, gaps: CGFloat = 2 * 10, padding: CGFloat = 2 * 10
-        try check(BoardLayout.stripWidth([.two, .two, .four]) == tiles + gaps + padding, "SYSTEM's strip is 890 pt")
+        try check(BoardLayout.stripWidth([.two, .two, .four]) == tiles + gaps + padding, "a 2x, a 2x and a 4x tile make 890 pt")
         try check(BoardLayout.stripWidth([.three]) == 340, "a lone 3x tile and its padding")
         try check(BoardLayout.stripHeight == 120, "one tile tall and its padding")
         try check(Theme.Look.Board.stripRadius == Theme.Look.Board.tileRadius + BoardLayout.stripPadding, "strip radius = tile + padding")
-        try check(BoardLayout.stripWidth([.two, .two, .four]) + 2 * BoardLayout.stripGap <= WindowLayout.previous.minimumWidth,
-                  "SYSTEM fits the window's minimum width")
     }
 
     private static func systemShowsTheReadings() throws {
@@ -60,15 +58,20 @@ import TinyEngine
         try check(system.disk.caption == "of \(gb(494.4))", "of the whole disk, rounded as the free figure (rule 6)")
         try check(BoardSystem.size(400_000_000) == "400 MB" && BoardSystem.size(2_345_000_000_000) == ResourceFormat.decimal(2.3, digits: 1) + " TB",
                   "MB under 1 GB, one decimal in TB")
-        try check(system.disk.graphic == .dots(used: 86), "one dot per hundredth of the disk, from the same reading: \(String(describing: system.disk.graphic))")
+        try check(system.disk.graphic == .dots(used: 43), "one dot per 2% of the disk, from the same reading: \(String(describing: system.disk.graphic))")
         try check(BoardLayout.usedDots(used: 1, total: 494_384_795_648) == 1 && BoardLayout.usedDots(used: 0, total: 10) == 0,
                   "any space used shows a dot; none shows none")
+        // D259: the disk's figure turns orange from the level the menu bar's Disk warns at.
+        let total = 494_384_795_648.0
+        func low(_ used: Double) -> BoardTileContent { BoardSystem.disk(disk(free: UInt64(total * (1 - used))), missing: .warming) }
+        try check(system.disk.low && system.disk.lead && !low(0.84).low && low(0.86).low, "low from 85% used, and the board's lead figure")
+        try check(low(0.95).spoken.hasSuffix(", warning"), "VoiceOver says so: \(low(0.95).spoken)")
     }
 
     /// D17: no reading yet is a state, never a zero; a reading that failed says Unavailable.
     private static func systemShowsAStateBeforeAReading() throws {
         let first = BoardSystem(usage: nil, capacity: nil, sampling: true, awaitsDisk: true)
-        try check(first.tiles.allSatisfy { $0.state == .warming && $0.figure == nil }, "before the first sample every tile is collecting")
+        try check((first.tiles + [first.disk]).allSatisfy { $0.state == .warming && $0.figure == nil }, "before the first sample every tile is collecting")
         try check(first.cpu.captionText == LookRegionStatus.collecting, "in the app's words")
         try check(first.cpu.glyph == .ring(.cpu, level: nil), "and a ring with no level, not an empty one")
         var warming = usage()
@@ -76,17 +79,17 @@ import TinyEngine
         try check(BoardSystem(usage: warming, capacity: nil, sampling: false, awaitsDisk: true).cpu.state == .warming,
                   "CPU waits for its second sample")
         let failed = BoardSystem(usage: nil, capacity: nil, sampling: false, awaitsDisk: false)
-        try check(failed.tiles.allSatisfy { $0.state == .unavailable && $0.captionText == LookRegionStatus.unavailable }, "a failed read says Unavailable")
+        try check((failed.tiles + [failed.disk]).allSatisfy { $0.state == .unavailable && $0.captionText == LookRegionStatus.unavailable }, "a failed read says Unavailable")
         var unread = usage()
         unread.memoryUsedBytes = nil
         let partial = BoardSystem(usage: unread, capacity: disk(free: 0), sampling: false, awaitsDisk: false)
         try check(partial.memory.state == .unavailable, "an unread part is Unavailable, not 0 GB")
-        try check(partial.disk.figure == "0 MB free" && partial.disk.graphic == .dots(used: 100), "a full disk is a real 0")
+        try check(partial.disk.figure == "0 MB free" && partial.disk.graphic == .dots(used: 50), "a full disk is a real 0")
     }
 
     private static func aTileSaysWhatItShows() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
-        try check(system.disk.spoken == "Disk, \(system.disk.figure ?? ""), \(system.disk.caption ?? "")", "label, value, caption: \(system.disk.spoken)")
+        try check(system.disk.spoken == "Disk, \(system.disk.figure ?? ""), \(system.disk.caption ?? ""), warning", "label, value, caption, and that it runs low: \(system.disk.spoken)")
         let failed = BoardTileContent(id: "b", label: "Browsers", glyph: .symbol("globe"), width: .one, state: .failed("4"))
         try check(failed.dimmed && failed.captionText == BoardTileContent.scanFailed && failed.spoken == "Browsers, last 4, Scan failed",
                   "a failed scan keeps its last figure, dimmed: \(failed.spoken)")

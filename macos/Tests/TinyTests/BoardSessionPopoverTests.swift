@@ -1,17 +1,17 @@
 import Foundation
 import TinyEngine
 
-/// Track C item 5 (spec 2026-12-13-widget-board, D127, D133, AC8): an AGENTS session tile and a session line of the Agents sheet open the
+/// Track C item 5 (spec 2026-12-13-widget-board, D127, D133, AC8): a session line of the Agents sheet opens the
 /// session's popover; the popover reads the session panel's own facts, at most five processes in cores, no Force Quit, and a Quit…
 /// that only asks, bound to the root's PID plus start time. Fakes only: the terminate call is recorded and never reaches a process.
 @MainActor enum BoardSessionPopoverTests {
     static func run() async throws {
-        try aSessionTileOpensItsPopover()
+        try theSessionsTileOpensTheSheet()
         try thePopoverReadsThePanel()
         try anIdleSessionSaysHowLong()
         try quitSaysWhyItCannot()
         try await quitOnlyAsks()
-        print("PASS: 5 session popover checks (a session tile opens its popover; the panel's facts, five processes in cores, the branch; idle words; refused, held and ended; Quit… only asks, bound to the root)")
+        print("PASS: 5 session popover checks (the Sessions tile opens the sheet; the panel's facts, five processes in cores, the branch; idle words; refused, held and ended; Quit… only asks, bound to the root)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -48,16 +48,12 @@ import TinyEngine
         return (model, session)
     }
 
-    /// D127: a session tile opens its popover under itself. Limits and More keep what they open.
-    private static func aSessionTileOpensItsPopover() throws {
+    /// D261: the board's one Sessions tile opens the Agents sheet, whose lines open each session's popover; a limit opens its own.
+    private static func theSessionsTileOpensTheSheet() throws {
         let sessions = (1...5).map { BoardAgents.Session(id: "s\($0)", tool: .claudeCode, label: "repo\($0)", cpu: Double(100 - $0)) }
         let tiles = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 40, share: 0.4)], sessions: sessions).tiles
-        guard let session = tiles.first(where: { $0.id == "session-s1" }), let limit = tiles.first, let more = tiles.last, more.id == "sessions-more" else {
-            throw CheckFailure(message: "a limit, three sessions and More: \(tiles.map(\.id))")
-        }
-        try check(session.sessionPopover == "s1" && session.opensPopover, "a session tile opens its own popover under itself")
-        try check(limit.opensPopover && limit.sessionPopover == nil && !more.opensPopover && more.target == .screen(.agents),
-                  "a limit and More open what they opened")
+        try check(tiles.map(\.id) == ["limit-codex", "sessions"], "a limit, then every session as one tile: \(tiles.map(\.id))")
+        try check(tiles[0].opensPopover && !tiles[1].opensPopover && tiles[1].target == .screen(.agents), "the tile opens the sheet, not a popover")
     }
 
     /// D127 and the inferred lines: the cores as the tile writes them, Ran, Cost and Memory, Ports sorted, PID and Parent, the branch

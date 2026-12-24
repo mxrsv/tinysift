@@ -2,12 +2,13 @@ import Foundation
 
 extension LimitWindowID {
     /// The history key of a window a tile names by its label. Labels come from `AgentLimitWindow.label(minutes:)`, which this inverts:
-    /// `5-hour`, `Weekly` and `N min`; a label that is none of them has no key, so it gets no run-out rather than a wrong one.
+    /// `5-hour`, `Weekly`, `30-day` and `N min`; a label that is none of them has no key, so it gets no run-out rather than a wrong one.
     init?(tool: AgentTool, label: String) {
         let minutes: Int?
         switch label {
         case AgentLimitWindow.label(minutes: 300): minutes = 300
         case AgentLimitWindow.label(minutes: 10080): minutes = 10080
+        case AgentLimitWindow.label(minutes: 43200): minutes = 43200
         default: minutes = label.hasSuffix(" min") ? Int(label.dropLast(4)) : nil
         }
         guard let minutes else { return nil }
