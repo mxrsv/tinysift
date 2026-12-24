@@ -511,6 +511,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MachineChartModel.swift"
   "$ROOT/macos/Sources/Tiny/UninstallCopy.swift"
   "$ROOT/macos/Sources/Tiny/UninstallState.swift"
+  "$ROOT/macos/Sources/Tiny/LeftoversState.swift"
   "$ROOT/macos/Sources/Tiny/AppsTableModel.swift"
   "$ROOT/macos/Sources/Tiny/HeroFigures.swift"
   # Look v2 blocks B: the stepped bar's parts, the ring hub's states, and the arc that
@@ -727,6 +728,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardDockerSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardBrowsersSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardApplicationsSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LeftoversTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLoginItemsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProcessesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarJobsTests.swift" \
