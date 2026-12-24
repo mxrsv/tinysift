@@ -148,7 +148,16 @@ pub fn present_apps(
     }
     let mut ids = spotlight.ids;
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
-    unidentified.retain(|path| !inventory.iter().any(|app| path.starts_with(&app.path)));
+    // Spotlight takes a data folder named `com.acme.app` for an application.
+    let library = home.join("Library");
+    unidentified.retain(|path| {
+        !path.starts_with(&library)
+            && !path.starts_with("/System")
+            && !inventory.iter().any(|app| path.starts_with(&app.path))
+    });
+    for app in unindexed_apps(home, Path::new(super::APPLICATIONS_DIR)) {
+        ids.extend(bundle_ids_inside(&app).0);
+    }
     for app in inventory {
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             break;
@@ -172,6 +181,8 @@ pub fn present_apps(
         ids.extend(launch_labels(&dir)?);
     }
     ids.extend(launch_labels(&home.join(USER_LAUNCH_DIR))?);
+    unidentified.sort();
+    unidentified.dedup();
     Ok(PresentApps {
         unidentified,
         ..PresentApps::from_ids(ids)
@@ -195,6 +206,53 @@ fn launch_labels(dir: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(labels)
+}
+
+/// Folders of the home where tools keep whole apps that Spotlight leaves out.
+const TOOL_APP_DIRS: [&str; 2] = ["Library/Application Support", "Library/Caches"];
+/// How far below such a folder an app is looked for:
+/// `~/.tool/versions/1.2/X.app` is three down.
+const TOOL_APP_DEPTH: usize = 3;
+
+/// The apps Spotlight does not index: in a hidden folder of the home or of
+/// `applications`, and in [`TOOL_APP_DIRS`]. The Trash is left out: an app
+/// there is gone, and macOS asks before it is read. So is macOS's own data,
+/// where Contacts' folder makes it ask too. Links are not followed.
+fn unindexed_apps(home: &Path, applications: &Path) -> Vec<PathBuf> {
+    let subfolders = |folder: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .map(|entry| entry.path())
+            .collect()
+    };
+    let is_hidden = |path: &PathBuf| {
+        let name = path.file_name().and_then(OsStr::to_str);
+        name.is_some_and(|name| name.starts_with('.') && name != ".Trash")
+    };
+    let hidden = [home, applications]
+        .into_iter()
+        .flat_map(|root| subfolders(root).into_iter().filter(is_hidden));
+    let mut folders: Vec<(PathBuf, usize)> = hidden
+        .chain(TOOL_APP_DIRS.map(|dir| home.join(dir)))
+        .map(|folder| (folder, 1))
+        .collect();
+    let mut apps = Vec::new();
+    while let Some((folder, depth)) = folders.pop() {
+        for path in subfolders(&folder) {
+            if path.extension() == Some(OsStr::new("app")) && bundle_id(&path).is_some() {
+                apps.push(path);
+            } else if depth <= TOOL_APP_DEPTH && !is_macos_data(&path) {
+                folders.push((path, depth + 1));
+            }
+        }
+    }
+    apps
+}
+
+fn is_macos_data(folder: &Path) -> bool {
+    let name = folder.file_name().and_then(OsStr::to_str);
+    name.is_none_or(|name| name == "AddressBook" || is_macos_own(name))
 }
 
 /// How far below an app its helpers are looked for:
@@ -628,6 +686,35 @@ mod tests {
         assert_eq!(scan.unread_places, [home.path("Containers")]);
     }
 
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn apps_spotlight_does_not_index_are_found() {
+        let root = tempfile::tempdir().unwrap();
+        let (home, applications) = (root.path().join("home"), root.path().join("Applications"));
+        let app = |path: PathBuf| {
+            fs::create_dir_all(path.join("Contents")).unwrap();
+            let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.tool.App</string></dict></plist>"#;
+            fs::write(path.join("Contents/Info.plist"), text).unwrap();
+            path
+        };
+        let mut expected = [
+            app(home.join(".tool/use/Tool.app")),
+            app(home.join(".tool/versions/1.2/Tool.app")),
+            app(home.join("Library/Caches/tool/build/Tool.app")),
+            app(applications.join(".Service/Service.app")),
+        ];
+        app(home.join(".Trash/Old.app"));
+        app(home.join("Visible/Seen.app"));
+        app(home.join("Library/Application Support/AddressBook/Asks.app"));
+        // Data, not an app.
+        fs::create_dir_all(home.join("Library/Caches/com.acme.app")).unwrap();
+        let mut found = unindexed_apps(&home, &applications);
+        found.sort();
+        expected.sort();
+        assert_eq!(found, expected);
+    }
+
     /// A helper may carry another vendor's identifier (an Electron window in
     /// a `com.maker` app), so the installed app must speak for it.
     #[test]
@@ -692,7 +779,7 @@ mod tests {
     fn an_app_with_no_identifier_is_named() {
         use crate::clean::runner::test_support::MockRunner;
         let home = Home::new();
-        let nameless = home.path("Apps/Nameless.app");
+        let nameless = home.0.path().join("Applications/Nameless.app");
         fs::create_dir_all(&nameless).unwrap();
         let listed = AppEntry {
             name: "Nameless".into(),
@@ -704,7 +791,10 @@ mod tests {
         let spotlight = format!(
             "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n\
              /Tools/Odd.app   kMDItemCFBundleIdentifier = (null)\n\
+             /System/Library/Part.app   kMDItemCFBundleIdentifier = (null)\n\
+             {}   kMDItemCFBundleIdentifier = (null)\n\
              {}   kMDItemCFBundleIdentifier = (null)\n",
+            home.path("WebKit/com.acme.app").display(),
             nameless.display()
         );
         let runner = MockRunner::new().with_exit(
@@ -715,9 +805,8 @@ mod tests {
         );
         let present = present_apps(home.0.path(), &[listed], &runner, None).unwrap();
         assert!(present.claims("com.other.Draw"));
-        assert_eq!(
-            present.unidentified,
-            [PathBuf::from("/Tools/Odd.app"), nameless]
-        );
+        let mut expected = [PathBuf::from("/Tools/Odd.app"), nameless];
+        expected.sort();
+        assert_eq!(present.unidentified, expected);
     }
 }

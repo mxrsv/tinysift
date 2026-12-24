@@ -76,7 +76,7 @@ import TinyEngine
         defer { LeftoversSwitch.override = nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
-        let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, marker: marker)
+        let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
         let leftovers = LeftoversState(engine: FakeLeftoversEngine(.success([app])))
         let sheet = BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                            cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
