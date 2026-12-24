@@ -190,7 +190,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
-  confirmation appears cancels that Clean. While a clean runs, its tile is **Stop**; once pressed it says *Stopping…* until the item
+  confirmation appears cancels that Clean. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed. When the scan could not read some folders, both sheets say so, name the

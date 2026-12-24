@@ -736,7 +736,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state (a door, D251), never an invented number.
-- A hovered tile brightens its rim and shows a pointer; a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
+- A hovered tile brightens its rim and shows a pointer (on a running Smart Clean tile only Stop shows it, D265); a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
   2026-12-21).
@@ -744,14 +744,15 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
   because the 2x tile has no room beside the arrow; release 0.17 B13).
-- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white) and the whole tile stops the scan;
+- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
+  the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; a strip
   or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
   beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
-  caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the whole tile is Stop,
+  caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the round button alone is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).
 - A TOOLS tile's scan reads as Smart Clean's does, in its caption only (spec D153): `Scanning · 41,203 checked` under the
   dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,

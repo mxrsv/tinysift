@@ -89,7 +89,7 @@ struct BoardClean: Equatable {
         smart.barLane = true
         if let cleaning {
             // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
-            // and the whole tile is Stop, off while macOS's password dialog waits and once pressed.
+            // and the round button is Stop (D265), off while macOS's password dialog waits and once pressed.
             let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
             smart.graphic = .stop
             smart.target = cleaning.stopHeld ? nil : .smartCleanStop

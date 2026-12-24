@@ -33,6 +33,11 @@ import TinyEngine
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
         try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
                   "the arrow becomes Stop, and the tile stops the scan")
+        // D265: a click beside Stop leaves the scan running.
+        try check(first.clicksOnButton, "only the round Stop takes a click")
+        let area = BoardLayout.buttonFrame(in: CGSize(width: first.width.points, height: BoardLayout.tileHeight))
+        try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileSideInset
+                  && area.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "and that is where it is drawn: \(area)")
         let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).smart
         try check(waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,
                   "before core's first count: Scanning… over an empty bar")
@@ -41,7 +46,7 @@ import TinyEngine
         let again = BoardClean(phase: .scanning, cards: [], lastScan: saved, pills: [:], scan: line, now: now).smart
         try check(again.dimmed && again.graphic == .stop && again.progress == 21.0 / 37.0, "a rescan keeps its figure dimmed and shows the same")
         let done = BoardClean(phase: .never, cards: [], lastScan: nil, pills: [:], now: now).smart
-        try check(done.progress == nil && done.graphic == .go && done.target == .smartCleanScan, "no scan, no bar: the arrow scans")
+        try check(done.progress == nil && done.graphic == .go && done.target == .smartCleanScan && !done.clicksOnButton, "no scan, no bar: the arrow scans")
     }
 
     private static func scanThisMacStaysOnTheBoard() async throws {

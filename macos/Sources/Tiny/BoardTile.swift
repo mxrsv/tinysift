@@ -33,7 +33,7 @@ extension EnvironmentValues {
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
-/// the app's tint, never a ring.
+/// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
@@ -52,17 +52,22 @@ struct BoardTile: View {
             || (content.barShare != nil && BoardLayout.limitCaptionUnder)
     }
 
+    /// The brighter rim says the whole tile takes a click, so a tile that opens nothing, or takes clicks on Stop alone, keeps its own.
+    private var rimLit: Bool { hovering && open != nil && !content.clicksOnButton }
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
         if let open {
             face
-                .boardTileFocus(id: content.id, open: open)
-                .handCursor()
+                .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil, open: open)
+                .handCursor(!content.clicksOnButton)
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
+                .accessibilityAction(.default, open)
         } else {
             face
                 .accessibilityElement(children: .ignore)
@@ -105,7 +110,7 @@ struct BoardTile: View {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
-        .overlay { shape.strokeBorder(hovering ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
         .overlay { if ringed { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
     }
@@ -280,6 +285,13 @@ struct BoardTile: View {
     }
 }
 
+/// The round button's own circle, as the area a click counts in (D265).
+private struct BoardButtonArea: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(ellipseIn: BoardLayout.buttonFrame(in: rect.size).offsetBy(dx: rect.minX, dy: rect.minY))
+    }
+}
+
 /// A door's glyph (D251): the tile's own, large. A symbol at the large icon step; an app's icon in a box the symbol's size, as the 14 pt
 /// box holds it beside a small symbol (D12, D228).
 private struct BoardDoorGlyph: View {
@@ -378,7 +390,7 @@ private struct BoardTileGraphic: View {
                 .background(Theme.Look.Board.action, in: Circle())
                 .accessibilityHidden(true)
         case .stop:
-            // Decoration too: while the scan runs the whole tile is Stop, as it was the arrow before (the scanning draft's gray button).
+            // Drawn only: the tile takes the click here and nowhere else (`BoardButtonArea`, D265), and is the one control for the keys.
             Image(systemName: "stop.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.stopFill, in: Circle())

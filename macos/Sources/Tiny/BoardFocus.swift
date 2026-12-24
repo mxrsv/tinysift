@@ -6,7 +6,8 @@ import SwiftUI
 //
 // Public API
 //   View.boardArrowKeys()        on the board's strips: owns the focus and answers the arrows
-//   View.boardTileFocus(id:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere
+//   View.boardTileFocus(id:clickArea:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere;
+//                                a click counts only in `clickArea` when it has one
 
 private struct BoardFocusKey: EnvironmentKey {
     nonisolated(unsafe) static let defaultValue: FocusState<String?>.Binding? = nil
@@ -69,6 +70,7 @@ private struct BoardArrowKeys: ViewModifier {
 
 private struct BoardTileFocus: ViewModifier {
     let id: String
+    let clickArea: AnyShape?
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
     /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`).
@@ -78,7 +80,7 @@ private struct BoardTileFocus: ViewModifier {
         if let focus {
             content
                 .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focus: focus, id: id,
-                                  focusShown: { focusShown = $0 }) { open() }
+                                  focusShown: { focusShown = $0 }, clickArea: clickArea) { open() }
                 .overlay { focusRim }
                 .background {
                     GeometryReader { geometry in
@@ -86,7 +88,8 @@ private struct BoardTileFocus: ViewModifier {
                     }
                 }
         } else {
-            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focusShown: { focusShown = $0 }) { open() }
+            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focusShown: { focusShown = $0 },
+                                     clickArea: clickArea) { open() }
                 .overlay { focusRim }
         }
     }
@@ -103,5 +106,7 @@ private struct BoardTileFocus: ViewModifier {
 extension View {
     func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
 
-    func boardTileFocus(id: String, open: @escaping () -> Void) -> some View { modifier(BoardTileFocus(id: id, open: open)) }
+    func boardTileFocus(id: String, clickArea: AnyShape? = nil, open: @escaping () -> Void) -> some View {
+        modifier(BoardTileFocus(id: id, clickArea: clickArea, open: open))
+    }
 }
