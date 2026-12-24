@@ -487,7 +487,7 @@ private struct BoardDiskRowView: View {
         .background(lights ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .contentShape(Rectangle())
         // The whole lit row opens its level: its size, `›` and edges too. The name and the hover buttons take their own clicks first.
-        .onTapGesture { if let level = row.opens { open(level) } }
+        .onTapGesture { if let level = row.opens, !StatsClick.isSecond { open(level) } }
         .handCursor(row.opens != nil)
         .onHover { inside in
             hovering = inside
@@ -523,7 +523,9 @@ private struct BoardDiskRowView: View {
         if row.opens != nil || row.reveal != nil {
             let activatable = label.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover,
                                                      focus: focus, id: row.id, focusShown: { focused = $0 },
-                                                     onSpace: row.reveal.map { path in { quickLook(path) } }, action: {
+                                                     onSpace: row.reveal.map { path in { quickLook(path) } },
+                                                     // A double-click opens one level: its second click lands on the new level's row.
+                                                     onDoubleClick: row.opens.map { _ in {} }, action: {
                 if let level = row.opens { open(level) } else { focus.wrappedValue = row.id }
             })
             Group {

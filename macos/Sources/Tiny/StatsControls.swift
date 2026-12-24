@@ -28,6 +28,16 @@ extension View {
     }
 }
 
+/// The click under way is the second of a double click. It is read from the event, so a single click acts at once: a
+/// `TapGesture(count: 2)` beside the single tap, even a simultaneous one, held every single click about 350 ms for a second click
+/// that never came (measured 2026-11-28). A key press or VoiceOver is never a second click.
+@MainActor enum StatsClick {
+    static var isSecond: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
+        return event.clickCount >= 2
+    }
+}
+
 private struct StatsActivatable<ID: Hashable>: ViewModifier {
     let cornerRadius: CGFloat
     let focusTint: Color
@@ -46,20 +56,12 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
 
     private var focused: Bool { keyed.map { $0.binding.wrappedValue == $0.id } ?? own }
 
-    /// The click under way is the second of a double click. It is read from the event, so a single click acts at once: a
-    /// `TapGesture(count: 2)` beside the single tap, even a simultaneous one, held every single click about 350 ms for a second click
-    /// that never came (measured 2026-11-28). A key press or VoiceOver is never a second click.
-    private static var secondClick: Bool {
-        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
-        return event.clickCount >= 2
-    }
-
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         content.contentShape(shape).handCursor()
             .onTapGesture {
                 click.clicked()
-                if let onDoubleClick, Self.secondClick { onDoubleClick() } else { action() }
+                if let onDoubleClick, StatsClick.isSecond { onDoubleClick() } else { action() }
             }
             .onHover { hovering = $0 }
             .focusable().focusEffectDisabled()
