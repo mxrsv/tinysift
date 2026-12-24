@@ -716,7 +716,7 @@ hidden and tool folders Spotlight skips (five levels down), running, or in a Lau
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
 whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
-after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`). An app on a drive that is not connected, or one outside the app folders that Spotlight has not
+after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, or one outside the app folders that Spotlight has not
 indexed, can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
 whose identifier, or a helper's, cannot be read is named above the list, since it may own a row. Group containers are
