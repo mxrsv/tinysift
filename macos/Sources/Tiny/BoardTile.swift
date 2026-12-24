@@ -52,6 +52,9 @@ struct BoardTile: View {
             || (content.barShare != nil && BoardLayout.limitCaptionUnder)
     }
 
+    /// The brighter rim says the whole tile takes a click, so a tile that opens nothing, or takes clicks on Stop alone, keeps its own.
+    private var rimLit: Bool { hovering && open != nil && !content.clicksOnButton }
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
@@ -63,6 +66,8 @@ struct BoardTile: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D264).
+                .accessibilityAction(.default, open)
         } else {
             face
                 .accessibilityElement(children: .ignore)
@@ -105,7 +110,7 @@ struct BoardTile: View {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
-        .overlay { shape.strokeBorder(hovering && !content.clicksOnButton ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
         .overlay { if ringed { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
     }

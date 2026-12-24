@@ -736,7 +736,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state (a door, D251), never an invented number.
-- A hovered tile brightens its rim and shows a pointer; a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
+- A hovered tile brightens its rim and shows a pointer (on a running Smart Clean tile only Stop shows it, D264); a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
   2026-12-21).
