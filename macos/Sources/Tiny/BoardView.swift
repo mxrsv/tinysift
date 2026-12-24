@@ -463,33 +463,15 @@ struct BoardScroll<Content: View>: View {
 /// between two, so each strip is built once and keeps its open popover as the row wraps. A strip with nothing to show takes no room.
 struct BoardRowLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        Self.frames(subviews.map { $0.sizeThatFits(.unspecified) }, width: proposal.width).size
+        BoardLayout.rowFrames(subviews.map { $0.sizeThatFits(.unspecified) }, width: proposal.width).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         // The width this row was given, not its own: they differ by a rounding error at most, which must not wrap it.
-        let frames = Self.frames(subviews.map { $0.sizeThatFits(.unspecified) }, width: proposal.width).frames
+        let frames = BoardLayout.rowFrames(subviews.map { $0.sizeThatFits(.unspecified) }, width: proposal.width).frames
         for (subview, frame) in zip(subviews, frames) {
             subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .unspecified)
         }
-    }
-
-    /// Where strips of `sizes` go in `width` (nil: as much as they like), and the row's own size. Stacked strips are centred.
-    static func frames(_ sizes: [CGSize], width: CGFloat?) -> (frames: [CGRect], size: CGSize) {
-        let shown = sizes.filter { $0.width > 0 && $0.height > 0 }
-        guard !shown.isEmpty else { return (sizes.map { CGRect(origin: .zero, size: $0) }, .zero) }
-        let gaps = CGFloat(shown.count - 1) * BoardLayout.stripGap
-        let across = shown.reduce(0) { $0 + $1.width } + gaps
-        let beside = across <= width ?? .infinity
-        let widest = shown.map(\.width).max() ?? 0
-        var at: CGFloat = 0
-        let frames = sizes.map { size -> CGRect in
-            guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: size) }
-            defer { at += (beside ? size.width : size.height) + BoardLayout.stripGap }
-            return CGRect(origin: beside ? CGPoint(x: at, y: 0) : CGPoint(x: (widest - size.width) / 2, y: at), size: size)
-        }
-        return (frames, beside ? CGSize(width: across, height: shown.map(\.height).max() ?? 0)
-            : CGSize(width: widest, height: shown.reduce(0) { $0 + $1.height } + gaps))
     }
 }
 
@@ -789,7 +771,19 @@ private struct BoardPopoverArrow: Shape {
     }
 }
 
-/// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the TinySift wordmark after the window's buttons, then the disk chip and the
+/// The app's logo and name after the window's buttons (D3, D263), the same while Edit Board is open.
+struct BoardWordmark: View {
+    var body: some View {
+        HStack(spacing: BoardLayout.glyphGap) {
+            LogoMark().frame(width: Theme.LookSize.logo, height: Theme.LookSize.logo)
+            Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
+        }
+        .padding(.leading, BoardLayout.windowButtons)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the logo and the TinySift wordmark after the window's buttons, then the disk chip and the
 /// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment: the bar has no `Board · Agents` control.
 private struct BoardTopBar: View {
     let chip: String?
@@ -804,9 +798,7 @@ private struct BoardTopBar: View {
         ZStack {
             LookWindowDragArea()
             HStack(spacing: Theme.Space.s3) {
-                Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.leading, BoardLayout.windowButtons)
-                    .accessibilityAddTraits(.isHeader)
+                BoardWordmark().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let chip { BoardChipView(words: chip, open: openChip) }
                 LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)

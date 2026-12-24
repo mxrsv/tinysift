@@ -632,7 +632,7 @@ they become app-wide at cut-over is an open question in the spec.
   **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt. Every former sidebar page has a tile.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
-- No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
+- No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), and a circular "…" button whose menu holds Edit Board,
   Search (⌘K) and Settings… (⌘,).
 - Monochrome white on near-black; colour appears only on live data.

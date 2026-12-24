@@ -127,14 +127,14 @@ import Foundation
     /// D42, D258: a row's strips stand side by side while they fit, else one under the other, centred; an empty strip takes no room.
     private static func aRowWrapsStripByStrip() throws {
         let sizes = [CGSize(width: 340, height: 140), CGSize(width: 450, height: 140)]
-        let beside = BoardRowLayout.frames(sizes, width: 810)
+        let beside = BoardLayout.rowFrames(sizes, width: 810)
         try check(beside.size == CGSize(width: 810, height: 140) && beside.frames.map(\.minX) == [0, 360] && beside.frames.map(\.minY) == [0, 0],
                   "side by side at exactly their width: \(beside)")
-        let stacked = BoardRowLayout.frames(sizes, width: 809)
+        let stacked = BoardLayout.rowFrames(sizes, width: 809)
         try check(stacked.size == CGSize(width: 450, height: 300) && stacked.frames.map(\.minX) == [55, 0] && stacked.frames.map(\.minY) == [0, 160],
                   "one under the other when a point short: \(stacked)")
-        try check(BoardRowLayout.frames([.zero, sizes[1]], width: 810).frames[1].origin == .zero, "a strip with nothing to show leaves no gap")
-        try check(BoardRowLayout.frames([.zero, .zero], width: 810).size == .zero, "and two leave no row")
+        try check(BoardLayout.rowFrames([.zero, sizes[1]], width: 810).frames[1].origin == .zero, "a strip with nothing to show leaves no gap")
+        try check(BoardLayout.rowFrames([.zero, .zero], width: 810).size == .zero, "and two leave no row")
     }
 
     private static func defaults() -> UserDefaults {

@@ -296,8 +296,7 @@ struct BoardEditTopBar: View {
         ZStack {
             LookWindowDragArea()
             HStack(spacing: Theme.Space.s3) {
-                Text(verbatim: "TinySift").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.leading, BoardLayout.windowButtons)
+                BoardWordmark()
                 Spacer(minLength: 0)
                 // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`. It is off,
                 // never a press that does nothing, while the board is already in its first order.

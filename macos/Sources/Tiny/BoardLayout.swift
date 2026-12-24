@@ -223,6 +223,25 @@ enum BoardLayout {
         return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
     }
 
+    /// `BoardRowLayout`'s arithmetic: where strips of `sizes` go in `width` (nil: as much as they
+    /// like), and the row's own size. Stacked strips are centred.
+    static func rowFrames(_ sizes: [CGSize], width: CGFloat?) -> (frames: [CGRect], size: CGSize) {
+        let shown = sizes.filter { $0.width > 0 && $0.height > 0 }
+        guard !shown.isEmpty else { return (sizes.map { CGRect(origin: .zero, size: $0) }, .zero) }
+        let gaps = CGFloat(shown.count - 1) * stripGap
+        let across = shown.reduce(0) { $0 + $1.width } + gaps
+        let beside = across <= width ?? .infinity
+        let widest = shown.map(\.width).max() ?? 0
+        var at: CGFloat = 0
+        let frames = sizes.map { size -> CGRect in
+            guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: size) }
+            defer { at += (beside ? size.width : size.height) + stripGap }
+            return CGRect(origin: beside ? CGPoint(x: at, y: 0) : CGPoint(x: (widest - size.width) / 2, y: at), size: size)
+        }
+        return (frames, beside ? CGSize(width: across, height: shown.map(\.height).max() ?? 0)
+            : CGSize(width: widest, height: shown.reduce(0) { $0 + $1.height } + gaps))
+    }
+
     /// Where the board's rows start in `room` (nil: at its top): in the middle of a taller window, by the rows alone, so the HIDDEN tray
     /// opening under them in Edit Board never moves them (D258, D262).
     static func boardTop(rows: CGFloat, room: CGFloat?) -> CGFloat {
