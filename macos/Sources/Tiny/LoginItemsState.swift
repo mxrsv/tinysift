@@ -15,7 +15,7 @@ import TinyEngine
 //   LoginItemsNotice                       the sheet's one result line (pending, done with Undo, a problem, a locked press)
 
 protocol LoginItemsEngine: Sendable {
-    func loginItems() async throws -> FfiLoginItemsReport
+    func loginItems(background: Bool) async throws -> FfiLoginItemsReport
     func loginItemSignatures() async -> [FfiLoginItemCheck]
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange
     func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange
@@ -77,6 +77,11 @@ final class LoginItemsState {
     @ObservationIgnored private var rereadAfterChange = false
     /// Bumped by each read, so a slow signature step from an older read is dropped.
     @ObservationIgnored private var generation = 0
+    /// The person opened the sheet or asked for a read. Until then a read opens nothing in a folder macOS asks about, so launching the
+    /// app raises no permission question (D268); from then on every read opens everything.
+    @ObservationIgnored private var asked = false
+    /// The last read left such items unchecked.
+    @ObservationIgnored private var deferred = false
 
     init(engine: any LoginItemsEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -114,16 +119,28 @@ final class LoginItemsState {
 
     // MARK: Reading
 
-    /// Reads once when the page first shows; a later visit keeps the list until Refresh.
+    /// The board's and the app's own first read, which nobody asked for; a later call keeps the list until Refresh.
     func readIfNeeded() {
-        if phase == .idle { refresh() }
+        if phase == .idle { _ = read(endingNotice: true) }
+    }
+
+    /// The sheet opened: reads if nothing has yet, or if the background read left items unchecked. A background read still running is
+    /// followed by a full one.
+    @discardableResult
+    func sheetOpened() -> Task<Void, Never>? {
+        asked = true
+        guard phase == .idle || deferred else { return nil }
+        return read(endingNotice: false)
     }
 
     /// Reads everything that starts on its own again (⌘R). During a change it waits for the change to end; a read already running
     /// is not started twice. A read the person asks for ends the last result line and its Undo, as a new scan does on the board's
     /// other tool sheets (widget-board D92, D246); the switch stays the lasting way back.
     @discardableResult
-    func refresh() -> Task<Void, Never>? { read(endingNotice: true) }
+    func refresh() -> Task<Void, Never>? {
+        asked = true
+        return read(endingNotice: true)
+    }
 
     private func read(endingNotice: Bool) -> Task<Void, Never>? {
         guard phase != .reading else { return nil }
@@ -139,18 +156,24 @@ final class LoginItemsState {
         phase = .reading
         generation += 1
         let read = generation
+        let background = !asked
         ownItem?.refresh()
         return Task {
             do {
-                let report = try await engine.loginItems()
+                let report = try await engine.loginItems(background: background)
                 guard read == generation else { return }
                 coreRows = report.items.map { LoginItemRow($0, listAvailable: report.openAtLoginAvailable) }
                 readAt = now()
                 phase = .loaded
+                deferred = report.deferred
                 if !report.warnings.isEmpty, !keepsUndo {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
-                await signatures(read)
+                if background, asked, deferred {
+                    await self.read(endingNotice: false)?.value
+                } else {
+                    await signatures(read)
+                }
             } catch {
                 guard read == generation else { return }
                 // A read refused or failed after an earlier one keeps that list and says why; with nothing read, the page says it.

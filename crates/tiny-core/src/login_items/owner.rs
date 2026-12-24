@@ -223,6 +223,27 @@ pub fn resolve(
     associated: &[String],
     bundled_in: Option<&Path>,
 ) -> Owner {
+    resolve_with(index, program, associated, bundled_in, true)
+}
+
+/// [`resolve`] without opening the app `program` lies in: an app the index
+/// does not hold goes by its file name, with no bundle id.
+pub(super) fn resolve_unopened(
+    index: &AppIndex,
+    program: Option<&Path>,
+    associated: &[String],
+    bundled_in: Option<&Path>,
+) -> Owner {
+    resolve_with(index, program, associated, bundled_in, false)
+}
+
+fn resolve_with(
+    index: &AppIndex,
+    program: Option<&Path>,
+    associated: &[String],
+    bundled_in: Option<&Path>,
+    opens: bool,
+) -> Owner {
     if let Some(app) = bundled_in {
         return match index.by_path(app) {
             Some(app) => Owner::installed(app),
@@ -241,6 +262,14 @@ pub fn resolve(
         }
         if is_plain_dir(&app) {
             // Installed somewhere the index does not look.
+            if !opens {
+                return Owner {
+                    state: OwnerState::Installed,
+                    name: Some(file_name(&app)),
+                    bundle_id: None,
+                    app_path: Some(app),
+                };
+            }
             return Owner {
                 state: OwnerState::Installed,
                 name: Some(app_name(&app)),

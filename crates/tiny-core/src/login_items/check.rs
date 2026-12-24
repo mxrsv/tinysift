@@ -21,7 +21,8 @@ pub struct ItemCheck {
 }
 
 /// The slow step: `codesign` on every item's program (or script), in
-/// parallel, cached. Read-only.
+/// parallel, cached. Read-only. A `deferred` item gets no verdict at all: it
+/// is unchecked, neither cleared nor suspicious.
 pub fn check_signatures(
     report: &LoginItemsReport,
     runner: &dyn CommandRunner,
@@ -30,6 +31,7 @@ pub fn check_signatures(
     let mut paths: Vec<PathBuf> = report
         .items
         .iter()
+        .filter(|i| !i.deferred)
         .filter_map(|i| i.check_path.clone())
         .collect();
     paths.sort();
@@ -45,7 +47,7 @@ pub fn check_signatures(
     // team are its items too. A team behind two owners decides nothing.
     let mut teams: HashMap<String, Option<Owner>> = HashMap::new();
     for item in &report.items {
-        if item.owner.state != OwnerState::Installed {
+        if item.deferred || item.owner.state != OwnerState::Installed {
             continue;
         }
         if let Some(team) = signature(item).and_then(|s| s.team_id.clone()) {
@@ -63,6 +65,7 @@ pub fn check_signatures(
     report
         .items
         .iter()
+        .filter(|item| !item.deferred)
         .map(|item| {
             let found = signature(item);
             let apple = found.is_some_and(|s| s.apple);

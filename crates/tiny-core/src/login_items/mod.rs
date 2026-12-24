@@ -10,6 +10,10 @@
 //! own items and fills `not_apple_signed` and team owners. `sfltool` is
 //! never run: it can raise an administrator prompt.
 //!
+//! A read nobody asked for sets [`Env::guarded`]: an item whose files lie in
+//! a folder macOS asks about is listed from its plist alone, marked
+//! `deferred` and left unchecked by both steps, never judged.
+//!
 //! Writes ([`turn_off`], [`turn_on`]) act only on `switchable` items, in
 //! the user's own `gui/<uid>` domain or the Open at Login list, and never
 //! need an administrator.
@@ -20,6 +24,7 @@ mod cf;
 mod check;
 pub mod deny;
 mod discover;
+pub mod guarded;
 pub mod launch_plist;
 pub mod launchd;
 pub mod open_at_login;
@@ -40,6 +45,7 @@ pub use actions::{
 pub use check::{apply_checks, check_signatures, list, ItemCheck};
 pub use deny::SignatureCache;
 pub use discover::{control_for, discover, start_kind};
+pub use guarded::GuardedFolders;
 pub use launch_plist::LaunchPlist;
 pub use launchd::{Launchctl, Override};
 pub use open_at_login::{ListKey, ListedApp, LoginItemsList, MemoryList, SessionList};
@@ -180,6 +186,10 @@ pub struct LoginItem {
     /// The file whose path and signature decide whether it is Apple's.
     #[serde(skip)]
     pub(crate) check_path: Option<PathBuf>,
+    /// Its files lie in a guarded folder and were not opened: the owner is
+    /// what the paths alone say and the signature check passes it by.
+    #[serde(skip)]
+    pub deferred: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -221,10 +231,13 @@ pub struct Env<'a> {
     pub runner: &'a dyn CommandRunner,
     pub list: &'a dyn LoginItemsList,
     pub store: RecordStore,
+    /// Folders this read must not open anything in.
+    pub guarded: GuardedFolders,
 }
 
 impl<'a> Env<'a> {
-    /// This user's real folders, record store and launchd domain.
+    /// This user's real folders, record store and launchd domain, with
+    /// nothing guarded: a read the person asked for.
     pub fn for_home(
         home: &Path,
         runner: &'a dyn CommandRunner,
@@ -238,6 +251,7 @@ impl<'a> Env<'a> {
             runner,
             list,
             store: RecordStore::for_home(home),
+            guarded: GuardedFolders::none(),
         }
     }
 

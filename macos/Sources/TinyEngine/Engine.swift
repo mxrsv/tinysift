@@ -388,9 +388,10 @@ public actor Engine {
 
     /// Everything that starts on its own, without the slow signature step: plists, two `launchctl print` and one `print-disabled`.
     /// Read-only; takes the Login Items scan slot. Off this actor so sampling continues.
-    public nonisolated func loginItems() async throws -> FfiLoginItemsReport {
+    /// `background` is a read nobody asked for: it and its signature step open nothing in a folder macOS asks about.
+    public nonisolated func loginItems(background: Bool) async throws -> FfiLoginItemsReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItems() }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItems(background: background) }
     }
 
     /// The signature step over the last `loginItems` read (`codesign`, seconds for many items, cached by core). Read-only and

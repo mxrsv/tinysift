@@ -10,8 +10,8 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 
 use tiny_core::clean::trash_plan::trusted_account_home;
 use tiny_core::login_items::{
-    self, ChangeOutcome, ChangeReport, Control, Domain, Env, ItemCheck, ItemKind, Location,
-    LoginItem, LoginItemError, LoginItemsReport, Owner, OwnerState, Refusal, SessionList,
+    self, ChangeOutcome, ChangeReport, Control, Domain, Env, GuardedFolders, ItemCheck, ItemKind,
+    Location, LoginItem, LoginItemError, LoginItemsReport, Owner, OwnerState, Refusal, SessionList,
     SignatureCache, StartKind,
 };
 use tiny_core::runner::RealRunner;
@@ -131,6 +131,9 @@ pub struct FfiLoginItemsReport {
     /// section's switches are locked.
     pub open_at_login_available: bool,
     pub warnings: Vec<String>,
+    /// A background read left some items' files unopened, so they stay
+    /// unchecked: read again with `background: false` once the person looks.
+    pub deferred: bool,
 }
 
 /// The signature step's verdict on one row.
@@ -196,12 +199,18 @@ pub struct FfiLoginItemChange {
 impl TinySession {
     /// The first paint: everything that starts on its own, without
     /// signature checks (a few tens of ms). Takes the Login Items scan slot.
-    pub fn login_items(&self) -> Result<FfiLoginItemsReport, FfiError> {
+    /// `background` is a read nobody asked for: neither it nor the signature
+    /// step after it opens a file in a folder macOS asks about.
+    pub fn login_items(&self, background: bool) -> Result<FfiLoginItemsReport, FfiError> {
         let _gate = self.begin_scan(ScanSlot::LoginItems)?;
         let home = home()?;
         let runner = RealRunner;
         let list = SessionList;
-        let report = login_items::discover(&Env::for_home(&home, &runner, &list));
+        let mut env = Env::for_home(&home, &runner, &list);
+        if background {
+            env.guarded = GuardedFolders::for_home(&home);
+        }
+        let report = login_items::discover(&env);
         let out = report_record(&report);
         self.login_items_state().last = Some(report);
         Ok(out)
@@ -386,6 +395,7 @@ fn report_record(report: &LoginItemsReport) -> FfiLoginItemsReport {
         items: report.items.iter().map(item_record).collect(),
         open_at_login_available: report.open_at_login_available,
         warnings: report.warnings.clone(),
+        deferred: report.items.iter().any(|item| item.deferred),
     }
 }
 
@@ -411,7 +421,7 @@ mod tests {
             session.login_item_turn_off("gui:/nowhere/x.plist".into()),
             Err(FfiError::Busy)
         ));
-        assert!(matches!(session.login_items(), Err(FfiError::Busy)));
+        assert!(matches!(session.login_items(true), Err(FfiError::Busy)));
         drop(scan);
         let write = session.begin().unwrap();
         assert!(matches!(

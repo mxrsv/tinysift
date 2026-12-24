@@ -6,9 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::{
-    deny, launch_plist, launchd, owner, AppIndex, Control, Domain, Env, InstalledApp, ItemKind,
-    LaunchPlist, ListedApp, Location, LoginItem, LoginItemsReport, Override, Owner, OwnerState,
-    StartKind, TurnedOff, TINYSIFT_BUNDLE_IDS,
+    deny, launch_plist, launchd, owner, AppIndex, Control, Domain, Env, GuardedFolders,
+    InstalledApp, ItemKind, LaunchPlist, ListedApp, Location, LoginItem, LoginItemsReport,
+    Override, Owner, OwnerState, StartKind, TurnedOff, TINYSIFT_BUNDLE_IDS,
 };
 /// What one discovery read from launchd.
 struct LaunchdView {
@@ -145,12 +145,13 @@ pub(super) fn is_tinysift(owner: &Owner) -> bool {
         .is_some_and(|id| TINYSIFT_BUNDLE_IDS.contains(&id))
 }
 
-struct Reader {
+struct Reader<'a> {
     launchd: LaunchdView,
     index: AppIndex,
+    guarded: &'a GuardedFolders,
 }
 
-impl Reader {
+impl Reader<'_> {
     fn base(&self, id: String, kind: ItemKind, location: Location, domain: Domain) -> LoginItem {
         LoginItem {
             id,
@@ -178,6 +179,7 @@ impl Reader {
             turned_back_on: false,
             is_tinysift: false,
             check_path: None,
+            deferred: false,
         }
     }
 
@@ -242,7 +244,21 @@ impl Reader {
             Ok(plist) => {
                 let label = plist.label.clone().unwrap_or_else(|| file_stem(path));
                 let program = launch_plist::program_path(&plist, bundled_in);
-                item.owner = owner::resolve(
+                let subject = deny::subject(program.as_deref(), &plist.arguments);
+                item.check_path = match &subject {
+                    deny::Subject::File(path) => Some(path.clone()),
+                    _ => None,
+                };
+                item.deferred = [program.as_deref(), item.check_path.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|path| self.guarded.covers(path));
+                let resolve = if item.deferred {
+                    owner::resolve_unopened
+                } else {
+                    owner::resolve
+                };
+                item.owner = resolve(
                     &self.index,
                     program.as_deref(),
                     &plist.associated_bundle_ids,
@@ -269,12 +285,7 @@ impl Reader {
                 {
                     return None;
                 }
-                let subject = deny::subject(program.as_deref(), &plist.arguments);
-                item.runs_app_executable = is_app_executable(program.as_deref());
-                item.check_path = match &subject {
-                    deny::Subject::File(path) => Some(path.clone()),
-                    _ => None,
-                };
+                item.runs_app_executable = !item.deferred && is_app_executable(program.as_deref());
                 item.not_apple_signed =
                     label.starts_with("com.apple.") && subject == deny::Subject::NotApple;
                 item.name = label.clone();
@@ -352,6 +363,15 @@ impl Reader {
         item
     }
 
+    /// A deferred app goes by its file name: its own name is inside it.
+    fn app_name(path: &Path, deferred: bool) -> String {
+        if deferred {
+            owner::file_name(path)
+        } else {
+            owner::app_name(path)
+        }
+    }
+
     fn open_at_login_item(&self, app: &ListedApp) -> LoginItem {
         let id = match (&app.path, &app.name) {
             (Some(path), _) => format!("login:{}", path.display()),
@@ -363,10 +383,14 @@ impl Reader {
             Location::LoginItemsList,
             Domain::Session,
         );
+        item.deferred = app
+            .path
+            .as_deref()
+            .is_some_and(|path| self.guarded.covers(path));
         item.name = app
             .path
             .as_deref()
-            .map(owner::app_name)
+            .map(|path| Self::app_name(path, item.deferred))
             .or_else(|| app.name.clone())
             .unwrap_or_default();
         item.app_path = app.path.clone();
@@ -376,11 +400,15 @@ impl Reader {
                 Some(found) => Owner::installed(found),
                 None if std::fs::symlink_metadata(path).is_ok() => Owner {
                     state: OwnerState::Installed,
-                    name: Some(owner::app_name(path)),
-                    bundle_id: crate::plist::read_string(
-                        &path.join("Contents/Info.plist"),
-                        "CFBundleIdentifier",
-                    ),
+                    name: Some(Self::app_name(path, item.deferred)),
+                    bundle_id: (!item.deferred)
+                        .then(|| {
+                            crate::plist::read_string(
+                                &path.join("Contents/Info.plist"),
+                                "CFBundleIdentifier",
+                            )
+                        })
+                        .flatten(),
                     app_path: Some(path.clone()),
                 },
                 None => Owner {
@@ -425,7 +453,11 @@ pub fn discover(env: &Env) -> LoginItemsReport {
     let mut warnings = Vec::new();
     let launchd = LaunchdView::read(env, &mut warnings);
     let index = AppIndex::read(&env.roots.app_dirs);
-    let reader = Reader { launchd, index };
+    let reader = Reader {
+        launchd,
+        index,
+        guarded: &env.guarded,
+    };
     let mut items = Vec::new();
 
     let folders = [
@@ -525,7 +557,7 @@ pub fn discover(env: &Env) -> LoginItemsReport {
 /// D16: what TinySift turned off shows Off with a working switch, also when
 /// macOS no longer lists it (an Open at Login app, an override-only helper).
 fn merge_records(
-    reader: &Reader,
+    reader: &Reader<'_>,
     items: &mut Vec<LoginItem>,
     records: &[TurnedOff],
     open_at_login_available: bool,

@@ -13,7 +13,7 @@ use std::time::Duration;
 use crate::login_items::deny::CODESIGN;
 use crate::login_items::launch_plist;
 use crate::login_items::launchd::{Override, LAUNCHCTL};
-use crate::login_items::{Env, MemoryList, RecordStore, Roots};
+use crate::login_items::{Env, GuardedFolders, MemoryList, RecordStore, Roots};
 use crate::runner::{CommandError, CommandOutcome, CommandOutput, CommandRunner};
 
 pub const UID: u32 = 501;
@@ -292,6 +292,7 @@ impl Fixture {
             runner,
             list,
             store: self.store.clone(),
+            guarded: GuardedFolders::none(),
         }
     }
 }

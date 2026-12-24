@@ -251,8 +251,8 @@ private struct BoardLoginItemRow: View {
     static let image: NSImage? = BoardAppIcon.image(bundleID)
 }
 
-/// The sheet on the window's state. Opening it reads nothing new (D94): the board read the list when it showed, and reads it once here
-/// too if it never has.
+/// The sheet on the window's state. The board read the list when it showed; opening the sheet reads it again only if it
+/// never has, or if that read left items in folders macOS asks about unchecked (D268).
 struct BoardLoginItemsSheetHost: View {
     let state: AppState
 
@@ -263,7 +263,7 @@ struct BoardLoginItemsSheetHost: View {
                                          actions: BoardLoginItemsSheetView.Actions(close: close, trailBack: { state.boardBack(steps: $0) }))
             }
         }
-        .onAppear { state.loginItems.readIfNeeded() }
+        .onAppear { state.loginItems.sheetOpened() }
     }
 
     private func close() { state.boardSheet = nil }
