@@ -1,8 +1,8 @@
 import SwiftUI
 
 // The guided first clean as drawn (spec 2026-12-24-onboarding-and-tour): a welcome card over the dimmed board, then a ring and a small
-// card at Smart Clean's tile and at one real control of its sheet after another, everything else dimmed. Drawn inside the window: a system popover closes on an
-// outside click and sits outside the dim.
+// card at Smart Clean's tile and at one real control of its sheet after another, everything else dimmed. Drawn inside the window: a
+// system popover closes on an outside click and sits outside the dim.
 //
 // Public API
 //   GuidedCleanHost(state:anchors:)   the flow on the window's state
@@ -287,7 +287,7 @@ private struct GuidedPicture: View {
             VStack(spacing: BoardLayout.stripGap) {
                 row(BoardSystem.storageLabel, [Self.disk], BoardClean.label, [Self.projects, Self.smartClean])
                 row(BoardTools.label, [Self.largeFiles, Self.duplicates], BoardApps.label, [Self.applications, Self.loginItems])
-                row(BoardTools.label, [Self.largeFiles, Self.duplicates], BoardApps.label, [Self.applications, Self.loginItems])
+                row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
             .padding(BoardLayout.stripGap)
             .background(Theme.Look.Board.window, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
@@ -310,17 +310,27 @@ private struct GuidedPicture: View {
 
     private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three,
                                                state: .value("186 GB free"), caption: "of 494 GB", graphic: .dots(used: 31), lead: true)
-    private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol("hammer"), width: .two,
+    private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol(AppState.Screen.projects.icon), width: .two,
                                                    state: .value("12.4 GB"), caption: "1 day ago")
     private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .two,
                                                      state: .value("8.7 GB found"), caption: "scanned just now", graphic: .go,
                                                      valueTone: .cleanable, segments: [0.4, 0.37, 0.23], barLane: true)
-    private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol("doc.text.magnifyingglass"),
+    private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
                                                      width: .two, state: .value("2.1 GB"), caption: "over 100 MB")
-    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol("doc.on.doc"), width: .two,
+    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .two,
                                                      state: .value("255 MB"), caption: "1 day ago")
-    private static let applications = BoardTileContent(id: "guide-applications", label: "Applications", glyph: .symbol("square.grid.2x2"),
+    private static let applications = BoardTileContent(id: "guide-applications", label: "Applications", glyph: .symbol(AppState.Screen.apps.icon),
                                                        width: .two, state: .value("56"), caption: "apps")
-    private static let loginItems = BoardTileContent(id: "guide-login-items", label: "Login Items", glyph: .symbol("power"), width: .one,
+    private static let loginItems = BoardTileContent(id: "guide-login-items", label: "Login Items", glyph: .symbol(AppState.Screen.loginItems.icon), width: .one,
                                                      state: .value("12"), caption: "items on")
+    private static let cpu = BoardTileContent(id: "guide-cpu", label: "CPU", glyph: .ring(.cpu, level: 0.12), width: .one,
+                                              state: .value("12%"), caption: "1.4 of 12 cores")
+    private static let memory = BoardTileContent(id: "guide-memory", label: "Memory", glyph: .ring(.memory, level: 0.6), width: .one,
+                                                 state: .value("14.4 GB"), caption: "of 24 GB")
+    private static let claude = BoardTileContent(id: "guide-claude", label: "Claude Code", glyph: .tool(.claudeCode), width: .two,
+                                                 state: .value("82%"), caption: "5-hour left", graphic: .bar(0.82))
+    private static let codex = BoardTileContent(id: "guide-codex", label: "Codex", glyph: .tool(.codex), width: .two,
+                                                state: .value("64%"), caption: "weekly left", graphic: .bar(0.64))
+    private static let sessions = BoardTileContent(id: "guide-sessions", label: "Sessions", glyph: .symbol(AppState.Screen.agents.icon),
+                                                   width: .one, state: .value("3"), caption: "1 working")
 }
