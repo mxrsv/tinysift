@@ -325,12 +325,15 @@ import TinyEngine
     /// and no Stop; a 1x tile falls back to the count alone (build line (1)); a scan that reports no count says its words alone.
     private static func aToolsScanShowsItsWordsAndCount() throws {
         let kept = CleanLastScan(bytes: 12_100_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-86_400))
-        let tools = BoardTools(listed: [.largeFiles, .duplicates, .projects],
-                               found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept, checked: 41_203),
-                                       .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
-                                       .projects: BoardTools.Found(page: .scanning, kept: nil)],
-                               docker: nil, largeFilesFloor: "100 MB", now: now).tiles
+        let derived = BoardTools(listed: [.largeFiles, .duplicates, .projects],
+                                 found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept, checked: 41_203),
+                                         .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
+                                         .projects: BoardTools.Found(page: .scanning, kept: nil)],
+                                 docker: nil, largeFilesFloor: "100 MB", now: now)
+        // Projects stands in CLEAN (D258), so it comes on its own.
+        let tools = derived.tiles + [derived.projects].compactMap { $0 }
         let checked = LargeFilesCopy.checked(41_203)
+        try check(tools.map(\.id) == [AppState.Screen.largeFiles, .duplicates, .projects].map(\.rawValue), "the two tools, then CLEAN's Projects: \(tools.map(\.id))")
         try check(tools[0].dimmed && tools[0].captionText == "Scanning · \(checked)" && tools[0].shortCaption == checked,
                   "the dimmed figure over its words and count, the count alone as the short form: \(tools[0])")
         try check(tools.allSatisfy { $0.progress == nil && $0.graphic != .stop }, "no bar and no Stop on a tool's tile")
