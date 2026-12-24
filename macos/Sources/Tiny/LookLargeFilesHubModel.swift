@@ -20,8 +20,21 @@ import Foundation
 //   commandR / escapeStops                             the action ⌘R performs (nil while scanning), and whether Escape stops a scan
 //   LookLargeFilesHubModel.takesStopClick(sinceStart:interval:)  whether a click on Stop is taken, or is the second click of the
 //                                                      double-click that started the scan
+//   StopClickGuard                                     when a view's own scan started, so its Stop skips that double-click's second click
 //   LookLargeFilesHubModel.unreadable(_:)              "TinySift could not read X, Y and 3 more." with the names capped at two
 //   LookLargeFilesHubModel.footLabel / footValue(_:)   what VoiceOver reads for the foot's chips: what the scan looks for
+
+/// When the view last started a scan or a measure from the spot its Stop then takes (`LookLargeFilesHubModel.takesStopClick`).
+struct StopClickGuard {
+    private var startedAt: TimeInterval?
+
+    /// The view's own press started something; a press that started nothing is not noted.
+    mutating func started(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) { startedAt = now }
+
+    func takesStop(at now: TimeInterval = ProcessInfo.processInfo.systemUptime, interval: TimeInterval) -> Bool {
+        LookLargeFilesHubModel.takesStopClick(sinceStart: startedAt.map { now - $0 }, interval: interval)
+    }
+}
 
 struct LookLargeFilesHubModel: Equatable {
     typealias Phase = LookRingHub<LookRingSymbol>.Phase

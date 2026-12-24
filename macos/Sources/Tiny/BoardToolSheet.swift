@@ -507,6 +507,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     @ViewBuilder var details: () -> Details
     @State private var hovering = false
     @State private var focused = false
+    @Environment(\.boardToolHold) private var hold
 
     /// Where the name starts, for the details under it: the row's inset, the tick and the picture, each with its gap.
     static var textEdge: CGFloat { BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3 + BoardLayout.sheetPicture + Theme.Space.s3 }
@@ -515,7 +516,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line
+            heldLine
             if open {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
@@ -538,6 +539,17 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         }
     }
 
+    @ViewBuilder private var heldLine: some View {
+        if let hold { line.boardReviewPlace(BoardReviewPlaces.lineID(id), in: hold.places) } else { line }
+    }
+
+    /// `disclose`, with the clicked line held in place when the row open above it closes.
+    private var heldDisclose: (() -> Void)? {
+        guard let disclose else { return nil }
+        guard let hold, !open else { return disclose }
+        return { hold.open(id, disclose) }
+    }
+
     private var line: some View {
         HStack(spacing: Theme.Space.s3) {
             if let tick {
@@ -551,7 +563,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             } else if reservesTick {
                 Color.clear.frame(width: LookTickBox.side, height: 1)
             }
-            if let disclose {
+            if let disclose = heldDisclose {
                 label
                     // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
                     .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
@@ -590,7 +602,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
             if let accessory { accessory }
-            if let disclose {
+            if let disclose = heldDisclose {
                 BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),
                                  size: BoardLayout.rowButton, action: disclose)
                     .help(Self.discloseLabel(open: open, name: name))
@@ -901,6 +913,51 @@ struct BoardRowButton: View {
     }
 }
 
+/// Holds the clicked line where it is on screen when the row open above it closes, as the Review sheet does (`BoardReviewPlaces`; the
+/// clicked line never moves, owner 2026-12-17). The swap is drawn at once: a slide would move the line under the pointer.
+@MainActor struct BoardToolHold {
+    struct Pin: Equatable {
+        let line: String
+        let anchor: UnitPoint
+    }
+
+    let places: BoardReviewPlaces
+    /// The list's row ids in drawing order, and the one open.
+    let ids: [String]
+    let openRow: String?
+    let pin: (Pin) -> Void
+
+    func open(_ id: String, _ disclose: () -> Void) {
+        let line = BoardReviewPlaces.lineID(id)
+        // Read before the change: the close moves the line.
+        guard Self.closesAbove(id, open: openRow, in: ids), let anchor = places.anchor(for: line) else { return disclose() }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            disclose()
+            pin(Pin(line: line, anchor: anchor))
+        }
+    }
+
+    static func closesAbove(_ id: String, open: String?, in ids: [String]) -> Bool {
+        guard let open, let above = ids.firstIndex(of: open), let here = ids.firstIndex(of: id) else { return false }
+        return above < here
+    }
+}
+
+/// A plain key, not `@Entry`: the command-line toolchain has no SwiftUI macro plugin.
+private struct BoardToolHoldKey: EnvironmentKey {
+    static let defaultValue: BoardToolHold? = nil
+}
+
+extension EnvironmentValues {
+    /// The list's hold for its rows; nil where rows open on their own.
+    var boardToolHold: BoardToolHold? {
+        get { self[BoardToolHoldKey.self] }
+        set { self[BoardToolHoldKey.self] = newValue }
+    }
+}
+
 /// The list's scroll: the shared row scroll of a list of rows (`lookTableScroll`), with ↑ and ↓ moving the focus from one row to the
 /// next, and Quick Look following it. `ids` are the rows on screen, in order.
 struct BoardToolList<Content: View>: View {
@@ -913,18 +970,35 @@ struct BoardToolList<Content: View>: View {
     var path: (String) -> String?
     /// The row a focus id belongs to, for a list whose rows hold more than one focus stop (an action's id is its row's id and a suffix).
     var rowID: (String) -> String = { $0 }
+    /// For a list with one row open at a time: the open row's id, or `.some(nil)` while none is. A row opened below it stays where it was
+    /// clicked while the open one closes (`BoardToolHold`). Nil for a list whose rows open on their own.
+    var openRow: String??
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
+    /// The clicked line to put back where it was on screen; nil once the scroll is set.
+    @State private var pin: BoardToolHold.Pin?
+    @State private var places = BoardReviewPlaces()
 
     var body: some View {
         stack
+            .environment(\.boardToolHold, hold)
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s4)
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
-            .lookTableScroll(rows: rows, target: lazy ? scrollTarget : nil)
+            .onChange(of: pin) { _, now in if now != nil { pin = nil } }
+            .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
+    }
+
+    private var hold: BoardToolHold? {
+        guard let openRow else { return nil }
+        return BoardToolHold(places: places, ids: ids, openRow: openRow) { held in
+            // The row the arrows last scrolled to must not take the scroll back once the pin is gone.
+            scrollTarget = nil
+            pin = held
+        }
     }
 
     @ViewBuilder private var stack: some View {

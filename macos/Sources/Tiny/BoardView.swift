@@ -44,6 +44,8 @@ struct BoardShownPopover: Equatable {
 struct BoardWindow: View {
     let state: AppState
     @Environment(\.openSettings) private var openSettings
+    /// Notes a scan started from Smart Clean's tile, for its Stop.
+    @State private var stopGuard = StopClickGuard()
 
     var body: some View {
         BoardView(
@@ -120,8 +122,11 @@ struct BoardWindow: View {
         case .screen(let screen): state.screen = screen
         case .smartClean: state.openReviewSheet(.top)
         // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
-        case .smartCleanScan: state.boardScanSmartClean()
+        case .smartCleanScan:
+            if state.boardScanSmartClean() != nil { stopGuard.started() }
         case .smartCleanStop:
+            // Stop takes the arrow's place the moment the scan starts: a double-click on the arrow must not stop it.
+            guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.boardStopSmartClean()
             // The tile stops being a button while the run ends, so the press is said, not only drawn.
             if state.clean.runStopping { AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post() }

@@ -634,6 +634,8 @@ struct BoardReviewSheetHost: View {
     @Environment(\.openSettings) private var openSettings
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
+    /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
+    @State private var stopGuard = StopClickGuard()
 
     var body: some View {
         let folder = state.smartCleanFolder
@@ -676,16 +678,19 @@ struct BoardReviewSheetHost: View {
             close: close,
             scanAgain: {
                 if folder != nil {
-                    clean.scan()
+                    if clean.scan() != nil { stopGuard.started() }
                 } else {
                     // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
                     // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
                     // Clean's tile asks it (D32, D68).
                     if state.boardScanAsks { close() }
-                    state.boardScanSmartClean()
+                    if state.boardScanSmartClean() != nil { stopGuard.started() }
                 }
             },
-            stop: { SmartCleanRefreshPageRules.stop(clean) },
+            stop: {
+                guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+                SmartCleanRefreshPageRules.stop(clean)
+            },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
