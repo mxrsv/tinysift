@@ -39,6 +39,18 @@ const VENDOR_APPS: &[(&str, &str)] = &[
     ("Google", "Google Chrome"),
     ("BraveSoftware", "Brave Browser"),
 ];
+/// Whether `path` is one of those folders or lies in one. Its owner is then
+/// read from the vendor's name alone: a cache of another Google app says
+/// `Google Chrome` too, so nobody watching must not rely on it.
+pub fn in_vendor_folder(path: &Path) -> bool {
+    path.ancestors().any(|dir| {
+        dir.parent().is_some_and(|parent| parent.ends_with(CACHES))
+            && VENDOR_APPS
+                .iter()
+                .any(|(folder, _)| dir.file_name().is_some_and(|name| name == *folder))
+    })
+}
+
 /// A `~/Library/Caches` folder that a known tool fills only with what it
 /// downloads or builds again. The tool is its owner without asking
 /// Spotlight, so Permanent mode deletes it (`Evidence::OwningApp`); a folder

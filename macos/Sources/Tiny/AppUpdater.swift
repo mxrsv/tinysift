@@ -408,9 +408,12 @@ import TinyEngine
     /// to the scan alert when the app has alerts; a figure that is only an upper bound proves no level and is not reported.
     private func startScheduledScan() {
         let scan = ScheduledScan(settings: state.settings, state: state, power: SystemPowerSource(), store: ScheduledScanStore())
+        let state = state
         scan.onFinished = { [weak alerts] found in
-            guard found.isUpperBound != true else { return }
-            await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound)
+            await state.scheduledScanFinished(sayFound: {
+                guard found.isUpperBound != true else { return }
+                await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound)
+            }, say: { await alerts?.scheduledCleanFinished($0) })
         }
         scan.start()
         scheduledScan = scan
