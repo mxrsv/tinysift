@@ -297,6 +297,7 @@ struct BoardProcessesTableView: View {
     @Binding var lit: StatsCategory?
     /// The rows keep their order while the pointer is inside them (`LookRowHold`'s rule): the ids at entry; nil outside.
     @Binding var held: [String]?
+    @State private var pointerInside = false
     /// The row under the pointer, so a pointer moving to the next row of the same kind keeps its part lit whichever hover ends first.
     @State private var hoveredRow: String?
     var trail: [BoardCrumbStep] = []
@@ -319,7 +320,12 @@ struct BoardProcessesTableView: View {
                 tableRows
             })
             // The rows keep their order while the pointer is inside the list (`LookRowHold`'s rule).
-            .onHover { inside in held = inside ? rows.map(\.id) : nil }
+            .onHover { inside in
+                pointerInside = inside
+                held = inside ? rows.map(\.id) : nil
+            }
+            // A filter, a chip or a sort lets the old order go; with the pointer still inside, the new order is held at once.
+            .onChange(of: held) { _, now in if now == nil, pointerInside { held = rows.map(\.id) } }
         }
     }
 

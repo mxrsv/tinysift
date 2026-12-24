@@ -154,7 +154,7 @@ struct BoardDuplicatesSheetView: View {
             if let group = page.group(id) { return group.keeperMember?.path }
             return page.detailsShown?.members.first { $0.id == id }?.path
         }
-        return BoardToolList(ids: ids, rows: groups.count, lazy: true, focus: $focus, path: path, content: {
+        return BoardToolList(ids: ids, rows: groups.count, lazy: true, focus: $focus, path: path, openRow: .some(page.detailsGroup), content: {
             // Select all heads the list as a tool sheet's group line does (Large Files' `Copies`), so it sits as near its rows.
             selectAll
             if groups.isEmpty {
