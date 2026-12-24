@@ -395,19 +395,21 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
             // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
             // HIDDEN tray (D42, D52). The top bar stays.
             // A window taller than the board stands it in the middle (D258); a scene's popover needs the room below, so there it stays at the top.
-            BoardScroll(inlinePopover: inlinePopover, centred: inlinePopover == nil) { _, _ in
-                BoardRowsLayout {
-                    ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
-                        switch row {
-                        case .storageAndClean: BoardRowLayout { storage(); clean() }
-                        case .toolsAndApps: BoardRowLayout { tools(); apps() }
-                        case .systemAndAgents: BoardRowLayout { system(); agents() }
+            GeometryReader { area in
+                BoardScroll(inlinePopover: inlinePopover) { _, _ in
+                    BoardRowsLayout(room: inlinePopover == nil ? area.size.height - 2 * BoardLayout.stripGap : nil) {
+                        ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
+                            switch row {
+                            case .storageAndClean: BoardRowLayout { storage(); clean() }
+                            case .toolsAndApps: BoardRowLayout { tools(); apps() }
+                            case .systemAndAgents: BoardRowLayout { system(); agents() }
+                            }
                         }
+                        if editor?.editing == true { tray().layoutValue(key: BoardUnderRows.self, value: true) }
                     }
-                    if editor?.editing == true { tray() }
+                    .frame(maxWidth: .infinity)
+                    .boardArrowKeys()
                 }
-                .frame(maxWidth: .infinity)
-                .boardArrowKeys()
             }
             // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
             // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
@@ -432,8 +434,6 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
 struct BoardScroll<Content: View>: View {
     var inlinePopover: AnyView? = nil
     var padding = BoardLayout.stripGap
-    /// Content shorter than the scroll stands in its middle, not at its top.
-    var centred = false
     @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
 
     var body: some View {
@@ -452,7 +452,6 @@ struct BoardScroll<Content: View>: View {
                             }
                         }
                         .padding(padding)
-                        .frame(minHeight: centred ? window.size.height : nil)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
@@ -494,17 +493,36 @@ struct BoardRowLayout: Layout {
     }
 }
 
-/// The board's rows and the HIDDEN tray, one under the other and centred; a row whose tiles are all hidden takes no room, not even a gap.
+/// The HIDDEN tray: it stands under the rows and takes no part in where they stand.
+private struct BoardUnderRows: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// The board's rows and the HIDDEN tray, one under the other and centred across; a row whose tiles are all hidden takes no room, not even
+/// a gap. In a `room` taller than the rows they stand in its middle.
 private struct BoardRowsLayout: Layout {
+    let room: CGFloat?
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = sizes(proposal, subviews).filter { $0.height > 0 }
+        let sizes = sizes(proposal, subviews)
         return CGSize(width: max(sizes.map(\.width).max() ?? 0, proposal.replacingUnspecifiedDimensions(by: .zero).width),
-                      height: sizes.reduce(0) { $0 + $1.height } + CGFloat(max(sizes.count - 1, 0)) * BoardLayout.stripGap)
+                      height: max(top(subviews, sizes) + Self.height(sizes), room ?? 0))
+    }
+
+    /// The rows' start, by the rows alone.
+    private func top(_ subviews: Subviews, _ sizes: [CGSize]) -> CGFloat {
+        BoardLayout.boardTop(rows: Self.height(zip(subviews, sizes).filter { !$0.0[BoardUnderRows.self] }.map(\.1)), room: room)
+    }
+
+    private static func height(_ sizes: [CGSize]) -> CGFloat {
+        let shown = sizes.map(\.height).filter { $0 > 0 }
+        return shown.reduce(0, +) + CGFloat(max(shown.count - 1, 0)) * BoardLayout.stripGap
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for (subview, size) in zip(subviews, sizes(proposal, subviews)) {
+        let sizes = sizes(proposal, subviews)
+        var y = bounds.minY + top(subviews, sizes)
+        for (subview, size) in zip(subviews, sizes) {
             subview.place(at: CGPoint(x: bounds.midX, y: y), anchor: .top, proposal: ProposedViewSize(width: proposal.width, height: nil))
             if size.height > 0 { y += size.height + BoardLayout.stripGap }
         }

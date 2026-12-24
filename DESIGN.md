@@ -632,7 +632,7 @@ they become app-wide at cut-over is an open question in the spec.
   **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt. Every former sidebar page has a tile.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
-- No sidebar. The top bar holds the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
+- No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), and a circular "…" button whose menu holds Edit Board,
   Search (⌘K) and Settings… (⌘,).
 - Monochrome white on near-black; colour appears only on live data.
@@ -905,7 +905,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").
-- **Edit Board** edits in place from the "…" menu: the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
+- **Edit Board** edits in place from the "…" menu, the rows staying where they stand (spec D262): the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. The rows' arrows stand on their first strip. An AGENTS limit tile and the
   Sessions tile are editable (D122, D261). Smart Clean has no

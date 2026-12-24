@@ -20,6 +20,8 @@ enum BoardLayout {
     static let topBar: CGFloat = 52
     /// The top bar's leading room for the window's close, minimise and zoom buttons.
     static let windowButtons: CGFloat = 84
+    /// The close button's leading edge once the three stand on the top bar's middle (D262, `MainWindowButtons`).
+    static let windowButtonInset: CGFloat = 19
     /// A tile's inset: the board's 10 pt unit at the top and bottom, 8 pt at the sides (84 pt of room in a 1x tile).
     static let tileInset: CGFloat = 10
     static let tileSideInset: CGFloat = 8
@@ -219,6 +221,12 @@ enum BoardLayout {
     static func height(rows: Int) -> CGFloat {
         let row = labelLine + labelGap + stripHeight
         return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
+    }
+
+    /// Where the board's rows start in `room` (nil: at its top): in the middle of a taller window, by the rows alone, so the HIDDEN tray
+    /// opening under them in Edit Board never moves them (D258, D262).
+    static func boardTop(rows: CGFloat, room: CGFloat?) -> CGFloat {
+        room.map { max(0, (($0 - rows) / 2).rounded()) } ?? 0
     }
 
     /// The rows the window has room for. The board itself takes three; the fourth's room is for the sheets, which take 85% of the

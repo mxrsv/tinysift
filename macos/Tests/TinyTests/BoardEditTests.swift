@@ -14,6 +14,7 @@ import Foundation
         try rowsReorderAsPairs()
         try anEarlierLayoutKeepsItsTiles()
         try aRowWrapsStripByStrip()
+        try theTrayNeverMovesTheRows()
         try resetIsUndoneUntilDone()
         try theLayoutSurvivesARelaunch()
         try keysAreNotPageTitles()
@@ -22,7 +23,7 @@ import Foundation
         try escapePutsADragBack()
         try theTrayWraps()
         try aRetiredTileLeavesTheSavedLayoutWorking()
-        print("PASS: 17 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows as pairs, an earlier layout, a row's wrap, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines, a retired tile's saved place)")
+        print("PASS: 18 Edit Board checks (Smart Clean cannot hide, locked tiles, reorder in a strip, no cross-strip move, a hidden tile's place, a new tile's place, rows as pairs, an earlier layout, a row's wrap, the rows' place in a taller window, Reset with Undo, the saved layout, stable keys, hidden pages once, drag, Esc, tray lines, a retired tile's saved place)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -255,5 +256,12 @@ import Foundation
         let lines = BoardTrayLayout.lines(tiles, room: 650).map { $0.map(\.id) }
         try check(lines == [["a", "b", "c"], ["d"], ["e"]] || lines == [["a", "b", "c"], ["d", "e"]], "lines break where the next tile would pass the room: \(lines)")
         try check(BoardTrayLayout.lines([], room: 650).isEmpty, "no tiles, no lines")
+    }
+
+    /// D258, D262: the rows stand in the middle of a taller window by their own height, so the tray opening under them moves nothing; a
+    /// window shorter than they are, or a scene with a popover, starts them at the top.
+    private static func theTrayNeverMovesTheRows() throws {
+        try check(BoardLayout.boardTop(rows: 460, room: 600) == 70, "the middle of a taller window")
+        try check(BoardLayout.boardTop(rows: 460, room: 400) == 0 && BoardLayout.boardTop(rows: 460, room: nil) == 0, "else the top")
     }
 }
