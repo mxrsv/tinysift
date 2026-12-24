@@ -130,7 +130,7 @@ import TinyEngine
         let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
-        try check(tile.clicksOnButton, "a click beside its Stop leaves the clean running (D264)")
+        try check(tile.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
         try check(state.boardClean(now: Date()).smart.target != .smartCleanStop, "the tile leaves the run once it ended")

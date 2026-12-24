@@ -28,7 +28,7 @@ import TinyEngine
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
         try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
                   "the arrow becomes Stop, and the tile stops the scan")
-        // D264: a click beside Stop leaves the scan running.
+        // D265: a click beside Stop leaves the scan running.
         try check(first.clicksOnButton, "only the round Stop takes a click")
         let area = BoardLayout.buttonFrame(in: CGSize(width: first.width.points, height: BoardLayout.tileHeight))
         try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileSideInset

@@ -33,7 +33,7 @@ extension EnvironmentValues {
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
-/// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D264).
+/// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
@@ -66,7 +66,7 @@ struct BoardTile: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D264).
+                // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
                 .accessibilityAction(.default, open)
         } else {
             face
@@ -284,7 +284,7 @@ struct BoardTile: View {
     }
 }
 
-/// The round button's own circle, as the area a click counts in (D264).
+/// The round button's own circle, as the area a click counts in (D265).
 private struct BoardButtonArea: Shape {
     func path(in rect: CGRect) -> Path {
         Path(ellipseIn: BoardLayout.buttonFrame(in: rect.size).offsetBy(dx: rect.minX, dy: rect.minY))
@@ -389,7 +389,7 @@ private struct BoardTileGraphic: View {
                 .background(Theme.Look.Board.action, in: Circle())
                 .accessibilityHidden(true)
         case .stop:
-            // Drawn only: the tile takes the click here and nowhere else (`BoardButtonArea`, D264), and is the one control for the keys.
+            // Drawn only: the tile takes the click here and nowhere else (`BoardButtonArea`, D265), and is the one control for the keys.
             Image(systemName: "stop.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
                 .background(Theme.Look.Board.stopFill, in: Circle())

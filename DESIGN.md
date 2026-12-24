@@ -736,7 +736,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
   says how old it is; no figure yet is a state (a door, D251), never an invented number.
-- A hovered tile brightens its rim and shows a pointer (on a running Smart Clean tile only Stop shows it, D264); a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
+- A hovered tile brightens its rim and shows a pointer (on a running Smart Clean tile only Stop shows it, D265); a selected tile, one whose popover or sheet is open, shows the 2 pt blue ring; arrow keys move
   between tiles and Esc clears the selection. The ring marks selection, a state, not keyboard focus, which lightens the tile's
   1 pt rim (`Board.focusRim`) and never its face, so the app's no-focus-ring rule holds (owner 2026-12-14, spec D59; rim, owner
   2026-12-21).
@@ -745,7 +745,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
   because the 2x tile has no room beside the arrow; release 0.17 B13).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
-  the tile that takes a click until the scan ends (owner 2026-12-24, spec D264);
+  the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`), and a 4 pt white bar fills in, ending
   before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip

@@ -42,7 +42,7 @@ enum BoardLayout {
     static let goButton: CGFloat = 40
 
     /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets. While Smart Clean runs, a
-    /// click here is Stop and the rest of the tile takes none (D264).
+    /// click here is Stop and the rest of the tile takes none (D265).
     static func buttonFrame(in size: CGSize) -> CGRect {
         CGRect(x: size.width - tileSideInset - goButton, y: size.height - tileInset - goButton, width: goButton, height: goButton)
     }

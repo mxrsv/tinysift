@@ -50,7 +50,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
-        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D264).
+        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D265).
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
@@ -108,7 +108,7 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
     var lead = false
 
-    /// Only the round button takes a click (D264): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
+    /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop.
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop }
 
