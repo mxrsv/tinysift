@@ -25,6 +25,7 @@ mod removal;
 mod selection;
 mod simulators;
 mod tools;
+mod unattended;
 
 // ---------- discovery and preview (T4b) ----------
 

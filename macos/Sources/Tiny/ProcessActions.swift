@@ -48,6 +48,8 @@ struct ActionNotice: Equatable {
     enum Tone { case success, info, warning, failure, unknown }
     let tone: Tone
     let text: String
+    /// It speaks for work done while nobody watched, so it waits for the person (`ActionToast.lingers`).
+    var staysUntilDismissed = false
 }
 
 /// User-facing copy for every action, outcome and refusal. Rust decides; Swift explains.
@@ -253,9 +255,12 @@ final class ActionState {
     }
     @ObservationIgnored private var pendingCheck: (() -> ActionNotice?)?
     private(set) var running: RunningAction?
-    /// An unknown outcome stays until it is itself dismissed: a later notice only covers it.
+    /// An unknown outcome, and a notice that waits for the person, stay until dismissed themselves: a later notice only covers them.
     private(set) var notice: ActionNotice? {
-        didSet { if let notice, notice.tone == .unknown, !unresolved.contains(notice) { unresolved.append(notice) } }
+        didSet {
+            guard let notice, notice.tone == .unknown || notice.staysUntilDismissed, !unresolved.contains(notice) else { return }
+            unresolved.append(notice)
+        }
     }
     @ObservationIgnored private var unresolved: [ActionNotice] = []
     /// The last confirmed request's own notice (`outcome(of:)`).

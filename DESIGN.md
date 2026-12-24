@@ -653,7 +653,7 @@ it reads as a hole (the CoolDock reference order, darker tiles, looked sunken wi
 | Strip | `#050505`, shadow `0 24 60` at 55% black | `Board.strip`, `Board.stripShadow`, `stripShadowY` 24, `stripShadowRadius` 30 (SwiftUI's radius is about half a CSS blur) | Floats on the window; radius = tile radius + strip padding. |
 | Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | `Board.tile`, `Board.tileRim` = `Theme.Look.border` (12% white), `Board.tileHighlight` | No drop shadow. |
 | Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet`, `Board.sheetFill` (96%), `Board.sheetRim` (10% white), `Board.sheetScrim` (black at `dimmed`); rows and the summary card `Board.row` (5% white), hovered `Board.rowHover` (8%), round buttons `Board.button` (10%, 16% hovered) | A popover does not dim the board. Drawn first by the Startup disk sheet (`BoardSheetFrame`, 2026-12-14). |
-| Agents sheet's SESSIONS panel | `#161618`, 1 pt rim at 10% white, 30 radius, no shadow | `Board.sheet`, `Board.sheetRim` | An exception to this order (owner, spec D132, D135): the SESSIONS panel is darker than the window and its rim draws its edge; only this panel. |
+| Agents sheet's SESSIONS panel | `#161618`, 1 pt rim at 10% white, 22 radius, no shadow | `Board.sheet`, `Board.sheetRim` | An exception to this order (owner, spec D132, D135): the SESSIONS panel is darker than the window and its rim draws its edge; only this panel. |
 | Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, a tile's label `Board.tileLabel` = `ink` (13.3:1; owner, D69), `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
 
 New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
@@ -748,7 +748,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
-  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the 20 pt corners; a strip
+  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; a strip
   or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
   beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
@@ -769,7 +769,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 
 | Stitch value | App mapping | Status |
 | --- | --- | --- |
-| Tile radius 20, strip and sheet radius 30, row radius 10 | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 30 = 20 + the strip's 10 padding (Visual axes rule 7) | Inferred; built |
+| Tile radius 12, strip and sheet radius 22, row radius 10 (spec D264) | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 22 = 12 + the strip's 10 padding (Visual axes rule 7) | Owner, 2026-12-24; built |
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
 | Window size | The board's own default: the widest row (810 pt) and 40 pt each side, never under the 1024 pt minimum, by four rows' height: three for the board and one so the sheets keep their room, with the board centred in a taller window; it can shrink to 640 pt; computed by `BoardLayout.defaultWindow` | Owner, D49; D258 |
@@ -809,7 +809,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
-  2026-12-16, spec D75), 760 pt wide, 30 pt top radius, a grab handle, the board
+  2026-12-16, spec D75), 760 pt wide, 22 pt top radius (D264), a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
   (spec D157) and is centred on the 32 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
   card's sides take the rows' 14 pt inset, and a group's heading inside a list starts on it (D229). A level opens in place with a

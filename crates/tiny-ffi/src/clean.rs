@@ -51,6 +51,7 @@ mod removal;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod unattended;
 
 pub use goal::*;
 pub use projects::*;

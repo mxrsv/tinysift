@@ -52,7 +52,7 @@ enum BoardLayout {
     /// The clear tile left on each side of a limit bar's projected mark.
     static let barMarkClear: CGFloat = 1
     /// A bar along a tile's foot (a scan's, a clean's, Smart Clean's result, a limit) stands on the 10 pt bottom inset, this far under
-    /// the caption, level with the arrow's foot, so its round ends clear the tile's 20 pt corners (owner, 2026-12-20, D231).
+    /// the caption, level with the arrow's foot, so its round ends clear the tile's corners (owner, 2026-12-20, D231).
     static let barGap: CGFloat = 4
     /// The room a strip that can show a bar keeps under every tile's value group, so its values share one baseline (D14) whether a bar
     /// shows or not: the bar and its gap.
