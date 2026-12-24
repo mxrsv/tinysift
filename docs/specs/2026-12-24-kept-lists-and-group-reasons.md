@@ -56,7 +56,7 @@ their own. Clean's run reports already keep paths on this Mac
 1. **Opening.** A sheet not scanned in this session, with a kept list, shows the list in its usual order: names, reasons and sizes in gray,
    and no ticks. The header keeps `scanned 1 day ago`; its `Scan Again` is blue. Show in Finder and Quick Look work.
 2. **Scanning again.** The kept rows stay, dimmed, until the new list replaces them. A scan that is stopped or fails says so in the header
-   and leaves the kept list as it was, unless the kept figure is dropped too (point 4).
+   and on the tile, as today, and leaves the kept list and its figure stored. Today `recordFound` drops the figure then; that changes.
 3. **Gone since.** On opening, a row whose path no longer exists is left out. The check reads the path's own metadata off the main thread,
    and never follows a link. It does not ask for a folder permission: a row it cannot check stays.
 4. **One truth.** The list and the tile's figure are kept and dropped together. A figure with no readable list falls back to today's body.
