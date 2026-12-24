@@ -211,7 +211,7 @@ import TinyEngine
         await engine.useCategories([CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 2_000_000_000, path: "/c/uc-1")])])
         await engine.failDiscover(with: FfiError.Unsupported(detail: "Could not read ~/Library/Group Containers"))
         await state.boardScanSmartClean()?.value
-        let first = state.boardClean(now: now).tiles[0]
+        let first = state.boardClean(now: now).smart
         let reason = state.boardReason(for: first)
         try check(state.clean.scanFailed && first.state == .failed(nil) && first.target == .reason, "the first scan failed: \(first)")
         try check(reason?.sentence == state.clean.error?.message && reason?.retry == .smartClean && reason?.reviewsLastScan == false,
@@ -227,7 +227,7 @@ import TinyEngine
                   "a scan that no longer fails has no reason")
         await engine.failDiscover(with: FfiError.Unsupported(detail: "The disk went away"))
         await state.boardScanSmartClean()?.value
-        let rescan = state.boardClean(now: now).tiles[0]
+        let rescan = state.boardClean(now: now).smart
         try check(rescan.dimmed && rescan.figure != nil, "a failed rescan keeps the last figures dimmed: \(rescan)")
         try check(state.boardReason(for: rescan)?.reviewsLastScan == true, "Review Last Scan shows with the kept figures")
         // A later refusal replaces Clean's shared error; the popover still says why the scan failed, never the refusal.
@@ -356,7 +356,7 @@ import TinyEngine
         let scan = state.boardScanSmartClean()
         try await until { state.clean.phase == .scanning }
         let review = BoardReview.make(clean: state.clean, busy: false, now: now)
-        let tile = state.boardClean(now: now).tiles[0]
+        let tile = state.boardClean(now: now).smart
         try check(review.body == .scanning && review.scanning, "the first scan has nothing to list: \(review.body)")
         try check(review.scanWords == tile.captionText && review.scanShare == tile.progress,
                   "the sheet's words and bar are the tile's: \(review.scanWords) \(review.scanShare), \(String(describing: tile.captionText)) "

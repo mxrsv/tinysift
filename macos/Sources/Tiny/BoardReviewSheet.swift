@@ -417,6 +417,13 @@ struct BoardReviewSheetView: View {
         }
     }
 
+    /// A quiet label over a section of the list.
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            .padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s1).padding(.leading, BoardLayout.sheetRowInset)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private func message(_ text: String) -> some View {
         Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
             .frame(maxWidth: .infinity)
