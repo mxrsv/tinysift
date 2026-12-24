@@ -1031,7 +1031,7 @@ extension Theme.Look {
         static let tileRadius: CGFloat = 12
         static let stripRadius: CGFloat = 22
         static let rowRadius: CGFloat = 10
-        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 as macOS's own. A scene,
+        /// A popover (step 3, D27): the sheet's fill at 96% (Stitch's `#161618` at 96% with blur), radius 20 in a scene only. A scene,
         /// where macOS's popover window is not drawn, adds a 12% white rim and a soft shadow like that window's; Stitch's `0 24 64` at
         /// 65% black reached 28 pt up into the tile the popover hangs from and dimmed its figure.
         static let popover = sheet.opacity(0.96)
