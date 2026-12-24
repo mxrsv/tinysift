@@ -1161,4 +1161,4 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   capsule (`Graphic.review`, `BoardLayout.graphicWidth`), the board's session popover and scene `board-session-popover`. It replaces the
   four-row board with no switch. Native checks: not run. Real window at 1286 and 1024 pt
   wide (dev build of `4f1a38d`): no text cut or overlapping; the empty foot and STORAGE's lower caption it showed are fixed
-  and seen fixed at 1286 × 835 and the smallest window (dev build of `aa2b99a`); waiting for the owner's own look.
+  and seen fixed at 1286 × 835 and the smallest window (dev build of `aa2b99a`); approved by the owner for 0.17.0 the same day.
