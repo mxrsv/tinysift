@@ -254,15 +254,14 @@ impl TinySession {
         self.remember_policy(policy.snapshot())
             .map_err(protection_error)?;
         let (plan, selection) = self.consume_gone(listing_id, app_ids, policy.snapshot())?;
-        // Age counts from the start of a scan.
+        // Age counts from the end of a scan, or a slow one would be made for every item.
         let look = || {
-            let started = Instant::now();
             let (found, present) = scan(&home, true, token, seams.catalog, seams.runner)?;
             if !tells_enough(&found, &present) {
                 return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
             }
             let apps = found.apps;
-            Ok((started, Rc::new(StillGone { apps, present })))
+            Ok((Instant::now(), Rc::new(StillGone { apps, present })))
         };
         let latest = RefCell::new(look()?);
         let still_gone = || {

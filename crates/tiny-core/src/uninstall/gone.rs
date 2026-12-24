@@ -210,7 +210,7 @@ pub fn present_apps(
     ids.extend(running);
     unidentified.extend(unread);
     for library in [Path::new("/Library"), &library] {
-        let (plug_ins, unread) = plug_in_ids(library);
+        let (plug_ins, unread) = plug_in_ids(library, full_access);
         ids.extend(plug_ins);
         unidentified.extend(unread);
     }
@@ -318,6 +318,12 @@ fn is_bundle(folder: &Path) -> bool {
         .any(|plist| folder.join(plist).is_file())
 }
 
+fn can_read_plist(bundle: &Path) -> bool {
+    ["Contents/Info.plist", "Info.plist"]
+        .iter()
+        .any(|plist| fs::File::open(bundle.join(plist)).is_ok())
+}
+
 /// How far below an app its helpers are looked for:
 /// `Contents/Frameworks/X.framework/Versions/A/Helpers/Y.app` is six down.
 const HELPER_DEPTH: usize = 6;
@@ -418,10 +424,12 @@ const PLUG_IN_DIRS: [&str; 10] = [
 /// `Audio/Plug-Ins/VST3/<vendor>/X.vst3` is three down.
 const PLUG_IN_DEPTH: usize = 3;
 
-/// The identifiers of the plug-ins in a `Library` folder, and the folders that
-/// could not be read. One without an identifier names no vendor and is passed
-/// over. Links are not followed.
-fn plug_in_ids(library: &Path) -> (Vec<String>, Vec<PathBuf>) {
+/// The identifiers of the plug-ins in a `Library` folder, and what could not be
+/// read. A plug-in without an identifier names no vendor and is passed over, as
+/// is a hidden folder, where macOS stages its own. A plug-in may be a link, as
+/// Homebrew's Java is; it is read only with `full_access`, since it can lead
+/// where macOS would ask. No other link is followed.
+fn plug_in_ids(library: &Path, full_access: bool) -> (Vec<String>, Vec<PathBuf>) {
     let (mut ids, mut unread) = (Vec::new(), Vec::new());
     let mut folders: Vec<(PathBuf, usize)> = PLUG_IN_DIRS
         .iter()
@@ -437,13 +445,20 @@ fn plug_in_ids(library: &Path) -> (Vec<String>, Vec<PathBuf>) {
             }
         };
         for entry in entries.flatten() {
-            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+            if hidden || !(is_folder || is_link && full_access) {
                 continue;
             }
             let path = entry.path();
             if is_bundle(&path) {
-                ids.extend(bundle_id(&path));
-            } else if depth < PLUG_IN_DEPTH {
+                match bundle_id(&path) {
+                    Some(id) => ids.push(id),
+                    None if !can_read_plist(&path) => unread.push(path),
+                    None => {}
+                }
+            } else if is_folder && depth < PLUG_IN_DEPTH {
                 folders.push((path, depth + 1));
             }
         }
@@ -1016,10 +1031,40 @@ mod tests {
             );
             fs::write(contents.join("Info.plist"), text).unwrap();
         }
-        let (mut ids, unread) = plug_in_ids(&home.path(""));
+        let links = home.path("QuickLook");
+        fs::create_dir_all(&links).unwrap();
+        let elsewhere = home.0.path().join("linked");
+        fs::rename(home.path("Java/JavaVirtualMachines/c.jdk"), &elsewhere).unwrap();
+        symlink(&elsewhere, links.join("c.jdk")).unwrap();
+        fs::create_dir_all(home.path("PreferencePanes/.staging")).unwrap();
+        let close = |path: &Path, bits| {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(bits)).unwrap();
+        };
+        let staging = home.path("PreferencePanes/.staging");
+        close(&staging, 0o000);
+        let (mut ids, unread) = plug_in_ids(&home.path(""), true);
         ids.sort();
         assert_eq!(ids, ["net.java.c", "org.pane.A", "org.sound.B"]);
         assert!(unread.is_empty());
+        let (ids, _) = plug_in_ids(&home.path(""), false);
+        assert_eq!(ids.len(), 2);
+
+        use crate::clean::runner::test_support::MockRunner;
+        let maker = home.path("Audio/Plug-Ins/VST3/Closed");
+        fs::create_dir_all(&maker).unwrap();
+        close(&maker, 0o000);
+        let runner = MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n",
+        );
+        let present = present_apps(home.0.path(), &[], &runner, false, None).unwrap();
+        close(&maker, 0o755);
+        close(&staging, 0o755);
+        assert!(present.claims("org.pane.Other"));
+        assert!(present.unidentified.contains(&maker));
     }
 
     #[test]

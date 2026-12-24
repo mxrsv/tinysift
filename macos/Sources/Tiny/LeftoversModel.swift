@@ -12,7 +12,10 @@ enum LeftoversCopy {
     static let caption = "Left by apps no longer on this Mac. Nothing is selected for you."
     static let containersUnread = "App containers were not checked, so nothing can be moved. They need Full Disk Access."
     static let placesUnread = "Some folders could not be read, so apps may be missing."
-    static let placesLockTheList = "Some folders could not be read, so apps may be missing and nothing can be moved."
+    /// A folder that is a link, or that macOS does not open, may hide a recent change in a listed app's data.
+    static func placesLock(_ places: [String]) -> String {
+        "\(places.map { "“\(($0 as NSString).lastPathComponent)”" }.joined(separator: ", ")) in your Library could not be read, so nothing can be moved."
+    }
 
     /// An app on this Mac whose identifier, or a helper's, core could not read may own a row.
     static func unidentified(_ names: [String]) -> String {
@@ -41,7 +44,7 @@ enum LeftoversCopy {
     static let recheckLine = "Checking again that these apps are gone…"
     static let moveTitle = "Move to Trash…"
     static let selectionCaption = "Everything a ticked app left goes, its settings and data included."
-    static let expired = "The list was too old to act on, so nothing was moved. This is a new one."
+    static let expired = "The list was too old to act on, so nothing was moved."
 
     private static func items(_ apps: [FfiGoneApp]) -> Int { apps.reduce(0) { $0 + $1.paths.count } }
     private static func bytes(_ apps: [FfiGoneApp]) -> String { CleanCopy.bytes(apps.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }) }
@@ -82,8 +85,8 @@ enum LeftoversCopy {
         case .Busy: UninstallCopy.busy
         case .InvalidInput(let detail): "TinySift rejected the selection: \(detail). Nothing was moved."
         case .Cancelled: "You stopped it before anything was moved."
-        case .ProtectionChanged: "The list of kept paths changed, so nothing was moved. Check the new list."
-        case .PreviewInvalid: "The list could no longer be used, so nothing was moved. Check the new list."
+        case .ProtectionChanged: "The list of kept paths changed, so nothing was moved."
+        case .PreviewInvalid: "The list could no longer be used, so nothing was moved."
         case .UninstallRefused(.claimsUnknown): "An app or a folder could not be read, so TinySift cannot tell what is left over. Nothing was moved."
         default: "Nothing was moved. \(ActionCopy.describe(error))"
         }

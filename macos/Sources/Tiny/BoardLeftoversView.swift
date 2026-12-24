@@ -41,7 +41,7 @@ struct BoardLeftoversView: View {
             }
             // Without containers or with an app nobody could identify, another notice says that nothing can be moved.
             let locked = containers && !found.movable && found.unidentifiedApps.isEmpty && !found.apps.isEmpty
-            if !found.unreadPlaces.isEmpty { BoardToolNotice(text: locked ? LeftoversCopy.placesLockTheList : LeftoversCopy.placesUnread) { EmptyView() } }
+            if !found.unreadPlaces.isEmpty { BoardToolNotice(text: locked ? LeftoversCopy.placesLock(found.unreadPlaces) : LeftoversCopy.placesUnread) { EmptyView() } }
             if !found.apps.isEmpty, !found.unidentifiedApps.isEmpty {
                 BoardToolNotice(text: LeftoversCopy.unidentified(found.unidentifiedApps)) { EmptyView() }
             }

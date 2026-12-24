@@ -155,6 +155,9 @@ import TinyEngine
                     try check(sheet(state).shownLeftovers === state, "and on its report")
                 } else {
                     try check(state.phase == .idle && state.needsScan && state.message != nil, "a refusal is kept, its old list is not")
+                    try check(sheet(state).shownLeftovers === state, "and the next sheet opens on it")
+                    await state.scan(keepingMessage: true)?.value
+                    try check(state.message != nil && !state.holdsSheet, "which shows it with the new list")
                 }
             }
         }

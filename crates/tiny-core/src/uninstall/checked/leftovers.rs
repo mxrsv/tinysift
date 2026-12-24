@@ -142,7 +142,13 @@ pub fn execute_checked_leftovers(
                     );
                     match check_leftover(item, ctx) {
                         Ok(()) => trash_item(item, ctx.trash, &mut report.stopped),
-                        Err(Halt::Skip(reason)) => ItemOutcome::Skipped(reason),
+                        Err(Halt::Skip(reason)) => {
+                            // In use since it was asked: the rest stays with it.
+                            if matches!(reason, SkipReason::InUse { .. }) {
+                                kept = Some(reason.clone());
+                            }
+                            ItemOutcome::Skipped(reason)
+                        }
                         Err(Halt::Stop(reason)) => {
                             report.stopped = Some(reason);
                             ItemOutcome::NotAttempted

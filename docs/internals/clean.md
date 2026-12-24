@@ -729,7 +729,7 @@ preview, and nothing in it starts ticked. `uninstall_move_leftovers(listing_id, 
 spending nothing, for an unknown, held or empty selection and for a list only for looking (`movable` false: containers were not read, a
 place could not be listed, or an app on the Mac could not be identified); a changed rule set drops the listing (`ProtectionChanged`). Under
 the gate and the rules lease it then spends the listing and scans again. A new scan that cannot tell enough refuses the whole run
-(`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it is older than
+(`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it ended longer ago than
 `RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway keeps the rest
 ([`execute_checked_leftovers`](../../crates/tiny-core/src/uninstall/checked/leftovers.rs)); every item then passes the uninstall's own
 rule, identity, folder and volume checks right before Finder moves it to the Trash. There is no permanent route. The reply is the

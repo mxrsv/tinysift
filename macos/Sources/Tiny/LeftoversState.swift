@@ -68,8 +68,8 @@ final class LeftoversState {
 
     var isScanning: Bool { phase == .scanning }
     var isMoving: Bool { phase == .moving }
-    /// A move under way or its unread report: a sheet that opens starts there.
-    var holdsSheet: Bool { if case .moved = phase { true } else { isMoving } }
+    /// A move under way, its unread report or a refusal no sheet has shown: a sheet that opens starts there.
+    var holdsSheet: Bool { if case .moved = phase { true } else { isMoving || (left && message != nil) } }
     var found: FfiGoneApps? { if case .loaded(let found, _) = phase { found } else { nil } }
 
     /// Why Scan Again is off.

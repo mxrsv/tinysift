@@ -235,6 +235,43 @@ fn a_program_using_one_item_keeps_the_whole_app() {
     );
 }
 
+/// Opened once the run is past the check for the whole app.
+#[test]
+fn an_item_opened_halfway_keeps_the_rest() {
+    struct Later<'a>(&'a TestTrash<'a>);
+    impl OpenFiles for Later<'_> {
+        fn holder_inside(&self, path: &Path) -> Option<String> {
+            (path.ends_with("Caches/org.acme.Paint") && !self.0.moved().is_empty())
+                .then(|| "node".into())
+        }
+        fn running_from(&self, _path: &Path) -> Running {
+            Running::Nobody
+        }
+        fn held_by(&self, _path: &Path, _names: &[&str]) -> Running {
+            Running::Nobody
+        }
+    }
+    let mut left = Left::new();
+    let logs = left.home.join("Library/Logs/org.acme.Paint");
+    make_dir(&logs);
+    left.apps[PAINT].items.push(GoneItem {
+        path: logs,
+        size: 4,
+    });
+    left.plan = CheckedLeftovers::freeze(&left.apps, &left.home);
+    let trash = TestTrash::new();
+    let report = left
+        .run_using(&[PAINT], &left.apps, &trash, &Later(&trash), None)
+        .unwrap();
+    let in_use = skipped(SkipReason::InUse {
+        holder: "node".into(),
+    });
+    assert_eq!(
+        outcomes(&report),
+        [ItemOutcome::MovedToTrash, in_use.clone(), in_use]
+    );
+}
+
 #[test]
 fn a_replaced_linked_missing_or_kept_item_stays() {
     let left = Left::new();
