@@ -108,7 +108,7 @@ import TinyEngine
         var two = app
         two.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
         try check(LeftoversCopy.reason(two).hasPrefix("2 items · "), "a preference file is an item, not a folder")
-        try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” has no") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
+        try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” could not") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
                   "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")
     }

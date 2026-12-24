@@ -30,7 +30,7 @@ pub struct FfiGoneApps {
     pub apps: Vec<FfiGoneApp>,
     /// Folders that could not be read in full, so apps may be missing.
     pub unread_places: Vec<String>,
-    /// The names of apps on this Mac whose identifier could not be read: what
+    /// The names of apps on this Mac whose identifier, or a helper's, could not be read: what
     /// they keep may be listed.
     pub unidentified_apps: Vec<String>,
 }

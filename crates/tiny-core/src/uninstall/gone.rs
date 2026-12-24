@@ -157,7 +157,11 @@ pub fn present_apps(
         // Apple's own hold only Apple's, and Xcode alone has thousands of folders.
         if !app.bundle_id.as_deref().is_some_and(is_macos_own) {
             let (inside, complete) = bundle_ids_inside(&app.path);
-            if !complete || (app.bundle_id.is_none() && inside.is_empty()) {
+            // An iPhone or iPad app keeps its bundle, and its identifier, in `Wrapper`.
+            let own = app.bundle_id.is_some()
+                || bundle_id(&app.path).is_some()
+                || (app.path.join("Wrapper").is_dir() && !inside.is_empty());
+            if !complete || !own {
                 unidentified.push(app.path.clone());
             }
             ids.extend(inside);
@@ -219,7 +223,10 @@ fn bundle_ids_inside(app: &Path) -> (Vec<String>, bool) {
             let path = entry.path();
             let extension = path.extension().and_then(OsStr::to_str);
             if matches!(extension, Some("app" | "appex" | "xpc" | "systemextension")) {
-                ids.extend(bundle_id(&path));
+                match bundle_id(&path) {
+                    Some(id) => ids.push(id),
+                    None => complete = false,
+                }
             }
             if depth < HELPER_DEPTH {
                 folders.push((path, depth + 1));
@@ -660,8 +667,11 @@ mod tests {
                 "org.sparkle.Auto"
             ]
         );
-        let (ids, _) = bundle_ids_inside(&apps.path().join("Pad.app"));
+        let (ids, complete) = bundle_ids_inside(&apps.path().join("Pad.app"));
+        assert!(complete);
         assert_eq!(ids, ["io.pad.App"]);
+        fs::create_dir_all(apps.path().join("Maker.app/Contents/Helpers/Odd.app")).unwrap();
+        assert!(!bundle_ids_inside(&apps.path().join("Maker.app")).1);
     }
 
     #[test]

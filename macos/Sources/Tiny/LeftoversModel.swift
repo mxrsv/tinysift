@@ -13,10 +13,10 @@ enum LeftoversCopy {
     static let containersUnread = "App containers were not checked. They need Full Disk Access."
     static let placesUnread = "Some folders could not be read, so apps may be missing."
 
-    /// An app on this Mac whose identifier core could not read may own a row.
+    /// An app on this Mac whose identifier, or a helper's, core could not read may own a row.
     static func unidentified(_ names: [String]) -> String {
-        let shown = names.count == 1 ? "“\(names[0])” has" : "\(names.count) installed apps, such as “\(names[0])”, have"
-        return "\(shown) no readable identifier, so files still in use may be listed."
+        let shown = names.count == 1 ? "“\(names[0])”" : "\(names.count) installed apps, such as “\(names[0])”,"
+        return "\(shown) could not be read in full, so files still in use may be listed."
     }
 
     /// `3 items · last changed 14/3/26`: items, since a preference file is no folder.
