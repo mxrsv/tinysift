@@ -130,8 +130,8 @@ fn vendor(id: &str) -> Option<String> {
 }
 
 /// Everything that shows an app is still on this Mac: `inventory` (the apps in
-/// the app folders, with the bundles inside them), Spotlight's applications anywhere, what is
-/// running and the launch jobs. An error when Spotlight knows no app or a
+/// the app folders, with the bundles inside them), Spotlight's applications
+/// anywhere, the apps it leaves out, what is running and the launch jobs. An error when Spotlight knows no app or a
 /// folder of jobs cannot be read: every app would then look gone. Setting
 /// `cancel` ends it early with a part result the caller must drop.
 pub fn present_apps(
@@ -149,17 +149,28 @@ pub fn present_apps(
     let mut ids = spotlight.ids;
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
     // Spotlight takes a data folder named `com.acme.app` for an application.
+    // Looking inside another app's container would make macOS ask.
     let library = home.join("Library");
+    let containers = ["Containers", "Group Containers"].map(|dir| library.join(dir));
     unidentified.retain(|path| {
-        !path.starts_with(&library)
+        !containers.iter().any(|dir| path.starts_with(dir))
+            && (!path.starts_with(&library) || is_bundle(path))
             && !path.starts_with("/System")
             && !inventory.iter().any(|app| path.starts_with(&app.path))
     });
-    for app in unindexed_apps(home, Path::new(super::APPLICATIONS_DIR)) {
-        ids.extend(bundle_ids_inside(&app).0);
+    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
+    for app in unindexed_apps(home, Path::new(super::APPLICATIONS_DIR), &cancelled) {
+        if cancelled() {
+            break;
+        }
+        let (inside, complete) = bundle_ids_inside(&app);
+        if !complete || bundle_id(&app).is_none() {
+            unidentified.push(app);
+        }
+        ids.extend(inside);
     }
     for app in inventory {
-        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        if cancelled() {
             break;
         }
         ids.extend(app.bundle_id.clone());
@@ -211,14 +222,16 @@ fn launch_labels(dir: &Path) -> Result<Vec<String>> {
 /// Folders of the home where tools keep whole apps that Spotlight leaves out.
 const TOOL_APP_DIRS: [&str; 2] = ["Library/Application Support", "Library/Caches"];
 /// How far below such a folder an app is looked for:
-/// `~/.tool/versions/1.2/X.app` is three down.
-const TOOL_APP_DEPTH: usize = 3;
+/// `~/.cache/puppeteer/chrome/<version>/<build>/X.app` is five down.
+const TOOL_APP_DEPTH: usize = 5;
+/// Folders of many small parts and no app.
+const NO_APPS_INSIDE: [&str; 3] = [".git", "_cacache", "node_modules"];
 
 /// The apps Spotlight does not index: in a hidden folder of the home or of
 /// `applications`, and in [`TOOL_APP_DIRS`]. The Trash is left out: an app
 /// there is gone, and macOS asks before it is read. So is macOS's own data,
 /// where Contacts' folder makes it ask too. Links are not followed.
-fn unindexed_apps(home: &Path, applications: &Path) -> Vec<PathBuf> {
+fn unindexed_apps(home: &Path, applications: &Path, cancelled: &dyn Fn() -> bool) -> Vec<PathBuf> {
     let subfolders = |folder: &Path| -> Vec<PathBuf> {
         let entries = fs::read_dir(folder).into_iter().flatten().flatten();
         entries
@@ -239,10 +252,13 @@ fn unindexed_apps(home: &Path, applications: &Path) -> Vec<PathBuf> {
         .collect();
     let mut apps = Vec::new();
     while let Some((folder, depth)) = folders.pop() {
+        if cancelled() {
+            break;
+        }
         for path in subfolders(&folder) {
-            if path.extension() == Some(OsStr::new("app")) && bundle_id(&path).is_some() {
+            if path.extension() == Some(OsStr::new("app")) && is_bundle(&path) {
                 apps.push(path);
-            } else if depth <= TOOL_APP_DEPTH && !is_macos_data(&path) {
+            } else if depth < TOOL_APP_DEPTH && !is_skipped(&path) {
                 folders.push((path, depth + 1));
             }
         }
@@ -250,9 +266,18 @@ fn unindexed_apps(home: &Path, applications: &Path) -> Vec<PathBuf> {
     apps
 }
 
-fn is_macos_data(folder: &Path) -> bool {
+fn is_skipped(folder: &Path) -> bool {
     let name = folder.file_name().and_then(OsStr::to_str);
-    name.is_none_or(|name| name == "AddressBook" || is_macos_own(name))
+    name.is_none_or(|name| {
+        name == "AddressBook" || is_macos_own(name) || NO_APPS_INSIDE.contains(&name)
+    })
+}
+
+/// Whether a folder is an app and not data named like one.
+fn is_bundle(folder: &Path) -> bool {
+    ["Contents/Info.plist", "Info.plist"]
+        .iter()
+        .any(|plist| folder.join(plist).is_file())
 }
 
 /// How far below an app its helpers are looked for:
@@ -700,16 +725,18 @@ mod tests {
         };
         let mut expected = [
             app(home.join(".tool/use/Tool.app")),
-            app(home.join(".tool/versions/1.2/Tool.app")),
+            app(home.join(".cache/tool/chrome/1.2/build/Tool.app")),
             app(home.join("Library/Caches/tool/build/Tool.app")),
             app(applications.join(".Service/Service.app")),
         ];
+        app(home.join(".cache/tool/chrome/1.2/build/deeper/Tool.app"));
+        app(home.join(".cache/node_modules/Tool.app"));
         app(home.join(".Trash/Old.app"));
         app(home.join("Visible/Seen.app"));
         app(home.join("Library/Application Support/AddressBook/Asks.app"));
         // Data, not an app.
         fs::create_dir_all(home.join("Library/Caches/com.acme.app")).unwrap();
-        let mut found = unindexed_apps(&home, &applications);
+        let mut found = unindexed_apps(&home, &applications, &|| false);
         found.sort();
         expected.sort();
         assert_eq!(found, expected);

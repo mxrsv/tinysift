@@ -712,7 +712,7 @@ this Mac left in `~/Library`, for the Applications sheet's Leftovers list. It is
 stores nothing a preview or an execute could take. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+hidden and tool folders Spotlight skips (five levels down), running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
 it left a container or a saved window state, or settings beside other data; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). So an app
 whose vendor still has something on the Mac is missed on purpose. An app on a drive that is not connected, or one outside the app folders that Spotlight has not
 indexed, can still be listed. The call
