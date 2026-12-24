@@ -567,7 +567,7 @@ import TinyEngine
                                stopped: .automationDenied)
         try check(report.deletedCount == 1 && CleanCopy.resultStoppedLine(report)?.contains("not undone") == true
                   && CleanCopy.resultSummary(report).contains("Freed"), "Finder denial keeps earlier deletion and its result visible")
-        let guide = PermissionCopy.facts(.finderAutomation).joined(separator: " ")
+        let guide = PermissionCopy.finderFacts.joined(separator: " ")
         try check(!guide.contains("never deletes permanently") && guide.contains("pruning") && guide.contains("runtime removal"),
                   "the independent guide no longer makes a blanket recovery promise")
     }

@@ -187,19 +187,19 @@ extension Main {
         let size: NSSize
         switch scene {
         case .permissionsFullDisk, .permissionsFinder:
-            size = NSSize(width: 540, height: 720)
             let kind: PermissionKind = scene == .permissionsFinder ? .finderAutomation : .fullDiskAccess
+            size = NSSize(width: 540, height: kind == .finderAutomation ? 720 : 400)
             permissions.showGuide(kind)
             try await render(PermissionGuideView(permissions: permissions, kind: kind).background(Theme.tile), size: size, to: url)
         case .permissionsFullDiskObserved:
             // Access observed in a guide opened from Settings, which keeps no scan: Done. A guide `Allow Full Disk Access` opened closes
             // here and its scan runs (B10).
-            size = NSSize(width: 540, height: 720)
+            size = NSSize(width: 540, height: 260)
             permissions.showGuide(.fullDiskAccess, host: .settings)
             await permissions.refresh([.fullDiskAccess]).value
             try await render(PermissionGuideView(permissions: permissions, kind: .fullDiskAccess).background(Theme.tile), size: size, to: url)
         case .permissionsFullDiskReopen:
-            size = NSSize(width: 540, height: 720)
+            size = NSSize(width: 540, height: 400)
             permissions.allowAccess(thenScan: .boardSmartClean)
             try await render(PermissionGuideView(permissions: permissions, kind: .fullDiskAccess, initialReturned: true)
                 .background(Theme.tile), size: size, to: url)

@@ -239,8 +239,11 @@ A guide opened from Settings never starts a scan.
   app's items to the Trash; Clean moves items to the Trash itself. macOS asks the first time a
   confirmed operation needs Finder; TinySift never asks at launch or while scanning.
 
-Each guide names the running app (TinySift Dev for a local build), spells out the System
-Settings route in case the button does not open the right pane, and has **Check Again**.
+Each guide names the running app (TinySift Dev for a local build), gives the System
+Settings route when the button does not open the right pane, and has **Check Again**.
+The Full Disk Access guide is three steps: open System Settings, click **+** and add TinySift (or turn it on if it is listed), and
+choose **Bypass System Protections** if macOS asks. macOS 27.3 and later no longer take an app dragged into that list, and access to
+chosen folders only leaves scans incomplete.
 Guides opened from Settings stay in that window and work when the main window is closed.
 Opening System Settings or returning to TinySift never counts as granted, starts a scan or
 repeats a move. TinySift does not poll: it looks again when Settings or a guide opens, when

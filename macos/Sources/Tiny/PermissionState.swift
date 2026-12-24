@@ -113,9 +113,6 @@ enum PendingScan: String, CaseIterable, Sendable {
         case .largeFilesHome: .largeFiles
         }
     }
-
-    /// Where the guide's last step says the scan runs once access is observed.
-    var placeName: String { self == .boardSmartClean ? "the board" : screen.title }
 }
 
 /// Only one window presents the shared guide. Settings remains usable when the main window is closed.
@@ -378,16 +375,4 @@ enum UnreadAccess: Equatable {
 
     /// "Full Disk Access may fix that." after the sentence: only when the probe was refused.
     var blamesAccess: Bool { self == .blocked }
-}
-
-// MARK: The guide's app icon (T6)
-
-/// What the Full Disk Access guide's app icon puts on the drag pasteboard: the bundle's file URL as Finder writes it (`NSURL`: the file
-/// URL, the file names and the URL flavours), which System Settings' privacy lists read. SwiftUI's `.draggable` offered only
-/// `public.url` and `public.file-url`, and the list did not take the drop (owner's real-window walk, 2026-12-21, release 0.17 R11).
-enum AppIconDrag {
-    static func writer(for bundle: URL) -> any NSPasteboardWriting { bundle as NSURL }
-
-    /// Copy, link or generic: the list adds the app; a drop never moves or deletes it.
-    static let operations: NSDragOperation = [.copy, .link, .generic]
 }

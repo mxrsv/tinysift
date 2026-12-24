@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 /// The permission guides' state and checks, against a throwaway defaults suite, fake probes and a fake opener.
@@ -15,27 +14,10 @@ import Foundation
         try accessDenialIsRecognisedNarrowly()
         try copyDoesNotOverclaim()
         try settingsHostsTheSharedGuide()
-        try theAppIconDragsAsFinderDoes()
         try await grantedAccessRunsTheKeptScanOnce()
         print(
-            "PASS: 12 permission checks (the app icon drags as Finder does, the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership, a granted access runs the kept scan once)"
+            "PASS: 11 permission checks (the launch asks at the first scan, guide dismissal, Full Disk Access probe, Safari data probe, Finder statuses, explicit refresh, opening settings, denial matching, honest copy, Settings guide ownership, a granted access runs the kept scan once)"
         )
-    }
-
-    /// T6 (owner's real-window walk, 2026-12-21): the guide's app icon writes what a drag from Finder writes, the file names among them,
-    /// and a drop can only copy or link it, never move or delete the app.
-    private static func theAppIconDragsAsFinderDoes() throws {
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("tinysift-test-drag-\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        // What a writer reports and what the pasteboard holds differ: the file names appear only once it is written.
-        pasteboard.clearContents()
-        try check(pasteboard.writeObjects([AppIconDrag.writer(for: URL(fileURLWithPath: "/Applications/TinySift.app"))]),
-                  "the pasteboard takes the icon's drag")
-        let names = pasteboard.propertyList(forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String]
-        try check(pasteboard.types?.contains(.fileURL) == true && names == ["/Applications/TinySift.app"],
-                  "the icon writes the file URL and the file names: \((pasteboard.types ?? []).map(\.rawValue)), \(names ?? [])")
-        try check(AppIconDrag.operations.contains(.copy) && !AppIconDrag.operations.contains(.move)
-                  && !AppIconDrag.operations.contains(.delete), "a drop copies or links, never moves or deletes")
     }
 
     private static func settingsHostsTheSharedGuide() throws {
@@ -208,14 +190,16 @@ import Foundation
                   "a skipped-folder count is not proof of a missing permission")
         try check(PermissionCopy.unreadableFolders(1).hasPrefix("1 folder could"), "one folder is singular")
         try check(PermissionCopy.cleanUnreadable.contains("possible cause"), "Clean's warning is hedged too")
-        for kind in PermissionKind.allCases {
-            let text = (PermissionCopy.facts(kind) + PermissionCopy.steps(kind)).joined(separator: " ")
-            try check(text.contains(PermissionCopy.appName), "\(kind.title) guide names the running app")
-            try check(!text.contains("Terminal"), "\(kind.title) guide never points at Terminal")
+        let fullDisk = PermissionCopy.fullDiskSteps.map(\.spoken).joined(separator: " ")
+        let finder = (PermissionCopy.finderFacts + PermissionCopy.finderSteps).joined(separator: " ")
+        for (title, text) in [("Full Disk Access", fullDisk), ("Finder Automation", finder)] {
+            try check(text.contains(PermissionCopy.appName), "\(title) guide names the running app")
+            try check(!text.contains("Terminal"), "\(title) guide never points at Terminal")
         }
-        try check(PermissionCopy.facts(.fullDiskAccess).contains { $0.contains("cannot promise every file") }, "Full Disk Access is not promised to reach everything")
-        try check(PermissionCopy.steps(.fullDiskAccess).joined().contains("never starts a scan"), "granting access starts no scan")
-        try check(PermissionCopy.steps(.finderAutomation).joined().contains("scan and review again"), "Finder recovery needs a fresh review")
+        // T6: macOS 27.3 took dragging an app into the list away, and its Choose Folders leaves scans incomplete.
+        try check(PermissionCopy.fullDiskSteps.count == 3 && fullDisk.contains("Click +") && fullDisk.contains("Bypass System Protections")
+                  && !fullDisk.lowercased().contains("drag"), "the Full Disk Access guide is three steps that add the app with +: \(fullDisk)")
+        try check(PermissionCopy.finderSteps.joined().contains("scan and review again"), "Finder recovery needs a fresh review")
     }
 
     /// B10 (owner's real-window walk, 2026-12-21): the person pressed Scan, then `Allow Full Disk Access`. Once access is observed in the
