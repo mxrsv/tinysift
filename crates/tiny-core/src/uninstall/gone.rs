@@ -23,7 +23,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::ownership::valid_bundle_id;
 use super::AppEntry;
@@ -99,6 +99,9 @@ const PLACES: [Place; 8] = [
 #[derive(Debug, Default)]
 pub struct PresentApps {
     vendors: HashSet<String>,
+    /// Apps on this Mac whose identifier, or a helper's, could not be read:
+    /// what they keep may be listed as a gone app's.
+    pub unidentified: Vec<PathBuf>,
 }
 
 impl PresentApps {
@@ -108,6 +111,7 @@ impl PresentApps {
                 .into_iter()
                 .filter_map(|id| vendor(id.as_ref()))
                 .collect(),
+            unidentified: Vec::new(),
         }
     }
 
@@ -128,24 +132,35 @@ fn vendor(id: &str) -> Option<String> {
 /// Everything that shows an app is still on this Mac: `inventory` (the apps in
 /// the app folders, with the bundles inside them), Spotlight's applications anywhere, what is
 /// running and the launch jobs. An error when Spotlight knows no app or a
-/// folder of jobs cannot be read: every app would then look gone.
+/// folder of jobs cannot be read: every app would then look gone. Setting
+/// `cancel` ends it early with a part result the caller must drop.
 pub fn present_apps(
     home: &Path,
     inventory: &[AppEntry],
     runner: &dyn CommandRunner,
+    cancel: Option<&AtomicBool>,
 ) -> Result<PresentApps> {
     let spotlight = spotlight_bundle_ids(runner)?;
-    if spotlight.is_empty() {
+    if spotlight.ids.is_empty() {
         return Err(engine_error!(
             "Spotlight lists no apps, so what is installed is unknown"
         ));
     }
-    let mut ids = spotlight;
+    let mut ids = spotlight.ids;
+    let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
+    unidentified.retain(|path| !inventory.iter().any(|app| path.starts_with(&app.path)));
     for app in inventory {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            break;
+        }
         ids.extend(app.bundle_id.clone());
         // Apple's own hold only Apple's, and Xcode alone has thousands of folders.
         if !app.bundle_id.as_deref().is_some_and(is_macos_own) {
-            ids.extend(bundle_ids_inside(&app.path));
+            let (inside, complete) = bundle_ids_inside(&app.path);
+            if !complete || (app.bundle_id.is_none() && inside.is_empty()) {
+                unidentified.push(app.path.clone());
+            }
+            ids.extend(inside);
         }
     }
     ids.extend(running_bundle_ids(home));
@@ -153,7 +168,10 @@ pub fn present_apps(
         ids.extend(launch_labels(&dir)?);
     }
     ids.extend(launch_labels(&home.join(USER_LAUNCH_DIR))?);
-    Ok(PresentApps::from_ids(ids))
+    Ok(PresentApps {
+        unidentified,
+        ..PresentApps::from_ids(ids)
+    })
 }
 
 /// The names of the launch jobs in `dir`, which are their identifiers by
@@ -180,27 +198,35 @@ fn launch_labels(dir: &Path) -> Result<Vec<String>> {
 const HELPER_DEPTH: usize = 6;
 
 /// The identifiers of an app and of the apps, extensions and services inside
-/// it. Links are not followed and `Resources`, which holds no program, is
-/// skipped.
-fn bundle_ids_inside(app: &Path) -> Vec<String> {
+/// it, and whether all of them could be read. Links are not followed.
+fn bundle_ids_inside(app: &Path) -> (Vec<String>, bool) {
+    let mut complete = true;
     let mut ids: Vec<String> = bundle_id(app).into_iter().collect();
     let mut folders = vec![(app.to_path_buf(), 0)];
     while let Some((folder, depth)) = folders.pop() {
-        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let Ok(entries) = fs::read_dir(&folder) else {
+            complete = false;
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                complete = false;
+                continue;
+            };
             if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
             }
             let path = entry.path();
             let extension = path.extension().and_then(OsStr::to_str);
-            if matches!(extension, Some("app" | "appex" | "xpc")) {
+            if matches!(extension, Some("app" | "appex" | "xpc" | "systemextension")) {
                 ids.extend(bundle_id(&path));
             }
-            if depth < HELPER_DEPTH && entry.file_name() != "Resources" {
+            if depth < HELPER_DEPTH {
                 folders.push((path, depth + 1));
             }
         }
     }
-    ids
+    (ids, complete)
 }
 
 /// A bundle's identifier, from a Mac bundle's `Contents` or, for an iPhone or
@@ -617,11 +643,24 @@ mod tests {
             "org.shell.window",
         );
         plist(&format!("{updater}/Contents"), "net.update.Up");
+        plist(
+            "Maker.app/Contents/Frameworks/S.framework/Versions/A/Resources/Auto.app/Contents",
+            "org.sparkle.Auto",
+        );
         plist("Pad.app/Wrapper/Pad.app", "io.pad.App");
-        let mut ids = bundle_ids_inside(&apps.path().join("Maker.app"));
+        let (mut ids, complete) = bundle_ids_inside(&apps.path().join("Maker.app"));
         ids.sort();
-        assert_eq!(ids, ["com.maker.App", "net.update.Up", "org.shell.window"]);
-        let ids = bundle_ids_inside(&apps.path().join("Pad.app"));
+        assert!(complete);
+        assert_eq!(
+            ids,
+            [
+                "com.maker.App",
+                "net.update.Up",
+                "org.shell.window",
+                "org.sparkle.Auto"
+            ]
+        );
+        let (ids, _) = bundle_ids_inside(&apps.path().join("Pad.app"));
         assert_eq!(ids, ["io.pad.App"]);
     }
 
@@ -635,7 +674,40 @@ mod tests {
             0,
             "",
         );
-        let present = present_apps(home.0.path(), &[], &empty);
+        let present = present_apps(home.0.path(), &[], &empty, None);
         assert!(present.is_err());
+    }
+
+    #[test]
+    fn an_app_with_no_identifier_is_named() {
+        use crate::clean::runner::test_support::MockRunner;
+        let home = Home::new();
+        let nameless = home.path("Apps/Nameless.app");
+        fs::create_dir_all(&nameless).unwrap();
+        let listed = AppEntry {
+            name: "Nameless".into(),
+            path: nameless.clone(),
+            bundle_id: None,
+            size: 0,
+            last_used_days: None,
+        };
+        let spotlight = format!(
+            "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n\
+             /Tools/Odd.app   kMDItemCFBundleIdentifier = (null)\n\
+             {}   kMDItemCFBundleIdentifier = (null)\n",
+            nameless.display()
+        );
+        let runner = MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            &spotlight,
+        );
+        let present = present_apps(home.0.path(), &[listed], &runner, None).unwrap();
+        assert!(present.claims("com.other.Draw"));
+        assert_eq!(
+            present.unidentified,
+            [PathBuf::from("/Tools/Odd.app"), nameless]
+        );
     }
 }

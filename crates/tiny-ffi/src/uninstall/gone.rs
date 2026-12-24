@@ -30,6 +30,9 @@ pub struct FfiGoneApps {
     pub apps: Vec<FfiGoneApp>,
     /// Folders that could not be read in full, so apps may be missing.
     pub unread_places: Vec<String>,
+    /// The names of apps on this Mac whose identifier could not be read: what
+    /// they keep may be listed.
+    pub unidentified_apps: Vec<String>,
 }
 
 #[uniffi::export]
@@ -71,7 +74,7 @@ impl TinySession {
         }
         let inventory = catalog.twin_inventory(&home)?;
         token.check()?;
-        let present = present_apps(&home, &inventory, runner)?;
+        let present = present_apps(&home, &inventory, runner, Some(token.flag()))?;
         token.check()?;
         let now = unix_seconds(SystemTime::now());
         let found = find_gone_apps(&home, &present, with_containers, now, Some(token.flag()));
@@ -79,6 +82,12 @@ impl TinySession {
         Ok(FfiGoneApps {
             apps: found.apps.into_iter().map(record).collect(),
             unread_places: found.unread_places.iter().map(|p| lossy(p)).collect(),
+            unidentified_apps: present
+                .unidentified
+                .iter()
+                .filter_map(|app| app.file_stem())
+                .map(|name| name.to_string_lossy().into_owned())
+                .collect(),
         })
     }
 }

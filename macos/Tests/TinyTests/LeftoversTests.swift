@@ -108,6 +108,8 @@ import TinyEngine
         var two = app
         two.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
         try check(LeftoversCopy.reason(two).hasPrefix("2 items · "), "a preference file is an item, not a folder")
+        try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” has no") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
+                  "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")
     }
 }
@@ -123,7 +125,7 @@ private actor FakeLeftoversEngine: LeftoversEngine {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
         asked.append(withContainers)
         switch answer {
-        case .success(let apps): return FfiGoneApps(apps: apps, unreadPlaces: [])
+        case .success(let apps): return FfiGoneApps(apps: apps, unreadPlaces: [], unidentifiedApps: [])
         case .failure(let error): throw error
         case .waitsForStop:
             while !token.isCancelled() { try await Task.sleep(for: .milliseconds(2)) }

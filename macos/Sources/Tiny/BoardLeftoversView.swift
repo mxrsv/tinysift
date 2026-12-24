@@ -35,6 +35,9 @@ struct BoardLeftoversView: View {
                 }
             }
             if !found.unreadPlaces.isEmpty { BoardToolNotice(text: LeftoversCopy.placesUnread) { EmptyView() } }
+            if !found.apps.isEmpty, !found.unidentifiedApps.isEmpty {
+                BoardToolNotice(text: LeftoversCopy.unidentified(found.unidentifiedApps)) { EmptyView() }
+            }
             if found.apps.isEmpty {
                 message(LeftoversCopy.noneTitle)
             } else {

@@ -123,19 +123,31 @@ impl Default for AppOrphans {
 
 /// The bundle identifiers Spotlight has for applications, from its answer
 /// alone: opening an app in Downloads or on another disk can make macOS ask
-/// the person. Empty when Spotlight is off, not ready or refused: what is
-/// installed is then unknown.
-pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Vec<String>> {
+/// the person. No identifier at all when Spotlight is off, not ready or
+/// refused: what is installed is then unknown.
+pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<SpotlightApps> {
     let out = run_tool(runner, "mdfind", &MDFIND_ARGS)?;
     if !out.success() {
-        return Ok(Vec::new());
+        return Ok(SpotlightApps::default());
     }
-    let ids = out.stdout.lines().filter_map(|line| {
-        let (_, id) = line.rsplit_once(ATTR_SEPARATOR)?;
-        let id = id.trim();
-        (!id.is_empty() && id != ATTR_NULL).then(|| id.to_string())
-    });
-    Ok(ids.collect())
+    let mut apps = SpotlightApps::default();
+    for line in out.stdout.lines() {
+        let (path, id) = line.rsplit_once(ATTR_SEPARATOR).unwrap_or((line, ""));
+        match id.trim() {
+            "" | ATTR_NULL if path.trim().is_empty() => {}
+            "" | ATTR_NULL => apps.unidentified.push(path.trim().into()),
+            id => apps.ids.push(id.to_string()),
+        }
+    }
+    Ok(apps)
+}
+
+/// What Spotlight says about the applications it knows.
+#[derive(Debug, Default)]
+pub(crate) struct SpotlightApps {
+    pub ids: Vec<String>,
+    /// The applications it has no identifier for.
+    pub unidentified: Vec<std::path::PathBuf>,
 }
 
 /// What Spotlight says is installed.

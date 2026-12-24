@@ -136,7 +136,7 @@ private struct LeftoversFixtureEngine: LeftoversEngine {
         }
         return FfiGoneApps(apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
                                   app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400),
-                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400)], unreadPlaces: [])
+                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400)], unreadPlaces: [], unidentifiedApps: [])
     }
 }
 #endif
