@@ -998,8 +998,6 @@ struct BoardToolList<Content: View>: View {
                 places.record(BoardToolHold.topID, BoardReviewPlaces.Place(y: top, height: 0, viewport: 0))
             }
             .padding(.bottom, Theme.Space.s4)
-            .onKeyPress(.downArrow) { move(1) }
-            .onKeyPress(.upArrow) { move(-1) }
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
             .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
@@ -1009,11 +1007,19 @@ struct BoardToolList<Content: View>: View {
         if let above {
             VStack(alignment: .leading, spacing: 0) {
                 above
-                stack.padding(.horizontal, BoardLayout.sheetInset)
+                rowStack
             }
         } else {
-            stack.padding(.horizontal, BoardLayout.sheetInset)
+            rowStack
         }
+    }
+
+    /// The rows with their arrow keys: a button in `above` that has the focus takes no arrow.
+    private var rowStack: some View {
+        stack
+            .padding(.horizontal, BoardLayout.sheetInset)
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.upArrow) { move(-1) }
     }
 
     private var hold: BoardToolHold? {
