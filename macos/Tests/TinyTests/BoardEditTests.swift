@@ -202,6 +202,14 @@ import Foundation
         try check(hidden.isSuperset(of: ["cpu", "disk", "tool.duplicates", "limit-claudeCode", "limit-codex", "sessions"]) && !hidden.contains("memory"),
                   "a hidden sidebar page's tile starts hidden (D123): \(hidden)")
         try check(!hidden.contains("smart-clean"), "Smart Clean never")
+        let idle = BoardAgents(limits: [], sessions: []).tiles
+        try check(editor.arrangement.arranged(idle, in: .agents).shown.isEmpty
+                  && editor.arrangement.arranged(idle, in: .agents).hidden.map(\.id) == ["agents-none"],
+                  "with no agent running, the tile that says so waits in the tray with Sessions")
+        var restored = editor.arrangement
+        restored.show("agents-none")
+        try check(!restored.hidden.contains("sessions") && restored.arranged(idle, in: .agents).shown.map(\.id) == ["agents-none"],
+                  "its + brings Sessions back")
         editor.change { $0.show("cpu") }
         let again = BoardEditor(defaults: store)
         again.seed(hiddenPages: [.cpu, .memory])

@@ -61,9 +61,11 @@ struct BoardArrangement: Equatable, Codable, Sendable {
     static let standard = BoardArrangement()
 
     /// A tile's key in the saved layout. A tool's tile id is its page's title, which can be renamed, so its key is the page's case name;
-    /// every other tile's id is stable already (a limit tile's holds its tool and account, D122).
+    /// every other tile's id is stable already (a limit tile's holds its tool and account, D122). The tile that says no agent runs stands
+    /// in for Sessions, so it hides and comes back with it.
     static func key(_ tileID: String) -> String {
-        BoardLayout.toolScreens.first { $0.rawValue == tileID }.map(key(of:)) ?? tileID
+        if tileID == "agents-none" { return "sessions" }
+        return BoardLayout.toolScreens.first { $0.rawValue == tileID }.map(key(of:)) ?? tileID
     }
 
     static func key(of tool: AppState.Screen) -> String { "tool.\(String(describing: tool))" }
@@ -114,8 +116,8 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         let full = fullOrder(free, in: strip)
         let rank = Dictionary(uniqueKeysWithValues: full.enumerated().map { ($1, $0) })
         let sorted = free.sorted { rank[Self.key($0.id), default: 0] < rank[Self.key($1.id), default: 0] }
-        return (sorted.filter { !hidden.contains(Self.key($0.id)) } + tiles.filter { Self.isLocked($0.id) },
-                sorted.filter { hidden.contains(Self.key($0.id)) })
+        let all = sorted + tiles.filter { Self.isLocked($0.id) }
+        return (all.filter { !hidden.contains(Self.key($0.id)) }, all.filter { hidden.contains(Self.key($0.id)) })
     }
 
     private func fullOrder(_ free: [BoardTileContent], in strip: BoardStripID) -> [String] {
