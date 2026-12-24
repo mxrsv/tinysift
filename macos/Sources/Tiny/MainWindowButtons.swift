@@ -12,11 +12,16 @@ import AppKit
     private static var tokens: [NSObjectProtocol] = []
     /// Placing moves the views it watches; its own moves must not place again.
     private static var placing = false
+    /// macOS's own distance from one button to the next, read once, before the first move: AppKit moves the buttons one at a time, so
+    /// a distance read between two of its moves is wrong.
+    private static var step: CGFloat?
 
     static func attach(to window: NSWindow) {
         guard attached !== window else { return }
         for token in tokens { NotificationCenter.default.removeObserver(token) }
         attached = window
+        let buttons = buttons(of: window)
+        if step == nil, buttons.count > 1 { step = buttons[1].frame.minX - buttons[0].frame.minX }
         place(in: window)
         tokens = [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                   NSWindow.didExitFullScreenNotification, NSWindow.didChangeBackingPropertiesNotification].map { name in
@@ -24,8 +29,8 @@ import AppKit
                 MainActor.assumeIsolated { if let window { place(in: window) } }
             }
         }
-        let buttons = buttons(of: window)
-        for view in buttons + [buttons.first?.superview?.superview].compactMap({ $0 }) {
+        let titlebar = buttons.first?.superview
+        for view in buttons + [titlebar, titlebar?.superview].compactMap({ $0 }) {
             view.postsFrameChangedNotifications = true
             tokens.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak window] _ in
                 MainActor.assumeIsolated { if let window { place(in: window) } }
@@ -43,14 +48,13 @@ import AppKit
         defer { placing = false }
         let buttons = buttons(of: window)
         // The titlebar inside its container: the container grows to the bar's height, so the moved buttons still take their clicks.
-        guard let close = buttons.first, let titlebar = close.superview, let container = titlebar.superview, let frame = container.superview,
+        guard let step, let close = buttons.first, let titlebar = close.superview, let container = titlebar.superview, let frame = container.superview,
               frame === window.contentView?.superview,
               buttons.allSatisfy({ $0.superview === titlebar }) else { return }
         let height = BoardLayout.topBar
         let room = NSRect(x: container.frame.minX, y: frame.isFlipped ? 0 : frame.bounds.height - height, width: container.frame.width, height: height)
         if container.frame != room { container.frame = room }
         if titlebar.frame != container.bounds { titlebar.frame = container.bounds }
-        let step = buttons.count > 1 ? buttons[1].frame.minX - close.frame.minX : 0
         for (index, button) in buttons.enumerated() {
             let origin = NSPoint(x: BoardLayout.windowButtonInset + CGFloat(index) * step, y: ((height - button.frame.height) / 2).rounded())
             if button.frame.origin != origin { button.setFrameOrigin(origin) }
