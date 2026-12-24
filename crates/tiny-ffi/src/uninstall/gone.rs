@@ -22,15 +22,13 @@ pub struct FfiGoneApp {
     pub size_bytes: u64,
     /// When any of its files last changed, in seconds since 1970.
     pub last_changed_at: i64,
-    /// Part of it could not be read: `size_bytes` is a minimum.
-    pub partly_unread: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiGoneApps {
     /// Largest first.
     pub apps: Vec<FfiGoneApp>,
-    /// Folders that could not be listed, so apps may be missing.
+    /// Folders that could not be read in full, so apps may be missing.
     pub unread_places: Vec<String>,
 }
 
@@ -45,7 +43,12 @@ impl TinySession {
         with_containers: bool,
         token: Arc<CancellationToken>,
     ) -> Result<FfiGoneApps, FfiError> {
-        self.list_gone_apps(with_containers, &token, &SystemCatalog, app_runner())
+        self.list_gone_apps(
+            with_containers,
+            &token,
+            &SystemCatalog,
+            app_runner().as_ref(),
+        )
     }
 }
 
@@ -57,7 +60,7 @@ impl TinySession {
         with_containers: bool,
         token: &CancellationToken,
         catalog: &dyn AppCatalog,
-        runner: Arc<dyn CommandRunner>,
+        runner: &dyn CommandRunner,
     ) -> Result<FfiGoneApps, FfiError> {
         let _gate = self.begin_scan(ScanSlot::GoneApps)?;
         let home = self.clean_home()?;
@@ -67,12 +70,8 @@ impl TinySession {
             });
         }
         let inventory = catalog.twin_inventory(&home)?;
-        let ids = inventory
-            .into_iter()
-            .filter_map(|app| app.bundle_id)
-            .collect();
         token.check()?;
-        let present = present_apps(&home, ids, runner)?;
+        let present = present_apps(&home, &inventory, runner)?;
         token.check()?;
         let now = unix_seconds(SystemTime::now());
         let found = find_gone_apps(&home, &present, with_containers, now, Some(token.flag()));
@@ -90,7 +89,6 @@ fn record(app: GoneApp) -> FfiGoneApp {
         paths: app.paths.iter().map(|path| lossy(path)).collect(),
         size_bytes: app.size,
         last_changed_at: app.last_changed,
-        partly_unread: app.partly_unread,
     }
 }
 
@@ -153,11 +151,10 @@ mod tests {
         containers: bool,
         spotlight: &'static str,
     ) -> Result<FfiGoneApps, FfiError> {
-        let runner = Arc::new(Spotlight(spotlight));
         let token = CancellationToken::new();
         world
             .session
-            .list_gone_apps(containers, &token, &world.catalog, runner)
+            .list_gone_apps(containers, &token, &world.catalog, &Spotlight(spotlight))
     }
 
     #[test]
@@ -170,7 +167,6 @@ mod tests {
             found.apps[0].paths,
             [lossy(&world.lib("Containers/zz.gone.App"))]
         );
-        assert!(!found.apps[0].partly_unread);
         assert!(found.unread_places.is_empty());
         assert!(!world.session.is_busy());
         assert!(list(&world, false, KNOWN).unwrap().apps.is_empty());
@@ -199,10 +195,9 @@ mod tests {
         drop(write);
         let token = CancellationToken::new();
         token.cancel();
-        let runner = Arc::new(Spotlight(KNOWN));
         let ended = world
             .session
-            .list_gone_apps(true, &token, &world.catalog, runner);
+            .list_gone_apps(true, &token, &world.catalog, &Spotlight(KNOWN));
         assert!(matches!(ended, Err(FfiError::Cancelled)));
     }
 }

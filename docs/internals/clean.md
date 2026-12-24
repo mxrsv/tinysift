@@ -711,9 +711,10 @@ is on, so a release build does not look.
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. It is read-only: it returns paths to show, no item ID, and
 stores nothing a preview or an execute could take. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
-macOS's own; nothing in the app folders, in Spotlight, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
-it left a container or a saved window state, or settings beside other data; and none of it changed for 14 days (`IDLE_DAYS`). So an app
-whose vendor still has something on the Mac is missed on purpose. An app on a drive that is not connected can still be listed. The call
+macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+it left a container or a saved window state, or settings beside other data; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). So an app
+whose vendor still has something on the Mac is missed on purpose. An app on a drive that is not connected, or one outside the app folders that Spotlight has not
+indexed, can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
 on: without it macOS would ask. The list exists only while

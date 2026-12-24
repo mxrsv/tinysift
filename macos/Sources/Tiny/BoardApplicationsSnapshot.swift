@@ -131,12 +131,11 @@ extension Main {
 /// Made-up leftovers for the scene: nothing is read.
 private struct LeftoversFixtureEngine: LeftoversEngine {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
-        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64, partly: Bool = false) -> FfiGoneApp {
-            FfiGoneApp(bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed,
-                       partlyUnread: partly)
+        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64) -> FfiGoneApp {
+            FfiGoneApp(bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed)
         }
         return FfiGoneApps(apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
-                                  app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400, partly: true),
+                                  app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400),
                                   app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400)], unreadPlaces: [])
     }
 }

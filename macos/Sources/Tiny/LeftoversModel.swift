@@ -5,6 +5,7 @@ import TinyEngine
 /// records: a row is something to look at in Finder and nothing else.
 enum LeftoversCopy {
     static let scanningTitle = "Scanning for leftovers…"
+    static let stoppingTitle = "Stopping…"
     static let failedTitle = "The scan couldn’t finish"
     static let stoppedTitle = "Scan stopped"
     static let noneTitle = "No leftovers found"
@@ -19,10 +20,7 @@ enum LeftoversCopy {
         return "\(app.paths.count) \(app.paths.count == 1 ? "item" : "items") · last changed \(changed)"
     }
 
-    /// The size, a floor when part of it could not be read.
-    static func size(_ app: FfiGoneApp) -> String { CleanSizeMark.floor(app.partlyUnread).write(CleanCopy.bytes(app.sizeBytes)) }
-
-    static func spoken(_ app: FfiGoneApp) -> String { [app.bundleId, reason(app), size(app)].joined(separator: ", ") }
+    static func spoken(_ app: FfiGoneApp) -> String { [app.bundleId, reason(app), CleanCopy.bytes(app.sizeBytes)].joined(separator: ", ") }
 
     /// A path in a row's menu: `Containers/com.acme.Paint`, without the `~/Library` they all share.
     static func place(_ path: String) -> String {

@@ -23,7 +23,7 @@ struct BoardLeftoversView: View {
         case .idle:
             message(leftovers.scanHeld ?? LeftoversCopy.scanningTitle, spinning: true)
         case .scanning:
-            message(LeftoversCopy.scanningTitle, spinning: true)
+            message(leftovers.stopping ? LeftoversCopy.stoppingTitle : LeftoversCopy.scanningTitle, spinning: true)
         case .stopped:
             message(LeftoversCopy.stoppedTitle)
         case .failed(let why):
@@ -70,7 +70,7 @@ private struct BoardLeftoversRow: View {
                         .numerals().lineLimit(1).mayCutOff()
                 }
                 Spacer(minLength: Theme.Space.s2)
-                Text(verbatim: LeftoversCopy.size(app)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+                Text(verbatim: CleanCopy.bytes(app.sizeBytes)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
                     .numerals().lineLimit(1).fixedSize()
             }
             .accessibilityElement(children: .ignore)
@@ -90,5 +90,5 @@ private struct BoardLeftoversRow: View {
         }
     }
 
-    private func reveal() { if let path = app.paths.first { Finder.reveal(path) } }
+    private func reveal() { if let path = app.paths.lazy.compactMap({ Finder.existing($0) }).first { Finder.reveal(path) } }
 }

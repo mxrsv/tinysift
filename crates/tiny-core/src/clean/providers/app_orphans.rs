@@ -121,10 +121,21 @@ impl Default for AppOrphans {
     }
 }
 
-/// The bundle identifiers of the applications Spotlight knows. Empty when
-/// Spotlight is off, not ready or refused: what is installed is then unknown.
-pub(crate) fn spotlight_bundle_ids(runner: Arc<dyn CommandRunner>) -> Result<HashSet<String>> {
-    Ok(AppOrphans::with_runner(runner).installed_apps()?.ids)
+/// The bundle identifiers Spotlight has for applications, from its answer
+/// alone: opening an app in Downloads or on another disk can make macOS ask
+/// the person. Empty when Spotlight is off, not ready or refused: what is
+/// installed is then unknown.
+pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Vec<String>> {
+    let out = run_tool(runner, "mdfind", &MDFIND_ARGS)?;
+    if !out.success() {
+        return Ok(Vec::new());
+    }
+    let ids = out.stdout.lines().filter_map(|line| {
+        let (_, id) = line.rsplit_once(ATTR_SEPARATOR)?;
+        let id = id.trim();
+        (!id.is_empty() && id != ATTR_NULL).then(|| id.to_string())
+    });
+    Ok(ids.collect())
 }
 
 /// What Spotlight says is installed.

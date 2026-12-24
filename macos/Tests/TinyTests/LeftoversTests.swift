@@ -2,7 +2,7 @@ import Foundation
 import TinyEngine
 
 /// The Applications sheet's Leftovers list (`LeftoversState`, `LeftoversCopy`): containers are read only with Full Disk Access and again
-/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, the list exists
+/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the list exists
 /// only behind its switch, a running scan holds the writes elsewhere, and a row's words.
 @MainActor enum LeftoversTests {
     static func run() async throws {
@@ -10,14 +10,15 @@ import TinyEngine
         try await aWriteElsewhereHoldsTheScan()
         try await stopEndsTheScanAndNoneFollows()
         try await aFailureWaitsForAPress()
+        try await aClosedSheetForgetsTheList()
         try await theListIsBehindItsSwitch()
         try await aRunningScanHoldsWritesElsewhere()
         try theWordsOfARow()
-        print("PASS: 7 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, the switch and the counts, a running scan named to other writes, a row's words)")
+        print("PASS: 8 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words)")
     }
 
     private static let app = FfiGoneApp(bundleId: "com.acme.Paint", paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
-                                        lastChangedAt: 1_773_446_400, partlyUnread: false)
+                                        lastChangedAt: 1_773_446_400)
 
     private static func containersWaitForFullDiskAccess() async throws {
         let engine = FakeLeftoversEngine(.success([app])), state = LeftoversState(engine: engine)
@@ -60,6 +61,17 @@ import TinyEngine
         try check(!state.needsScan && state.found == nil, "no list and no retry on its own")
     }
 
+    private static func aClosedSheetForgetsTheList() async throws {
+        let state = LeftoversState(engine: FakeLeftoversEngine(.success([app])))
+        await state.scan()?.value
+        state.leave()
+        try check(state.found == nil && state.needsScan, "the next sheet scans again")
+        let running = LeftoversState(engine: FakeLeftoversEngine(.waitsForStop)), task = running.scan()
+        running.leave()
+        await task?.value
+        try check(running.phase == .idle && running.needsScan, "a scan nobody waits for ends, and the next sheet starts its own")
+    }
+
     private static func theListIsBehindItsSwitch() async throws {
         defer { LeftoversSwitch.override = nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
@@ -93,13 +105,10 @@ import TinyEngine
 
     private static func theWordsOfARow() throws {
         try check(LeftoversCopy.reason(app).hasPrefix("1 item · last changed "), "one item")
-        var partly = app
-        partly.partlyUnread = true
-        partly.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
-        try check(LeftoversCopy.reason(partly).hasPrefix("2 items · "), "a preference file is an item, not a folder")
-        try check(LeftoversCopy.size(partly) != LeftoversCopy.size(app) && LeftoversCopy.size(partly).contains(CleanCopy.bytes(2_000_000)),
-                  "a size read in part says it is a floor")
-        try check(LeftoversCopy.place(partly.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")
+        var two = app
+        two.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
+        try check(LeftoversCopy.reason(two).hasPrefix("2 items · "), "a preference file is an item, not a folder")
+        try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")
     }
 }
 

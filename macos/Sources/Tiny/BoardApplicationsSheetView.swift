@@ -495,7 +495,10 @@ struct BoardApplicationsSheetHost: View {
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
         }
-        .onDisappear { _ = sheet.close() }
+        .onDisappear {
+            _ = sheet.close()
+            state.leftovers.leave()
+        }
     }
 
     private func close() {

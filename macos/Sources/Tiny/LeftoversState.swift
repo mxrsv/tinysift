@@ -35,6 +35,8 @@ final class LeftoversState {
     /// Whether Full Disk Access was seen on. Without it a read of another app's container makes macOS ask, so the scan leaves them out.
     @ObservationIgnored var readsContainers: () -> Bool = { false }
     @ObservationIgnored private let engine: any LeftoversEngine
+    /// The sheet closed while the scan ran: its result is dropped.
+    @ObservationIgnored private var left = false
     @ObservationIgnored private var token: CancellationToken?
 
     init(engine: any LeftoversEngine) { self.engine = engine }
@@ -61,6 +63,7 @@ final class LeftoversState {
         let containers = readsContainers(), token = CancellationToken(), engine = engine
         self.token = token
         stopping = false
+        left = false
         phase = .scanning
         return Task {
             do {
@@ -71,6 +74,7 @@ final class LeftoversState {
                 phase = .failed(ActionCopy.describe(error))
             }
             self.token = nil
+            if left { phase = .idle }
         }
     }
 
@@ -78,5 +82,15 @@ final class LeftoversState {
         guard isScanning else { return }
         stopping = true
         token?.cancel()
+    }
+
+    /// The sheet closed. The next one scans again, so an app installed since is never listed as gone.
+    func leave() {
+        guard isScanning else {
+            phase = .idle
+            return
+        }
+        left = true
+        stop()
     }
 }
