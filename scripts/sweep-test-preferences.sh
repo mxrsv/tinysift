@@ -8,14 +8,15 @@
 # only the default PREFIX matches. Files older than MARK stay.
 set -euo pipefail
 PREFERENCES="${TINY_PREFERENCES_DIR:-$HOME/Library/Preferences}"
-# macOS writes a settings file a moment after the change, also after the program has ended: look until two passes in a row find nothing.
-PASSES=15
+# macOS writes a settings file a moment after the change, also after the program has ended: look until five passes in
+# a row, a second apart, find nothing.
+PASSES=20
+QUIET_PASSES="${TINY_PREFERENCES_QUIET:-5}"
 [ $# -ge 1 ] || { echo "usage: $0 MARK [PREFIX] | --check" >&2; exit 2; }
 [ -d "$PREFERENCES" ] || exit 0
 
 if [ "$1" = --check ]; then
-  # What macOS still writes after the run counts too.
-  sleep "${TINY_PREFERENCES_WAIT:-5}"
+  [ -r "$PREFERENCES" ] || { echo "FAIL: cannot read $PREFERENCES" >&2; exit 1; }
   HEX='[0-9A-F]'
   LEFT="$(find "$PREFERENCES" -maxdepth 1 -type f \( -name 'tinysift-*.plist' -o -name 'com.mxrsv.tinysift.updater-check.*.plist' \) || true)"
   # A suite named with a UUID outside the prefix is one the sweep cannot know.
@@ -40,7 +41,7 @@ for ((PASS = 1; PASS <= PASSES; PASS++)); do
   FOUND="$({ find "$PREFERENCES" -maxdepth 1 -type f -newer "$MARK" \( "${NAMES[@]}" \) -print -delete 2>/dev/null || true; } | wc -l)"
   REMOVED=$((REMOVED + FOUND))
   if [ "$FOUND" -gt 0 ]; then QUIET=0; else QUIET=$((QUIET + 1)); fi
-  [ "$QUIET" -lt 2 ] || break
+  [ "$QUIET" -lt "$QUIET_PASSES" ] || break
   sleep 1
 done
 echo "Removed $REMOVED settings files left by test runs"
