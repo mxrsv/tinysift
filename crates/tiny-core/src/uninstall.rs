@@ -1,4 +1,5 @@
 mod checked;
+mod family;
 mod gone;
 mod named;
 mod ownership;
@@ -8,8 +9,11 @@ pub use checked::{
     CheckedLeftovers, CheckedPlan, ItemResult, LeftoversContext, StillGone, StopReason,
     UninstallContext, UninstallRefusal, UninstallReport,
 };
-pub use gone::{find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, IDLE_DAYS};
-pub use named::{name_claimant, NAMED_KEPT_REASON};
+pub use gone::{
+    find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, UnsureLeftovers,
+    UnsureWhy, IDLE_DAYS,
+};
+pub use named::{LeftoverClaims, NAMED_KEPT_REASON};
 pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Ownership};
 
 use crate::engine_error;

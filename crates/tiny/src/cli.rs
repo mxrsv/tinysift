@@ -280,6 +280,7 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
             all_build_output: false,
             build_output_safe_days:
                 tiny_core::clean::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS,
+            quiet_worktrees: false,
             include_trash: false,
             tool_commands: false,
             measure_held: false,
@@ -305,7 +306,7 @@ impl From<&UninstallOpts> for tiny_core::options::UninstallOptions {
             shallow: value.shallow,
             leftovers_only: value.leftovers_only,
             force: value.force,
-            by_name: tiny_core::options::NameSearch::On,
+            by_name: tiny_core::options::NameSearch::Narrow,
         }
     }
 }

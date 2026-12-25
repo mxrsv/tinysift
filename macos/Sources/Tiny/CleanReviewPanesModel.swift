@@ -226,6 +226,7 @@ import TinyEngine
         if CleanState.isSensitive(candidate) { return "Looks private" }
         if let process = candidate.inUseBy { return CleanCopy.heldAtScan(by: process) }
         if category.id == "pnpm", ToolLeftoversSwitch.isOn { return ToolLeftovers.pnpmFact(candidate.evidence) }
+        if SmartCleanBuildOutputSwitch.covers(category.id), let words = projectFact(candidate, now: now) { return words }
         let activity = lastActivity(candidate.evidence)
         let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path).map { _ in ToolLeftovers.headlessChromeOrigin }
         if let owner = leftover ?? owner(candidate.evidence) {
@@ -259,6 +260,23 @@ import TinyEngine
         return candidate.risk == .safe ? "" : "Review first"
     }
 
+    /// Smart Clean's build output: what core went by when it sorted the folder (`project_quiet`). Nil for a virtualenv no process works
+    /// beside, which keeps the rule every other project folder has.
+    private static func projectFact(_ candidate: FfiCleanCandidate, now: Date) -> String? {
+        let evidence = candidate.evidence
+        if evidence.contains(.workedIn) { return "In use by a running program" }
+        guard !evidence.contains(.venvMarker) else { return nil }
+        if evidence.contains(.notGitRepo) {
+            let edited = lastActivity(evidence).map { "edited \(ago(daysSince($0, now)))" }
+            return [SmartCleanBuildOutputCopy.notInGit, edited].compactMap { $0 }.joined(separator: " · ")
+        }
+        let stopped = evidence.lazy.compactMap { fact -> Int64? in if case .lastActivity(let at) = fact { at } else { nil } }.first
+        guard let age = stopped.map({ daysSince($0, now) }) else { return "Activity unknown" }
+        guard candidate.risk == .safe else { return "In use · edited \(ago(age))" }
+        let idle = age == 0 ? "edited today" : "idle for \(days(age))"
+        return evidence.contains(.mergedBranch) ? "Merged · \(idle)" : idle.prefix(1).uppercased() + idle.dropFirst()
+    }
+
     /// The app or tool core named as a cache's owner, or that none claims it; nil for an item that is not a cache.
     private static func owner(_ evidence: [FfiEvidence]) -> String? {
         for fact in evidence {
@@ -274,7 +292,7 @@ import TinyEngine
     private static func lastActivity(_ evidence: [FfiEvidence]) -> Int64? {
         evidence.compactMap { fact -> Int64? in
             switch fact {
-            case .modified(let at), .lastCommit(let at), .manifestModified(_, let at): at
+            case .modified(let at), .lastCommit(let at), .manifestModified(_, let at), .lastActivity(let at): at
             default: nil
             }
         }.max()

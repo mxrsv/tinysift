@@ -164,8 +164,7 @@ import TinyEngine
                       members: Set<String>, bytes: UInt64)] = []
         for id in ids {
             guard let category = live[id] else { continue }
-            let inBuildOutput = CleanState.group(of: category) == .buildOutput
-            let held = Set(category.candidates.filter { part.holds($0, inBuildOutput: inBuildOutput) }.map(\.id))
+            let held = Set(part.items(of: category).map(\.id))
             // Largest first, so the item that holds the space is at the top (owner, 2026-11-14).
             let sizes = Dictionary(category.candidates.map { ($0.id, $0.sizeBytes) }, uniquingKeysWith: max)
             let items = panes.items(in: id).filter { held.contains($0.id) }
@@ -216,7 +215,7 @@ import TinyEngine
     /// only, so Recent Projects never repeats it.
     private static func refusedNote(_ category: FfiCleanCategory, items: [CleanReviewPanesModel.Item], part: CleanBuildOutputPart) -> String? {
         var refused = category.refused
-        if CleanState.group(of: category) == .buildOutput {
+        if CleanState.group(of: category) == .buildOutput || SmartCleanBuildOutputSwitch.covers(category.id) {
             let holder = { (path: String) in (path as NSString).deletingLastPathComponent }
             let here = Set(items.map { holder($0.fullPath) })
             let listed = Set(category.candidates.map { holder($0.path) })
@@ -291,7 +290,7 @@ import TinyEngine
     }
 
     /// As a card's mark: nothing of it ticked is off; everything a click takes ticked is on; anything else is mixed.
-    private static func mark(members: Set<String>, pool: Set<String>, ticked: Set<String>) -> ListCheck {
+    nonisolated static func mark(members: Set<String>, pool: Set<String>, ticked: Set<String>) -> ListCheck {
         let on = members.intersection(ticked)
         if on.isEmpty { return .off }
         return on.isSuperset(of: pool) ? .on : .mixed

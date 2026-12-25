@@ -17,6 +17,7 @@ use crate::error::Result;
 use super::freed_size::SharedBlocks;
 use super::process::{AppProbe, PgrepChecker};
 use super::providers::project_activity::Activity;
+use super::providers::project_quiet::QuietAnswers;
 use super::providers::project_walk::ProjectWalk;
 
 /// Entries under one walked path that could not be read.
@@ -123,6 +124,8 @@ pub struct ScanContext<'a> {
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
     repositories: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
+    /// What `project_quiet` asked about each work tree.
+    quiet: QuietAnswers,
     /// Memoized `AppProbe` answers for the duration of this read-only discovery scan.
     probes: RefCell<BTreeMap<String, std::result::Result<bool, String>>>,
     /// Memoized `fetch_refusal` answers keyed by git work-tree root.
@@ -145,6 +148,7 @@ impl<'a> ScanContext<'a> {
             measures_held: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
+            quiet: QuietAnswers::default(),
             probes: RefCell::default(),
             git_fetch_refusals: RefCell::default(),
             git_no_filters: RefCell::default(),
@@ -354,6 +358,10 @@ impl<'a> ScanContext<'a> {
     pub(crate) fn note_repository(&self, root: &Path, idle_days: u64, activity: Activity) {
         let key = (root.to_path_buf(), idle_days);
         self.repositories.borrow_mut().insert(key, activity);
+    }
+
+    pub(crate) fn quiet(&self) -> &QuietAnswers {
+        &self.quiet
     }
 
     pub(crate) fn known_git_fetch_refusal(&self, root: &Path) -> Option<Option<String>> {

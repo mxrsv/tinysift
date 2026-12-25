@@ -46,6 +46,13 @@ pub enum Evidence {
     WorkTreeClean,
     /// The project is not inside a git work tree.
     NotGitRepo,
+    /// The newest trace of work in the project: a commit, a checkout, or an
+    /// edit of its manifest or of an uncommitted file. At least this recent.
+    LastActivity { at: i64 },
+    /// What the worktree committed is on the repository's default branch.
+    MergedBranch,
+    /// A running process works in the project.
+    WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
     /// Spotlight's last-opened date.

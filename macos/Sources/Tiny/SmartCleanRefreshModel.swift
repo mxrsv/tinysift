@@ -172,6 +172,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     /// "of 1.86 GB" when partly ticked (SL5); nil otherwise.
     let of: String?
     let check: ListCheck
+    /// Projects in use (`SmartCleanCard.isInUse`): Select all neither ticks nor waits for them.
+    let isInUse: Bool
 
     /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
     let figure: String
@@ -194,7 +196,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         id = card.id
         name = card.name
         family = card.family
-        outcome = entry.pill
+        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
+        isInUse = card.isInUse
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -245,9 +248,12 @@ struct SmartCleanRefreshResults: Equatable {
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// The header's tick: on when every row is, off when none has anything ticked, mixed otherwise.
+    /// Something other than projects in use is listed, so Select all has something to tick.
+    var offersSelectAll: Bool { rows.contains { !$0.isInUse } }
+
+    /// The header's tick: on when every row but projects in use is, off when none has anything ticked, mixed otherwise.
     var allCheck: ListCheck {
-        if !rows.isEmpty, rows.allSatisfy({ $0.check == .on }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.check == .on }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -346,17 +352,18 @@ extension SmartCleanRefreshResults {
     }
 
     /// Tick-all (SC-F30): when every row is on it clears them all; otherwise every row ends selecting what its figure counts. Made of the
-    /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected.
+    /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected. Projects in
+    /// use are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
-        for row in rows {
+        for row in rows where clearing || !row.isInUse {
             switch (row.check, clearing) {
-            case (.on, true), (.off, false): clean.toggle(card: row.id)
+            case (.on, true), (.mixed, true), (.off, false): clean.toggle(card: row.id)
             case (.mixed, false):
                 clean.toggle(card: row.id)
                 clean.toggle(card: row.id)
-            case (.on, false), (.off, true), (.mixed, true): continue
+            case (.on, false), (.off, true): continue
             }
         }
     }
@@ -439,7 +446,7 @@ struct SmartCleanSelectedToClean: Equatable {
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
         let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
             [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
+                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
         }
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
