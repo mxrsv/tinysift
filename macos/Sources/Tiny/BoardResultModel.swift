@@ -1,4 +1,5 @@
 import Foundation
+import TinyEngine
 
 // The board's Smart Clean Result sheet (spec 2026-12-13-widget-board, track A; D39, D70 to D77, D83, D84; renders "Sift — Result Sheet —
 // Stayed" and "— All clean"). Logic only: what the sheet says once Smart Clean's own run has its report, from the figures and words the
