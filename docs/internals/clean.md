@@ -130,10 +130,26 @@ activity is asked once per scan too, so a `package.json` judged for `node_module
 again for `.next` or `dist`.
 
 `node-modules`, `rust-targets` and `build-folders` list build output inside projects.
-`build-folders` offers `.next`, `.turbo` (beside a `turbo.json` in the folder or above), `.nuxt`
-(`nuxt.config.*`), `.svelte-kit` (`svelte.config.*`), SwiftPM's `.build` (`Package.swift`), `Pods`,
-`build` and `dist` only beside the manifest that proves them generated, and its `check_item` repeats that proof
-([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). The CLI offers only projects
+`build-folders` offers a folder by its name plus proof: the project file that names its tool beside it, the
+tool's own files inside it, or both, and its `check_item` repeats that proof. `RULES` holds the plain cases and
+`named_proof` the ones that ask for more
+([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). A new rule goes in the table and in
+the `PROVEN` test, which takes each piece of proof away in turn. Never add a folder by name alone, because git
+ignores it (`out` often holds sources and videos), or one that holds results a build does not give back (Unity's
+`Build`, Unreal's `Saved` and `Binaries`).
+
+Some folders are known by what their tool writes, whatever their name: cargo's target (`CACHEDIR.TAG` naming cargo and
+`.rustc_info.json`), SwiftPM's scratch folder (its tag) and a virtualenv (`pyvenv.cfg` and nothing at the top but a virtualenv's
+own entries, since `python -m venv .` turns the project folder into one). The walk sees the file in a listing it reads anyway
+(`marked_for`). A tag in a folder that holds a manifest or `.git` marks nothing, and a tag alone proves nothing, as any
+program may write one (`cache_tag`).
+
+A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
+engines' import caches (Unity, Unreal, Godot), PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
+virtualenv beside no package list and a `node_modules` no lockfile covers (`has_lockfile`). The Projects page ticks a sleeping
+project whatever its risk, so `FfiProjectOutput.unticked` keeps these and the edited ones below out of its start ticks.
+
+The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
 Review default would hide most of the disk: an item is Safe when the project is in a git work tree
 and its manifest, last commit and working tree are all older than `build_output_safe_days` (the
@@ -160,8 +176,23 @@ A folder that holds a file git tracks is never offered, and `check_item` repeats
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
 says why with git's first stderr line. A folder that holds tracked files is noted as refused too
-(`git tracks files inside it`), so the Projects page can show it as kept. A git repository nested inside `node_modules` is not
-detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
+(`git tracks files inside it`), so the Projects page can show it as kept.
+
+Three more guards protect what no build brings back
+([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs),
+[`launch_agents.rs`](../../crates/tiny-core/src/clean/providers/launch_agents.rs)):
+
+- A folder a LaunchAgent or LaunchDaemon runs from is refused (`LaunchAgents::run_from`): the job names the folder or runs in the
+  project folder around it, and for `node_modules` names any file of that project. The job may not run during the scan, so no
+  process shows it. The plists are searched as text, and nothing is Safe while the user's own cannot all be read. `check_item`
+  reads them again.
+- A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
+  CMake's `_deps` are the tools' own clones and pass.
+- A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
+  `.yarn-state.yml`) by over a minute is Review with `Evidence::EditedInside`; dot folders are tools' caches and do not count.
+  Without a record (Bun, npm before 7) an edit cannot be told. The scan sees both while it sizes the folder.
+
+The walk leaves out a folder kept only in iCloud (`is_dataless`), whose listing would download it.
 
 A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
 `target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git

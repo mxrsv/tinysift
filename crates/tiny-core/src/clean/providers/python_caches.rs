@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
+use super::build_guards::size_and_guard;
 use super::project_activity::{
-    assess, assess_build_output, refuse_if_used_since, refuse_tracked, repository_root,
-    tracked_pycache_dirs, SafeRule,
+    assess, assess_build_output, refuse_if_used_since, refuse_needed, refuse_tracked,
+    repository_root, tracked_pycache_dirs, SafeRule,
 };
 use super::project_quiet::{judge, refuse_if_in_use, refuse_if_worked_in, Project};
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
-use crate::clean::fs_safe::size_all_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
@@ -21,6 +21,8 @@ const LABEL: &str = "Python __pycache__ / venv (idle)";
 /// The desktop lists every project, idle or not.
 const ALL_PROJECTS_LABEL: &str = "Python __pycache__ / venv";
 
+/// Marks a virtualenv, whatever its name.
+pub(crate) const VENV_CONFIG: &str = "pyvenv.cfg";
 const VENV_NAMES: &[&str] = &["venv", ".venv", "env"];
 
 pub struct PythonCaches {
@@ -104,6 +106,11 @@ impl CleanProvider for PythonCaches {
             let project = Project::holding(folder);
             return refuse_if_in_use(&*self.runner, project, self.safe_days, run);
         }
+        if item.evidence.contains(&Evidence::HardToRestore) {
+            // Listed with no idle project behind it: only its use now counts.
+            let config = item.path.join(VENV_CONFIG);
+            return Project::of_manifest(&config).map_or(Ok(()), refuse_if_worked_in);
+        }
         let manifest = item
             .path
             .parent()
@@ -130,7 +137,14 @@ impl CleanProvider for PythonCaches {
     }
     /// Holding no file git tracks, as for the other project categories.
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
-        refuse_tracked(&*self.runner, path)
+        // A job's `__pycache__` is written again when it runs.
+        if path.file_name() == Some("__pycache__".as_ref()) {
+            return refuse_tracked(&*self.runner, path);
+        }
+        if !is_named_venv(path) && !is_virtualenv(path) {
+            return Err("it is no longer a virtualenv".into());
+        }
+        refuse_needed(&*self.runner, path)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -164,9 +178,9 @@ impl CleanProvider for PythonCaches {
                 if ctx.is_cancelled() {
                     return Ok(Vec::new());
                 }
-                let Some(manifest) = found.parent().and_then(python_manifest) else {
-                    continue;
-                };
+                let packages = found.parent().and_then(python_manifest);
+                let listed = packages.is_some();
+                let manifest = packages.unwrap_or_else(|| found.join(VENV_CONFIG));
                 let offered = if self.all_projects {
                     assess_build_output(&*self.runner, &found, &manifest, None, self.safe(), ctx)?
                 } else {
@@ -190,27 +204,15 @@ impl CleanProvider for PythonCaches {
                         matches!(fact, Evidence::WorkedIn | Evidence::LastActivity { .. })
                     }));
                 }
+                if !listed {
+                    risk = RiskLevel::Review;
+                    evidence.push(Evidence::HardToRestore);
+                }
                 evidence.push(Evidence::VenvMarker);
                 candidates.push((found, risk, evidence));
             }
         }
-        let paths: Vec<&Path> = candidates.iter().map(|(p, ..)| p.as_path()).collect();
-        let sizes = size_all_checked(&paths, ctx);
-        if ctx.is_cancelled() {
-            return Ok(Vec::new());
-        }
-        Ok(candidates
-            .into_iter()
-            .zip(sizes)
-            .map(|((path, risk, evidence), size)| CleanItem {
-                category_id: ID.to_string(),
-                category_label: self.label().to_string(),
-                path,
-                size,
-                risk,
-                evidence,
-            })
-            .collect())
+        Ok(size_and_guard(candidates, ID, self.label(), ctx))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
@@ -272,23 +274,55 @@ pub fn find_orphan_venv(ctx: &ScanContext<'_>, root: &Path, idle_days: u64) -> V
         .collect()
 }
 
-/// Every virtualenv in `root` whose parent has a Python manifest, idle or not.
+/// Every virtualenv in `root`, idle or not, one beside no list of its
+/// packages too: nothing says how to fill it again, so it is never Safe.
 pub fn find_venvs(ctx: &ScanContext<'_>, root: &Path) -> Vec<PathBuf> {
     project_walk(ctx, root, Walker::Venvs)
-        .into_iter()
-        .filter(|path| path.parent().and_then(python_manifest).is_some())
-        .collect()
 }
 
 /// True when `dir` has a venv name and is a virtualenv: `python -m venv`
-/// and virtualenv both write `pyvenv.cfg` at its top level.
+/// and virtualenv both write `pyvenv.cfg` at its top level. The walk knows
+/// one of another name by that file in its listing.
 pub(crate) fn is_named_venv(dir: &Path) -> bool {
     let named =
         matches!(dir.file_name().and_then(|n| n.to_str()), Some(n) if VENV_NAMES.contains(&n));
     named
-        && std::fs::symlink_metadata(dir.join("pyvenv.cfg"))
+        && std::fs::symlink_metadata(dir.join(VENV_CONFIG))
             .map(|m| m.file_type().is_file())
             .unwrap_or(false)
+}
+
+/// What `python -m venv`, virtualenv, uv and the packages they install put at
+/// a virtualenv's top.
+const VENV_ENTRIES: [&str; 13] = [
+    VENV_CONFIG,
+    "bin",
+    "lib",
+    "lib64",
+    "include",
+    "share",
+    "etc",
+    "man",
+    "CACHEDIR.TAG",
+    ".gitignore",
+    ".lock",
+    ".DS_Store",
+    "pip-selfcheck.json",
+];
+
+/// True when `dir`, whatever its name, is a virtualenv and nothing else.
+/// `python -m venv .` makes one of the project folder itself, beside its
+/// sources, so any other entry at the top says no.
+pub(crate) fn is_virtualenv(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    let names: Vec<_> = entries.map(|e| e.map(|e| e.file_name())).collect();
+    dir.join(VENV_CONFIG).is_file()
+        && names.iter().all(|name| {
+            name.as_ref()
+                .is_ok_and(|name| VENV_ENTRIES.iter().any(|known| name == known))
+        })
 }
 
 /// Returns the first existing python manifest (pyproject.toml / setup.py /
@@ -462,6 +496,44 @@ mod tests {
             .find(|i| i.path.ends_with("__pycache__"))
             .unwrap();
         assert!(pyc.evidence.is_empty());
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn a_virtualenv_without_a_package_list_is_listed_but_never_safe() {
+        let root = tempdir("nolist");
+        make_venv(&root.join("tool/.venv"));
+        make_venv(&root.join("tool/py312"));
+        fs::create_dir_all(root.join("tool/py312/lib/x/__pycache__")).unwrap();
+        let mut desktop = provider(&root, MockRunner::new());
+        desktop.all_projects = true;
+        let ctx = ScanContext::unchecked();
+        let mut items = desktop.discover(&ctx).unwrap();
+        items.sort_by(|a, b| a.path.cmp(&b.path));
+        let paths: Vec<_> = items.iter().map(|item| item.path.clone()).collect();
+        assert_eq!(paths, [root.join("tool/.venv"), root.join("tool/py312")]);
+        for item in &items {
+            assert_eq!(item.risk, RiskLevel::Review);
+            assert!(item.evidence.contains(&Evidence::HardToRestore));
+            assert_eq!(desktop.check_item(&item.path), Ok(()));
+        }
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    /// `python -m venv .` makes the project folder itself a virtualenv.
+    #[test]
+    fn a_project_that_is_its_own_virtualenv_is_never_offered() {
+        let root = tempdir("venvdot");
+        let project = root.join("app");
+        make_venv(&project);
+        fs::create_dir_all(project.join("bin")).unwrap();
+        assert!(is_virtualenv(&project));
+        fs::write(project.join("main.py"), "print()").unwrap();
+        assert!(!is_virtualenv(&project));
+        assert!(find_venvs(&ScanContext::unchecked(), &root).is_empty());
+        assert!(provider(&root, MockRunner::new())
+            .check_item(&project)
+            .is_err());
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 }

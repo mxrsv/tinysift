@@ -2,6 +2,8 @@
 //! (`node-modules`), Rust `target/` (`rust-targets`), `__pycache__` and
 //! virtualenvs (`python-caches`) and build folders (`build-folders`). Each
 //! used to walk the roots itself, five walks of the same tree per scan.
+//! A folder a tool marked as its own is known by a file in its listing
+//! ([`marked_for`]), so a name nobody foresaw costs no read of its own.
 //!
 //! Every walker keeps its own rule ([`Walker::visit`]): what it records and
 //! where it stops. The walk descends into a folder while at least one walker
@@ -12,14 +14,17 @@
 //! context when it takes its share ([`project_walk`]). The walk is kept in
 //! the scan's [`ScanContext`] and runs once per root per scan.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use rayon::prelude::*;
 
-use super::build_folders::manifest_of;
+use super::build_folders::{is_swiftpm, named_proof};
 use super::is_node_modules;
-use super::python_caches::{is_named_venv, python_manifest};
+use super::python_caches::{is_named_venv, is_virtualenv, VENV_CONFIG};
+use super::rust_targets::is_cargo_written;
+use super::CACHE_TAG;
 use crate::clean::fs_safe::read_kinds;
 use crate::clean::large_files::package_dir::is_package;
 use crate::clean::scan_context::{ScanContext, ScanFindings};
@@ -44,6 +49,10 @@ const WALKERS: [Walker; 5] = [
 const ALL: u8 = (1 << WALKERS.len()) - 1;
 /// No walker goes into a repository's git folder.
 const GIT_DIR: &str = ".git";
+/// Coding agents and people keep linked worktrees in a hidden folder of the
+/// repository: `.claude/worktrees`, `.cursor/worktrees`, `.worktrees`.
+const WORKTREES: &str = "worktrees";
+const HIDDEN_WORKTREES: &str = ".worktrees";
 
 impl Walker {
     fn bit(self) -> u8 {
@@ -63,26 +72,52 @@ impl Walker {
             Walker::NodeModules if name == "node_modules" => (file_beside("package.json"), false),
             Walker::NodeModules => (false, true),
             _ if is_node_modules(path) => (false, false),
-            Walker::RustTargets if name == "target" => (file_beside("Cargo.toml"), false),
+            Walker::RustTargets if name == "target" => {
+                (file_beside("Cargo.toml") || is_cargo_written(path), false)
+            }
             Walker::RustTargets => (false, true),
             Walker::Pycache if is_named_venv(path) => (false, false),
             Walker::Pycache if name == "__pycache__" => (true, false),
             Walker::Pycache => (false, true),
-            Walker::Venvs if is_named_venv(path) => {
-                let manifest = path.parent().and_then(python_manifest);
-                (manifest.is_some(), false)
-            }
+            Walker::Venvs if is_named_venv(path) => (true, false),
             Walker::Venvs => (false, true),
-            Walker::BuildFolders if manifest_of(path).is_some() => (true, false),
+            Walker::BuildFolders if is_named_venv(path) => (false, false),
+            Walker::BuildFolders if named_proof(path).is_some() => (true, false),
             Walker::BuildFolders => {
-                let rust_target = name == "target" && file_beside("Cargo.toml");
-                (
-                    false,
-                    path == root || !(name.starts_with('.') || rust_target),
-                )
+                let rust_target =
+                    name == "target" && (file_beside("Cargo.toml") || is_cargo_written(path));
+                let open = path == root || leads_to_projects(path, name, root);
+                (false, open && !rust_target)
             }
         }
     }
+}
+
+/// Whether the build folder walk goes into `path`, named `name`: any folder
+/// but a hidden one, which holds tools' own files, unless worktrees are kept
+/// in it. Of such a folder only `worktrees` is entered.
+fn leads_to_projects(path: &Path, name: &str, root: &Path) -> bool {
+    if name.starts_with('.') {
+        return name == HIDDEN_WORKTREES || path.join(WORKTREES).is_dir();
+    }
+    let above = path.parent().filter(|dir| *dir != root);
+    let above = above.and_then(|dir| dir.file_name()?.to_str());
+    !above.is_some_and(|dir| dir.starts_with('.') && dir != HIDDEN_WORKTREES) || name == WORKTREES
+}
+
+/// The walker that lists `dir` whole because the file `name` in it marks it
+/// as one tool's: cargo's or SwiftPM's tag, or a virtualenv's config.
+fn marked_for(dir: &Path, name: &OsStr) -> Option<Walker> {
+    if name == VENV_CONFIG {
+        return is_virtualenv(dir).then_some(Walker::Venvs);
+    }
+    if name != CACHE_TAG {
+        return None;
+    }
+    if is_cargo_written(dir) {
+        return Some(Walker::RustTargets);
+    }
+    is_swiftpm(dir).then_some(Walker::BuildFolders)
 }
 
 /// What one walk of a root found, per walker.
@@ -150,20 +185,14 @@ impl ProjectWalk {
     fn visit(&mut self, active: u8, path: &Path, root: &Path) -> u8 {
         let mut descend = 0;
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        // Stat `Cargo.toml` at most once when both RustTargets and BuildFolders inspect `target`.
-        let cargo_beside = (name == "target"
+        // Ask about cargo at most once when both RustTargets and BuildFolders inspect `target`.
+        let cargo = (name == "target"
             && (active & (Walker::RustTargets.bit() | Walker::BuildFolders.bit()) != 0))
-            .then(|| path.with_file_name("Cargo.toml").is_file());
+            .then(|| path.with_file_name("Cargo.toml").is_file() || is_cargo_written(path));
         for walker in WALKERS.into_iter().filter(|w| active & w.bit() != 0) {
-            let (record, go_on) = match (walker, cargo_beside) {
+            let (record, go_on) = match (walker, cargo) {
                 (Walker::RustTargets, Some(is_rust_target)) => (is_rust_target, false),
-                (Walker::BuildFolders, Some(is_rust_target)) => {
-                    if manifest_of(path).is_some() {
-                        (true, false)
-                    } else {
-                        (false, path == root || !is_rust_target)
-                    }
-                }
+                (Walker::BuildFolders, Some(true)) => (false, path == root),
                 _ => walker.visit(path, root),
             };
             if record {
@@ -192,6 +221,18 @@ impl ProjectWalk {
         let local = ScanContext::worker(cancel);
         let entries = read_kinds(root, dir, &local);
         self.attribute(active, local.take_findings());
+        // The folder the walk starts at is the user's, whatever it holds.
+        let marked = entries
+            .iter()
+            .filter(|(_, kind)| dir != root && kind.is_file())
+            .find_map(|(path, _)| marked_for(dir, path.file_name()?));
+        if let Some(walker) = marked {
+            // Listed whole or not at all: nothing in it is a project's.
+            if active & walker.bit() != 0 {
+                self.found[walker as usize].push(dir.to_path_buf());
+            }
+            return;
+        }
         let mut children: Vec<(PathBuf, u8)> = Vec::new();
         for (path, kind) in entries {
             if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire)) {

@@ -191,6 +191,10 @@ pub enum FfiEvidence {
     /// A running process works in the project.
     WorkedIn,
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    EditedInside,
     LastOpened {
         at: i64,
     },
@@ -546,6 +550,8 @@ impl From<Evidence> for FfiEvidence {
             Evidence::MergedBranch => Self::MergedBranch,
             Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::HardToRestore => Self::HardToRestore,
+            Evidence::EditedInside => Self::EditedInside,
             Evidence::LastOpened { at } => Self::LastOpened { at },
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,

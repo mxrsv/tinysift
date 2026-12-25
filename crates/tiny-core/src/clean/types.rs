@@ -55,6 +55,12 @@ pub enum Evidence {
     WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly: an import that takes
+    /// hours, or packages no lockfile names. Never offered as Safe.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    /// Never offered as Safe.
+    EditedInside,
     /// Spotlight's last-opened date.
     LastOpened { at: i64 },
     /// The app that owns the path; it was not running at scan time.

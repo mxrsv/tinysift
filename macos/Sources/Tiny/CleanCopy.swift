@@ -246,6 +246,8 @@ enum CleanCopy {
         case .mergedBranch: return "Branch merged"
         case .workedIn: return "A running program works in it"
         case .venvMarker: return "Has pyvenv.cfg"
+        // Why core left the folder unticked. The row has no words for them yet.
+        case .hardToRestore, .editedInside: return nil
         case .lastOpened(let at): return "Last opened \(date(at, in: timeZone))"
         case .owningApp(let name): return "Owner: \(name) (not running)"
         case .owningAppUnknown: return "Owner app unknown"

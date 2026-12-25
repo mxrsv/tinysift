@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
+use super::large_files::discovery::is_dataless;
 use super::scan_context::ScanContext;
 
 mod remove_tree;
@@ -148,6 +149,7 @@ pub(crate) fn read_entries(
 /// not entered, its entries name folders that cannot be reached, and those
 /// are recorded in `ctx` under `walk_root` and left out. Unlike
 /// `read_entries`, the files of such a folder are not counted unreadable.
+/// A folder kept only in iCloud is left out: listing it would download it.
 pub(crate) fn read_kinds(
     walk_root: &Path,
     dir: &Path,
@@ -170,7 +172,10 @@ pub(crate) fn read_kinds(
             }
         };
         let kind = match entry.file_type() {
-            Ok(kind) if kind.is_dir() => fs::symlink_metadata(entry.path()).map(|m| m.file_type()),
+            Ok(kind) if kind.is_dir() => match fs::symlink_metadata(entry.path()) {
+                Ok(meta) if is_dataless(&meta) => continue,
+                meta => meta.map(|m| m.file_type()),
+            },
             other => other,
         };
         match kind {
@@ -320,7 +325,8 @@ pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u6
     (finish_freed(root, ctx, freed), newest)
 }
 
-fn size_all_with<T: Send>(
+/// `size_all_checked` with another `measure` of each path.
+pub(crate) fn size_all_with<T: Send>(
     paths: &[&Path],
     ctx: &ScanContext<'_>,
     measure: fn(&Path, &ScanContext<'_>) -> T,

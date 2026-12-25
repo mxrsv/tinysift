@@ -1,12 +1,15 @@
 //! Whether a project folder is still in use: its git activity alongside
 //! the manifest mtime. Shared by the idle providers (`node-modules`,
 //! `rust-targets`, `python-caches`); the build output ones also never offer
-//! a folder holding files git tracks or a program keypair.
+//! a folder holding files git tracks or a program keypair, nor one a
+//! background job runs from.
 
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::build_guards::repository_refusal;
+use super::launch_agents::{LaunchAgents, RUNS_FROM_IT};
 use super::project_quiet::{judge, refuse_if_in_use, Project};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{Evidence, RiskLevel};
@@ -274,9 +277,11 @@ fn repository_activity_now(
 /// it passes `safe` with every fact checked, Review when active, outside
 /// git, or when that cannot be told. Either way a folder
 /// holding a file git tracks is never offered, nor one whose tracked files
-/// git cannot list, nor one holding a program keypair (`keypair_refusal`);
-/// the last two are noted as refused, with why. The keypair is looked for
-/// first, so such a project runs no git.
+/// git cannot list, nor one holding a program keypair (`keypair_refusal`),
+/// nor one a background job runs from (`LaunchAgents::run_from`);
+/// all are noted as refused, with why. The keypair and the jobs are looked
+/// for first, so such a project runs no git. Nothing is Safe while the
+/// user's jobs cannot all be read.
 pub(crate) fn assess_build_output(
     runner: &dyn CommandRunner,
     folder: &Path,
@@ -287,6 +292,11 @@ pub(crate) fn assess_build_output(
 ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
     if let Some(reason) = keypair_refusal(folder) {
         ctx.note_refused(folder, reason);
+        return Ok(None);
+    }
+    let agents = ctx.launch_agents();
+    if agents.run_from(folder) {
+        ctx.note_refused(folder, RUNS_FROM_IT.into());
         return Ok(None);
     }
     let offered = match (idle_days, safe) {
@@ -306,11 +316,14 @@ pub(crate) fn assess_build_output(
             Some((risk, evidence))
         }
     };
-    let Some(offered) = offered else {
+    let Some(mut offered) = offered else {
         return Ok(None);
     };
     if ctx.is_cancelled() {
         return Ok(None);
+    }
+    if !agents.complete {
+        offered.0 = RiskLevel::Review;
     }
     match tracked_files_cached(runner, folder, ctx)? {
         Tracked::No => Ok(Some(offered)),
@@ -525,10 +538,23 @@ pub(crate) fn around_program_keypair(
     Some(parts)
 }
 
-/// `check_item` for build output: refuses a folder that holds a program
-/// keypair (`keypair_refusal`) or a file git tracks, or whose tracked files
-/// git cannot list, right before it is acted on. A folder that cannot be
-/// stat'ed passes: the path checks report it.
+/// `check_item` for build output: `refuse_tracked`, and refuses a folder a
+/// background job runs from. The jobs are read again for each folder, since
+/// a run can start days after the scan.
+pub(crate) fn refuse_needed(
+    runner: &dyn CommandRunner,
+    folder: &Path,
+) -> std::result::Result<(), String> {
+    if LaunchAgents::read_now().run_from(folder) {
+        return Err(RUNS_FROM_IT.into());
+    }
+    refuse_tracked(runner, folder)
+}
+
+/// Refuses a folder that holds a program keypair (`keypair_refusal`), a git
+/// repository (`repository_refusal`) or a file git tracks, or whose tracked
+/// files git cannot list, right before it is acted on. A folder that cannot
+/// be stat'ed passes: the path checks report it.
 pub(crate) fn refuse_tracked(
     runner: &dyn CommandRunner,
     folder: &Path,
@@ -537,6 +563,9 @@ pub(crate) fn refuse_tracked(
         return Ok(());
     }
     if let Some(reason) = keypair_refusal(folder) {
+        return Err(reason);
+    }
+    if let Some(reason) = repository_refusal(folder) {
         return Err(reason);
     }
     match tracked_files(runner, folder) {
@@ -1501,6 +1530,7 @@ mod tests {
     fn build_project(root: &Path, manifest: &str, folder: &str, days: u64) -> (PathBuf, PathBuf) {
         let proj = root.join("proj");
         fs::create_dir_all(proj.join(folder)).unwrap();
+        fs::write(proj.join("package-lock.json"), b"{}").unwrap();
         let manifest = proj.join(manifest);
         fs::write(&manifest, b"{}").unwrap();
         let when = SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
@@ -2154,5 +2184,57 @@ mod tests {
         let got = full(&runner, &manifest);
         assert!(!got.proven);
         assert_eq!(got.source, ActivitySource::Manifest);
+    }
+
+    #[test]
+    fn output_a_background_job_runs_from_is_refused_with_why() {
+        let home = tempdir("bo-job");
+        let (target, manifest) = rust_project(&home, 40);
+        let jobs = home.join("Library/LaunchAgents");
+        let judged = || {
+            let agents = LaunchAgents::read(Some(home.clone()), &[]);
+            let ctx = ScanContext::unchecked().with_launch_agents(agents);
+            let runner = MockRunner::new();
+            let judged =
+                assess_build_output(&runner, &target, &manifest, None, UNTOUCHED, &ctx).unwrap();
+            (
+                judged.is_some(),
+                ctx.take_findings().refused.remove(&target),
+            )
+        };
+        assert_eq!(judged(), (true, None));
+        fs::create_dir_all(&jobs).unwrap();
+        let program = target.join("release/app");
+        fs::write(jobs.join("a.plist"), program.to_str().unwrap()).unwrap();
+        assert_eq!(judged(), (false, Some(RUNS_FROM_IT.to_string())));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn nothing_is_safe_while_the_jobs_cannot_be_read() {
+        let home = tempdir("bo-jobs-unread");
+        fs::create_dir_all(home.join(".git")).unwrap();
+        let (target, manifest) = rust_project(&home, 40);
+        let root_args = |args: &[&str]| git_args(&home, args);
+        let runner = no_filters(MockRunner::new(), &home)
+            .with_exit(
+                GIT,
+                &as_strs(&root_args(&["log", "-1", "--format=%ct", "--", "."])),
+                0,
+                "1",
+            )
+            .with_exit(GIT, &as_strs(&root_args(&STATUS)), 0, "");
+        let runner = ls_files(runner, &target, 0, "");
+        let risk = || {
+            let agents = LaunchAgents::read(Some(home.clone()), &[]);
+            let ctx = ScanContext::unchecked().with_launch_agents(agents);
+            let judged = assess_build_output(&runner, &target, &manifest, None, UNTOUCHED, &ctx);
+            judged.unwrap().unwrap().0
+        };
+        assert_eq!(risk(), RiskLevel::Safe);
+        fs::create_dir_all(home.join("Library")).unwrap();
+        fs::write(home.join("Library/LaunchAgents"), "not a folder").unwrap();
+        assert_eq!(risk(), RiskLevel::Review);
+        let _ = fs::remove_dir_all(&home);
     }
 }

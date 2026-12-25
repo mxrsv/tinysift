@@ -45,6 +45,7 @@ impl Repo {
         fs::create_dir(&main).unwrap();
         git(&main, &["init", "-q", "-b", "main"]);
         fs::write(main.join("package.json"), "{}").unwrap();
+        fs::write(main.join("package-lock.json"), "{}").unwrap();
         fs::write(main.join(".gitignore"), "node_modules\n.venv\n").unwrap();
         fs::write(main.join("app.js"), "one\n").unwrap();
         commit(&main, "start");
