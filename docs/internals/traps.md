@@ -57,7 +57,7 @@ Things that are not obvious from reading one file.
 - **The app and the shell can run different pnpm.** An older Homebrew pnpm and a newer nvm or
   Corepack pnpm use different stores (`store/v10` against `store/v11` on the maintainer's Mac). The app's lookup puts nvm's pnpm before Homebrew's
   (`ToolLookup::app`); when a prune frees less than the sized store, check which pnpm resolved.
-- **pnpm up to 11.20 picks its store by writing in the folder it runs in.** An app opened from Finder runs in `/`, which
+- **pnpm up to 11.28.3 picks its store by writing in the folder it runs in.** An app opened from Finder runs in `/`, which
   is read-only, so `pnpm store path` failed with `EROFS` and the scan read that as no store. The app runs pnpm in the
   account's home, and tells pnpm and Corepack to ignore a version pinned in `~/package.json`, which pnpm 10 would
   download during the scan (`PNPM_IN_HOME_ENV` in [`runner.rs`](../../crates/tiny-core/src/runner.rs)). The CLI keeps the

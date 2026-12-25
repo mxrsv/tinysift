@@ -106,7 +106,7 @@ pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
 ];
 
 /// Set for the app's pnpm, which runs in the account's home. An app opened from
-/// Finder has `/` as its folder, and `pnpm store path` (up to pnpm 11.20) picks
+/// Finder has `/` as its folder, and `pnpm store path` (up to pnpm 11.28.3) picks
 /// the store by writing a test file in the folder it runs in: on the read-only
 /// system volume it exits non-zero, which reads as no store. In the home a
 /// `package.json` can pin another pnpm, which pnpm 10 would download and
