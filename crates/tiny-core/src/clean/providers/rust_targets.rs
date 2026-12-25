@@ -108,7 +108,7 @@ impl CleanProvider for RustTargets {
             return Ok(());
         }
         self.safe
-            .recheck(&*self.runner, &manifest_of(&item.path), run)
+            .recheck(&*self.runner, &item.path, &manifest_of(&item.path), run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -200,7 +200,11 @@ pub fn find_rust_targets(
     // The walk's rule lives in `project_walk`'s `Walker::RustTargets`.
     project_walk(ctx, root, Walker::RustTargets)
         .into_iter()
-        .filter(|path| idle_days.is_none_or(|days| is_idle(&target_manifest(path), days)))
+        .filter(|path| {
+            let manifest = target_manifest(path);
+            // Cargo's own record does not say when it last built.
+            idle_days.is_none_or(|days| !manifest.starts_with(path) && is_idle(&manifest, days))
+        })
         .collect()
 }
 
@@ -492,6 +496,11 @@ mod tests {
         );
         let gone = root.join("gone/target");
         assert_eq!(manifest_of(&gone), gone.join(RUSTC_INFO));
+        backdate(&root.join("shared").join(RUSTC_INFO), 40);
+        let idle = find_rust_targets(&ScanContext::unchecked(), &root, Some(30));
+        let expected = ["app/target", "app/target-ci"].map(|rel| root.join(rel));
+        assert_eq!(idle.len(), 2, "one of no project is never called idle");
+        assert!(expected.iter().all(|path| idle.contains(path)));
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 

@@ -27,6 +27,11 @@ const PACKAGE_STORES: [&str; 3] = [".pnpm", ".store", ".bun"];
 /// The install's last scripts and links may still write after the record.
 const SETTLING_SECS: i64 = 60;
 
+/// Build folders whose programs run from there, and so may write a database
+/// beside themselves: .NET's and Dart's.
+const RUN_IN_PLACE: [&str; 2] = ["bin", ".dart_tool"];
+const DATABASES: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
+
 /// Where a tool clones the packages it builds, so a repository there is its own.
 const SWIFTPM_CLONES: &str = "checkouts";
 const CMAKE_CLONES: &str = "_deps";
@@ -61,6 +66,10 @@ pub(crate) fn size_and_guard(
             risk = RiskLevel::Review;
             evidence.push(Evidence::EditedInside);
         }
+        if seen.database {
+            risk = RiskLevel::Review;
+            evidence.push(Evidence::HardToRestore);
+        }
         items.push(CleanItem {
             category_id: id.to_string(),
             category_label: label.to_string(),
@@ -78,20 +87,30 @@ pub(crate) fn size_and_guard(
 struct Seen {
     repository: Option<PathBuf>,
     edited: bool,
+    /// A program run from here kept its data beside itself.
+    database: bool,
 }
 
 fn size_and_look(folder: &Path, ctx: &ScanContext<'_>) -> (u64, Seen) {
     let mut freed = FreedBytes::default();
     let mut seen = Seen::default();
     let installed = installed_at(folder);
+    let run_in_place = RUN_IN_PLACE.iter().any(|name| folder.ends_with(name));
     walk_files(folder, ctx, &mut |path, meta| {
         freed.add_file(path, meta);
         if seen.repository.is_none() {
             seen.repository = repository_of(path).filter(|repo| !cloned_by_tool(folder, repo));
         }
+        seen.database |= run_in_place && is_database(path);
         seen.edited |= installed.is_some_and(|at| changed_since(at, folder, path, meta));
     });
     (finish_freed(folder, ctx, freed), seen)
+}
+
+fn is_database(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ending| ending.to_str())
+        .is_some_and(|ending| DATABASES.contains(&ending))
 }
 
 /// The repository whose git data the file `path` proves: a `.git` file, or
@@ -163,18 +182,26 @@ pub(crate) fn repository_refusal(folder: &Path) -> Option<String> {
     None
 }
 
-/// When the last install into the `node_modules` at `folder` ended. `None`
-/// for any other folder and where the package manager keeps no record (Bun,
-/// npm before 7): its edits cannot be told.
+/// When the last install into the `node_modules` at `folder` ended: npm
+/// records a workspace package's in the `node_modules` of the workspace,
+/// above it. `None` for any other folder and where the package manager keeps
+/// no record (Bun, npm before 7): its edits cannot be told.
 fn installed_at(folder: &Path) -> Option<i64> {
     if !is_node_modules(folder) {
         return None;
     }
-    INSTALL_RECORDS
-        .iter()
-        .filter_map(|record| fs::symlink_metadata(folder.join(record)).ok())
-        .map(|meta| meta.mtime())
-        .max()
+    let project = folder.parent()?;
+    let top = super::repository_root_of(project).unwrap_or(project);
+    project
+        .ancestors()
+        .take_while(|dir| dir.starts_with(top))
+        .find_map(|dir| {
+            INSTALL_RECORDS
+                .iter()
+                .filter_map(|name| fs::symlink_metadata(dir.join("node_modules").join(name)).ok())
+                .map(|meta| meta.mtime())
+                .max()
+        })
 }
 
 /// Whether the file `path` in `folder` was written after the install at
@@ -346,5 +373,34 @@ mod tests {
         std::os::unix::fs::symlink(dir.path().join("code"), dist.join("link")).unwrap();
         assert_eq!(repository_refusal(&dist), None);
         assert_eq!(repository_refusal(&dist.join("link")), None);
+    }
+
+    #[test]
+    fn a_workspace_package_is_judged_by_the_workspaces_record() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".git")).unwrap();
+        write(
+            &dir.path().join("node_modules/.package-lock.json"),
+            10 * HOUR,
+        );
+        let modules = dir.path().join("packages/a/node_modules");
+        write(&modules.join("dep/index.js"), 11 * HOUR);
+        assert_eq!(guard(&modules).0.unwrap().risk, RiskLevel::Safe);
+        write(&modules.join("dep/index.js"), HOUR);
+        assert_eq!(guard(&modules).0.unwrap().risk, RiskLevel::Review);
+    }
+
+    #[test]
+    fn a_database_a_program_wrote_beside_itself_is_left_to_the_user() {
+        for (file, risk) in [
+            ("bin/Debug/net8.0/app.db", RiskLevel::Review),
+            ("bin/Debug/net8.0/app.dll", RiskLevel::Safe),
+            ("dist/fixture.db", RiskLevel::Safe),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            write(&dir.path().join(file), 0);
+            let folder = dir.path().join(file.split('/').next().unwrap());
+            assert_eq!(guard(&folder).0.unwrap().risk, risk, "{file}");
+        }
     }
 }

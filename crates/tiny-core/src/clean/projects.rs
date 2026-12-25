@@ -176,8 +176,9 @@ fn build_at(
                 let Some(manifest_dir) = project_manifest_dir(&path)
                     .filter(|dir| inside_repository(dir, &path))
                     .or_else(|| {
-                        let own = output.key.is_some().then(|| path.parent()).flatten();
-                        own.map(Path::to_path_buf)
+                        // Loose scripts each have a cache, and are no project.
+                        let own = output.key.is_some() && !path.ends_with("__pycache__");
+                        path.parent().filter(|_| own).map(Path::to_path_buf)
                     })
                 else {
                     continue;
@@ -657,8 +658,19 @@ mod tests {
         library.unticked = true;
         let kept = vec![(root.join("other/dist"), "why".to_string())];
         let runner = MockRunner::new();
-        let projects = build(vec![library], kept, &runner, &ScanContext::unchecked()).unwrap();
-        assert_eq!(projects.len(), 1, "a kept folder of no project is not one");
+        let loose = output(&root.join("scripts"), "__pycache__", 1);
+        let projects = build(
+            vec![library, loose],
+            kept,
+            &runner,
+            &ScanContext::unchecked(),
+        )
+        .unwrap();
+        assert_eq!(
+            projects.len(),
+            1,
+            "a kept folder or a loose cache makes no project"
+        );
         assert_eq!(
             (projects[0].root.as_path(), projects[0].total_bytes),
             (gone.as_path(), 7)

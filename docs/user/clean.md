@@ -99,16 +99,17 @@ along. Those overlapping selections are retained and explained in the final repo
   - Apple: `Pods`, SwiftPM's `.build` and scratch folders, `DerivedData` inside a project
   - Python: `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`
   - JVM, Android and Dart: Gradle's `build`, `.gradle` and `.cxx`, `target` of Maven and sbt, Flutter's `build` and `.dart_tool`
-  - .NET, C and Zig: `obj`, `bin`, `cmake-build-*`, `.zig-cache`, `zig-out`
+  - .NET, C and Zig: `obj`, `bin`, `cmake-build-*`, `.zig-cache`
   - Elixir, Haskell, Elm and Clojure: `_build`, `.stack-work`, `dist-newstyle`, `elm-stuff`, `.cpcache`
   - Slow to restore, so never selected for you: Unity's `Library`, Unreal's `Intermediate` and `DerivedDataCache`, Godot's
-    `.godot`, PHP's `vendor`, Elixir's `deps`, Bundler's `vendor/bundle`, `.terraform`
+    `.godot`, PHP's `vendor`, Elixir's `deps`, Bundler's `vendor/bundle`, Zig's `zig-out`, `.terraform`
 
   A `build` or `dist` folder without such proof is never listed: many projects keep sources there.
 - `rust-targets` also lists a target folder of another name (`CARGO_TARGET_DIR`), known by the files cargo writes into it
   ([`is_cargo_written`](../../crates/tiny-core/src/clean/providers/rust_targets.rs)).
 - Project output is also kept when a background job in `~/Library/LaunchAgents`, `/Library/LaunchAgents` or
-  `/Library/LaunchDaemons` runs from it, and when it holds a git repository of its own
+  `/Library/LaunchDaemons` runs from it, when a command in
+  `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` links into it, and when it holds a git repository of its own
   ([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs)).
 - A `node_modules`, `target/` or build folder that holds a file git tracks is never listed or
   removed, and neither is one whose tracked files git cannot list (for example without the

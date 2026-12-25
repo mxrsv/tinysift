@@ -15,6 +15,7 @@
 //! the scan's [`ScanContext`] and runs once per root per scan.
 
 use std::ffi::OsStr;
+use std::fs::FileType;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -22,7 +23,7 @@ use rayon::prelude::*;
 
 use super::build_folders::{is_swiftpm, named_proof};
 use super::is_node_modules;
-use super::python_caches::{is_named_venv, is_virtualenv, VENV_CONFIG};
+use super::python_caches::{is_named_venv, is_offered_venv, is_virtualenv, VENV_CONFIG};
 use super::rust_targets::is_cargo_written;
 use super::CACHE_TAG;
 use crate::clean::fs_safe::read_kinds;
@@ -52,6 +53,7 @@ const GIT_DIR: &str = ".git";
 /// Coding agents and people keep linked worktrees in a hidden folder of the
 /// repository: `.claude/worktrees`, `.cursor/worktrees`, `.worktrees`.
 const WORKTREES: &str = "worktrees";
+const SITE_PACKAGES: &str = "site-packages";
 const HIDDEN_WORKTREES: &str = ".worktrees";
 
 impl Walker {
@@ -72,6 +74,12 @@ impl Walker {
             Walker::NodeModules if name == "node_modules" => (file_beside("package.json"), false),
             Walker::NodeModules => (false, true),
             _ if is_node_modules(path) => (false, false),
+            // Python packages ship built files their code reads.
+            Walker::BuildFolders | Walker::NodeModules | Walker::RustTargets
+                if name == SITE_PACKAGES =>
+            {
+                (false, false)
+            }
             Walker::RustTargets if name == "target" => {
                 (file_beside("Cargo.toml") || is_cargo_written(path), false)
             }
@@ -79,7 +87,7 @@ impl Walker {
             Walker::Pycache if is_named_venv(path) => (false, false),
             Walker::Pycache if name == "__pycache__" => (true, false),
             Walker::Pycache => (false, true),
-            Walker::Venvs if is_named_venv(path) => (true, false),
+            Walker::Venvs if is_named_venv(path) => (is_offered_venv(path), false),
             Walker::Venvs => (false, true),
             Walker::BuildFolders if is_named_venv(path) => (false, false),
             Walker::BuildFolders if named_proof(path).is_some() => (true, false),
@@ -103,6 +111,17 @@ fn leads_to_projects(path: &Path, name: &str, root: &Path) -> bool {
     let above = path.parent().filter(|dir| *dir != root);
     let above = above.and_then(|dir| dir.file_name()?.to_str());
     !above.is_some_and(|dir| dir.starts_with('.') && dir != HIDDEN_WORKTREES) || name == WORKTREES
+}
+
+/// Whether `dir` is an SDK or a package manager's environment, by what its
+/// listing holds: Conda, Emscripten or Flutter. Their folders look like build
+/// output (`.dart_tool`, `node_modules`) and no build of a project restores them.
+fn is_installed_tool(dir: &Path, entries: &[(PathBuf, FileType)]) -> bool {
+    entries.iter().any(|(path, _)| {
+        path.ends_with("conda-meta")
+            || path.ends_with("emsdk_env.sh")
+            || (path.ends_with("packages") && dir.join("packages/flutter_tools").is_dir())
+    })
 }
 
 /// The walker that lists `dir` whole because the file `name` in it marks it
@@ -184,6 +203,7 @@ impl ProjectWalk {
     /// the walkers that go on into it.
     fn visit(&mut self, active: u8, path: &Path, root: &Path) -> u8 {
         let mut descend = 0;
+        let mut whole = false;
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         // Ask about cargo at most once when both RustTargets and BuildFolders inspect `target`.
         let cargo = (name == "target"
@@ -196,11 +216,17 @@ impl ProjectWalk {
                 _ => walker.visit(path, root),
             };
             if record {
+                whole |= walker == Walker::BuildFolders;
                 self.found[walker as usize].push(path.to_path_buf());
             }
             if go_on {
                 descend |= walker.bit();
             }
+        }
+        // A build folder is listed whole: what it holds (tox's virtualenvs
+        // and their caches) is no item of its own.
+        if whole {
+            return 0;
         }
         descend
     }
@@ -221,6 +247,9 @@ impl ProjectWalk {
         let local = ScanContext::worker(cancel);
         let entries = read_kinds(root, dir, &local);
         self.attribute(active, local.take_findings());
+        if dir != root && is_installed_tool(dir, &entries) {
+            return;
+        }
         // The folder the walk starts at is the user's, whatever it holds.
         let marked = entries
             .iter()
@@ -482,5 +511,38 @@ mod tests {
             findings.unreadable[root].entries, 1,
             "the folder it could not reach"
         );
+    }
+
+    #[test]
+    fn an_installed_tool_is_never_entered() {
+        for (tool, sign) in [
+            ("flutter", "packages/flutter_tools/lib"),
+            ("conda", "conda-meta"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let package = dir.path().join(tool).join("packages/flutter_tools");
+            fs::create_dir_all(package.join(".dart_tool")).unwrap();
+            fs::write(package.join("pubspec.yaml"), "").unwrap();
+            fs::create_dir_all(package.join("x/__pycache__")).unwrap();
+            fs::create_dir_all(dir.path().join(tool).join(sign)).unwrap();
+            let ctx = ScanContext::unchecked();
+            for walker in WALKERS {
+                let found = project_walk(&ctx, dir.path(), walker);
+                assert!(found.is_empty(), "{tool} {walker:?}: {found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_build_folder_is_listed_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let site = app.join(".tox/py312/lib/python3.12/site-packages/x");
+        fs::create_dir_all(site.join("__pycache__")).unwrap();
+        fs::write(app.join(".tox/py312/pyvenv.cfg"), "").unwrap();
+        fs::write(app.join("tox.ini"), "").unwrap();
+        let ctx = ScanContext::unchecked();
+        let found = WALKERS.map(|walker| project_walk(&ctx, dir.path(), walker));
+        assert_eq!(found.concat(), [app.join(".tox")]);
     }
 }

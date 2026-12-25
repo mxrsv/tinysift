@@ -149,7 +149,8 @@ pub(crate) fn read_entries(
 /// not entered, its entries name folders that cannot be reached, and those
 /// are recorded in `ctx` under `walk_root` and left out. Unlike
 /// `read_entries`, the files of such a folder are not counted unreadable.
-/// A folder kept only in iCloud is left out: listing it would download it.
+/// A folder kept only in iCloud is left out, as listing it would download it,
+/// and so is one on another volume (a disk or a share mounted in the home).
 pub(crate) fn read_kinds(
     walk_root: &Path,
     dir: &Path,
@@ -162,6 +163,7 @@ pub(crate) fn read_kinds(
             return Vec::new();
         }
     };
+    let device = fs::symlink_metadata(dir).map(|meta| meta.dev()).ok();
     let mut out = Vec::new();
     for entry in entries {
         let entry = match entry {
@@ -173,7 +175,7 @@ pub(crate) fn read_kinds(
         };
         let kind = match entry.file_type() {
             Ok(kind) if kind.is_dir() => match fs::symlink_metadata(entry.path()) {
-                Ok(meta) if is_dataless(&meta) => continue,
+                Ok(meta) if is_dataless(&meta) || Some(meta.dev()) != device => continue,
                 meta => meta.map(|m| m.file_type()),
             },
             other => other,

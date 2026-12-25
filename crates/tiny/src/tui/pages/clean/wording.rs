@@ -72,6 +72,7 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                 Evidence::VenvMarker => ("Virtualenv".into(), "pyvenv.cfg inside".into()),
                 Evidence::HardToRestore => ("Restoring".into(), "slow, or not exact".into()),
                 Evidence::EditedInside => ("Files".into(), "changed after the install".into()),
+                Evidence::JobMayNeedIt => ("Background job".into(), "may need it".into()),
                 Evidence::LastOpened { at } => ("Last opened".into(), age(read_at, *at)),
                 Evidence::OwningApp { name } => ("App".into(), name.clone()),
                 Evidence::OwningAppUnknown => ("App".into(), "unknown".into()),

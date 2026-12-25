@@ -124,7 +124,7 @@ impl CleanProvider for BuildFolders {
         }
         let manifest =
             manifest_of(&item.path).ok_or("its project no longer names it as build output")?;
-        self.safe.recheck(&*self.runner, &manifest, run)
+        self.safe.recheck(&*self.runner, &item.path, &manifest, run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -182,7 +182,11 @@ fn find_proven(
     project_walk(ctx, root, Walker::BuildFolders)
         .into_iter()
         .filter_map(|path| proof_of(&path).map(|proof| (path, proof)))
-        .filter(|(_, proof)| idle_days.is_none_or(|days| is_idle(&proof.manifest, days)))
+        .filter(|(path, proof)| {
+            // A tool's own file does not say when its project was last used.
+            let inside = proof.manifest.starts_with(path);
+            idle_days.is_none_or(|days| !inside && is_idle(&proof.manifest, days))
+        })
         .collect()
 }
 
@@ -277,7 +281,9 @@ const RULES: &[Rule] = &[
     ),
     // C, C++ and Zig.
     rule(&["cmake-build-*"], &[], &["CMakeCache.txt"]),
-    rule(&[".zig-cache", "zig-cache", "zig-out"], &["build.zig"], &[]),
+    rule(&[".zig-cache", "zig-cache"], &["build.zig"], &[]),
+    // `zig build` installs there, so people run their tools from it.
+    hard(&["zig-out"], &["build.zig"], &[]),
     // Elixir, Haskell, Elm and Clojure.
     rule(&["_build"], &["mix.exs"], &[]),
     rule(&[".stack-work"], &["stack.yaml"], &[]),
@@ -664,6 +670,15 @@ mod tests {
             .unwrap();
         let idle = find_build_folders(&ScanContext::unchecked(), root.path(), Some(30));
         assert_eq!(idle, [(dir.join(".next"), dir.join(PACKAGE_JSON))]);
+        let state = project(root.path(), "gone", &[], &[".build"]).join(".build/build.db");
+        fs::write(&state, "").unwrap();
+        fs::File::open(&state).unwrap().set_modified(old).unwrap();
+        let find = |days| find_build_folders(&ScanContext::unchecked(), root.path(), days).len();
+        assert_eq!(
+            (find(Some(30)), find(None)),
+            (1, 2),
+            "no project says it is idle"
+        );
     }
 
     #[test]
@@ -799,7 +814,7 @@ mod tests {
             false,
         ),
         (".zig-cache", &["build.zig"], "build.zig", false),
-        ("zig-out", &["build.zig"], "build.zig", false),
+        ("zig-out", &["build.zig"], "build.zig", true),
         ("_build", &["mix.exs"], "mix.exs", false),
         (".stack-work", &["stack.yaml"], "stack.yaml", false),
         (

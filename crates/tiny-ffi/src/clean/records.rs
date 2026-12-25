@@ -195,6 +195,8 @@ pub enum FfiEvidence {
     HardToRestore,
     /// Files of a `node_modules` changed after the install that wrote it.
     EditedInside,
+    /// A background job may need the folder.
+    JobMayNeedIt,
     LastOpened {
         at: i64,
     },
@@ -552,6 +554,7 @@ impl From<Evidence> for FfiEvidence {
             Evidence::VenvMarker => Self::VenvMarker,
             Evidence::HardToRestore => Self::HardToRestore,
             Evidence::EditedInside => Self::EditedInside,
+            Evidence::JobMayNeedIt => Self::JobMayNeedIt,
             Evidence::LastOpened { at } => Self::LastOpened { at },
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,

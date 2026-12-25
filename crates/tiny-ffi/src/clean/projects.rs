@@ -128,7 +128,12 @@ fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, S
                 size: c.size_bytes,
                 in_use_by: c.in_use_by.clone(),
                 unticked: c.evidence.iter().any(|fact| {
-                    matches!(fact, FfiEvidence::HardToRestore | FfiEvidence::EditedInside)
+                    matches!(
+                        fact,
+                        FfiEvidence::HardToRestore
+                            | FfiEvidence::EditedInside
+                            | FfiEvidence::JobMayNeedIt
+                    )
                 }),
                 source: if derived {
                     Source::DerivedData(derived_data_workspace(&path))

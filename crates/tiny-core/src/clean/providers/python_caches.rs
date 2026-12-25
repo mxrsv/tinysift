@@ -108,8 +108,8 @@ impl CleanProvider for PythonCaches {
         }
         if item.evidence.contains(&Evidence::HardToRestore) {
             // Listed with no idle project behind it: only its use now counts.
-            let config = item.path.join(VENV_CONFIG);
-            return Project::of_manifest(&config).map_or(Ok(()), refuse_if_worked_in);
+            let folder = item.path.parent().unwrap_or(&item.path);
+            return refuse_if_worked_in(Project::holding(folder));
         }
         let manifest = item
             .path
@@ -141,7 +141,7 @@ impl CleanProvider for PythonCaches {
         if path.file_name() == Some("__pycache__".as_ref()) {
             return refuse_tracked(&*self.runner, path);
         }
-        if !is_named_venv(path) && !is_virtualenv(path) {
+        if !is_offered_venv(path) {
             return Err("it is no longer a virtualenv".into());
         }
         refuse_needed(&*self.runner, path)
@@ -190,7 +190,8 @@ impl CleanProvider for PythonCaches {
                 let Some((mut risk, mut evidence)) = offered else {
                     continue;
                 };
-                if let Some(project) = Project::of_manifest(&manifest).filter(|_| self.quiet) {
+                if let Some(project) = Project::of_output(&found, &manifest).filter(|_| self.quiet)
+                {
                     // Both rules hold for it: another checkout may run on it.
                     let (quiet, facts) = judge(&*self.runner, project, self.safe_days, ctx)?;
                     if quiet != RiskLevel::Safe {
@@ -309,6 +310,13 @@ const VENV_ENTRIES: [&str; 13] = [
     ".DS_Store",
     "pip-selfcheck.json",
 ];
+
+/// A virtualenv that may be listed: a usual one beside its project's package
+/// list, or one that holds nothing else. People also start projects inside
+/// one (`python -m venv env && cd env`).
+pub(crate) fn is_offered_venv(dir: &Path) -> bool {
+    (is_named_venv(dir) && dir.parent().and_then(python_manifest).is_some()) || is_virtualenv(dir)
+}
 
 /// True when `dir`, whatever its name, is a virtualenv and nothing else.
 /// `python -m venv .` makes one of the project folder itself, beside its
@@ -517,6 +525,19 @@ mod tests {
             assert!(item.evidence.contains(&Evidence::HardToRestore));
             assert_eq!(desktop.check_item(&item.path), Ok(()));
         }
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn a_project_started_inside_a_virtualenv_is_never_offered() {
+        let root = tempdir("inside-venv");
+        make_venv(&root.join("env"));
+        fs::create_dir_all(root.join("env/mysite")).unwrap();
+        fs::write(root.join("env/mysite/manage.py"), "x").unwrap();
+        let ctx = ScanContext::unchecked();
+        assert!(find_venvs(&ctx, &root).is_empty());
+        let provider = provider(&root, MockRunner::new());
+        assert!(provider.check_item(&root.join("env")).is_err());
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 

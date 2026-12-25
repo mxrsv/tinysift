@@ -17,6 +17,12 @@ const USER_JOBS: &str = "Library/LaunchAgents";
 const SHARED_JOBS: [&str; 2] = ["/Library/LaunchAgents", "/Library/LaunchDaemons"];
 const BINARY_PLIST: &[u8] = b"bplist";
 
+/// Where people link the commands they built, below the home and outside it.
+const HOME_COMMANDS: [&str; 2] = [".local/bin", "bin"];
+const SHARED_COMMANDS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
+
+/// Why build output a command links into is never offered.
+pub(crate) const LINKED_TO: &str = "a command in your PATH is a link into it";
 /// Why build output a job runs from is never offered.
 pub(crate) const RUNS_FROM_IT: &str = "a background job (LaunchAgent) runs from it";
 
@@ -24,6 +30,8 @@ pub(crate) const RUNS_FROM_IT: &str = "a background job (LaunchAgent) runs from 
 pub(crate) struct LaunchAgents {
     home: Option<PathBuf>,
     jobs: Vec<Job>,
+    /// The files that linked commands lead to.
+    commands: Vec<PathBuf>,
     /// Every job of the user's own could be read.
     pub complete: bool,
 }
@@ -38,7 +46,11 @@ struct Job {
 
 impl LaunchAgents {
     pub(crate) fn read_now() -> Self {
-        Self::read(super::home(), &SHARED_JOBS.map(Path::new))
+        let mut agents = Self::read(super::home(), &SHARED_JOBS.map(Path::new));
+        for folder in SHARED_COMMANDS {
+            read_commands(Path::new(folder), &mut agents.commands);
+        }
+        agents
     }
 
     pub(crate) fn read(home: Option<PathBuf>, shared: &[&Path]) -> Self {
@@ -50,11 +62,42 @@ impl LaunchAgents {
         for folder in shared {
             read_folder(folder, &mut jobs);
         }
+        let mut commands = Vec::new();
+        for folder in home
+            .iter()
+            .flat_map(|home| HOME_COMMANDS.map(|dir| home.join(dir)))
+        {
+            read_commands(&folder, &mut commands);
+        }
         Self {
             home,
             jobs,
+            commands,
             complete,
         }
+    }
+
+    /// Why build output `folder` must stay: a job runs from it, or a command
+    /// in the user's PATH links into it.
+    pub(crate) fn refusal(&self, folder: &Path) -> Option<&'static str> {
+        if self.run_from(folder) {
+            return Some(RUNS_FROM_IT);
+        }
+        let real = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+        let linked = self.commands.iter().any(|file| file.starts_with(&real));
+        linked.then_some(LINKED_TO)
+    }
+
+    /// Whether a job may need build output `folder` without naming it: it
+    /// names something in the same repository (a script that starts the
+    /// program, a workspace's root), or not every job could be read.
+    pub(crate) fn may_need(&self, folder: &Path) -> bool {
+        let project = folder.parent().unwrap_or(folder);
+        // A repository of the home itself (dotfiles) holds every job.
+        let top = super::repository_root_of(project)
+            .filter(|root| self.home.as_deref() != Some(root))
+            .unwrap_or(project);
+        !self.complete || self.names(top, true)
     }
 
     /// Whether a job runs from build output `folder`: it names the folder or
@@ -105,6 +148,18 @@ impl Job {
 
 fn in_a_name(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | '_' | '.')
+}
+
+/// Adds what the links in `folder` lead to. A folder that is not there, or a
+/// link that leads nowhere, names no command.
+fn read_commands(folder: &Path, commands: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let links = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()));
+    commands.extend(links.filter_map(|link| std::fs::canonicalize(link.path()).ok()));
 }
 
 /// Adds the jobs in `folder` to `jobs`. False when one could not be read.
@@ -279,5 +334,47 @@ mod tests {
         let link = home.path().join(USER_JOBS).join("linked.plist");
         std::os::unix::fs::symlink(shared.join("job.plist"), link).unwrap();
         assert!(read(&[]).run_from(&target));
+    }
+
+    #[test]
+    fn a_job_elsewhere_in_the_repository_may_need_the_output() {
+        let (home, _) = agents(b"");
+        let mono = home.path().join("mono");
+        fs::create_dir_all(mono.join(".git")).unwrap();
+        let output = mono.join("packages/web/.next");
+        let read = |text: String| {
+            fs::write(
+                home.path().join(USER_JOBS).join("com.example.job.plist"),
+                text,
+            )
+            .unwrap();
+            LaunchAgents::read(Some(home.path().to_path_buf()), &[])
+        };
+        for named in ["mono", "mono/run.sh"] {
+            let agents = read(home.path().join(named).display().to_string());
+            assert!(agents.may_need(&output), "{named}");
+            assert_eq!(agents.refusal(&output), None, "{named}");
+        }
+        let other = read(home.path().join("monorail/run.sh").display().to_string());
+        assert!(!other.may_need(&output));
+        // A repository of the home holds every job, and says nothing.
+        fs::create_dir_all(home.path().join(".git")).unwrap();
+        let agents = read(home.path().join("mono/run.sh").display().to_string());
+        assert!(!agents.may_need(&home.path().join("app/target")));
+    }
+
+    #[test]
+    fn output_a_command_links_into_is_kept() {
+        let home = tempfile::tempdir().unwrap();
+        let built = home.path().join("tool/target/release");
+        fs::create_dir_all(&built).unwrap();
+        fs::write(built.join("tool"), "x").unwrap();
+        fs::create_dir_all(home.path().join(".local/bin")).unwrap();
+        let link = home.path().join(".local/bin/tool");
+        std::os::unix::fs::symlink(built.join("tool"), link).unwrap();
+        let agents = LaunchAgents::read(Some(home.path().to_path_buf()), &[]);
+        let target = home.path().join("tool/target");
+        assert_eq!(agents.refusal(&target), Some(LINKED_TO));
+        assert_eq!(agents.refusal(&home.path().join("tool/dist")), None);
     }
 }

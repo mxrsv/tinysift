@@ -61,6 +61,9 @@ pub enum Evidence {
     /// Files of a `node_modules` changed after the install that wrote it.
     /// Never offered as Safe.
     EditedInside,
+    /// A background job names something in the project, or the user's jobs
+    /// cannot all be read, so one may need it. Never offered as Safe.
+    JobMayNeedIt,
     /// Spotlight's last-opened date.
     LastOpened { at: i64 },
     /// The app that owns the path; it was not running at scan time.
