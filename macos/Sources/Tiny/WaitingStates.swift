@@ -458,7 +458,7 @@ extension AppState {
             let scanning = smartCleanFolder?.clean.phase == .scanning ? smartCleanFolder?.clean : clean
             // `scanTracker` is not observed; `progress` is, and moves with it.
             if let scanning, scanning.phase == .scanning {
-                job.count = scanning.progress == nil ? nil : scanning.scanTracker.line?.count
+                job.count = scanning.progress == nil ? nil : scanning.scanTracker.line.count
                 job.stops = .clean
             }
         case .storage:
