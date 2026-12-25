@@ -143,6 +143,19 @@ tree's, asked once per repository per scan from its root (`repository_activity`)
 of a repository in use still serves the rest of it. The category stays Review, so Swift preselects exactly
 the Safe items by risk. Do not add a separate "preselected" flag that bypasses risk.
 
+With `quiet_worktrees` on top (Smart Clean behind `DevFlag.smartCleanBuildOutput`; the Projects page and the CLI never set it) Safe
+asks instead when the work on the project stopped
+([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs),
+[spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges
+included, after 4 hours, any other linked worktree after a day, a main checkout after `build_output_safe_days`. The last activity is
+the newest of the commit, the checkout, the manifest and every uncommitted file, so an old uncommitted change no longer keeps a
+project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review, and so does a
+checkout at work on another one's output (`borrowers`). Repositories inside the project, submodules too, are asked themselves. Its test for
+a squash merge never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses work, here
+it costs a rebuild. A path git lists never becomes an argument of a later call, except the folder after `-C`, and a commit only when it is
+an object's name: a path on the base can read `--output=<file>`, which empties that file. No build brings a virtualenv back, so one is Safe only when both rules say so; a
+`__pycache__` follows this one.
+
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
