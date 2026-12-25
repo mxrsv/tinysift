@@ -105,6 +105,12 @@ pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
+/// Tools the app runs in the account's home. An app opened from Finder has `/`
+/// as its folder, and `pnpm store path` picks the store by writing a test file
+/// in the folder it runs in: on the read-only system volume it exits non-zero,
+/// which reads as no store. The CLI keeps the shell's folder.
+const RUNS_IN_HOME: &[&str] = &["pnpm"];
+
 /// Where a bare tool name is searched.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToolLookup {
@@ -230,6 +236,11 @@ impl ToolLookup {
         let shared = TOOL_ENV.iter().filter(|(tool, _)| Some(*tool) == name);
         for (_, env) in shared.filter(|_| self.isolation.is_none()) {
             command.envs(env.iter().copied());
+        }
+        if let Some(home) = &self.user_home {
+            if self.isolation.is_none() && name.is_some_and(|name| RUNS_IN_HOME.contains(&name)) {
+                command.current_dir(home);
+            }
         }
         Some(command)
     }

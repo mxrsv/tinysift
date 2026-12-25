@@ -251,6 +251,28 @@ fn nvm_pnpm_wins_over_homebrew_but_not_over_path() {
     }
 }
 
+/// The app's own folder is `/`, where `pnpm store path` fails.
+#[test]
+fn the_app_runs_pnpm_in_the_home_and_other_tools_where_it_runs_itself() {
+    let home = fixture_dir("tool-folder").canonicalize().unwrap();
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for tool in ["pnpm", "uv"] {
+        write_tool(&bin, tool, "pwd -P");
+    }
+    let folder = |lookup: ToolLookup, tool: &str| {
+        let outcome = ToolRunner::new(lookup).output(tool, &[], GENEROUS);
+        PathBuf::from(outcome.expect("the probe runs").stdout.trim())
+    };
+    let cli = || ToolLookup::new(Some(bin.as_os_str().to_owned()), Vec::new());
+    let app = || cli().with_user_tools(Some(home.clone()));
+    let own = std::env::current_dir().unwrap().canonicalize().unwrap();
+    assert_eq!(folder(app(), "pnpm"), home, "never the app's own folder");
+    assert_eq!(folder(app(), "uv"), own, "only pnpm needs it");
+    assert_eq!(folder(cli(), "pnpm"), own, "the CLI keeps the shell's");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[test]
 fn a_per_user_tool_finds_its_node_and_never_downloads_through_corepack() {
     let home = fixture_dir("corepack");

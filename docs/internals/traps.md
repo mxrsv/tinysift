@@ -57,6 +57,9 @@ Things that are not obvious from reading one file.
 - **The app and the shell can run different pnpm.** An older Homebrew pnpm and a newer nvm or
   Corepack pnpm use different stores (`store/v10` against `store/v11` on the maintainer's Mac). The app's lookup puts nvm's pnpm before Homebrew's
   (`ToolLookup::app`); when a prune frees less than the sized store, check which pnpm resolved.
+- **pnpm picks its store by writing in the folder it runs in.** An app opened from Finder runs in `/`, which is
+  read-only, so `pnpm store path` failed with `EROFS` and the scan read that as no store. The app runs pnpm in the
+  account's home (`RUNS_IN_HOME` in [`runner.rs`](../../crates/tiny-core/src/runner.rs)); the CLI keeps the shell's folder.
 - **uv in Trash mode moves the whole cache folder** to the Trash, since a prune has no Trash
   route; only Permanent mode runs `uv cache prune`.
 - **Homebrew's list outlives the provider.** `brew cleanup --prune=30 --dry-run` (about 5 s) runs
