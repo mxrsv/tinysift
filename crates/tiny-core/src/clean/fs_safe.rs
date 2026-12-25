@@ -8,7 +8,8 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
@@ -330,51 +331,56 @@ pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u6
     (finish_freed(root, ctx, freed), newest)
 }
 
-/// The threads that measure folders, kept separate from Rayon's global pool.
-/// Eight were no faster than four on an M4 Pro (82,000 files). A walk nests
-/// one stack frame per folder level and a waiting thread takes on other
-/// folders, hence the large (lazily used) stacks. `None` when the threads
-/// could not be started.
-fn sizing_pool() -> Option<&'static rayon::ThreadPool> {
-    static SIZING_POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
-    SIZING_POOL
-        .get_or_init(|| {
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(4)
-                .stack_size(16 * 1024 * 1024)
-                .thread_name(|i| format!("tiny-clean-size-{i}"))
-                .build()
-                .ok()
-        })
-        .as_ref()
-}
+/// The threads that size a list of items, and the folders inside each.
+static ITEMS_POOL: SizingPool = SizingPool::new();
+/// The threads that size one folder on its own. Apart from `ITEMS_POOL`, so
+/// neither kind of scan waits, deaf to its own cancel, behind the other's.
+static FOLDER_POOL: SizingPool = SizingPool::new();
+/// Set while a walk uses `FOLDER_POOL`.
+static FOLDER_POOL_TAKEN: AtomicBool = AtomicBool::new(false);
 
-/// Walks now using the sizing pool. A new walk would wait there until a
-/// thread is free, deaf to its own cancel, so a single folder is walked on
-/// the thread that asked while this is not 0.
-static POOL_WALKS: AtomicUsize = AtomicUsize::new(0);
+/// Four threads, started at first use and kept separate from Rayon's global
+/// pool. Eight were no faster on an M4 Pro (82,000 files). A walk nests stack
+/// frames per folder level and a waiting thread takes on other folders, hence
+/// the large (lazily used) stacks.
+struct SizingPool(OnceLock<Option<rayon::ThreadPool>>);
 
-/// Counts one walk in `POOL_WALKS` until dropped.
-struct PoolWalk;
-
-impl PoolWalk {
-    fn begin() -> Self {
-        POOL_WALKS.fetch_add(1, Ordering::AcqRel);
-        Self
+impl SizingPool {
+    const fn new() -> Self {
+        Self(OnceLock::new())
     }
 
-    /// `None` while another walk uses the pool.
-    fn begin_alone() -> Option<Self> {
-        POOL_WALKS
-            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-            .ok()
-            .map(|_| Self)
+    /// `None` when the threads could not be started.
+    fn get(&self) -> Option<&rayon::ThreadPool> {
+        self.0
+            .get_or_init(|| {
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(4)
+                    .stack_size(16 * 1024 * 1024)
+                    .thread_name(|i| format!("tiny-clean-size-{i}"))
+                    .build()
+                    .ok()
+            })
+            .as_ref()
     }
 }
 
-impl Drop for PoolWalk {
+/// `FOLDER_POOL`, held by one walk until dropped.
+struct FolderPool(&'static rayon::ThreadPool);
+
+impl FolderPool {
+    /// `None` while another walk has it.
+    fn take() -> Option<Self> {
+        let pool = FOLDER_POOL.get()?;
+        let taken = FOLDER_POOL_TAKEN.swap(true, Ordering::AcqRel);
+        // Lazily: a `Self` made and dropped here would free the other walk's.
+        (!taken).then(|| Self(pool))
+    }
+}
+
+impl Drop for FolderPool {
     fn drop(&mut self) {
-        POOL_WALKS.fetch_sub(1, Ordering::AcqRel);
+        FOLDER_POOL_TAKEN.store(false, Ordering::Release);
     }
 }
 
@@ -394,11 +400,8 @@ fn size_all_with<T: Send>(
         let measured = measure(path, &worker);
         (measured, worker.take_findings())
     };
-    let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match sizing_pool() {
-        Some(pool) => {
-            let _walk = PoolWalk::begin();
-            pool.install(|| paths.par_iter().map(|path| size_one(path)).collect())
-        }
+    let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match ITEMS_POOL.get() {
+        Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
         None => paths.iter().map(|path| size_one(path)).collect(),
     };
     sized
@@ -477,7 +480,7 @@ fn visit_files(
 /// The CLI's `--hard` (`remove_recursive_safe`) does not stop there yet.
 ///
 /// Folders are read side by side on the sizing threads, or one by one on the
-/// calling thread while another walk uses those. Each folder's files go
+/// calling thread while another walk has those. Each folder's files go
 /// to an accumulator of its own made by `start`, and `merge` joins them, so
 /// `merge` must give the same result in any order. What cannot be read is
 /// recorded in `ctx` under `root`, as one serial walk would record it. Once
@@ -509,14 +512,16 @@ pub(crate) fn fold_files<A: Send>(
             file,
             merge,
         };
-        let (found, findings) = match sizing_pool() {
-            // Already on a sizing thread: `size_all_with` measures this item.
-            Some(pool) if pool.current_thread_index().is_some() => walk.below(root, true),
-            Some(pool) => match PoolWalk::begin_alone() {
-                Some(_walk) => pool.install(|| walk.below(root, true)),
-                None => walk.below(root, false),
-            },
-            None => walk.below(root, false),
+        let on_items_pool = ITEMS_POOL
+            .get()
+            .is_some_and(|pool| pool.current_thread_index().is_some());
+        let (found, findings) = if on_items_pool {
+            // `size_all_with` is sizing this item.
+            walk.side_by_side(root)
+        } else if let Some(pool) = FolderPool::take() {
+            pool.0.install(|| walk.side_by_side(root))
+        } else {
+            walk.one_by_one()
         };
         ctx.absorb(findings);
         return found;
@@ -535,9 +540,50 @@ struct FoldWalk<'a, S, F, M> {
 }
 
 impl<S, F, M> FoldWalk<'_, S, F, M> {
-    /// The files under `dir`, its folders side by side on the current pool or
-    /// one by one. A folder reached after a cancel is not read.
-    fn below<A: Send>(&self, dir: &Path, side_by_side: bool) -> (A, ScanFindings)
+    /// The whole walk on the calling thread. It keeps its own list of folders
+    /// to read: the app calls from threads with small stacks, which a deep
+    /// tree would overflow.
+    fn one_by_one<A>(&self) -> (A, ScanFindings)
+    where
+        S: Fn() -> A,
+        F: Fn(&mut A, &Path, &fs::Metadata),
+    {
+        let ctx = ScanContext::worker(self.cancel);
+        let mut found = (self.start)();
+        let mut folders = vec![self.root.to_path_buf()];
+        while let Some(dir) = folders.pop() {
+            let deeper = self.read(&dir, &ctx, &mut found);
+            folders.extend(deeper.into_iter().rev());
+        }
+        (found, ctx.take_findings())
+    }
+
+    /// Gives `file` the files in `dir` itself and returns the folders to
+    /// enter, in the listing's order: none once cancelled.
+    fn read<A>(&self, dir: &Path, ctx: &ScanContext<'_>, found: &mut A) -> Vec<PathBuf>
+    where
+        F: Fn(&mut A, &Path, &fs::Metadata),
+    {
+        let mut folders = Vec::new();
+        if ctx.is_cancelled() {
+            return folders;
+        }
+        for (path, meta) in read_entries(self.root, dir, ctx) {
+            if ctx.is_cancelled() {
+                return Vec::new();
+            }
+            let ft = meta.file_type();
+            if ft.is_file() {
+                (self.file)(found, &path, &meta);
+            } else if ft.is_dir() && meta.dev() == self.device {
+                folders.push(path);
+            }
+        }
+        folders
+    }
+
+    /// The files under `dir`, its folders shared out on the current pool.
+    fn side_by_side<A: Send>(&self, dir: &Path) -> (A, ScanFindings)
     where
         S: Fn() -> A + Sync,
         F: Fn(&mut A, &Path, &fs::Metadata) + Sync,
@@ -547,29 +593,13 @@ impl<S, F, M> FoldWalk<'_, S, F, M> {
 
         let ctx = ScanContext::worker(self.cancel);
         let mut found = (self.start)();
-        if ctx.is_cancelled() {
-            return (found, ctx.take_findings());
-        }
-        let mut folders = Vec::new();
-        for (path, meta) in read_entries(self.root, dir, &ctx) {
-            if ctx.is_cancelled() {
-                return (found, ctx.take_findings());
-            }
-            let ft = meta.file_type();
-            if ft.is_file() {
-                (self.file)(&mut found, &path, &meta);
-            } else if ft.is_dir() && meta.dev() == self.device {
-                folders.push(path);
-            }
-        }
+        let folders = self.read(dir, &ctx, &mut found);
         let mut findings = ctx.take_findings();
         // Collected in the listing's order, so the first error stays the same.
-        let walk = |path: &PathBuf| self.below(path, side_by_side);
-        let deeper: Vec<_> = if side_by_side {
-            folders.par_iter().map(walk).collect()
-        } else {
-            folders.iter().map(walk).collect()
-        };
+        let deeper: Vec<_> = folders
+            .par_iter()
+            .map(|path| self.side_by_side(path))
+            .collect();
         for (more, theirs) in deeper {
             (self.merge)(&mut found, more);
             findings.absorb(theirs);
@@ -717,7 +747,7 @@ mod tests {
         let bytes = finish_freed(&dir, &serial_ctx, freed);
 
         // On a sizing thread, so another test's walk cannot make this serial.
-        let (mut seen, size, findings) = sizing_pool().unwrap().install(|| {
+        let (mut seen, size, findings) = ITEMS_POOL.get().unwrap().install(|| {
             let seen = fold_files(
                 &dir,
                 &ScanContext::unchecked(),
@@ -760,7 +790,7 @@ mod tests {
                 },
                 merge: |seen: &mut Vec<PathBuf>, more| seen.extend(more),
             };
-            let mut seen = walk.below(&dir, true).0;
+            let mut seen = walk.side_by_side(&dir).0;
             seen.sort();
             seen
         };
@@ -796,24 +826,79 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
+    /// The walk used while another has the threads: same files, same order of
+    /// errors, all on the calling thread, however deep the tree and small the
+    /// thread's stack (a GCD worker has 512 KB).
+    #[test]
+    fn the_walk_on_the_calling_thread_matches_and_survives_a_deep_tree() {
+        let dir = tempdir("fold-alone");
+        let mut deep = dir.clone();
+        for _ in 0..350 {
+            deep.push("d");
+        }
+        fs::create_dir_all(&deep).unwrap();
+        for folder in [&dir, &dir.join("d/d"), &deep] {
+            write_file(&folder.join("file"), b"hello");
+        }
+        let mut serial = Vec::new();
+        walk_files(&dir, &ScanContext::unchecked(), &mut |path, _| {
+            serial.push(path.to_path_buf())
+        });
+        let root = dir.clone();
+        let alone = std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                let walk = FoldWalk {
+                    device: fs::symlink_metadata(&root).unwrap().dev(),
+                    root: &root,
+                    cancel: None,
+                    start: Vec::new,
+                    file: |seen: &mut Vec<PathBuf>, path: &Path, _: &fs::Metadata| {
+                        seen.push(path.to_path_buf())
+                    },
+                    merge: (),
+                };
+                walk.one_by_one().0
+            });
+        let mut alone = alone.unwrap().join().unwrap();
+        serial.sort();
+        alone.sort();
+        assert_eq!(alone, serial);
+        let _ = remove_recursive_safe(&dir);
+    }
+
     /// Queued behind another scan's walk, a small one could neither start
     /// nor be cancelled until that one ended.
     #[test]
-    fn a_walk_stays_on_its_own_thread_while_another_uses_the_pool() {
+    fn a_walk_never_waits_for_another_walks_threads() {
         let dir = tempdir("fold-busy");
-        for name in ["a", "b", "c"] {
-            fs::create_dir(dir.join(name)).unwrap();
-            write_file(&dir.join(name).join("file"), b"hello");
+        write_file(&dir.join("file"), b"hello");
+        let walk = || {
+            fold_files(
+                &dir,
+                &ScanContext::unchecked(),
+                || None,
+                |thread, _, _| *thread = Some(std::thread::current().id()),
+                |thread, more| *thread = thread.or(more),
+            )
+        };
+        let own = Some(std::thread::current().id());
+        // Another test's walk may have the threads for a moment.
+        let held = loop {
+            match FolderPool::take() {
+                Some(held) => break held,
+                None => std::thread::yield_now(),
+            }
+        };
+        for _ in 0..3 {
+            assert_eq!(walk(), own, "the threads stay taken");
         }
-        let _other = PoolWalk::begin();
-        let threads = fold_files(
-            &dir,
-            &ScanContext::unchecked(),
-            Vec::new,
-            |threads, _, _| threads.push(std::thread::current().id()),
-            |threads, more| threads.extend(more),
-        );
-        assert_eq!(threads, [std::thread::current().id(); 3]);
+        drop(held);
+        let on_the_threads = (0..1000).any(|_| {
+            std::thread::yield_now();
+            walk() != own
+        });
+        assert!(on_the_threads, "free again once the other walk ended");
         let _ = remove_recursive_safe(&dir);
     }
 
