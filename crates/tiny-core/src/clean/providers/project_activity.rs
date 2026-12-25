@@ -61,7 +61,8 @@ pub(super) const SECS_PER_DAY: i64 = 86_400;
 /// project idle.
 pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 
-const JOB_MAY_NEED_IT: &str = "a background job or a linked command may need it since the scan";
+pub(crate) const JOB_MAY_NEED_IT: &str =
+    "a background job or a linked command may need it since the scan";
 /// Why build output is not offered when git cannot list its tracked files.
 /// The app shows refusal reasons as they are.
 /// Why a build folder that holds a file git tracks is never offered.

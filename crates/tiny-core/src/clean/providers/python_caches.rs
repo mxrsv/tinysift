@@ -116,11 +116,13 @@ impl CleanProvider for PythonCaches {
             .parent()
             .and_then(python_manifest)
             .ok_or("its project no longer has a Python manifest")?;
+        if item.risk == RiskLevel::Safe {
+            refuse_if_may_be_needed(&item.path, run)?;
+        }
         let Some(project) = Project::of_manifest(&manifest).filter(|_| self.quiet) else {
             return refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run);
         };
         if item.risk == RiskLevel::Safe {
-            refuse_if_may_be_needed(&item.path, run)?;
             refuse_if_in_use(&*self.runner, project, self.safe_days, run)?;
             return refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run);
         }
@@ -472,12 +474,46 @@ mod tests {
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 
+    use crate::clean::providers::launch_agents::LaunchAgents;
+    use crate::clean::providers::project_activity::JOB_MAY_NEED_IT;
     use crate::runner::test_support::MockRunner;
 
     fn provider(root: &Path, runner: MockRunner) -> PythonCaches {
         let mut p = PythonCaches::with_runner(30, Arc::new(runner));
         p.search_roots = vec![root.to_path_buf()];
         p
+    }
+
+    #[test]
+    fn a_safe_virtualenv_a_job_came_to_need_is_refused_before_acting() {
+        let root = tempdir("job");
+        let venv = root.join("app/.venv");
+        make_venv(&venv);
+        fs::write(root.join("app/requirements.txt"), "x").unwrap();
+        fs::create_dir_all(root.join("Library/LaunchAgents")).unwrap();
+        let item = |risk| CleanItem {
+            category_id: String::new(),
+            category_label: String::new(),
+            path: venv.clone(),
+            size: 0,
+            risk,
+            evidence: vec![Evidence::VenvMarker],
+        };
+        for quiet in [true, false] {
+            let mut provider = provider(&root, MockRunner::new());
+            provider.quiet = quiet;
+            let refused = |job: &str, risk| {
+                let plist = root.join("Library/LaunchAgents/com.example.job.plist");
+                fs::write(plist, root.join(job).display().to_string()).unwrap();
+                let agents = LaunchAgents::read(Some(root.clone()), &[]);
+                let run = ScanContext::unchecked().with_launch_agents(agents);
+                provider.recheck_idle(&item(risk), &run) == Err(JOB_MAY_NEED_IT.to_string())
+            };
+            assert!(refused("app/run.sh", RiskLevel::Safe), "{quiet}");
+            assert!(!refused("other/run.sh", RiskLevel::Safe), "{quiet}");
+            assert!(!refused("app/run.sh", RiskLevel::Review), "{quiet}");
+        }
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 
     #[test]
