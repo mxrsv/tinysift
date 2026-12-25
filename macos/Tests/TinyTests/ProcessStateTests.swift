@@ -84,6 +84,7 @@ import TinyEngine
             try await BrowsersPageTests.run()
             try await BrowsersTableHeroTests.run()
             try await ProjectsPageTests.run()
+            try await SmartCleanBuildOutputTests.run()
             try await ProjectsWorktreeTests.run()
             try ProjectsCleanCopyTests.run()
             try await BrowserTabsTests.run()

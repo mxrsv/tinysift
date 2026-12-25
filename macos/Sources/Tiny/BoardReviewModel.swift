@@ -133,7 +133,7 @@ struct BoardReview: Equatable {
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
     /// Select all's box: on when every group is, off when none has anything ticked, mixed otherwise (`SmartCleanRefreshResults.allCheck`);
-    /// nil when there is nothing to tick (a kept scan, no groups). Locked by `locked`, as the rows' ticks are.
+    /// nil when there is nothing to tick (a kept scan, no groups, only projects in use). Locked by `locked`, as the rows' ticks are.
     var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.
     var scanning = false
@@ -301,19 +301,19 @@ struct BoardReview: Equatable {
     /// The groups of this session's scan, ticks live.
     static func live(_ results: SmartCleanRefreshResults, split: HeroFigures.CleanSplit, age: String?) -> BoardReview {
         let byID = Dictionary(results.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let order = BoardClean.ordered(results.layout.cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) }).map(\.id)
+        let order = BoardClean.ordered(results.layout.cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) }).map(\.id)
         let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse)
         }
-        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }
-        let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.available.mark))
+        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
+        let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
-        review.allCheck = rows.isEmpty ? nil : results.allCheck
+        review.allCheck = results.offersSelectAll ? results.allCheck : nil
         review.empty = results.empty
         review.heldLine = results.heldLine
         review.heldApps = results.heldApps
@@ -326,7 +326,7 @@ struct BoardReview: Equatable {
             lead: figure.lead, figure: figure.measure + figure.trail, spokenFigure: figure.spoken, live: true,
             selectedFigure: results.band.canClean ? results.band.figureText : nil,
             groups: ordered.compactMap { row in
-                cards[row.id].map { BoardReviewSummary.Group(id: $0.id, found: $0.availableBytes, ticked: $0.selectedBytes) }
+                cards[row.id].map { BoardReviewSummary.Group(id: $0.id, found: $0.foundBytes, ticked: $0.selectedBytes) }
             },
             split: parts ? splitWords(split) : [])
         review.cleanTitle = results.band.cleanTitle
@@ -353,8 +353,10 @@ struct BoardReview: Equatable {
             guard let entry = entries[group.id] else { return nil }
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
+            // The scan kept a group in use for what was ticked of it, so that part is counted.
+            let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
-                       pill: entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
+                       pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
                        inUse: nil)
         }
         let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }

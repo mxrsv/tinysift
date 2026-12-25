@@ -53,8 +53,9 @@ final class DockerState {
     /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A removal still waits for it.
     @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
-    /// Picks a run never reached, ticked again on the next scan.
-    @ObservationIgnored private var carried: Set<String> = []
+    /// Picks a run never reached, ticked again on the next scan of the same engine. Objects, not rows: a row of many objects can hold
+    /// others by then.
+    @ObservationIgnored private var carried: (engine: String, objects: Set<FfiDockerObject>)?
     @ObservationIgnored private let engine: any DockerEngine
     @ObservationIgnored private let actions: ActionState
     @ObservationIgnored private var token: CancellationToken?
@@ -118,8 +119,8 @@ final class DockerState {
         do {
             let scan = try await engine.dockerScan()
             if case .ready(let report) = scan {
-                ticks = DockerModel.settled(DockerModel.startingTicks(report).union(carried), in: report)
-                carried = []
+                ticks = DockerModel.settled(DockerModel.startingTicks(report).union(carriedRows(report)), in: report)
+                carried = nil
                 scannedAt = Date()
                 phase = .ready(report)
             } else {
@@ -128,6 +129,12 @@ final class DockerState {
         } catch {
             phase = .failed(ActionCopy.describe(error))
         }
+    }
+
+    /// The rows whose every object was picked before.
+    private func carriedRows(_ report: FfiDockerReport) -> Set<String> {
+        guard let carried, carried.engine == report.engine else { return [] }
+        return Set(DockerModel.rows(report, ticks: []).filter { !$0.objects.isEmpty && carried.objects.isSuperset(of: $0.objects) }.map(\.id))
     }
 
     func toggle(_ id: String) {
@@ -139,6 +146,13 @@ final class DockerState {
     func toggle(kind: DockerModel.Kind) {
         guard !frozen, let report, kind != .volumes else { return }
         let open = Set(rows.filter { $0.kind == kind && $0.lock == nil }.map(\.id))
+        ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
+    }
+
+    /// `Select All` over the old images: all of them, or none.
+    func toggleOldImages() {
+        guard !frozen, let report else { return }
+        let open = Set(rows.filter { $0.old && $0.lock == nil }.map(\.id))
         ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
     }
 
@@ -185,16 +199,21 @@ final class DockerState {
                 done = Done(freed: removal.freedBytes, diskBefore: removal.diskBeforeBytes, diskAfter: removal.diskAfterBytes,
                             kept: removal.results.filter { $0.outcome != .removed }.count)
                 let unreached = Set(removal.results.filter { $0.outcome == .notAttempted }.map(\.object))
-                carried = Set(picked.filter { $0.objects.contains(where: unreached.contains) }.map(\.id))
-                ticks = carried
+                let left = picked.filter { $0.objects.contains(where: unreached.contains) }
+                carry(left)
+                ticks = Set(left.map(\.id))
             } catch {
                 marks = [:]
-                carried = ticks
+                carry(picked)
                 // Busy is refused before the scan is taken.
                 spent = (error as? FfiError) != .Busy
                 problem = ActionCopy.describe(error) + (spent ? " Scan again." : "")
             }
         }
+    }
+
+    private func carry(_ rows: [DockerModel.Row]) {
+        carried = report.map { ($0.engine, Set(rows.flatMap(\.objects))) }
     }
 
     func confirmationUnavailable() {

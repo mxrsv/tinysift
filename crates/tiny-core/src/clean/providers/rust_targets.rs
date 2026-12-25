@@ -4,8 +4,7 @@ use std::sync::Arc;
 use crate::error::Result;
 
 use super::project_activity::{
-    around_program_keypair, assess_build_output, refuse_if_used_since, refuse_tracked,
-    BUILD_OUTPUT_SAFE_DAYS,
+    around_program_keypair, assess_build_output, refuse_tracked, SafeRule, BUILD_OUTPUT_SAFE_DAYS,
 };
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
@@ -24,8 +23,8 @@ pub struct RustTargets {
     pub idle_days: u64,
     /// List every project's `target/` (the desktop), not only idle ones.
     pub all_projects: bool,
-    /// With `all_projects`, the idle days after which a project in git is Safe.
-    pub safe_days: u64,
+    /// With `all_projects`, when a project's folder is Safe.
+    pub safe: SafeRule,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
 }
@@ -39,7 +38,9 @@ impl RustTargets {
         Self {
             idle_days,
             all_projects: false,
-            safe_days: BUILD_OUTPUT_SAFE_DAYS,
+            safe: SafeRule::Untouched {
+                days: BUILD_OUTPUT_SAFE_DAYS,
+            },
             search_roots: dev_search_roots(),
             runner,
         }
@@ -49,7 +50,7 @@ impl RustTargets {
     pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             all_projects: opts.all_build_output,
-            safe_days: opts.build_output_safe_days,
+            safe: SafeRule::of(opts),
             search_roots: search_roots(opts),
             ..Self::with_runner(opts.idle_days, runner)
         }
@@ -74,7 +75,10 @@ impl CleanProvider for RustTargets {
     }
     fn inclusion_reason(&self) -> String {
         if self.all_projects {
-            return format!("Rust target/ folders in your projects; cargo build restores them. Safe once a project in git has no edits, commits or uncommitted changes for {} days", self.safe_days);
+            return format!(
+                "Rust target/ folders in your projects; cargo build restores them. {}",
+                self.safe.sentence()
+            );
         }
         format!("Rust target/ folders in projects with no edits, commits or uncommitted changes for {} days; cargo build restores them", self.idle_days)
     }
@@ -98,7 +102,8 @@ impl CleanProvider for RustTargets {
         if item.risk != RiskLevel::Safe {
             return Ok(());
         }
-        refuse_if_used_since(&*self.runner, &manifest_of(&item.path), self.safe_days, run)
+        self.safe
+            .recheck(&*self.runner, &manifest_of(&item.path), run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -116,7 +121,7 @@ impl CleanProvider for RustTargets {
                         &part,
                         &manifest,
                         self.idle_filter(),
-                        self.safe_days,
+                        self.safe,
                         ctx,
                     )?
                     else {

@@ -170,10 +170,11 @@ struct BoardResult: Equatable {
     /// nothing is left.
     @MainActor static func left(clean: CleanState) -> Left? {
         let results = SmartCleanRefreshResults.make(clean: clean)
-        let bytes = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.availableBytes) }
-        guard !results.rows.isEmpty, bytes > 0 else { return nil }
-        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(results.layout.cards.map(\.available.mark))),
-                    groups: results.rows.count)
+        // Projects in use are no part of the found figure, so a run that left only them left nothing.
+        let left = results.layout.cards.filter { $0.foundBytes > 0 }
+        guard !left.isEmpty else { return nil }
+        let bytes = left.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
+        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count)
     }
 
     /// What the scan could not read, its groups in the Review sheet's order.
