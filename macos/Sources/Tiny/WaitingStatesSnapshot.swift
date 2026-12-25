@@ -59,9 +59,9 @@ extension Main {
     }
 }
 
-private extension BoardTools {
+extension BoardTools {
     /// One tool's scan queued, as `AppState.marked` marks its tile.
-    func queued(_ id: String) -> BoardTools {
+    fileprivate func queued(_ id: String) -> BoardTools {
         var tools = self
         tools.tiles = tiles.map { $0.id == id ? $0.queued(after: nil, opens: nil) : $0 }
         return tools
