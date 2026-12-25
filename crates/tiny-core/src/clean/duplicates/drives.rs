@@ -155,22 +155,27 @@ fn mounts() -> Vec<Mount> {
         .iter()
         .map(|record| {
             let block = u64::from(record.f_bsize);
+            // A share that does not answer would hold up the list.
+            let local = has(record.f_flags, libc::MNT_LOCAL);
             // SAFETY: the kernel NUL-terminates this fixed-size name field.
             let on = unsafe { CStr::from_ptr(record.f_mntonname.as_ptr()) };
             // SAFETY: as above.
             let apfs = unsafe { CStr::from_ptr(record.f_fstypename.as_ptr()) } == c"apfs";
             Mount {
                 on: PathBuf::from(OsStr::from_bytes(on.to_bytes())),
-                local: has(record.f_flags, libc::MNT_LOCAL),
+                local,
                 read_only: has(record.f_flags, libc::MNT_RDONLY),
                 hidden: has(record.f_flags, libc::MNT_DONTBROWSE),
                 total: record.f_blocks.saturating_mul(block),
-                used: space_used(&record.f_mntonname).or_else(|| {
-                    // An APFS volume's free space is its whole container's.
-                    (!apfs).then(|| {
-                        (record.f_blocks.saturating_sub(record.f_bfree)).saturating_mul(block)
-                    })
-                }),
+                used: local
+                    .then(|| space_used(&record.f_mntonname))
+                    .flatten()
+                    .or_else(|| {
+                        // An APFS volume's free space is its whole container's.
+                        (!apfs).then(|| {
+                            (record.f_blocks.saturating_sub(record.f_bfree)).saturating_mul(block)
+                        })
+                    }),
             }
         })
         .collect();
