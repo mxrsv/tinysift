@@ -550,7 +550,8 @@ pub(super) fn cover_files(groups: &mut Vec<DuplicateGroup>, folders: &[FolderGro
             return false;
         }
         group.members.sort_by(|a, b| a.path.cmp(&b.path));
-        suggest_unlocked(group, home)
+        // A copy on another drive is shown, though it cannot be moved.
+        suggest_unlocked(group, home) || group.members.iter().any(|m| m.on_another_drive)
     });
 }
 

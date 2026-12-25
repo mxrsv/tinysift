@@ -17,7 +17,8 @@ pub struct Drive {
     pub name: String,
     pub device: u64,
     pub total: u64,
-    pub available: u64,
+    /// Its own bytes; `None` when macOS does not say.
+    pub used: Option<u64>,
 }
 
 /// A drive, or one folder of it, to look at.
@@ -35,6 +36,8 @@ const NEVER_HOLDING: &[&str] = &[
     "Backups.backupdb",
     "backup_manifest.plist",
     "System/Library",
+    // The Data volume of another macOS.
+    "private/var",
 ];
 
 /// A mounted volume, as `getmntinfo` lists it.
@@ -46,26 +49,31 @@ struct Mount {
     /// macOS keeps it out of Finder.
     hidden: bool,
     total: u64,
-    available: u64,
+    used: Option<u64>,
 }
 
 /// The drives a scan may look at, in name order.
 #[cfg(target_os = "macos")]
-pub fn drives(runner: &dyn CommandRunner) -> Vec<Drive> {
-    eligible(mounts(), runner)
+pub fn drives(home: &Path, runner: &dyn CommandRunner) -> Vec<Drive> {
+    eligible(mounts(), home, runner)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn drives(runner: &dyn CommandRunner) -> Vec<Drive> {
-    eligible(Vec::new(), runner)
+pub fn drives(home: &Path, runner: &dyn CommandRunner) -> Vec<Drive> {
+    eligible(Vec::new(), home, runner)
 }
 
-fn eligible(mounts: Vec<Mount>, runner: &dyn CommandRunner) -> Vec<Drive> {
+fn eligible(mounts: Vec<Mount>, home: &Path, runner: &dyn CommandRunner) -> Vec<Drive> {
     use std::os::unix::fs::MetadataExt;
 
+    let Ok(home) = std::fs::metadata(home) else {
+        return Vec::new();
+    };
     let mut drives: Vec<Drive> = mounts
         .into_iter()
         .filter(is_in_finder_and_writable)
+        // The home may live on a drive of its own.
+        .filter(|m| is_apart_from(&m.on, home.dev()))
         .filter(|m| is_a_disk(&m.on, runner))
         .filter(|m| holds_none_of(&m.on, NEVER_HOLDING))
         .filter_map(|m| {
@@ -74,13 +82,19 @@ fn eligible(mounts: Vec<Mount>, runner: &dyn CommandRunner) -> Vec<Drive> {
                 name: m.on.file_name()?.to_string_lossy().into_owned(),
                 device: meta.dev(),
                 total: m.total,
-                available: m.available,
+                used: m.used,
                 mount: m.on,
             })
         })
         .collect();
     drives.sort_by(|a, b| a.name.cmp(&b.name));
     drives
+}
+
+/// False on the volume `device`, and when the drive cannot be read.
+fn is_apart_from(mount: &Path, device: u64) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(mount).is_ok_and(|meta| meta.is_dir() && meta.dev() != device)
 }
 
 fn is_in_finder_and_writable(mount: &Mount) -> bool {
@@ -125,6 +139,8 @@ fn mounts() -> Vec<Mount> {
     use std::ffi::{CStr, OsStr};
     use std::os::unix::ffi::OsStrExt;
 
+    use crate::disk_breakdown::volumes::space_used;
+
     let mut buffer: *mut libc::statfs = std::ptr::null_mut();
     // SAFETY: getmntinfo_r_np allocates `buffer`, an array of `count` records
     // that is this call's own and is freed below.
@@ -141,13 +157,20 @@ fn mounts() -> Vec<Mount> {
             let block = u64::from(record.f_bsize);
             // SAFETY: the kernel NUL-terminates this fixed-size name field.
             let on = unsafe { CStr::from_ptr(record.f_mntonname.as_ptr()) };
+            // SAFETY: as above.
+            let apfs = unsafe { CStr::from_ptr(record.f_fstypename.as_ptr()) } == c"apfs";
             Mount {
                 on: PathBuf::from(OsStr::from_bytes(on.to_bytes())),
                 local: has(record.f_flags, libc::MNT_LOCAL),
                 read_only: has(record.f_flags, libc::MNT_RDONLY),
                 hidden: has(record.f_flags, libc::MNT_DONTBROWSE),
                 total: record.f_blocks.saturating_mul(block),
-                available: record.f_bavail.saturating_mul(block),
+                used: space_used(&record.f_mntonname).or_else(|| {
+                    // An APFS volume's free space is its whole container's.
+                    (!apfs).then(|| {
+                        (record.f_blocks.saturating_sub(record.f_bfree)).saturating_mul(block)
+                    })
+                }),
             }
         })
         .collect();
@@ -258,6 +281,16 @@ mod tests {
     }
 
     #[test]
+    fn the_drive_the_home_is_on_is_not_another_one() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let device = std::fs::metadata(dir.path()).unwrap().dev();
+        assert!(!is_apart_from(dir.path(), device));
+        assert!(is_apart_from(dir.path(), device + 1));
+        assert!(!is_apart_from(&dir.path().join("absent"), device + 1));
+    }
+
+    #[test]
     fn a_folder_is_taken_only_on_a_listed_drive_and_once() {
         use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir().unwrap();
@@ -267,7 +300,7 @@ mod tests {
             device: std::fs::metadata(&mount).unwrap().dev(),
             name: "T7".into(),
             total: 0,
-            available: 0,
+            used: None,
             mount: mount.clone(),
         };
         let drives = [drive.clone()];

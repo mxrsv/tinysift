@@ -29,7 +29,8 @@ pub struct FfiDuplicatesOptions {
 pub struct FfiDuplicatesDrive {
     pub path: String,
     pub name: String,
-    pub used_bytes: u64,
+    /// `None` when macOS does not say.
+    pub used_bytes: Option<u64>,
     pub total_bytes: u64,
 }
 

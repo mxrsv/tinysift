@@ -1110,7 +1110,7 @@ symlink, iCloud Drive is not opened and is listed in `unreadable_folders`.
 ([`drives.rs`](../../crates/tiny-core/src/clean/duplicates/drives.rs)). The home is always looked at too.
 
 - **Never listed:** a network share, a read-only volume, one macOS keeps out of Finder, a mount outside `/Volumes`, a disk image, a
-  Time Machine drive, and a drive with macOS on it. A drive `diskutil` says nothing about is left out as well.
+  Time Machine drive, a drive with macOS on it, and the volume the home is on. A drive `diskutil` says nothing about is left out as well.
 - **Shown, never moved.** A copy there is locked (`OnAnotherDrive`), because Finder may delete at once on a drive with no Trash. Its
   record names the `drive`, and `may_be_backup` says that a folder above it is named like a backup. So every figure is about the
   home's drive alone. A group is listed even when its only other copy is on a drive and the figure is 0.

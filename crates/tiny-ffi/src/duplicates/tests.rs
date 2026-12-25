@@ -556,7 +556,7 @@ fn a_copy_on_another_drive_is_named_and_never_moved() {
         device: fs::metadata(&mount).unwrap().dev(),
         name: "T7".into(),
         total: 0,
-        available: 0,
+        used: None,
         mount: mount.clone(),
     };
     let picked = |path: &Path| {

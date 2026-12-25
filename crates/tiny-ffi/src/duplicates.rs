@@ -296,17 +296,17 @@ impl TinySession {
 
     /// The other drives a scan may look at, in name order: never a Time
     /// Machine drive, a disk image, a network share, a read-only drive or
-    /// one with macOS on it. Asks `diskutil` once per drive.
-    pub fn duplicates_drives(&self) -> Vec<FfiDuplicatesDrive> {
-        drives(&RealRunner)
+    /// one with macOS on it, nor the home's own. Asks `diskutil` once per drive.
+    pub fn duplicates_drives(&self) -> Result<Vec<FfiDuplicatesDrive>, FfiError> {
+        Ok(drives(&self.clean_home()?, &RealRunner)
             .into_iter()
             .map(|drive| FfiDuplicatesDrive {
                 path: drive.mount.to_string_lossy().into_owned(),
                 name: drive.name,
-                used_bytes: drive.total.saturating_sub(drive.available),
+                used_bytes: drive.used,
                 total_bytes: drive.total,
             })
-            .collect()
+            .collect())
     }
 
     /// `duplicates_scan`, or `duplicates_scan_in` when `root` is set, with
@@ -324,7 +324,7 @@ impl TinySession {
             .transpose()?;
         let drives = match &options.drive_folders[..] {
             [] => Vec::new(),
-            folders => on_drives(folders, &drives(&RealRunner))?,
+            folders => on_drives(folders, &drives(&home, &RealRunner))?,
         };
         self.scan_duplicates_in(
             &home,

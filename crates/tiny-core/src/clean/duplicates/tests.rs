@@ -1082,7 +1082,7 @@ mod other_drives {
                     device: fs::metadata(&mount).unwrap().dev(),
                     name: "T7".into(),
                     total: 0,
-                    available: 0,
+                    used: None,
                     mount,
                 },
             }
@@ -1163,6 +1163,24 @@ mod other_drives {
         assert!(scan.folder_groups.is_empty());
         assert_eq!(scan.groups.len(), 2);
         assert!(scan.groups.iter().all(|g| g.members.len() == 3));
+    }
+
+    #[test]
+    fn a_copy_of_a_file_in_identical_folders_is_still_shown() {
+        let home = Home::new();
+        let drive = home.drive();
+        for folder in ["Pictures/Hue", "Documents/Hue"] {
+            home.file(&format!("{folder}/w.mov"), 64 * KB, 1);
+            home.file(&format!("{folder}/x.mov"), 64 * KB, 2);
+        }
+        home.file("../T7/w.mov", 64 * KB, 1);
+        let scan = home.scan_with_drive(&drive);
+        assert_eq!((scan.folder_groups.len(), scan.groups.len()), (1, 1));
+        let group = &scan.groups[0];
+        assert_eq!(group.members.len(), 2);
+        assert_eq!(group.keep_reason, KeepReason::OnThisMac);
+        let figures = group.evaluate(group.keeper, &[]).members;
+        assert_eq!(figures[1 - group.keeper].lock, Some(Lock::OnAnotherDrive));
     }
 
     #[test]
