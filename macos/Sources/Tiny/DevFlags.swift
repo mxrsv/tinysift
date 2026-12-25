@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// The Empty Trash step after a clean and the names in its confirmation (`EmptyTrashSwitch`).
     case emptyTrashStep = "TinyDevEmptyTrashStep"
+    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
+    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .emptyTrashStep: "Empty Trash Step"
+        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }
 }

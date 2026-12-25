@@ -132,14 +132,18 @@ extension Main {
 /// Made-up leftovers for the scene: nothing is read.
 private struct LeftoversFixtureEngine: LeftoversEngine {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
-        func app(_ id: String, _ folders: [String], _ bytes: UInt64, _ changed: Int64, held: FfiProtectionGuard? = nil) -> FfiGoneApp {
-            FfiGoneApp(appId: id, bundleId: id, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed,
+        func app(_ id: String, _ name: String?, _ folders: [String], _ bytes: UInt64, _ changed: Int64, held: FfiProtectionGuard? = nil) -> FfiGoneApp {
+            FfiGoneApp(appId: id, bundleId: id, name: name, paths: folders.map { "/Users/sample/Library/\($0)/\(id)" }, sizeBytes: bytes, lastChangedAt: changed,
                        heldBy: held)
         }
-        return FfiGoneApps(listingId: "g1", apps: [app("com.example.studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
-                                  app("com.example.design.Desktop", ["Caches", "Preferences"], 640_000_000, 1_780_358_400),
-                                  app("org.example.player", ["Saved Application State"], 18_000_000, 1_762_646_400,
+        return FfiGoneApps(listingId: "g1", apps: [app("com.example.studio", "Studio", ["Application Support", "Caches", "Preferences"], 1_800_000_000, 1_773_446_400),
+                                  app("com.example.design.Desktop", "Design", ["Caches", "Preferences"], 640_000_000, 1_780_358_400),
+                                  app("org.example.player", nil, ["Saved Application State"], 18_000_000, 1_762_646_400,
                                       held: .kept(ruleId: "r1", rulePath: "/Users/sample/Library/Saved Application State/org.example.player"))],
+                           unsure: [FfiUnsureLeftovers(name: "OldRecorder", bundleId: nil, paths: ["/Users/sample/Library/Application Support/OldRecorder"],
+                                                       sizeBytes: 771_000_000, lastChangedAt: 1_774_569_600, why: .nameOnly),
+                                    FfiUnsureLeftovers(name: "Acme Draw", bundleId: "com.acme.draw", paths: ["/Users/sample/Library/Caches/com.acme.draw"],
+                                                       sizeBytes: 412_000_000, lastChangedAt: 1_773_446_400, why: .vendorPresent(vendor: "acme"))],
                            unreadPlaces: [], unidentifiedApps: [], movable: withContainers, expiresInSeconds: 900)
     }
 

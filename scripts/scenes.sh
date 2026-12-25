@@ -33,7 +33,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-result-unread board-empty-trash
-  board-review-items board-review-items-worst board-review-items-models
+  board-review-items board-review-items-worst board-review-items-models board-review-build-output
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-folder board-disk-after-clean board-result-stayed-open

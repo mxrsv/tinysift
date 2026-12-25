@@ -77,7 +77,8 @@ cannot affect, by the paths the [`changes` job](../../.github/workflows/ci.yml) 
   [`check-scene-text.py`](../../scripts/check-scene-text.py) still judges every scene.
 - When only app code changed, `macos-app` draws the scenes from a debug build (`TINY_BUILD_CONFIG=debug`), which draws the same
   pictures, and the `macos` job makes the release build and checks the packaged app beside it. A change to Rust, the package,
-  resources, the build scripts or the workflow draws from the release build.
+  resources, the build scripts or the workflow draws from the release build, made universal (`TINY_UNIVERSAL=1`): the one place CI
+  compiles the app for Intel. The scenes run its Apple silicon half.
 - The `rust` and `fix-tests` jobs run only for a Rust input.
 - When the `macos` job fails, `stop-early` cancels the run to free its runner. GitHub shows that run as cancelled.
 
@@ -115,7 +116,7 @@ Dev and canary builds have a **Develop** menu in the menu bar ([`DevelopMenu`](.
 Unreleased Features it turns each feature that is not on for release off and on again ([`DevFlags`](../../macos/Sources/Tiny/DevFlags.swift)):
 
 - Every switch starts on. The choice is stored per bundle id, so the dev app and the canary keep their own.
-- The Docker page, the menu bar toasts and the Smart Clean sheet's summary come and go at once. The widget board builds the whole window at launch, so a change to it shows a
+- The Docker page, the menu bar toasts and the Smart Clean sheet's summary come and go at once; build output in Smart Clean with the next scan. The widget board builds the whole window at launch, so a change to it shows a
   `Relaunch to Apply` item, and the next launch takes it.
 - A distribution build has no menu and keeps every switch off whatever is stored. Scenes, the stage tour and the native checks
   read no stored choice, so a render never follows the menu.
@@ -137,7 +138,7 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
   bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
 - It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet, menu bar
-  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's summary, the Empty Trash step after a clean; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
+  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's summary, the Empty Trash step after a clean, build output in Smart Clean; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
 - It is signed with the local development identity like a dev build, not notarized, and never published.
@@ -168,6 +169,7 @@ On a Mac, [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) keeps finished 
   included), the Rust, C and SDK versions, and the Cargo settings and variables read from outside the checkout.
 - The binding generator is cached as one binary, so a miss leaves only the release build in the worktree's `target/`.
 - The 12 bridges and 3 generators used last are kept. The folder is safe to delete when no build is running.
+- A universal bridge (`TINY_UNIVERSAL=1`) has its own entry, so it never replaces the one for this Mac alone.
 - A distribution build and CI never use it. `TINY_FFI_CACHE=` (empty) turns it off for one build; an absolute path moves it.
 - [`test-ffi-cache.py`](../../scripts/test-ffi-cache.py) checks all of this over a stand-in `cargo`.
 

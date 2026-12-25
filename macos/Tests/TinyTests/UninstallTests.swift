@@ -484,9 +484,13 @@ import TinyEngine
         try check(UninstallCopy.refusal(.folderInUse(holder: "node", path: "/Users/alice/Library/Application Support/Claude"))
                   == "“node” is using the folder “Claude”. Quit it, or leave that folder unchecked.", "a folder in use names the program and the way out")
         try check(!UninstallCopy.refusal(.claimsUnknown).contains("second copy"), "an unread folder of apps is not called a second copy")
-        try check(UninstallCopy.namedNote("/Users/alice/Library/Logs/Cursor", app: "Grok Build")?.hasPrefix("“Cursor” is the name Grok Build gives itself. ") == true
+        try check(UninstallCopy.namedNote("/Users/alice/Library/Logs/Cursor", app: "Grok Build")?.hasPrefix("“Cursor” is a name Grok Build uses for its own files. ") == true
                   && UninstallCopy.namedNote("/Users/alice/Library/Logs/claude", app: "Claude") == "Usually records of what an app did",
                   "a folder with another name than the app's says whose name it is")
+        let part = item("Caches/com.acme.paint.Share", .named)
+        try check(UninstallCopy.note(for: part, app: "Paint", identifier: "com.acme.Paint")?.contains("starts with the app’s identifier") == true
+                  && UninstallCopy.note(for: part, app: "Paint", identifier: "com.acme.Pain")?.contains("identifier") != true,
+                  "a part under the app's identifier says so, a longer last word does not")
         try check(UninstallCopy.refusal(.nameClaimed(app: "Other", path: "/Users/alice/Library/Logs/Discord")).contains("Other now uses the name “Discord” too"),
                   "a refusal names the app and the folder")
     }

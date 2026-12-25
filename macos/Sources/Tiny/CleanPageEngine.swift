@@ -71,7 +71,7 @@ extension AppState {
     static func pageClean(_ page: FfiCleanPage, base: any CleanEngine, actions: ActionState, defaults: UserDefaults,
                           now: @escaping () -> Date) -> CleanState {
         let engine: any CleanEngine = (base as? any CleanPagesEngine).map { CleanPageEngine(base: $0, page: page) } ?? base
-        return CleanState(engine: engine, actions: actions, defaults: defaults, now: now, recordsLastScan: false)
+        return CleanState(engine: engine, actions: actions, defaults: defaults, now: now, recordsLastScan: false, isPage: true)
     }
 
     /// The pages' own Clean states.

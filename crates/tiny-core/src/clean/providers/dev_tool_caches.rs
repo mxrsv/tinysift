@@ -188,6 +188,9 @@ const CONDA_BINS: &[&str] = &[
     "opt/miniconda3/bin/conda",
     "/opt/homebrew/Caskroom/miniconda/base/bin/conda",
     "/opt/homebrew/Caskroom/miniforge/base/bin/conda",
+    // Homebrew's prefix on Intel.
+    "/usr/local/Caskroom/miniconda/base/bin/conda",
+    "/usr/local/Caskroom/miniforge/base/bin/conda",
     "/opt/miniconda3/bin/conda",
     "/opt/anaconda3/bin/conda",
 ];
@@ -402,6 +405,11 @@ mod tests {
             .discover(&ScanContext::unchecked())
             .unwrap()
             .is_empty());
+        // Homebrew's conda on an Intel Mac.
+        let intel = "/usr/local/Caskroom/miniconda/base/bin/conda";
+        let runner = crate::runner::test_support::MockRunner::new().with_which(intel);
+        let found = CondaCache::with_runner(Arc::new(runner));
+        assert_eq!(found.conda().as_deref(), Some(intel));
         // No conda: nothing, and no tool.
         let none =
             CondaCache::with_runner(Arc::new(crate::runner::test_support::MockRunner::new()));
