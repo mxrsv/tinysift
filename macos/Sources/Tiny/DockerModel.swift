@@ -144,7 +144,7 @@ enum DockerModel {
         var objects: [FfiDockerObject] = report.cache.staleRecords > 0 ? [.buildCache] : []
         objects += report.builders.filter { $0.cache.staleRecords > 0 }.map { .builder(name: $0.name) }
         if !objects.isEmpty {
-            let words = report.builders.isEmpty ? "No build used it this week" : cacheOwners(report)
+            let words = objects == [.buildCache] ? "No build used it this week" : cacheOwners(objects)
             rows.append(Row(id: "cache", kind: .cache, name: "Unused for 7+ days", detail: "· \(caches.reduce(0) { $0 + $1.staleRecords })",
                             status: words, bytes: caches.reduce(0) { $0 + $1.staleBytes }, objects: objects))
         }
@@ -162,16 +162,18 @@ enum DockerModel {
         }.sorted(by: largestFirst)
         let recent = caches.reduce(0) { $0 + $1.recentRecords }
         if recent > 0 {
-            rows.append(Row(id: "recent", kind: .cache, name: "Used in the last 7 days", detail: "· \(recent)",
-                            status: "Stays, so builds are still fast", bytes: caches.reduce(0) { $0 + $1.recentBytes }, lock: .stays))
+            rows.append(Row(id: "recent", kind: .cache, name: "Stays in the cache", detail: "· \(recent)",
+                            status: "In use, recent, or kept by Docker", bytes: caches.reduce(0) { $0 + $1.recentBytes }, lock: .stays))
         }
         return rows
     }
 
-    /// Whose old cache the one row takes: `Docker and builder multi`.
-    static func cacheOwners(_ report: FfiDockerReport) -> String {
-        let names = report.builders.map(\.name)
-        return names.isEmpty ? "Docker" : "Docker and builder\(names.count == 1 ? "" : "s") \(names.joined(separator: ", "))"
+    /// Whose cache a prune of `objects` takes, for the row and the question alike: `Docker and builder multi`.
+    private static func cacheOwners(_ objects: [FfiDockerObject]) -> String {
+        let names = objects.compactMap { object -> String? in if case .builder(let name) = object { name } else { nil } }
+        guard !names.isEmpty else { return "Docker" }
+        let builders = "builder\(names.count == 1 ? "" : "s") \(names.joined(separator: ", "))"
+        return objects.contains(.buildCache) ? "Docker and \(builders)" : "Only \(builders)"
     }
 
     /// `buildx_buildkit_mine0_state` is builder node `mine0`'s.
@@ -287,8 +289,7 @@ enum DockerModel {
         }
         for cache in picked where cache.kind == .cache {
             if prunes(cache) {
-                let builders = cache.objects.compactMap { if case .builder(let name) = $0 { name } else { nil } }
-                lines.append("Build cache unused for 7 days or more" + (builders.isEmpty ? "" : ", also of builder\(builders.count == 1 ? "" : "s") \(builders.joined(separator: ", "))"))
+                lines.append("Build cache unused for 7 days or more" + (cache.objects == [.buildCache] ? "" : ": \(cacheOwners(cache.objects))"))
             } else if cache.id == leftoverID {
                 lines.append("Build cache left by \(cache.objects.count == 1 ? "a removed builder" : "\(cache.objects.count) removed builders"), \(size(cache))")
             } else {

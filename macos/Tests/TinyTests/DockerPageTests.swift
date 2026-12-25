@@ -84,7 +84,16 @@ import TinyEngine
         try check(old?.objects == [.buildCache, .builder(name: "multi")] && old?.bytes == 13_200_000_000 && old?.status == "Docker and builder multi", "one row for all builders: \(String(describing: old))")
         let left = rows.first { $0.id == DockerModel.leftoverID }
         try check(left?.objects == [.volume(name: "buildx_buildkit_old0_state")] && left?.lock == nil && left?.name == "Left by a removed builder", "a removed builder's cache can be ticked: \(String(describing: left))")
-        try check(DockerModel.confirmation([old].compactMap { $0 }).message.contains("Build cache unused for 7 days or more, also of builder multi"), "the question names the builder")
+        try check(DockerModel.confirmation([old].compactMap { $0 }).message.contains("Build cache unused for 7 days or more: Docker and builder multi"), "the question names the builder")
+        var quiet = report
+        quiet.cache.staleRecords = 0
+        let only = DockerModel.rows(quiet, ticks: []).first { $0.id == "cache" }
+        try check(only?.objects == [.builder(name: "multi")] && only?.status == "Only builder multi", "Docker is not named when it gives nothing: \(String(describing: only))")
+        try check(DockerModel.confirmation([only].compactMap { $0 }).message.contains("Build cache unused for 7 days or more: Only builder multi"), "nor in the question")
+        quiet = report
+        quiet.builders[0].cache.staleRecords = 0
+        let own = DockerModel.rows(quiet, ticks: []).first { $0.id == "cache" }
+        try check(own?.objects == [.buildCache] && own?.status == "No build used it this week", "nor a builder that gives nothing: \(String(describing: own))")
         let copy = DockerModel.confirmation([left].compactMap { $0 })
         try check(copy.message.contains("Build cache left by a removed builder, ") && !copy.confirmLabel.contains("up to"), "and is named with its exact size: \(copy.message)")
         var stopped = report
