@@ -75,10 +75,17 @@ extension CleanState {
         candidate.evidence.contains(.notGitRepo)
     }
 
-    /// Core found a reason never to tick build output for the user, however idle its project: slow or impossible to restore as it was,
-    /// changed by hand, or a background job may need it.
-    nonisolated static func staysUnticked(_ candidate: FfiCleanCandidate) -> Bool {
-        candidate.evidence.contains { [.hardToRestore, .editedInside, .jobMayNeedIt].contains($0) }
+    /// Core's reasons never to tick build output for the user, however idle its project: slow or impossible to restore as it was,
+    /// changed by hand, or a background job or a linked command may need it.
+    nonisolated static func careMarks(_ candidate: FfiCleanCandidate) -> [FfiEvidence] {
+        candidate.evidence.filter { [.hardToRestore, .editedInside, .jobMayNeedIt].contains($0) }
+    }
+
+    nonisolated static func staysUnticked(_ candidate: FfiCleanCandidate) -> Bool { !careMarks(candidate).isEmpty }
+
+    /// No tool makes it again as it was (hand edits, versions nothing recorded), so no confirmation holding one says so.
+    nonisolated static func comesBackChanged(_ candidate: FfiCleanCandidate) -> Bool {
+        careMarks(candidate).contains { $0 != .jobMayNeedIt }
     }
 
     /// Looks private (recovery codes, keys, ...): never selected by a category-level action.

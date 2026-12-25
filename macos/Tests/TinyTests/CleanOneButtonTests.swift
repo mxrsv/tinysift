@@ -50,6 +50,11 @@ import TinyEngine
         let ticked = T.candidate("b", risk: .review)
         try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.editedInside]), than: ticked), "a tick is not carried onto a folder edited since")
         try check(!CleanState.needsMoreCare(ticked, than: ticked), "nor lost when nothing changed")
+        let hard = T.candidate("b", risk: .review, evidence: [.hardToRestore])
+        try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.hardToRestore, .jobMayNeedIt]), than: hard), "one mark does not stand for another")
+        try check(!CleanState.needsMoreCare(hard, than: hard), "the same mark keeps the tick")
+        try check(CleanState.comesBackChanged(hard) && !CleanState.comesBackChanged(T.candidate("b", evidence: [.jobMayNeedIt])),
+                  "only what no tool restores as it was drops \"make these again\"")
     }
 
     /// SC24: a virtualenv is idle by its manifest's age alone outside git, so no scan ticks it; one in an idle repository and
