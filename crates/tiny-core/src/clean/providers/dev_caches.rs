@@ -272,17 +272,15 @@ impl PnpmStore {
         let found = every
             .found
             .get_or_init(|| pnpm_stores::stores(runner, &every.home, &|| ctx.is_cancelled()));
-        if let (true, Some(failed)) = (found.stores.is_empty(), &found.failed) {
+        if let (true, Some(failed)) = (found.stores.is_empty(), &found.unasked.failed) {
             return Err(engine_error!("{failed}"));
         }
         let mut items = Vec::new();
         for store in &found.stores {
             let pnpm = match &store.pnpm {
-                None => Err(match &found.failed {
+                None => Err(match found.unasked.why() {
                     None => LockReason::NoMatchingPnpm,
-                    Some(failed) => LockReason::Unknown {
-                        detail: failed.clone(),
-                    },
+                    Some(detail) => LockReason::Unknown { detail },
                 }),
                 Some(pnpm) => store_lock(&store.path).map_or(Ok(pnpm), Err),
             };
@@ -383,8 +381,7 @@ impl CleanProvider for PnpmStore {
         let Some(every) = &self.every else {
             return run_tool_command(self.runner.as_ref(), "pnpm", PNPM_PRUNE);
         };
-        let pnpm = pnpm_stores::pnpm_of(self.runner.as_ref(), &every.home, &item.path)
-            .ok_or_else(|| NO_PNPM.to_string())?;
+        let pnpm = pnpm_stores::pnpm_of(self.runner.as_ref(), &every.home, &item.path)?;
         // Sizing a large store and finding its pnpm take a while.
         self.check_item(&item.path)?;
         run_tool_command(self.runner.as_ref(), &pnpm, PNPM_PRUNE)
@@ -409,8 +406,6 @@ impl CleanProvider for PnpmStore {
         still_tool_path(self.runner.as_ref(), "pnpm", &["store", "path"], path)
     }
 }
-
-const NO_PNPM: &str = "no installed pnpm uses this store now";
 
 // ---------- yarn ----------
 
@@ -953,10 +948,35 @@ mod tests {
             path: v10,
             ..items[0].clone()
         };
-        assert_eq!(pnpm.run_desktop_tool(&other), Err(NO_PNPM.into()));
+        let refused = pnpm.run_desktop_tool(&other).unwrap_err();
+        assert!(refused.starts_with("no installed pnpm"), "{refused}");
         assert_eq!(prunes(&runner), 1, "no pnpm prunes a store it does not own");
         let busy = every(home.path(), Arc::new(pnpm_runner(&v11, 0)));
         assert_eq!(busy.check_item(&v11), Err("pnpm is running".into()));
+        // One that started after the check before: asked again right before.
+        assert_eq!(
+            busy.run_desktop_tool(&items[0]),
+            Err("pnpm is running".into())
+        );
+    }
+
+    #[test]
+    fn a_store_whose_pnpm_does_not_answer_is_not_said_to_have_none() {
+        let home = tempfile::tempdir().unwrap();
+        default_store(home.path(), "v11");
+        let silent =
+            MockRunner::new()
+                .with_which("pnpm")
+                .with_exit("pnpm", &["store", "path"], 127, "");
+        let ctx = ScanContext::unchecked();
+        let pnpm = every(home.path(), Arc::new(silent));
+        assert!(pnpm.discover(&ctx).unwrap().is_empty());
+        assert_eq!(
+            ctx.take_findings().locked[0].reason,
+            LockReason::Unknown {
+                detail: "pnpm did not name its store".into()
+            }
+        );
     }
 
     #[test]

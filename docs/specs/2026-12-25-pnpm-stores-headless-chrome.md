@@ -49,7 +49,8 @@ sees why not.
 4. **Headless Chrome.** `Headless Chrome leftovers` is an item of its own in App Caches, offered while Chrome is open. It is locked while a
    Chrome runs with `--headless`, or `chrome-headless-shell` runs, and while any file in it changed in the last 24 hours
    ([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)).
-5. **Around a store.** App Caches never offers a folder that holds a store, locked or not: the store is cut out of it.
+5. **Around a store.** App Caches never offers a folder that holds a store, locked or not: the store is cut out of it,
+   whether a pnpm names it or only its shape (`v11/files`) shows it.
 6. **Before acting**, core repeats the checks: pnpm is not running, no drive is missing, a pnpm still names the store; no headless Chrome,
    nothing recent.
 7. **A locked line** is always visible under its group, has nothing to press, and is dropped when a Kept rule covers it. A group that holds

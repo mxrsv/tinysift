@@ -55,9 +55,24 @@ pub(super) struct Store {
 pub(super) struct Found {
     /// Sorted by path.
     pub stores: Vec<Store>,
-    /// Why a pnpm that was asked could not run: a store without a pnpm may be
-    /// that one's.
+    pub unasked: Unasked,
+}
+
+/// What came of the pnpms that named no store: one without a pnpm may be theirs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Unasked {
+    /// Why one could not run or was stopped.
     pub failed: Option<String>,
+    /// One ran and gave no path: its Node is missing, or its program was never
+    /// downloaded.
+    pub silent: Option<String>,
+}
+
+impl Unasked {
+    pub fn why(&self) -> Option<String> {
+        let silent = || Some(format!("{} did not name its store", self.silent.as_ref()?));
+        self.failed.clone().or_else(silent)
+    }
 }
 
 /// One scan's search, which the store's own category and the one that lists
@@ -72,8 +87,9 @@ pub(super) fn stores(
     cancelled: &dyn Fn() -> bool,
 ) -> Found {
     let mut folders = BTreeSet::from([home.join(DEFAULT_STORES)]);
+    folders.extend(cache_folders(home));
     let mut owned: Vec<Store> = Vec::new();
-    let failed = ask(runner, home, cancelled, &mut |pnpm, path| {
+    let unasked = ask(runner, home, cancelled, &mut |pnpm, path| {
         if let Some(parent) = path.parent() {
             folders.insert(parent.to_path_buf());
         }
@@ -96,20 +112,27 @@ pub(super) fn stores(
     owned.sort_by(|a, b| a.path.cmp(&b.path));
     Found {
         stores: owned,
-        failed,
+        unasked,
     }
 }
 
-/// The installed pnpm that names `store` as its own now.
-pub(super) fn pnpm_of(runner: &dyn CommandRunner, home: &Path, store: &Path) -> Option<String> {
+/// The installed pnpm that names `store` as its own now, or why none does.
+pub(super) fn pnpm_of(
+    runner: &dyn CommandRunner,
+    home: &Path,
+    store: &Path,
+) -> Result<String, String> {
     let mut found = None;
-    ask(runner, home, &|| false, &mut |pnpm, path| {
+    let unasked = ask(runner, home, &|| false, &mut |pnpm, path| {
         if path == store {
             found = Some(pnpm.to_string());
         }
         found.is_some()
     });
-    found
+    found.ok_or_else(|| {
+        let none = || "no installed pnpm uses this store now".to_string();
+        unasked.why().unwrap_or_else(none)
+    })
 }
 
 /// `12.18`, the release `pnpm` is; `None` when it does not say.
@@ -237,15 +260,14 @@ fn parts(path: &Path) -> Vec<PathBuf> {
 /// Asks the installed pnpms for their store, one after another, until `done`
 /// says so: the one the app finds first, then the newest of each major
 /// version, then the ones whose path does not say a version. A pnpm that does
-/// not answer gives way to the next newest of its major version. Returns why
-/// one could not run, if any.
+/// not answer gives way to the next newest of its major version.
 fn ask(
     runner: &dyn CommandRunner,
     home: &Path,
     cancelled: &dyn Fn() -> bool,
     done: &mut dyn FnMut(&str, PathBuf) -> bool,
-) -> Option<String> {
-    let mut failed = None;
+) -> Unasked {
+    let mut unasked = Unasked::default();
     let mut answered: BTreeSet<u64> = BTreeSet::new();
     let bare = runner.which("pnpm").then(|| (None, "pnpm".to_string()));
     let versioned = versioned(home)
@@ -261,9 +283,12 @@ fn ask(
         }
         let path = match tool_path(runner, &pnpm, STORE_PATH) {
             Ok(Some(path)) if path.is_absolute() => path,
-            Ok(_) => continue,
+            Ok(_) => {
+                unasked.silent.get_or_insert(pnpm);
+                continue;
+            }
             Err(error) => {
-                failed.get_or_insert(error.to_string());
+                unasked.failed.get_or_insert(error.to_string());
                 continue;
             }
         };
@@ -272,7 +297,7 @@ fn ask(
             break;
         }
     }
-    failed
+    unasked
 }
 
 /// Installs whose path names their version, newest first.
@@ -301,8 +326,10 @@ fn versioned(home: &Path) -> Vec<(Vec<u64>, String)> {
                 .collect()
         });
     }
-    // pnpm 11 and later keep the releases projects pin in a store of their own.
-    for format in children(&home.join(PNPM_HOME).join("package-manager-store")) {
+    // The releases projects pin: pnpm 12 keeps them in a store of their own,
+    // pnpm 11 in the usual one.
+    let pinned = ["package-manager-store", "store"].map(|store| home.join(PNPM_HOME).join(store));
+    for format in pinned.iter().flat_map(|store| children(store)) {
         // pnpm 12 is the package `pnpm`; the programs before it were `@pnpm/exe`.
         for package in ["links/@pnpm/exe", "links/@/pnpm"] {
             add(&format.join(package), &|folder| {
@@ -329,6 +356,28 @@ fn plain(home: &Path) -> Vec<String> {
     .filter(|path| is_executable(path))
     .filter_map(|path| path.to_str().map(String::from))
     .collect()
+}
+
+/// Folders of `~/Library/Caches` that hold a store by its shape. No pnpm may
+/// name one any more, and App Caches must not take it for a plain cache.
+fn cache_folders(home: &Path) -> Vec<PathBuf> {
+    let folders = children(&home.join("Library/Caches"));
+    let named = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        name == "store" || name.contains("pnpm")
+    };
+    // Below the first level by name only: some caches hold thousands of folders.
+    let nested: Vec<PathBuf> = folders
+        .iter()
+        .filter(|folder| named(folder) && is_dir_safe(folder))
+        .flat_map(|folder| children(folder))
+        .filter(named)
+        .collect();
+    folders
+        .into_iter()
+        .chain(nested)
+        .filter(|folder| is_dir_safe(folder) && !stores_in(folder).is_empty())
+        .collect()
 }
 
 /// The stores in `folder`: real folders named by their format (`v11`) that

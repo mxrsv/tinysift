@@ -47,8 +47,8 @@ fn each_store_gets_the_newest_installed_pnpm_that_names_it() {
         found(&runner, home.path()),
         [owned(&v10, "pnpm"), owned(&v11, &newer)]
     );
-    assert_eq!(pnpm_of(&runner, home.path(), &v11), Some(newer));
-    assert_eq!(pnpm_of(&runner, home.path(), &home.path().join("v9")), None);
+    assert_eq!(pnpm_of(&runner, home.path(), &v11), Ok(newer));
+    assert!(pnpm_of(&runner, home.path(), &home.path().join("v9")).is_err());
 }
 
 #[test]
@@ -100,6 +100,7 @@ fn every_place_an_install_can_be_is_searched() {
         program(&pnpm_home.join("package-manager-store/v11/links/@/pnpm/12.3.4/cd34/bin/pnpm")),
         corepack(home.path(), "11.2.0", "bin/pnpm.mjs"),
         program(&pnpm_home.join(".tools/pnpm/10.17.1/bin/pnpm")),
+        program(&pnpm_home.join("store/v11/links/@/pnpm/10.4.0/ef56/bin/pnpm")),
         program(
             &home
                 .path()
@@ -109,7 +110,31 @@ fn every_place_an_install_can_be_is_searched() {
     let listed: Vec<String> = versioned(home.path()).into_iter().map(|(_, p)| p).collect();
     assert_eq!(listed, expected, "newest first");
     expected.push(program(&pnpm_home.join("pnpm")));
-    assert!(plain(home.path()).contains(&expected[5]));
+    assert!(plain(home.path()).contains(&expected[6]));
+}
+
+/// The first pnpm owns the default store and names no other.
+#[test]
+fn a_store_in_the_caches_is_found_by_its_shape() {
+    let home = tempfile::tempdir().unwrap();
+    let v11 = store(home.path(), "v11");
+    let caches = home.path().join("Library/Caches");
+    let plain = caches.join("pnpm-store/v10");
+    let nested = caches.join("pnpm/store/v3");
+    for store in [&plain, &nested] {
+        std::fs::create_dir_all(store.join("files")).unwrap();
+    }
+    let older = corepack(home.path(), "10.4.0", "bin/pnpm.cjs");
+    let runner = names(MockRunner::new().with_which("pnpm"), "pnpm", &v11);
+    let runner = names(runner, &older, &plain);
+    let alone = Store {
+        path: nested,
+        pnpm: None,
+    };
+    assert_eq!(
+        found(&runner, home.path()),
+        [alone, owned(&plain, &older), owned(&v11, "pnpm")]
+    );
 }
 
 #[test]
@@ -137,9 +162,9 @@ fn a_pnpm_that_cannot_run_is_told_from_none_installed() {
         .with_output("pnpm", STORE_PATH, Err(timeout));
     let all = stores(&runner, home.path(), &|| false);
     assert_eq!(all.stores[0].pnpm, None);
-    assert!(all.failed.is_some());
+    assert!(all.unasked.failed.is_some());
     let none = stores(&MockRunner::new(), home.path(), &|| false);
-    assert_eq!((none.stores.len(), none.failed), (1, None));
+    assert_eq!((none.stores.len(), none.unasked.why()), (1, None));
 }
 
 /// A home and a `Volumes` with one drive in, both by their real paths.
