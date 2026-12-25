@@ -927,6 +927,49 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
+    /// No thread stacks one folder's read on another's: a walk that did
+    /// overflowed 16 MB on a large folder. Each file notes where its thread's
+    /// stack is, and one thread's places stay close together.
+    #[test]
+    fn a_walk_keeps_the_same_stack_depth_however_many_folders() {
+        let dir = tempdir("fold-depth");
+        for a in 0..20 {
+            for b in 0..20 {
+                for c in 0..5 {
+                    let folder = dir.join(format!("{a}/{b}/{c}"));
+                    fs::create_dir_all(&folder).unwrap();
+                    write_file(&folder.join("file"), b"x");
+                }
+            }
+        }
+        type Depths = std::collections::HashMap<std::thread::ThreadId, (usize, usize)>;
+        let widen = |depths: &mut Depths, thread, (low, high)| {
+            let (lowest, highest) = depths.entry(thread).or_insert((low, high));
+            *lowest = low.min(*lowest);
+            *highest = high.max(*highest);
+        };
+        for _ in 0..5 {
+            let depths = fold_files(
+                &dir,
+                &ScanContext::unchecked(),
+                Depths::new,
+                |depths, _, _| {
+                    let here = 0u8;
+                    let at = std::hint::black_box(&raw const here) as usize;
+                    widen(depths, std::thread::current().id(), (at, at));
+                },
+                |depths, more| {
+                    for (thread, range) in more {
+                        widen(depths, thread, range);
+                    }
+                },
+            );
+            let spread = depths.values().map(|(low, high)| high - low).max();
+            assert!(spread.unwrap() < 4096, "{depths:?}");
+        }
+        let _ = remove_recursive_safe(&dir);
+    }
+
     /// The calling thread needs no more stack for a deep tree or for many
     /// folders (a GCD worker has 512 KB).
     #[test]
