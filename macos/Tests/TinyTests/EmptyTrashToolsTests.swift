@@ -76,9 +76,11 @@ import TinyEngine
         try await Step.until { state.emptiedTrash != nil }
         try check(ended == 1 && state.trashFreed(on: .largeFiles)?.title == "\(CleanCopy.bytes(7 * gb)) freed", "the sheet says core's figure")
         try check(state.trashFreed(on: .duplicates) == nil, "and no other sheet does")
-        try check(state.trashFreed(on: .largeFiles) != nil, "it stands until something ends it")
-        state.actions.onTrackedEnd()
-        try check(state.emptiedTrash == nil, "a later write ends it")
+        let write = UUID()
+        try check(state.actions.beginTracked(write, summary: "Move 1 file"), "a later write starts")
+        try check(state.trashFreed(on: .largeFiles) == nil, "and ends the line")
+        state.actions.endTracked(write)
+        try check(state.trashFreed(on: .largeFiles) == nil, "for good")
         state.emptiedTrash = EmptiedTrash(place: .largeFiles, freed: gb, upperBound: false, startedAt: nil)
         state.boardSheet = nil
         try check(state.emptiedTrash == nil, "so does closing the sheet")
@@ -102,6 +104,13 @@ import TinyEngine
         state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }) { ended += 1 }
         try await Step.until { state.actions.notice?.text.hasPrefix("Trash not emptied.") == true }
         try check(ended == 0 && state.emptiedTrash == nil, "the tool's line stays and nothing reads as freed")
+        // A confirmed press core refused is answered too.
+        let (refused, engine, refusedCleanup) = await open(.projects, emptied)
+        defer { refusedCleanup() }
+        await engine.failExecute(with: .PreviewInvalid(detail: "expired"))
+        refused.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        try await Step.until { refused.actions.notice?.text.hasPrefix("This review is no longer valid") == true }
+        try check(ended == 0 && refused.emptiedTrash == nil, "with the reason, and nothing reads as freed")
     }
 
     private static func anEmptyTrashEndsWhatTheToolsOffer() async throws {

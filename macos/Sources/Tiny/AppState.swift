@@ -548,11 +548,9 @@ final class AppState {
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
-        actions.onTrackedEnd = { [weak self] in
-            self?.storage.refreshCapacity()
-            // Whatever changed since, what an earlier Empty Trash freed is old news (its own run ends before it is said).
-            self?.emptiedTrash = nil
-        }
+        actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
+        actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.

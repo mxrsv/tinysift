@@ -138,7 +138,7 @@ Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`,
 **On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
 through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
 sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with
-its ×, the sheet, a scan started there (not on Browsers, which rescans by itself), or the end of any later write. A
+its ×, the sheet, a scan started there (not on Browsers, which rescans by itself), or any later write. A
 tool's own line stays beside it when it says what stayed. A run that did not empty the Trash leaves the tool's line as it was, and a
 toast says why. A Trash found empty ends Empty Trash on Projects and Applications but no Undo: the scan reads the home's Trash only. All
 of it is under `EmptyTrashSwitch`.

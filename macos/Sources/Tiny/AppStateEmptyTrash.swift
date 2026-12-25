@@ -50,8 +50,8 @@ extension AppState {
                                       // The sheet's line and its Empty Trash stay as they were, so why it is still there is said beside them.
                                       guard place != nil else { return }
                                       guard ran, let report = self.clean.report else {
-                                          // The press's other refusals have a toast of their own (`CleanCardsOperations`).
-                                          if let error = self.clean.error, error.needsRescan {
+                                          // Confirmed, and core refused or broke off: the sheet has no other place that says so.
+                                          if let error = self.clean.error {
                                               self.actions.post(ActionNotice(tone: .warning, text: error.message))
                                           }
                                           return
@@ -66,9 +66,9 @@ extension AppState {
 }
 
 extension AppState {
-    /// What the sheet `place` shows of the Trash it emptied; nil when it did not, its line was closed, or a write runs, which ends it.
+    /// What the sheet `place` shows of the Trash it emptied; nil when it did not, or its line was closed or ended by a later write.
     func trashFreed(on place: BoardSheet.Kind) -> TrashFreed? {
-        guard let emptied = emptiedTrash, emptied.place == place, !actions.isRunning else { return nil }
+        guard let emptied = emptiedTrash, emptied.place == place else { return nil }
         return TrashFreed.make(emptied, record: clean.runRecorder.current)
     }
 
