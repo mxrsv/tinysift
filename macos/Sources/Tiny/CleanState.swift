@@ -392,6 +392,8 @@ final class CleanState {
         movable = (discoveryVersion, held, mode, figures)
         return figures
     }
+    /// Build output the user has left unticked, by path (`settledBuildOutput`).
+    @ObservationIgnored private var clearedBuildOutput: Set<String> = []
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
     /// Why Rust left an item out. A blocked item whose inner items cannot be
     /// selected (report-only, failed, destructive) can only be kept.
@@ -427,7 +429,8 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
-        let settled = settledBuildOutput(in: Set(request))
+        let (settled, cleared) = settledBuildOutput(in: Set(request), carried: carried, cleared: clearedBuildOutput)
+        clearedBuildOutput = scoped ? cleared : []
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1

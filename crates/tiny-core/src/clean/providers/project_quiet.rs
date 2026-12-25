@@ -7,8 +7,8 @@
 //! uncommitted files, and only build output goes here, so this rule asks when
 //! the work stopped instead: the newest of the last commit, the work tree's
 //! `HEAD` and index, the manifest and every uncommitted file. A folder a
-//! process works in is in use whatever its age, and so is a main checkout
-//! while a worktree runs on its output. Anything that cannot be read or asked
+//! process works in is in use whatever its age, and so is a checkout while
+//! another one runs on its output. Anything that cannot be read or asked
 //! counts as in use: a wrong answer costs its owner a rebuild.
 
 use std::cell::{OnceCell, RefCell};
@@ -28,7 +28,7 @@ use crate::error::Result;
 use crate::processes::working_dir::all_working_directories;
 use crate::runner::CommandRunner;
 use crate::worktrees::repo::{locate, pointed_git_dir};
-use crate::worktrees::status::BusyFolders;
+use crate::worktrees::status::{gitlinks, BusyFolders};
 
 /// A merged worktree is Safe once quiet for longer than this.
 const MERGED_QUIET_SECS: i64 = 4 * 3_600;
@@ -53,7 +53,7 @@ const CODE_LEN: usize = 3;
 
 /// Each changed file with its blobs, by path.
 const BLOBS: [&str; 4] = ["--raw", "-z", "--no-abbrev", "--no-renames"];
-/// Starts a commit in `TAKEN`'s answer. A path holding it only hides a merge.
+/// Starts the field naming a commit in `TAKEN`'s answer.
 const COMMIT: char = '\u{1}';
 /// What the base took in, one merge at a time, the oldest first. A worktree
 /// lives for days, so the newest commits are enough.
@@ -80,6 +80,11 @@ const PATCH: [&str; 9] = [
 /// How a branch's reflog names the moves that add a commit to it. A pull, a
 /// fast-forward, a reset or a rebase may only bring in the base's.
 const COMMITTING: [&str; 4] = ["commit", "cherry-pick", "revert", "am"];
+/// How many of the base's commits, the newest first, are compared line by
+/// line with a branch that changed the same files: each costs a git.
+const MOST_ALIKE: usize = 50;
+/// Every file in the index, a submodule among them.
+const STAGED: [&str; 3] = ["ls-files", "--stage", "-z"];
 /// Its tools look for `node_modules` in the folders above, too.
 const NODE_MANIFEST: &str = "package.json";
 
@@ -98,19 +103,19 @@ const BASES: [&str; 5] = [
 pub(crate) struct QuietAnswers {
     /// `None` when the processes could not be listed.
     busy: OnceCell<Option<BusyFolders>>,
-    /// By the days a main checkout needs too: a read stops at the first trace
-    /// recent enough for them.
-    work_trees: RefCell<BTreeMap<(PathBuf, u64), WorkTree>>,
+    /// By the seconds the read was for, too: it stops at the first trace as
+    /// recent as that.
+    work_trees: RefCell<BTreeMap<(PathBuf, i64), WorkTree>>,
     merged: RefCell<BTreeMap<PathBuf, bool>>,
-    /// By the repository's shared git directory.
+    /// By the repository's shared git directory, as the next.
     bases: RefCell<BTreeMap<PathBuf, Option<Base>>>,
+    /// `None` when they cannot be read.
+    checkouts: RefCell<BTreeMap<PathBuf, Option<Vec<PathBuf>>>>,
 }
 
 /// The git half of a project's last activity.
 #[derive(Debug, Clone, Copy)]
 struct WorkTree {
-    /// Safe after hours rather than the days of a main checkout.
-    brief: bool,
     committed_at: Option<i64>,
     /// The newest trace of work, or one new enough to settle it. `None` when
     /// it cannot be told.
@@ -162,13 +167,7 @@ pub(crate) fn judge(
     judge_among(runner, project, days, busy_folders(ctx), ctx)
 }
 
-/// Whether a process works in the project as the scan saw it, or that cannot
-/// be told.
-pub(crate) fn is_worked_in(project: Project<'_>, ctx: &ScanContext<'_>) -> bool {
-    worked_in(busy_folders(ctx), project.folder)
-}
-
-/// `is_worked_in` right before `project`'s output goes.
+/// Refuses while a process works in `project`, or that cannot be told.
 pub(crate) fn refuse_if_worked_in(project: Project<'_>) -> std::result::Result<(), String> {
     match worked_in(busy_now().as_ref(), project.folder) {
         true => Err(USED_SINCE.into()),
@@ -219,39 +218,50 @@ fn judge_among(
         evidence.push(Evidence::NotGitRepo);
         return review(evidence);
     };
-    let tree = work_tree(runner, root, days, ctx)?;
+    let linked = is_linked_worktree(root);
+    let idle = if linked {
+        WORKTREE_QUIET_SECS
+    } else {
+        // Days too many to count are never reached.
+        i64::try_from(days)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(SECS_PER_DAY)
+    };
+    let least = if linked { MERGED_QUIET_SECS } else { idle };
+    let tree = work_tree(runner, root, least, ctx)?;
     evidence.extend(tree.committed_at.map(|at| Evidence::LastCommit { at }));
     let Some(last_at) = tree.last_at.filter(|_| !ctx.is_cancelled()) else {
         return review(evidence);
     };
-    let mut last_at = edited_at.map_or(last_at, |at| last_at.max(at));
-    let enough = enough(tree.brief, days);
-    if now_secs() - last_at > enough {
-        let node = manifest.is_some_and(|m| m.file_name().is_some_and(|f| f == NODE_MANIFEST));
-        let Some(borrowers) = borrowers(root, folder, node) else {
+    let last_at = edited_at.map_or(last_at, |at| last_at.max(at));
+    let activity = |at| Evidence::LastActivity { at };
+    let quiet = now_secs() - last_at;
+    let merged = linked && quiet > least && quiet <= idle && merged(runner, root, ctx)?;
+    if quiet <= idle && !merged {
+        evidence.push(activity(last_at));
+        return review(evidence);
+    }
+    // Python writes a `__pycache__` again on its own, whoever runs on it.
+    let borrowers = manifest.map_or(Some(Vec::new()), |m| borrowers(root, m, ctx));
+    let Some(borrowers) = borrowers else {
+        return review(evidence);
+    };
+    for borrower in borrowers {
+        if worked_in(busy, &borrower) {
+            evidence.push(Evidence::WorkedIn);
+            return review(evidence);
+        }
+        let Some(at) = work_tree(runner, &borrower, least, ctx)?.last_at else {
             return review(evidence);
         };
-        for borrower in borrowers {
-            if worked_in(busy, &borrower) {
-                evidence.push(Evidence::WorkedIn);
-                return review(evidence);
-            }
-            let Some(at) = work_tree(runner, &borrower, days, ctx)?.last_at else {
-                return review(evidence);
-            };
-            last_at = last_at.max(at);
+        if now_secs() - at <= idle {
+            evidence.push(activity(last_at.max(at)));
+            return review(evidence);
         }
     }
-    evidence.push(Evidence::LastActivity { at: last_at });
-    let quiet = now_secs() - last_at;
-    if quiet > enough {
-        return Ok((RiskLevel::Safe, evidence));
-    }
-    if tree.brief && quiet > MERGED_QUIET_SECS && merged(runner, root, ctx)? {
-        evidence.push(Evidence::MergedBranch);
-        return Ok((RiskLevel::Safe, evidence));
-    }
-    review(evidence)
+    evidence.push(activity(last_at));
+    evidence.extend(merged.then_some(Evidence::MergedBranch));
+    Ok((RiskLevel::Safe, evidence))
 }
 
 /// Whether a process works in the work tree holding `folder` (`folder` itself
@@ -275,76 +285,80 @@ fn worked_in(busy: Option<&BusyFolders>, folder: &Path) -> bool {
     }
 }
 
-/// The linked worktrees that run on output in `folder` of the main checkout
-/// at `root`: those inside `folder`, when `node` finds its packages upwards,
-/// and those whose own `folder` holds a link into the checkout. Empty for a
-/// linked worktree. `None` when they cannot be read.
-fn borrowers(root: &Path, folder: &Path, node: bool) -> Option<Vec<PathBuf>> {
-    if is_linked_worktree(root) {
-        return Some(Vec::new());
+/// The other checkouts that run on output beside `manifest` in the one at
+/// `root`: those inside its folder, when node finds its packages upwards, and
+/// those whose own copy of the folder holds a link into `root`. `None` when
+/// they cannot be read.
+fn borrowers(root: &Path, manifest: &Path, ctx: &ScanContext<'_>) -> Option<Vec<PathBuf>> {
+    let folder = fs::canonicalize(manifest.parent()?).ok()?;
+    let root = fs::canonicalize(root).ok()?;
+    let within = folder.strip_prefix(&root).ok()?;
+    let node = manifest.file_name()? == NODE_MANIFEST;
+    let repository = locate(&root)?.git_dir;
+    let mut known = ctx.quiet().checkouts.borrow_mut();
+    let checkouts = known
+        .entry(repository)
+        .or_insert_with_key(|repository| checkouts(repository))
+        .as_ref()?;
+    let borrows = |checkout: &&PathBuf| {
+        **checkout != root
+            && ((node && checkout.starts_with(&folder))
+                || links_into(&checkout.join(within), &root, checkout))
+    };
+    Some(checkouts.iter().filter(borrows).cloned().collect())
+}
+
+/// Every checkout of the repository at `git_dir`: the main one, where it is
+/// the folder around it, and the linked worktrees still there.
+fn checkouts(git_dir: &Path) -> Option<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    if git_dir.file_name().is_some_and(|name| name == ".git") {
+        found.push(fs::canonicalize(git_dir.parent()?).ok()?);
     }
-    let entries = match fs::read_dir(admin_dir(root)?.join("worktrees")) {
+    let entries = match fs::read_dir(git_dir.join("worktrees")) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Some(Vec::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Some(found),
         Err(_) => return None,
     };
-    let real_root = fs::canonicalize(root).ok()?;
-    let real_folder = fs::canonicalize(folder).ok()?;
-    let within = real_folder.strip_prefix(&real_root).ok()?;
-    let mut found = Vec::new();
     for entry in entries {
         let entry = entry.ok()?.path();
         let pointer = fs::read_to_string(entry.join("gitdir")).ok()?;
-        let worktree = match fs::canonicalize(entry.join(pointer.trim()).parent()?) {
-            Ok(worktree) => worktree,
-            // One that is gone runs on nothing.
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+        match fs::canonicalize(entry.join(pointer.trim()).parent()?) {
+            Ok(worktree) => found.push(worktree),
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
             Err(_) => return None,
-        };
-        let inside = node && worktree.starts_with(&real_folder);
-        if inside || links_into(&worktree.join(within), &real_root, &worktree) {
-            found.push(worktree);
         }
     }
     Some(found)
 }
 
-/// Whether `folder` directly holds a link that leads into `root` and out of
-/// `worktree`.
-fn links_into(folder: &Path, root: &Path, worktree: &Path) -> bool {
+/// Whether `folder` directly holds a link that leads into `root` and not into
+/// `checkout`, a worktree that may be inside it.
+fn links_into(folder: &Path, root: &Path, checkout: &Path) -> bool {
     let Ok(entries) = fs::read_dir(folder) else {
         return false;
     };
+    let its_own = |target: &Path| checkout.starts_with(root) && target.starts_with(checkout);
     entries
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
         .filter_map(|entry| fs::canonicalize(entry.path()).ok())
-        .any(|target| target.starts_with(root) && !target.starts_with(worktree))
+        .any(|target| target.starts_with(root) && !its_own(&target))
 }
 
-/// The quiet, in seconds, after which a work tree is Safe merged or not.
-/// Saturates: days too many to count are never reached.
-fn enough(brief: bool, days: u64) -> i64 {
-    match brief {
-        true => WORKTREE_QUIET_SECS,
-        false => i64::try_from(days)
-            .unwrap_or(i64::MAX)
-            .saturating_mul(SECS_PER_DAY),
-    }
-}
-
+/// `least` is the shortest quiet the caller asks about, in seconds.
 fn work_tree(
     runner: &dyn CommandRunner,
     root: &Path,
-    days: u64,
+    least: i64,
     ctx: &ScanContext<'_>,
 ) -> Result<WorkTree> {
-    let key = (root.to_path_buf(), days);
+    let key = (root.to_path_buf(), least);
     let known = ctx.quiet().work_trees.borrow().get(&key).copied();
     if let Some(known) = known {
         return Ok(known);
     }
-    let read = read_work_tree(runner, root, days, ctx)?;
+    let read = read_work_tree(runner, root, least, ctx)?;
     if !ctx.is_cancelled() {
         ctx.quiet().work_trees.borrow_mut().insert(key, read);
     }
@@ -356,21 +370,12 @@ fn work_tree(
 fn read_work_tree(
     runner: &dyn CommandRunner,
     root: &Path,
-    days: u64,
+    least: i64,
     ctx: &ScanContext<'_>,
 ) -> Result<WorkTree> {
-    // git is not asked about edits inside a submodule, so hours prove nothing.
-    let submodules = fs::symlink_metadata(root.join(".gitmodules")).is_ok();
-    let brief = is_linked_worktree(root) && !submodules;
     let mut tree = WorkTree {
-        brief,
         committed_at: None,
         last_at: None,
-    };
-    let least = if brief {
-        MERGED_QUIET_SECS
-    } else {
-        enough(brief, days)
     };
     let now = now_secs();
     let settles = |at: i64| now - at <= least;
@@ -410,20 +415,48 @@ fn read_work_tree(
     let Ok(changes) = git_answer_cached(runner, root, dir, &EVERY_CHANGE, ctx)? else {
         return Ok(tree);
     };
+    // Repositories inside this one: git names an untracked one as a folder and
+    // is told to leave submodules out, so each is asked itself.
+    let mut nested = Vec::new();
     for change in changes.split('\0').filter(|change| !change.is_empty()) {
         let Some(path) = change.get(CODE_LEN..) else {
             return Ok(tree);
         };
-        // git lists a repository inside the work tree as one folder.
-        let at = match path.strip_suffix('/').map(|nested| root.join(nested)) {
-            // It is a project of its own (`borrowers` where it is not).
-            Some(nested) if is_linked_worktree(&nested) => continue,
-            Some(nested) if fs::symlink_metadata(nested.join(".git")).is_ok() => {
-                work_tree(runner, &nested, days, ctx)?.last_at
-            }
-            _ => changed_at(root, path),
+        if path.ends_with('/') && holds_repository(&root.join(path)) {
+            nested.push(root.join(path));
+            continue;
+        }
+        let Some(at) = changed_at(root, path) else {
+            return Ok(tree);
         };
-        let Some(at) = at else {
+        last_at = last_at.max(at);
+        if settles(last_at) {
+            tree.last_at = Some(last_at);
+            return Ok(tree);
+        }
+    }
+    let Ok(staged) = git_answer_cached(runner, root, dir, &STAGED, ctx)? else {
+        return Ok(tree);
+    };
+    let submodules = gitlinks(&staged).into_iter();
+    let submodules = submodules.map(|(_, path)| root.join(path));
+    nested.extend(submodules.filter(|path| holds_repository(path)));
+    let Ok(real_root) = fs::canonicalize(root) else {
+        return Ok(tree);
+    };
+    for repository in nested {
+        // A worktree is a project of its own; `borrowers` asks where it is not.
+        if is_linked_worktree(&repository) {
+            continue;
+        }
+        // A link may lead back out, and round again.
+        let inside = fs::canonicalize(&repository)
+            .ok()
+            .filter(|real| *real != real_root && real.starts_with(&real_root));
+        let Some(inside) = inside else {
+            return Ok(tree);
+        };
+        let Some(at) = work_tree(runner, &inside, least, ctx)?.last_at else {
             return Ok(tree);
         };
         last_at = last_at.max(at);
@@ -433,6 +466,10 @@ fn read_work_tree(
     }
     tree.last_at = Some(last_at);
     Ok(tree)
+}
+
+fn holds_repository(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(".git")).is_ok()
 }
 
 /// The folder holding the work tree's own `HEAD` and index.
@@ -460,8 +497,9 @@ fn changed_at(root: &Path, file: &str) -> Option<i64> {
     unix_secs(&path)
 }
 
-/// Whether the work the linked worktree at `root` committed is on the
-/// repository's default branch, a squash merge included. Only for build
+/// Whether the work the linked worktree at `root` holds is on the
+/// repository's default branch, a squash merge included. A branch started
+/// from another one is merged with it. Only for build
 /// output: a worktree itself goes to the Trash by
 /// `worktrees::WorktreeStatus::Merged`, which a squash merge never is.
 fn merged(runner: &dyn CommandRunner, root: &Path, ctx: &ScanContext<'_>) -> Result<bool> {
@@ -506,16 +544,18 @@ fn is_merged(runner: &dyn CommandRunner, root: &Path, ctx: &ScanContext<'_>) -> 
     };
     let (head, fork) = (head.trim(), fork.trim());
     if head == fork {
-        // Everything here is on the base. Without a commit of its own the
-        // branch was never merged: it only started there or was pulled along.
+        // Everything here is on the base. Unless its last commit was made on
+        // this branch it was never merged: it started there, was pulled along
+        // or was reset.
         let Some(branch) = branch else {
             return Ok(false);
         };
         let reference = format!("refs/heads/{branch}");
-        let moves = ask(&["log", "-g", "--format=%gs", &reference, "--"])?;
+        let moves = ask(&["log", "-g", "--format=%H %gs", &reference, "--"])?;
         return Ok(moves.is_some_and(|moves| {
             moves
                 .lines()
+                .filter_map(|line| line.strip_prefix(head)?.strip_prefix(' '))
                 .any(|how| COMMITTING.iter().any(|own| how.starts_with(own)))
         }));
     }
@@ -542,7 +582,7 @@ fn is_merged(runner: &dyn CommandRunner, root: &Path, ctx: &ScanContext<'_>) -> 
     let Some(mine) = change(fork, head)? else {
         return Ok(false);
     };
-    for commit in alike {
+    for commit in alike.into_iter().rev().take(MOST_ALIKE) {
         if change(&format!("{commit}^"), commit)?.as_ref() == Some(&mine) {
             return Ok(true);
         }
@@ -565,9 +605,7 @@ enum Search<'a> {
 fn search<'a>(taken: &'a str, own: &BTreeMap<&str, &str>) -> Search<'a> {
     let mut apart: BTreeSet<&str> = own.keys().copied().collect();
     let mut alike = Vec::new();
-    for commit in taken.split(COMMIT).skip(1) {
-        let (hash, files) = commit.split_once('\0').unwrap_or((commit, ""));
-        let files: BTreeMap<&str, &str> = blobs(files).collect();
+    for (commit, files) in commits(taken) {
         for (path, blob) in &files {
             match own.get(path) {
                 Some(mine) if mine == blob => {
@@ -582,21 +620,47 @@ fn search<'a>(taken: &'a str, own: &BTreeMap<&str, &str>) -> Search<'a> {
         if apart.is_empty() {
             return Search::AllThere;
         }
-        if files.keys().eq(own.keys()) {
-            alike.push(hash);
+        // It becomes an argument of git, so it is an object's name or nothing.
+        let is_name = commit.len() >= 40 && commit.bytes().all(|b| b.is_ascii_hexdigit());
+        if is_name && files.keys().eq(own.keys()) {
+            alike.push(commit);
         }
     }
     Search::Alike(alike)
 }
 
-/// Each path in git's raw output (`BLOBS`) with its new blob: `:<old mode>
-/// <new mode> <old blob> <new blob> <letter>`, then the path.
+/// Each commit in `TAKEN`'s answer with the files it changed, as `blobs`.
+/// Read field by field: a path may hold any character except the one between
+/// the fields, `COMMIT` too.
+fn commits(taken: &str) -> Vec<(&str, BTreeMap<&str, &str>)> {
+    let mut found: Vec<(&str, BTreeMap<&str, &str>)> = Vec::new();
+    let mut fields = taken.split('\0');
+    while let Some(field) = fields.next() {
+        if let Some(commit) = field.strip_prefix(COMMIT) {
+            found.push((commit, BTreeMap::new()));
+        } else if let Some(blob) = new_blob(field) {
+            let (Some(path), Some((_, files))) = (fields.next(), found.last_mut()) else {
+                break;
+            };
+            files.insert(path, blob);
+        }
+    }
+    found
+}
+
+/// Each path in git's raw output (`BLOBS`) with its new blob.
 fn blobs(raw: &str) -> impl Iterator<Item = (&str, &str)> {
     let mut fields = raw.split('\0');
     std::iter::from_fn(move || {
-        let blob = fields.next()?.trim_start().split(' ').nth(3)?;
+        let blob = new_blob(fields.next()?)?;
         Some((fields.next()?, blob))
     })
+}
+
+/// The new blob in `:<old mode> <new mode> <old blob> <new blob> <letter>`,
+/// the field before each path.
+fn new_blob(field: &str) -> Option<&str> {
+    field.trim_start().strip_prefix(':')?.split(' ').nth(3)
 }
 
 /// The lines `PATCH` adds and removes under each file's name, without where

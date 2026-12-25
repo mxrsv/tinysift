@@ -192,6 +192,21 @@ import TinyEngine
         await engine.useCategories(universe())
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         try check(clean.selection == ["pc-idle", "uc-1"], "back in use, its tick goes: \(clean.selection.sorted())")
+        // Cleared while Safe, then in use for one scan: still the user's answer. What was only in use is ticked.
+        var inUse = universe()
+        inUse[0].candidates[0].risk = .review
+        for found in [inUse, later] {
+            await engine.useCategories(found)
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        }
+        try check(clean.selection == ["nm-busy", "nm-new", "pc-idle", "uc-1"], "in use for a while, cleared all the same: \(clean.selection.sorted())")
+        // A tick by hand takes the answer back.
+        clean.toggle(candidate: "nm-idle")
+        for found in [inUse, later] {
+            await engine.useCategories(found)
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        }
+        try check(clean.selection.contains("nm-idle"), "ticked again by the user: \(clean.selection.sorted())")
     }
 
     private static func noConfirmationSaysAVirtualenvComesBack() async throws {

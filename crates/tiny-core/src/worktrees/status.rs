@@ -268,7 +268,7 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
 }
 
 /// `(commit, path)` of each submodule in `ls-files --stage -z` output.
-fn gitlinks(staged: &str) -> Vec<(&str, &str)> {
+pub(crate) fn gitlinks(staged: &str) -> Vec<(&str, &str)> {
     staged
         .split('\0')
         .filter_map(|line| {

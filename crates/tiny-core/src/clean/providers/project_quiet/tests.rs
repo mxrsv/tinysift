@@ -429,6 +429,42 @@ fn a_main_checkout_is_in_use_while_a_worktree_runs_on_its_output() {
     assert_eq!(risk(&main), RiskLevel::Safe, "a worktree that is gone");
 }
 
+/// Every checkout is a linked worktree beside a bare repository, and an
+/// agent's worktree may sit inside another's.
+#[test]
+fn a_worktree_is_in_use_while_another_checkout_runs_on_its_output() {
+    let repo = Repo::new();
+    let lender = repo.branch("lender");
+    fs::create_dir(lender.join("node_modules")).unwrap();
+    let inside = lender.join(".claude/worktrees/inside");
+    git(
+        &lender,
+        &["worktree", "add", "-q", inside.to_str().unwrap()],
+    );
+    let quiet = || {
+        rest(&lender);
+        rest(&inside);
+        rest(&repo.main());
+    };
+    quiet();
+    assert_eq!(risk(&lender), RiskLevel::Safe);
+    used(&inside, HOUR);
+    assert_eq!(risk(&lender), RiskLevel::Review, "one inside it");
+    quiet();
+    let link = repo.main().join("node_modules");
+    std::os::unix::fs::symlink(lender.join("node_modules"), &link).unwrap();
+    assert_eq!(risk(&lender), RiskLevel::Safe, "linked, and quiet as well");
+    used(&repo.main(), HOUR);
+    assert_eq!(risk(&lender), RiskLevel::Review, "the main checkout");
+    // Merged takes hours for its own work, never for the one running on it.
+    repo.squash("lender");
+    quiet();
+    used(&lender, 5 * HOUR);
+    assert_eq!(risk(&lender), RiskLevel::Safe);
+    used(&inside, 5 * HOUR);
+    assert_eq!(risk(&lender), RiskLevel::Review, "merged");
+}
+
 #[test]
 fn a_repository_inside_a_work_tree_counts_as_work_there() {
     let repo = Repo::new();
@@ -449,6 +485,15 @@ fn a_repository_inside_a_work_tree_counts_as_work_there() {
     assert_eq!(risk(&tree), RiskLevel::Safe);
     fs::write(nested.join("lib.js"), "edited\n").unwrap();
     assert_eq!(risk(&tree), RiskLevel::Review, "edited inside it");
+    // Its own older traces are recent for a main checkout, not for this one.
+    touch(&admin_dir(&nested).unwrap().join("HEAD"), 3 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Review, "and used days ago");
+    // Taken into the index with no `.gitmodules`.
+    commit(&tree, "embedded");
+    rest(&tree);
+    assert_eq!(risk(&tree), RiskLevel::Review, "in the index");
+    touch(&nested.join("lib.js"), 4 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Safe);
 }
 
 #[test]
@@ -479,13 +524,34 @@ fn a_submodule_and_its_checkout_share_their_work() {
     assert_eq!(busy, RiskLevel::Review, "work around it");
     assert_eq!(evidence.last(), Some(&Evidence::WorkedIn));
     WORKING_DIRECTORIES.set(Some(elsewhere()));
-    // git leaves edits inside a submodule out, so hours are not enough.
+    // git leaves edits inside a submodule out of its checkout's status.
+    let file = module.join("package.json");
+    fs::write(&file, "edited\n").unwrap();
+    assert_eq!(risk(&main), RiskLevel::Review, "edited inside it");
+    touch(&file, LONG_AGO);
+    assert_eq!(risk(&main), RiskLevel::Safe);
+    // A new worktree has the submodule's folder and nothing in it.
     let tree = repo.branch("with-submodule");
-    repo.merge("with-submodule");
-    used(&tree, 2 * DAY);
-    assert_eq!(risk(&tree), RiskLevel::Review, "merged, two days ago");
-    used(&tree, 8 * DAY);
-    assert_eq!(risk(&tree), RiskLevel::Safe, "the days of a main checkout");
+    assert!(!tree.join("lib/.git").exists());
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+}
+
+#[test]
+fn a_repository_that_leads_back_to_itself_ends_in_use() {
+    let repo = Repo::new();
+    let main = repo.main();
+    let head = git(&main, &["rev-parse", "HEAD"]);
+    let entry = format!("160000,{},loop/main", head.trim());
+    std::os::unix::fs::symlink("..", main.join("loop")).unwrap();
+    git(&main, &["add", "loop"]);
+    git(&main, &["commit", "-q", "-m", "a link"]);
+    let info = main.join(".git/info/exclude");
+    fs::write(info, "loop\n").unwrap();
+    git(&main, &["rm", "-q", "--cached", "loop"]);
+    git(&main, &["update-index", "--add", "--cacheinfo", &entry]);
+    git(&main, &["commit", "-q", "-m", "a submodule behind it"]);
+    rest(&main);
+    assert_eq!(risk(&main), RiskLevel::Review);
 }
 
 #[test]
@@ -522,6 +588,9 @@ fn merged_means_the_default_branch_has_the_work() {
     commit_file(&repo.main(), "later.js");
     git(&idle, &["merge", "-q", "--ff-only", "main"]);
     assert!(!merged_now(&idle), "pulled along, still none of its own");
+    commit_file(&idle, "thrown-away.js");
+    git(&idle, &["reset", "-q", "--hard", "main"]);
+    assert!(!merged_now(&idle), "its own work was dropped, not merged");
 
     let squashed = repo.worktree("squashed");
     fs::write(squashed.join("app.js"), "squashed\n").unwrap();
@@ -575,6 +644,66 @@ fn merged_means_the_default_branch_has_the_work() {
         ],
     );
     assert!(!merged_now(&detached), "detached, no work");
+}
+
+/// git's answer is read by its fields, and only an object's name goes back to
+/// git: `--output=<file>` empties the file even in a command that only reads.
+#[test]
+fn a_path_on_the_base_is_never_an_argument_of_git() {
+    let repo = Repo::new();
+    let main = repo.main();
+    let tree = repo.branch("work");
+    let kept = repo.root().join("kept");
+    fs::write(&kept, "mine\n").unwrap();
+    let path = main.join(format!("0\u{1}--output={}", kept.display()));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, "x\n").unwrap();
+    fs::write(main.join("app.js"), "theirs\n").unwrap();
+    commit(&main, "a path that reads as an option");
+    used(&tree, 5 * HOUR);
+    assert_eq!(risk(&tree), RiskLevel::Review);
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "mine\n");
+    assert_eq!(fs::read_dir(repo.root()).unwrap().count(), 3);
+
+    let name = "a".repeat(40);
+    let file = ":100644 100644 0 1 M\0app.js\0";
+    let own = BTreeMap::from([("app.js", "2")]);
+    let taken = format!("{COMMIT}{name}\0\n{file}{COMMIT}--output=x\0\n{file}");
+    assert_eq!(search(&taken, &own), Search::Alike(vec![&name]));
+}
+
+/// A file the base changes all the time costs a git for the newest only.
+#[test]
+fn few_of_the_commits_alike_are_compared() {
+    let repo = Repo::new();
+    let main = repo.main();
+    let tree = repo.branch("one-file");
+    let tip = git(&main, &["rev-parse", "main"]);
+    let mut history = String::new();
+    for n in 0..3 * MOST_ALIKE {
+        history +=
+            "commit refs/heads/main\ncommitter t <t@example.invalid> 1700000000 +0000\ndata 1\nx\n";
+        if n == 0 {
+            history += &format!("from {tip}");
+        }
+        history += &format!("M 100644 inline app.js\ndata <<END\nversion {n}\nEND\n\n");
+    }
+    let stream = repo.root().join("history");
+    fs::write(&stream, history).unwrap();
+    let imported = Command::new(GIT)
+        .arg("-C")
+        .arg(&main)
+        .args(["fast-import", "--quiet", "--force"])
+        .stdin(fs::File::open(&stream).unwrap())
+        .status()
+        .unwrap();
+    assert!(imported.success());
+    used(&tree, 5 * HOUR);
+    let runner = Counting::default();
+    let (risk, _) = judge_tree(&runner, &tree, DAYS, &ScanContext::unchecked());
+    assert_eq!(risk, RiskLevel::Review);
+    let asked = runner.0.load(Ordering::Relaxed);
+    assert!((MOST_ALIKE..MOST_ALIKE + 20).contains(&asked), "{asked}");
 }
 
 #[test]
@@ -761,6 +890,7 @@ fn a_virtualenv_is_judged_again_as_the_scan_judged_it() {
         fs::write(folder.join(".venv/pyvenv.cfg"), "home = x").unwrap();
     }
     fs::write(outside.join("pyproject.toml"), "").unwrap();
+    rest(&main);
     touch(&main.join("pyproject.toml"), 10 * DAY);
     let options = options(&repo.root());
     assert!(options.idle_days > 10 && options.build_output_safe_days < 10);
@@ -789,6 +919,22 @@ fn a_virtualenv_is_judged_again_as_the_scan_judged_it() {
         assert!(!item.evidence.contains(&Evidence::NotGitRepo));
         assert_eq!(again(&item), Ok(()), "ticked by hand all the same");
     }
+    // Nobody was seen, so the row must not say so, and the run asks again.
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    for item in ask() {
+        assert_eq!(item.risk, RiskLevel::Review);
+        assert!(!item.evidence.contains(&Evidence::WorkedIn));
+        assert_eq!(again(&item), used_since);
+    }
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
+
+    // A worktree runs on the main checkout's.
+    let tree = repo.worktree("borrower");
+    std::os::unix::fs::symlink(main.join(".venv"), tree.join(".venv")).unwrap();
+    assert_eq!(ask()[0].risk, RiskLevel::Safe, "linked, and quiet as well");
+    used(&tree, HOUR);
+    assert_eq!(ask()[0].risk, RiskLevel::Review);
+    assert_eq!(again(&inside), used_since);
 }
 
 /// A `__pycache__` follows the rule with no manifest beside it, and stays

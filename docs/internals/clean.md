@@ -150,10 +150,11 @@ asks instead when the work on the project stopped
 included, after 4 hours, any other linked worktree after a day, a main checkout after `build_output_safe_days`. The last activity is
 the newest of the commit, the checkout, the manifest and every uncommitted file, so an old uncommitted change no longer keeps a
 project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review, and so does a
-linked worktree at work on a main checkout's output (`borrowers`). Its test for
+checkout at work on another one's output (`borrowers`). Repositories inside the project, submodules too, are asked themselves. Its test for
 a squash merge never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses work, here
-it costs a rebuild. Virtualenvs keep the rule above, since no build brings one back, and are Review while a process works in their
-project; a `__pycache__` follows this one.
+it costs a rebuild. What git answers never becomes an argument of the next call unless it is an object's name: a path on the base can
+read `--output=<file>`, which empties that file. No build brings a virtualenv back, so one is Safe only when both rules say so; a
+`__pycache__` follows this one.
 
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked

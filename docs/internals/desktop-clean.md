@@ -166,7 +166,7 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
 
 - A scan ticks exactly the Safe items of the four categories (`CleanState.preselected`), which core judges by its
   [work-stopped rule](clean.md#project-build-output). A rescan ticks only what was not Safe before (`settledBuildOutput`), so a tick the
-  person cleared stays cleared. The page's own scan never asks for that rule (`CleanState.isPage`).
+  person cleared stays cleared, also after the project was in use for a while. The page's own scan never asks for that rule (`CleanState.isPage`).
 - Recent Projects comes last whatever its size and is in the found figure only for what is ticked of it (`SmartCleanCard.foundBytes`), on
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
