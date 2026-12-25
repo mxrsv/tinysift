@@ -81,13 +81,19 @@ struct HeadroomReading: Equatable, Sendable {
 
 /// Which build output a card holds (HC29, SL3). `idle`: everything but the build output of
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
-/// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output.
+/// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output. While `SmartCleanBuildOutputSwitch` is on,
+/// all four of Project Output's categories split, and build output outside git stays in Project Output, never ticked by a scan (D4).
 enum CleanBuildOutputPart: Hashable, Sendable {
     case idle, recent
 
-    func holds(_ candidate: FfiCleanCandidate, inBuildOutput: Bool) -> Bool {
-        let inUse = inBuildOutput && candidate.risk != .safe
-        return self == .recent ? inUse : !inUse
+    /// The items of `category` this part holds.
+    func items(of category: FfiCleanCategory) -> [FfiCleanCandidate] {
+        let covered = SmartCleanBuildOutputSwitch.covers(category.id)
+        guard covered || CleanState.group(of: category) == .buildOutput else { return self == .idle ? category.candidates : [] }
+        return category.candidates.filter { candidate in
+            let inUse = candidate.risk != .safe && !(covered && CleanState.isIdleUnproven(candidate))
+            return inUse == (self == .recent)
+        }
     }
 }
 
@@ -172,7 +178,8 @@ struct CleanRemoval: Equatable {
     // MARK: Queries
 
     /// A row's, group's, tile's or category list's Clean (CS2): every item of its categories except those the app never chooses
-    /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`), private-looking items,
+    /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`;
+    /// Project Output's click takes it while `SmartCleanBuildOutputSwitch` is on), private-looking items,
     /// items a running process holds (`isHeldByProcess`), Kept paths, and report-only categories.
     /// Review risk alone does not exclude (App Caches is Review and is in CS1); your files and the Trash are included.
     /// `part: .recent` is Recent Projects' click: the build output of projects in use, which no other Clean takes (HC29).
@@ -190,8 +197,7 @@ struct CleanRemoval: Equatable {
         let key = CardKey(ids: categoryIDs, part: part)
         if let kept = cardMemo.members[key] { return kept }
         let members = Set(live.filter { categoryIDs.contains($0.id) && isCleanable($0) }.flatMap { category in
-            let inBuildOutput = CleanState.group(of: category) == .buildOutput
-            return category.candidates.filter { part.holds($0, inBuildOutput: inBuildOutput) }.map(\.id)
+            part.items(of: category).map(\.id)
         })
         cardMemo.members[key] = members
         return members
@@ -246,10 +252,10 @@ struct CleanRemoval: Equatable {
 
     private func ownItems(in ids: Set<String>, part: CleanBuildOutputPart = .idle) -> [FfiCleanCandidate] {
         live.filter { ids.contains($0.id) && isCleanable($0) }.flatMap { category -> [FfiCleanCandidate] in
-            let inBuildOutput = CleanState.group(of: category) == .buildOutput
-            return category.candidates.filter { candidate in
-                !held.contains(candidate.id) && !CleanState.isSensitive(candidate) && !CleanState.isIdleUnproven(candidate)
-                    && !CleanState.isHeldByProcess(candidate) && part.holds(candidate, inBuildOutput: inBuildOutput)
+            let covered = SmartCleanBuildOutputSwitch.covers(category.id)
+            return part.items(of: category).filter { candidate in
+                !held.contains(candidate.id) && !CleanState.isSensitive(candidate) && (covered || !CleanState.isIdleUnproven(candidate))
+                    && !CleanState.isHeldByProcess(candidate)
             }
         }
     }

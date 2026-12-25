@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::project_activity::{assess_build_output, refuse_if_used_since, refuse_tracked};
+use super::project_activity::{assess_build_output, refuse_tracked, SafeRule};
 use super::project_walk::{project_walk, Walker};
 use super::{execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::size_all_checked;
@@ -43,8 +43,8 @@ pub struct BuildFolders {
     pub idle_days: u64,
     /// List every project's build folders (the desktop), not only idle ones.
     pub all_projects: bool,
-    /// With `all_projects`, the idle days after which a project in git is Safe.
-    pub safe_days: u64,
+    /// With `all_projects`, when a project's folder is Safe.
+    pub safe: SafeRule,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
 }
@@ -55,7 +55,7 @@ impl BuildFolders {
         Self {
             idle_days: opts.idle_days,
             all_projects: opts.all_build_output,
-            safe_days: opts.build_output_safe_days,
+            safe: SafeRule::of(opts),
             search_roots: search_roots(opts),
             runner,
         }
@@ -81,7 +81,10 @@ impl CleanProvider for BuildFolders {
         let folders =
             ".next, Pods, and build or dist folders their project's manifest names as output";
         if self.all_projects {
-            return format!("{folders}; building the project restores them. Safe once a project in git has no edits, commits or uncommitted changes for {} days", self.safe_days);
+            return format!(
+                "{folders}; building the project restores them. {}",
+                self.safe.sentence()
+            );
         }
         format!("{folders}, in projects with no edits, commits or uncommitted changes for {} days; building the project restores them", self.idle_days)
     }
@@ -111,7 +114,7 @@ impl CleanProvider for BuildFolders {
         }
         let manifest =
             manifest_of(&item.path).ok_or("its project no longer names it as build output")?;
-        refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run)
+        self.safe.recheck(&*self.runner, &manifest, run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -125,7 +128,7 @@ impl CleanProvider for BuildFolders {
                     &found,
                     &manifest,
                     self.idle_filter(),
-                    self.safe_days,
+                    self.safe,
                     ctx,
                 )?
                 else {
@@ -429,7 +432,7 @@ mod tests {
         let provider = BuildFolders {
             idle_days: 30,
             all_projects: true,
-            safe_days: 7,
+            safe: SafeRule::Untouched { days: 7 },
             search_roots: vec![root.path().to_path_buf()],
             runner,
         };

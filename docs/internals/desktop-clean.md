@@ -161,6 +161,21 @@ Project Output and Recent Projects cards, and `xcode-derived` from its Xcode car
 `smartCleanIDs`). Only the whole home's state drops them: a folder's state (`recordsLastScan` false) keeps every card, since the page
 lists the whole home only (`CleanState.smartCards`, `smartScanSet`).
 
+[`SmartCleanBuildOutputSwitch`](../../macos/Sources/Tiny/SmartCleanBuildOutput.swift) (off in a release) gives Smart Clean those two cards
+back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). While it is on:
+
+- A scan ticks exactly the Safe items of the four categories (`CleanState.preselected`), which core judges by its
+  [work-stopped rule](clean.md#project-build-output). A rescan ticks them as a first scan would, since time alone makes a
+  folder Safe, but a tick the person cleared stays cleared, also after the project was in use for a while (`clearedBuildOutput`), until a
+  scan that starts all over: a folder's Scan Again, a changed idle time. A tick a run or a rule took is not the person's answer. The
+  page's own scan never asks for that rule (`CleanState.isPage`).
+- Recent Projects comes last whatever its size and is in the found figure only for what is ticked of it (`SmartCleanCard.foundBytes`), on
+  the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
+- Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
+  (`BoardReviewItems.parts`).
+- Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
+  (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
+
 One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
 Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
 project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by its project's checkbox or alone, and a scan never ticks a worktree.

@@ -394,7 +394,9 @@ Popovers and sheets:
   computes it today. The tile never shows a selected figure, because nothing is ticked on the board.
 - **CLEAN adds up.** The four children plus More equal the Smart Clean total for the same scan. Children are the four
   largest groups by size; ties keep the catalogue's order. Docker is never a child or part of the total (`neverOffered`),
-  and Projects' build outputs (`ProjectsPageSwitch.categoryIDs`) are not in it either, so the Xcode child has no DerivedData.
+  and Projects' build outputs (`ProjectsPageSwitch.ownedIDs`) are not in it either, so the Xcode child has no DerivedData. With
+  `DevFlag.smartCleanBuildOutput` on, only DerivedData is left out
+  ([smart-clean-build-output](2026-12-24-smart-clean-build-output.md)).
 - **The Smart Clean arrow** opens the Review sheet (or starts the first scan); it never cleans. Its accessible name is
   "Review Smart Clean" ("Scan this Mac" before a scan). A clean runs only from the Review sheet's confirmation.
 - **Empty Trash.** The "Empty the Trash?" dialog appears when the Trash is the only group in the clean

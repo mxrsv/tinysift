@@ -23,6 +23,7 @@ impl Left {
         let home = base.join("home");
         let app = |id: &str, below: &[&str]| GoneApp {
             bundle_id: id.into(),
+            name: None,
             items: below
                 .iter()
                 .map(|below| {
@@ -216,6 +217,33 @@ fn an_app_that_comes_back_during_the_run_keeps_the_rest() {
         outcomes(&report)[1..],
         [ItemOutcome::NotAttempted, ItemOutcome::NotAttempted]
     );
+}
+
+/// A folder with a plain name was the gone app's while nothing went by it. An app
+/// of another vendor that takes the name keeps it.
+#[test]
+fn a_folder_whose_name_is_taken_during_the_run_stays() {
+    let mut left = Left::new();
+    let folder = left.home.join("Library/Application Support/Paint");
+    make_dir(&folder);
+    left.apps[PAINT].items.push(GoneItem {
+        path: folder,
+        size: 4,
+    });
+    left.plan = CheckedLeftovers::freeze(&left.apps, &left.home);
+    for (taken_by, moved) in [("net.other.paint", 1), ("net.other.Draw", 3)] {
+        let trash = TestTrash::new();
+        let scan = || {
+            let taken = !trash.moved().is_empty();
+            Ok(Rc::new(StillGone {
+                apps: left.apps.clone(),
+                present: PresentApps::from_ids(taken.then_some(taken_by)),
+            }))
+        };
+        left.run_scanning(&[PAINT], &scan, &trash, &NoOpenFiles, None)
+            .unwrap();
+        assert_eq!(trash.moved().len(), moved, "{taken_by}");
+    }
 }
 
 #[test]

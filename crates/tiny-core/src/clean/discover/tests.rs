@@ -9,6 +9,7 @@ fn opts() -> CleanOpts {
         idle_days: 30,
         all_build_output: false,
         build_output_safe_days: 7,
+        quiet_worktrees: false,
         include_trash: false,
         tool_commands: false,
         root: None,

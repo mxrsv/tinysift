@@ -576,6 +576,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
@@ -720,6 +721,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardReasonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \

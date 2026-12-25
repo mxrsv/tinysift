@@ -110,10 +110,11 @@ struct CleanRunReportStore: Equatable {
 
     let directory: URL
 
-    /// The app's own folder; nil when the Application Support folder cannot be named.
+    /// The app's own folder; nil without a bundle ID (a check's process must never write into the
+    /// release app's files) or when the Application Support folder cannot be named.
     static func standard(bundleID: String? = Bundle.main.bundleIdentifier) -> CleanRunReportStore? {
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let folder = support.appendingPathComponent(bundleID ?? "com.mxrsv.tinysift", isDirectory: true)
+        guard let bundleID, let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let folder = support.appendingPathComponent(bundleID, isDirectory: true)
         return CleanRunReportStore(directory: folder.appendingPathComponent("clean-runs", isDirectory: true))
     }
 
