@@ -84,7 +84,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | ID | Choice | Why |
 | --- | --- | --- |
 | A1 | The line replaces the one above the groups while the switch is on. | The same app would be named twice. |
-| A2 | A new `DevFlag` case, `heldCaches`, covers the app's part. Core's new field is filled in either way. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A2 | A new `DevFlag` case, `heldCaches`, covers the app's part. Core names the held folders in either case and measures them only when a scan asks (`measure_held`), as the app does while the switch is on. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
 | A5 | A folder a Kept rule covers, or that holds a kept path, gets no line. | Closing the app would free nothing. |
 | A6 | With the switch off, the two providers that said `Linear is running` still do. | A release says no less than before. |
@@ -92,9 +92,10 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 
 ## Build
 
-1. Core: `ScanContext::note_held(path, process)` beside `note_refused`, and `held` on `CategoryOutcome::Found`, sized in one place after
-   the provider returns. The eight providers call it where they skip. Refused stays for paths that must never be cleaned, so the two that use it for a running app move
-   over. Held folders are sized like offered ones, so the scan's added time is measured before and after.
+1. Core: `ScanContext::note_held(path, process)` beside `note_refused`, and `held` on `CategoryOutcome::Found`, sized in one place, on a
+   thread beside the providers, so a large held cache does not hold up the categories after it. The eight providers call it where they skip. Refused stays for paths that must never be cleaned, so the two that use it for a running app move
+   over. Held folders are sized like offered ones, so the scan's added time is measured before and after; `sift` and a build with the
+   switch off do not size them.
 2. FFI: `held` on `FfiCleanCategory`, with no candidate ID, so no consent can name it.
 3. FFI: the sccache stop, under the session's write claim. Review level High, as is step 4's Quit.
 4. App: the line, header, wait and scan, then scenes. The header's words need the summary (`smartCleanSummary`) on.

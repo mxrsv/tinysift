@@ -11,10 +11,10 @@ use crate::error::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
-use super::fs_safe::size_all_checked;
+use super::fs_safe::dir_size_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, CleanProvider};
@@ -63,6 +63,7 @@ pub struct HeldCache {
     /// The process name found running.
     pub process: String,
     /// What the folder held at the scan. The app may still be writing to it.
+    /// 0 when the scan did not measure held folders (`CleanOptions::measure_held`).
     pub size: u64,
 }
 
@@ -370,13 +371,74 @@ pub fn discover_checked_counting(
     progress: crate::progress::ProgressCallback<'_>,
     counts: &dyn Fn(&dyn CleanProvider) -> bool,
 ) -> CheckedDiscovery {
+    let cancel = ctx.cancel_flag();
+    std::thread::scope(|scope| {
+        // Held folders are measured beside the providers, so a large one (a
+        // browser's cache) does not hold up the categories after it.
+        let (held, to_size) = mpsc::channel::<(usize, HeldFolders)>();
+        let sizing = ctx.measures_held().then(|| {
+            scope.spawn(move || {
+                to_size
+                    .into_iter()
+                    .map(|(category, folders)| (category, sized_held(folders, cancel)))
+                    .collect::<Vec<_>>()
+            })
+        });
+        let mut discovery = discover_each(providers, ctx, progress, counts, &held);
+        drop(held);
+        let sized = match sizing.map(|thread| thread.join()) {
+            Some(Ok(sized)) => sized,
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => Vec::new(),
+        };
+        for (category, folders) in sized {
+            if let CategoryOutcome::Found { held, .. } = &mut discovery.categories[category].outcome
+            {
+                *held = folders;
+            }
+        }
+        discovery.cancelled |= ctx.is_cancelled();
+        if !discovery.cancelled {
+            let total = providers.len() as u64;
+            discovery
+                .so_far
+                .report(progress, total, total, "Discovery complete", None);
+        }
+        CheckedDiscovery {
+            categories: discovery.categories,
+            cancelled: discovery.cancelled,
+        }
+    })
+}
+
+/// The held folders of one category, each with the process that holds it.
+type HeldFolders = BTreeMap<PathBuf, String>;
+
+/// What `discover_each` found, before the held folders have their sizes.
+struct Discovering {
+    categories: Vec<CheckedCategory>,
+    so_far: FoundSoFar,
+    cancelled: bool,
+}
+
+/// Runs the providers one after another. Each category's held folders go to
+/// `sizing` with the category's index when the scan measures them, and into
+/// the category without a size otherwise.
+fn discover_each(
+    providers: &[Box<dyn CleanProvider>],
+    ctx: &ScanContext<'_>,
+    progress: crate::progress::ProgressCallback<'_>,
+    counts: &dyn Fn(&dyn CleanProvider) -> bool,
+    sizing: &mpsc::Sender<(usize, HeldFolders)>,
+) -> Discovering {
     let total = providers.len() as u64;
     let mut categories = Vec::new();
     let mut so_far = FoundSoFar::default();
     for (index, provider) in providers.iter().enumerate() {
         if ctx.is_cancelled() {
-            return CheckedDiscovery {
+            return Discovering {
                 categories,
+                so_far,
                 cancelled: true,
             };
         }
@@ -389,22 +451,33 @@ pub fn discover_checked_counting(
         );
         let outcome = discover_one(provider.as_ref(), ctx);
         let mut findings = ctx.take_findings();
-        let held = match &outcome {
-            Some(Ok(_)) => sized_held(std::mem::take(&mut findings.held), ctx),
-            _ => Vec::new(),
-        };
         if ctx.is_cancelled() {
             // The provider's walk stopped early; its result is partial.
-            return CheckedDiscovery {
+            return Discovering {
                 categories,
+                so_far,
                 cancelled: true,
             };
         }
         let outcome = match outcome {
-            Some(Ok(items)) => found(items, findings, held, |path| {
-                let home = ctx.protected_home()?;
-                protected_reason(path, Some(home), provider.roots_from_tool_output())
-            }),
+            Some(Ok(items)) => {
+                let protected = |path: &Path| {
+                    let home = ctx.protected_home()?;
+                    protected_reason(path, Some(home), provider.roots_from_tool_output())
+                };
+                let mut folders = std::mem::take(&mut findings.held);
+                folders.retain(|path, _| protected(path).is_none());
+                let held = if ctx.measures_held() {
+                    if !folders.is_empty() {
+                        // Its receiver lives until this function returns.
+                        let _ = sizing.send((categories.len(), folders));
+                    }
+                    Vec::new()
+                } else {
+                    unsized_held(folders)
+                };
+                found(items, findings, held, protected)
+            }
             Some(Err(outcome)) => outcome,
             None => continue,
         };
@@ -418,9 +491,9 @@ pub fn discover_checked_counting(
             outcome,
         });
     }
-    so_far.report(progress, total, total, "Discovery complete", None);
-    CheckedDiscovery {
+    Discovering {
         categories,
+        so_far,
         cancelled: false,
     }
 }
@@ -502,14 +575,13 @@ fn discover_one(
 fn found(
     items: Vec<CleanItem>,
     findings: super::scan_context::ScanFindings,
-    mut held: Vec<HeldCache>,
+    held: Vec<HeldCache>,
     protected: impl Fn(&std::path::Path) -> Option<String>,
 ) -> CategoryOutcome {
     let mut unreadable = findings.unreadable;
     let mut shared = findings.shared;
     let mut refused: Vec<(PathBuf, String)> = findings.refused.into_iter().collect();
     let mut kept = Vec::new();
-    held.retain(|folder| protected(&folder.path).is_none());
     for item in items {
         match protected(&item.path) {
             Some(reason) => refused.push((item.path, reason)),
@@ -532,23 +604,41 @@ fn found(
 
 /// The held folders with their sizes. A context of its own reads them, so
 /// what one could not read never marks the category as partly read. Empty
-/// folders and a cancelled scan's are left out.
-fn sized_held(held: BTreeMap<PathBuf, String>, ctx: &ScanContext<'_>) -> Vec<HeldCache> {
-    if held.is_empty() || ctx.is_cancelled() {
-        return Vec::new();
-    }
-    let paths: Vec<&Path> = held.keys().map(PathBuf::as_path).collect();
-    let sizes = size_all_checked(&paths, &ScanContext::worker(ctx.cancel_flag()));
+/// folders and a cancelled scan's are left out. One after another: the
+/// providers' own walks run at the same time.
+fn sized_held(folders: HeldFolders, cancel: Option<&AtomicBool>) -> Vec<HeldCache> {
+    let ctx = ScanContext::worker(cancel);
+    let sized: Vec<HeldCache> = folders
+        .into_iter()
+        .map(|(path, process)| HeldCache {
+            size: dir_size_checked(&path, &ctx),
+            path,
+            process,
+        })
+        .filter(|folder| folder.size > 0)
+        .collect();
     if ctx.is_cancelled() {
         return Vec::new();
     }
-    held.iter()
-        .zip(sizes)
-        .filter(|(_, size)| *size > 0)
-        .map(|((path, process), size)| HeldCache {
-            path: path.clone(),
-            process: process.clone(),
-            size,
+    sized
+}
+
+/// The held folders for a scan that does not measure them, without the ones
+/// that list nothing.
+fn unsized_held(folders: HeldFolders) -> Vec<HeldCache> {
+    folders
+        .into_iter()
+        .filter(|(path, _)| match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() => {
+                std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
+            }
+            Ok(meta) => meta.is_file() && meta.len() > 0,
+            Err(_) => false,
+        })
+        .map(|(path, process)| HeldCache {
+            path,
+            process,
+            size: 0,
         })
         .collect()
 }

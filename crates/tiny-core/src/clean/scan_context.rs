@@ -91,6 +91,8 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
+    /// Whether held folders are measured (`CleanOptions::measure_held`).
+    measures_held: bool,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -114,6 +116,7 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
+            measures_held: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
             probes: RefCell::default(),
@@ -140,6 +143,18 @@ impl<'a> ScanContext<'a> {
             skips_packages: skips,
             ..self
         }
+    }
+
+    /// Give held folders their size (`CleanOptions::measure_held`).
+    pub fn measuring_held(self, measures: bool) -> Self {
+        Self {
+            measures_held: measures,
+            ..self
+        }
+    }
+
+    pub(crate) fn measures_held(&self) -> bool {
+        self.measures_held
     }
 
     pub(crate) fn skips_packages(&self) -> bool {
@@ -241,7 +256,7 @@ impl<'a> ScanContext<'a> {
     }
 
     /// Records a folder the provider would offer if `process` did not run.
-    /// Its size is read once the provider is done (`discover::sized_held`).
+    /// Its size is read beside the rest of the scan (`discover::sized_held`).
     pub fn note_held(&self, path: &Path, process: &str) {
         self.findings
             .borrow_mut()

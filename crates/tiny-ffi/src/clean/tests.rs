@@ -382,7 +382,10 @@ fn a_held_folder_is_no_candidate_and_no_preview_takes_it() {
     let session = TestSession::new();
     let discovery = session
         .discover_clean(
-            CleanOptions::default(),
+            CleanOptions {
+                measure_held: true,
+                ..CleanOptions::default()
+            },
             &providers,
             &NotRunning,
             &CancellationToken::default(),

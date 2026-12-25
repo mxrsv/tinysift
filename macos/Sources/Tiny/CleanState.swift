@@ -466,6 +466,7 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
+        options.measureHeld = HeldCachesSwitch.isOn
         return Task { [options] in
             do {
                 var found = try await engine.cleanDiscover(options, token: token, progress: relay)

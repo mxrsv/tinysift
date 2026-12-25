@@ -11,6 +11,7 @@ fn opts() -> CleanOpts {
         build_output_safe_days: 7,
         include_trash: false,
         tool_commands: false,
+        measure_held: false,
         root: None,
     }
 }
@@ -546,7 +547,9 @@ mod checked {
             (empty, "Slack"),
             (home.path().to_path_buf(), "Arc"),
         ]))];
-        let ctx = ScanContext::unchecked().refusing_protected_paths(home.path().to_path_buf());
+        let ctx = ScanContext::unchecked()
+            .refusing_protected_paths(home.path().to_path_buf())
+            .measuring_held(true);
         let report = discover_checked(&providers, &ctx, None);
         match outcome(&report, "holding") {
             CategoryOutcome::Found {
@@ -562,6 +565,69 @@ mod checked {
                 assert_eq!(held[0].process, "Google Chrome");
                 assert!(held[0].size >= 8192);
             }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    /// Held folders are sized on another thread, so each must land in the
+    /// category that held it, past one that holds nothing.
+    #[test]
+    fn held_sizes_land_in_their_own_category() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = |name: &str, bytes: usize| {
+            let path = home.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("f"), vec![1u8; bytes]).unwrap();
+            path
+        };
+        let (small, large) = (folder("small", 8192), folder("large", 1 << 20));
+        let holding = |path: &PathBuf, app| Box::new(Holding(vec![(path.clone(), app)]));
+        let providers: Vec<Box<dyn CleanProvider>> = vec![
+            holding(&large, "Google Chrome"),
+            Box::new(Holding(Vec::new())),
+            holding(&small, "Slack"),
+        ];
+        let ctx = ScanContext::unchecked().measuring_held(true);
+        let report = discover_checked(&providers, &ctx, None);
+        let held: Vec<&[HeldCache]> = report
+            .categories
+            .iter()
+            .map(|category| match &category.outcome {
+                CategoryOutcome::Found { held, .. } => held.as_slice(),
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(held[0][0].path, large);
+        assert!(held[0][0].size >= 1 << 20);
+        assert!(held[1].is_empty());
+        assert_eq!(held[2][0].path, small);
+        assert!((8192..1 << 20).contains(&held[2][0].size));
+    }
+
+    /// Without `measure_held` nothing is walked: the folder and its app are
+    /// named with no size, and an empty folder is still left out.
+    #[test]
+    fn an_unmeasured_scan_names_held_folders_without_a_size() {
+        let home = tempfile::tempdir().unwrap();
+        let full = home.path().join("full");
+        let empty = home.path().join("empty");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(full.join("f"), vec![1u8; 8192]).unwrap();
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Holding(vec![
+            (full.clone(), "Google Chrome"),
+            (empty, "Slack"),
+        ]))];
+        let report = discover_checked(&providers, &ScanContext::unchecked(), None);
+        match outcome(&report, "holding") {
+            CategoryOutcome::Found { held, .. } => assert_eq!(
+                held,
+                &[HeldCache {
+                    path: full,
+                    process: "Google Chrome".into(),
+                    size: 0,
+                }]
+            ),
             other => panic!("unexpected {other:?}"),
         }
     }

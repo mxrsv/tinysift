@@ -364,6 +364,7 @@ fn the_category_list_reaches_core_options() {
         build_output_safe_days: 7,
         include_trash: true,
         tool_commands: true,
+        measure_held: false,
     };
     assert_eq!(CleanOptions::from(options).category, ["a"]);
 }

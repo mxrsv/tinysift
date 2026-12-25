@@ -17,6 +17,7 @@ fn desktop_options() -> FfiCleanOptions {
         build_output_safe_days: 7,
         include_trash: true,
         tool_commands: true,
+        measure_held: false,
     }
 }
 

@@ -684,7 +684,8 @@ impl TinySession {
         // A folder scan steps over apps and other packages (FS15).
         let ctx = ScanContext::new(Some(token.flag()), probe)
             .refusing_protected_paths(home)
-            .skipping_packages(options.root.is_some());
+            .skipping_packages(options.root.is_some())
+            .measuring_held(options.measure_held);
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).

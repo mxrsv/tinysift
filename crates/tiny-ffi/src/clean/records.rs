@@ -43,6 +43,11 @@ pub struct FfiCleanOptions {
     /// stay report only.
     #[uniffi(default = false)]
     pub tool_commands: bool,
+    /// Measure the cache folders left out because their app runs
+    /// (`FfiHeldCache::size_bytes`, 0 otherwise). It reads every file in them,
+    /// so set it only where the size is shown.
+    #[uniffi(default = false)]
+    pub measure_held: bool,
 }
 
 /// One category a scan with the same options can return, known before the
@@ -308,6 +313,7 @@ pub struct FfiHeldCache {
     /// The process name found running, as in `FfiCategoryStatus::AppRunning`.
     pub process: String,
     /// What the folder held at the scan; the app may still be writing to it.
+    /// 0 unless the scan asked with `FfiCleanOptions::measure_held`.
     pub size_bytes: u64,
 }
 
@@ -584,6 +590,7 @@ impl From<FfiCleanOptions> for CleanOptions {
             build_output_safe_days: options.build_output_safe_days,
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
+            measure_held: options.measure_held,
             // Only `clean_discover_in` sets a folder, once it checked it.
             root: None,
         }

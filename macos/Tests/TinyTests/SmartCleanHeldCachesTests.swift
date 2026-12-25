@@ -219,6 +219,8 @@ import TinyEngine
         try check(waiting?.rows.last?.held.first?.working == .quitting, "the line waits")
         let asked = await engine.requestedOptions.last?.categories ?? []
         try check(Set(asked) == ["user-caches", "browser-caches"], "only what Chrome held is scanned: \(asked)")
+        let measured = await engine.requestedOptions.map(\.measureHeld)
+        try check(measured.allSatisfy { $0 }, "every scan asks for the held folders' sizes: \(measured)")
         try check(ticked(clean) == ["/c/uc-1", "/c/Google", chrome], "what it held is ticked, every other tick is as it was: \(ticked(clean))")
         try check(flow.work == nil && flow.gone.isEmpty, "the flow ends")
         let calls = await engine.callLog
