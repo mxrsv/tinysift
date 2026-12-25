@@ -9,7 +9,7 @@ enum DockerModel {
         switch scan {
         case .ready: ""
         case .notInstalled: "Docker isn’t on this Mac"
-        case .notRunning(let runtime, _): "\(runtimeName(runtime)) isn’t running"
+        case .notRunning(let runtime, _, _): "\(runtimeName(runtime)) isn’t running"
         case .remote(let host): "Docker points at \(host), not this Mac"
         case .error: "Docker could not be read"
         }
@@ -71,9 +71,13 @@ enum DockerModel {
         var live = false
         /// False for a volume whose size the engine did not report.
         var sized = true
+        /// An image no container uses and not pulled or built here for 30 days (core's `is_old_and_unused`): listed apart, never ticked.
+        var old = false
     }
 
     static let untaggedID = "untagged"
+    static let leftoverID = "leftover"
+    private static let onlyCache = "Only build cache. The next build makes it again"
 
     /// The rows of a scan under `ticks`: a lock depends on which containers are ticked.
     static func rows(_ report: FfiDockerReport, ticks: Set<String>) -> [Row] {
@@ -97,11 +101,11 @@ enum DockerModel {
                            bytes: leftover.reduce(0) { $0 + $1.uniqueBytes },
                            objects: leftover.map { .image(id: $0.id) }, lock: leftover.isEmpty ? .stays : nil)
         var images = report.images.filter { image in !leftover.contains { $0.id == image.id } }.map { image -> Row in
-            let (words, live) = status(users: image.containers, unused: "Unused · created \(image.created)")
+            let (words, live) = status(users: image.containers, unused: "No container uses it · \(age(of: image))")
             let (name, tag) = split(image.tags.first, repository: image.repository, id: image.id)
             let more = image.tags.count > 1 ? " +\(image.tags.count - 1)" : ""
             return Row(id: "i:" + image.id, kind: .images, name: name, detail: tag + more, status: words, bytes: image.uniqueBytes,
-                       objects: [.image(id: image.id)], lock: lock(users: image.containers), live: live)
+                       objects: [.image(id: image.id)], lock: lock(users: image.containers), live: live, old: image.oldAndUnused)
         }.sorted(by: largestFirst)
         images.append(untagged)
         let shared = report.imagesBytes.saturatingSubtract(report.images.reduce(0) { $0 + $1.uniqueBytes })
@@ -118,23 +122,69 @@ enum DockerModel {
                 live: !container.stopped)
         }.sorted(by: largestFirst)
 
-        let volumes = report.volumes.map { volume -> Row in
-            let (words, live) = status(users: volume.containers, unused: "No container uses it")
+        let volumes = report.volumes.filter { $0.role == .data }.map { volume -> Row in
+            let (words, live) = status(users: volume.containers, unused: "No container uses it. It may hold your only copy")
             return Row(id: "v:" + volume.name, kind: .volumes, name: volume.anonymous ? "Unnamed volume" : volume.name,
                        detail: volume.anonymous ? String(volume.name.prefix(8)) : "", status: words, bytes: volume.bytes ?? 0,
                        objects: [.volume(name: volume.name)], lock: lock(users: volume.containers), live: live, sized: volume.bytes != nil)
         }.sorted(by: largestFirst)
 
-        var cache: [Row] = []
-        if report.cache.staleRecords > 0 {
-            cache.append(Row(id: "cache", kind: .cache, name: "Unused for 7+ days", detail: "· \(report.cache.staleRecords)",
-                             status: "No build used it this week", bytes: report.cache.staleBytes, objects: [.buildCache]))
+        return images + boxes + volumes + cacheRows(report, status: status, lock: lock)
+    }
+
+    /// The old cache of every builder that was read is one row and one tick; what builders keep in volumes of their own follows it.
+    private static func cacheRows(_ report: FfiDockerReport, status: ([String], String) -> (String, Bool), lock: ([String]) -> Lock?) -> [Row] {
+        let caches = [report.cache] + report.builders.map(\.cache)
+        let unlisted = report.volumes.filter { $0.role == .unlistedCache }
+        let leftover = report.volumes.filter { $0.role == .leftoverCache }
+        var rows: [Row] = []
+        var objects: [FfiDockerObject] = report.cache.staleRecords > 0 ? [.buildCache] : []
+        objects += report.builders.filter { $0.cache.staleRecords > 0 }.map { .builder(name: $0.name) }
+        if !objects.isEmpty {
+            let words = report.builders.isEmpty ? "No build used it this week" : unlisted.isEmpty ? "All builders on this Mac" : "Every builder that is running"
+            rows.append(Row(id: "cache", kind: .cache, name: "Unused for 7+ days", detail: "· \(caches.reduce(0) { $0 + $1.staleRecords })",
+                            status: words, bytes: caches.reduce(0) { $0 + $1.staleBytes }, objects: objects))
         }
-        if report.cache.recentRecords > 0 {
-            cache.append(Row(id: "recent", kind: .cache, name: "Used in the last 7 days", detail: "· \(report.cache.recentRecords)",
-                             status: "Used this week, so it stays", bytes: report.cache.recentBytes, lock: .stays))
+        if !leftover.isEmpty {
+            let one = leftover.count == 1
+            rows.append(Row(id: leftoverID, kind: .cache, name: one ? "Left by a removed builder" : "Left by removed builders",
+                            detail: one ? "" : "· \(leftover.count)", status: onlyCache, bytes: leftover.reduce(0) { $0 + ($1.bytes ?? 0) },
+                            objects: leftover.map { .volume(name: $0.name) }, sized: leftover.allSatisfy { $0.bytes != nil }))
         }
-        return images + boxes + volumes + cache
+        rows += unlisted.map { volume -> Row in
+            let (words, live) = status(volume.containers, onlyCache)
+            return Row(id: "b:" + volume.name, kind: .cache, name: "Builder cache", detail: builderNode(volume.name), status: words,
+                       bytes: volume.bytes ?? 0, objects: [.volume(name: volume.name)], lock: lock(volume.containers), live: live,
+                       sized: volume.bytes != nil)
+        }.sorted(by: largestFirst)
+        let recent = caches.reduce(0) { $0 + $1.recentRecords }
+        if recent > 0 {
+            rows.append(Row(id: "recent", kind: .cache, name: "Used in the last 7 days", detail: "· \(recent)",
+                            status: "Stays, so builds are still fast", bytes: caches.reduce(0) { $0 + $1.recentBytes }, lock: .stays))
+        }
+        return rows
+    }
+
+    /// `buildx_buildkit_mine0_state` is builder node `mine0`'s.
+    private static func builderNode(_ volume: String) -> String {
+        String(volume.dropFirst("buildx_buildkit_".count).dropLast("_state".count))
+    }
+
+    /// The image's last pull or build on this Mac; its publisher's date only where the engine keeps no other.
+    private static func age(of image: FfiDockerImage) -> String {
+        guard let days = image.taggedDays else { return "created \(image.created)" }
+        return "pulled or built " + ago(days: days)
+    }
+
+    static func ago(days: UInt64) -> String {
+        switch days {
+        case 0: "today"
+        case 1: "yesterday"
+        case ..<14: "\(days) days ago"
+        case ..<60: "\(days / 7) weeks ago"
+        case ..<730: "\(days / 30) months ago"
+        default: "\(days / 365) years ago"
+        }
     }
 
     private static func largestFirst(_ a: Row, _ b: Row) -> Bool { a.bytes != b.bytes ? a.bytes > b.bytes : a.name < b.name }
@@ -146,7 +196,8 @@ enum DockerModel {
         return (String(tag[..<colon]), String(tag[colon...]))
     }
 
-    /// DK7: untagged images and the old build cache start ticked; nothing else, volumes least of all.
+    /// DK7: untagged images and the old build cache start ticked; nothing else: not an old image, which may still be run, nor a removed
+    /// builder's cache, and volumes least of all.
     static func startingTicks(_ report: FfiDockerReport) -> Set<String> {
         Set(rows(report, ticks: []).filter { ($0.id == untaggedID || $0.id == "cache") && $0.lock == nil }.map(\.id))
     }
@@ -170,10 +221,15 @@ enum DockerModel {
         let objects: [FfiDockerObject] = switch kind {
         case .images: report.images.map { .image(id: $0.id) }
         case .containers: report.containers.map { .container(id: $0.id) }
-        case .volumes: report.volumes.map { .volume(name: $0.name) }
+        case .volumes: report.volumes.filter { $0.role == .data }.map { .volume(name: $0.name) }
         case .cache: []
         }
         return objects.filter { !removed.contains($0) }.count
+    }
+
+    /// A prune, whose size Docker tells only after it.
+    static func prunes(_ row: Row) -> Bool {
+        row.objects.contains { if case .buildCache = $0 { true } else if case .builder = $0 { true } else { false } }
     }
 
     static func bytes(_ rows: [Row]) -> UInt64 { rows.reduce(0) { $0 + $1.bytes } }
@@ -184,7 +240,7 @@ enum DockerModel {
 
     /// A prune's figure is a ceiling; a volume with no size makes the sum a floor.
     static func mark(_ picked: [Row]) -> CleanSizeMark {
-        CleanSizeMark(unreadable: picked.contains { !$0.sized }, upperBound: picked.contains { $0.kind == .cache })
+        CleanSizeMark(unreadable: picked.contains { !$0.sized }, upperBound: picked.contains(where: prunes))
     }
 
     /// The line under a row's name: its turn in a run, else why it waits, else what the engine says of it.
@@ -220,7 +276,15 @@ enum DockerModel {
             let n = picked.filter { $0.kind == kind }.reduce(0) { $0 + $1.objects.count }
             if n > 0 { lines.append("\(n) \(n == 1 ? one : many)") }
         }
-        if picked.contains(where: { $0.kind == .cache }) { lines.append("Build cache unused for 7 days or more") }
+        for cache in picked where cache.kind == .cache {
+            if prunes(cache) {
+                lines.append("Build cache unused for 7 days or more")
+            } else if cache.id == leftoverID {
+                lines.append("Build cache left by \(cache.objects.count == 1 ? "a removed builder" : "\(cache.objects.count) removed builders"), \(size(cache))")
+            } else {
+                lines.append("Build cache of builder \(cache.detail), \(size(cache))")
+            }
+        }
         return ConfirmationCopy(title: "Remove \(count) item\(count == 1 ? "" : "s") from Docker?", message: lines.joined(separator: "\n"),
                                 confirmLabel: "Remove \(mark(picked).write(CleanFigure.sizeText(bytes(picked))))", isDestructive: true)
     }

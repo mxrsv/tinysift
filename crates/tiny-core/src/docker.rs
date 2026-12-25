@@ -6,14 +6,17 @@
 //! `system prune` and no volume prune, so Docker's own refusal to remove
 //! something in use stands.
 
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::runner::{CommandError, CommandOutcome, CommandRunner};
 
+mod builders;
 mod inventory;
 mod remove;
 
+pub use builders::{Builder, VolumeRole};
 pub use inventory::{
     inventory, BuildCache, Container, DockerSizes, Image, Inventory, Scan, Volume,
 };
@@ -60,6 +63,17 @@ impl Runtime {
         }
     }
 
+    /// Where its engine listens.
+    fn socket(&self, home: &Path) -> Option<PathBuf> {
+        Some(match self {
+            Runtime::DockerDesktop => home.join(".docker/run/docker.sock"),
+            Runtime::OrbStack => home.join(".orbstack/run/docker.sock"),
+            Runtime::Colima { profile } => home.join(".colima").join(profile).join("docker.sock"),
+            Runtime::RancherDesktop => home.join(".rd/docker.sock"),
+            Runtime::Other => return None,
+        })
+    }
+
     /// Bytes the runtime's disk takes on this Mac (allocated blocks, not the
     /// sparse file's length), or `None` when its file is not where the runtime
     /// puts it.
@@ -81,12 +95,19 @@ impl Runtime {
                     other => format!("colima-{other}"),
                 };
                 let lima = home.join(".colima/_lima");
+                let vm = lima.join(&name);
                 vec![
                     lima.join("_disks").join(&name).join("datadisk"),
-                    lima.join(&name).join("diffdisk"),
+                    vm.join("diffdisk"),
+                    // Lima's newer name for it; a link where both are there.
+                    vm.join("disk"),
                 ]
             }
-            Runtime::RancherDesktop | Runtime::Other => Vec::new(),
+            Runtime::RancherDesktop => {
+                let vm = home.join("Library/Application Support/rancher-desktop/lima/0");
+                vec![vm.join("diffdisk"), vm.join("disk")]
+            }
+            Runtime::Other => Vec::new(),
         };
         files
             .iter()
@@ -95,6 +116,67 @@ impl Runtime {
             .map(|meta| meta.blocks() * 512)
             .reduce(|total, bytes| total + bytes)
     }
+}
+
+/// A runtime that keeps a disk on this Mac.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeDisk {
+    pub runtime: Runtime,
+    pub bytes: u64,
+    /// Its engine's socket takes a connection.
+    pub running: bool,
+}
+
+/// Every runtime with a disk on this Mac, largest first, whichever one Docker
+/// points at. Reads file sizes and starts nothing.
+pub fn runtime_disks(home: &Path) -> Vec<RuntimeDisk> {
+    let mut runtimes = vec![
+        Runtime::DockerDesktop,
+        Runtime::OrbStack,
+        Runtime::RancherDesktop,
+    ];
+    runtimes.extend(colima_profiles(home));
+    let mut disks: Vec<RuntimeDisk> = runtimes
+        .into_iter()
+        .filter_map(|runtime| {
+            let bytes = runtime.disk_bytes(home).filter(|bytes| *bytes > 0)?;
+            let running = runtime
+                .socket(home)
+                .is_some_and(|socket| UnixStream::connect(socket).is_ok());
+            Some(RuntimeDisk {
+                runtime,
+                bytes,
+                running,
+            })
+        })
+        .collect();
+    disks.sort_by_key(|disk| std::cmp::Reverse(disk.bytes));
+    disks
+}
+
+/// Each Colima profile has a virtual machine of its own, `colima` or
+/// `colima-<profile>`, and its data disk can outlive that.
+fn colima_profiles(home: &Path) -> Vec<Runtime> {
+    let lima = home.join(".colima/_lima");
+    let mut profiles: Vec<String> = [lima.join("_disks"), lima]
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            match name.as_str() {
+                "colima" => Some("default".to_string()),
+                other => other.strip_prefix("colima-").map(str::to_string),
+            }
+        })
+        .collect();
+    profiles.sort();
+    profiles.dedup();
+    profiles
+        .into_iter()
+        .map(|profile| Runtime::Colima { profile })
+        .collect()
 }
 
 /// Whether there is an engine to read.

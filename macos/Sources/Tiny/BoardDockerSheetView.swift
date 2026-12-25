@@ -77,7 +77,7 @@ struct BoardDockerSheetView: View {
     // MARK: List
 
     private func groups(_ groups: [BoardDockerSheet.Group]) -> some View {
-        let count = groups.reduce(0) { $0 + shown($1).count + 1 }
+        let count = groups.reduce(0) { $0 + shown($1).count + 1 + ($1.old == nil ? 0 : 2) }
         return BoardToolList(ids: [], rows: count, focus: $focus, path: { _ in nil }, content: {
             ForEach(groups) { group in groupView(group) }
         })
@@ -105,7 +105,17 @@ struct BoardDockerSheetView: View {
                                  kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
                                              captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
             ForEach(rows.filter { $0.id == DockerModel.untaggedID }) { row in rowView(row) }
-            ForEach(counted) { row in rowView(row) }
+            if let old = group.old {
+                heading(BoardDockerSheet.Old.title, note: old.note, button: old.button)
+                ForEach(counted.filter(\.old)) { row in rowView(row) }
+                let rest = counted.filter { !$0.old }
+                if !rest.isEmpty {
+                    heading(BoardDockerSheet.Old.rest)
+                    ForEach(rest) { row in rowView(row) }
+                }
+            } else {
+                ForEach(counted) { row in rowView(row) }
+            }
             if !folded.isEmpty {
                 let picked = folded.filter(\.ticked).count
                 BoardToolMoreLine(title: "Show \(folded.count) more · \(size(folded))", selected: picked > 0 ? "\(picked) selected" : nil,
@@ -114,6 +124,20 @@ struct BoardDockerSheetView: View {
             }
             ForEach(rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }) { row in rowView(row) }
         }
+    }
+
+    /// A heading inside Images, on the rows' inset, with the old ones' own `Select All`.
+    private func heading(_ title: String, note: String? = nil, button: String? = nil) -> some View {
+        HStack(spacing: Theme.Space.s2) {
+            Text(title).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).accessibilityAddTraits(.isHeader)
+            if let note { Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1) }
+            Spacer(minLength: Theme.Space.s3)
+            if let button {
+                BoardRowButton(title: button, action: docker.toggleOldImages).accessibilityLabel("\(button), \(title)")
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetItemMore)
     }
 
     private func size(_ rows: [BoardDockerSheet.Row]) -> String {
@@ -131,7 +155,7 @@ struct BoardDockerSheetView: View {
         case .mark(let shown): mark = shown
         case .none: break
         }
-        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, reason: row.words, size: row.size, sizeQuiet: !row.ticked,
+        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, badge: row.badge, reason: row.words, size: row.size, sizeQuiet: !row.ticked,
                             tick: tick, mark: mark, pictureWidth: Self.symbolColumn, focus: $focus, disclose: nil,
                             picture: { Color.clear }, hover: { EmptyView() }, details: { EmptyView() })
     }
@@ -147,26 +171,64 @@ struct BoardDockerSheetView: View {
     // MARK: No list
 
     private func body(_ message: BoardDockerSheet.Message) -> some View {
+        VStack(spacing: Theme.Space.s4) {
+            if let disk = message.disk { offBody(message, disk: disk) } else { plainBody(message) }
+            if !message.others.isEmpty {
+                VStack(spacing: BoardLayout.sheetRowGap) {
+                    ForEach(message.others) { other in
+                        BoardToolRow(id: "disk:\(other.id)", name: other.name, detail: other.detail, reason: other.words, size: other.size,
+                                     reservesTick: false, pictureWidth: 0, focus: $focus, disclose: nil,
+                                     picture: { EmptyView() }, hover: { EmptyView() }, details: { EmptyView() })
+                    }
+                }
+                .padding(.horizontal, BoardLayout.sheetInset)
+            }
+        }
+    }
+
+    /// The runtime is off, and its disk still says what it takes.
+    private func offBody(_ message: BoardDockerSheet.Message, disk: BoardDockerSheet.Message.Disk) -> some View {
+        VStack(spacing: Theme.Space.s3) {
+            VStack(spacing: Theme.Space.s1) {
+                Text(disk.figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(disk.caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
+            }
+            .accessibilityElement(children: .combine)
+            Text("\(message.title). \(message.text)").font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Theme.Space.s2) { buttons(message) }.padding(.top, Theme.Space.s1)
+            if let held = docker.scanHeld {
+                Text(held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: LookMessageCard<EmptyView>.textWidth)
+        .padding(.vertical, Theme.Space.s6)
+    }
+
+    private func plainBody(_ message: BoardDockerSheet.Message) -> some View {
         let picture = message.runtime.flatMap { BoardDockerSheet.iconBundleID($0) }.flatMap(BoardAppIcon.image).map { image in
             AnyView(Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.sheetMessagePicture, height: BoardLayout.sheetMessagePicture))
         }
         return BoardToolMessage(title: message.title, text: message.text, spinning: message.spinning,
-                              held: message.button == nil ? nil : docker.scanHeld, picture: picture) {
-            if let runtime = message.runtime, let open = actions.open(runtime) {
-                BoardSheetButton(title: "Open \(DockerModel.runtimeName(runtime))", action: open)
-            }
-            switch message.button {
-            case .scan:
-                BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
-                    .keyboardShortcut("r", modifiers: .command)
-            case .scanAgain:
-                // The body's one start is System Blue, as Large Files', Duplicates' and Projects' are.
-                BoardActionButton(title: BoardDockerSheet.scanAgain, action: scan)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
-            case nil:
-                EmptyView()
-            }
+                              held: message.button == nil ? nil : docker.scanHeld, picture: picture) { buttons(message) }
+    }
+
+    @ViewBuilder private func buttons(_ message: BoardDockerSheet.Message) -> some View {
+        if let runtime = message.runtime, let open = actions.open(runtime) {
+            BoardSheetButton(title: "Open \(DockerModel.runtimeName(runtime))", action: open)
+        }
+        switch message.button {
+        case .scan:
+            BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
+                .keyboardShortcut("r", modifiers: .command)
+        case .scanAgain:
+            // The body's one start is System Blue, as Large Files', Duplicates' and Projects' are.
+            BoardActionButton(title: BoardDockerSheet.scanAgain, action: scan)
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
+        case nil:
+            EmptyView()
         }
     }
 }

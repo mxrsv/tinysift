@@ -13,7 +13,9 @@ import TinyEngine
         try namesEveryVolumeInTheConfirmation()
         try await removesOnlyWhatIsTickedAfterAYes()
         try saysWhatItDoesNotKnow()
-        print("PASS: 6 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures)")
+        try setsOldImagesApart()
+        try listsEveryBuildersCacheAsCache()
+        print("PASS: 8 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures, old images by their last pull or build, builders' caches under Build cache)")
     }
 
     private static func row(_ id: String, _ ticks: Set<String> = []) -> DockerModel.Row? {
@@ -53,12 +55,42 @@ import TinyEngine
 
     private static func saysWhatItDoesNotKnow() throws {
         var unsized = report
-        unsized.volumes = [FfiDockerVolume(name: "blob", bytes: nil, anonymous: false, containers: [])]
+        unsized.volumes = [FfiDockerVolume(name: "blob", bytes: nil, anonymous: false, containers: [], role: .data)]
         let ticks: Set = ["v:blob", "cache"]
         let picked = DockerModel.picked(DockerModel.rows(unsized, ticks: ticks), ticks: ticks)
         try check(DockerModel.confirmation(picked).message.contains("Volume blob, size unknown"), "no size is not 0 KB")
         try check(DockerModel.mark(picked) == .both, "a prune is a ceiling, an unsized volume a floor")
         try check(!DockerModel.isEmpty(unsized), "an unsized volume still lists")
+    }
+
+    private static func setsOldImagesApart() throws {
+        let old = DockerModel.rows(report, ticks: []).filter(\.old)
+        try check(old.map(\.id) == ["i:sha256:dev", "i:sha256:python"] && old.allSatisfy { $0.lock == nil }, "unused for 30 days: \(old.map(\.id))")
+        try check(old.first?.status == "No container uses it · pulled or built 3 months ago", "its age is this Mac's: \(old.first?.status ?? "")")
+        var unknown = report
+        unknown.images = [DockerFixture.image("x", ["x:1"], 1, taggedDays: nil)]
+        let row = DockerModel.rows(unknown, ticks: []).first { $0.id == "i:sha256:x" }
+        try check(row?.status == "No container uses it · created 8 months ago" && row?.old == false, "with no such date the publisher's shows, and the image is not old")
+        let words: [(UInt64, String)] = [(0, "today"), (1, "yesterday"), (13, "13 days ago"), (30, "4 weeks ago"), (60, "2 months ago"), (800, "2 years ago")]
+        for (days, said) in words { try check(DockerModel.ago(days: days) == said, "\(days) days: \(DockerModel.ago(days: days))") }
+    }
+
+    private static func listsEveryBuildersCacheAsCache() throws {
+        let rows = DockerModel.rows(report, ticks: [])
+        try check(rows.filter { $0.kind == .volumes }.map(\.name) == ["shop_pgdata", "es-data", "node_modules"], "no builder's cache under Volumes")
+        try check(DockerModel.count(.volumes, in: report, removed: []) == 3, "nor in their count")
+        let old = rows.first { $0.id == "cache" }
+        try check(old?.objects == [.buildCache, .builder(name: "multi")] && old?.bytes == 13_200_000_000 && old?.status == "All builders on this Mac", "one row for all builders: \(String(describing: old))")
+        let left = rows.first { $0.id == DockerModel.leftoverID }
+        try check(left?.objects == [.volume(name: "buildx_buildkit_old0_state")] && left?.lock == nil && left?.name == "Left by a removed builder", "a removed builder's cache can be ticked: \(String(describing: left))")
+        let copy = DockerModel.confirmation([left].compactMap { $0 })
+        try check(copy.message.contains("Build cache left by a removed builder, ") && !copy.confirmLabel.contains("up to"), "and is named with its exact size: \(copy.message)")
+        var stopped = report
+        stopped.builders = []
+        stopped.containers.append(DockerFixture.container("buildx_buildkit_off0", running: false))
+        stopped.volumes = [FfiDockerVolume(name: "buildx_buildkit_off0_state", bytes: 1, anonymous: false, containers: ["buildx_buildkit_off0"], role: .unlistedCache)]
+        let held = DockerModel.rows(stopped, ticks: []).first { $0.id == "b:buildx_buildkit_off0_state" }
+        try check(held?.kind == .cache && held?.detail == "off0" && held?.lock == .needs("buildx_buildkit_off0"), "a stopped builder's cache waits for its container: \(String(describing: held))")
     }
 
     private static func removesOnlyWhatIsTickedAfterAYes() async throws {
@@ -73,7 +105,7 @@ import TinyEngine
         try check(asked == 1 && !state.cleaning && state.done == nil, "a no removes nothing")
         let picked = state.picked
         await state.remove(picked, generation: 1)?.value
-        let expected: Set<FfiDockerObject> = [.image(id: "sha256:old1"), .image(id: "sha256:old2"), .buildCache]
+        let expected: Set<FfiDockerObject> = [.image(id: "sha256:old1"), .image(id: "sha256:old2"), .buildCache, .builder(name: "multi")]
         try check(Set(state.marks.keys) == expected, "exactly the ticked objects: \(state.marks.keys)")
         try check(state.done != nil && state.ticks.isEmpty, "the run ends done, with nothing ticked")
         try check(state.rows.filter { DockerModel.isGone($0, removed: state.removed) }.map(\.id) == [DockerModel.untaggedID, "cache"],

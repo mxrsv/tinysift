@@ -3,7 +3,10 @@
 
 use std::path::Path;
 
-use tiny_core::docker::{EngineState, Inventory, ObjectId, Outcome, Report, Runtime};
+use tiny_core::docker::{
+    runtime_disks, BuildCache, EngineState, Inventory, ObjectId, Outcome, Report, Runtime,
+    RuntimeDisk, VolumeRole,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiDockerRuntime {
@@ -27,6 +30,8 @@ pub enum FfiDockerScan {
     NotRunning {
         runtime: FfiDockerRuntime,
         disk_bytes: Option<u64>,
+        /// The other runtimes with a disk on this Mac, largest first.
+        others: Vec<FfiDockerDisk>,
     },
     /// The context points away from this Mac; nothing was read.
     Remote {
@@ -38,6 +43,13 @@ pub enum FfiDockerScan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDockerDisk {
+    pub runtime: FfiDockerRuntime,
+    pub bytes: u64,
+    pub running: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDockerReport {
     /// Names this scan to `docker_remove`.
     pub generation: u64,
@@ -45,8 +57,11 @@ pub struct FfiDockerReport {
     pub images: Vec<FfiDockerImage>,
     pub containers: Vec<FfiDockerContainer>,
     pub volumes: Vec<FfiDockerVolume>,
+    /// The engine's own build cache, then that of each other builder on it.
     pub cache: FfiDockerBuildCache,
-    /// Docker's own totals. Adding image rows up does not give them.
+    pub builders: Vec<FfiDockerBuilder>,
+    /// Docker's own totals, with the volumes that are a builder's cache under
+    /// build cache. Adding image rows up does not give them.
     pub images_bytes: u64,
     pub containers_bytes: u64,
     pub volumes_bytes: u64,
@@ -64,6 +79,10 @@ pub struct FfiDockerImage {
     pub unique_bytes: u64,
     pub shared_bytes: u64,
     pub created: String,
+    /// Whole days since its last pull, build or tag on this Mac.
+    pub tagged_days: Option<u64>,
+    /// Tagged, in no container, and not pulled or built for 30 days.
+    pub old_and_unused: bool,
     /// Ids of the containers made from it.
     pub containers: Vec<String>,
 }
@@ -89,11 +108,30 @@ pub struct FfiDockerVolume {
     pub anonymous: bool,
     /// Ids of the containers that mount it.
     pub containers: Vec<String>,
+    pub role: FfiDockerVolumeRole,
+}
+
+/// What a volume is to the builders that keep their cache in one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiDockerVolumeRole {
+    Data,
+    /// Counted in `FfiDockerReport.builders`.
+    ListedCache,
+    /// A builder's cache that could not be listed.
+    UnlistedCache,
+    /// The cache of a builder that is gone.
+    LeftoverCache,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDockerBuilder {
+    pub name: String,
+    pub cache: FfiDockerBuildCache,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDockerBuildCache {
-    /// Unused for 7 days or more: what `BuildCache` removes. A ceiling.
+    /// Unused for 7 days or more: what `BuildCache` and `Builder` remove. A ceiling.
     pub stale_records: u64,
     pub stale_bytes: u64,
     pub recent_records: u64,
@@ -106,6 +144,7 @@ pub enum FfiDockerObject {
     Image { id: String },
     Volume { name: String },
     BuildCache,
+    Builder { name: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -159,6 +198,13 @@ impl FfiDockerScan {
             },
             EngineState::NotRunning { runtime } => Self::NotRunning {
                 disk_bytes: home.and_then(|home| runtime.disk_bytes(home)),
+                others: home
+                    .map(runtime_disks)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|disk| disk.runtime != runtime)
+                    .map(Into::into)
+                    .collect(),
                 runtime: (&runtime).into(),
             },
             EngineState::Remote { host } => Self::Remote { host },
@@ -169,16 +215,42 @@ impl FfiDockerScan {
 
 /// The disks runtimes leave behind once their `docker` command is gone.
 fn leftover_disk(home: &Path) -> Option<u64> {
-    [
-        Runtime::DockerDesktop,
-        Runtime::OrbStack,
-        Runtime::Colima {
-            profile: "default".into(),
-        },
-    ]
-    .iter()
-    .filter_map(|runtime| runtime.disk_bytes(home))
-    .reduce(|total, bytes| total + bytes)
+    runtime_disks(home)
+        .iter()
+        .map(|disk| disk.bytes)
+        .reduce(|total, bytes| total + bytes)
+}
+
+impl From<&RuntimeDisk> for FfiDockerDisk {
+    fn from(disk: &RuntimeDisk) -> Self {
+        Self {
+            runtime: (&disk.runtime).into(),
+            bytes: disk.bytes,
+            running: disk.running,
+        }
+    }
+}
+
+impl From<VolumeRole> for FfiDockerVolumeRole {
+    fn from(role: VolumeRole) -> Self {
+        match role {
+            VolumeRole::Data => Self::Data,
+            VolumeRole::ListedCache => Self::ListedCache,
+            VolumeRole::UnlistedCache => Self::UnlistedCache,
+            VolumeRole::LeftoverCache => Self::LeftoverCache,
+        }
+    }
+}
+
+impl From<&BuildCache> for FfiDockerBuildCache {
+    fn from(cache: &BuildCache) -> Self {
+        Self {
+            stale_records: cache.stale_records as u64,
+            stale_bytes: cache.stale_bytes,
+            recent_records: cache.recent_records as u64,
+            recent_bytes: cache.recent_bytes,
+        }
+    }
 }
 
 impl FfiDockerReport {
@@ -196,6 +268,8 @@ impl FfiDockerReport {
                     unique_bytes: image.unique_bytes,
                     shared_bytes: image.shared_bytes,
                     created: image.created.clone(),
+                    tagged_days: image.tagged_days,
+                    old_and_unused: image.is_old_and_unused(),
                     containers: image.containers.clone(),
                 })
                 .collect(),
@@ -221,14 +295,18 @@ impl FfiDockerReport {
                     bytes: volume.bytes,
                     anonymous: volume.anonymous,
                     containers: volume.containers.clone(),
+                    role: volume.role.into(),
                 })
                 .collect(),
-            cache: FfiDockerBuildCache {
-                stale_records: inventory.cache.stale_records as u64,
-                stale_bytes: inventory.cache.stale_bytes,
-                recent_records: inventory.cache.recent_records as u64,
-                recent_bytes: inventory.cache.recent_bytes,
-            },
+            cache: (&inventory.cache).into(),
+            builders: inventory
+                .builders
+                .iter()
+                .map(|builder| FfiDockerBuilder {
+                    name: builder.name.clone(),
+                    cache: (&builder.cache).into(),
+                })
+                .collect(),
             images_bytes: inventory.sizes.images,
             containers_bytes: inventory.sizes.containers,
             volumes_bytes: inventory.sizes.volumes,
@@ -245,6 +323,7 @@ impl From<FfiDockerObject> for ObjectId {
             FfiDockerObject::Image { id } => Self::Image(id),
             FfiDockerObject::Volume { name } => Self::Volume(name),
             FfiDockerObject::BuildCache => Self::BuildCache,
+            FfiDockerObject::Builder { name } => Self::Builder(name),
         }
     }
 }
@@ -256,6 +335,7 @@ impl From<&ObjectId> for FfiDockerObject {
             ObjectId::Image(id) => Self::Image { id: id.clone() },
             ObjectId::Volume(name) => Self::Volume { name: name.clone() },
             ObjectId::BuildCache => Self::BuildCache,
+            ObjectId::Builder(name) => Self::Builder { name: name.clone() },
         }
     }
 }

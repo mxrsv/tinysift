@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::inventory::VOLUME_IDENTITY;
+use super::inventory::{LAST_TAGGED, VOLUME_IDENTITY};
 use super::*;
 use crate::runner::test_support::MockRunner;
 use crate::runner::CommandOutcome;
@@ -106,7 +106,7 @@ fn engine_runner() -> MockRunner {
 }
 
 fn ready(runner: &MockRunner) -> Inventory {
-    match inventory(runner, None, later()) {
+    match inventory(runner, None, None, later()) {
         Scan::Ready(inventory) => *inventory,
         Scan::Unavailable(state) => panic!("{state:?}"),
     }
@@ -174,6 +174,7 @@ fn build_cache_is_split_at_seven_days_and_in_use_never_counts_as_old() {
     let fresh = inventory(
         &engine_runner(),
         None,
+        None,
         later() - Duration::from_secs(5 * 24 * 60 * 60),
     );
     let Scan::Ready(fresh) = fresh else {
@@ -210,11 +211,11 @@ fn build_cache_in_use_stays_in_the_total() {
 
 #[test]
 fn engine_states_are_told_apart() {
-    let none = inventory(&MockRunner::new(), None, later());
+    let none = inventory(&MockRunner::new(), None, None, later());
     assert_eq!(none, Scan::Unavailable(EngineState::NotInstalled));
 
     let with_docker = || MockRunner::new().with_which("docker");
-    let remote = inventory(&with_docker(), Some("ssh://deploy@prod"), later());
+    let remote = inventory(&with_docker(), Some("ssh://deploy@prod"), None, later());
     assert_eq!(
         remote,
         Scan::Unavailable(EngineState::Remote {
@@ -250,14 +251,14 @@ fn engine_states_are_told_apart() {
     };
     let down = answers("failed to connect to the docker API at unix:///x; check");
     assert_eq!(
-        inventory(&down, None, later()),
+        inventory(&down, None, None, later()),
         Scan::Unavailable(EngineState::NotRunning {
             runtime: Runtime::OrbStack
         })
     );
     let denied = answers("permission denied while trying to connect to the docker API");
     assert!(matches!(
-        inventory(&denied, None, later()),
+        inventory(&denied, None, None, later()),
         Scan::Unavailable(EngineState::Error { .. })
     ));
 }
@@ -504,4 +505,349 @@ fn stop_leaves_the_rest() {
     .unwrap();
     assert_eq!(report.results[0].1, Outcome::Removed);
     assert_eq!(report.results[1].1, Outcome::NotAttempted);
+}
+
+#[test]
+fn an_image_is_old_by_its_last_pull_or_build_here() {
+    let df: serde_json::Value = serde_json::from_str(DF_V).unwrap();
+    let ids: Vec<&str> = df["Images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|image| image["ID"].as_str().unwrap())
+        .collect();
+    let mut args = vec!["image", "inspect", "--format", LAST_TAGGED];
+    args.extend(&ids);
+    // `later()` is 2026-12-19 12:30 UTC.
+    let times: String = ids
+        .iter()
+        .map(|id| match *id {
+            // 30 days to the minute, in another time zone.
+            MULTI => format!("{id}\t\"2026-11-19T19:30:00.123456789+07:00\"\n"),
+            // A minute short of it.
+            LOOSE => format!("{id}\t\"2026-11-19T12:31:00Z\"\n"),
+            STOPPED_IMAGE => format!("{id}\t\"2020-01-01T00:00:00Z\"\n"),
+            _ => format!("{id}\t\"0001-01-01T00:00:00Z\"\n"),
+        })
+        .collect();
+    let found = ready(&answer(engine_runner(), &args, &times));
+    let image = |id: &str| found.images.iter().find(|i| i.id == id).unwrap();
+    assert_eq!(image(MULTI).tagged_days, Some(30));
+    assert!(image(MULTI).is_old_and_unused());
+    assert_eq!(image(LOOSE).tagged_days, Some(29));
+    assert!(!image(LOOSE).is_old_and_unused());
+    // A container holds it, however old it is.
+    assert!(!image(STOPPED_IMAGE).is_old_and_unused());
+    assert!(found
+        .images
+        .iter()
+        .filter(|i| ![MULTI, LOOSE, STOPPED_IMAGE].contains(&i.id.as_str()))
+        .all(|i| i.tagged_days.is_none() && !i.is_old_and_unused()));
+}
+
+#[test]
+fn a_missing_last_tag_time_leaves_the_list_standing() {
+    let found = ready(&engine_runner());
+    assert_eq!(found.images.len(), 6);
+    assert!(found.images.iter().all(|i| i.tagged_days.is_none()));
+}
+
+/// One builder's node, as `system df -v` and `inspect` show it.
+struct NodeFixture {
+    node: &'static str,
+    /// `None` when no container mounts the volume.
+    state: Option<&'static str>,
+}
+
+/// An engine that holds only these nodes, each with a 50 MB volume, beside a
+/// 3 MB one of data.
+fn builder_runner(nodes: &[NodeFixture]) -> MockRunner {
+    let containers: Vec<serde_json::Value> = nodes
+        .iter()
+        .filter_map(|n| {
+            Some(serde_json::json!({
+                "ID": format!("id-{}", n.node), "Names": format!("buildx_buildkit_{}", n.node),
+                "Image": "moby/buildkit", "State": n.state?, "Status": "", "Size": "0B",
+            }))
+        })
+        .collect();
+    let mut names: Vec<String> = nodes
+        .iter()
+        .map(|n| format!("buildx_buildkit_{}_state", n.node))
+        .collect();
+    let mut volumes: Vec<serde_json::Value> = names
+        .iter()
+        .map(|name| serde_json::json!({"Name": name, "Size": "50MB"}))
+        .collect();
+    names.push("pgdata".into());
+    volumes.push(serde_json::json!({"Name": "pgdata", "Size": "3MB"}));
+    let df = serde_json::json!({"Containers": containers, "Volumes": volumes}).to_string();
+    let total = 50 * nodes.len() + 3;
+    let runner = answer(
+        engine_runner(),
+        &["system", "df", "-v", "--format", "json"],
+        &df,
+    );
+    let mut runner = answer(
+        runner,
+        &["system", "df", "--format", "{{json .}}"],
+        &format!("{{\"Type\":\"Local Volumes\",\"Size\":\"{total}MB\"}}\n"),
+    );
+    let used: Vec<String> = nodes
+        .iter()
+        .filter(|n| n.state.is_some())
+        .map(|n| format!("id-{}", n.node))
+        .collect();
+    if !used.is_empty() {
+        let mut args = vec![
+            "container",
+            "inspect",
+            "--format",
+            "{{.Id}}\t{{.Image}}\t{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}},{{end}}{{end}}",
+        ];
+        args.extend(used.iter().map(String::as_str));
+        let mounts: String = used
+            .iter()
+            .map(|id| {
+                let node = id.trim_start_matches("id-");
+                format!("{id}\tsha256:kit\tbuildx_buildkit_{node}_state,\n")
+            })
+            .collect();
+        runner = answer(runner, &args, &mounts);
+    }
+    let mut args = vec!["volume", "inspect", "--format", VOLUME_IDENTITY];
+    args.extend(names.iter().map(String::as_str));
+    let identities: String = names
+        .iter()
+        .map(|name| format!("{name}\t{AT}\tnull\n"))
+        .collect();
+    answer(runner, &args, &identities)
+}
+
+/// buildx's folder with one saved builder per `(name, node, endpoint)`.
+fn saved_builders(builders: &[(&str, &str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("instances")).unwrap();
+    for (name, node, endpoint) in builders {
+        save_builder(dir.path(), name, node, endpoint);
+    }
+    dir
+}
+
+fn save_builder(dir: &Path, name: &str, node: &str, endpoint: &str) {
+    let saved = serde_json::json!({
+        "Name": name, "Driver": "docker-container",
+        "Nodes": [{"Name": node, "Endpoint": endpoint, "Platforms": null, "Files": null}],
+        "Dynamic": false,
+    });
+    std::fs::write(dir.join("instances").join(name), saved.to_string()).unwrap();
+}
+
+/// `buildx du` of `name`: 20 MB last used 8 days ago, 7 MB 6 days ago, and
+/// 1 MB as old as the first but held by a build.
+fn with_du(runner: MockRunner, name: &str) -> MockRunner {
+    let record = |size: &str, used: &str, free: bool| {
+        serde_json::json!({"Size": size, "LastUsedAt": used, "Reclaimable": free,
+            "CreatedAt": "2026-12-01 00:00:00 +0000 UTC", "Shared": false})
+        .to_string()
+    };
+    let listed = [
+        record("20MB", "8 days ago", true),
+        record("7MB", "6 days ago", true),
+        record("1MB", "8 days ago", false),
+    ]
+    .join("\n");
+    answer(
+        runner,
+        &["buildx", "du", "--builder", name, "--format", "json"],
+        &listed,
+    )
+}
+
+fn ready_with(runner: &MockRunner, dir: &Path) -> Inventory {
+    match inventory(runner, None, Some(dir), later()) {
+        Scan::Ready(inventory) => *inventory,
+        Scan::Unavailable(state) => panic!("{state:?}"),
+    }
+}
+
+fn role(found: &Inventory, volume: &str) -> VolumeRole {
+    found
+        .volumes
+        .iter()
+        .find(|v| v.name == volume)
+        .unwrap()
+        .role
+}
+
+const UP: Option<&str> = Some("running");
+const PRUNE: [&str; 7] = [
+    "buildx",
+    "prune",
+    "--builder",
+    "mine",
+    "-f",
+    "--filter",
+    "until=168h",
+];
+
+#[test]
+fn a_builders_own_cache_counts_as_build_cache() {
+    let node = NodeFixture {
+        node: "mine0",
+        state: UP,
+    };
+    let dir = saved_builders(&[("mine", "mine0", "orbstack")]);
+    let runner = with_du(builder_runner(&[node]), "mine");
+    let found = ready_with(&runner, dir.path());
+    let cache = &found.builders[0].cache;
+    assert_eq!(found.builders[0].name, "mine");
+    assert_eq!((cache.stale_records, cache.stale_bytes), (1, 20_000_000));
+    assert_eq!((cache.recent_records, cache.recent_bytes), (2, 8_000_000));
+    assert_eq!(
+        role(&found, "buildx_buildkit_mine0_state"),
+        VolumeRole::ListedCache
+    );
+    assert_eq!(role(&found, "pgdata"), VolumeRole::Data);
+    assert_eq!(found.sizes.volumes, 3_000_000);
+    assert_eq!(found.sizes.build_cache, 50_000_000);
+}
+
+#[test]
+fn only_the_cache_of_a_builder_that_is_gone_is_left_over() {
+    let nodes = [
+        ("gone0", None),
+        ("off0", Some("exited")),
+        ("idle0", None),
+        ("unsaved0", UP),
+    ];
+    let nodes = nodes.map(|(node, state)| NodeFixture { node, state });
+    let dir = saved_builders(&[("off", "off0", "orbstack"), ("idle", "idle0", "orbstack")]);
+    let found = ready_with(&builder_runner(&nodes), dir.path());
+    let roles = ["gone0", "off0", "idle0", "unsaved0"]
+        .map(|node| role(&found, &format!("buildx_buildkit_{node}_state")));
+    assert_eq!(
+        roles,
+        [
+            VolumeRole::LeftoverCache,
+            VolumeRole::UnlistedCache,
+            VolumeRole::UnlistedCache,
+            VolumeRole::UnlistedCache
+        ]
+    );
+    assert!(found.builders.is_empty());
+}
+
+#[test]
+fn a_volume_is_data_when_the_builders_cannot_be_told() {
+    let runner = builder_runner(&[NodeFixture {
+        node: "gone0",
+        state: None,
+    }]);
+    let volume = "buildx_buildkit_gone0_state";
+    // No folder to read.
+    assert_eq!(role(&ready(&runner), volume), VolumeRole::Data);
+    // A file in it that does not parse may be the builder that owns it.
+    let dir = saved_builders(&[]);
+    std::fs::write(dir.path().join("instances/gone"), "{").unwrap();
+    assert_eq!(
+        role(&ready_with(&runner, dir.path()), volume),
+        VolumeRole::Data
+    );
+    // Somebody labelled the volume, which buildx never does.
+    let dir = saved_builders(&[]);
+    let labelled = answer(
+        runner,
+        &[
+            "volume",
+            "inspect",
+            "--format",
+            VOLUME_IDENTITY,
+            volume,
+            "pgdata",
+        ],
+        &format!("{volume}\t{AT}\t{{\"keep\":\"1\"}}\npgdata\t{AT}\tnull\n"),
+    );
+    assert_eq!(
+        role(&ready_with(&labelled, dir.path()), volume),
+        VolumeRole::Data
+    );
+}
+
+#[test]
+fn a_builder_with_a_node_elsewhere_is_never_asked() {
+    let runner = with_du(
+        builder_runner(&[NodeFixture {
+            node: "mine0",
+            state: UP,
+        }]),
+        "mine",
+    );
+    let dir = saved_builders(&[("mine", "mine0", "ssh://build.example")]);
+    let found = ready_with(&runner, dir.path());
+    assert!(found.builders.is_empty());
+    assert!(!ran(&runner).iter().any(|c| c.contains("buildx du")));
+}
+
+#[test]
+fn prunes_the_builder_that_was_scanned_and_no_other() {
+    let runner = with_du(
+        builder_runner(&[NodeFixture {
+            node: "mine0",
+            state: UP,
+        }]),
+        "mine",
+    );
+    let runner = answer(runner, &PRUNE, "");
+    let dir = saved_builders(&[("mine", "mine0", "orbstack")]);
+    let found = ready_with(&runner, dir.path());
+    let picked = [ObjectId::Builder("mine".into())];
+    let report = run(&runner, &found, &picked).unwrap();
+    assert_eq!(report.results[0].1, Outcome::Removed);
+    assert_eq!(writes(&runner), [PRUNE.join(" ")]);
+    assert_eq!(
+        run(&runner, &found, &[ObjectId::Builder("other".into())]),
+        Err(RemoveError::NotListed)
+    );
+    // The same name now builds on another machine.
+    save_builder(dir.path(), "mine", "mine0", "ssh://build.example");
+    let report = run(&runner, &found, &picked).unwrap();
+    assert_eq!(report.results[0].1, Outcome::Changed);
+    assert_eq!(writes(&runner).len(), 1);
+}
+
+#[test]
+fn every_runtime_with_a_disk_is_found() {
+    use std::os::unix::net::UnixListener;
+
+    let home = tempfile::tempdir().unwrap();
+    let disk = |path: &str, bytes: usize| {
+        let path = home.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, vec![1_u8; bytes]).unwrap();
+    };
+    disk(".colima/_lima/_disks/colima-work/datadisk", 40_960);
+    disk(".colima/_lima/colima/disk", 20_480);
+    disk(
+        "Library/Application Support/rancher-desktop/lima/0/diffdisk",
+        8_192,
+    );
+    std::fs::create_dir_all(home.path().join(".rd")).unwrap();
+    let _listening = UnixListener::bind(home.path().join(".rd/docker.sock")).unwrap();
+    let found = runtime_disks(home.path());
+    let colima = |profile: &str| Runtime::Colima {
+        profile: profile.into(),
+    };
+    let named: Vec<_> = found
+        .iter()
+        .map(|d| (d.runtime.clone(), d.running))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (colima("work"), false),
+            (colima("default"), false),
+            (Runtime::RancherDesktop, true)
+        ]
+    );
 }

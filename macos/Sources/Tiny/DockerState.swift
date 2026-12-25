@@ -138,6 +138,13 @@ final class DockerState {
         ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
     }
 
+    /// `Select All` over the old images: all of them, or none.
+    func toggleOldImages() {
+        guard !frozen, let report else { return }
+        let open = Set(rows.filter { $0.old && $0.lock == nil }.map(\.id))
+        ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
+    }
+
     /// Asks, then removes exactly what is ticked.
     func requestClean(confirm: (ConfirmationCopy, @escaping @MainActor (Bool) -> Void) -> Void) {
         let picked = picked
