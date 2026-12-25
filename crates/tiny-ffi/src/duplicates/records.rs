@@ -35,8 +35,9 @@ pub struct FfiDuplicateGroup {
     pub members: Vec<FfiDuplicateMember>,
     /// The suggested keeper (rule K1).
     pub keeper_id: String,
-    /// Why it stays: "not_in_downloads_or_backup", "oldest_copy",
-    /// "shortest_path", "first_by_path" or "shares_space_outside".
+    /// Why it stays: "not_in_downloads_or_backup",
+    /// "original_name", "oldest_copy", "shortest_path", "first_by_path" or
+    /// "shares_space_outside".
     pub keep_reason: String,
     /// What moving every copy but the suggested keeper frees.
     pub frees_bytes: u64,

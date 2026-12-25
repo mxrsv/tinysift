@@ -947,7 +947,7 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 
 | Call | Gate | What it does |
 | --- | --- | --- |
-| `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`) in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
+| `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read` (from disk). Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
@@ -959,7 +959,9 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 (`walk_home_files`, shared, with every NL1 skip) plus `.tinyignore`; then size buckets; links of one inode are one member;
 a BLAKE3 hash of the first and last 16 KB; a full BLAKE3 hash of what still matches. Reads run on a 4-thread pool of their
 own, open with `O_NOFOLLOW` and check the inode and length again; a file that fails is left out and named in
-`unread_files`, never matched by a guess. Cancellation is read per entry and per 1 MB chunk; a cancelled scan keeps the
+`unread_files`, never matched by a guess. Hashes stay in memory for the session
+([`hash_cache.rs`](../../crates/tiny-core/src/clean/duplicates/hash_cache.rs)), so the next scan reads only files that are new or whose
+inode, length, modification time or change time differs. Cancellation is read per entry and per 1 MB chunk; a cancelled scan keeps the
 previous list.
 
 **Figures** ([`figures.rs`](../../crates/tiny-core/src/clean/duplicates/figures.rs)). A copy counts its private bytes. A
@@ -970,7 +972,8 @@ member of the family goes. A group that frees nothing with its suggested keeper 
 
 **Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
 keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
-`backup`); the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
+`backup`); the original name over one that marks a copy of it (`report (1).pdf`, `report copy.pdf`), when both are in the group;
+the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
 keeper frees nothing because other copies' blocks are also held outside the scan, the first of those copies is suggested
 instead (`shares_space_outside`), but never one in Downloads, on the Desktop or in a backup folder in place of one that is not.
 

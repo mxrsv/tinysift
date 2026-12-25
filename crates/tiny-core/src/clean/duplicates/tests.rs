@@ -16,6 +16,7 @@ const KB: usize = 1024;
 struct Home {
     _dir: TempDir,
     root: PathBuf,
+    hashes: HashCache,
 }
 
 impl Home {
@@ -23,7 +24,11 @@ impl Home {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap().join("home");
         fs::create_dir_all(&root).unwrap();
-        Self { _dir: dir, root }
+        Self {
+            _dir: dir,
+            root,
+            hashes: HashCache::default(),
+        }
     }
 
     /// `len` bytes from `seed` at `relative`.
@@ -61,7 +66,9 @@ impl Home {
                 home: &self.root,
                 start,
                 min_bytes,
+                min_photo_or_document_bytes: min_bytes,
                 ignore,
+                hashes: &self.hashes,
             },
             device,
             cancel,
@@ -376,7 +383,9 @@ fn a_cancelled_scan_returns_nothing() {
             home: &home.root,
             start: &home.root,
             min_bytes: 1,
+            min_photo_or_document_bytes: 1,
             ignore: &IgnoreRules::default(),
+            hashes: &home.hashes,
         },
         device,
         Some(&cancel),
@@ -454,4 +463,88 @@ fn a_group_frees_its_copies_and_never_counts_the_keeper() {
     let mut picked = group.all_copies(keeper);
     picked.extend([keeper, picked[0], 99]);
     assert_eq!(group.evaluate(keeper, &picked).frees.bytes, 2 * one);
+}
+
+#[test]
+fn the_original_name_is_kept_over_a_name_that_marks_a_copy() {
+    for copy in [
+        "report (1).pdf",
+        "report 2.pdf",
+        "report-1.pdf",
+        "Report copy.pdf",
+        "report copy 2.pdf",
+        "Copy of report.pdf",
+    ] {
+        let home = Home::new();
+        // The copy is the older file, so only its name speaks against it.
+        home.file(&format!("Documents/{copy}"), 64 * KB, 1);
+        let original = home.file("Documents/Work/2024/report.pdf", 64 * KB, 1);
+        let scan = home.scan();
+        let group = &scan.groups[0];
+        assert_eq!(group.members[group.keeper].path, original, "{copy}");
+        assert_eq!(group.keep_reason.id(), "original_name", "{copy}");
+    }
+}
+
+#[test]
+fn a_number_in_a_name_marks_no_copy_without_its_original() {
+    let home = Home::new();
+    home.file("Pictures/trip 2024.jpg", 64 * KB, 1);
+    home.file("Pictures/Albums/holiday.jpg", 64 * KB, 1);
+    let scan = home.scan();
+    assert_ne!(scan.groups[0].keep_reason, KeepReason::OriginalName);
+}
+
+#[test]
+fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
+    let home = Home::new();
+    for name in ["a.jpg", "b.pdf", "c.bin"] {
+        let seed = name.as_bytes()[0];
+        home.file(&format!("Documents/{name}"), 64 * KB, seed);
+        home.file(&format!("Pictures/{name}"), 64 * KB, seed);
+    }
+    home.file("Documents/d.jpg", 8 * KB, 9);
+    home.file("Pictures/d.jpg", 8 * KB, 9);
+    let scan = scan_duplicates(
+        &DuplicatesWalk {
+            home: &home.root,
+            start: &home.root,
+            min_bytes: 128 * KB as u64,
+            min_photo_or_document_bytes: 32 * KB as u64,
+            ignore: &IgnoreRules::default(),
+            hashes: &home.hashes,
+        },
+        None,
+        None,
+    )
+    .unwrap();
+    let mut kinds: Vec<Kind> = scan.groups.iter().map(|g| g.kind).collect();
+    kinds.sort_by_key(|k| k.id());
+    assert_eq!(kinds, vec![Kind::Document, Kind::Photo]);
+    assert_eq!(MIN_PHOTO_OR_DOCUMENT_BYTES, 100_000);
+}
+
+#[test]
+fn a_second_scan_reads_nothing_and_a_changed_file_is_read_again() {
+    let home = Home::new();
+    home.file("Documents/a.bin", 64 * KB, 1);
+    let b = home.file("Pictures/b.bin", 64 * KB, 1);
+    // Just written: not remembered yet.
+    assert!(home.scan().bytes_read > 0);
+    assert!(home.scan().bytes_read > 0);
+    std::thread::sleep(std::time::Duration::from_millis(3_100));
+    home.scan();
+    let again = home.scan();
+    assert_eq!(again.bytes_read, 0);
+    assert_eq!(again.groups.len(), 1);
+    // Other bytes in the middle, the same length and modification time.
+    let modified = fs::metadata(&b).unwrap().modified().unwrap();
+    let mut bytes = fs::read(&b).unwrap();
+    bytes[32 * KB] ^= 0xff;
+    fs::write(&b, &bytes).unwrap();
+    let file = fs::File::options().write(true).open(&b).unwrap();
+    file.set_modified(modified).unwrap();
+    let changed = home.scan();
+    assert!(changed.bytes_read > 0);
+    assert!(changed.groups.is_empty(), "{:?}", changed.groups);
 }

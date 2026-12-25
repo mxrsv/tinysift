@@ -21,11 +21,15 @@ use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
+use super::hash_cache::{HashCache, Part};
 use super::keeper::{suggest, suggest_shared_outside, KeepReason};
 use super::{DuplicateGroup, DuplicateScan, Kind, Member};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
 pub const MIN_FILE_BYTES: u64 = 1_000_000;
+/// 100 KB, decimal, for a photo or a document: saved and received ones are
+/// often under 1 MB, and few belong to a tool that needs its copy.
+pub const MIN_PHOTO_OR_DOCUMENT_BYTES: u64 = 100_000;
 /// The head and the tail read for the partial hash.
 const EDGE_BYTES: u64 = 16 * 1024;
 const CHUNK_BYTES: usize = 1024 * 1024;
@@ -42,8 +46,21 @@ pub struct DuplicatesWalk<'a> {
     pub start: &'a Path,
     /// Files shorter than this are not listed.
     pub min_bytes: u64,
+    /// The same for a photo or a document, when it is less.
+    pub min_photo_or_document_bytes: u64,
     /// `.tinyignore` rules.
     pub ignore: &'a IgnoreRules,
+    /// Hashes earlier scans of this session read.
+    pub hashes: &'a HashCache,
+}
+
+impl DuplicatesWalk<'_> {
+    fn lists(&self, path: &Path, length: u64) -> bool {
+        length > 0
+            && (length >= self.min_bytes
+                || (length >= self.min_photo_or_document_bytes
+                    && matches!(Kind::of_path(path), Kind::Photo | Kind::Document)))
+    }
 }
 
 /// A regular file the walk kept.
@@ -89,7 +106,7 @@ pub(super) fn scan_duplicates_on(
         cancel,
         progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
         &mut |path, meta| {
-            if meta.len() >= walk.min_bytes.max(1) {
+            if walk.lists(path, meta.len()) {
                 by_size.entry(meta.len()).or_default().push(Seen {
                     path: path.to_path_buf(),
                     meta: meta.clone(),
@@ -122,7 +139,11 @@ pub(super) fn scan_duplicates_on(
         .ok()?;
     let unread = Mutex::new(Vec::new());
     let read = AtomicU64::new(0);
-    let partial = pool.install(|| split(buckets, &unread, |m| partial_hash(m, cancel, &read)));
+    let partial = pool.install(|| {
+        split(buckets, &unread, |m| {
+            partial_hash(m, walk.hashes, cancel, &read)
+        })
+    });
     if cancelled() {
         return None;
     }
@@ -134,19 +155,19 @@ pub(super) fn scan_duplicates_on(
         Some(candidates),
         "Compared",
     );
-    let full_read = AtomicU64::new(0);
+    let full_read = FullRead::default();
     let reading = |done: u64| report(progress, "read", done, Some(to_read), "Reading");
     reading(0);
     let full = pool.install(|| {
         split(partial, &unread, |m| {
-            full_hash(m, cancel, &full_read, &reading)
+            full_hash(m, walk.hashes, cancel, &full_read, &reading)
         })
     });
     if cancelled() {
         return None;
     }
     report(progress, "read", to_read, Some(to_read), "Done");
-    scan.bytes_read = read.load(Ordering::Relaxed) + full_read.load(Ordering::Relaxed);
+    scan.bytes_read = read.load(Ordering::Relaxed) + full_read.from_disk.load(Ordering::Relaxed);
     let mut unread = unread.into_inner().unwrap_or_else(|e| e.into_inner());
     unread.sort();
     scan.unread_files = unread;
@@ -242,7 +263,7 @@ fn split(
 
 /// Opens the member without following a symlink and checks it is still the
 /// inode the walk saw, at the same length.
-fn open_checked(member: &Member) -> io::Result<File> {
+fn open_checked(member: &Member) -> io::Result<(File, Metadata)> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
@@ -251,18 +272,22 @@ fn open_checked(member: &Member) -> io::Result<File> {
     if meta.dev() != member.device || meta.ino() != member.inode || meta.len() != member.length {
         return Err(io::Error::other("changed since the walk"));
     }
-    Ok(file)
+    Ok((file, meta))
 }
 
 fn partial_hash(
     member: &Member,
+    hashes: &HashCache,
     cancel: Option<&AtomicBool>,
     read: &AtomicU64,
 ) -> io::Result<Option<[u8; 32]>> {
     if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Ok(None);
     }
-    let mut file = open_checked(member)?;
+    let (mut file, before) = open_checked(member)?;
+    if let Some(digest) = hashes.get(&before, Part::Edges) {
+        return Ok(Some(digest));
+    }
     let mut hasher = blake3::Hasher::new();
     if member.length <= 2 * EDGE_BYTES {
         let mut whole = Vec::with_capacity(member.length as usize);
@@ -280,16 +305,40 @@ fn partial_hash(
         hasher.update(&edge);
     }
     read.fetch_add(member.length.min(2 * EDGE_BYTES), Ordering::Relaxed);
-    Ok(Some(*hasher.finalize().as_bytes()))
+    let digest = *hasher.finalize().as_bytes();
+    hashes.put(&before, &file.metadata()?, Part::Edges, digest);
+    Ok(Some(digest))
+}
+
+/// What the full reads have covered.
+#[derive(Default)]
+struct FullRead {
+    /// Bytes done of the bytes to read, remembered files included.
+    done: AtomicU64,
+    from_disk: AtomicU64,
+}
+
+impl FullRead {
+    fn advance(&self, bytes: u64, reading: &(dyn Fn(u64) + Sync)) {
+        let before = self.done.fetch_add(bytes, Ordering::Relaxed);
+        if before / READ_REPORT_EVERY != (before + bytes) / READ_REPORT_EVERY {
+            reading(before + bytes);
+        }
+    }
 }
 
 fn full_hash(
     member: &Member,
+    hashes: &HashCache,
     cancel: Option<&AtomicBool>,
-    read: &AtomicU64,
+    read: &FullRead,
     reading: &(dyn Fn(u64) + Sync),
 ) -> io::Result<Option<[u8; 32]>> {
-    let mut file = open_checked(member)?;
+    let (mut file, before) = open_checked(member)?;
+    if let Some(digest) = hashes.get(&before, Part::Whole) {
+        read.advance(member.length, reading);
+        return Ok(Some(digest));
+    }
     let mut hasher = blake3::Hasher::new();
     let mut chunk = vec![0u8; CHUNK_BYTES];
     let mut total = 0u64;
@@ -305,13 +354,13 @@ fn full_hash(
         };
         hasher.update(&chunk[..n]);
         total += n as u64;
-        let before = read.fetch_add(n as u64, Ordering::Relaxed);
-        if before / READ_REPORT_EVERY != (before + n as u64) / READ_REPORT_EVERY {
-            reading(before + n as u64);
-        }
+        read.from_disk.fetch_add(n as u64, Ordering::Relaxed);
+        read.advance(n as u64, reading);
     }
     if total != member.length {
         return Err(io::Error::other("length changed while reading"));
     }
-    Ok(Some(*hasher.finalize().as_bytes()))
+    let digest = *hasher.finalize().as_bytes();
+    hashes.put(&before, &file.metadata()?, Part::Whole, digest);
+    Ok(Some(digest))
 }
