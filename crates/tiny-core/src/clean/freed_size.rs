@@ -23,9 +23,8 @@
 //! item keeps it as [`SharedBlocks`], so items removed together count it
 //! once when they hold every link or member between them ([`union_bytes`]).
 
+use super::list_folder::SeenFile;
 use std::collections::HashMap;
-use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 /// How a file's blocks are shared, as its volume reports it. Only macOS can
@@ -141,6 +140,8 @@ pub fn union_bytes<'a>(shared: impl IntoIterator<Item = &'a SharedBlocks>) -> (u
 /// Accumulates the freed bytes of one item.
 pub(crate) struct FreedBytes {
     query: fn(&Path) -> Sharing,
+    /// Whether what a listing told of a file spares its query.
+    trusts_listing: bool,
     total: u64,
     upper_bound: bool,
     /// Inodes with several links, with the links seen inside the item.
@@ -150,7 +151,10 @@ pub(crate) struct FreedBytes {
 
 impl Default for FreedBytes {
     fn default() -> Self {
-        Self::with_query(sharing_of)
+        Self {
+            trusts_listing: true,
+            ..Self::with_query(sharing_of)
+        }
     }
 }
 
@@ -158,6 +162,7 @@ impl FreedBytes {
     pub(crate) fn with_query(query: fn(&Path) -> Sharing) -> Self {
         Self {
             query,
+            trusts_listing: false,
             total: 0,
             upper_bound: false,
             linked: HashMap::new(),
@@ -165,16 +170,19 @@ impl FreedBytes {
         }
     }
 
-    /// Adds a regular file inside the item; `meta` is its `symlink_metadata`.
-    pub(crate) fn add_file(&mut self, path: &Path, meta: &fs::Metadata) {
-        let allocated = meta.blocks().saturating_mul(512);
+    /// Adds a regular file inside the item.
+    pub(crate) fn add_file(&mut self, path: &Path, file: &SeenFile) {
+        let SeenFile {
+            dev,
+            ino,
+            nlink,
+            allocated,
+            ..
+        } = *file;
         if allocated == 0 {
             // Nothing to free, so the volume need not be asked.
             return;
         }
-        let dev = meta.dev();
-        let ino = meta.ino();
-        let nlink = meta.nlink();
         // A hard-linked inode already seen in this item reuses its first query
         // instead of issuing another APFS `getattrlistat` syscall.
         if nlink > 1 {
@@ -188,7 +196,10 @@ impl FreedBytes {
             ino,
             nlink,
             allocated,
-            sharing: (self.query)(path),
+            sharing: file
+                .sharing
+                .filter(|_| self.trusts_listing)
+                .unwrap_or_else(|| (self.query)(path)),
         });
     }
 
@@ -321,7 +332,7 @@ pub(crate) fn sharing_at(_: std::os::fd::RawFd, _: &std::ffi::CStr) -> Sharing {
 /// on the maintainer's Mac 69 µs a file on a cold cache against 1.5 µs for
 /// the flags, and most files share nothing.
 #[cfg(target_os = "macos")]
-mod apfs {
+pub(super) mod apfs {
     use super::Sharing;
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
@@ -333,7 +344,7 @@ mod apfs {
     const EF_SHARES_ALL_BLOCKS: u64 = 0x0000_0040;
 
     /// The first step: what the volume reads from the inode.
-    const SHARING: u32 =
+    pub(crate) const SHARING: u32 =
         libc::ATTR_CMNEXT_CLONEID | libc::ATTR_CMNEXT_EXT_FLAGS | ATTR_CMNEXT_CLONE_REFCNT;
     /// The second step, only for a file that shares some blocks.
     const PRIVATE: u32 = libc::ATTR_CMNEXT_PRIVATESIZE;
@@ -429,7 +440,19 @@ mod apfs {
         let Some(returned) = read::<4>(reply, RETURNED_FORKATTR).map(u32::from_ne_bytes) else {
             return Attributes::default();
         };
-        let mut at = VALUES;
+        parse_values(returned, reply, VALUES)
+    }
+
+    /// How a file is shared, from the `SHARING` values a listing's record
+    /// holds from `at` on. `None` when it takes a query of its own: the volume
+    /// told no flags, or the private size decides.
+    pub(crate) fn sharing_listed(returned: u32, record: &[u8], at: usize) -> Option<Sharing> {
+        let attributes = parse_values(returned, record, at);
+        (attributes.flags.is_some() && !attributes.wants_private()).then(|| classify(attributes))
+    }
+
+    /// The values `returned` names, packed from `at` on.
+    fn parse_values(returned: u32, reply: &[u8], mut at: usize) -> Attributes {
         let mut next = |bit: u32| -> Option<u64> {
             if returned & bit == 0 {
                 return None;
@@ -452,7 +475,7 @@ mod apfs {
         }
     }
 
-    fn read<const N: usize>(reply: &[u8], at: usize) -> Option<[u8; N]> {
+    pub(crate) fn read<const N: usize>(reply: &[u8], at: usize) -> Option<[u8; N]> {
         reply.get(at..at + N)?.try_into().ok()
     }
 

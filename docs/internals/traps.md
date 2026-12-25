@@ -119,7 +119,12 @@ Things that are not obvious from reading one file.
   directory entry records for files ([`read_kinds`](../../crates/tiny-core/src/clean/fs_safe.rs)),
   which halved the project walk; folders still get an `lstat`, because a folder that can be listed
   but not entered still lists its subfolders as folders. Merging `lstat` into the `getattrlist`
-  call saved nothing: syscalls are not the cost.
+  call of one file saved nothing, but one call for many files does: on 2026-12-25
+  `getattrlistbulk` read a `node_modules` of 153,400 files in 0.80 s against 2.46 s on one thread, and
+  227,000 files of `~/Library/Caches` in 3.3 s against 4.7 s. The size walks list a folder with it
+  ([`list_folder.rs`](../../crates/tiny-core/src/clean/list_folder.rs)) and read the whole folder
+  the old way when any entry of it fails, so the same failures are recorded. At a mount point the
+  listing shows the folder underneath, so that entry takes an `lstat`.
 
 ## Administrator deletion
 

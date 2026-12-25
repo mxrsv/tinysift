@@ -14,6 +14,7 @@ use std::thread::{Scope, ScopedJoinHandle};
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
+use super::list_folder::{list_folder, Buffer, Entry, SeenFile};
 use super::scan_context::{ScanContext, ScanFindings};
 
 mod remove_tree;
@@ -283,7 +284,7 @@ pub fn dir_size_safe(root: &Path) -> u64 {
         root,
         &ScanContext::unchecked(),
         || 0u64,
-        |total, _, meta| *total = total.saturating_add(crate::space_lens::allocated(meta)),
+        |total, _, file| *total = total.saturating_add(file.allocated),
         |total, more| *total = total.saturating_add(more),
     )
 }
@@ -320,9 +321,9 @@ pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u6
         root,
         ctx,
         || (FreedBytes::default(), None::<i64>),
-        |(freed, newest), path, meta| {
-            freed.add_file(path, meta);
-            *newest = (*newest).max(Some(meta.mtime()));
+        |(freed, newest), path, file| {
+            freed.add_file(path, file);
+            *newest = (*newest).max(Some(file.mtime));
         },
         |(freed, newest), (more, later)| {
             freed.merge(more);
@@ -504,7 +505,7 @@ pub(crate) fn fold_files<A: Send>(
     root: &Path,
     ctx: &ScanContext<'_>,
     start: impl Fn() -> A + Sync,
-    file: impl Fn(&mut A, &Path, &fs::Metadata) + Sync,
+    file: impl Fn(&mut A, &Path, &SeenFile) + Sync,
     merge: impl Fn(&mut A, A),
 ) -> A {
     let mut all = start();
@@ -517,7 +518,7 @@ pub(crate) fn fold_files<A: Send>(
     };
     let ft = meta.file_type();
     if ft.is_file() {
-        file(&mut all, root, &meta);
+        file(&mut all, root, &SeenFile::from(&meta));
     } else if ft.is_dir() {
         let walk = FoldWalk {
             root,
@@ -556,7 +557,7 @@ impl<S, F> FoldWalk<'_, S, F> {
     fn run<A: Send>(&self, merge: impl Fn(&mut A, A)) -> (A, ScanFindings)
     where
         S: Fn() -> A + Sync,
-        F: Fn(&mut A, &Path, &fs::Metadata) + Sync,
+        F: Fn(&mut A, &Path, &SeenFile) + Sync,
     {
         let folders = Folders::from(self.root);
         let (found, mut noted) = std::thread::scope(|scope| {
@@ -588,14 +589,15 @@ impl<S, F> FoldWalk<'_, S, F> {
     fn read_waiting<A>(&self, folders: &Folders, before: &mut dyn FnMut(usize)) -> (A, Noted)
     where
         S: Fn() -> A,
-        F: Fn(&mut A, &Path, &fs::Metadata),
+        F: Fn(&mut A, &Path, &SeenFile),
     {
         let mut found = (self.start)();
         let mut noted = Noted::new();
+        let mut buffer = Buffer::default();
         while let Some((mut reading, waiting)) = folders.next() {
             before(waiting);
             let ctx = ScanContext::worker(self.cancel);
-            let deeper = self.read(&reading.folder.path, &ctx, &mut found);
+            let deeper = self.read(&reading.folder.path, &ctx, &mut buffer, &mut found);
             reading.found(deeper);
             let findings = ctx.take_findings();
             if findings != ScanFindings::default() {
@@ -607,23 +609,28 @@ impl<S, F> FoldWalk<'_, S, F> {
 
     /// Gives `file` the files in `dir` itself and returns the folders to
     /// enter, in the listing's order: none once cancelled.
-    fn read<A>(&self, dir: &Path, ctx: &ScanContext<'_>, found: &mut A) -> Vec<PathBuf>
+    fn read<A>(
+        &self,
+        dir: &Path,
+        ctx: &ScanContext<'_>,
+        buffer: &mut Buffer,
+        found: &mut A,
+    ) -> Vec<PathBuf>
     where
-        F: Fn(&mut A, &Path, &fs::Metadata),
+        F: Fn(&mut A, &Path, &SeenFile),
     {
         let mut folders = Vec::new();
         if ctx.is_cancelled() {
             return folders;
         }
-        for (path, meta) in read_entries(self.root, dir, ctx) {
+        for (path, entry) in list_folder(self.root, dir, self.device, ctx, buffer) {
             if ctx.is_cancelled() {
                 return Vec::new();
             }
-            let ft = meta.file_type();
-            if ft.is_file() {
-                (self.file)(found, &path, &meta);
-            } else if ft.is_dir() && meta.dev() == self.device {
-                folders.push(path);
+            match entry {
+                Entry::File(file) => (self.file)(found, &path, &file),
+                Entry::Folder { dev } if dev == self.device => folders.push(path),
+                Entry::Folder { .. } | Entry::Other => {}
             }
         }
         folders
@@ -852,7 +859,7 @@ mod tests {
         let mut freed = FreedBytes::default();
         walk_files(&dir, &serial_ctx, &mut |path, meta| {
             serial.push(path.to_path_buf());
-            freed.add_file(path, meta);
+            freed.add_file(path, &meta.into());
         });
         let bytes = finish_freed(&dir, &serial_ctx, freed);
 
@@ -893,7 +900,7 @@ mod tests {
                 device,
                 cancel: None,
                 start: Vec::new,
-                file: |seen: &mut Vec<PathBuf>, path: &Path, _: &fs::Metadata| {
+                file: |seen: &mut Vec<PathBuf>, path: &Path, _: &SeenFile| {
                     seen.push(path.strip_prefix(&dir).unwrap().to_path_buf())
                 },
             };
@@ -935,7 +942,7 @@ mod tests {
 
     /// No thread stacks one folder's read on another's: a walk that did
     /// overflowed 16 MB on a large folder. Each file notes where its thread's
-    /// stack is, and one thread's places stay close together.
+    /// stack is, and one thread's places stay close together, at every depth.
     #[test]
     fn a_walk_keeps_the_same_stack_depth_however_many_folders() {
         let dir = tempdir("fold-depth");
@@ -946,7 +953,9 @@ mod tests {
                     fs::create_dir_all(&folder).unwrap();
                     write_file(&folder.join("file"), b"x");
                 }
+                write_file(&dir.join(format!("{a}/{b}/file")), b"x");
             }
+            write_file(&dir.join(format!("{a}/file")), b"x");
         }
         type Depths = std::collections::HashMap<std::thread::ThreadId, (usize, usize)>;
         let widen = |depths: &mut Depths, thread, (low, high)| {

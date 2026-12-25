@@ -89,15 +89,15 @@ fn size_by_entry(root: &Path, ctx: &ScanContext<'_>) -> (u64, HashMap<PathBuf, u
         root,
         ctx,
         || (FreedBytes::default(), HashMap::<PathBuf, u64>::new()),
-        |(freed, entries), path, meta| {
-            freed.add_file(path, meta);
+        |(freed, entries), path, file| {
+            freed.add_file(path, file);
             let first = path
                 .strip_prefix(root)
                 .ok()
                 .and_then(|rest| rest.components().next());
             if let Some(first) = first {
                 let bytes = entries.entry(root.join(first)).or_default();
-                *bytes = bytes.saturating_add(crate::space_lens::allocated(meta));
+                *bytes = bytes.saturating_add(file.allocated);
             }
         },
         |(freed, entries), (more, theirs)| {
