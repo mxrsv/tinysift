@@ -21,8 +21,8 @@ pub(super) const CHAT_PATHS: &[(&str, &str)] = &[
 ];
 
 /// Telegram path uses a glob pattern: `~/Library/Group Containers/
-/// *.ru.keepcoder.Telegram/account-*/postbox/media`. We resolve via
-/// read_dir at discover time. Locked by "Telegram".
+/// *.ru.keepcoder.Telegram/<build>/account-*/postbox/media`, resolved by
+/// `telegram_media_dirs` at discover time. Locked by "Telegram".
 const TELEGRAM_GROUP_CONTAINERS: &str = "Library/Group Containers";
 const TELEGRAM_APP: &str = "Telegram";
 
@@ -107,32 +107,40 @@ impl CleanProvider for ChatCaches {
     }
 }
 
-/// Resolves `<group_containers>/*.ru.keepcoder.Telegram/account-*/postbox/
-/// media` for every matching account.
+/// Resolves `account-*/postbox/media` for every Telegram account under
+/// `<group_containers>/*.ru.keepcoder.Telegram`. Telegram keeps its accounts
+/// one folder below the container, in a folder named for its build
+/// (`stable`), so accounts are read there and in the container itself: never
+/// deeper, never in the container's own `Library`, and never through a
+/// symlink, whose media would lie outside the container.
 pub fn telegram_media_dirs(
     ctx: &ScanContext<'_>,
     group_containers: &std::path::Path,
 ) -> Vec<PathBuf> {
+    let named = |path: &std::path::Path, test: &dyn Fn(&str) -> bool| {
+        path.file_name().and_then(|n| n.to_str()).is_some_and(test)
+    };
+    let is_account = |path: &std::path::Path| named(path, &|n| n.starts_with("account-"));
     let mut out = Vec::new();
-    for path in list_children(group_containers, ctx) {
-        let name = match path.file_name().and_then(|n| n.to_str()) {
-            Some(n) => n,
-            None => continue,
-        };
-        if !name.ends_with(".ru.keepcoder.Telegram") {
+    let mut add_media = |account: &std::path::Path| {
+        let media = account.join("postbox/media");
+        if is_dir_safe(account) && is_dir_safe(&media) {
+            out.push(media);
+        }
+    };
+    for container in list_children(group_containers, ctx) {
+        if !named(&container, &|n| n.ends_with(".ru.keepcoder.Telegram")) {
             continue;
         }
-        for acc_path in list_children(&path, ctx) {
-            let acc_name = match acc_path.file_name().and_then(|n| n.to_str()) {
-                Some(n) => n,
-                None => continue,
-            };
-            if !acc_name.starts_with("account-") {
-                continue;
-            }
-            let media = acc_path.join("postbox/media");
-            if is_dir_safe(&media) {
-                out.push(media);
+        for child in list_children(&container, ctx) {
+            if is_account(&child) {
+                add_media(&child);
+            } else if is_dir_safe(&child) && !named(&child, &|n| n == "Library") {
+                for account in list_children(&child, ctx) {
+                    if is_account(&account) {
+                        add_media(&account);
+                    }
+                }
             }
         }
     }
@@ -196,6 +204,54 @@ mod tests {
         let found = telegram_media_dirs(&ScanContext::unchecked(), &root);
         assert_eq!(found.len(), 1);
         assert!(found[0].ends_with("account-12345/postbox/media"));
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    /// Telegram keeps its accounts one folder below the container, in a
+    /// folder named for its build (`stable`).
+    #[test]
+    fn telegram_media_dirs_reads_accounts_below_the_build_folder() {
+        let root = tempdir("tg-build");
+        let container = root.join("6N38VWS5BX.ru.keepcoder.Telegram");
+        fs::create_dir_all(container.join("stable/account-1/postbox/media")).unwrap();
+        fs::create_dir_all(container.join("stable/account-2/postbox/media")).unwrap();
+        // An account without media, a folder that is no account, an account
+        // two folders down and one in the container's own `Library`: none.
+        fs::create_dir_all(container.join("stable/account-3/postbox/db")).unwrap();
+        fs::create_dir_all(container.join("stable/Wallpapers/postbox/media")).unwrap();
+        fs::create_dir_all(container.join("stable/temp/account-4/postbox/media")).unwrap();
+        fs::create_dir_all(container.join("Library/account-5/postbox/media")).unwrap();
+        let mut found = telegram_media_dirs(&ScanContext::unchecked(), &root);
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                container.join("stable/account-1/postbox/media"),
+                container.join("stable/account-2/postbox/media"),
+            ]
+        );
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    /// A symlinked build or account folder is never read through: its media
+    /// would lie outside the container.
+    #[test]
+    fn telegram_media_dirs_never_follow_a_symlink() {
+        let root = tempdir("tg-link");
+        let container = root.join("6N38VWS5BX.ru.keepcoder.Telegram");
+        let elsewhere = root.join("elsewhere");
+        fs::create_dir_all(elsewhere.join("account-1/postbox/media")).unwrap();
+        fs::create_dir_all(container.join("stable")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, container.join("linked")).unwrap();
+        std::os::unix::fs::symlink(
+            elsewhere.join("account-1"),
+            container.join("stable/account-9"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("account-1"), container.join("account-8"))
+            .unwrap();
+        let found = telegram_media_dirs(&ScanContext::unchecked(), &root);
+        assert!(found.is_empty(), "read through a symlink: {found:?}");
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 }
