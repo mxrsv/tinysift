@@ -110,7 +110,7 @@ struct BoardDockerSheetView: View {
                 ForEach(counted.filter(\.old)) { row in rowView(row) }
                 let rest = counted.filter { !$0.old }
                 if !rest.isEmpty {
-                    heading(BoardDockerSheet.Old.rest)
+                    heading(old.rest)
                     ForEach(rest) { row in rowView(row) }
                 }
             } else {

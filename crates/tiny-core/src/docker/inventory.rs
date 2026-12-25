@@ -16,7 +16,11 @@ use crate::runner::CommandRunner;
 pub(super) const VOLUME_IDENTITY: &str = "{{.Name}}\t{{.CreatedAt}}\t{{json .Labels}}";
 
 /// `image inspect` of when an image got its last tag on this Mac.
-pub(super) const LAST_TAGGED: &str = "{{.Id}}\t{{json .Metadata.LastTagTime}}";
+pub(super) const LAST_TAGGED: &str =
+    "{{.Id}}\t{{json .Metadata.LastTagTime}}\t{{len .RepoDigests}}";
+
+/// `info` of where the engine keeps its images.
+pub(super) const IMAGE_STORE: &str = "{{json .DriverStatus}}";
 
 /// Build cache unused this long is what a removal takes.
 pub(super) const CACHE_AGE: Duration = Duration::from_secs(168 * 60 * 60);
@@ -40,9 +44,10 @@ pub struct Image {
     pub shared_bytes: u64,
     /// Docker's words for its age (`2 months ago`).
     pub created: String,
-    /// Whole days since it was last pulled, built or tagged on this Mac.
-    /// `created` is its publisher's date and says nothing of that. `docker
-    /// run` leaves this alone, so an old image can still be one in use.
+    /// Whole days since it was last pulled or built on this Mac, or given
+    /// another tag. `created` is its publisher's date and says nothing of
+    /// that. `docker run` leaves this alone, so an old image can still be one
+    /// in use. `None` where the engine does not say ([`last_tagged`]).
     pub tagged_days: Option<u64>,
     /// Ids of the containers made from it.
     pub containers: Vec<String>,
@@ -152,6 +157,8 @@ pub struct Inventory {
     pub cache: BuildCache,
     /// The other builders on this engine whose cache could be read.
     pub builders: Vec<Builder>,
+    /// Whether `builders` is every builder saved on this Mac.
+    pub all_builders: bool,
     pub sizes: DockerSizes,
     /// buildx's folder, read again before a builder is pruned.
     pub(super) buildx_dir: Option<PathBuf>,
@@ -413,6 +420,7 @@ fn read_all(
         containers,
         volumes,
         cache: bucket(df.build_cache.unwrap_or_default(), now),
+        all_builders: builders.is_all(),
         builders: builders.read,
         sizes,
         buildx_dir: buildx_dir.map(Path::to_path_buf),
@@ -423,6 +431,10 @@ fn read_all(
 /// When each image was last pulled, built or tagged here, as Unix seconds.
 /// One the engine keeps no time for is left out, and so are all of them when
 /// it does not answer: the list stands without this.
+///
+/// Docker's older image store does not note a pull: a pulled image has no
+/// time, or that of a tag added to it since. There only an image that came
+/// from no registry is dated.
 fn last_tagged(
     runner: &dyn CommandRunner,
     engine: &Engine,
@@ -431,17 +443,21 @@ fn last_tagged(
     if images.is_empty() {
         return HashMap::new();
     }
+    let notes_pulls = engine
+        .docker(runner, &["info", "--format", IMAGE_STORE], SCAN_TIMEOUT)
+        .is_ok_and(|status| status.contains("io.containerd.snapshotter"));
     let mut args = vec!["image", "inspect", "--format", LAST_TAGGED];
     args.extend(images.iter().map(|image| image.id.as_str()));
     engine
         .inspect(runner, &args)
         .unwrap_or_default()
         .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .filter_map(|(id, at)| {
+        .filter_map(|line| {
+            let mut parts = line.split('\t');
+            let (id, at, digests) = (parts.next()?, parts.next()?, parts.next()?);
             let at = rfc3339_seconds(at.trim_matches('"'))?;
             // The engine's zero time is the year 1.
-            (at > 0).then(|| (id.to_string(), at))
+            (at > 0 && (notes_pulls || digests == "0")).then(|| (id.to_string(), at))
         })
         .collect()
 }

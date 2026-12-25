@@ -32,8 +32,8 @@ final class DockerFixture: DockerEngine {
         if down { return .notRunning(runtime: runtime, diskBytes: 21_000_000_000,
                                         others: [FfiDockerDisk(runtime: runtime == .orbStack ? .dockerDesktop : .orbStack, bytes: 14_000_000_000, running: false)]) }
         guard empty else { return .ready(report: Self.report(many: many)) }
-        return .ready(report: FfiDockerReport(generation: 1, runtime: .orbStack, images: [], containers: [], volumes: [],
-                                              cache: FfiDockerBuildCache(staleRecords: 0, staleBytes: 0, recentRecords: 0, recentBytes: 0), builders: [],
+        return .ready(report: FfiDockerReport(generation: 1, engine: "fixture", runtime: .orbStack, images: [], containers: [], volumes: [],
+                                              cache: FfiDockerBuildCache(staleRecords: 0, staleBytes: 0, recentRecords: 0, recentBytes: 0), builders: [], allBuilders: true,
                                               imagesBytes: 0, containersBytes: 0, volumesBytes: 0, buildCacheBytes: 0, diskBytes: nil))
     }
 
@@ -74,7 +74,7 @@ final class DockerFixture: DockerEngine {
             image("old2", [], 2_100_000_000)
         ] + extra
         return FfiDockerReport(
-            generation: 1, runtime: .orbStack, images: images,
+            generation: 1, engine: "fixture", runtime: .orbStack, images: images,
             containers: [container("storefront-web-1", running: true), container("storefront-api-1", running: false, volumes: ["node_modules"])],
             volumes: [
                 FfiDockerVolume(name: "shop_pgdata", bytes: 3_400_000_000, anonymous: false, containers: ["storefront-web-1"], role: .data),
@@ -85,6 +85,7 @@ final class DockerFixture: DockerEngine {
             ],
             cache: FfiDockerBuildCache(staleRecords: 412, staleBytes: 9_600_000_000, recentRecords: 38, recentBytes: 2_100_000_000),
             builders: [FfiDockerBuilder(name: "multi", cache: FfiDockerBuildCache(staleRecords: 51, staleBytes: 3_600_000_000, recentRecords: 4, recentBytes: 300_000_000))],
+            allBuilders: true,
             imagesBytes: 17_150_000_000 + UInt64(many) * 40_000_000, containersBytes: 360_000_000, volumesBytes: 6_700_000_000, buildCacheBytes: 19_700_000_000,
             diskBytes: 64_000_000_000)
     }

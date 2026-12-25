@@ -1080,15 +1080,18 @@ A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the wri
 - No `rm` is forced and `container rm` keeps anonymous volumes. The build cache goes through
   `builder prune --filter until=168h` only, and a builder's own through the same `buildx prune`.
 - An image is old when it has a tag, no container is made from it, and `LastTagTime` (its last pull, build or tag on this Mac,
-  not the publisher's `Created`) is 30 days back or more. `docker run` does not move that time, so an old image is
-  only suggested, never ticked ([`is_old_and_unused`](../../crates/tiny-core/src/docker/inventory.rs)).
+  not the publisher's `Created`) is 30 days back or more. Docker's older image store does not note a pull, so there only an
+  image that came from no registry is dated. `docker run` does not move that time, so an old image is only suggested, never ticked ([`is_old_and_unused`](../../crates/tiny-core/src/docker/inventory.rs)).
 - A `docker-container` builder keeps its cache in the volume `buildx_buildkit_<node>_state`, which Docker counts as a volume.
   [`builders.rs`](../../crates/tiny-core/src/docker/builders.rs) reads which builders exist from buildx's own folder
   (`buildx ls` would connect to every builder, remote ones too). A running builder whose nodes are all on this engine is listed
   with `buildx du`, starts ticked like the engine's own old cache, and is pruned with `buildx prune --filter until=168h` after its
   saved nodes are read again. A stopped builder's volume is named as cache and waits for its container; the volume of a builder
-  that is gone is offered, unticked. When the folder or any file in it cannot be read, or the volume has a label or another
-  container, it stays an ordinary volume.
+  that is gone is offered, unticked. When the folder is missing or any file in it cannot be read, or the volume has a label or another
+  container, it stays an ordinary volume. The engine's own cache is left alone when a saved builder has the context's name,
+  because buildx would prune that builder instead.
+- Picks a run did not reach are ticked again after the next scan only for the same daemon and the same objects
+  ([`carriedRows`](../../macos/Sources/Tiny/DockerState.swift)).
 - While the engine is off, the sheet shows the size of its disk file and of every other runtime's on this Mac
   ([`runtime_disks`](../../crates/tiny-core/src/docker.rs)); none of them is started.
 - Build cache is counted without the records it shares with images

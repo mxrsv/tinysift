@@ -200,8 +200,8 @@ import TinyEngine
 
     struct Old: Equatable {
         static let title = "Old and unused"
-        /// The heading over the images that are left.
-        static let rest = "Recent or in use"
+        /// The heading over the images that are left; `Other images` where the engine does not date one of them.
+        let rest: String
         /// `2 · 3.9 GB`.
         let note: String
         /// `Select All`, or `Deselect All` once all are ticked; nil on a locked list.
@@ -252,16 +252,18 @@ import TinyEngine
             // The cache's records are not things a person knows; its rows are.
             let count = kind == .cache ? "\(own.count)" : "\(DockerModel.count(kind, in: report, removed: docker.done == nil ? [] : removed))"
             return Group(kind: kind, count: count, figure: CleanFigure.sizeText(DockerModel.bytes(own)), tick: tick,
-                         rows: own.map { row($0, docker: docker) }, old: old(own.filter(\.old), docker: docker))
+                         rows: own.map { row($0, docker: docker) }, old: old(own, docker: docker))
         }
         return List(summary: summary(docker, report: report, listed: listed, picked: picked), result: result(docker, rows: rows, picked: picked),
                     problem: docker.problem, groups: groups, footer: footer(docker, rows: rows, picked: picked))
     }
 
-    private static func old(_ rows: [DockerModel.Row], docker: DockerState) -> Old? {
+    private static func old(_ images: [DockerModel.Row], docker: DockerState) -> Old? {
+        let rows = images.filter(\.old)
         guard !rows.isEmpty else { return nil }
+        let dated = images.filter { $0.id.hasPrefix("i:") && !$0.old }.allSatisfy(\.recent)
         let all = rows.allSatisfy { docker.ticks.contains($0.id) }
-        return Old(note: "\(rows.count) · \(CleanFigure.sizeText(DockerModel.bytes(rows)))", button: docker.frozen ? nil : all ? "Deselect All" : "Select All")
+        return Old(rest: dated ? "Recent or in use" : "Other images", note: "\(rows.count) · \(CleanFigure.sizeText(DockerModel.bytes(rows)))", button: docker.frozen ? nil : all ? "Deselect All" : "Select All")
     }
 
     private static func row(_ row: DockerModel.Row, docker: DockerState) -> Row {

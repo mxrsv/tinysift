@@ -15,7 +15,8 @@ import TinyEngine
         try saysWhatItDoesNotKnow()
         try setsOldImagesApart()
         try listsEveryBuildersCacheAsCache()
-        print("PASS: 8 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures, old images by their last pull or build, builders' caches under Build cache)")
+        try await ticksAgainOnlyWhatWasPicked()
+        print("PASS: 9 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures, old images by their last pull or build, builders' caches under Build cache, only picked objects ticked again after a failed run)")
     }
 
     private static func row(_ id: String, _ ticks: Set<String> = []) -> DockerModel.Row? {
@@ -83,6 +84,10 @@ import TinyEngine
         try check(old?.objects == [.buildCache, .builder(name: "multi")] && old?.bytes == 13_200_000_000 && old?.status == "All builders on this Mac", "one row for all builders: \(String(describing: old))")
         let left = rows.first { $0.id == DockerModel.leftoverID }
         try check(left?.objects == [.volume(name: "buildx_buildkit_old0_state")] && left?.lock == nil && left?.name == "Left by a removed builder", "a removed builder's cache can be ticked: \(String(describing: left))")
+        var some = report
+        some.allBuilders = false
+        try check(DockerModel.rows(some, ticks: []).first { $0.id == "cache" }?.status == "Of Docker and builder multi", "a builder left out is not claimed")
+        try check(DockerModel.confirmation([old].compactMap { $0 }).message.contains("Build cache unused for 7 days or more, also of builder multi"), "the question names the builder")
         let copy = DockerModel.confirmation([left].compactMap { $0 })
         try check(copy.message.contains("Build cache left by a removed builder, ") && !copy.confirmLabel.contains("up to"), "and is named with its exact size: \(copy.message)")
         var stopped = report
@@ -91,6 +96,35 @@ import TinyEngine
         stopped.volumes = [FfiDockerVolume(name: "buildx_buildkit_off0_state", bytes: 1, anonymous: false, containers: ["buildx_buildkit_off0"], role: .unlistedCache)]
         let held = DockerModel.rows(stopped, ticks: []).first { $0.id == "b:buildx_buildkit_off0_state" }
         try check(held?.kind == .cache && held?.detail == "off0" && held?.lock == .needs("buildx_buildkit_off0"), "a stopped builder's cache waits for its container: \(String(describing: held))")
+    }
+
+    private static func ticksAgainOnlyWhatWasPicked() async throws {
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: markers) }
+        /// Picks the leftover cache and a volume, fails the run, and scans what Docker holds by then.
+        func ticks(after change: (inout FfiDockerReport) -> Void) async throws -> Set<String> {
+            var next = report
+            change(&next)
+            let actions = ActionState(terminate: { _, _ in throw CancellationError() }, quitApp: { _ in fatalError() },
+                                      marker: InFlightMarker(directory: markers))
+            let state = DockerState(engine: ScansThenFails([report, next]), actions: actions)
+            await state.scan()?.value
+            state.toggle(DockerModel.leftoverID)
+            state.toggle("v:es-data")
+            await state.remove(state.picked, generation: 1)?.value
+            try check(state.spent, "the run failed")
+            await state.scan()?.value
+            return state.ticks
+        }
+        let start = DockerModel.startingTicks(report)
+        let same = try await ticks { _ in }
+        try check(same == start.union([DockerModel.leftoverID, "v:es-data"]), "the same objects are ticked again: \(same)")
+        let grown = try await ticks {
+            $0.volumes.append(FfiDockerVolume(name: "buildx_buildkit_new0_state", bytes: 1, anonymous: false, containers: [], role: .leftoverCache))
+        }
+        try check(grown == start.union(["v:es-data"]), "a row that holds more than was picked is not: \(grown)")
+        let other = try await ticks { $0.engine = "another" }
+        try check(other == start, "nor anything on another engine: \(other)")
     }
 
     private static func removesOnlyWhatIsTickedAfterAYes() async throws {
@@ -112,5 +146,19 @@ import TinyEngine
                   "what was removed leaves the list")
         try check(DockerModel.count(.images, in: report, removed: state.removed) == 4, "and its kind's count")
         try check(state.remove(picked, generation: 2) == nil, "another scan's removal is refused")
+    }
+}
+
+/// Answers each scan with the next report and fails every removal.
+private actor ScansThenFails: DockerEngine {
+    private var reports: [FfiDockerReport]
+
+    init(_ reports: [FfiDockerReport]) { self.reports = reports }
+
+    func dockerScan() async throws -> FfiDockerScan { .ready(report: reports.count > 1 ? reports.removeFirst() : reports[0]) }
+
+    func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
+                      listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
+        throw FfiError.Operation(detail: "The engine went away.")
     }
 }

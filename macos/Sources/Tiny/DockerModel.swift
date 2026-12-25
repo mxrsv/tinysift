@@ -73,11 +73,13 @@ enum DockerModel {
         var sized = true
         /// An image no container uses and not pulled or built here for 30 days (core's `is_old_and_unused`): listed apart, never ticked.
         var old = false
+        /// An image known to be in use or pulled or built here within 30 days; false where the engine does not say.
+        var recent = false
     }
 
     static let untaggedID = "untagged"
     static let leftoverID = "leftover"
-    private static let onlyCache = "Only build cache. The next build makes it again"
+    private static let onlyCache = "Build cache. The next build makes it again"
 
     /// The rows of a scan under `ticks`: a lock depends on which containers are ticked.
     static func rows(_ report: FfiDockerReport, ticks: Set<String>) -> [Row] {
@@ -105,7 +107,8 @@ enum DockerModel {
             let (name, tag) = split(image.tags.first, repository: image.repository, id: image.id)
             let more = image.tags.count > 1 ? " +\(image.tags.count - 1)" : ""
             return Row(id: "i:" + image.id, kind: .images, name: name, detail: tag + more, status: words, bytes: image.uniqueBytes,
-                       objects: [.image(id: image.id)], lock: lock(users: image.containers), live: live, old: image.oldAndUnused)
+                       objects: [.image(id: image.id)], lock: lock(users: image.containers), live: live, old: image.oldAndUnused,
+                       recent: !image.containers.isEmpty || image.taggedDays.map { $0 < 30 } ?? false)
         }.sorted(by: largestFirst)
         images.append(untagged)
         let shared = report.imagesBytes.saturatingSubtract(report.images.reduce(0) { $0 + $1.uniqueBytes })
@@ -141,7 +144,7 @@ enum DockerModel {
         var objects: [FfiDockerObject] = report.cache.staleRecords > 0 ? [.buildCache] : []
         objects += report.builders.filter { $0.cache.staleRecords > 0 }.map { .builder(name: $0.name) }
         if !objects.isEmpty {
-            let words = report.builders.isEmpty ? "No build used it this week" : unlisted.isEmpty ? "All builders on this Mac" : "Every builder that is running"
+            let words = report.builders.isEmpty ? "No build used it this week" : report.allBuilders ? "All builders on this Mac" : "Of \(cacheOwners(report))"
             rows.append(Row(id: "cache", kind: .cache, name: "Unused for 7+ days", detail: "· \(caches.reduce(0) { $0 + $1.staleRecords })",
                             status: words, bytes: caches.reduce(0) { $0 + $1.staleBytes }, objects: objects))
         }
@@ -163,6 +166,12 @@ enum DockerModel {
                             status: "Stays, so builds are still fast", bytes: caches.reduce(0) { $0 + $1.recentBytes }, lock: .stays))
         }
         return rows
+    }
+
+    /// Whose old cache the one row takes: `Docker and builder multi`.
+    static func cacheOwners(_ report: FfiDockerReport) -> String {
+        let names = report.builders.map(\.name)
+        return names.isEmpty ? "Docker" : "Docker and builder\(names.count == 1 ? "" : "s") \(names.joined(separator: ", "))"
     }
 
     /// `buildx_buildkit_mine0_state` is builder node `mine0`'s.
@@ -278,7 +287,8 @@ enum DockerModel {
         }
         for cache in picked where cache.kind == .cache {
             if prunes(cache) {
-                lines.append("Build cache unused for 7 days or more")
+                let builders = cache.objects.compactMap { if case .builder(let name) = $0 { name } else { nil } }
+                lines.append("Build cache unused for 7 days or more" + (builders.isEmpty ? "" : ", also of builder\(builders.count == 1 ? "" : "s") \(builders.joined(separator: ", "))"))
             } else if cache.id == leftoverID {
                 lines.append("Build cache left by \(cache.objects.count == 1 ? "a removed builder" : "\(cache.objects.count) removed builders"), \(size(cache))")
             } else {

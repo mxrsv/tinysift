@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::inventory::{LAST_TAGGED, VOLUME_IDENTITY};
+use super::inventory::{IMAGE_STORE, LAST_TAGGED, VOLUME_IDENTITY};
 use super::*;
 use crate::runner::test_support::MockRunner;
 use crate::runner::CommandOutcome;
@@ -273,6 +273,10 @@ fn runtime_comes_from_the_context_and_socket() {
         }
     );
     assert_eq!(
+        Runtime::of("", "unix:///Users/me/.colima/work/docker.sock"),
+        colima
+    );
+    assert_eq!(
         Runtime::of("desktop-linux", "unix:///Users/me/.docker/run/docker.sock"),
         Runtime::DockerDesktop
     );
@@ -523,14 +527,20 @@ fn an_image_is_old_by_its_last_pull_or_build_here() {
         .iter()
         .map(|id| match *id {
             // 30 days to the minute, in another time zone.
-            MULTI => format!("{id}\t\"2026-11-19T19:30:00.123456789+07:00\"\n"),
+            MULTI => format!("{id}\t\"2026-11-19T19:30:00.123456789+07:00\"\t1\n"),
             // A minute short of it.
-            LOOSE => format!("{id}\t\"2026-11-19T12:31:00Z\"\n"),
-            STOPPED_IMAGE => format!("{id}\t\"2020-01-01T00:00:00Z\"\n"),
-            _ => format!("{id}\t\"0001-01-01T00:00:00Z\"\n"),
+            LOOSE => format!("{id}\t\"2026-11-19T12:31:00Z\"\t0\n"),
+            STOPPED_IMAGE => format!("{id}\t\"2020-01-01T00:00:00Z\"\t0\n"),
+            _ => format!("{id}\t\"0001-01-01T00:00:00Z\"\t1\n"),
         })
         .collect();
-    let found = ready(&answer(engine_runner(), &args, &times));
+    let store = |status: &str| {
+        let runner = answer(engine_runner(), &args, &times);
+        answer(runner, &["info", "--format", IMAGE_STORE], status)
+    };
+    let found = ready(&store(
+        r#"[["driver-type","io.containerd.snapshotter.v1"]]"#,
+    ));
     let image = |id: &str| found.images.iter().find(|i| i.id == id).unwrap();
     assert_eq!(image(MULTI).tagged_days, Some(30));
     assert!(image(MULTI).is_old_and_unused());
@@ -543,6 +553,19 @@ fn an_image_is_old_by_its_last_pull_or_build_here() {
         .iter()
         .filter(|i| ![MULTI, LOOSE, STOPPED_IMAGE].contains(&i.id.as_str()))
         .all(|i| i.tagged_days.is_none() && !i.is_old_and_unused()));
+
+    // The older store notes a tag and not a pull, so MULTI, which came from a
+    // registry, may have been pulled again since.
+    let found = ready(&store(r#"[["Backing Filesystem","extfs"]]"#));
+    let days = |id: &str| {
+        found
+            .images
+            .iter()
+            .find(|i| i.id == id)
+            .unwrap()
+            .tagged_days
+    };
+    assert_eq!((days(MULTI), days(LOOSE)), (None, Some(29)));
 }
 
 #[test]
@@ -644,17 +667,18 @@ fn save_builder(dir: &Path, name: &str, node: &str, endpoint: &str) {
 }
 
 /// `buildx du` of `name`: 20 MB last used 8 days ago, 7 MB 6 days ago, and
-/// 1 MB as old as the first but held by a build.
+/// two of 1 MB as old as the first, one held by a build and one a prune keeps.
 fn with_du(runner: MockRunner, name: &str) -> MockRunner {
-    let record = |size: &str, used: &str, free: bool| {
-        serde_json::json!({"Size": size, "LastUsedAt": used, "Reclaimable": free,
+    let record = |size: &str, used: &str, free: bool, kind: &str| {
+        serde_json::json!({"Size": size, "Type": kind, "LastUsedAt": used, "Reclaimable": free,
             "CreatedAt": "2026-12-01 00:00:00 +0000 UTC", "Shared": false})
         .to_string()
     };
     let listed = [
-        record("20MB", "8 days ago", true),
-        record("7MB", "6 days ago", true),
-        record("1MB", "8 days ago", false),
+        record("20MB", "8 days ago", true, "regular"),
+        record("7MB", "6 days ago", true, "regular"),
+        record("1MB", "8 days ago", false, "regular"),
+        record("1MB", "8 days ago", true, "frontend"),
     ]
     .join("\n");
     answer(
@@ -703,7 +727,8 @@ fn a_builders_own_cache_counts_as_build_cache() {
     let cache = &found.builders[0].cache;
     assert_eq!(found.builders[0].name, "mine");
     assert_eq!((cache.stale_records, cache.stale_bytes), (1, 20_000_000));
-    assert_eq!((cache.recent_records, cache.recent_bytes), (2, 8_000_000));
+    assert_eq!((cache.recent_records, cache.recent_bytes), (3, 9_000_000));
+    assert!(found.all_builders);
     assert_eq!(
         role(&found, "buildx_buildkit_mine0_state"),
         VolumeRole::ListedCache
@@ -747,6 +772,12 @@ fn a_volume_is_data_when_the_builders_cannot_be_told() {
     let volume = "buildx_buildkit_gone0_state";
     // No folder to read.
     assert_eq!(role(&ready(&runner), volume), VolumeRole::Data);
+    // One that is not there: buildx may keep its files elsewhere.
+    let nowhere = saved_builders(&[]).path().join("gone");
+    assert_eq!(
+        role(&ready_with(&runner, &nowhere), volume),
+        VolumeRole::Data
+    );
     // A file in it that does not parse may be the builder that owns it.
     let dir = saved_builders(&[]);
     std::fs::write(dir.path().join("instances/gone"), "{").unwrap();
@@ -785,7 +816,7 @@ fn a_builder_with_a_node_elsewhere_is_never_asked() {
     );
     let dir = saved_builders(&[("mine", "mine0", "ssh://build.example")]);
     let found = ready_with(&runner, dir.path());
-    assert!(found.builders.is_empty());
+    assert!(found.builders.is_empty() && !found.all_builders);
     assert!(!ran(&runner).iter().any(|c| c.contains("buildx du")));
 }
 
@@ -850,4 +881,14 @@ fn every_runtime_with_a_disk_is_found() {
             (Runtime::RancherDesktop, true)
         ]
     );
+}
+
+#[test]
+fn a_builder_named_as_the_context_keeps_the_engines_cache() {
+    let runner = engine_runner();
+    let dir = saved_builders(&[("orbstack", "far0", "ssh://build.example")]);
+    let found = ready_with(&runner, dir.path());
+    let report = run(&runner, &found, &[ObjectId::BuildCache]).unwrap();
+    assert!(matches!(report.results[0].1, Outcome::Failed(_)));
+    assert!(writes(&runner).is_empty(), "{:?}", ran(&runner));
 }

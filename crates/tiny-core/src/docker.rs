@@ -48,7 +48,12 @@ pub enum Runtime {
 impl Runtime {
     fn of(context: &str, host: &str) -> Self {
         if context.starts_with("colima") || host.contains("/.colima/") {
-            let profile = context.strip_prefix("colima-").unwrap_or("default");
+            // Under `DOCKER_HOST` only the socket's folder names the profile.
+            let profile = context.strip_prefix("colima-").or_else(|| {
+                let (_, path) = host.split_once("/.colima/")?;
+                path.split_once('/').map(|(profile, _)| profile)
+            });
+            let profile = profile.unwrap_or("default");
             Runtime::Colima {
                 profile: profile.to_string(),
             }
@@ -206,6 +211,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// Tells this engine from another one, whatever the context is called.
+    pub fn daemon(&self) -> &str {
+        &self.daemon
+    }
+
     /// The engine `DOCKER_HOST` or the current context points at, when it is a
     /// `unix://` socket.
     fn current(runner: &dyn CommandRunner, docker_host: Option<&str>) -> Result<Self, EngineState> {

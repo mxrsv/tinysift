@@ -53,6 +53,9 @@ pub struct FfiDockerDisk {
 pub struct FfiDockerReport {
     /// Names this scan to `docker_remove`.
     pub generation: u64,
+    /// The daemon's own id: what was picked on one engine means nothing on
+    /// another.
+    pub engine: String,
     pub runtime: FfiDockerRuntime,
     pub images: Vec<FfiDockerImage>,
     pub containers: Vec<FfiDockerContainer>,
@@ -60,6 +63,8 @@ pub struct FfiDockerReport {
     /// The engine's own build cache, then that of each other builder on it.
     pub cache: FfiDockerBuildCache,
     pub builders: Vec<FfiDockerBuilder>,
+    /// Whether `builders` is every builder saved on this Mac.
+    pub all_builders: bool,
     /// Docker's own totals, with the volumes that are a builder's cache under
     /// build cache. Adding image rows up does not give them.
     pub images_bytes: u64,
@@ -79,7 +84,8 @@ pub struct FfiDockerImage {
     pub unique_bytes: u64,
     pub shared_bytes: u64,
     pub created: String,
-    /// Whole days since its last pull, build or tag on this Mac.
+    /// Whole days since its last pull, build or tag on this Mac; `None` where
+    /// the engine does not say.
     pub tagged_days: Option<u64>,
     /// Tagged, in no container, and not pulled or built for 30 days.
     pub old_and_unused: bool,
@@ -257,6 +263,7 @@ impl FfiDockerReport {
     pub(super) fn new(generation: u64, inventory: &Inventory, disk_bytes: Option<u64>) -> Self {
         Self {
             generation,
+            engine: inventory.engine.daemon().to_string(),
             runtime: (&inventory.engine.runtime).into(),
             images: inventory
                 .images
@@ -307,6 +314,7 @@ impl FfiDockerReport {
                     cache: (&builder.cache).into(),
                 })
                 .collect(),
+            all_builders: inventory.all_builders,
             images_bytes: inventory.sizes.images,
             containers_bytes: inventory.sizes.containers,
             volumes_bytes: inventory.sizes.volumes,

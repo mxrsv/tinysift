@@ -292,9 +292,11 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         func images() throws -> BoardDockerSheet.Group { try unwrap(try list(docker).groups.first { $0.kind == .images }, "images") }
         let first = try images()
-        try check(first.old == .init(note: "2 · \(CleanFigure.sizeText(3_920_000_000))", button: "Select All"), "the heading counts and sizes them: \(String(describing: first.old))")
+        try check(first.old == .init(rest: "Recent or in use", note: "2 · \(CleanFigure.sizeText(3_920_000_000))", button: "Select All"), "the heading counts and sizes them: \(String(describing: first.old))")
         try check(first.rows.map(\.id).prefix(3) == [DockerModel.untaggedID, "i:sha256:dev", "i:sha256:python"], "they follow the untagged row: \(first.rows.map(\.id))")
         try check(first.rows.filter(\.old).allSatisfy { !$0.ticked }, "none starts ticked")
+        let undated = try await oneUndatedImage()
+        try check(undated == "Other images", "an image the engine does not date is not called recent: \(undated)")
         let before = docker.ticks
         docker.toggleOldImages()
         try check(docker.ticks == before.union(["i:sha256:dev", "i:sha256:python"]), "Select All takes those and nothing else: \(docker.ticks)")
@@ -303,6 +305,15 @@ import TinyEngine
         try check(docker.ticks == before, "which gives the ticks back")
         await docker.remove(docker.picked, generation: 1)?.value
         try check(try images().old?.button == nil, "a locked list offers neither")
+    }
+
+    private static func oneUndatedImage() async throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: InFlightMarker(directory: folder))
+        let docker = DockerState(engine: UndatedDocker(), actions: actions)
+        await docker.scan()?.value
+        return try unwrap(try list(docker).groups.first { $0.kind == .images }?.old?.rest, "the second heading")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
@@ -314,6 +325,20 @@ import TinyEngine
 /// A scan that lists the fixture's objects and a removal that fails after the dialog.
 private final class ThrowingDocker: DockerEngine {
     func dockerScan() async throws -> FfiDockerScan { .ready(report: await DockerFixture.report()) }
+
+    func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
+                      listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
+        throw FfiError.Operation(detail: "The engine went away.")
+    }
+}
+
+/// The fixture's objects and one more image with no date.
+private final class UndatedDocker: DockerEngine {
+    func dockerScan() async throws -> FfiDockerScan {
+        var report = await DockerFixture.report()
+        report.images.append(await DockerFixture.image("undated", ["postgres:15"], 400_000_000, taggedDays: nil))
+        return .ready(report: report)
+    }
 
     func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
                       listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {

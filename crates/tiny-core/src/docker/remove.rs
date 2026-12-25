@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use super::builders::hides_context;
 use super::inventory::{read_sizes, VOLUME_IDENTITY};
 use super::{is_unreachable, Builder, Image, Inventory, SCAN_TIMEOUT};
 use crate::clean::providers::tool_command::TOOL_COMMAND_TIMEOUT;
@@ -265,6 +266,12 @@ fn try_take(
         }
         // `-f` here only skips the prompt.
         ObjectId::BuildCache => {
+            if hides_context(inventory.buildx_dir.as_deref(), engine.builder()) {
+                return Err(format!(
+                    "a builder is also named {}, and Docker would clean that one",
+                    engine.builder()
+                ));
+            }
             let prune = [
                 "builder",
                 "prune",

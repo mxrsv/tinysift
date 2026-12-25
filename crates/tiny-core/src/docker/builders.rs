@@ -59,8 +59,8 @@ impl Saved {
 pub struct Builder {
     pub name: String,
     pub cache: BuildCache,
-    /// What a removal compares with, so a builder re-created under the same
-    /// name is left alone.
+    /// What a removal compares with, so a name that now stands for other
+    /// nodes is left alone.
     saved: Saved,
 }
 
@@ -116,6 +116,13 @@ impl Builders {
         Self { saved, read }
     }
 
+    /// Whether `read` leaves out no saved builder.
+    pub(super) fn is_all(&self) -> bool {
+        self.saved
+            .as_ref()
+            .is_some_and(|saved| saved.len() == self.read.len())
+    }
+
     /// `labels` and `users` are the volume's own labels as JSON and the names
     /// of the containers that mount it.
     pub(super) fn role(&self, volume: &str, labels: &str, users: &[&str]) -> VolumeRole {
@@ -158,10 +165,20 @@ fn container_name(node: &str) -> String {
     format!("{PREFIX}{node}")
 }
 
-/// The builders saved in `dir`, buildx's own folder. None at all when it is
-/// not there; `None` when any of it cannot be read, since a builder missed
-/// here would make its cache look left over.
+/// Whether a saved builder has this context's name. buildx would then take
+/// the name for that builder, wherever its nodes are.
+pub(super) fn hides_context(dir: Option<&Path>, context: &str) -> bool {
+    dir.and_then(saved)
+        .is_some_and(|saved| saved.iter().any(|builder| builder.name == context))
+}
+
+/// The builders saved in `dir`, buildx's own folder. `None` when it is not
+/// there or any of it cannot be read, since a builder missed here would make
+/// its cache look left over.
 fn saved(dir: &Path) -> Option<Vec<Saved>> {
+    if !dir.is_dir() {
+        return None;
+    }
     let entries = match std::fs::read_dir(dir.join("instances")) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Some(Vec::new()),
@@ -187,6 +204,8 @@ fn saved(dir: &Path) -> Option<Vec<Saved>> {
 #[serde(rename_all = "PascalCase")]
 struct Record {
     size: String,
+    #[serde(default)]
+    r#type: String,
     /// False while a build holds it.
     reclaimable: bool,
     #[serde(default)]
@@ -210,7 +229,10 @@ fn cache(
             "" => is_stale(&record.created_at, now),
             words => is_week_old(words),
         };
-        cache.add(own_bytes(&record.size, false), record.reclaimable && old);
+        // A prune keeps these two without `--all`.
+        let kept = matches!(record.r#type.as_str(), "frontend" | "internal");
+        let bytes = own_bytes(&record.size, false);
+        cache.add(bytes, record.reclaimable && !kept && old);
     }
     Ok(cache)
 }
