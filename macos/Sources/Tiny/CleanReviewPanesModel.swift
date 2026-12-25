@@ -225,8 +225,10 @@ import TinyEngine
     static func fact(of candidate: FfiCleanCandidate, in category: FfiCleanCategory, now: Date, idleDays: Int, mode: FfiDeleteMode? = nil) -> String {
         if CleanState.isSensitive(candidate) { return "Looks private" }
         if let process = candidate.inUseBy { return CleanCopy.heldAtScan(by: process) }
+        if category.id == "pnpm", ToolLeftoversSwitch.isOn { return ToolLeftovers.pnpmFact(candidate.evidence) }
         let activity = lastActivity(candidate.evidence)
-        if let owner = owner(candidate.evidence) {
+        let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path).map { _ in ToolLeftovers.headlessChromeOrigin }
+        if let owner = leftover ?? owner(candidate.evidence) {
             let route = mode.map { CleanState.isPermanent(candidate, in: category, mode: $0) ? "Deleted for good" : "To Trash" }
             // The route before the age: a narrow row cuts the line at its end, and where it goes matters more than when it changed.
             return [owner, route, activity.map { "Modified \(ago(daysSince($0, now)))" }].compactMap { $0 }.joined(separator: " · ")

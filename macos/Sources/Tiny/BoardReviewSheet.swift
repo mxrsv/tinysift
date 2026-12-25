@@ -529,6 +529,11 @@ private struct BoardReviewRowView<Items: View>: View {
                     .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
                 SmartCleanHeldLineView(line: held, locked: locked ?? adding) { self.held(held) }
             }
+            ForEach(row.locked) { cache in
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                    .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+                SmartCleanLockedLineView(line: cache)
+            }
             if open {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
@@ -548,7 +553,7 @@ private struct BoardReviewRowView<Items: View>: View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
-                                      lockedReason: row.heldOnly && locked == nil ? BoardReview.heldOnlyReason : CleanReviewPanelModel.lockedReason, action: tick)
+                                      lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason, action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)

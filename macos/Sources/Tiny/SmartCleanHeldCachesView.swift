@@ -36,3 +36,27 @@ struct SmartCleanHeldLineView: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+/// One cache nothing can clean safely now, under its group's row (spec 2026-12-25-pnpm-stores-headless-chrome): its name, why, and its size
+/// in gray, since no total counts it. Always visible, as a held line is, and nothing to press.
+struct SmartCleanLockedLineView: View {
+    let line: SmartCleanLockedCaches.Line
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: "circle.slash").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
+                .frame(width: BoardLayout.glyph).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Space.s1 / 2) {
+                // A store's folder and a drive's name may be any length.
+                Text(verbatim: line.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                Text(verbatim: line.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+            }
+            .help(line.reason)
+            Spacer(minLength: Theme.Space.s3)
+            Text(CleanCopy.bytes(line.bytes)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+        }
+        .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardReviewItemsList.trail)
+        .frame(minHeight: BoardLayout.sheetItemRow)
+        .accessibilityElement(children: .combine)
+    }
+}

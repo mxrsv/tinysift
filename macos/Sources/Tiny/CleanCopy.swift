@@ -259,6 +259,8 @@ enum CleanCopy {
         case .modelTags: return nil
         // The project a transcript's session ran in is its row's name (`CleanReviewPresentation.agentProject`), not a fact beside it.
         case .agentProject: return nil
+        // The pnpm that prunes a store is in its row's words (`ToolLeftovers.pnpmFact`).
+        case .prunedBy: return nil
         }
     }
 
