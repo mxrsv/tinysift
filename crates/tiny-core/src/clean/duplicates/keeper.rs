@@ -2,11 +2,11 @@
 //! The first rule that separates the keeper from the next best copy names
 //! the reason: (a) outside Downloads, Desktop and a folder named like a copy
 //! beats inside; (b) the oldest creation date; (c) the shortest path;
-//! (d) path order. When every other copy shares its blocks with a file
-//! outside the scan, that keeper would free nothing: the first copy in the
-//! same order whose stay frees something is kept instead.
+//! (d) path order. When that keeper frees nothing because the other copies'
+//! blocks are also held outside the scan, the first of those copies is kept
+//! instead, unless it lies in a worse place by rule (a).
 
-use super::{DuplicateGroup, Member};
+use super::{DuplicateGroup, Lock, Member};
 use std::path::{Component, Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,12 +50,21 @@ fn rank<'a>(
 }
 
 /// The keeper to suggest in place of `group`'s own when that one frees
-/// nothing: the first in K1's order that frees something, `None` when no
-/// keeper does.
-pub(crate) fn suggest_that_frees(group: &DuplicateGroup, home: &Path) -> Option<usize> {
-    (0..group.members.len())
-        .filter(|&i| group.evaluate(i, &group.all_copies(i)).frees.bytes > 0)
-        .min_by_key(|&i| rank(&group.members[i], home))
+/// nothing: the first copy in K1's order whose blocks are held outside the
+/// scan, if its stay frees something. Never a copy in Downloads, on the
+/// Desktop or in a backup folder in place of one that is not: the user's
+/// well-placed file would go. Any such copy frees the same bytes, so only
+/// the first is measured.
+pub(crate) fn suggest_shared_outside(group: &DuplicateGroup, home: &Path) -> Option<usize> {
+    let low = |i: usize| in_low_place(&group.members[i].path, home);
+    let keeper_is_low = low(group.keeper);
+    let locks = group.evaluate(group.keeper, &[]).members;
+    let other = (0..group.members.len())
+        .filter(|&i| locks[i].lock == Some(Lock::SharesBlocksOutside))
+        .filter(|&i| keeper_is_low || !low(i))
+        .min_by(|&a, &b| rank(&group.members[a], home).cmp(&rank(&group.members[b], home)))?;
+    let frees = group.evaluate(other, &group.all_copies(other)).frees;
+    (frees.bytes > 0).then_some(other)
 }
 
 /// The suggested keeper of `members` (at least two) and why.

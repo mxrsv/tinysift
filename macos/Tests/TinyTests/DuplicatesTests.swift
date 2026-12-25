@@ -90,6 +90,7 @@ import TinyEngine
         }
         try check(state.group("small")?.reason == "not in Downloads, Desktop or a backup folder", "core's K1 reason in the page's words")
         try check(state.group("big")?.reason == "oldest copy", "and the oldest copy")
+        try check(DuplicatesKeepReason.words("shares_space_outside") == "shares its space with a file elsewhere", "and a copy that holds the space")
         try check(state.heroLabel == DuplicatesCopy.foundLabel
                   && state.heroFigure.bytes == (900 + 40 + 2 * 5) * megabyte, "with nothing ticked the hero is what the scan found")
         try check(!state.canMove && state.moveLabel == DuplicatesCopy.moveDisabled, "Move to Trash… waits for a tick")

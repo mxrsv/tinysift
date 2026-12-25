@@ -171,38 +171,65 @@ fn a_hard_link_outside_the_scan_locks_its_member() {
     assert!(with_a_kept.frees.bytes > 0);
 }
 
+/// A copy at `relative` with a hard link in a folder the scan never enters,
+/// which keeps its blocks.
+fn linked_outside(home: &Home, relative: &str) -> PathBuf {
+    let file = home.file(relative, 64 * KB, 1);
+    let outside = home.root.join(".hidden");
+    fs::create_dir_all(&outside).unwrap();
+    fs::hard_link(&file, outside.join(relative.replace('/', "-"))).unwrap();
+    file
+}
+
 #[test]
 fn a_copy_with_a_link_outside_is_kept_when_only_that_frees_something() {
     let home = Home::new();
-    let shared = home.file("Downloads/a.bin", 64 * KB, 1);
-    // `.hidden` is never walked: its link keeps the blocks of `shared`.
-    fs::create_dir_all(home.root.join(".hidden")).unwrap();
-    fs::hard_link(&shared, home.root.join(".hidden/a.bin")).unwrap();
-    // K1 alone keeps this one, and moving `shared` frees nothing.
-    let own = home.file("Documents/a.bin", 64 * KB, 1);
-    let scan = home.scan();
+    // The oldest and the shortest path: K1 keeps it, and moving the others
+    // frees nothing.
+    let own = home.file("Docs/a.bin", 64 * KB, 1);
+    let first = linked_outside(&home, "Pictures/a.bin");
+    linked_outside(&home, "Pictures/longer name.bin");
+    let mut scan = home.scan();
     assert_eq!(scan.shared_groups, 0);
     assert_eq!(scan.groups.len(), 1, "the group frees one copy");
-    let group = &scan.groups[0];
-    assert_eq!(group.members[group.keeper].path, shared);
+    let group = scan.groups.remove(0);
+    assert_eq!(group.members[group.keeper].path, first);
     assert_eq!(group.keep_reason.id(), "shares_space_outside");
-    let copies = group.all_copies(group.keeper);
-    let moved = &group.members[copies[0]];
-    assert_eq!(moved.path, own);
-    assert_eq!(
-        group.evaluate(group.keeper, &copies).frees.bytes,
-        moved.allocated
-    );
+    let figures = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+    let at = group.members.iter().position(|m| m.path == own).unwrap();
+    assert_eq!(figures.frees.bytes, group.members[at].allocated);
+    assert_eq!(figures.members[at].lock, None);
+}
+
+#[test]
+fn a_copy_in_downloads_never_replaces_a_well_placed_keeper() {
+    let home = Home::new();
+    home.file("Documents/a.bin", 64 * KB, 1);
+    linked_outside(&home, "Downloads/a.bin");
+    let scan = home.scan();
+    assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+    assert_eq!(scan.shared_groups, 1);
+}
+
+#[test]
+fn a_sparse_copy_is_not_said_to_share_its_space() {
+    let home = Home::new();
+    home.write("Documents/a.img", &vec![0; 256 * KB]);
+    let sparse = home.root.join("Pictures/a.img");
+    fs::create_dir_all(sparse.parent().unwrap()).unwrap();
+    let file = fs::File::create(&sparse).unwrap();
+    file.set_len(256 * KB as u64).unwrap();
+    let scan = home.scan();
+    for group in &scan.groups {
+        assert_ne!(group.keep_reason.id(), "shares_space_outside");
+    }
 }
 
 #[test]
 fn copies_that_all_have_a_link_outside_are_counted_and_not_listed() {
     let home = Home::new();
-    fs::create_dir_all(home.root.join(".hidden")).unwrap();
-    for name in ["a.bin", "b.bin"] {
-        let file = home.file(&format!("Documents/{name}"), 64 * KB, 1);
-        fs::hard_link(&file, home.root.join(".hidden").join(name)).unwrap();
-    }
+    linked_outside(&home, "Documents/a.bin");
+    linked_outside(&home, "Documents/b.bin");
     let scan = home.scan();
     assert!(scan.groups.is_empty(), "{:?}", scan.groups);
     assert_eq!(scan.shared_groups, 1);
