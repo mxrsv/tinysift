@@ -8,7 +8,7 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
@@ -349,6 +349,35 @@ fn sizing_pool() -> Option<&'static rayon::ThreadPool> {
         .as_ref()
 }
 
+/// Walks now using the sizing pool. A new walk would wait there until a
+/// thread is free, deaf to its own cancel, so a single folder is walked on
+/// the thread that asked while this is not 0.
+static POOL_WALKS: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one walk in `POOL_WALKS` until dropped.
+struct PoolWalk;
+
+impl PoolWalk {
+    fn begin() -> Self {
+        POOL_WALKS.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+
+    /// `None` while another walk uses the pool.
+    fn begin_alone() -> Option<Self> {
+        POOL_WALKS
+            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for PoolWalk {
+    fn drop(&mut self) {
+        POOL_WALKS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 fn size_all_with<T: Send>(
     paths: &[&Path],
     ctx: &ScanContext<'_>,
@@ -366,7 +395,10 @@ fn size_all_with<T: Send>(
         (measured, worker.take_findings())
     };
     let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match sizing_pool() {
-        Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
+        Some(pool) => {
+            let _walk = PoolWalk::begin();
+            pool.install(|| paths.par_iter().map(|path| size_one(path)).collect())
+        }
         None => paths.iter().map(|path| size_one(path)).collect(),
     };
     sized
@@ -444,7 +476,8 @@ fn visit_files(
 /// they leave; a mount point shows the mounted volume's device to `lstat`.
 /// The CLI's `--hard` (`remove_recursive_safe`) does not stop there yet.
 ///
-/// Folders are read side by side on the sizing threads. Each folder's files go
+/// Folders are read side by side on the sizing threads, or one by one on the
+/// calling thread while another walk uses those. Each folder's files go
 /// to an accumulator of its own made by `start`, and `merge` joins them, so
 /// `merge` must give the same result in any order. What cannot be read is
 /// recorded in `ctx` under `root`, as one serial walk would record it. Once
@@ -477,8 +510,13 @@ pub(crate) fn fold_files<A: Send>(
             merge,
         };
         let (found, findings) = match sizing_pool() {
-            Some(pool) => pool.install(|| walk.below(root)),
-            None => walk.below(root),
+            // Already on a sizing thread: `size_all_with` measures this item.
+            Some(pool) if pool.current_thread_index().is_some() => walk.below(root, true),
+            Some(pool) => match PoolWalk::begin_alone() {
+                Some(_walk) => pool.install(|| walk.below(root, true)),
+                None => walk.below(root, false),
+            },
+            None => walk.below(root, false),
         };
         ctx.absorb(findings);
         return found;
@@ -497,7 +535,9 @@ struct FoldWalk<'a, S, F, M> {
 }
 
 impl<S, F, M> FoldWalk<'_, S, F, M> {
-    fn below<A: Send>(&self, dir: &Path) -> (A, ScanFindings)
+    /// The files under `dir`, its folders side by side on the current pool or
+    /// one by one. A folder reached after a cancel is not read.
+    fn below<A: Send>(&self, dir: &Path, side_by_side: bool) -> (A, ScanFindings)
     where
         S: Fn() -> A + Sync,
         F: Fn(&mut A, &Path, &fs::Metadata) + Sync,
@@ -507,6 +547,9 @@ impl<S, F, M> FoldWalk<'_, S, F, M> {
 
         let ctx = ScanContext::worker(self.cancel);
         let mut found = (self.start)();
+        if ctx.is_cancelled() {
+            return (found, ctx.take_findings());
+        }
         let mut folders = Vec::new();
         for (path, meta) in read_entries(self.root, dir, &ctx) {
             if ctx.is_cancelled() {
@@ -521,7 +564,12 @@ impl<S, F, M> FoldWalk<'_, S, F, M> {
         }
         let mut findings = ctx.take_findings();
         // Collected in the listing's order, so the first error stays the same.
-        let deeper: Vec<_> = folders.par_iter().map(|path| self.below(path)).collect();
+        let walk = |path: &PathBuf| self.below(path, side_by_side);
+        let deeper: Vec<_> = if side_by_side {
+            folders.par_iter().map(walk).collect()
+        } else {
+            folders.iter().map(walk).collect()
+        };
         for (more, theirs) in deeper {
             (self.merge)(&mut found, more);
             findings.absorb(theirs);
@@ -668,22 +716,25 @@ mod tests {
         });
         let bytes = finish_freed(&dir, &serial_ctx, freed);
 
-        let ctx = ScanContext::unchecked();
-        let mut seen = fold_files(
-            &dir,
-            &ScanContext::unchecked(),
-            Vec::new,
-            |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
-            |seen, more| seen.extend(more),
-        );
-        let size = dir_size_checked(&dir, &ctx);
+        // On a sizing thread, so another test's walk cannot make this serial.
+        let (mut seen, size, findings) = sizing_pool().unwrap().install(|| {
+            let seen = fold_files(
+                &dir,
+                &ScanContext::unchecked(),
+                Vec::new,
+                |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
+                |seen, more| seen.extend(more),
+            );
+            let ctx = ScanContext::unchecked();
+            (seen, dir_size_checked(&dir, &ctx), ctx.take_findings())
+        });
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 
         serial.sort();
         seen.sort();
         assert_eq!(seen, serial);
         assert_eq!(size, bytes);
-        assert_eq!(ctx.take_findings(), serial_ctx.take_findings());
+        assert_eq!(findings, serial_ctx.take_findings());
         let _ = remove_recursive_safe(&dir);
     }
 
@@ -709,7 +760,7 @@ mod tests {
                 },
                 merge: |seen: &mut Vec<PathBuf>, more| seen.extend(more),
             };
-            let mut seen = walk.below(&dir).0;
+            let mut seen = walk.below(&dir, true).0;
             seen.sort();
             seen
         };
@@ -725,15 +776,44 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
+    /// An unreadable folder is recorded only when the walk tries to read it.
     #[test]
-    fn a_cancelled_parallel_walk_stops() {
+    fn a_walk_reads_no_folder_after_a_cancel() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = tempdir("fold-cancel");
-        write_file(&dir.join("a"), b"hello");
-        let cancel = AtomicBool::new(true);
-        assert_eq!(
-            dir_size_checked(&dir, &ScanContext::worker(Some(&cancel))),
-            0
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let cancel = AtomicBool::new(false);
+        let unreadable = || {
+            let ctx = ScanContext::worker(Some(&cancel));
+            assert_eq!(dir_size_checked(&dir, &ctx), 0);
+            ctx.take_findings().unreadable.len()
+        };
+        let before = unreadable();
+        cancel.store(true, Ordering::Release);
+        let after = unreadable();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!((before, after), (1, 0));
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// Queued behind another scan's walk, a small one could neither start
+    /// nor be cancelled until that one ended.
+    #[test]
+    fn a_walk_stays_on_its_own_thread_while_another_uses_the_pool() {
+        let dir = tempdir("fold-busy");
+        for name in ["a", "b", "c"] {
+            fs::create_dir(dir.join(name)).unwrap();
+            write_file(&dir.join(name).join("file"), b"hello");
+        }
+        let _other = PoolWalk::begin();
+        let threads = fold_files(
+            &dir,
+            &ScanContext::unchecked(),
+            Vec::new,
+            |threads, _, _| threads.push(std::thread::current().id()),
+            |threads, more| threads.extend(more),
         );
+        assert_eq!(threads, [std::thread::current().id(); 3]);
         let _ = remove_recursive_safe(&dir);
     }
 
