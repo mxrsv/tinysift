@@ -50,9 +50,12 @@ import TinyEngine
         }
     }
 
-    /// What Docker holds now: the scan's total, and after a removal what the list still shows. The tile and the card read this one figure.
+    /// What Docker holds now: the scan's total, less what a removal freed. An image's layers can stay in the build cache, so the rows that
+    /// left the list do not tell; they stand in only when the size after could not be read. The tile and the card read this one figure.
     static func held(_ docker: DockerState, report: FfiDockerReport) -> UInt64 {
-        guard docker.done != nil else { return DockerModel.total(report) }
+        let total = DockerModel.total(report)
+        guard let done = docker.done else { return total }
+        if let freed = done.freed { return total > freed ? total - freed : 0 }
         return DockerModel.bytes(docker.rows.filter { !DockerModel.isGone($0, removed: docker.removed) })
     }
 
@@ -236,7 +239,7 @@ import TinyEngine
         let selected = DockerModel.bytes(picked)
         let legend = picked.isEmpty ? nothingSelected : "\(DockerModel.mark(picked).write(CleanFigure.sizeText(selected))) selected"
         guard docker.done == nil else {
-            // The scan's total counts what is gone now: the card holds what the list still shows, with no bar and no disk line.
+            // The scan's total counts what is gone now: the card holds what is left (`held`), with no bar and no disk line.
             let floor = CleanSizeMark.floor(listed.contains { !$0.sized })
             return Summary(lead: "Docker holds", figure: floor.write(CleanFigure.sizeText(held(docker, report: report))), legend: legend,
                            share: 0, showsBar: false, disk: nil)
