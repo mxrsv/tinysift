@@ -28,8 +28,9 @@ const LABEL: &str = "Browser caches";
 const CHROMIUM_CACHE_FOLDERS: &[&str] = &["Cache", "Code Cache", "Storage"];
 /// Inside a Chromium profile's data folder (`Application Support`).
 const CHROMIUM_DATA_FOLDERS: &[&str] = &["Cache", "Code Cache", "GPUCache"];
-/// Safari's cache folders. Safari is sandboxed, so its own are in its
-/// container; the one outside is what older versions left.
+/// Safari's cache folders. Safari 27.4 has its network cache in the one
+/// outside its container; the container is where a sandboxed app's
+/// defaults put it.
 const SAFARI_CACHE_ROOTS: &[&str] = &[
     "Library/Containers/com.apple.Safari/Data/Library/Caches",
     "Library/Caches/com.apple.Safari",
@@ -92,21 +93,25 @@ fn safari_caches(home: &Path) -> Vec<PathBuf> {
 pub(super) const SAFARI_REFUSED: &str =
     "macOS keeps Safari's data private without Full Disk Access";
 
-/// Records each of [`SAFARI_CACHE_ROOTS`] macOS refuses to look into, which
-/// is Safari's without Full Disk Access. [`safari_caches`] sees only folders
-/// it can check, so a refused one would otherwise read as no cache at all.
-/// Refused, not unreadable: the other browsers' figures and Clean stand.
-fn note_refused_safari(ctx: &ScanContext<'_>, home: &Path) {
-    for root in SAFARI_CACHE_ROOTS {
-        let root = home.join(root);
-        let refused = SAFARI_NETWORK_CACHES
-            .iter()
-            .filter_map(|cache| fs::symlink_metadata(root.join(cache)).err())
-            .any(|error| error.kind() == io::ErrorKind::PermissionDenied);
-        if refused {
-            ctx.note_refused(&root, SAFARI_REFUSED.into());
-        }
-    }
+/// The [`SAFARI_CACHE_ROOTS`] holding a network cache macOS refuses to look
+/// into, which is Safari's without Full Disk Access. macOS still answers for
+/// the folder itself and refuses only its contents, so the folder is opened.
+fn refused_safari_roots(home: &Path) -> Vec<PathBuf> {
+    let denied = |error: io::Error| error.kind() == io::ErrorKind::PermissionDenied;
+    SAFARI_CACHE_ROOTS
+        .iter()
+        .map(|root| home.join(root))
+        .filter(|root| {
+            SAFARI_NETWORK_CACHES.iter().any(|cache| {
+                let cache = root.join(cache);
+                match fs::symlink_metadata(&cache) {
+                    Ok(meta) if meta.is_dir() => fs::read_dir(&cache).is_err_and(denied),
+                    Ok(_) => false,
+                    Err(error) => denied(error),
+                }
+            })
+        })
+        .collect()
 }
 
 /// The browser whose folders hold `path`, by its data root or cache root.
@@ -354,8 +359,14 @@ impl BrowserCaches {
     }
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
-        note_refused_safari(ctx, home);
-        offer(ctx, cache_folders(ctx, home), ID, LABEL)
+        // Refused, not unreadable: the other browsers' figures and Clean stand.
+        let refused = refused_safari_roots(home);
+        for root in &refused {
+            ctx.note_refused(root, SAFARI_REFUSED.into());
+        }
+        let mut folders = cache_folders(ctx, home);
+        folders.retain(|folder| !refused.iter().any(|root| folder.path.starts_with(root)));
+        offer(ctx, folders, ID, LABEL)
     }
 }
 

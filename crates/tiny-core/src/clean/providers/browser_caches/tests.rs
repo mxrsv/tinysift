@@ -385,9 +385,15 @@ fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
     let m = MockChecker::none();
     let noted = || {
         let ctx = ScanContext::new(None, &m);
-        BrowserCaches::new().discover_in(&ctx, &home);
+        let items = BrowserCaches::new().discover_in(&ctx, &home);
         let found = ctx.take_findings();
         assert!(found.unreadable.is_empty(), "the other browsers stand");
+        assert!(
+            items
+                .iter()
+                .all(|item| !found.refused.keys().any(|root| item.path.starts_with(root))),
+            "a refused cache is not offered"
+        );
         assert!(found
             .refused
             .values()
@@ -397,11 +403,15 @@ fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
     assert!(noted().is_empty());
 
     let container = home.join(SAFARI_CONTAINER_CACHES);
-    let mode = |bits| fs::set_permissions(&container, fs::Permissions::from_mode(bits)).unwrap();
-    mode(0o000);
-    let refused = noted();
-    mode(0o755);
-    assert_eq!(refused, std::slice::from_ref(&container));
+    // macOS 27.4 answers for the cache folder and refuses only its contents.
+    let cache = container.join("com.apple.Safari/WebKitCache");
+    for closed in [&container, &cache] {
+        let mode = |bits| fs::set_permissions(closed, fs::Permissions::from_mode(bits)).unwrap();
+        mode(0o000);
+        let refused = noted();
+        mode(0o755);
+        assert_eq!(refused, std::slice::from_ref(&container), "{closed:?}");
+    }
 
     fs::remove_dir_all(home.join("Library/Containers")).unwrap();
     assert!(noted().is_empty());

@@ -483,9 +483,10 @@ modification time of the files its size walk counted (`size_all_newest_checked`)
 that no cookie, login, preference, history, extension or site-storage file lies at or under an offered path.
 `Service Worker/CacheStorage` is its own category, Review and `TrashOnly`, because it can hold what a user saved
 for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
-(`SAFARI_NETWORK_CACHES`) in its container and in the older `~/Library/Caches/com.apple.Safari`, never the folder around it:
-WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. A root
-macOS refuses to look into (no Full Disk Access) is noted as refused, so it does not read as empty and the other browsers stand;
+(`SAFARI_NETWORK_CACHES`) in `~/Library/Caches/com.apple.Safari`, where Safari 27.4 has it, and in its container, never the folder around it:
+WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. Without
+Full Disk Access macOS answers `lstat` for that cache and refuses its contents (`EPERM`), so `refused_safari_roots` opens it; a root
+it refuses is noted as refused and its cache not offered, so it does not read as empty and the other browsers stand;
 `refusal_needs_access` tells it from a safety check's refusal, and Smart Clean then lists Browser Caches as needing Full Disk Access
 ([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers

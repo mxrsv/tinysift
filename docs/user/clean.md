@@ -182,8 +182,8 @@ along. Those overlapping selections are retained and explained in the final repo
   to see them.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
-  and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in its container and in the
-  `~/Library/Caches/com.apple.Safari` older versions used (without Full Disk Access macOS keeps Safari's folders
+  and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in
+  `~/Library/Caches/com.apple.Safari` and in its container (without Full Disk Access macOS keeps Safari's folders
   private, and the scan says so); Firefox's `cache2`. Never cookies, logins, preferences,
   history, extensions, site storage or a service worker's scripts and registrations (`Service Worker/ScriptCache`,
   `Service Worker/Database`), which no category offers. A browser counts only when its profile list (`Local State`,
