@@ -94,6 +94,7 @@ fn the_desktop_option_reaches_core_options() {
         idle_days: 30,
         all_build_output,
         build_output_safe_days: 7,
+        quiet_worktrees: all_build_output,
         include_trash: false,
         tool_commands: false,
         measure_held: false,
@@ -102,6 +103,8 @@ fn the_desktop_option_reaches_core_options() {
     };
     assert!(CleanOptions::from(options(true)).all_build_output);
     assert!(!CleanOptions::from(options(false)).all_build_output);
+    assert!(CleanOptions::from(options(true)).quiet_worktrees);
+    assert!(!CleanOptions::from(options(false)).quiet_worktrees);
 }
 
 /// CA1: the app's days reach core, and fewer than 7 are refused before
@@ -115,6 +118,7 @@ fn the_safe_days_reach_core_options_and_fewer_than_7_are_refused() {
         idle_days: 30,
         all_build_output: true,
         build_output_safe_days,
+        quiet_worktrees: false,
         include_trash: false,
         tool_commands: false,
         measure_held: false,
@@ -340,5 +344,93 @@ fn safe_build_output_moves_without_review_consent_and_review_output_still_needs_
         .unwrap();
     assert_eq!(outcomes(&report), vec![FfiItemOutcome::MovedToTrash]);
     assert_eq!(*trash.moved.lock().unwrap(), vec![web]);
+    remove(&root);
+}
+
+/// git in a fixture, never reading the machine's own config; commits are
+/// 60 days old.
+fn fixture_git(dir: &Path, args: &[&str]) {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    let long_ago = format!("@{} +0000", since.unwrap().as_secs() - 60 * 86_400);
+    let status = std::process::Command::new("/usr/bin/git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_AUTHOR_DATE", &long_ago)
+        .env("GIT_COMMITTER_DATE", &long_ago)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+/// AC4 of docs/specs/2026-12-24-smart-clean-build-output.md: a run judges a
+/// worktree by the rule its scan used, and one edited since then stays.
+#[test]
+fn a_worktree_edited_since_the_scan_keeps_its_build_output() {
+    let root = fixture_dir("quiet-worktree", &[], 0);
+    let main = root.join("main");
+    std::fs::create_dir(&main).unwrap();
+    fixture_git(&main, &["init", "-q", "-b", "main"]);
+    std::fs::write(main.join(".gitignore"), "node_modules\n").unwrap();
+    std::fs::write(main.join("package.json"), "{}").unwrap();
+    fixture_git(&main, &["add", "-A"]);
+    fixture_git(&main, &["commit", "-q", "-m", "start"]);
+    let worktree = |name: &str| {
+        fixture_git(
+            &main,
+            &["worktree", "add", "-q", "-b", name, &format!("../{name}")],
+        );
+        let output = project(&root, name, "package.json", "node_modules", 2);
+        let admin = main.join(".git/worktrees").join(name);
+        for file in [admin.join("HEAD"), admin.join("index")] {
+            let two_days_ago = SystemTime::now() - Duration::from_secs(2 * 86_400);
+            let file = std::fs::File::open(file).unwrap();
+            file.set_modified(two_days_ago).unwrap();
+        }
+        output
+    };
+    let (quiet, edited) = (worktree("quiet"), worktree("edited"));
+    let options = CleanOptions {
+        quiet_worktrees: true,
+        ..desktop_options()
+    };
+    let runner: Arc<dyn CommandRunner> = Arc::new(tiny_core::runner::RealRunner);
+    let session = TestSession::new();
+    let discovery = session
+        .discover_clean(
+            options.clone(),
+            &build_output(&options, &root, runner.clone()),
+            &NotRunning,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+        .unwrap();
+    assert_eq!(risk_of(&discovery, &quiet), FfiRisk::Safe);
+    assert_eq!(risk_of(&discovery, &edited), FfiRisk::Safe);
+
+    let ids = [&quiet, &edited].map(|path| candidate(&discovery, path).id.clone());
+    let preview = session.clean_preview(ids.to_vec()).unwrap();
+    std::fs::write(root.join("edited/new.js"), "x").unwrap();
+    let factory = |stored: &CleanOptions| {
+        assert!(stored.quiet_worktrees);
+        build_output(stored, &root, runner.clone())
+    };
+    let trash = FakeTrash::default();
+    let report = session
+        .execute_clean(
+            &preview.preview_id,
+            &factory,
+            &NotRunning,
+            &trash,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+        .unwrap();
+    assert_eq!((report.moved_count, report.skipped_count), (1, 1));
+    assert_eq!(*trash.moved.lock().unwrap(), [quiet]);
+    assert!(edited.join("file").is_file());
     remove(&root);
 }

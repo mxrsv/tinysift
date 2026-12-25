@@ -22,6 +22,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case heldCaches = "TinyDevHeldCaches"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
+    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
+    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
     var id: String { rawValue }
 
@@ -36,6 +38,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .leftovers: "Leftovers of Removed Apps"
         case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
+        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }
 }

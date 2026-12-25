@@ -7,6 +7,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::project_quiet::{judge, refuse_if_in_use, Project};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{Evidence, RiskLevel};
 use crate::engine_error;
@@ -48,7 +49,7 @@ const FILTER_DRIVERS: &str = r"^filter\..*\.(clean|process)$";
 const LAZY_FETCH: &str = r"^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$";
 /// Why git is not asked about such a repository.
 const FETCHES: &str = "its git config lets git fetch missing objects, so git was not asked";
-const SECS_PER_DAY: i64 = 86_400;
+pub(super) const SECS_PER_DAY: i64 = 86_400;
 
 /// The default and the fewest days without edits, commits or uncommitted
 /// changes after which the desktop's build output inside a git work tree is
@@ -63,7 +64,7 @@ pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 pub(crate) const TRACKED: &str = "git tracks files inside it";
 const UNLISTED: &str = "git could not tell whether it holds tracked files";
 /// Why an item offered as idle is refused at run time.
-const USED_SINCE: &str = "its project was used since the scan; scan again";
+pub(super) const USED_SINCE: &str = "its project was used since the scan; scan again";
 /// The folder `anchor build` and `cargo build-sbf` write program keypairs to.
 const DEPLOY: &str = "deploy";
 /// A Solana program keypair's file name ends so (`<program>-keypair.json`).
@@ -75,6 +76,54 @@ const HOLDS_KEYPAIR: &str =
 const DEPLOY_UNREADABLE: &str = "deploy/ could not be read to check it for a program keypair";
 /// Bound on the git error quoted in that reason.
 const DETAIL_CHARS: usize = 200;
+
+/// When the desktop lists a project's build output as Safe, so the app
+/// preselects it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SafeRule {
+    /// In git, with no manifest edit, commit or uncommitted change for more
+    /// than `days`.
+    Untouched { days: u64 },
+    /// In git, with nobody working in it: `project_quiet`. `days` is what a
+    /// main checkout needs; a linked worktree needs hours.
+    Quiet { days: u64 },
+}
+
+impl SafeRule {
+    /// The rule `opts` asks for.
+    pub(crate) fn of(opts: &crate::options::CleanOptions) -> Self {
+        let days = opts.build_output_safe_days;
+        match opts.quiet_worktrees {
+            true => Self::Quiet { days },
+            false => Self::Untouched { days },
+        }
+    }
+
+    /// The end of a category's reason.
+    pub(crate) fn sentence(self) -> String {
+        match self {
+            Self::Untouched { days } => format!("Safe once a project in git has no edits, commits or uncommitted changes for {days} days"),
+            Self::Quiet { days } => format!("Safe once nobody has worked in a project in git: a merged worktree for 4 hours, another worktree for a day, a main checkout for {days} days"),
+        }
+    }
+
+    /// `recheck_idle` for an item offered as Safe: the project of `manifest`
+    /// must still pass this rule, judged now.
+    pub(crate) fn recheck(
+        self,
+        runner: &dyn CommandRunner,
+        manifest: &Path,
+        run: &ScanContext<'_>,
+    ) -> std::result::Result<(), String> {
+        match self {
+            Self::Untouched { days } => refuse_if_used_since(runner, manifest, days, run),
+            Self::Quiet { days } => {
+                let project = Project::of_manifest(manifest).ok_or(USED_SINCE)?;
+                refuse_if_in_use(runner, project, days, run)
+            }
+        }
+    }
+}
 
 /// What the manifest and git say about a project.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -222,8 +271,8 @@ fn repository_activity_now(
 /// `node_modules`) beside `manifest`, or `None` when it is not offered.
 /// `Some(days)` (the CLI) offers only a project idle for more than `days`,
 /// as Review. `None` (the desktop) offers every project: Safe when git shows
-/// it idle for more than `safe_days` with every fact checked, Review when
-/// active, outside git, or when that cannot be told. Either way a folder
+/// it passes `safe` with every fact checked, Review when active, outside
+/// git, or when that cannot be told. Either way a folder
 /// holding a file git tracks is never offered, nor one whose tracked files
 /// git cannot list, nor one holding a program keypair (`keypair_refusal`);
 /// the last two are noted as refused, with why. The keypair is looked for
@@ -233,17 +282,21 @@ pub(crate) fn assess_build_output(
     folder: &Path,
     manifest: &Path,
     idle_days: Option<u64>,
-    safe_days: u64,
+    safe: SafeRule,
     ctx: &ScanContext<'_>,
 ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
     if let Some(reason) = keypair_refusal(folder) {
         ctx.note_refused(folder, reason);
         return Ok(None);
     }
-    let offered = match idle_days {
-        Some(days) => assess(runner, manifest, days, ctx)?.map(|e| (RiskLevel::Review, e)),
-        None => {
-            let Activity { evidence, idle } = activity(runner, manifest, safe_days, ctx)?;
+    let offered = match (idle_days, safe) {
+        (Some(days), _) => assess(runner, manifest, days, ctx)?.map(|e| (RiskLevel::Review, e)),
+        (None, SafeRule::Quiet { days }) => match Project::of_manifest(manifest) {
+            Some(project) => Some(judge(runner, project, days, ctx)?),
+            None => None,
+        },
+        (None, SafeRule::Untouched { days }) => {
+            let Activity { evidence, idle } = activity(runner, manifest, days, ctx)?;
             // Outside git only the manifest's age is known (`NotGitRepo`).
             let risk = if idle && !evidence.contains(&Evidence::NotGitRepo) {
                 RiskLevel::Safe
@@ -555,7 +608,7 @@ pub(crate) fn refuse_if_used_since(
 
 /// The nearest of `dir` and its ancestors holding `.git`: the top of the
 /// work tree git finds from `dir`.
-fn work_tree_root(dir: &Path) -> Option<&Path> {
+pub(super) fn work_tree_root(dir: &Path) -> Option<&Path> {
     dir.ancestors()
         .find(|dir| std::fs::symlink_metadata(dir.join(".git")).is_ok())
 }
@@ -592,7 +645,7 @@ fn work_tree_clean(runner: &dyn CommandRunner, project: &str) -> Result<bool> {
 }
 
 /// commit); `None` when git cannot answer or no commit touches it.
-fn last_commit_cached(
+pub(super) fn last_commit_cached(
     runner: &dyn CommandRunner,
     repo_root: &Path,
     project: &str,
@@ -617,19 +670,26 @@ fn work_tree_clean_cached(
     project: &str,
     ctx: &ScanContext<'_>,
 ) -> Result<bool> {
-    let no_filter = match ctx.known_git_no_filter(repo_root) {
-        Some(cached) => cached,
-        None => {
-            let value = no_repository_filter(runner, project)?;
-            ctx.note_git_no_filter(repo_root, value);
-            value
-        }
-    };
-    if !no_filter {
+    if !status_runs_no_filter(runner, repo_root, project, ctx)? {
         return Ok(false);
     }
     let out = git_answer_cached(runner, repo_root, project, &STATUS, ctx)?.ok();
     Ok(out.is_some_and(|text| text.trim().is_empty()))
+}
+
+/// `no_repository_filter`, asked once per work tree and scan.
+pub(super) fn status_runs_no_filter(
+    runner: &dyn CommandRunner,
+    repo_root: &Path,
+    project: &str,
+    ctx: &ScanContext<'_>,
+) -> Result<bool> {
+    if let Some(known) = ctx.known_git_no_filter(repo_root) {
+        return Ok(known);
+    }
+    let answer = no_repository_filter(runner, project)?;
+    ctx.note_git_no_filter(repo_root, answer);
+    Ok(answer)
 }
 
 /// True when no `clean` or `process` filter comes from the repository's own
@@ -668,7 +728,7 @@ pub(crate) fn fetch_refusal(runner: &dyn CommandRunner, project: &str) -> Result
 
 /// `git` for a command that reads objects (`log`, `status`, `ls-files`),
 /// caching `fetch_refusal` per git work-tree root in `ctx`.
-fn git_answer_cached(
+pub(super) fn git_answer_cached(
     runner: &dyn CommandRunner,
     repo_root: &Path,
     project: &str,
@@ -738,12 +798,12 @@ pub(crate) fn exit_detail(outcome: &CommandOutcome) -> String {
     }
 }
 
-fn unix_secs(path: &Path) -> Option<i64> {
+pub(super) fn unix_secs(path: &Path) -> Option<i64> {
     let modified = std::fs::symlink_metadata(path).ok()?.modified().ok()?;
     Some(modified.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64)
 }
 
-fn now_secs() -> i64 {
+pub(super) fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -807,6 +867,9 @@ mod tests {
         Arc,
     };
     const IDLE_DAYS: u64 = 30;
+    const UNTOUCHED: SafeRule = SafeRule::Untouched {
+        days: BUILD_OUTPUT_SAFE_DAYS,
+    };
 
     struct CancellingRunner {
         flag: AtomicBool,
@@ -1472,7 +1535,8 @@ mod tests {
         safe_days: u64,
     ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
         let ctx = ScanContext::unchecked();
-        assess_build_output(runner, folder, manifest, None, safe_days, &ctx)
+        let safe = SafeRule::Untouched { days: safe_days };
+        assess_build_output(runner, folder, manifest, None, safe, &ctx)
     }
 
     /// The CLI's listing: projects idle for `IDLE_DAYS`.
@@ -1482,7 +1546,7 @@ mod tests {
     ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
         let ctx = ScanContext::unchecked();
         let days = Some(IDLE_DAYS);
-        assess_build_output(runner, folder, manifest, days, BUILD_OUTPUT_SAFE_DAYS, &ctx)
+        assess_build_output(runner, folder, manifest, days, UNTOUCHED, &ctx)
     }
 
     fn risk_of(found: Option<(RiskLevel, Vec<Evidence>)>) -> Option<RiskLevel> {
@@ -1708,15 +1772,7 @@ mod tests {
         let runner = ls_files(mock_git(dir, 40, ""), &project.0, 0, "fixture.bin\n");
         let ctx = ScanContext::unchecked();
         assert_eq!(
-            assess_build_output(
-                &runner,
-                &project.0,
-                &project.1,
-                None,
-                BUILD_OUTPUT_SAFE_DAYS,
-                &ctx
-            )
-            .unwrap(),
+            assess_build_output(&runner, &project.0, &project.1, None, UNTOUCHED, &ctx).unwrap(),
             None
         );
         assert_eq!(cli(&runner, &project).unwrap(), None);
@@ -1748,9 +1804,8 @@ mod tests {
         let dir = root.as_path();
         let refusals = |runner: &MockRunner, idle_days| {
             let ctx = ScanContext::unchecked();
-            let safe_days = BUILD_OUTPUT_SAFE_DAYS;
             let listed =
-                assess_build_output(runner, &project.0, &project.1, idle_days, safe_days, &ctx)
+                assess_build_output(runner, &project.0, &project.1, idle_days, UNTOUCHED, &ctx)
                     .unwrap();
             assert_eq!(listed, None, "never offered");
             ctx.take_findings().refused
@@ -1943,15 +1998,9 @@ mod tests {
         let runner = MockRunner::new();
         for idle_days in [None, Some(IDLE_DAYS)] {
             let ctx = ScanContext::unchecked();
-            let listed = assess_build_output(
-                &runner,
-                &project.0,
-                &project.1,
-                idle_days,
-                BUILD_OUTPUT_SAFE_DAYS,
-                &ctx,
-            )
-            .unwrap();
+            let listed =
+                assess_build_output(&runner, &project.0, &project.1, idle_days, UNTOUCHED, &ctx)
+                    .unwrap();
             assert_eq!(listed, None, "never offered ({idle_days:?})");
             assert_eq!(ctx.take_findings().refused[&project.0], HOLDS_KEYPAIR);
         }
@@ -2035,14 +2084,7 @@ mod tests {
         fs::set_permissions(&deploy, fs::Permissions::from_mode(0o000)).unwrap();
         let ctx = ScanContext::unchecked();
         let runner = MockRunner::new();
-        let listed = assess_build_output(
-            &runner,
-            &project.0,
-            &project.1,
-            None,
-            BUILD_OUTPUT_SAFE_DAYS,
-            &ctx,
-        );
+        let listed = assess_build_output(&runner, &project.0, &project.1, None, UNTOUCHED, &ctx);
         let guarded = refuse_tracked(&runner, &project.0);
         fs::set_permissions(&deploy, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(listed.unwrap(), None);

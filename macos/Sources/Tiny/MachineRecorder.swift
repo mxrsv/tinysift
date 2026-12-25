@@ -23,6 +23,8 @@ final class MachineRecorder {
     /// The newest reading, for the popover to show on opening without waiting for a sample of its own.
     private(set) var latest: FfiSystemUsage?
     private(set) var disk: FfiDiskCapacity?
+    /// Counts `adopt(disk:)`, so a slower read of the recorder's own never replaces a newer figure.
+    @ObservationIgnored private var adoptedDisks: UInt64 = 0
     /// The startup disk across Quit, for Overview's 24 hour change (DA3). Empty, and never written, while the Overview region is off.
     private(set) var diskRecord = DiskRecord()
     /// The new look's 24 hours across Quit (`LookDayRecord`): a minute at a time from `record`. Empty, and never written, while the new
@@ -217,6 +219,14 @@ final class MachineRecorder {
         return average
     }
 
+    /// A disk reading made elsewhere, after a clean or by the open window: the menu bar and the popover show it at once, without waiting
+    /// for the next `diskEvery` tick. A failed one keeps the last figure. The 24 hour samples keep their own pace.
+    func adopt(disk reading: FfiDiskCapacity?) {
+        guard let reading else { return }
+        disk = reading
+        adoptedDisks &+= 1
+    }
+
     func sleep() {
         asleep = true
         flushDayRecord()
@@ -244,7 +254,12 @@ final class MachineRecorder {
         menuReads = []
         let readDisk = ticks % Self.diskEvery == 0
         ticks += 1
-        if readDisk { disk = await engine.diskCapacity() }
+        if readDisk {
+            let adopted = adoptedDisks
+            let reading = await engine.diskCapacity()
+            // A reading adopted meanwhile may follow a clean that this one began before: it stays.
+            if adopted == adoptedDisks { disk = reading }
+        }
         // A sleep that began during the read makes this reading average the sleep too.
         guard !asleep else { return }
         if readDisk { recordDiskSample() }

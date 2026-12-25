@@ -105,6 +105,17 @@ pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
+/// Set for the app's pnpm, which runs in the account's home. An app opened from
+/// Finder has `/` as its folder, and `pnpm store path` (up to pnpm 11.28.3) picks
+/// the store by writing a test file in the folder it runs in: on the read-only
+/// system volume it exits non-zero, which reads as no store. In the home a
+/// `package.json` can pin another pnpm, which pnpm 10 would download and
+/// Corepack would refuse, so both are told to ignore the pin.
+const PNPM_IN_HOME_ENV: &[(&str, &str)] = &[
+    ("npm_config_manage_package_manager_versions", "false"),
+    ("COREPACK_ENABLE_PROJECT_SPEC", "0"),
+];
+
 /// Where a bare tool name is searched.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToolLookup {
@@ -112,7 +123,7 @@ pub struct ToolLookup {
     path: Option<OsString>,
     fallback_dirs: Vec<PathBuf>,
     /// The account's home, whose per-user install folders
-    /// (`user_tool_dirs`) are searched after `PATH`.
+    /// (`user_tool_dirs`) are searched after `PATH`, and where pnpm runs.
     user_home: Option<PathBuf>,
     env: Vec<(&'static str, &'static str)>,
     /// Set for a tool that must not see the app's environment.
@@ -141,8 +152,8 @@ impl ToolLookup {
         }
     }
 
-    /// Also searches the per-user install folders under `home` and runs
-    /// every tool with `APP_TOOL_ENV`.
+    /// Also searches the per-user install folders under `home`, runs every
+    /// tool with `APP_TOOL_ENV`, and runs pnpm in `home`.
     pub fn with_user_tools(self, home: Option<PathBuf>) -> Self {
         Self {
             user_home: home,
@@ -230,6 +241,12 @@ impl ToolLookup {
         let shared = TOOL_ENV.iter().filter(|(tool, _)| Some(*tool) == name);
         for (_, env) in shared.filter(|_| self.isolation.is_none()) {
             command.envs(env.iter().copied());
+        }
+        if let Some(home) = &self.user_home {
+            if self.isolation.is_none() && name == Some("pnpm") {
+                command.current_dir(home);
+                command.envs(PNPM_IN_HOME_ENV.iter().copied());
+            }
         }
         Some(command)
     }

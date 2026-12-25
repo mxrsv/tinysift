@@ -17,6 +17,8 @@ import TinyEngine
 /// `board-review-items-worst`: the same group at the window's minimum width with long
 /// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
 /// group spans three), and Ollama's report-only model with no tick and why.
+/// `board-review-build-output` (spec 2026-12-24-smart-clean-build-output): `SmartCleanBuildOutputSwitch` on, on the approved mock's Mac.
+/// Project Output is open on its two lines, `Merged or idle` ticked and `Not in git` not; Recent Projects, the largest, is last and counts nowhere.
 /// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
 /// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
@@ -30,7 +32,8 @@ import TinyEngine
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
-                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewNever, .boardReviewNothing,
+                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
+                                                        .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
                                                         .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting,
@@ -49,6 +52,7 @@ extension Main {
         case .boardReviewItemsModels: "models"
         case .boardReviewAppCaches: "user-caches"
         case .boardReviewOfflineApps: "app-offline-data"
+        case .boardReviewBuildOutput: CleanCatalog.projectOutputID
         default: nil
         }
         if kept { BoardFixture.lastScan(BoardFixture.cleanBytes, at: BoardFixture.twoDaysAgo).save(to: cleanDefaults) }
@@ -58,6 +62,7 @@ extension Main {
         case .boardReviewItemsWorst: BoardFixture.manyCaches(long: true)
         case .boardReviewWorst: SmartCleanFixture.mine
         case .boardReviewNothing: []
+        case .boardReviewBuildOutput: BoardFixture.buildOutput
         case .boardReviewUnread: BoardFixture.unread
         case .boardReviewHeldCaches, .boardReviewHeldQuitting: BoardFixture.heldCaches
         case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
@@ -233,6 +238,33 @@ extension BoardFixture {
             item("oa-0", "Application Support/LarkShell/aha/users/1/profile_explorer/Service Worker/CacheStorage", 1_600, nil),
             item("oa-1", "Application Support/Notion/Partitions/notion/Service Worker/CacheStorage", 500, nil)])
         return SmartCleanFixture.busy.filter { $0.id != "electron-app-caches" } + [web, offline] + (readable ? [sandboxed, shared] : [])
+    }
+
+    /// The approved mock's Mac: 3.0 GB of build output merged or idle, 1.5 GB outside git, 20.3 GB in use, and 8.2 GB in three groups.
+    static var buildOutput: [FfiCleanCategory] {
+        typealias Engine = DisplayCleanEngine
+        let projects = "\(ReviewFixture.home)/Developer", busy = Engine.day(2026, 12, 16), idle = Engine.day(2026, 11, 20)
+        let folder = { (id: String, path: String, megabytes: UInt64, risk: FfiRisk, evidence: [FfiEvidence]) in
+            Engine.item(id, "\(projects)/\(path)", megabytes * 1_000_000, risk, evidence)
+        }
+        return [
+            Engine.category("node-modules", "node_modules", "Sample", .review, .rebuild(command: "npm install"), [
+                folder("nm-0", "landing-site/node_modules", 1_100, .safe, [.lastActivity(at: idle)]),
+                folder("nm-1", "client-portal/.claude/worktrees/checkout/node_modules", 700, .safe, [.lastActivity(at: busy), .mergedBranch]),
+                folder("nm-2", "playground/node_modules", 900, .review, [.notGitRepo]),
+                folder("nm-3", "client-portal/node_modules", 4_300, .review, [.lastActivity(at: busy)])]),
+            Engine.category("rust-targets", "Rust target", "Sample", .review, .rebuild(command: "cargo build"), [
+                folder("rt-0", "old-parser/target", 1_200, .safe, [.lastActivity(at: idle)]),
+                folder("rt-1", "engine/target", 16_000, .review, [.workedIn])]),
+            Engine.category("python-caches", "Python caches", "Sample", .review, .rebuild(command: "python"), [
+                folder("pc-0", "notebooks/.venv", 600, .review, [.venvMarker, .notGitRepo])]),
+            Engine.category("npm", "npm", "Sample", .safe, .redownload, [
+                Engine.item("npm-0", "\(ReviewFixture.home)/.npm/_cacache", 4_100_000_000, .safe, [])]),
+            Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, [
+                Engine.item("uc-0", "\(ReviewFixture.home)/Library/Caches/com.spotify.client", 2_600_000_000, .safe, [.owningApp(name: "Spotify")])]),
+            Engine.category("trash", "Trash", "Sample", .destructive, .notRecoverable, [
+                Engine.item("trash-0", "\(ReviewFixture.home)/.Trash", 1_500_000_000, .destructive, [])], desktop: .emptyTrash),
+        ]
     }
 
     /// App Caches as the render "TinySift — Review Sheet — App Caches" lists them: ten named items (Slack's in use, 1Password's looking

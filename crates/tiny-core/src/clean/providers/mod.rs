@@ -43,6 +43,7 @@ mod never_cache;
 pub mod node_modules;
 pub mod ollama_models;
 pub mod project_activity;
+pub(crate) mod project_quiet;
 pub mod project_walk;
 pub mod purged_caches;
 pub mod python_caches;

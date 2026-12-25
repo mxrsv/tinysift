@@ -46,6 +46,14 @@ pub struct CleanOptions {
     #[serde(default = "build_output_safe_days")]
     pub build_output_safe_days: u64,
 
+    /// With `all_build_output`, ask when the work on a project stopped rather
+    /// than for a clean work tree (`SafeRule::Quiet`): a merged worktree's
+    /// build output is Safe after 4 hours, any linked worktree's after a day
+    /// and a main checkout's after `build_output_safe_days`. Virtualenvs keep
+    /// the other rule. The CLI never sets it.
+    #[serde(default)]
+    pub quiet_worktrees: bool,
+
     /// Scan the user's Trash (`trash`) even without `include_destructive`,
     /// so the desktop can offer emptying it. The CLI never sets it.
     #[serde(default)]
@@ -107,6 +115,10 @@ pub struct UninstallOptions {
 pub enum NameSearch {
     Off,
     On,
+    /// For a caller that sees only the top level of `/Applications` and has one
+    /// answer for every item, `sift`: what the app's helpers keep is told as found
+    /// by name, since an app it does not see may carry the same helper.
+    Narrow,
     /// List them, each held: a folder of apps could not be read, so another
     /// app that uses the name cannot be ruled out.
     Hold,
@@ -132,6 +144,7 @@ impl Default for CleanOptions {
             idle_days: 30,
             all_build_output: false,
             build_output_safe_days: BUILD_OUTPUT_SAFE_DAYS,
+            quiet_worktrees: false,
             include_trash: false,
             tool_commands: false,
             measure_held: false,

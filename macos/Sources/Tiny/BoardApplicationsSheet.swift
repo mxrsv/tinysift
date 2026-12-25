@@ -125,7 +125,7 @@ final class BoardApplicationsSheet {
             if let sizing = uninstall.sizing { return sizing.count }
             if case .loaded(let apps) = uninstall.listing { return apps.count }
             return nil
-        case .leftovers: return leftovers?.found?.apps.count
+        case .leftovers: return leftovers?.found.map { $0.apps.count + $0.unsure.count }
         }
     }
 

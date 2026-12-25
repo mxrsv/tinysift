@@ -5,7 +5,8 @@ import SwiftUI
 //
 // Public API
 //   BoardReviewItemsList(items:ticked:locked:expanded:tick:)   the items, why some have no tick, and `Show N more` or `Show fewer`;
-//                                                              the Trash's five largest and the rest in one line
+//                                                              the Trash's five largest and the rest in one line; Project Output's
+//                                                              two lines over its folders
 
 /// The items under the group's line. Each item's tick sits under the group's symbol and its size ends where the group's figure does (build
 /// line (5)). Keyboard: ↑↓ move between items, Space is Quick Look, Return ticks; the item the keys are on is a tint, never a ring.
@@ -15,6 +16,7 @@ struct BoardReviewItemsList: View {
     let locked: String?
     @Binding var expanded: Bool
     let tick: (BoardReviewItems.Item) -> Void
+    var tickPart: (BoardReviewItems.Part) -> Void = { _ in }
     /// Where `Show N more` sits on screen, so `Show fewer` can hold it under the pointer as the rest above it goes.
     var places = BoardReviewPlaces()
     /// `Show N more`'s motion (`base`, none under Reduce Motion).
@@ -37,6 +39,9 @@ struct BoardReviewItemsList: View {
             if let trash = items.trash {
                 trashList(trash)
             } else {
+                ForEach(items.parts) { part in
+                    BoardReviewPartRow(part: part, check: part.check(ticked: ticked), locked: locked, focus: $focused, tick: { tickPart(part) })
+                }
                 let shown = items.shown(expanded: expanded)
                 ForEach(shown) { item in
                     BoardReviewItemRow(item: item, showsTool: items.showsTool, mark: item.mark(ticked), locked: locked,
@@ -69,7 +74,7 @@ struct BoardReviewItemsList: View {
     /// `Show 38 more · 590 MB` in white with its chevron (D85), then `Show fewer` at the end of the whole list.
     @ViewBuilder private var moreLine: some View {
         if let more = items.more {
-            let title = expanded ? BoardReviewItems.lessTitle : more
+            let title = expanded ? items.less : more
             HStack(spacing: Theme.Space.s1) {
                 Text(title).font(.scaled(.body, .value)).numerals()
                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
@@ -119,7 +124,7 @@ struct BoardReviewItemsList: View {
     // MARK: Keyboard
 
     private func move(_ step: Int) -> KeyPress.Result {
-        let ids = items.trash.map { $0.largest.map(\.id) } ?? items.shown(expanded: expanded).map(\.id)
+        let ids = items.trash.map { $0.largest.map(\.id) } ?? items.parts.map(\.id) + items.shown(expanded: expanded).map(\.id)
         guard !ids.isEmpty else { return .ignored }
         let index = focused.flatMap(ids.firstIndex(of:)).map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
         focused = ids[min(max(index, 0), ids.count - 1)]
@@ -130,6 +135,48 @@ struct BoardReviewItemsList: View {
         guard let id else { return nil }
         if let trash = items.trash { return trash.largest.first { $0.id == id }?.path }
         return items.items.first { $0.id == id }?.row.path
+    }
+}
+
+/// Project Output's `Merged or idle` or `Not in git`: one tick for all of it, and what the tick takes, where an item has its size.
+private struct BoardReviewPartRow: View {
+    let part: BoardReviewItems.Part
+    let check: ListCheck
+    let locked: String?
+    var focus: FocusState<String?>.Binding
+    let tick: () -> Void
+    @State private var hovering = false
+
+    private func press() {
+        if locked == nil { tick() }
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            LookTickBox(mark: check.tickMark)
+                .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
+                .frame(width: BoardLayout.glyph)
+            Text(part.title).font(.scaled(.body)).foregroundStyle(check == .off ? Theme.Look.Board.label : Theme.Look.Board.value).lineLimit(1)
+            Spacer(minLength: Theme.Space.s2)
+            Text(verbatim: part.figure).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
+                .foregroundStyle(check == .off ? Theme.Look.Board.caption : Theme.Look.Board.value)
+        }
+        .padding(.leading, BoardReviewItemsList.lead).padding(.trailing, BoardReviewItemsList.trail)
+        .frame(minHeight: BoardLayout.sheetItemRow)
+        .background(hovering && focus.wrappedValue != part.id ? Theme.Look.Board.rowHover : .clear)
+        .onHover { hovering = $0 }
+        .contentShape(Rectangle())
+        .help(locked ?? "")
+        .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: part.id, onSpace: press, onReturn: press) {
+            focus.wrappedValue = part.id
+            press()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(part.title), \(part.figure)")
+        .accessibilityValue(check.spoken)
+        .accessibilityHint(locked ?? "")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityAction(.default, press)
     }
 }
 

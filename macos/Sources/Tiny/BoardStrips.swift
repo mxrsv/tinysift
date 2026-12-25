@@ -98,7 +98,7 @@ struct BoardClean: Equatable {
         if let cleaning {
             // D78: a running Clean looks like the scan: what it has processed so far in white, its count and percent, the white bar,
             // and the round button is Stop (D265), off while macOS's password dialog waits and once pressed.
-            let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
+            let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
             smart.graphic = .stop
             smart.target = cleaning.stopHeld ? nil : .smartCleanStop
             smart.state = .value(cleaning.processed)
@@ -135,7 +135,7 @@ struct BoardClean: Equatable {
             // Its arrow stays and opens the reason popover, with Scan Again and, while figures are kept, Review Last Scan (D151).
             smart.target = .reason
             let previous = cards.isEmpty ? Self.keptGroups(from: lastScan, activeIDs: pills)
-                : Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
+                : Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
             if !previous.isEmpty {
                 let total = previous.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
                 smart.state = .failed(CleanFigure.amount(total, mark: Self.mark(previous)))
@@ -157,7 +157,7 @@ struct BoardClean: Equatable {
             foundBytes = nil
             return
         }
-        let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) })
+        let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
         let total = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         foundBytes = total
         guard total > 0 else {
@@ -183,11 +183,15 @@ struct BoardClean: Equatable {
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
 
-    /// Largest first; ties keep the catalogue's order (the spec's "CLEAN adds up"). Empty groups drop.
+    /// Largest first; ties keep the catalogue's order (the spec's "CLEAN adds up"). Empty groups drop. Projects in use come last
+    /// whatever is ticked of them (`SmartCleanCard.isInUse`). The cards the Projects page takes out leave the order of the rest as it is.
     static func ordered(_ groups: [Group]) -> [Group] {
-        let order = Dictionary(CleanCatalog.smartCards.enumerated().map { ($1.card.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+        let last = SmartCleanBuildOutputSwitch.isOn ? CleanCatalog.recentProjectsID : nil
         return groups.filter { $0.bytes > 0 }.sorted {
-            $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
+            if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }
+            return $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
         }
     }
 

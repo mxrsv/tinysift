@@ -293,7 +293,7 @@ fn name_of(root: &Path) -> String {
 /// A linked git worktree: `.git` is a file whose `gitdir:` (absolute, or
 /// relative to the root) names an admin folder holding a `commondir` file. A
 /// submodule's `.git/modules/<x>` has none, so it is not flagged.
-fn is_linked_worktree(root: &Path) -> bool {
+pub(crate) fn is_linked_worktree(root: &Path) -> bool {
     let git = root.join(".git");
     if !std::fs::symlink_metadata(&git).is_ok_and(|m| m.is_file()) {
         return false;

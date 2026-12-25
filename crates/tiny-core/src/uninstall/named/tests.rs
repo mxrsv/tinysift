@@ -415,3 +415,155 @@ fn an_unread_folder_of_apps_holds_only_what_was_found_by_name() {
         "{items:?}"
     );
 }
+
+// What the app's own files say (spec 2026-12-25-uninstall-general-rules, U4).
+
+fn resource(app: &AppEntry, name: &str, text: &str) {
+    let folder = app.path.join("Contents/Resources");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(name), text).unwrap();
+}
+
+#[test]
+fn a_folder_a_browser_declares_below_its_vendors_is_found_and_the_vendors_is_not() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[("CrProductDirName", "Google/Chrome")]);
+    for folder in ["Google/Chrome", "Google/Chrome Beta", "Google/Drive"] {
+        mac.folder(&format!("Application Support/{folder}"));
+        mac.folder(&format!("Logs/{folder}"));
+    }
+    mac.folder("Caches/Google/Chrome");
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(names(&items), ["Google/Chrome", "Google/Chrome"]);
+    assert!(items.iter().all(|i| i.ownership == Ownership::Named));
+    // A second app that keeps the same folder locks it.
+    let fork = mac.app(
+        "Fork",
+        Some("org.fork.App"),
+        &[("CrProductDirName", "Google/Chrome")],
+    );
+    for item in mac.scan_with(&app, std::slice::from_ref(&fork)) {
+        assert!(matches!(item.ownership, Ownership::ReportOnly { .. }));
+    }
+    let inventory = [app.clone(), fork];
+    let claims = LeftoverClaims::new(ID, &app.path, &inventory);
+    let claimant = |by_name| claims.claimant(&items[0].path, by_name);
+    assert_eq!(claimant(true).as_deref(), Some("Fork"));
+    assert_eq!(claimant(false), None);
+}
+
+#[test]
+fn a_declared_folder_never_leads_out_of_its_place_or_to_a_vendors_folder() {
+    for product in [
+        "../Fixture",
+        "/Fixture",
+        "a/b/Fixture",
+        "Google",
+        "Google/..",
+        "ab/Fixture",
+    ] {
+        let mac = Mac::new();
+        let app = mac.app("X", Some(ID), &[("CrProductDirName", product)]);
+        for folder in [
+            "Fixture",
+            "Application Support/a/b/Fixture",
+            "Application Support/ab/Fixture",
+        ] {
+            mac.folder(folder);
+        }
+        mac.folder("Application Support/Google/Chrome");
+        let items = mac.scan_with(&app, &[]);
+        assert!(
+            items
+                .iter()
+                .all(|i| matches!(i.ownership, Ownership::ReportOnly { .. })),
+            "{product}: {items:?}"
+        );
+    }
+}
+
+#[test]
+fn a_jetbrains_tool_names_its_own_version_folder() {
+    let mac = Mac::new();
+    for (id, found) in [("com.jetbrains.intellij", 3), ("com.other.intellij", 0)] {
+        let app = mac.app("Idea", Some(id), &[]);
+        resource(
+            &app,
+            "product-info.json",
+            r#"{"dataDirectoryName": "IntelliJIdea2026.3"}"#,
+        );
+        for place in PLACES {
+            mac.folder(&format!("{place}/JetBrains/IntelliJIdea2026.3"));
+            mac.folder(&format!("{place}/JetBrains/IntelliJIdea2025.1"));
+        }
+        assert_eq!(mac.scan_with(&app, &[]).len(), found, "{id}");
+    }
+}
+
+#[test]
+fn an_electron_updaters_cache_is_found_by_the_name_its_file_gives() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[]);
+    mac.folder("Caches/fixture-updater");
+    mac.folder("Application Support/fixture-updater");
+    assert!(mac.scan_with(&app, &[]).is_empty());
+    for line in ["fixture-updater", "'fixture-updater'"] {
+        resource(
+            &app,
+            "app-update.yml",
+            &format!("provider: generic\nupdaterCacheDirName: {line}\n"),
+        );
+        assert_eq!(names(&mac.scan_with(&app, &[])), ["Caches/fixture-updater"]);
+    }
+}
+
+/// An app that keeps `Acme` and, below it, `Acme/Paint`: moving the first takes
+/// the second along, and whatever another app keeps there.
+#[test]
+fn a_folder_inside_another_is_not_listed_beside_it_and_keeps_it_when_kept() {
+    let mac = Mac::new();
+    let keys = [("CFBundleName", "Acme"), ("CrProductDirName", "Acme/Paint")];
+    let app = mac.app("X", Some(ID), &keys);
+    mac.folder("Application Support/Acme/Paint");
+    mac.folder("Application Support/Acme/Paint Beta");
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(names(&items), ["Application Support/Acme"]);
+    assert_eq!(items[0].ownership, Ownership::Named);
+    for product in ["Acme/Paint Beta", "Paint"] {
+        let other = mac.app("Beta", Some("org.b.App"), &[("CrProductDirName", product)]);
+        let items = mac.scan_with(&app, &[other]);
+        let outer = items.iter().find(|item| item.path.ends_with("Acme"));
+        assert!(
+            matches!(outer.unwrap().ownership, Ownership::ReportOnly { .. }),
+            "{product}"
+        );
+    }
+}
+
+#[test]
+fn a_declared_folder_the_identifier_finds_too_is_listed_once() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[("CrProductDirName", ID)]);
+    mac.folder(&format!("Caches/{ID}"));
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(items.len(), 1);
+    assert_ne!(items[0].ownership, Ownership::Named);
+}
+
+/// APFS finds a folder in any letter case; the item is named as the disk does.
+#[test]
+fn a_declared_folder_is_nested_whatever_its_letter_case() {
+    let mac = Mac::new();
+    let keys = [("CFBundleName", "acme"), ("CrProductDirName", "Acme/Paint")];
+    let app = mac.app("X", Some(ID), &keys);
+    mac.folder("Application Support/acme/paint");
+    assert_eq!(
+        names(&mac.scan_with(&app, &[])),
+        ["Application Support/acme"]
+    );
+    let other = mac.app("Paint", Some("org.b.App"), &[]);
+    let items = mac.scan_with(&app, &[other]);
+    assert!(items
+        .iter()
+        .all(|item| matches!(item.ownership, Ownership::ReportOnly { .. })));
+}

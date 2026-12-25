@@ -19,11 +19,11 @@ ZERO_SIG = base64.b64encode(bytes(64)).decode('ascii')
 OTHER_SIG = base64.b64encode(bytes(reversed(range(64)))).decode('ascii')
 
 
-def feed(version='0.1.3', build=3, signature=ED_SIG, length=len(DMG_BYTES)):
+def feed(version='0.1.3', build=3, signature=ED_SIG, length=len(DMG_BYTES), extra=''):
     sig_attr = f' sparkle:edSignature="{signature}"' if signature is not None else ''
     len_attr = f' length="{length}"' if length is not None else ''
     return (f'<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
-            f'<sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>{version}</sparkle:shortVersionString>'
+            f'<sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>{version}</sparkle:shortVersionString>{extra}'
             f'<enclosure url="https://github.com/mxrsv/tinysift/releases/download/app-v{version}/TinySift-{version}.dmg"'
             f'{len_attr}{sig_attr}/>'
             '</item></channel></rss>')
@@ -102,6 +102,7 @@ elif name=='gh':
    if state.get('cask_cas_fail'):write('cask-conflict');sys.exit(1)
    body=json.loads(pathlib.Path(a[a.index('--input')+1]).read_text())
    if body['sha']!='casksha':fail()
+   (s/'published-cask.rb').write_bytes(base64.b64decode(body['content']))
    write('cask');sys.exit(0)
   endpoint=a[1]
   if '/releases/tags/' in endpoint:
@@ -127,7 +128,7 @@ elif name=='gh':
     print('gh: Not Found (HTTP 404)',file=sys.stderr);sys.exit(1)
    print(json.dumps({'object':{'type':'commit','sha':state.get('tag_commit',state.get('head','b'*40))}}))
   elif '/contents/' in endpoint:
-   text='cask "tinysift" do\n  version "'+state.get('cask_version','0.1.3')+'"\n  sha256 "'+state.get('cask_sha','c'*64)+'"\nend\n'
+   text='cask "tinysift" do\n  version "'+state.get('cask_version','0.1.3')+'"\n  sha256 "'+state.get('cask_sha','c'*64)+'"\n'+state.get('cask_extra','')+'end\n'
    data={'content':base64.b64encode(text.encode()).decode(),'sha':'casksha'}
    if '--jq' in a:print(data[a[a.index('--jq')+1][1:]])
    else:print(json.dumps(data))
@@ -300,6 +301,25 @@ cmd_{command} 0.1.4 {args}
         (self.site / 'scripts/sync-releases.mjs').unlink()
         self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.3'), released=True)
         self.assert_blocked(self.run_shell())
+
+    def test_a_feed_that_excludes_intel_is_rejected(self):
+        arm_only = '<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>'
+        (self.dir / 'candidate.xml').write_text(feed('0.1.4', 4, extra=arm_only))
+        result = self.run_shell()
+        self.assert_blocked(result)
+        self.assertIn('excludes Intel Macs', result.stderr)
+
+    def test_the_cask_stops_refusing_intel(self):
+        self.state['cask_extra'] = '  depends_on arch: :arm64\n  depends_on macos: ">= :sonoma"\n'
+        preview = self.run_shell(args='--dry-run')
+        self.assertIn('<   depends_on arch: :arm64', preview.stdout)
+        self.assertEqual(self.run_shell().returncode, 0)
+        cask = (self.dir / 'published-cask.rb').read_text()
+        self.assertEqual(cask, f'cask "tinysift" do\n  version "0.1.4"\n  sha256 "{SHA}"\n  depends_on macos: ">= :sonoma"\nend\n')
+        # A cask already at this version still loses the line.
+        self.state.update(feed=feed('0.1.4', 4), releases_json=releases_json('0.1.4'), released=True, cask_version='0.1.4', cask_sha=SHA)
+        self.assertEqual(self.run_shell().returncode, 0)
+        self.assertEqual(self.writes(), ['cask'])
 
     def test_unknown_publish_flag_is_rejected(self):
         self.assert_blocked(self.run_shell('publish', args='--dryrun'))
@@ -501,12 +521,22 @@ cmd_{command} 0.1.4 {args}
             self.env[name] = 'https://test.invalid/' + name
         self.env['WRITES'] = str(self.dir / 'writes')
         stubs = f"""app_ci_covering() {{ echo {COMMIT}; }}
+arch() {{ [ "$1" = -x86_64 ] && {{ [ "$2" = /usr/bin/true ] || echo "intel ${{*:2}}" >> "$WRITES"; }}; }}
 security() {{ echo '  1) ABC "Developer ID Application: Fixture"'; }}
 xcrun() {{ :; }}
+rust_builds_for_intel() {{ :; }}
 prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT} ''; exit $?"""
         result = self.run_shell('prepare', extra=stubs)
         log = (self.work / 'build.log').read_text() if (self.work / 'build.log').exists() else ''
         self.assertEqual(result.returncode, 0, result.stderr + log)
+        intel = 'intel macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test'
+        self.assertEqual(self.writes(), [f'{name}=unset' for name in self.OVERRIDES] + [intel])
+        no_target = self.run_shell('prepare', extra=stubs.replace('rust_builds_for_intel() { :;', 'rust_builds_for_intel() { return 1;'))
+        self.assertIn('rustup target add x86_64-apple-darwin', no_target.stderr)
+        self.assertEqual(self.writes(), [])
+        without_rosetta = self.run_shell('prepare', extra=stubs.replace('arch() {', 'arch() { return 1;'))
+        self.assertEqual(without_rosetta.returncode, 0, without_rosetta.stderr)
+        self.assertIn('NOT CHECKED: this Mac has no Rosetta', without_rosetta.stdout)
         self.assertEqual(self.writes(), [f'{name}=unset' for name in self.OVERRIDES])
 
     def test_the_dmg_must_carry_the_feed_and_key_of_its_commit(self):
