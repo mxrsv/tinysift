@@ -49,6 +49,8 @@ struct BoardReview: Equatable {
         let inUse: String?
         /// What open apps hold back of it (`SmartCleanHeldCaches`), under its line.
         var held: [SmartCleanHeldCaches.Line] = []
+        /// The last scan left sandboxed apps out of it.
+        var sandboxed: SandboxedAppsLine?
         /// Everything of it is held back: its box is off and there is nothing to open.
         var heldOnly = false
 
@@ -56,6 +58,8 @@ struct BoardReview: Equatable {
         var quiet: Bool { check == .off || check == nil }
         /// Its items open inside the row (D80); a kept scan's row has none to show.
         var discloses: Bool { check != nil && !heldOnly }
+        /// Why its box is off when `heldOnly`.
+        var offReason: String { held.isEmpty ? SandboxedAppsLine.onlyReason : BoardReview.heldOnlyReason }
     }
 
     enum Body: Equatable {
@@ -223,10 +227,11 @@ struct BoardReview: Equatable {
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
                                 xcode: XcodePresence = .system, folder: String? = nil,
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
-                                adding: String? = nil) -> BoardReview {
+                                adding: String? = nil, containersReadable: Bool = false) -> BoardReview {
         let held = HeldCachesSwitch.isOn
             ? SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
-        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held)
+        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held,
+                           sandboxed: SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: containersReadable))
         if let adding, review.body == .groups {
             review.adding = adding
             review.cleanHeld = adding
@@ -243,7 +248,8 @@ struct BoardReview: Equatable {
     }
 
     @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence,
-                                         folder: String?, held: [String: [SmartCleanHeldCaches.Line]]) -> BoardReview {
+                                         folder: String?, held: [String: [SmartCleanHeldCaches.Line]],
+                                         sandboxed: SandboxedAppsLine?) -> BoardReview {
         let status = SmartCleanStatus.of(clean)
         let age = clean.lastScan.map { "scanned \($0.age(at: now))" }
         switch status.mode {
@@ -255,7 +261,7 @@ struct BoardReview: Equatable {
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
-            if results.rows.isEmpty, held.isEmpty {
+            if results.rows.isEmpty, held.isEmpty, scanning || sandboxed == nil {
                 let emptyLead = folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing
                 var review = BoardReview(body: scanning ? .scanning : .nothing,
                                          subtitle: scanning ? BoardTileContent.scanning : [emptyLead, age].compactMap { $0 }.joined(separator: " · "),
@@ -280,8 +286,22 @@ struct BoardReview: Equatable {
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
             if HeldCachesSwitch.isOn { review.place(held, categories: clean.heldCategories, entries: clean.smartCards) }
+            if let sandboxed { review.place(sandboxed, entries: clean.smartCards) }
             return review
         }
+    }
+
+    /// Puts the line about sandboxed apps in App Caches, under its row or as a row of its own when nothing else of it was found.
+    @MainActor private mutating func place(_ sandboxed: SandboxedAppsLine, entries: [CleanCatalog.SmartEntry]) {
+        let id = SandboxedAppsLine.cardID
+        guard let card = entries.first(where: { $0.card.id == id })?.card else { return }
+        if !rows.contains(where: { $0.id == id }) {
+            rows.append(Row(id: id, name: CleanCatalog.cardNames[id] ?? card.title, symbol: SmartCleanGroupSymbol.of(id), pill: card.pill,
+                            pillWarns: card.tone == .danger, figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil, heldOnly: true))
+        }
+        for index in rows.indices where rows[index].id == id { rows[index].sandboxed = sandboxed }
+        empty.removeAll { $0.id == id }
+        emptySections = emptySections.compactMap { $0.without(id) }
     }
 
     /// Puts the held lines in their groups, in place of the line over the list (A1): under the row a group has, or as a row of its own

@@ -225,8 +225,8 @@ afresh. How the app presents this is in the [desktop guide](https://tinysift.app
 
 ## Your own files
 
-`downloads-old`, `screenshots-old`, `mail-attachments` and `browser-offline-data` hold files nothing recreates; once
-removed, only the Trash brings them back. Selecting one of these categories selects every
+`downloads-old`, `screenshots-old`, `mail-attachments`, `browser-offline-data` and `app-offline-data` hold files nothing
+recreates; once removed, only the Trash brings them back. `app-offline-data` refuses `--hard` for that reason. Selecting one of these categories selects every
 file it lists, including ones that look private such as keys or recovery codes. Read the
 plan, and untick what you want to keep with `--review-paths`. The desktop app flags
 private-looking downloads and never ticks them for you.

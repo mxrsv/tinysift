@@ -39,7 +39,7 @@ struct BoardReviewItemsList: View {
             } else {
                 let shown = items.shown(expanded: expanded)
                 ForEach(shown) { item in
-                    BoardReviewItemRow(item: item, showsTool: items.showsTool, ticked: ticked.contains(item.id), locked: locked,
+                    BoardReviewItemRow(item: item, showsTool: items.showsTool, mark: item.mark(ticked), locked: locked,
                                        keep: keep(item),
                                        focus: $focused, tick: { tick(item) })
                 }
@@ -138,7 +138,7 @@ struct BoardReviewItemsList: View {
 private struct BoardReviewItemRow: View {
     let item: BoardReviewItems.Item
     let showsTool: Bool
-    let ticked: Bool
+    let mark: ListCheck
     let locked: String?
     let keep: CleanReviewKeep?
     var focus: FocusState<String?>.Binding
@@ -150,7 +150,7 @@ private struct BoardReviewItemRow: View {
     /// Under the pointer, on the keyboard's item, or (scenes) the item a scene draws as hovered.
     private var showsActions: Bool { hovering || focused || previewed == item.id }
     /// A tickable item left unticked reads gray, as the group's figure does.
-    private var quiet: Bool { item.tickable && !ticked }
+    private var quiet: Bool { item.tickable && mark == .off }
 
     private var line: String {
         [item.row.line(head: showsTool), item.row.folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -161,7 +161,7 @@ private struct BoardReviewItemRow: View {
             Group {
                 if item.tickable {
                     // No focus stop of its own: the row is the stop, and Return ticks it (as the Review panel's rows).
-                    LookTickBox(mark: ticked ? .on : .off)
+                    LookTickBox(mark: mark == .off ? .off : mark == .on ? .on : .mixed)
                         .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
                         .tickPress(enabled: locked == nil, keyboard: false, action: tick)
                         .help(locked ?? "")
@@ -193,7 +193,7 @@ private struct BoardReviewItemRow: View {
                           onSpace: quickLook, onReturn: tick) { focus.wrappedValue = item.id }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.row.name, line, item.row.size].filter { !$0.isEmpty }.joined(separator: ", "))
-        .accessibilityValue(item.tickable ? CleanReviewTick.spoken(ticked ? .on : .off) : "")
+        .accessibilityValue(item.tickable ? CleanReviewTick.spoken(mark) : "")
         .accessibilityAddTraits(item.tickable ? .isToggle : [])
         .accessibilityAction(.default) { if item.tickable, locked == nil { tick() } }
         .accessibilityAction(named: "Quick Look") { quickLook() }

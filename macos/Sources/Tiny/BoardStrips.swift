@@ -183,14 +183,9 @@ struct BoardClean: Equatable {
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
 
-    private static let orderWithProjects = Dictionary(CleanCatalog.smartCards(projectsOn: true).enumerated().map { ($1.card.id, $0) },
-                                                      uniquingKeysWith: { first, _ in first })
-    private static let orderWithoutProjects = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
-                                                         uniquingKeysWith: { first, _ in first })
-
     /// Largest first; ties keep the catalogue's order (the spec's "CLEAN adds up"). Empty groups drop.
     static func ordered(_ groups: [Group]) -> [Group] {
-        let order = ProjectsPageSwitch.isOn ? orderWithProjects : orderWithoutProjects
+        let order = Dictionary(CleanCatalog.smartCards.enumerated().map { ($1.card.id, $0) }, uniquingKeysWith: { first, _ in first })
         return groups.filter { $0.bytes > 0 }.sorted {
             $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
         }

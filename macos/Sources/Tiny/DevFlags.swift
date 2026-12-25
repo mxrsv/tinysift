@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
     case heldCaches = "TinyDevHeldCaches"
+    /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
+    case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .heldCaches: "Caches Held by Open Apps"
+        case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         }
     }
 }

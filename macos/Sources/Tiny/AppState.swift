@@ -551,6 +551,10 @@ final class AppState {
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
+        clean.readsContainers = { [weak self] in
+            guard let self else { return false }
+            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
+        }
         clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.

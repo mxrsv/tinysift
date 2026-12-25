@@ -31,6 +31,7 @@ extension Main {
         let after = scene == .boardResultTrash ? LookSmartCleanScene.freeBefore : LookSmartCleanScene.freeAfter
         var readings: [Int64] = [LookSmartCleanScene.freeBefore, after]
         clean.runRecorder.readFreeSpace = { readings.isEmpty ? nil : readings.removeFirst() }
+        clean.readsContainers = { true }
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         if scene == .boardResultTrash { clean.setTrashesRebuilt(true) }
         switch scene {

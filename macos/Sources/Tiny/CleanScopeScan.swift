@@ -8,10 +8,10 @@ extension CleanState {
     static let appOrphansID = "app-orphans"
     /// The only IDs a scoped scan may name. Core ignores unknown IDs, and names like `docker-volumes` bypass its risk
     /// filter, so this list is what keeps them out.
-    static let requestableIDs: Set<String> = Set(CleanCatalog.offeredIDs).union([appOrphansID])
+    static var requestableIDs: Set<String> { Set(CleanCatalog.offeredIDs).union([appOrphansID]) }
 
     /// What an all-categories scan (`options.categories` empty) covers.
-    static let fullScanIDs = requestableIDs
+    static var fullScanIDs: Set<String> { requestableIDs }
 
     /// The scan refreshed every category the card screens offer: the old all-categories scan, or Smart Clean's list of them all.
     static func isFullScan(_ requested: [String]) -> Bool {

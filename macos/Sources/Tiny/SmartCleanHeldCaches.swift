@@ -19,15 +19,20 @@ enum HeldCachesSwitch {
 }
 
 enum SmartCleanHeldCaches {
-    /// The two categories that called a running app's folder refused before core reported it as held.
-    private static let toldAsRefused: Set<String> = ["electron-app-caches", "dev-tool-caches"]
+    /// The categories that say a running app's folder was left out while the switch is off: two did before core reported it as held.
+    private static let toldAsRefused: Set<String> = ["electron-app-caches", "dev-tool-caches", "sandbox-caches", "group-caches", "app-offline-data"]
 
-    /// `categories` while the switch is off: no held folder, and the words those two had before (`Linear is running`), one per app.
+    private static let cardsOfTheirOwn: Set<String> = ["group-caches", "app-offline-data"]
+
+    /// `categories` while the switch is off: no held folder, and the words such a category had before (`Linear is running`), one per app.
     static func withoutHeld(_ categories: [FfiCleanCategory]) -> [FfiCleanCategory] {
         categories.map { category in
             guard !category.held.isEmpty else { return category }
             var category = category
-            if toldAsRefused.contains(category.id) {
+            // A group with nothing else in it draws no refused line: say its app is open, never that nothing was found.
+            if cardsOfTheirOwn.contains(category.id), category.candidates.isEmpty, category.status == .found {
+                category.status = .appRunning(app: category.held[0].process)
+            } else if toldAsRefused.contains(category.id) {
                 var seen: Set<String> = []
                 category.refused += category.held.filter { seen.insert($0.process).inserted }
                     .map { FfiRefusedPath(path: $0.path, reason: "\($0.process) is running") }

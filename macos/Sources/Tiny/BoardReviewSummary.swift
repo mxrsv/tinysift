@@ -177,6 +177,12 @@ struct BoardReviewEmptySection: Equatable, Identifiable {
     var id: Reason { reason }
     var title: String { reason.rawValue }
 
+    /// The section without the group `id`; nil when nothing else is in it.
+    func without(_ id: String) -> BoardReviewEmptySection? {
+        let left = groups.filter { $0.id != id }
+        return left.isEmpty ? nil : BoardReviewEmptySection(reason: reason, groups: left)
+    }
+
     /// One section per reason that has a group, each keeping the order given.
     static func make(_ groups: [(id: String, name: String, reason: Reason)]) -> [BoardReviewEmptySection] {
         Reason.allCases.compactMap { reason in
