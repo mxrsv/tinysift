@@ -77,7 +77,8 @@ cannot affect, by the paths the [`changes` job](../../.github/workflows/ci.yml) 
   [`check-scene-text.py`](../../scripts/check-scene-text.py) still judges every scene.
 - When only app code changed, `macos-app` draws the scenes from a debug build (`TINY_BUILD_CONFIG=debug`), which draws the same
   pictures, and the `macos` job makes the release build and checks the packaged app beside it. A change to Rust, the package,
-  resources, the build scripts or the workflow draws from the release build.
+  resources, the build scripts or the workflow draws from the release build, made universal (`TINY_UNIVERSAL=1`): the one place CI
+  compiles the app for Intel. The scenes run its Apple silicon half.
 - The `rust` and `fix-tests` jobs run only for a Rust input.
 - When the `macos` job fails, `stop-early` cancels the run to free its runner. GitHub shows that run as cancelled.
 
@@ -168,6 +169,7 @@ On a Mac, [`build-tiny-ffi.sh`](../../scripts/build-tiny-ffi.sh) keeps finished 
   included), the Rust, C and SDK versions, and the Cargo settings and variables read from outside the checkout.
 - The binding generator is cached as one binary, so a miss leaves only the release build in the worktree's `target/`.
 - The 12 bridges and 3 generators used last are kept. The folder is safe to delete when no build is running.
+- A universal bridge (`TINY_UNIVERSAL=1`) has its own entry, so it never replaces the one for this Mac alone.
 - A distribution build and CI never use it. `TINY_FFI_CACHE=` (empty) turns it off for one build; an absolute path moves it.
 - [`test-ffi-cache.py`](../../scripts/test-ffi-cache.py) checks all of this over a stand-in `cargo`.
 
