@@ -70,6 +70,10 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   every project and uses the days it passes as `build_output_safe_days` (7 by default, never fewer:
   `BUILD_OUTPUT_SAFE_DAYS`): Safe only inside git with every fact checked, Review otherwise,
   including outside git (`NotGitRepo`).
+- **Quiet** (`quiet_worktrees`) — Nobody has worked in a project for the time its kind asks: 4 hours for a merged worktree, a day for
+  any other linked worktree, `build_output_safe_days` for a main checkout
+  ([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs)). Unlike idle, an old uncommitted change does not
+  count against it. Not: sleeping (90 days, the Projects page's word).
 - **Section** (`Section`, `FfiCleanSection`) — Where the app groups a category's movable items by
   what to expect afterwards: **Rebuilt automatically**, **Project build output** (`node-modules`,
   `rust-targets`, `build-folders`, which a build or install recreates but which hold a project's

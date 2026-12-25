@@ -41,6 +41,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | D3 | Build output in use has its own group, last in the list, unticked and not counted in the found figure (owner, 2026-12-24, on the picture). | Recent Projects reads `In use · not counted`. | AC6 |
 | D4 | Build output outside git is listed inside Project Output, unticked (owner, 2026-12-24, on the picture). | A `Not in git` line under `Merged or idle`. | AC6 |
 | D5 | Behind a switch, with a High review before anyone asks to merge (owner, 2026-12-24). | A new `DevFlag`; off, both screens read as today. | AC8 |
+| D6 | Build it now instead of after 0.17.0, then scan to see how much it finds (owner, 2026-12-25). Amends D1's timing only. | The code stays on its branch; the measurement only reads. | None: no behavior |
 
 ## Inferred, not decided
 
@@ -56,6 +57,10 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | A folder's Smart Clean, which already has both groups, follows the same rule. | One rule in core |
 | Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
+| Select all leaves Recent Projects out; clearing it clears a hand tick there too. | Agent's choice: "not counted" would otherwise turn into 20 GB with one click |
+| A `__pycache__` follows the new rule, since Python writes it again by itself; only virtualenvs keep the old one. | Agent's choice |
+| Once a work tree's `HEAD`, index or last commit is recent enough to keep it in use, the scan asks git nothing more about it: the answer cannot change, and git is the slow part. | Agent's choice: scan time |
+| Project Output's open row lists `Merged or idle` and `Not in git`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |
 
 ## Behavior and error cases
 
@@ -121,8 +126,8 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 ## Status
 
-- Next: step 1, once 0.17.0 is out (R6 of [release-0.17](2026-12-20-release-0.17.md)).
-- Checks run: the measurement above. No code is written.
-- Blockers: 0.17.0. The owner approved the picture on 2026-12-24.
+- Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
+- Next: the High review, then the native checks when the owner asks for a run (AC5 to AC8).
+- Blockers: none. The owner approved the picture on 2026-12-24.
 
 /goal AC1 to AC9 pass, and the owner accepts Smart Clean with build output in the real window
