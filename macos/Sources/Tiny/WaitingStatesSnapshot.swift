@@ -25,7 +25,7 @@ extension Main {
             sheet = AnyView(BoardReviewSheetView(review: BoardReview(body: .never, subtitle: CleanStageCopy.idleTitle, rows: []))
                 .boardHold(BoardHold(job: updates, holdsScan: true, queued: next, show: {}, queue: {}, cancel: {})))
         case .boardWaitingFooter, .boardWaitingStop:
-            let groups = DuplicatesFixture.named
+            let groups = boardDuplicatesGroups
             let scan = FfiDuplicatesScan(scanId: "scene", groups: groups.map(DuplicatesFixture.record), sharedGroupCount: 0, unreadableFolders: [],
                                          unreadFiles: [], filesChecked: 48_210, bytesRead: 21_800_000_000)
             let state = AppState(duplicatesEngine: DisplayDuplicatesEngine(scan: scan, groups: groups, stallsScan: false, keeperChanges: nil),
