@@ -1000,3 +1000,28 @@ fn an_app_installed_since_keeps_what_is_under_its_identifier() {
     ));
     assert!(trash.moved_names().is_empty());
 }
+
+/// The same for a helper that an app installed since carries too.
+#[test]
+fn an_app_installed_since_with_the_same_helper_keeps_what_the_helper_has() {
+    let world = World::new();
+    let part = "Caches/com.example.Fixture.Sync";
+    std::fs::create_dir_all(world.lib(part)).unwrap();
+    std::fs::write(world.lib(part).join("f"), b"1234").unwrap();
+    let trash = FakeTrash::default();
+    let preview = world.preview();
+    let studio = app_entry(&world.catalog.root, "Studio", Some("com.example.Studio"));
+    let helper = studio.path.join("Contents/Helpers/Sync.app/Contents");
+    std::fs::create_dir_all(&helper).unwrap();
+    let plist = "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>com.example.Fixture.Sync</string></dict></plist>";
+    std::fs::write(helper.join("Info.plist"), plist).unwrap();
+    world.catalog.apps.lock().unwrap().push(studio);
+    let refused = world.run(&trash, &preview, &[BUNDLE, part]);
+    assert!(matches!(
+        refused,
+        Err(FfiError::UninstallRefused {
+            refusal: FfiUninstallRefusal::NameClaimed { .. }
+        })
+    ));
+    assert!(trash.moved_names().is_empty());
+}

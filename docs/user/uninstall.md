@@ -31,14 +31,12 @@ app's helpers and extensions keep under identifiers of their own, `<id>.<anythin
 The report labels every line:
 
 - `app` — the `.app` bundle.
-- `cache` — `Caches/<id>`, the same for a helper or extension inside the app, and `Caches/<id>.ShipIt`, its updater's; the
-  app rebuilds them.
-- `data` — every other exact entry above (settings, app data, cookies, saved state, LaunchAgents), and those of a helper or
-  extension inside the app.
+- `cache` — `Caches/<id>`, and `Caches/<id>.ShipIt`, its updater's; the app rebuilds them.
+- `data` — every other exact entry above (settings, app data, cookies, saved state, LaunchAgents).
 - `name-match` — a folder directly inside `Application Support`, `Caches` or `Logs` whose whole name is
   the name the app declares for itself (letter case aside), such as `Application Support/Claude`.
   Many apps keep most of their data there. So is a folder the app's own files name, such as `Google/Chrome` for Chrome, and an entry
-  named `<id>.<anything>` that no part of the app has. It is **never removed** by `sift`, with or without `-y` or
+  named `<id>.<anything>`: a helper's or an extension's, which another app may carry too. It is **never removed** by `sift`, with or without `-y` or
   `--hard`: a name proves less than an identifier, and the menu has one answer for everything. Look
   inside before you delete one yourself: a command-line tool can use the same name, and so can an app
   outside the top level of `/Applications`, which `sift` does not read.

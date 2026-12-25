@@ -319,8 +319,32 @@ fn a_part_is_kept_when_an_app_of_the_maker_cannot_be_read_in_full() {
         fs::create_dir_all(other.path.join("Contents/Helpers/Odd.app")).unwrap();
         mac.file("Caches/com.example.Fixture.Sync/f");
         let listed = mac.listed(&app, &[other]);
-        assert_eq!(listed[0].1 != CACHE, is_held);
+        let expected = if is_held {
+            held(REASON_UNREAD_PART)
+        } else {
+            CACHE
+        };
+        assert_eq!(listed[0].1, expected);
     }
+}
+
+/// `sift` sees fewer apps than the desktop and has one answer for every item; a
+/// folder of apps that cannot be read leaves the desktop no surer.
+#[test]
+fn a_part_inside_the_bundle_is_not_the_apps_for_sure_when_not_every_app_is_seen() {
+    let mac = Mac::new();
+    let app = mac.app("Fixture.app", ID);
+    mac.app(
+        "Fixture.app/Contents/Helpers/Sync.app",
+        "com.example.Fixture.Sync",
+    );
+    mac.file("Caches/com.example.Fixture.Sync/f");
+    let owned = |search| mac.scan(&app, &[], search).remove(0).ownership;
+    assert_eq!(owned(NameSearch::Narrow), Ownership::Named);
+    assert!(matches!(
+        owned(NameSearch::Hold),
+        Ownership::ReportOnly { .. }
+    ));
 }
 
 #[test]

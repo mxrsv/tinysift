@@ -142,6 +142,32 @@ pub(crate) fn read_launch_program(_plist_path: &Path) -> LaunchProgram {
     LaunchProgram::Unknown
 }
 
+/// Every absolute path in the arguments of the launch job in `plist_path`: the
+/// script a shell runs, say.
+#[cfg(target_os = "macos")]
+pub(crate) fn read_launch_argument_paths(plist_path: &Path) -> Vec<std::path::PathBuf> {
+    use objc2_foundation::{NSArray, NSString};
+
+    with_dictionary(plist_path, |dict| {
+        let arguments = dict.objectForKey(&NSString::from_str("ProgramArguments"))?;
+        let arguments = arguments.downcast::<NSArray>().ok()?;
+        let texts = (0..arguments.count())
+            .map(|index| arguments.objectAtIndex(index))
+            .filter_map(|value| Some(value.downcast::<NSString>().ok()?.to_string().into()));
+        Some(
+            texts
+                .filter(|path: &std::path::PathBuf| path.is_absolute())
+                .collect(),
+        )
+    })
+    .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_launch_argument_paths(_plist_path: &Path) -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
 /// The path of the app a sandbox container was made for, from the container's
 /// own record (`.com.apple.containermanagerd.metadata.plist`).
 #[cfg(target_os = "macos")]

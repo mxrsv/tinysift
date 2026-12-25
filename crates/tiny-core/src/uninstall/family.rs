@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use super::gone::{app_labels, bundle_ids_inside, is_macos_own};
+use super::gone::{app_labels, bundle_ids_inside, is_macos_own, vendor};
 use super::ownership::{
     leftover_item, matching_entries, same_entry, valid_bundle_id, LeftoverClass, Match,
 };
@@ -75,6 +75,8 @@ pub(super) const EDITIONS: [&str; 15] = [
 ];
 
 const REASON_EDITION: &str = "it may belong to another edition of this app";
+const REASON_UNREAD_PART: &str =
+    "another app of the same maker could not be read in full, so it may use this too";
 const REASON_JOB: &str = "a background job that runs a program inside this app";
 
 /// `id` with a dot and more after it, without letter case.
@@ -100,9 +102,17 @@ pub(super) struct OtherParts<'a> {
     id: &'a str,
     app_path: &'a Path,
     inventory: &'a [AppEntry],
-    /// Each with its app's name. Read once, and only when something is asked:
+    /// Read once, and only when something is asked:
     /// it walks every installed app.
-    read: OnceCell<Vec<(String, String)>>,
+    read: OnceCell<Vec<OtherPart>>,
+}
+
+struct OtherPart {
+    id: String,
+    /// The name of the app that has it.
+    app: String,
+    /// The app could not be read in full, so it is only not ruled out.
+    is_guess: bool,
 }
 
 impl<'a> OtherParts<'a> {
@@ -115,7 +125,7 @@ impl<'a> OtherParts<'a> {
         }
     }
 
-    fn read(&self) -> &[(String, String)] {
+    fn read(&self) -> &[OtherPart] {
         self.read.get_or_init(|| {
             self.inventory
                 .par_iter()
@@ -125,16 +135,18 @@ impl<'a> OtherParts<'a> {
                 .flat_map_iter(|entry| {
                     let (mut ids, complete) = bundle_ids_inside(&entry.path);
                     ids.extend(entry.bundle_id.clone());
-                    // One of the same maker that cannot be read in full may
-                    // hold any of them.
-                    if !complete && ids.iter().any(|other| same_maker(other, self.id)) {
-                        ids.push(self.id.to_string());
-                    }
-                    ids.into_iter()
-                        .filter(|other| {
-                            other.eq_ignore_ascii_case(self.id) || extends(other, self.id)
+                    // One of the same maker may hold any of them.
+                    let is_guess =
+                        !complete && ids.iter().any(|other| vendor(other) == vendor(self.id));
+                    let own = ids.into_iter().filter(|other| extends(other, self.id));
+                    let guess = is_guess.then(|| self.id.to_string());
+                    own.map(|id| (id, false))
+                        .chain(guess.map(|id| (id, true)))
+                        .map(|(id, is_guess)| OtherPart {
+                            id,
+                            app: entry.name.clone(),
+                            is_guess,
                         })
-                        .map(|other| (other, entry.name.clone()))
                 })
                 .collect()
         })
@@ -142,13 +154,16 @@ impl<'a> OtherParts<'a> {
 
     /// The other app that `part`, an identifier that extends `id`, belongs to:
     /// one that has it, one it extends in turn, or one that extends it.
-    fn claimant(&self, part: &str) -> Option<String> {
-        self.read()
-            .iter()
-            .find(|(other, _)| {
-                other.eq_ignore_ascii_case(part) || extends(part, other) || extends(other, part)
-            })
-            .map(|(_, app)| app.clone())
+    fn claimant(&self, part: &str) -> Option<&OtherPart> {
+        let claims = |other: &&OtherPart| {
+            other.id.eq_ignore_ascii_case(part)
+                || extends(part, &other.id)
+                || extends(&other.id, part)
+        };
+        let mut known = self.read().iter().filter(|other| !other.is_guess);
+        known
+            .find(claims)
+            .or_else(|| self.read().iter().find(claims))
     }
 
     /// The other app that a leftover found under a part's identifier belongs to
@@ -161,15 +176,8 @@ impl<'a> OtherParts<'a> {
             .filter(|(folder, _)| *folder == place)
             .filter_map(|(_, suffix)| part_in(name, suffix, self.id))
             .find_map(|part| self.claimant(part))
+            .map(|other| other.app.clone())
     }
-}
-
-/// Whether two identifiers start with the same two labels.
-fn same_maker(a: &str, b: &str) -> bool {
-    a.split('.')
-        .take(2)
-        .map(str::to_ascii_lowercase)
-        .eq(b.split('.').take(2).map(str::to_ascii_lowercase))
 }
 
 /// `<id>.<UUID or hardware address>.plist`: nothing but this Mac's own
@@ -269,9 +277,12 @@ pub(super) fn find_family(
             if !names_an_app && !is_inside && !is_updater {
                 continue;
             }
-            let found_as = if let Some(app) = others.claimant(part) {
-                Match::Named(Some(format!("{app} uses this name too")))
-            } else if is_updater || (is_inside && names_an_app) {
+            let found_as = if let Some(other) = others.claimant(part) {
+                Match::Named(Some(match other.is_guess {
+                    true => REASON_UNREAD_PART.into(),
+                    false => format!("{} uses this name too", other.app),
+                }))
+            } else if is_updater || (is_inside && names_an_app && search == NameSearch::On) {
                 Match::Exact(class)
             } else if EDITIONS
                 .iter()

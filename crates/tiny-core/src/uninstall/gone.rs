@@ -40,8 +40,9 @@ use rayon::prelude::*;
 
 mod names;
 
-use names::{join_folders, names_of, plain_folders, plain_name, tool_and_system_names};
+use names::{join_folders, names_of, plain_folders, plain_name, tools_and_system_parts};
 
+use super::named::SHARED_NAMES;
 use super::ownership::valid_bundle_id;
 use super::AppEntry;
 use crate::clean::fs_safe::{is_dir_safe, size_all_newest_checked};
@@ -49,7 +50,9 @@ use crate::clean::providers::app_orphans::{normalise, spotlight_bundle_ids};
 use crate::clean::scan_context::ScanContext;
 use crate::engine_error;
 use crate::error::Result;
-use crate::plist::{read_container_app, read_launch_program, LaunchProgram};
+use crate::plist::{
+    read_container_app, read_launch_argument_paths, read_launch_program, LaunchProgram,
+};
 use crate::runner::CommandRunner;
 
 /// An app whose files changed within this many days may still be in use from
@@ -171,14 +174,13 @@ impl PresentApps {
         self.programs.iter().any(|path| path.starts_with(folder))
     }
 
-    /// Whether `path` is a folder with a plain name that something on this Mac
-    /// goes by now, or that holds a program.
-    pub(super) fn claims_folder(&self, path: &Path) -> bool {
+    /// Whether `path` holds a program on this Mac now, or is a folder with a
+    /// plain name that something here goes by.
+    pub(super) fn claims_path(&self, path: &Path) -> bool {
         let name = path.file_name().and_then(OsStr::to_str);
-        is_dir_safe(path)
-            && name.is_some_and(|name| {
-                !valid_bundle_id(name) && (self.uses_name(name) || self.runs_from(path))
-            })
+        self.runs_from(path)
+            || (is_dir_safe(path)
+                && name.is_some_and(|name| !valid_bundle_id(name) && self.uses_name(name)))
     }
 
     /// Whether something on this Mac has the vendor of `id`.
@@ -190,7 +192,7 @@ impl PresentApps {
 /// An identifier's first two labels, lowercased: identifiers are compared
 /// without case. Three when the second names a host or a runtime, whose apps have
 /// nothing else in common: `com.github.acme`, `com.electron.paint`.
-fn vendor(id: &str) -> Option<String> {
+pub(super) fn vendor(id: &str) -> Option<String> {
     let mut labels = id.split('.');
     let (first, second) = (labels.next()?, labels.next()?);
     if first.is_empty() || second.is_empty() {
@@ -287,7 +289,9 @@ pub fn present_apps(
             ids.extend(inside);
         }
     }
-    names.extend(tool_and_system_names(home));
+    let tools = tools_and_system_parts(home);
+    names.extend(tools.iter().filter_map(|tool| plain_name(tool)));
+    names.extend(SHARED_NAMES.iter().map(|name| normalise(name)));
     let running = crate::processes::running_executables();
     names.extend(running.iter().filter_map(|exe| plain_name(exe)));
     programs.extend(running.iter().cloned());
@@ -303,13 +307,22 @@ pub fn present_apps(
     for dir in system_dirs.iter().chain([&home.join(USER_LAUNCH_DIR)]) {
         for job in launch_jobs(dir)? {
             ids.push(job.label);
-            programs.extend(job.program);
+            programs.extend(job.programs);
         }
     }
     unidentified.sort();
     unidentified.dedup();
     let mut present = PresentApps::from_ids(ids);
     present.names.extend(names);
+    if full_access {
+        // A tool in `/usr/local/bin` is often a link to where it is.
+        let links: Vec<PathBuf> = programs
+            .par_iter()
+            .chain(&tools)
+            .filter_map(|path| fs::canonicalize(path).ok().filter(|real| real != path))
+            .collect();
+        programs.extend(links);
+    }
     present.programs = programs;
     present.unidentified = unidentified;
     Ok(present)
@@ -334,7 +347,8 @@ fn is_gone(program: &Path) -> bool {
 struct LaunchJob {
     /// The name of its file, which is its identifier by convention.
     label: String,
-    program: Option<PathBuf>,
+    /// What it runs, and the paths it is given: a shell's script.
+    programs: Vec<PathBuf>,
 }
 
 /// The launch jobs in `dir` without those whose program is gone. A missing
@@ -358,7 +372,10 @@ fn launch_jobs(dir: &Path) -> Result<Vec<LaunchJob>> {
             if !program.as_deref().is_some_and(is_gone) {
                 jobs.push(LaunchJob {
                     label: label.to_string(),
-                    program,
+                    programs: program
+                        .into_iter()
+                        .chain(read_launch_argument_paths(&entry.path()))
+                        .collect(),
                 });
             }
         }
@@ -756,6 +773,13 @@ pub fn find_gone_apps(
         .into_iter()
         .partition(|found| present.claims(&found.id));
     let mut kept = groups(found);
+    // An app can have installed others in its own folder, which stay with it.
+    kept.retain(|group| {
+        !group
+            .found
+            .iter()
+            .any(|found| present.runs_from(&found.path))
+    });
     // What proves no app makes no row, but a recent change in it still says
     // that its vendor is in use.
     let vendors: HashSet<Option<String>> = kept
@@ -1283,10 +1307,15 @@ mod tests {
         // Paint's folder and not Steam's.
         assert_eq!(scan(&present), 3);
         let folder = home.path("Application Support/Paint");
-        assert!(!present.claims_folder(&folder));
+        assert!(!present.claims_path(&folder));
         present.programs.push(folder.join("bin/tool"));
         assert_eq!(scan(&present), 2);
-        assert!(present.claims_folder(&folder));
+        assert!(present.claims_path(&folder));
+        // Under the identifier too: the launcher is gone, a game it installed is not.
+        let named = home.path("Containers/com.acme.Paint");
+        present.programs = vec![named.join("Data/Game.app")];
+        assert_eq!(scan(&present), 1);
+        assert!(present.claims_path(&named));
     }
 
     #[test]

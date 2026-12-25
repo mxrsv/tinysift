@@ -711,8 +711,8 @@ is on, so a release build does not look.
 **The app's other entries and its parts.** With `by_name`, [`family.rs`](../../crates/tiny-core/src/uninstall/family.rs) also looks for the
 app's own identifier in the places the exact rule leaves out, which are its data like the rest, and for identifiers that extend it
 (`<id>.Share`). One of those is report-only when another installed app has it, itself or in a helper inside it (`OtherParts`), or when the next word names an
-edition; the app's when only its bundle holds a helper with it (or for `Caches/<id>.ShipIt`); and `Ownership::Named` otherwise. A launch agent under another name that runs a
-program inside the bundle is report-only. A run rechecks every selected leftover against a fresh inventory (`leftover_claimant`) and refuses with
+edition; the app's when only its bundle holds a helper with it (or for `Caches/<id>.ShipIt`), which `sift` (`NameSearch::Narrow`) never concludes, since it sees only the top level of `/Applications`; and `Ownership::Named` otherwise. A launch agent under another name that runs a
+program inside the bundle is report-only. A run rechecks every selected leftover against a fresh inventory (`LeftoverClaims`) and refuses with
 `NameClaimed` when an app that has the identifier was installed since the preview. Each path is listed once, and an item inside another that can be
 removed is not listed beside it; one that holds a kept item is kept too (`settle_nested`).
 
@@ -726,8 +726,8 @@ it left a container or a saved window state, or settings and other data under on
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
 `notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
-running program or launch job's program is inside it
-([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+running program, tool or launch job's program is inside it
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not

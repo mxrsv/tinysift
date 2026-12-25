@@ -549,3 +549,21 @@ fn a_declared_folder_the_identifier_finds_too_is_listed_once() {
     assert_eq!(items.len(), 1);
     assert_ne!(items[0].ownership, Ownership::Named);
 }
+
+/// APFS finds a folder in any letter case; the item is named as the disk does.
+#[test]
+fn a_declared_folder_is_nested_whatever_its_letter_case() {
+    let mac = Mac::new();
+    let keys = [("CFBundleName", "acme"), ("CrProductDirName", "Acme/Paint")];
+    let app = mac.app("X", Some(ID), &keys);
+    mac.folder("Application Support/acme/paint");
+    assert_eq!(
+        names(&mac.scan_with(&app, &[])),
+        ["Application Support/acme"]
+    );
+    let other = mac.app("Paint", Some("org.b.App"), &[]);
+    let items = mac.scan_with(&app, &[other]);
+    assert!(items
+        .iter()
+        .all(|item| matches!(item.ownership, Ownership::ReportOnly { .. })));
+}

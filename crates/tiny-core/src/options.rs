@@ -86,6 +86,10 @@ pub struct UninstallOptions {
 pub enum NameSearch {
     Off,
     On,
+    /// For a caller that sees only the top level of `/Applications` and has one
+    /// answer for every item, `sift`: what the app's helpers keep is told as found
+    /// by name, since an app it does not see may carry the same helper.
+    Narrow,
     /// List them, each held: a folder of apps could not be read, so another
     /// app that uses the name cannot be ruled out.
     Hold,

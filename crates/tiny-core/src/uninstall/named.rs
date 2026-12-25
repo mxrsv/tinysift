@@ -293,8 +293,19 @@ pub(super) fn find_named(
         );
     }
     for (place, below) in declared_folders(&app) {
-        if let (Some(parent), Some(name)) = (below.parent(), last_name(&below)) {
-            wanted.push((place, parent.to_path_buf(), name.to_string()));
+        let (Some(parent), Some(name)) = (below.parent(), last_name(&below)) else {
+            continue;
+        };
+        match parent.to_str().unwrap_or_default() {
+            "" if same_name(name, id) => {}
+            "" => wanted.push((place, PathBuf::new(), name.to_string())),
+            // As the disk spells it, so that one path is one item.
+            parent => wanted.extend(
+                matching_entries(&library.join(place), |entry| same_name(entry, parent))
+                    .iter()
+                    .filter_map(|found| found.file_name())
+                    .map(|found| (place, PathBuf::from(found), name.to_string())),
+            ),
         }
     }
     let mut items: Vec<RemovalItem> = Vec::new();

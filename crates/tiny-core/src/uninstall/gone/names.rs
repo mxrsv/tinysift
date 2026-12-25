@@ -14,7 +14,7 @@ use crate::clean::providers::app_orphans::{app_names, normalise};
 use crate::clean::scan_context::ScanContext;
 use crate::plist::read_app_names;
 use crate::uninstall::family::EDITIONS;
-use crate::uninstall::named::{declared_folders, holds_games, SHARED_NAMES};
+use crate::uninstall::named::{declared_folders, holds_games};
 use crate::uninstall::ownership::valid_bundle_id;
 use crate::uninstall::AppEntry;
 
@@ -94,9 +94,9 @@ const SYSTEM_DIRS: [&str; 7] = [
     "/usr/sbin",
 ];
 
-/// The names of the tools installed and of the parts of macOS. A folder that
-/// cannot be read has none.
-pub(super) fn tool_and_system_names(home: &Path) -> HashSet<String> {
+/// The tools installed and the parts of macOS. A folder that cannot be read has
+/// none.
+pub(super) fn tools_and_system_parts(home: &Path) -> Vec<PathBuf> {
     let versioned = VERSIONED_TOOL_DIRS.iter().flat_map(|(dir, tools)| {
         let versions = fs::read_dir(home.join(dir)).into_iter().flatten().flatten();
         versions.map(move |version| version.path().join(tools))
@@ -109,8 +109,7 @@ pub(super) fn tool_and_system_names(home: &Path) -> HashSet<String> {
         .chain(versioned)
         .filter_map(|dir| fs::read_dir(dir).ok())
         .flat_map(|entries| entries.flatten())
-        .filter_map(|entry| plain_name(&entry.path()))
-        .chain(SHARED_NAMES.iter().map(|name| normalise(name)))
+        .map(|entry| entry.path())
         .collect()
 }
 
