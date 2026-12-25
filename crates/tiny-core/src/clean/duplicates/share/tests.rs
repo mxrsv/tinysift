@@ -942,9 +942,30 @@ mod apfs {
         assert_eq!(fs::read(&keeper).unwrap(), bytes(1));
     }
 
-    /// macOS may rewrite a quarantine while copying it.
+    /// Some macOS versions rewrite a quarantine in every copyfile(3) call:
+    /// all the calls together must keep it, on a read-only file too.
     #[test]
-    fn an_attribute_changed_by_the_copying_is_written_again() {
+    fn a_quarantine_survives_every_step_word_for_word() {
+        for mode in [0o640, 0o444] {
+            let fixture = Fixture::new();
+            let (from, to) = fixture.pair();
+            tool(
+                "/usr/bin/xattr",
+                &["-w", "com.apple.quarantine", "0083;00000000;Safari;"],
+                &from,
+            );
+            set_mode(&from, mode).unwrap();
+            let to = File::options().read(true).write(true).open(&to).unwrap();
+            SystemVolume.copy_metadata(&opened(&from), &to).unwrap();
+            let kept = system::attributes(&to).unwrap();
+            assert_eq!(kept, system::attributes(&opened(&from)).unwrap());
+            assert_eq!(to.metadata().unwrap().mode() & 0o777, mode);
+        }
+    }
+
+    /// The same without waiting for a macOS that rewrites one.
+    #[test]
+    fn a_changed_attribute_is_written_again_and_the_mode_stays() {
         let fixture = Fixture::new();
         let (from, to) = fixture.pair();
         let mark = |value: &str, path: &Path| {
@@ -956,13 +977,14 @@ mod apfs {
         };
         mark("0083;00000000;Safari;", &from);
         mark("0083;6b2e41a1;;", &to);
-        tool("/usr/bin/xattr", &["-w", "tiny.copy", "copy"], &from);
-        let to = File::options().read(true).write(true).open(&to).unwrap();
-        system::restore_attributes(&opened(&from), &to).unwrap();
+        let file = File::options().read(true).write(true).open(&to).unwrap();
+        set_mode(&to, 0o444).unwrap();
+        system::restore_attributes(&opened(&from), &file).unwrap();
         assert_eq!(
-            system::attributes(&to).unwrap(),
+            system::attributes(&file).unwrap(),
             system::attributes(&opened(&from)).unwrap()
         );
+        assert_eq!(fs::metadata(&to).unwrap().mode() & 0o777, 0o444);
     }
 
     #[test]

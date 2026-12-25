@@ -55,10 +55,11 @@ mod other {
 mod apple {
     use std::collections::BTreeMap;
     use std::ffi::{CStr, CString};
-    use std::fs::{File, Metadata};
+    use std::fs::{File, Metadata, Permissions};
     use std::io;
     use std::os::fd::{AsRawFd, BorrowedFd};
     use std::os::macos::fs::MetadataExt;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
     use super::super::{Description, Role, ShareSkip, ShareVolume};
@@ -137,19 +138,18 @@ mod apple {
         }
 
         fn copy_metadata(&self, from: &File, to: &File) -> io::Result<()> {
-            let copy = |what| {
-                // SAFETY: both descriptors are live; no state is passed.
-                check(unsafe {
-                    libc::fcopyfile(from.as_raw_fd(), to.as_raw_fd(), std::ptr::null_mut(), what)
-                })
-            };
-            // copyfile(3) removes the attributes that came from the keeper
-            // and copies the copy's.
-            copy(libc::COPYFILE_XATTR)?;
-            restore_attributes(from, to)?;
-            // Then the access list, the owner, the mode, the flags and the
-            // times: a read-only mode would refuse an attribute.
-            copy(libc::COPYFILE_SECURITY)?;
+            // copyfile(3) removes the attributes that came from the keeper,
+            // then copies the access list, the attributes, the owner, the
+            // mode, the flags and the times.
+            // SAFETY: both descriptors are live; no state is passed.
+            check(unsafe {
+                libc::fcopyfile(
+                    from.as_raw_fd(),
+                    to.as_raw_fd(),
+                    std::ptr::null_mut(),
+                    libc::COPYFILE_METADATA,
+                )
+            })?;
             let meta = from.metadata()?;
             set_times(to, &meta)?;
             // Finder's Date Added, which Downloads is often sorted by. Not
@@ -157,6 +157,8 @@ mod apple {
             if let Ok(added) = date_added(from) {
                 let _ = set_date_added(to, added);
             }
+            // Last: every copyfile(3) call may change a quarantine again.
+            restore_attributes(from, to)?;
             match self.describe(from)?.lost_in(&self.describe(to)?) {
                 None => Ok(()),
                 Some(what) => Err(io::Error::other(format!("{what} could not be kept"))),
@@ -200,10 +202,15 @@ mod apple {
     /// comparison, and the copy then stays as it is.
     pub(in super::super) fn restore_attributes(from: &File, to: &File) -> io::Result<()> {
         let now = attributes(to)?;
-        for (name, value) in attributes(from)? {
-            if now.get(&name) == Some(&value) {
-                continue;
-            }
+        let mut wrong = attributes(from)?;
+        wrong.retain(|name, value| now.get(name) != Some(value));
+        if wrong.is_empty() {
+            return Ok(());
+        }
+        // A read-only file refuses an attribute, even from its owner.
+        let mode = to.metadata()?.permissions();
+        to.set_permissions(Permissions::from_mode(0o600))?;
+        for (name, value) in wrong {
             // SAFETY: the descriptor is live, the name NUL-terminated and
             // `value` holds the length passed.
             check(unsafe {
@@ -217,7 +224,7 @@ mod apple {
                 )
             })?;
         }
-        Ok(())
+        to.set_permissions(mode)
     }
 
     fn attribute_list(common: u32) -> libc::attrlist {
