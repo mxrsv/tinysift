@@ -266,6 +266,8 @@ final class ActionState {
     /// The last confirmed request's own notice (`outcome(of:)`).
     private var lastOutcome: RequestOutcome?
     @ObservationIgnored var onFinish: @MainActor () -> Void = {}
+    /// A tracked mutation (a clean, a move, an Undo, an uninstall, a Homebrew run) ended, whatever its result.
+    @ObservationIgnored var onTrackedEnd: @MainActor () -> Void = {}
     @ObservationIgnored private let terminate: Terminate
     @ObservationIgnored private let quitApp: QuitApp
     @ObservationIgnored private let marker: InFlightMarker
@@ -360,6 +362,7 @@ final class ActionState {
         guard running?.id == id else { return }
         marker.clear(id)
         running = nil
+        onTrackedEnd()
     }
 
     func post(_ notice: ActionNotice) { self.notice = notice }
