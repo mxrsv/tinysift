@@ -12,6 +12,8 @@ struct ConfirmationCopy: Equatable {
     var detail: String?
     /// Paths listed under the message, each with its file's icon, cut in the middle (Duplicates' keepers, R8).
     var paths: [String] = []
+    /// `paths` show by name alone, when they all sit in the one place the message names (Empty Trash).
+    var showsNames = false
     /// The line after `paths` when more were left out: `and 13 more`.
     var pathsMore: String?
     /// A quiet line under the list.

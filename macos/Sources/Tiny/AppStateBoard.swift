@@ -520,7 +520,9 @@ extension AppState {
         let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
-                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now)
+                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
+                                emptiedTrash: clean.report.map(BoardResult.onlyEmptiedTrash) ?? false,
+                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun)
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
@@ -531,6 +533,7 @@ extension AppState {
                                                                   started: { [weak self] in self?.boardCleanStarted($0) })
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
+        operations.cleanStartedAt = clean.runRecorder.current?.startedAt
         operations.emptyTrash()
     }
 

@@ -107,6 +107,8 @@ final class CleanState {
     /// The run `report` came from (its operation ID); nil from the moment any run starts until its report arrives. A run that throws
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
+    /// The run after which Empty Trash read the Trash and found nothing in it (emptied in Finder meanwhile): its result offers it no more.
+    var trashFoundEmptyAfter: UUID?
     /// The run that ended with no report, so nobody knows what it moved.
     @ObservationIgnored private var brokenRun: UUID?
     /// The run the schedule started (`cleanUnattended`), so turning the schedule off stops that one and never the person's own.

@@ -128,6 +128,11 @@ it and found nothing; a Trash that could not be read, or whose items nothing her
 answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
 `error`, which a scan waiting behind it may already have cleared.
 
+The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
+the count of everything at the top of the Trash, the five largest names, and what was there before the clean whose result it was pressed
+on. That last figure comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
+been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`.
+
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
 Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that

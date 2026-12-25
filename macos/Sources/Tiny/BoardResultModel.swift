@@ -88,6 +88,11 @@ struct BoardResult: Equatable {
 
     static let completeTitle = "Cleanup complete"
     static let stoppedTitle = "Cleanup stopped"
+    /// A run that only emptied the Trash (`EmptyTrashSwitch`).
+    static let emptiedTitle = "Trash emptied"
+    /// The row a run's moves to the Trash leave (`EmptyTrashSwitch`): its title, and what it says of `size`.
+    static let stepTitle = "One step left"
+    static func stepText(_ size: String) -> String { "\(size) still takes up space until the Trash is emptied" }
     static let freedWord = "freed"
     /// The code's Trash words (`CleanDoneModel.trashLine`, D83): what this run moved, never the whole Trash.
     static let movedWord = "moved to the Trash"
@@ -116,6 +121,9 @@ struct BoardResult: Equatable {
     let leadIsCleanable: Bool
     /// The run moved something to the Trash: its figure carries Empty Trash (FG3).
     let emptiesTrash: Bool
+    /// The row that offers Empty Trash in place of the moved figure's button; nil when nothing moved, when the Trash was found empty since,
+    /// or with `EmptyTrashSwitch` off.
+    var trashStep: String?
     /// `Free now 86.6 GB · was 69.5 GB`; nil without both readings.
     let freeLine: String?
     /// One of Done's facts; `warns` when it is why core stopped the run (Done draws that line as a warning).
@@ -137,8 +145,10 @@ struct BoardResult: Equatable {
     /// The sheet for a run's report. `freeSpace`: the reading before the run and the disk now. `left`: the groups the scan still lists.
     /// `finishedAt`: when the report arrived (`CleanRunReport.finishedAt`).
     /// `home` abbreviates a Stayed path's folder to `~` (scenes pass the fixture's).
+    /// `emptiedTrash`: the run did nothing but empty the Trash. `trashGone`: Empty Trash was pressed since and found nothing in it.
     static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, unread: [String] = [], finishedAt: Date?,
-                     now: Date, home: String = NSHomeDirectory()) -> BoardResult {
+                     now: Date, home: String = NSHomeDirectory(), emptiedTrash: Bool = false, trashGone: Bool = false) -> BoardResult {
+        let steps = EmptyTrashSwitch.isOn
         let summary = done.summary
         let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
             Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action, items: StayedItem.of($0, home: home))
@@ -158,12 +168,19 @@ struct BoardResult: Equatable {
         let notes = [done.stopLine.map { Note(text: $0, warns: true) }, summary?.requestedLine.map { Note(text: $0, warns: false) },
                      summary?.holdsSpaceLine.map { Note(text: $0, warns: false) }].compactMap { $0 }
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
-        return BoardResult(title: done.stopped ? stoppedTitle : completeTitle,
+        let offersTrash = trashBytes > 0 && !(steps && trashGone)
+        return BoardResult(title: done.stopped ? stoppedTitle : steps && emptiedTrash ? emptiedTitle : completeTitle,
                            subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
-                           figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: trashBytes > 0,
+                           figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: offersTrash,
+                           trashStep: steps && offersTrash ? stepText(CleanCopy.bytes(trashBytes)) : nil,
                            freeLine: freeSpace?.line, notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
                            left: left, unread: unread)
+    }
+
+    /// The run emptied the Trash and did nothing else, to its end.
+    static func onlyEmptiedTrash(_ report: FfiRemovalReport) -> Bool {
+        report.stopped == nil && !report.results.isEmpty && report.results.allSatisfy { $0.outcome == .trashEmptied }
     }
 
     /// What the scan still lists after the run, as the Review sheet counts it (its groups and the found figure of its header); nil when

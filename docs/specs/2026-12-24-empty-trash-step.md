@@ -40,27 +40,29 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 | ID | Decision | Requirement | Check |
 | --- | --- | --- | --- |
-| D1 | Do all of both approved pictures, after 0.17 (owner, 2026-12-24). | Everything under Behavior ships behind one switch. | AC1 to AC7 |
+| D1 | Do all of both approved pictures, after 0.17 (owner, 2026-12-24). | Everything under Behavior ships behind one switch. | AC1 to AC8 |
 | D2 | The app never empties the Trash by itself (approved with the pictures). | Every Empty Trash asks first; Cancel is the default. | AC2 |
-| D3 | The confirmation separates this clean's bytes from the rest (approved with the pictures). | Two figures that add up to the Trash row's own size. | AC3 |
+| D3 | The confirmation says that things from before this clean go too (approved with the pictures). | The dialog names what goes and how much of it was there before the clean. | AC3 |
+| D4 | The step must not feel like one more step after every clean (owner's concern, 2026-12-25). | A run that moved nothing to the Trash shows no step. | AC8 |
 
 ### Agent's choices, open to the owner
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | The second figure reads `Other items in the Trash`, not the picture's `Already in the Trash`. | A file can arrive after the clean, and the picture's words would then be false. |
+| A1 | One sentence, `2.2 GB of it was there before this clean`, in place of the picture's two rows, and a list of the five largest names with `and 48 more`. | The run's own moved bytes cannot prove what is in the Trash now (it may have been emptied and filled again); the dates APFS records can. Names were added after more than 50 worktrees were lost to a dialog that listed none (2026-12-25). |
 | A2 | The Disk tile shows the whole Trash (`7.4 GB in Trash`), not only what TinySift moved. | It is what emptying takes, and it stays true when the person restores or adds a file. |
 | A3 | The switch is a new `DevFlag` case, `emptyTrashStep`. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 
 ## Behavior
 
 1. **Result sheet.** When the run moved something to the Trash, a row under the figures says `One step left` over
-   `Still takes up space until the Trash is emptied`, with a blue `Empty Trash…`. It replaces the gray button. A run that moved nothing
+   `5.2 GB still takes up space until the Trash is emptied`, with a blue `Empty Trash…`. It replaces the gray button. A run that moved nothing
    shows no row. When the run also freed something, the freed figure still leads (widget-board D72).
 2. **Confirmation.** The same dialog, scan and preview as today
-   ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It lists `From this clean` and
-   `Other items in the Trash`, and keeps the sentences that this cannot be undone and that other disks' Trash and anything added
-   meanwhile go too. When the Trash row is smaller than what the run moved, or its size is a lower bound, it shows the one total and no split.
+   ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
+   says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name.
+   From the Result sheet it also says how much was there before the clean, `At least` when core did not name or date every item. With the
+   Trash ticked beside other groups, the confirmation gains one sentence with the count.
 3. **After emptying.** The place it was pressed on says `<size> freed` and `Free now <x> · was <y>`. Freed is core's measured figure; both
    disk readings come from the run's record, and the line follows its second reading. On the Result sheet the title is `Trash emptied`.
    If the free space rose by less than half, the existing line about snapshots and purgeable space shows.
@@ -71,6 +73,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 ## Failure cases
 
+- The Trash's contents could not be read: the dialog keeps today's words and lists nothing.
 - Finder Automation refused: nothing is said to be freed; the place offers Open Automation Settings, as today.
 - Finder timed out or stopped part way: the row stays, with core's reason; it never says `Trash emptied`.
 - The Trash was emptied in Finder meanwhile: the press says it is already empty, the row and the caption go.
@@ -83,11 +86,12 @@ and then reads how much the disk gained. Today the control exists but is easy to
 | --- | --- | --- |
 | AC1 | With the switch off, every sheet and the tile are as before. | Native test and scenes |
 | AC2 | No path empties the Trash without a confirmed dialog; Return and Escape cancel. | Native test on `FakeCleanEngine` |
-| AC3 | The two figures add up to the Trash row's size; a smaller or lower-bound row shows one total. | Native test |
+| AC3 | The count covers every item; what was there before is never overstated, and is a floor when an item is unnamed or undated. | Native test |
 | AC4 | After a fake empty, each of the six places shows core's freed figure and both disk readings. | Native test |
 | AC5 | Refused, timed out and already empty never read as freed. | Native test |
 | AC6 | The tile's caption follows a move, an empty and a refused read, and is never cut. | Native test and scene |
 | AC7 | On the real app: move a test file, empty, and compare the figure with Finder's. | By the owner, on an approved launch; the Trash must hold nothing they want |
+| AC8 | A run that freed everything shows no step; a Trash found empty since ends it. | Native test |
 
 No check empties a real Trash except AC7.
 

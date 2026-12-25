@@ -79,6 +79,9 @@ struct CleanConfirmed {
         ConfirmDialog.confirmMove(copy, unavailable: { clean.confirmationUnavailable(previewId); decide(false) }, finish: decide)
     }
 
+    /// When the clean whose result offers Empty Trash began: its confirmation says what was in the Trash before. Nil elsewhere.
+    var cleanStartedAt: Date?
+
     /// The press this asks for: an integrator that can drop it (the board's sheets) passes its own.
     var ask = CleanAsk()
 
@@ -214,7 +217,11 @@ struct CleanConfirmed {
             answered.previewID = previewId
             // Core may leave an item out or count shared blocks: the headline says what this preview takes, as its sentences do.
             let taken = clean.preview.map { scope.taking(items: $0.items.count, split: clean.selectionSplit) } ?? scope
-            showConfirmation(clean, CleanCardsConfirmation.copy(copy, scope: taken), previewId, decide)
+            var named = CleanCardsConfirmation.copy(copy, scope: taken)
+            if EmptyTrashSwitch.isOn {
+                named = EmptyTrashConfirmation.copy(named, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt)
+            }
+            showConfirmation(clean, named, previewId, decide)
         }
         // No confirmation appeared (the preview failed, or something else holds the engine): nothing was staged for good.
         Task {
@@ -250,6 +257,7 @@ struct CleanConfirmed {
                 switch clean.reading(of: Self.trashID) {
                 case .nothingFound:
                     // Read, and nothing in it (emptied in Finder since the run).
+                    clean.trashFoundEmptyAfter = clean.reportRun
                     clean.actions.post(ActionNotice(tone: .info, text: CleanCopy.trashAlreadyEmpty))
                 case .scanning, .notScanned:
                     break
