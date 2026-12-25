@@ -751,6 +751,8 @@ struct BoardToolResult: View {
                 if let dismiss { BoardSheetButton(symbol: "xmark", label: "Dismiss", action: dismiss).help("Dismiss") }
             }
         }
+        // A least height with no greatest lets a full sheet squeeze the line to one row, with its other rows drawn past the top and foot.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .padding(.horizontal, BoardLayout.sheetInset)
