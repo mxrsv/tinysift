@@ -46,15 +46,16 @@ pub fn finding(id: &str, found: &CliDiscovery) -> Option<Finding> {
 }
 
 /// Why the engine refuses cleanup after this read, if it does: the first
-/// category that failed, as `sift clean` prints it. Other diagnostics, such
-/// as a refused folder, turn nothing off.
+/// category that failed, as `sift clean` prints it, or that the read was
+/// stopped, which core says last. Other diagnostics, such as a refused
+/// folder, turn nothing off.
 pub fn failure(found: &CliDiscovery) -> Option<String> {
     found.failed.then(|| {
         found
             .failed_categories
             .first()
             .map(|(id, reason)| format!("{id}: {reason}"))
-            .or_else(|| found.diagnostics.first().cloned())
+            .or_else(|| found.diagnostics.last().cloned())
             .unwrap_or_else(|| UNNAMED_FAILURE.into())
     })
 }

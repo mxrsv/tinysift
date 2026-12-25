@@ -112,7 +112,7 @@ import TinyEngine
             let (closed, _, done) = await scanned([T.category("browser-caches", candidates: items, refused: [safari])])
             defer { done() }
             let sheet = review(closed)
-            try check(sheet.gap?.groups == [.init(id: "browser-caches", name: "Browser Caches", cause: .needsAccess)] && sheet.gap?.accessHelps == true,
+            try check(sheet.gap?.groups.map(\.name) == ["Browser Caches"] && sheet.gap?.groups.first?.cause == .needsAccess && sheet.gap?.accessHelps == true,
                       "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
             // The release sheet's line and the Result sheet's, which draw no gap row.
             try check(sheet.unread == ["Browser Caches"] && BoardResult.unread(clean: closed) == ["Browser Caches"], "both sheets name it: \(sheet.unread)")

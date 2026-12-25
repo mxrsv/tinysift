@@ -171,13 +171,13 @@ fn a_failure_wins_over_what_was_found_and_found_over_a_running_app() {
 }
 
 #[test]
-fn the_failure_is_the_first_diagnostic_or_a_plain_sentence() {
+fn the_failure_is_the_failed_category_the_stop_or_a_plain_sentence() {
     let mut read = found(&["a"], &[], &[]);
     assert_eq!(failure(&read), None);
     read.failed = true;
     assert_eq!(failure(&read).as_deref(), Some(UNNAMED_FAILURE));
-    read.diagnostics = vec!["a: permission denied".into(), "b: other".into()];
-    assert_eq!(failure(&read).as_deref(), Some("a: permission denied"));
+    read.diagnostics = vec!["a: a folder left out".into(), "stopped".into()];
+    assert_eq!(failure(&read).as_deref(), Some("stopped"));
     read.failed_categories = vec![("b".into(), "scan failed: other".into())];
     assert_eq!(
         failure(&read).as_deref(),
