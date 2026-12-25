@@ -342,10 +342,16 @@ struct Helper;
 
 impl Helper {
     fn take() -> Option<Self> {
-        let left = |helpers: usize| helpers.checked_sub(1);
-        let taken = HELPERS.fetch_update(Ordering::AcqRel, Ordering::Acquire, left);
-        // Lazily: a `Self` made and dropped here would give back too many.
-        taken.is_ok().then(|| Self)
+        let mut free = HELPERS.load(Ordering::Acquire);
+        while free > 0 {
+            let taken =
+                HELPERS.compare_exchange_weak(free, free - 1, Ordering::AcqRel, Ordering::Acquire);
+            match taken {
+                Ok(_) => return Some(Self),
+                Err(now) => free = now,
+            }
+        }
+        None
     }
 
     /// Runs `work` beside the caller; `None` when every helper is busy or the
