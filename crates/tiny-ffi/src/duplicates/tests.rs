@@ -563,15 +563,8 @@ fn shared_copies_stay_in_place_and_leave_the_list() {
     let (keeper, copy, second) = three_copies(&world);
     let before = fs::read(&copy).unwrap();
     let group = world.scan().groups.remove(0);
-    let downloads = copy.parent().unwrap().to_string_lossy().into_owned();
-    let folder = world
-        .session
-        .duplicates_scan_in(
-            downloads,
-            CancellationToken::new(),
-            Arc::new(Listener::default()),
-        )
-        .unwrap();
+    // The public call lists files from 1 MB; these are smaller.
+    let folder = world.scan_with(copy.parent(), &Listener::default());
     let folder_pick = all_copies(&folder.groups[0]);
     let preview = world
         .session
