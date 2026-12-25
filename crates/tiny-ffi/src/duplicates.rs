@@ -579,6 +579,7 @@ impl TinySession {
                             fingerprint: member.fingerprint.clone(),
                             must_remain: Some((keeper.path.clone(), keeper.fingerprint.clone())),
                             must_stay_unpacked: None,
+                            package: None,
                         },
                     });
                 }

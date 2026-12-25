@@ -1,0 +1,377 @@
+//! The wider rules (spec 2026-12-25-large-files-wider-scan) on temp-dir
+//! fixtures with 1 MB limits and real `git` projects. Nothing reads the real
+//! home.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+use tempfile::TempDir;
+
+use super::last_used::NoLastUsed;
+use super::packages::stamp;
+use super::repos::{GitRepoFiles, RepoFiles};
+use super::*;
+use crate::runner::RealRunner;
+
+const MB: usize = 1 << 20;
+const DAY: Duration = Duration::from_secs(86_400);
+
+struct Home {
+    _dir: TempDir,
+    root: PathBuf,
+    now: SystemTime,
+}
+
+/// Git that cannot answer.
+struct NoAnswer;
+
+impl RepoFiles for NoAnswer {
+    fn untracked(&self, _repo: &Path, _paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
+        None
+    }
+}
+
+impl Home {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("home");
+        fs::create_dir_all(root.join("Documents")).unwrap();
+        Self {
+            _dir: dir,
+            root,
+            now: SystemTime::now(),
+        }
+    }
+
+    /// A 2 MB file changed `days` ago; contents differ by path.
+    fn file(&self, relative: &str, days: u32) -> PathBuf {
+        let path = self.root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let seed = relative.len();
+        let block: Vec<u8> = (0..2 * MB).map(|i| ((i + seed) % 251) as u8).collect();
+        let mut out = fs::File::create(&path).unwrap();
+        out.write_all(&block).unwrap();
+        out.set_modified(self.now - DAY * days).unwrap();
+        path
+    }
+
+    fn small(&self, relative: &str) {
+        let path = self.root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "x").unwrap();
+    }
+
+    fn git(&self, folder: &str, args: &[&str]) {
+        let folder = self.root.join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        let out = Command::new("/usr/bin/git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&folder)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+
+    fn scan_asking(&self, repos: Option<&dyn RepoFiles>) -> HomeScan {
+        let min = MB as u64;
+        let walk = HomeWalk {
+            home: &self.root,
+            limits: Limits {
+                copy_min_bytes: min,
+                only_copy_min_bytes: min,
+                other_min_bytes: min,
+                owned_min_bytes: min,
+                cloud_min_bytes: min,
+                ..Limits::default()
+            },
+            last_used: &NoLastUsed,
+            repos,
+            now: self.now,
+            claimed: &HashSet::new(),
+        };
+        scan_home(&walk, None, None)
+    }
+
+    fn scan(&self) -> HomeScan {
+        self.scan_asking(Some(&GitRepoFiles(&RealRunner)))
+    }
+
+    /// `(home-relative path, reason)` of every row, by path.
+    fn rows(&self, scan: &HomeScan) -> Vec<(String, String)> {
+        let mut rows: Vec<_> = scan
+            .files
+            .iter()
+            .map(|f| {
+                let path = f.path.strip_prefix(&self.root).unwrap();
+                (path.to_string_lossy().into_owned(), f.reason.clone())
+            })
+            .collect();
+        rows.sort();
+        rows
+    }
+
+    fn paths(&self, scan: &HomeScan) -> Vec<String> {
+        self.rows(scan).into_iter().map(|(path, _)| path).collect()
+    }
+}
+
+#[test]
+fn a_project_lists_what_git_does_not_track_and_nothing_else() {
+    let home = Home::new();
+    home.git("code/web-film", &["init", "-q"]);
+    fs::write(home.root.join("code/web-film/.gitignore"), "out/\n").unwrap();
+    home.file("code/web-film/assets/intro.mov", 5);
+    home.file("code/web-film/Data Set.parquet", 5);
+    home.git("code/web-film", &["add", "."]);
+    home.git("code/web-film", &["commit", "-qm", "x"]);
+    home.file("code/web-film/out/raw [1].mov", 5);
+    home.file("code/web-film/new.parquet", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.rows(&scan),
+        [
+            (
+                "code/web-film/new.parquet".to_string(),
+                "PARQUET file in project web-film · git has no copy".to_string()
+            ),
+            (
+                "code/web-film/out/raw [1].mov".to_string(),
+                "Video in project web-film · git has no copy".to_string()
+            ),
+        ]
+    );
+    assert!(scan.unchecked_projects.is_empty());
+    // Without the wider rules the project is left alone, as before.
+    assert!(home.scan_asking(None).files.is_empty());
+}
+
+#[test]
+fn a_project_git_cannot_answer_for_lists_nothing_and_is_named() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.file("code/app/raw.mov", 5);
+    let scan = home.scan_asking(Some(&NoAnswer));
+    assert!(scan.files.is_empty());
+    assert_eq!(scan.unchecked_projects, [home.root.join("code/app")]);
+}
+
+#[test]
+fn a_project_that_could_fetch_is_not_asked() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.git("code/app", &["config", "remote.origin.promisor", "true"]);
+    home.file("code/app/raw.mov", 5);
+    let scan = home.scan();
+    assert!(scan.files.is_empty());
+    assert_eq!(scan.unchecked_projects.len(), 1);
+}
+
+#[test]
+fn a_tracked_file_is_no_copy_row_either() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    let folder = home.root.join("code/app");
+    home.file("code/app/clips/take.zip", 5);
+    home.git("code/app", &["add", "-f", "."]);
+    let repo = GitRepoFiles(&RealRunner);
+    let tracked = folder.join("clips/take.zip");
+    let other = home.file("code/app/clips/other.zip", 5);
+    assert_eq!(
+        repo.untracked(&folder, &[tracked.clone(), other.clone()]),
+        Some(vec![other])
+    );
+    // A folder that holds a tracked file is tracked.
+    assert_eq!(
+        repo.untracked(&folder, &[folder.join("clips")]),
+        Some(vec![])
+    );
+    // Git's spelling and the disk's may differ in case.
+    assert_eq!(
+        repo.untracked(&folder, &[folder.join("clips/TAKE.zip")]),
+        Some(vec![])
+    );
+}
+
+#[test]
+fn a_linked_worktree_is_searched_once_even_in_a_hidden_folder() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.small("code/app/a.txt");
+    home.git("code/app", &["add", "."]);
+    home.git("code/app", &["commit", "-qm", "x"]);
+    for tree in [
+        ".claude/worktrees/beats",
+        "../plain-tree",
+        // Smart Clean lists these worktrees whole.
+        "../../.codex/worktrees/one",
+    ] {
+        home.git("code/app", &["worktree", "add", "-q", "--detach", tree]);
+    }
+    home.file("code/app/.claude/worktrees/beats/out/raw.mov", 5);
+    home.file("code/app/.claude/settings/other.mov", 5);
+    home.file("code/plain-tree/raw.mov", 5);
+    home.file(".codex/worktrees/one/raw.mov", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.paths(&scan),
+        [
+            "code/app/.claude/worktrees/beats/out/raw.mov",
+            "code/plain-tree/raw.mov"
+        ]
+    );
+}
+
+#[test]
+fn a_worktree_link_that_leaves_the_home_or_passes_a_symlink_is_not_followed() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    let outside = home.root.parent().unwrap().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join(".git"), "gitdir: x").unwrap();
+    fs::write(outside.join("raw.mov"), vec![7u8; 2 * MB]).unwrap();
+    std::os::unix::fs::symlink(&outside, home.root.join("link")).unwrap();
+    for (name, target) in [("a", outside.clone()), ("b", home.root.join("link"))] {
+        let entry = home.root.join("code/app/.git/worktrees").join(name);
+        fs::create_dir_all(&entry).unwrap();
+        fs::write(
+            entry.join("gitdir"),
+            format!("{}/.git\n", target.to_str().unwrap()),
+        )
+        .unwrap();
+    }
+    assert!(home.scan().files.is_empty());
+}
+
+#[test]
+fn a_file_is_listed_whatever_its_age() {
+    let home = Home::new();
+    home.file("Documents/customers.parquet", 6);
+    home.file("Documents/old.parquet", 400);
+    let scan = home.scan();
+    assert_eq!(
+        home.rows(&scan),
+        [
+            (
+                "Documents/customers.parquet".to_string(),
+                "PARQUET file · changed 6 days ago".to_string()
+            ),
+            (
+                "Documents/old.parquet".to_string(),
+                "PARQUET file · changed 400 days ago".to_string()
+            ),
+        ]
+    );
+    assert!(scan.files.iter().all(|f| f.changed.is_some()));
+    assert_eq!(
+        home.paths(&home.scan_asking(None)),
+        ["Documents/old.parquet"]
+    );
+}
+
+#[test]
+fn old_downloads_still_belong_to_smart_clean() {
+    let home = Home::new();
+    home.file("Downloads/new.parquet", 6);
+    home.file("Downloads/old.parquet", 400);
+    assert_eq!(home.paths(&home.scan()), ["Downloads/new.parquet"]);
+}
+
+#[test]
+fn a_folder_named_build_is_skipped_only_in_a_project() {
+    let home = Home::new();
+    home.file("Movies/build/cut.mov", 5);
+    home.file("code/site/dist/bundle.mov", 5);
+    home.small("code/site/package.json");
+    home.file("code/site/node_modules/x/clip.mov", 5);
+    assert_eq!(home.paths(&home.scan()), ["Movies/build/cut.mov"]);
+}
+
+#[test]
+fn a_document_package_is_one_row_with_its_newest_change() {
+    let home = Home::new();
+    home.file("Music/Album demo.logicx/Media/take 1.wav", 40);
+    home.file("Music/Album demo.logicx/Media/take 2.wav", 90);
+    for folder in ["Media", ""] {
+        let dir = home.root.join("Music/Album demo.logicx").join(folder);
+        let opened = fs::File::open(dir).unwrap();
+        opened.set_modified(home.now - DAY * 41).unwrap();
+    }
+    home.file("Projects/App.logicx/Contents/MacOS/app.mov", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.rows(&scan),
+        [(
+            "Music/Album demo.logicx".to_string(),
+            "Logic project · changed 40 days ago".to_string()
+        )]
+    );
+    let row = &scan.files[0];
+    assert_eq!(
+        (row.name.as_str(), row.group),
+        ("Album demo", Group::OnlyCopy)
+    );
+    assert!(row.frees.bytes >= 4 * MB as u64);
+    assert_eq!(row.package, stamp(&row.path, None));
+}
+
+#[test]
+fn a_package_in_a_project_is_listed_only_when_git_tracks_none_of_it() {
+    let home = Home::new();
+    home.git("code/band", &["init", "-q"]);
+    home.file("code/band/Kept.logicx/Media/a.wav", 5);
+    home.git("code/band", &["add", "."]);
+    home.file("code/band/Kept.logicx/Media/b.wav", 5);
+    home.file("code/band/Loose.logicx/Media/a.wav", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.rows(&scan),
+        [(
+            "code/band/Loose.logicx".to_string(),
+            "Logic project in project band · git has no copy".to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_media_library_is_listed_for_its_app_and_never_as_a_file() {
+    let home = Home::new();
+    home.file("Pictures/Trips.photoslibrary/originals/a.mov", 5);
+    home.file("Movies/Cuts.fcpbundle/clip.mov", 5);
+    home.file("Music/Music/Media/song.m4a", 5);
+    let scan = home.scan();
+    assert!(scan.files.is_empty());
+    let mut names: Vec<_> = scan.owned.iter().map(|item| item.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "Cuts · Final Cut Pro library",
+            "Music · Music library",
+            "Trips · Photos library"
+        ]
+    );
+    assert!(home.scan_asking(None).owned.is_empty());
+}
+
+#[test]
+fn a_package_stamp_sees_a_change_deep_inside() {
+    let home = Home::new();
+    let deep = home.file("Song.logicx/Media/Audio/take.wav", 40);
+    let package = home.root.join("Song.logicx");
+    let before = stamp(&package, None).unwrap();
+    assert_eq!(stamp(&package, None), Some(before.clone()));
+    let mut file = fs::OpenOptions::new().append(true).open(&deep).unwrap();
+    file.write_all(b"more").unwrap();
+    drop(file);
+    assert_ne!(stamp(&package, None), Some(before));
+    let cancel = std::sync::atomic::AtomicBool::new(true);
+    assert_eq!(stamp(&package, Some(&cancel)), None);
+}

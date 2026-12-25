@@ -85,10 +85,12 @@ pub(super) fn scan_duplicates_on(
             device,
             ignore: Some(walk.ignore),
             models_in_hidden: false,
+            wide: false,
         },
         cancel,
         progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
-        &mut |path, meta| {
+        &mut |found| {
+            let (path, meta) = (&found.path, &found.meta);
             if meta.len() >= walk.min_bytes.max(1) {
                 by_size.entry(meta.len()).or_default().push(Seen {
                     path: path.to_path_buf(),

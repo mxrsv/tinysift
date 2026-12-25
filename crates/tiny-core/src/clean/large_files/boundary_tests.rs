@@ -80,6 +80,7 @@ impl Home {
                 home: &self.root,
                 limits,
                 last_used,
+                repos: None,
                 now: self.now,
                 claimed: &claimed,
             },

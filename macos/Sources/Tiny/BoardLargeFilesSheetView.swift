@@ -45,6 +45,8 @@ struct BoardLargeFilesSheetView: View {
     /// When this sheet last started a scan (`systemUptime`): Scan Again turns into Stop in its slot, so the second click of a double-click
     /// must not stop it (`LookLargeFilesHubModel.takesStopClick`, as the page does).
     @State private var startedAt: TimeInterval?
+    /// `See what and why` is open in the list's place.
+    @State var showsLeftOut = false
     @FocusState private var focus: String?
     @Environment(\.fileModifiedAt) private var modifiedAt
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -56,6 +58,15 @@ struct BoardLargeFilesSheetView: View {
 
     var body: some View {
         let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
+        if showsLeftOut, files.phase == .found, let leftOut = sheet.leftOut {
+            BoardLargeFilesLeftOutView(leftOut: leftOut, folderHeld: folderHeld, back: { showsLeftOut = false }, scanFolder: actions.scanFolder,
+                                       close: actions.close)
+        } else {
+            page(sheet)
+        }
+    }
+
+    private func page(_ sheet: BoardLargeFilesSheet) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
                             offersScan: files.phase != .idle, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
@@ -73,14 +84,17 @@ struct BoardLargeFilesSheetView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share,
                                      spoken: sheet.spoken)
-                    BoardToolChips(chips: sheet.chips, select: selectKind, pinned: (sheet.sizeLabel, "Size, \(sheet.sizeLabel)", sizeItems))
+                    BoardToolChips(chips: sheet.chips, select: selectKind, pinned: filterMenus(sheet))
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
                 list
                 footer(sheet)
             } else {
-                BoardSheetCentred { body(files) }
+                BoardSheetCentred {
+                    body(files)
+                    if files.phase == .found { leftOutLine }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: files.detailsID)
@@ -110,6 +124,17 @@ struct BoardLargeFilesSheetView: View {
     // MARK: Chips
 
     private func selectKind(_ id: String) { files.showKind(LargeFilesLens(rawValue: id)) }
+
+    private func filterMenus(_ sheet: BoardLargeFilesSheet) -> [BoardToolChipMenu] {
+        let age = sheet.ageLabel.map { BoardToolChipMenu(label: $0, accessibility: "Age, \($0)", items: ageItems) }
+        return [age, BoardToolChipMenu(label: sheet.sizeLabel, accessibility: "Size, \(sheet.sizeLabel)", items: sizeItems)].compactMap { $0 }
+    }
+
+    private var ageItems: [BoardToolMenuItem] {
+        LargeFilesAge.allCases.map { age in
+            BoardToolMenuItem(id: age.rawValue, title: age.label, checked: files.filter.age == age) { files.setAgeFilter(age) }
+        }
+    }
 
     private var sizeItems: [BoardToolMenuItem] {
         files.sizes.choicesBytes.map { bytes in
@@ -151,6 +176,7 @@ struct BoardLargeFilesSheetView: View {
             } else {
                 ForEach(sections) { section in sectionView(section) }
             }
+            leftOutLine
         })
     }
 
@@ -188,14 +214,32 @@ struct BoardLargeFilesSheetView: View {
     /// The group's own line where it has one (Other large files names the size filter it follows, group 5 why it has no tick).
     private func note(of section: LargeFilesSection) -> String? {
         switch section.group {
-        case .otherLarge: "\(LargeFilesFigure(bytes: files.filter.minBytes, isExact: true).text) or more, not changed for 90 days"
+        case .otherLarge: BoardLargeFilesSheet.otherLargeNote(files)
         default: section.group.detail.isEmpty ? nil : section.group.detail
+        }
+    }
+
+    /// The list's last line on a scan with the wider rules: some places are never searched, and why is one click away.
+    @ViewBuilder private var leftOutLine: some View {
+        if files.listedWider {
+            HStack(spacing: Theme.Space.s1) {
+                Text(LargeFilesLeftOut.line).foregroundStyle(Theme.Look.Board.caption)
+                Text(LargeFilesLeftOut.link).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                    .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+                    .contentShape(Rectangle())
+                    .statsActivatable(cornerRadius: Theme.Radius.small) { showsLeftOut = true }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(LargeFilesLeftOut.link)
+                    .accessibilityAddTraits(.isButton)
+            }
+            .font(.scaled(.body))
+            .padding(.top, Theme.Space.s2)
         }
     }
 
     /// The filters hide every row (the page's `emptyFilter`): what is missing, and `Show all`.
     private var emptyFilter: some View {
-        BoardToolMessage(title: "No \(files.filter.kind?.plural ?? "large files") at this size") {
+        BoardToolMessage(title: files.filter.emptyTitle) {
             BoardSheetButton(title: "Show All") { files.showAll() }
         }
     }
@@ -291,7 +335,7 @@ struct BoardLargeFilesSheetView: View {
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
                         action: actions.move) {
             if sheet.hiddenPicks != nil {
-                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind, at a size that shows every selected file")
+                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind and age, at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
                 BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)
@@ -332,6 +376,41 @@ struct BoardLargeFilesSheetView: View {
             BoardSheetButton(title: action.title) { actions.reviewPermissions?() }
         case .stop:
             EmptyView()
+        }
+    }
+}
+
+/// `Left out of this list`: each place the scan never looks in, with the reason, in the sheet's own frame. Back returns to the list as it was.
+struct BoardLargeFilesLeftOutView: View {
+    let leftOut: LargeFilesLeftOut
+    var folderHeld: String?
+    let back: () -> Void
+    let scanFolder: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BoardSheetHeading(title: LargeFilesLeftOut.title) {
+                Text(LargeFilesLeftOut.lead).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            } buttons: {
+                BoardSheetButton(title: "Back to List", action: back)
+                BoardSheetButton(symbol: "xmark", label: "Close", action: close).keyboardShortcut(.cancelAction).help("Close")
+            }
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Theme.Space.s4, verticalSpacing: Theme.Space.s3) {
+                ForEach(leftOut.places) { place in
+                    GridRow {
+                        Text(place.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).fixedSize()
+                        Text(verbatim: place.why).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+                            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, BoardLayout.sheetInset)
+            Spacer(minLength: Theme.Space.s4)
+            BoardToolFooter(words: folderHeld ?? LargeFilesLeftOut.elsewhere, actionTitle: FolderScopeCopy.scanFolder, enabled: folderHeld == nil,
+                            help: folderHeld ?? FolderScopeCopy.largeFilesPickHelp, action: scanFolder) { EmptyView() }
         }
     }
 }

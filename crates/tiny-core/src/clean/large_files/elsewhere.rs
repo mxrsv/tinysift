@@ -162,6 +162,8 @@ pub fn scan_elsewhere(
                 Flavor::Cap => Lens::Video,
             },
             downloaded_from: None,
+            changed: None,
+            package: None,
         });
     }
     let mut listed: HashSet<PathBuf> = rows.iter().map(|r| r.path.clone()).collect();
@@ -261,6 +263,8 @@ fn frees_nothing_row(
         extracted: None,
         lens,
         downloaded_from: None,
+        changed: None,
+        package: None,
     }
 }
 
@@ -318,6 +322,8 @@ fn owned_row(
         extracted: None,
         lens: item.lens,
         downloaded_from: None,
+        changed: None,
+        package: None,
         path: item.path,
     })
 }

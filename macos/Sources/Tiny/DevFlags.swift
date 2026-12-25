@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
+    case largeFilesWider = "TinyDevLargeFilesWider"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .largeFilesWider: "Wider Large Files Scan"
         }
     }
 }

@@ -31,6 +31,7 @@ use crate::progress::ProgressCallback;
 
 use super::archive_beside::extracted_beside;
 use super::discovery::is_dataless;
+use super::packages::{stamp, PackageStamp};
 
 /// One path to move, as the scan recorded it.
 #[derive(Debug, Clone)]
@@ -47,6 +48,10 @@ pub struct PlannedMove {
     /// largest file, so an entry moved or deleted since the scan would
     /// otherwise go unnoticed.
     pub must_stay_unpacked: Option<PathBuf>,
+    /// A document package (LW4): what it held at the scan. Its own
+    /// fingerprint says nothing of a file deep inside, so it is read again
+    /// right before the move and must match.
+    pub package: Option<PackageStamp>,
 }
 
 /// Everything a run needs besides the plan.
@@ -248,6 +253,11 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     }
     if PathFingerprint::of(&meta) != planned.fingerprint {
         return Err(SkipReason::Changed);
+    }
+    if let Some(package) = &planned.package {
+        if stamp(path, ctx.cancel).as_ref() != Some(package) {
+            return Err(SkipReason::Changed);
+        }
     }
     // An iCloud eviction leaves the fingerprint as it was, so the keeper's
     // bytes being on this Mac is checked apart.

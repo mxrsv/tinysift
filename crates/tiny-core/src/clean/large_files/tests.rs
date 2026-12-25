@@ -360,6 +360,7 @@ impl Run {
                 fingerprint: crate::clean::fs_safe::fingerprint(path).unwrap(),
                 must_remain: None,
                 must_stay_unpacked: None,
+                package: None,
             })
             .collect()
     }
@@ -394,6 +395,43 @@ impl Run {
         };
         move_to_trash(plan, &ctx)
     }
+}
+
+/// LW4: a package moves whole, and only while it holds what the scan saw,
+/// however deep the change.
+#[test]
+fn a_package_moves_only_while_it_holds_what_the_scan_saw() {
+    let run = Run::new();
+    let packages = ["Kept.logicx", "Edited.logicx"].map(|name| {
+        let media = run.fixture.home.join("Downloads").join(name).join("Media");
+        fs::create_dir_all(&media).unwrap();
+        fs::write(media.join("take.wav"), vec![7u8; 2 * MB]).unwrap();
+        media.parent().unwrap().to_path_buf()
+    });
+    let mut plan = run.plan(&[&packages[0], &packages[1]]);
+    for planned in &mut plan {
+        planned.package = super::packages::stamp(&planned.path, None);
+        assert!(planned.package.is_some());
+    }
+    fs::write(packages[1].join("Media/take.wav"), vec![7u8; MB]).unwrap();
+    let trash = FakeTrash::new(&run.fixture);
+    let report = run.run(&plan, &trash, None);
+    assert!(matches!(
+        report.results[0].outcome,
+        MoveOutcome::Moved { .. }
+    ));
+    assert_eq!(
+        report.results[1].outcome,
+        MoveOutcome::Skipped(SkipReason::Changed)
+    );
+    assert!(!packages[0].exists() && packages[1].exists());
+    let back = undo_moves(&[UndoItem {
+        original: packages[0].clone(),
+        trashed: run.fixture.trash_dir().join("Kept.logicx"),
+        fingerprint: report.results[0].fingerprint.clone().unwrap(),
+    }]);
+    assert_eq!(back, [UndoOutcome::Restored]);
+    assert!(packages[0].join("Media/take.wav").exists());
 }
 
 #[test]
