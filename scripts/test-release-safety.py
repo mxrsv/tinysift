@@ -147,6 +147,7 @@ elif name=='curl':
 elif name=='generate_appcast':
  # Publisher must ask for the policy's phased rollout, or a new build reaches every Mac at once.
  if '--phased-rollout-interval' not in a or a[a.index('--phased-rollout-interval')+1]!='86400':fail()
+ if state.get('appcast_fail'):print(state['appcast_fail']);sys.exit(1)
  xml=(s/'candidate.xml').read_text()
  # Like the real tool: notes named after the archive, embedded only when asked.
  notes=pathlib.Path(a[-1],'TinySift-0.1.4.md')
@@ -338,6 +339,13 @@ cmd_{command} 0.1.4 {args}
         result = self.run_shell()
         self.assert_blocked(result)
         self.assertIn('Release notes are empty', result.stderr)
+
+    def test_a_failed_appcast_says_where_its_error_is(self):
+        self.state['appcast_fail'] = 'Error generating appcast'
+        result = self.run_shell()
+        self.assert_blocked(result)
+        self.assertIn(f'see {self.work}/appcast.log', result.stderr)
+        self.assertEqual((self.work / 'appcast.log').read_text(), 'Error generating appcast\n')
 
     def test_the_cask_stops_refusing_intel(self):
         self.state['cask_extra'] = '  depends_on arch: :arm64\n  depends_on macos: ">= :sonoma"\n'

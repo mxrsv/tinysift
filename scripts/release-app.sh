@@ -318,7 +318,7 @@ cmd_publish() {
   cp "$dir/notes.md" "$feed_dir/TinySift-$version.md"
   "$(sparkle_bin "$src")/generate_appcast" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$url" \
     --phased-rollout-interval "$(release_policy rollout-interval)" --embed-release-notes \
-    -o "$feed_dir/appcast.xml" "$feed_dir" >/dev/null
+    -o "$feed_dir/appcast.xml" "$feed_dir" > "$dir/appcast.log" 2>&1 || die "generate_appcast failed; see $dir/appcast.log"
   DMG_BYTES="$(wc -c < "$dmg" | tr -d ' ')"
   DMG_SIG="$(release_policy verify-feed "$feed_dir/appcast.xml" "$version" "$DMG_BUILD" "${url}TinySift-${version}.dmg" "$DMG_BYTES" "$dir/notes.md")"
 

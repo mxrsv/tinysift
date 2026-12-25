@@ -130,7 +130,8 @@ is behind the newest `cli-v` tag.
 ## Release notes
 
 Items 1 to 4 are `notes.md`; `publish` adds 5 and 6 on GitHub only. The app's update window shows `notes.md` as Markdown,
-so keep it to paragraphs, bullets, bold and links.
+so keep it to paragraphs, bullets, bold and links. Do not edit it once the GitHub release exists: a rerun of `publish`
+does not update the notes there, so the two would differ.
 
 Write in English, in this order:
 
