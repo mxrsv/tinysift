@@ -967,6 +967,108 @@ fn first_paint_over_80_items_is_fast_and_signatures_are_cached() {
     assert_eq!(mac.codesign_calls(), first + 2);
 }
 
+// ---------- Folders macOS asks about ----------
+
+#[test]
+fn the_app_opens_nothing_in_a_guarded_folder_until_asked() {
+    let fx = Fixture::new();
+    let home = fx.dir.path().join("home");
+    let documents = home.join("Documents");
+    fs::create_dir_all(&documents).unwrap();
+    let script = documents.join("run.sh");
+    fs::write(&script, b"").unwrap();
+    let app = documents.join("Mine.app");
+    make_bundle(&app, "Mine", "com.example.mine");
+    let outside = fx.dir.path().join("tool");
+    fs::write(&outside, b"").unwrap();
+    let link = fx.dir.path().join("link");
+    std::os::unix::fs::symlink(&script, &link).unwrap();
+
+    fx.user_agent(
+        "com.apple.pretend",
+        "/bin/sh",
+        &format!(
+            "<key>ProgramArguments</key><array><string>/bin/sh</string><string>{}</string></array>",
+            script.display()
+        ),
+    );
+    fx.user_agent(
+        "dev.t.inapp",
+        &app.join("Contents/MacOS/Mine").to_string_lossy(),
+        "",
+    );
+    fx.user_agent("dev.t.link", &link.to_string_lossy(), "");
+    fx.user_agent("dev.t.outside", &outside.to_string_lossy(), "");
+    let mac = FakeMac::default().with(|s| {
+        s.gui
+            .insert("application.com.example.mine.1.2".into(), Some(77));
+    });
+    let list = MemoryList::with(&[&app]);
+    let mut env = fx.env(&mac, &list);
+    env.guarded = GuardedFolders::for_home(&home);
+
+    let cache = SignatureCache::default();
+    let mut report = discover(&env);
+    assert_eq!(report.items.len(), 5, "all listed: {:#?}", report.items);
+    // Its Info.plist was not opened: the app goes by its file name.
+    let inapp = item(&report, "dev.t.inapp");
+    assert_eq!(inapp.owner.name.as_deref(), Some("Mine"));
+    assert_eq!(inapp.owner.bundle_id, None);
+    let checks = check_signatures(&report, &mac, &cache);
+    assert_eq!(checks.len(), 1, "only the item outside: {checks:?}");
+    assert!(checks[0].checked);
+    apply_checks(&mut report, &checks);
+    let asked = mac.calls.lock().unwrap().join("\n");
+    assert!(asked.contains(&*outside.to_string_lossy()));
+    assert!(!asked.contains("Documents") && !asked.contains(&*link.to_string_lossy()));
+    for i in &report.items {
+        let outside = i.name == "dev.t.outside";
+        assert_eq!(i.deferred, !outside, "{}", i.name);
+        assert_eq!(i.signature_checked, outside, "{}", i.name);
+        assert!(
+            !i.not_apple_signed,
+            "unchecked is not suspicious: {}",
+            i.name
+        );
+    }
+
+    // A check macOS holds up judges nothing and is not remembered; what was
+    // read from an app is still told.
+    open_deferred(&mut report);
+    let pretend = item(&report, "com.apple.pretend").id.clone();
+    mac.state
+        .lock()
+        .unwrap()
+        .unanswered
+        .extend([script.clone(), app.clone()]);
+    let checks = check_signatures(&report, &mac, &cache);
+    mac.state.lock().unwrap().unanswered.clear();
+    let held = checks.iter().find(|c| c.id == pretend).unwrap();
+    assert!(!held.checked && !held.not_apple_signed, "{held:?}");
+    let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
+    assert!(!login.checked && login.pid == Some(77), "{login:?}");
+
+    // Only the team lookup hangs: that Apple did not sign it is known.
+    mac.state.lock().unwrap().teamless.insert(script.clone());
+    let checks = check_signatures(&report, &mac, &cache);
+    mac.state.lock().unwrap().teamless.clear();
+    let teamless = checks.iter().find(|c| c.id == pretend).unwrap();
+    assert!(teamless.checked && teamless.not_apple_signed);
+
+    // Asked for: everything is opened and judged.
+    let checks = check_signatures(&report, &mac, &cache);
+    let login = checks.iter().find(|c| c.id.starts_with("login:")).unwrap();
+    assert_eq!(login.pid, Some(77), "its bundle id says it runs");
+    apply_checks(&mut report, &checks);
+    assert!(report
+        .items
+        .iter()
+        .all(|i| i.signature_checked && !i.deferred));
+    assert!(item(&report, "com.apple.pretend").not_apple_signed);
+    let inapp = item(&report, "dev.t.inapp");
+    assert_eq!(inapp.owner.bundle_id.as_deref(), Some("com.example.mine"));
+}
+
 // ---------- The real launchd, by hand only ----------
 
 /// Needs the real launchd and leaves a permanent `=> enabled` override for
@@ -995,6 +1097,7 @@ fn real_launchd_turns_a_test_agent_off_and_on() {
         runner: &runner,
         list: &list,
         store: fx.store.clone(),
+        guarded: GuardedFolders::none(),
     };
     let launchctl = env.launchctl();
     launchctl.bootstrap(&plist).unwrap();

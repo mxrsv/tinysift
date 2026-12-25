@@ -202,10 +202,46 @@ jobs:
           path: macos/Generated
           key: ${{ steps.bridge-key.outputs.key }}
       # The two halves of test-native.sh run side by side: logic checks here, release build and scene renders in macos-app.
-      - run: scripts/test-native.sh --quick
+      # Where macos-build runs, compiling the app is left to it.
+      - run: scripts/test-native.sh --quick ${{ inputs.quick && needs.changes.outputs.rust == 'false' && '--no-app' || '' }}
       # macos-app draws from a debug build here, so the release build and its packaged app check run in this job, after the quick checks.
       - if: needs.changes.outputs.config == 'debug' && !inputs.quick
         run: scripts/test-native.sh --packaged-only --no-scenes
+
+  # Only in a quick run without a Rust input: compiles the whole app beside the logic checks, which link TinyEngine alone, so neither waits for the other.
+  # The account runs at most five macOS jobs at once, so the second runner is taken only where it is the only extra one: with a Rust
+  # input (which already takes three) and in a full run, the macos job compiles the app itself.
+  macos-build:
+    needs: changes
+    if: needs.changes.outputs.macos == 'true' && inputs.quick && needs.changes.outputs.rust == 'false'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same bridge cache as in the macos job.
+      - id: bridge-key
+        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: bridge
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: macos/Generated
+          key: ${{ steps.bridge-key.outputs.key }}
+      - if: steps.bridge.outputs.cache-hit == 'true'
+        run: echo "TINY_FFI_REUSE=1" >> "$GITHUB_ENV"
+      - if: steps.bridge.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - if: steps.bridge.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: scripts/build-tiny-ffi.sh
+      # The build test-native.sh makes without --no-app: debug, without the snapshot scenes.
+      - run: swift build --build-system native --package-path macos
 
   # The packaged app check and scene renders run unless the run was started with `quick`, which leaves the quick half alone.
   macos-app:
@@ -296,7 +332,7 @@ jobs:
   ci-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, rust, messages, fix-tests, macos, macos-app]
+    needs: [changes, rust, messages, fix-tests, macos, macos-build, macos-app]
     if: always()
     steps:
       - name: Verify required jobs
@@ -309,10 +345,12 @@ jobs:
           MESSAGES_RESULT: ${{ needs.messages.result }}
           FIX_TESTS_RESULT: ${{ needs.fix-tests.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
+          MACOS_BUILD_RESULT: ${{ needs.macos-build.result }}
           MACOS_APP_RESULT: ${{ needs.macos-app.result }}
           FULL_EXPECTED: ${{ !inputs.quick }}
+          BUILD_EXPECTED: ${{ inputs.quick && needs.changes.outputs.rust == 'false' }}
         run: |
-          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust_expected=$RUST_EXPECTED rust=$RUST_RESULT messages=$MESSAGES_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_app=$MACOS_APP_RESULT"
+          echo "changes=$CHANGES_RESULT macos_expected=$MACOS_EXPECTED rust_expected=$RUST_EXPECTED rust=$RUST_RESULT messages=$MESSAGES_RESULT fix_tests=$FIX_TESTS_RESULT macos=$MACOS_RESULT macos_build=$MACOS_BUILD_RESULT macos_app=$MACOS_APP_RESULT"
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "changes job did not succeed ($CHANGES_RESULT)" >&2
             exit 1
@@ -337,13 +375,15 @@ jobs:
             exit 1
           fi
           if [ "$MACOS_EXPECTED" = "true" ]; then
+            # A quick run skips macos-app; macos-build runs only where the macos job leaves the app to it.
             if [ "$FULL_EXPECTED" != "true" ] && [ "$MACOS_APP_RESULT" = "skipped" ]; then MACOS_APP_RESULT=success; fi
-            if [ "$MACOS_RESULT" != "success" ] || [ "$MACOS_APP_RESULT" != "success" ]; then
-              echo "macos jobs were expected and did not succeed (macos=$MACOS_RESULT macos-app=$MACOS_APP_RESULT)" >&2
+            if [ "$BUILD_EXPECTED" != "true" ] && [ "$MACOS_BUILD_RESULT" = "skipped" ]; then MACOS_BUILD_RESULT=success; fi
+            if [ "$MACOS_RESULT" != "success" ] || [ "$MACOS_BUILD_RESULT" != "success" ] || [ "$MACOS_APP_RESULT" != "success" ]; then
+              echo "macos jobs were expected and did not succeed (macos=$MACOS_RESULT macos-build=$MACOS_BUILD_RESULT macos-app=$MACOS_APP_RESULT)" >&2
               exit 1
             fi
           elif [ "$MACOS_EXPECTED" = "false" ]; then
-            for result in "$MACOS_RESULT" "$MACOS_APP_RESULT"; do
+            for result in "$MACOS_RESULT" "$MACOS_BUILD_RESULT" "$MACOS_APP_RESULT"; do
               if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
                 echo "macos job failed unexpectedly ($result)" >&2
                 exit 1

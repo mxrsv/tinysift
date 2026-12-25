@@ -26,6 +26,7 @@ pub use ports::{
 };
 pub use pressure::MemoryPressure;
 pub use role::{ProcessRole, RoleCache};
+pub(crate) use snapshot::running_executables;
 pub use snapshot::{
     runs_from, LoadAverage, PidSampler, ProcessInfo, ProcessKey, ProcessSnapshot, Sampler,
     SystemUsage,

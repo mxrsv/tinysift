@@ -43,6 +43,14 @@ struct BoardClean: Equatable {
     /// How old the scan is (`scanned 2 days ago`); nil with no scan kept.
     let age: String?
 
+    /// The found figure without the tile's word after it (`39.92 GB`, `up to 13.6 MB`), for a line that says `found` itself; nil while the
+    /// tile shows no total to clean.
+    var foundAmount: String? {
+        guard smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
+        let word = " \(Self.found)"
+        return figure.hasSuffix(word) ? String(figure.dropLast(word.count)) : figure
+    }
+
     static let label = "Clean"
     /// The groups with a part of their own in the green bar; the rest share one.
     static let segmentCount = 4

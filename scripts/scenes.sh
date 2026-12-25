@@ -53,7 +53,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-applications board-applications-blocked board-applications-many board-applications-calculating board-applications-first
   board-applications-empty board-applications-failed board-applications-waiting board-applications-no-match board-applications-no-homebrew
   board-applications-quit-refused board-applications-updating board-applications-updates board-applications-uninstall
-  board-applications-uninstall-running board-applications-uninstall-named board-applications-uninstalled board-applications-report
+  board-applications-uninstall-running board-applications-uninstall-named board-applications-uninstalled board-applications-report board-applications-leftovers
   board-processes board-processes-memory board-processes-detail board-processes-detail-memory board-processes-session board-processes-fold
   board-processes-refused board-processes-ended board-processes-first board-processes-unavailable board-processes-nomatch board-processes-worst)
 SCENE_GROUPS=(search settings popover blocks board)

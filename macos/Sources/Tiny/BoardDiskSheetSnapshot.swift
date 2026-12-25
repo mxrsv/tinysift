@@ -42,7 +42,7 @@ extension Main {
         }
         let held = scene == .boardDiskHeld ? RunningScan.waitFor("Clean") : nil
         let board = scene == .boardDiskHeld ? BoardFixture.cleaning() : BoardFixture.busy()
-        let found: String? = if case .value(let figure) = board.clean.smart.state { figure } else { nil }
+        let found = board.clean.foundAmount
         let inputs = BoardDiskSheet.Inputs(
             diskName: worst ? "A Startup Disk Someone Named At Great Length For No Reason" : "Macintosh HD", report: report,
             measuredAt: report == nil ? nil : (scene == .boardDisk ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo),

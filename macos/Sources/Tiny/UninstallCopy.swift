@@ -302,7 +302,7 @@ enum UninstallCopy {
 
     /// The payoff's ⓘ after "moved to the Trash".
     static func payoffRecovery(_ report: FfiUninstallReport) -> String {
-        reportLine(report) + " What moved stays in the Trash until you empty it."
+        report.movedCount == 0 ? reportLine(report) : reportLine(report) + " What moved stays in the Trash until you empty it."
     }
 
     /// The payoff, spoken in one line.

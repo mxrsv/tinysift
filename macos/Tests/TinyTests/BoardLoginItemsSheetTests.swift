@@ -103,6 +103,10 @@ import TinyEngine
         var signed = LoginItemRow(LoginItemsTests.item("gui:x", "Unsigned"))
         signed.notAppleSigned = true
         try check(BoardLoginItemsSheet.Row.of(signed).warning == "Not signed by Apple", "a com.apple item Apple did not sign warns")
+        var unchecked = LoginItemRow(LoginItemsTests.item("gui:y", "Mine"))
+        unchecked.unchecked = true
+        try check(BoardLoginItemsSheet.Row.of(unchecked).note == "Not checked" && BoardLoginItemsSheet.Row.of(unchecked).warning == nil,
+                  "an item whose signature was not judged says so, with no warning")
         try check(alt.spoken == "AltTab, At login · Running · test.AltTab", "VoiceOver reads the name and its line: \(alt.spoken)")
         // Core names a launch item by its label: the line says the program, else the plist, and the label only when there is neither.
         var ghub = LoginItemsTests.item("gui:ghub", "com.logi.ghub", owner: LoginItemsTests.owner("Logitech G HUB"))

@@ -237,6 +237,10 @@ Things that are not obvious from reading one file.
 - **`codesign` takes up to 0.6 s per program** and passes `/bin/sh` or `python3` whatever script they
   run: the check runs after the first paint, cached by path and modification time, and judges an
   interpreter's script ([`deny.rs`](../../crates/tiny-core/src/login_items/deny.rs)).
+- **Checking an item's signature opens its program**, so an item in Documents, Desktop, Downloads, a cloud folder or `/Volumes` made
+  macOS ask for that folder right after launch, in TinySift's name. The app's read lists such an item as
+  `deferred` and does not open it; it gets no verdict until the person opens the Login Items sheet
+  ([`guarded.rs`](../../crates/tiny-core/src/login_items/guarded.rs)).
 - **`LSSharedFileList` is deprecated.** Its loss only locks the Open at Login switches. Insert after the
   last real item: the "last" constant crashes some callers
   ([`cf.rs`](../../crates/tiny-core/src/login_items/cf.rs)).

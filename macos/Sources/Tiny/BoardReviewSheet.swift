@@ -107,31 +107,23 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
-            if summarized, let summary = review.summary {
-                BoardReviewSummaryView(summary: summary)
-                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
-            }
+            // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
-            if let lastClean { lastCleanLine(lastClean) }
             if let notice = review.notice { noticeLine(notice) }
-            if summarized, let gap = review.gap {
-                // Over the list, so a sheet opened at More or at a group still shows it; its groups open at the head of the list.
-                BoardReviewGapRow(gap: gap, access: access, locked: review.locked, open: gapOpens, disclose: discloseGap,
-                                  allow: actions.allowAccess, scanAgain: actions.scanAgain)
-                    .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetRowGap)
-            }
-            if !summarized {
-                BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
-                if let held = review.heldLine { heldLine(held) }
-            }
+            // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
+            // it (D267). A body with no rows has nothing to scroll.
             if centred {
+                aboveList
                 BoardSheetCentred { content }
                     .padding(.horizontal, BoardLayout.sheetInset)
             } else {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, BoardLayout.sheetInset)
-                    .padding(.bottom, Theme.Space.s4)
-                    .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+                VStack(alignment: .leading, spacing: 0) {
+                    aboveList
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .padding(.horizontal, BoardLayout.sheetInset)
+                }
+                .padding(.bottom, Theme.Space.s4)
+                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
             }
             footer
         }
@@ -139,6 +131,24 @@ struct BoardReviewSheetView: View {
         .task(id: focus) {
             target = review.row(for: focus)
             if let id = review.opened(by: focus), id != open { disclose(id) }
+        }
+    }
+
+    /// The figure and what the sheet has to say, over the list.
+    @ViewBuilder private var aboveList: some View {
+        if summarized, let summary = review.summary {
+            BoardReviewSummaryView(summary: summary)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+        }
+        if let lastClean { lastCleanLine(lastClean) }
+        if summarized, let gap = review.gap {
+            BoardReviewGapRow(gap: gap, access: access, locked: review.locked, open: gapOpens, disclose: discloseGap,
+                              allow: actions.allowAccess, scanAgain: actions.scanAgain)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetRowGap)
+        }
+        if !summarized {
+            BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
+            if let held = review.heldLine { heldLine(held) }
         }
     }
 
@@ -174,7 +184,7 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            if let caption = summarized ? review.caption : review.subtitle {
+            if let caption = summarized ? review.caption : review.releasedCaption {
                 Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         } buttons: {
@@ -240,7 +250,8 @@ struct BoardReviewSheetView: View {
 
     /// Nothing to scroll: a scan, a sheet never scanned, or a scan that found nothing and leaves no line to list.
     private var centred: Bool {
-        if gapOpens { return false }
+        // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
+        if summarized, review.gap?.heldOnly == false { return false }
         switch review.body {
         case .scanning, .never: return true
         case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
@@ -252,7 +263,6 @@ struct BoardReviewSheetView: View {
         if gapOpens, let gap = review.gap {
             BoardReviewGapGroups(groups: gap.groups, locked: review.locked, scanAgain: actions.scanAgain)
                 .padding(.bottom, BoardLayout.sheetRowGap)
-                .id(Self.gapGroups)
         }
         switch review.body {
         case .groups, .kept:
@@ -367,15 +377,12 @@ struct BoardReviewSheetView: View {
         }
     }
 
-    private static let gapGroups = "gap#groups"
     /// The warning row shows its groups now.
     private var gapOpens: Bool { summarized && gapOpen && review.gap?.heldOnly == false }
 
-    /// The warning row's groups open under it, at the head of the list, which comes back to its top to show them.
+    /// The warning row's groups open under it, at the head of the list; the row stays under the pointer.
     private func discloseGap() {
-        let opens = !gapOpen
-        withAnimation(motion) { gapOpen = opens }
-        target = opens ? Self.gapGroups : nil
+        withAnimation(motion) { gapOpen.toggle() }
     }
 
     /// The items' motion: `base`, none under Reduce Motion.
