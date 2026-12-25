@@ -15,7 +15,7 @@ use std::sync::Arc;
 use super::freed_size::SharedBlocks;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
-use super::providers::{all_providers, all_providers_with, CleanProvider};
+use super::providers::{all_providers, all_providers_with, CleanProvider, HeadStart};
 use super::scan_context::{ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
@@ -343,7 +343,32 @@ pub fn discover_checked(
 /// `discover_checked` whose progress figure (`found_bytes`) counts only the
 /// categories `counts` accepts, so a client leaves out what it can never
 /// free for sure (report-only categories, requested removals, prunes).
+///
+/// The categories run one after another; only what a provider hands over as
+/// its `head_start` runs beside them.
 pub fn discover_checked_counting(
+    providers: &[Box<dyn CleanProvider>],
+    ctx: &ScanContext<'_>,
+    progress: crate::progress::ProgressCallback<'_>,
+    counts: &dyn Fn(&dyn CleanProvider) -> bool,
+) -> CheckedDiscovery {
+    let cancel = ctx.cancel_flag();
+    // Every provider is asked before any work starts, so an app probe one
+    // makes never sees another's tool running.
+    let ahead: Vec<HeadStart> = providers
+        .iter()
+        .filter(|_| !ctx.is_cancelled())
+        .filter_map(|provider| provider.head_start(ctx))
+        .collect();
+    std::thread::scope(|scope| {
+        for work in ahead {
+            scope.spawn(move || work(cancel));
+        }
+        discover_in_order(providers, ctx, progress, counts)
+    })
+}
+
+fn discover_in_order(
     providers: &[Box<dyn CleanProvider>],
     ctx: &ScanContext<'_>,
     progress: crate::progress::ProgressCallback<'_>,

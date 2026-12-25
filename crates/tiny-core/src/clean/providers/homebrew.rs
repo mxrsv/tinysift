@@ -11,7 +11,8 @@
 //! cleanup the same list is sized again, so the freed bytes are what left
 //! the disk. The list is the scan's while it is fresh (`LISTING_FRESH`),
 //! shared by the scan's and the run's providers, so a Clean spawns `brew`
-//! once, for the cleanup itself. Paths
+//! once, for the cleanup itself. The scan starts its dry run beside the first
+//! category (`CleanProvider::head_start`), because `brew` takes seconds. Paths
 //! inside `~/Library/Caches` are left out of both: `user-caches` lists
 //! Homebrew's download cache whole, so counting them here would count them
 //! twice.
@@ -19,6 +20,8 @@
 use super::home;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,12 +29,12 @@ use crate::engine_error;
 use crate::error::Result;
 
 use super::tool_command::run_tool_command;
-use super::{execute_tool_command, run_tool, CleanProvider, DesktopTool};
+use super::{execute_tool_command, CleanProvider, DesktopTool, HeadStart};
 use crate::clean::fs_safe::dir_size_checked;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::trash_plan::inside_system;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
-use crate::runner::CommandRunner;
+use crate::runner::{CommandRunner, StreamEnd, TOOL_TIMEOUT};
 
 const ID: &str = "homebrew";
 const LABEL: &str = "Homebrew cleanup";
@@ -55,6 +58,9 @@ struct Listing {
     paths: Vec<PathBuf>,
 }
 
+/// What a dry run listed, or why it could not.
+type Listed = std::result::Result<Listing, String>;
+
 type SharedListing = Arc<Mutex<Option<Listing>>>;
 
 /// The app's providers are built anew for a run, so the scan's list lives
@@ -64,6 +70,8 @@ static LAST_LISTING: LazyLock<SharedListing> = LazyLock::new(SharedListing::defa
 pub struct Homebrew {
     runner: Arc<dyn CommandRunner>,
     listing: SharedListing,
+    /// The answer of the dry run this scan started ahead, taken once.
+    ahead: Mutex<Option<Receiver<Listed>>>,
 }
 
 impl Homebrew {
@@ -71,6 +79,7 @@ impl Homebrew {
         Self {
             runner,
             listing: LAST_LISTING.clone(),
+            ahead: Mutex::default(),
         }
     }
 
@@ -80,27 +89,30 @@ impl Homebrew {
         Self {
             runner,
             listing: SharedListing::default(),
+            ahead: Mutex::default(),
         }
     }
 
     /// Runs the dry run now and keeps its list. A dry run that cannot run
     /// or fails is an error.
     fn list(&self, home: Option<&Path>) -> std::result::Result<Vec<PathBuf>, String> {
-        let out = run_tool(self.runner.as_ref(), BREW, DRY_RUN).map_err(|e| e.to_string())?;
-        if !out.success() {
-            let reason = out.stderr.lines().map(str::trim).find(|l| !l.is_empty());
-            return Err(format!(
-                "brew cleanup --dry-run failed: {}",
-                reason.unwrap_or("no error output")
-            ));
+        Ok(self.keep(dry_run(self.runner.as_ref(), home, None)?))
+    }
+
+    /// The list of the dry run this scan started ahead, else of one run now.
+    fn scan_list(&self, home: Option<&Path>) -> std::result::Result<Vec<PathBuf>, String> {
+        let started = self.ahead.lock().unwrap_or_else(|e| e.into_inner()).take();
+        // `recv` fails only when the work ended without an answer.
+        match started.and_then(|answer| answer.recv().ok()) {
+            Some(listed) => Ok(self.keep(listed?)),
+            None => self.list(home),
         }
-        let paths = would_remove(&out.stdout, home);
-        let listing = Listing {
-            at: Instant::now(),
-            paths: paths.clone(),
-        };
+    }
+
+    fn keep(&self, listing: Listing) -> Vec<PathBuf> {
+        let paths = listing.paths.clone();
         *self.listing.lock().unwrap_or_else(|e| e.into_inner()) = Some(listing);
-        Ok(paths)
+        paths
     }
 
     /// The kept list while it is fresh.
@@ -121,6 +133,31 @@ impl Homebrew {
         };
         Ok(sized(&paths))
     }
+}
+
+/// One dry run, stopped when `cancel` is raised. Its lines are read as they
+/// arrive: the outcome keeps only the first part of a long list.
+fn dry_run(runner: &dyn CommandRunner, home: Option<&Path>, cancel: Option<&AtomicBool>) -> Listed {
+    let mut paths = Vec::new();
+    let end = runner
+        .stream(BREW, DRY_RUN, TOOL_TIMEOUT, cancel, &mut |line| {
+            paths.extend(would_remove(line, home))
+        })
+        .map_err(|e| e.to_string())?;
+    let StreamEnd::Finished(out) = end else {
+        return Err("the scan was cancelled".into());
+    };
+    if !out.success() {
+        let reason = out.stderr.lines().map(str::trim).find(|l| !l.is_empty());
+        return Err(format!(
+            "brew cleanup --dry-run failed: {}",
+            reason.unwrap_or("no error output")
+        ));
+    }
+    Ok(Listing {
+        at: Instant::now(),
+        paths,
+    })
 }
 
 fn sized(paths: &[PathBuf]) -> u64 {
@@ -159,7 +196,7 @@ impl CleanProvider for Homebrew {
     fn discover(&self, _ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         // A scan always asks brew afresh.
         let paths = self
-            .list(home().as_deref())
+            .scan_list(home().as_deref())
             .map_err(|e| engine_error!("{e}"))?;
         let size = sized(&paths);
         if size == 0 {
@@ -173,6 +210,22 @@ impl CleanProvider for Homebrew {
             risk: RiskLevel::Review,
             evidence: Vec::new(),
         }])
+    }
+    /// The dry run. Its answer is kept only when `discover` takes it, so one
+    /// a cancelled scan left behind never stands for a Clean.
+    fn head_start(&self, ctx: &ScanContext<'_>) -> Option<HeadStart> {
+        if !self.available() {
+            return None;
+        }
+        // `user-caches` leaves Homebrew's cache out while `brew` runs. Asking
+        // before ours starts makes the scan remember the answer without it.
+        ctx.known_running(BREW);
+        let (answer, ahead) = mpsc::channel();
+        *self.ahead.lock().unwrap_or_else(|e| e.into_inner()) = Some(ahead);
+        let runner = self.runner.clone();
+        Some(Box::new(move |cancel| {
+            let _ = answer.send(dry_run(runner.as_ref(), home().as_deref(), cancel));
+        }))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_tool_command(self.runner.as_ref(), items, action, ID, BREW, CLEANUP)
@@ -256,12 +309,13 @@ fn size_of(path: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::process::AppProbe;
     use crate::runner::test_support::MockRunner;
 
     #[test]
     fn cleanup_names_the_download_cache_logs_and_every_listed_path() {
         let (dir, keg, ruby, cached) = fixture();
-        let stdout = dry_run(&lines(&keg, &ruby, &cached));
+        let stdout = dry_run_output(&lines(&keg, &ruby, &cached));
         let runner = Arc::new(
             MockRunner::new()
                 .with_which(BREW)
@@ -299,7 +353,7 @@ mod tests {
         );
     }
 
-    fn dry_run(lines: &[String]) -> String {
+    fn dry_run_output(lines: &[String]) -> String {
         let mut out = lines.join("\n");
         out.push_str("\n==> This operation would free approximately 1MB of disk space.\n");
         out
@@ -335,7 +389,7 @@ mod tests {
     fn the_dry_run_lists_paths_outside_system_and_the_user_caches() {
         let (dir, keg, ruby, cached) = fixture();
         let home = dir.path().join("home");
-        let found = would_remove(&dry_run(&lines(&keg, &ruby, &cached)), Some(&home));
+        let found = would_remove(&dry_run_output(&lines(&keg, &ruby, &cached)), Some(&home));
         assert_eq!(found, vec![keg, ruby], "{cached:?} is user-caches'");
     }
 
@@ -343,7 +397,7 @@ mod tests {
     fn homebrew_is_one_item_sized_from_its_dry_run_by_our_own_walk() {
         let (dir, keg, ruby, cached) = fixture();
         let home = dir.path().join("home");
-        let stdout = dry_run(&lines(&keg, &ruby, &cached));
+        let stdout = dry_run_output(&lines(&keg, &ruby, &cached));
         let runner = Arc::new(
             MockRunner::new()
                 .with_which(BREW)
@@ -363,6 +417,90 @@ mod tests {
             ["brew cleanup --prune=30 --dry-run"]
         );
         assert!(keg.exists(), "a dry run removes nothing");
+    }
+
+    /// The dry run started ahead is the scan's only one; the next scan runs
+    /// its own, and an answer nobody took never stands for a Clean.
+    #[test]
+    fn a_head_start_is_the_scans_only_dry_run_and_counts_once() {
+        let (_dir, keg, ruby, cached) = fixture();
+        let stdout = dry_run_output(&lines(&keg, &ruby, &cached));
+        let runner = Arc::new(
+            MockRunner::new()
+                .with_which(BREW)
+                .with_exit(BREW, DRY_RUN, 0, &stdout),
+        );
+        let brew = Homebrew::isolated(runner.clone());
+        let ctx = ScanContext::unchecked();
+        let runs = || runner.output_calls.lock().unwrap().len();
+        brew.head_start(&ctx).expect("brew is there")(None);
+        assert_eq!(runs(), 1);
+        assert!(brew.fresh_list().is_none(), "no category took it yet");
+        assert_eq!(brew.discover(&ctx).unwrap().len(), 1);
+        assert_eq!(runs(), 1, "the answer made ahead is used");
+        assert!(brew.fresh_list().is_some());
+        brew.discover(&ctx).unwrap();
+        assert_eq!(runs(), 2, "an answer is used once");
+        assert!(Homebrew::isolated(Arc::new(MockRunner::new()))
+            .head_start(&ctx)
+            .is_none());
+    }
+
+    /// `brew` runs from the moment our dry run starts.
+    struct OursRuns(Arc<MockRunner>);
+
+    impl AppProbe for OursRuns {
+        fn probe(&self, name: &str) -> std::result::Result<bool, String> {
+            Ok(name == BREW && !self.0.output_calls.lock().unwrap().is_empty())
+        }
+    }
+
+    /// `user-caches` leaves Homebrew's cache out while `brew` runs, and must
+    /// not take TinySift's own dry run for the person's `brew`.
+    #[test]
+    fn our_own_dry_run_never_reads_as_a_running_brew() {
+        let runner = Arc::new(
+            MockRunner::new()
+                .with_which(BREW)
+                .with_exit(BREW, DRY_RUN, 0, ""),
+        );
+        let probe = OursRuns(runner.clone());
+        let ctx = ScanContext::new(None, &probe);
+        let brew = Homebrew::isolated(runner);
+        brew.head_start(&ctx).unwrap()(None);
+        assert_eq!(probe.probe(BREW), Ok(true));
+        assert!(!ctx.known_running(BREW));
+    }
+
+    /// Work that ended without an answer (it panicked, or never ran) leaves
+    /// the category as it was: it asks brew itself.
+    #[test]
+    fn a_head_start_without_an_answer_is_asked_again_and_a_failed_one_fails() {
+        let failing = Arc::new(
+            MockRunner::new()
+                .with_which(BREW)
+                .with_exit(BREW, DRY_RUN, 1, ""),
+        );
+        let brew = Homebrew::isolated(failing.clone());
+        let ctx = ScanContext::unchecked();
+        drop(brew.head_start(&ctx));
+        assert!(brew.discover(&ctx).is_err());
+        assert_eq!(failing.output_calls.lock().unwrap().len(), 1);
+        brew.head_start(&ctx).unwrap()(None);
+        assert!(brew.discover(&ctx).is_err());
+        assert_eq!(
+            failing.output_calls.lock().unwrap().len(),
+            2,
+            "not asked again"
+        );
+        let cancelled = AtomicBool::new(true);
+        brew.head_start(&ctx).unwrap()(Some(&cancelled));
+        assert!(brew.discover(&ctx).is_err());
+        assert_eq!(
+            failing.output_calls.lock().unwrap().len(),
+            2,
+            "a cancelled scan spawns nothing"
+        );
     }
 
     #[test]
@@ -427,7 +565,7 @@ mod tests {
     #[test]
     fn a_clean_after_a_scan_measures_the_scans_list_without_another_dry_run() {
         let (dir, keg, ruby, cached) = fixture();
-        let stdout = dry_run(&lines(&keg, &ruby, &cached));
+        let stdout = dry_run_output(&lines(&keg, &ruby, &cached));
         let runner = Arc::new(
             MockRunner::new()
                 .with_which(BREW)

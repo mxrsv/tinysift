@@ -71,6 +71,13 @@ Things that are not obvious from reading one file.
   would also autoremove formulae its dry run never sizes; `TOOL_ENV` in
   [`runner.rs`](../../crates/tiny-core/src/runner.rs) sets `HOMEBREW_NO_AUTOREMOVE` for every
   non-isolated `brew`.
+- **A scan's own tool can look like the person's app.** Homebrew's dry run and the search for pinned
+  Node and Rust versions start beside the first category (`CleanProvider::head_start`), and
+  `user-caches` leaves Homebrew's cache out while `brew` runs. So `homebrew` asks for `brew` before its
+  own starts, and the scan remembers that answer. A new head start that runs a tool a category waits
+  for must do the same. The scan waits for the work, so it must stop on the cancel flag: `brew` runs through
+  `CommandRunner::stream`, not `output`
+  ([`homebrew.rs`](../../crates/tiny-core/src/clean/providers/homebrew.rs)).
 - **Docker's freed bytes are Docker's, not the Mac's.** The prune is measured as its kind's
   Reclaimable before minus after (`docker system df`), and Reclaimable also counts data newer
   than the `until=168h` filter keeps, so the figure is only a ceiling. The images live in Docker

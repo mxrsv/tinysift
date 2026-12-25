@@ -259,6 +259,114 @@ mod checked {
         }
     }
 
+    /// Works ahead until `first` has discovered, so it ends only when both
+    /// run at the same time; its own `discover` reports what the work saw.
+    struct Ahead {
+        first: Arc<AtomicBool>,
+        saw: Arc<AtomicBool>,
+    }
+
+    impl CleanProvider for Ahead {
+        fn id(&self) -> &'static str {
+            "ahead"
+        }
+        fn label(&self) -> &'static str {
+            "ahead"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Safe
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn head_start(&self, _: &ScanContext<'_>) -> Option<HeadStart> {
+            let (first, saw) = (self.first.clone(), self.saw.clone());
+            Some(Box::new(move |cancel| {
+                let give_up = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                while std::time::Instant::now() < give_up {
+                    if first.load(Ordering::Acquire)
+                        || cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
+                    {
+                        saw.store(true, Ordering::Release);
+                        return;
+                    }
+                    std::thread::yield_now();
+                }
+            }))
+        }
+        fn discover(&self, _: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+            Ok(Vec::new())
+        }
+        fn execute(&self, _: &[CleanItem], _: ExecAction) -> Result<ExecReport> {
+            unreachable!("discovery tests never execute")
+        }
+    }
+
+    /// Marks `done` when it discovers, before the category after it starts.
+    struct Marks(Arc<AtomicBool>);
+
+    impl CleanProvider for Marks {
+        fn id(&self) -> &'static str {
+            "marks"
+        }
+        fn label(&self) -> &'static str {
+            "marks"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Safe
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn discover(&self, _: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+            self.0.store(true, Ordering::Release);
+            Ok(Vec::new())
+        }
+        fn execute(&self, _: &[CleanItem], _: ExecAction) -> Result<ExecReport> {
+            unreachable!("discovery tests never execute")
+        }
+    }
+
+    #[test]
+    fn a_head_start_runs_beside_the_categories_before_its_own() {
+        let (first, saw) = (Arc::<AtomicBool>::default(), Arc::<AtomicBool>::default());
+        let providers: Vec<Box<dyn CleanProvider>> = vec![
+            Box::new(Marks(first.clone())),
+            Box::new(Ahead {
+                first,
+                saw: saw.clone(),
+            }),
+        ];
+        let probe = MockChecker::with_running([""; 0]);
+        let report = discover_checked(&providers, &ScanContext::new(None, &probe), None);
+        assert!(!report.cancelled);
+        let ids: Vec<&str> = report.categories.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["marks", "ahead"], "the order stays the providers'");
+        assert!(saw.load(Ordering::Acquire));
+    }
+
+    /// The scan waits for the work, so the work must hear the cancel flag.
+    #[test]
+    fn a_cancelled_scan_stops_the_work_started_ahead() {
+        static CANCEL: AtomicBool = AtomicBool::new(false);
+        let root = fixture_root("cancel-ahead");
+        let saw = Arc::<AtomicBool>::default();
+        let mut stops = Fixture::new("stops", &root);
+        stops.cancel = Some(&CANCEL);
+        let providers: Vec<Box<dyn CleanProvider>> = vec![
+            Box::new(stops),
+            Box::new(Ahead {
+                first: Arc::default(),
+                saw: saw.clone(),
+            }),
+        ];
+        let probe = MockChecker::with_running([""; 0]);
+        let report = discover_checked(&providers, &ScanContext::new(Some(&CANCEL), &probe), None);
+        assert!(report.cancelled);
+        assert!(saw.load(Ordering::Acquire), "the flag ended it");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     fn fixture_root(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "tiny-discover-{label}-{}-{}",

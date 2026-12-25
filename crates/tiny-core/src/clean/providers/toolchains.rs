@@ -15,14 +15,16 @@
 //!
 //! The pin files are looked for in one walk of the dev roots that both
 //! providers of a scan share ([`PinWalk`]), only when there is something to
-//! judge; the check before a removal walks again.
+//! judge. It starts beside the scan's first category
+//! (`CleanProvider::head_start`), since it can take seconds. The check before
+//! a removal walks again.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::tool_command::{run_tool_command, DesktopTool};
-use super::{home, root_as_item, CleanProvider};
+use super::{home, root_as_item, CleanProvider, HeadStart};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
@@ -85,6 +87,16 @@ impl PinWalk {
             roots,
             found: Mutex::new(None),
             fresh: Mutex::new(None),
+        })
+    }
+
+    /// Walks now for the providers of this scan, on a thread of its own. One
+    /// that asks meanwhile waits for this walk instead of making another.
+    fn head_start(self: &Arc<Self>) -> HeadStart {
+        let walk = self.clone();
+        Box::new(move |cancel| {
+            // An error stays in the walk, for the provider that asks.
+            let _ = walk.pins(&ScanContext::worker(cancel), &[], false);
         })
     }
 
@@ -354,6 +366,9 @@ fn named_by_configs(
 
 // ---------- nvm ----------
 
+/// The installed versions with their numbers, and the kept ones.
+type NvmBeforePins = std::result::Result<Option<(Vec<(PathBuf, Vec<u64>)>, Vec<PathBuf>)>, String>;
+
 pub struct NvmVersions {
     open_files: Arc<dyn OpenFiles + Send + Sync>,
     pins: Arc<PinWalk>,
@@ -368,14 +383,10 @@ impl NvmVersions {
         Self { open_files, pins }
     }
 
-    /// The versions that may go, a running one included; `Err` when what
-    /// is in use cannot be told.
-    fn unused(
-        &self,
-        ctx: &ScanContext<'_>,
-        home: &Path,
-        fresh: bool,
-    ) -> std::result::Result<Vec<PathBuf>, String> {
+    /// Every installed version and the ones to keep whatever the projects pin;
+    /// `None` when there are too few to judge, `Err` when what is in use
+    /// cannot be told.
+    fn before_pins(&self, ctx: &ScanContext<'_>, home: &Path) -> NvmBeforePins {
         let installed: Vec<(PathBuf, Vec<u64>)> = list_children(&home.join(NVM_VERSIONS), ctx)
             .into_iter()
             .filter(|p| is_dir_safe(p))
@@ -385,7 +396,7 @@ impl NvmVersions {
             })
             .collect();
         if installed.len() < 2 {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let default = std::fs::read_to_string(home.join(NVM_ALIAS).join("default"))
             .map_err(|e| format!("nvm's default alias could not be read ({e})"))?;
@@ -405,6 +416,20 @@ impl NvmVersions {
             );
         }
         kept.extend(named_by_configs(home, &installed)?);
+        Ok(Some((installed, kept)))
+    }
+
+    /// The versions that may go, a running one included; `Err` when what
+    /// is in use cannot be told.
+    fn unused(
+        &self,
+        ctx: &ScanContext<'_>,
+        home: &Path,
+        fresh: bool,
+    ) -> std::result::Result<Vec<PathBuf>, String> {
+        let Some((installed, mut kept)) = self.before_pins(ctx, home)? else {
+            return Ok(Vec::new());
+        };
         let mut files = self.pins.pins(ctx, NODE_PINS, fresh)?;
         files.extend(home_pins(home, NODE_PINS));
         let pins = read_pins(&files, first_line)?;
@@ -444,6 +469,9 @@ impl CleanProvider for NvmVersions {
         };
         Ok(self.discover_in(ctx, &home))
     }
+    fn head_start(&self, _ctx: &ScanContext<'_>) -> Option<HeadStart> {
+        self.head_start_in(&home()?)
+    }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         super::execute_per_item(items, action, NVM_ID)
     }
@@ -454,6 +482,12 @@ impl CleanProvider for NvmVersions {
 }
 
 impl NvmVersions {
+    /// The pin walk, when there are versions to judge by it.
+    fn head_start_in(&self, home: &Path) -> Option<HeadStart> {
+        let judged = self.before_pins(&ScanContext::worker(None), home);
+        matches!(judged, Ok(Some(_))).then(|| self.pins.head_start())
+    }
+
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
         let unused = match self.unused(ctx, home, false) {
             Ok(unused) => unused,
@@ -489,6 +523,9 @@ impl NvmVersions {
 }
 
 // ---------- rustup ----------
+
+/// The toolchains pinned to a version, and the channels to keep.
+type RustupBeforePins = std::result::Result<Option<(Vec<PathBuf>, Vec<String>)>, String>;
 
 const RUSTUP_UNINSTALL: &[&str] = &["toolchain", "uninstall"];
 
@@ -530,14 +567,9 @@ impl RustupToolchains {
             .find(|bin| self.runner.which(bin))
     }
 
-    /// Toolchains pinned to a version that nothing names, a running one
-    /// included; `Err` when rustup's settings cannot be read.
-    fn unused(
-        &self,
-        ctx: &ScanContext<'_>,
-        home: &Path,
-        fresh: bool,
-    ) -> std::result::Result<Vec<PathBuf>, String> {
+    /// The toolchains pinned to a version and the channels rustup's settings
+    /// name; `None` when none is pinned, `Err` when the settings cannot be read.
+    fn before_pins(&self, ctx: &ScanContext<'_>, home: &Path) -> RustupBeforePins {
         rustup_home_in(home, self.rustup_home.as_deref())?;
         let pinned: Vec<PathBuf> = list_children(&home.join(RUSTUP_TOOLCHAINS), ctx)
             .into_iter()
@@ -549,12 +581,26 @@ impl RustupToolchains {
             })
             .collect();
         if pinned.is_empty() {
-            return Ok(Vec::new());
+            return Ok(None);
         }
-        let mut named = match std::fs::read_to_string(home.join(RUSTUP_SETTINGS)) {
+        let named = match std::fs::read_to_string(home.join(RUSTUP_SETTINGS)) {
             Ok(text) => settings_toolchains(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(format!("rustup's settings could not be read ({e})")),
+        };
+        Ok(Some((pinned, named)))
+    }
+
+    /// Toolchains pinned to a version that nothing names, a running one
+    /// included; `Err` when rustup's settings cannot be read.
+    fn unused(
+        &self,
+        ctx: &ScanContext<'_>,
+        home: &Path,
+        fresh: bool,
+    ) -> std::result::Result<Vec<PathBuf>, String> {
+        let Some((pinned, mut named)) = self.before_pins(ctx, home)? else {
+            return Ok(Vec::new());
         };
         let mut files = self.pins.pins(ctx, RUST_PINS, fresh)?;
         files.extend(home_pins(home, RUST_PINS));
@@ -594,6 +640,12 @@ impl RustupToolchains {
             ));
         }
         items
+    }
+
+    /// The pin walk, when there are toolchains to judge by it.
+    fn head_start_in(&self, home: &Path) -> Option<HeadStart> {
+        let judged = self.before_pins(&ScanContext::worker(None), home);
+        matches!(judged, Ok(Some(_))).then(|| self.pins.head_start())
     }
 
     fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
@@ -752,6 +804,9 @@ impl CleanProvider for RustupToolchains {
         };
         Ok(self.discover_in(ctx, &home))
     }
+    fn head_start(&self, _ctx: &ScanContext<'_>) -> Option<HeadStart> {
+        self.head_start_in(&home()?)
+    }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         if matches!(action, ExecAction::EmptyTrash) {
             return Err(engine_error!(
@@ -813,6 +868,37 @@ mod tests {
 
     fn nvm(home: &Path, held: HeldPaths) -> NvmVersions {
         NvmVersions::with(Arc::new(held), PinWalk::new(vec![home.join("Code")]))
+    }
+
+    /// The walk made ahead answers `discover`: a pin written after it is not
+    /// seen by this scan, and the check before a removal still sees it.
+    #[test]
+    fn a_head_start_walks_once_for_the_scan_and_never_for_a_removal() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, &["v20.20.2", "v22.16.0", "v24.22.3"], "24.22.3");
+        write(&h.join("Code/world/.nvmrc"), "22\n");
+        let p = nvm(h, HeldPaths::default());
+        p.head_start_in(h).expect("versions to judge")(None);
+        write(&h.join("Code/late/.nvmrc"), "20\n");
+        assert_eq!(
+            names(&p.discover_in(&ScanContext::unchecked(), h)),
+            ["v20.20.2"]
+        );
+        let late = h.join(NVM_VERSIONS).join("v20.20.2");
+        assert!(p.check_in(h, &late).is_err(), "a removal walks again");
+    }
+
+    #[test]
+    fn nothing_to_judge_or_no_default_starts_no_walk() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        node(h, &["v22.16.0"], "22.16.0");
+        assert!(nvm(h, HeldPaths::default()).head_start_in(h).is_none());
+        node(h, &["v24.22.3"], "24.22.3");
+        assert!(nvm(h, HeldPaths::default()).head_start_in(h).is_some());
+        std::fs::remove_file(h.join(NVM_ALIAS).join("default")).unwrap();
+        assert!(nvm(h, HeldPaths::default()).head_start_in(h).is_none());
     }
 
     const NODES: &[&str] = &["v20.20.2", "v22.16.0", "v24.16.0", "v24.22.3"];
