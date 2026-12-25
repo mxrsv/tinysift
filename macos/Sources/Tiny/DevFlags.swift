@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
+    case browserAIModel = "TinyDevBrowserAIModel"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .browserAIModel: "Browser AI Model"
         }
     }
 }
