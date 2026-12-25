@@ -578,16 +578,14 @@ final class CleanState {
         selectionChanged()
     }
 
-    /// The user's own click changed the ticks from `before`.
+    /// The user's own click changed the ticks from `before`. Only a click on a Safe folder answers for a scan's tick: one in use is never
+    /// ticked by a scan, so a click on it, or on its whole group and back, says nothing about later.
     private func touchedByPerson(since before: Set<String>) {
         touchedAt = now()
         let changed = before.symmetricDifference(selection)
-        for candidate in categories.filter({ SmartCleanBuildOutputSwitch.covers($0.id) }).flatMap(\.candidates) where changed.contains(candidate.id) {
-            if selection.contains(candidate.id) {
-                clearedBuildOutput.remove(candidate.path)
-            } else if candidate.risk == .safe {
-                clearedBuildOutput.insert(candidate.path)
-            }
+        let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        for folder in folders where folder.risk == .safe && changed.contains(folder.id) {
+            if selection.contains(folder.id) { clearedBuildOutput.remove(folder.path) } else { clearedBuildOutput.insert(folder.path) }
         }
     }
 

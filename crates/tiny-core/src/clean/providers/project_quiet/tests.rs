@@ -725,6 +725,9 @@ fn merged_means_the_default_branch_has_the_work() {
     commit_file(&repo.main(), "later.js");
     git(&idle, &["merge", "-q", "--ff-only", "main"]);
     assert!(!merged_now(&idle), "pulled along, still none of its own");
+    commit_file(&repo.main(), "even-later.js");
+    git(&idle, &["rebase", "-q", "main"]);
+    assert!(!merged_now(&idle), "rebased, still none of its own");
     commit_file(&idle, "thrown-away.js");
     git(&idle, &["reset", "-q", "--hard", "main"]);
     assert!(!merged_now(&idle), "its own work was dropped, not merged");

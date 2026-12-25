@@ -203,6 +203,8 @@ import TinyEngine
         for found in [inUse, later] {
             await engine.useCategories(found)
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            // A click on it and back while it is in use changes nothing.
+            if found == inUse { for _ in 1 ... 2 { clean.toggle(candidate: "nm-idle") } }
         }
         try check(clean.selection == ["nm-busy", "nm-new", "pc-idle", "uc-1"], "in use for a while, cleared all the same: \(clean.selection.sorted())")
         // A tick by hand takes the answer back.
