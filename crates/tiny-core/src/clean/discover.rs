@@ -18,7 +18,7 @@ use super::fs_safe::dir_size_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, CleanProvider};
-use super::scan_context::{ScanContext, Unreadable};
+use super::scan_context::{LockedCache, ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
 use crate::options::CleanOptions as CleanOpts;
@@ -83,6 +83,9 @@ pub enum CategoryOutcome {
         /// measured scan leaves out those with no bytes, an unmeasured one
         /// those that list nothing.
         held: Vec<HeldCache>,
+        /// Caches named with why nothing can clean them safely now
+        /// (`ScanContext::note_locked`). None is a candidate.
+        locked: Vec<LockedCache>,
     },
     /// The owning app is running, so the category was not scanned.
     AppRunning { app: String },
@@ -604,6 +607,8 @@ fn found(
     let mut unreadable = findings.unreadable;
     let mut shared = findings.shared;
     let mut refused: Vec<(PathBuf, String)> = findings.refused.into_iter().collect();
+    let mut locked = findings.locked;
+    locked.retain(|cache| protected(&cache.path).is_none());
     let mut kept = Vec::new();
     for item in items {
         match protected(&item.path) {
@@ -622,6 +627,7 @@ fn found(
         roots: findings.roots.into_iter().collect(),
         refused,
         held,
+        locked,
     }
 }
 

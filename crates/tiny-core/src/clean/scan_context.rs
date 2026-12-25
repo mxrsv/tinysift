@@ -47,6 +47,31 @@ pub struct ScanFindings {
     /// name that was found running. Unlike `refused`, a scan after that app
     /// quits offers them.
     pub held: BTreeMap<PathBuf, String>,
+    /// Caches found and measured that nothing can clean safely now.
+    pub locked: Vec<LockedCache>,
+}
+
+/// A cache a scan names but does not offer, with why. Unlike `refused`, it is
+/// one a person would look for, so a client lists it with its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedCache {
+    pub path: PathBuf,
+    pub reason: LockReason,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockReason {
+    /// No installed pnpm names this store as its own.
+    NoMatchingPnpm,
+    /// A project that uses the store is on a drive that is not connected.
+    DriveDisconnected { drive: String },
+    /// Chrome runs without a window.
+    HeadlessChromeRunning,
+    /// Something in it changed less than a day ago.
+    UsedRecently,
+    /// A safety check gave no answer.
+    Unknown { detail: String },
 }
 
 impl ScanFindings {
@@ -65,6 +90,7 @@ impl ScanFindings {
         self.shared.extend(other.shared);
         self.refused.extend(other.refused);
         self.held.extend(other.held);
+        self.locked.extend(other.locked);
     }
 }
 
@@ -262,6 +288,18 @@ impl<'a> ScanContext<'a> {
             .borrow_mut()
             .held
             .insert(path.to_path_buf(), process.to_string());
+    }
+
+    /// Records a cache nothing can clean safely now. An empty one is not worth
+    /// a line.
+    pub fn note_locked(&self, path: &Path, reason: LockReason, size: u64) {
+        if size > 0 {
+            self.findings.borrow_mut().locked.push(LockedCache {
+                path: path.to_path_buf(),
+                reason,
+                size,
+            });
+        }
     }
 
     pub fn note_size_upper_bound(&self, item: &Path) {

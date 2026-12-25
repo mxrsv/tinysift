@@ -889,6 +889,7 @@ fn store_category(
             Some(DesktopTool::Prune | DesktopTool::Remove { sure: false })
         ),
         held: Vec::new(),
+        locked: Vec::new(),
     };
     match category.outcome {
         CategoryOutcome::Found {
@@ -897,7 +898,9 @@ fn store_category(
             roots,
             refused,
             held,
+            locked,
         } => {
+            ffi.locked = locked.into_iter().map(Into::into).collect();
             ffi.held = held
                 .into_iter()
                 .map(|folder| FfiHeldCache {

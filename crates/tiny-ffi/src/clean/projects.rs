@@ -199,6 +199,7 @@ mod tests {
             needs_admin: false,
             prunes: false,
             held: Vec::new(),
+            locked: Vec::new(),
         };
         c.candidates = candidates
             .iter()

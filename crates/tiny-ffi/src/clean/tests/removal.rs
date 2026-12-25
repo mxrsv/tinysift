@@ -143,6 +143,8 @@ fn old_callers_keep_the_trash_only_flow() {
         include_trash,
         tool_commands: false,
         measure_held: false,
+        every_pnpm_store: false,
+        headless_chrome: false,
     };
     assert!(CleanOptions::from(options(true)).include_trash);
     assert!(!CleanOptions::from(options(false)).include_trash);

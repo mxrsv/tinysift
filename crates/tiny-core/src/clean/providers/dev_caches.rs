@@ -6,12 +6,14 @@ use std::sync::Arc;
 use super::never_cache::root_sparing_user_data;
 use super::tool_command::run_tool_command;
 use super::{
-    execute_per_item, execute_tool_command, root_as_item, run_tool, CleanProvider, DesktopTool,
+    execute_per_item, execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider,
+    DesktopTool,
 };
-use crate::clean::fs_safe::is_dir_safe;
+use crate::clean::fs_safe::{dir_size_checked, is_dir_safe};
 use crate::clean::process::command_line_running;
-use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::scan_context::{LockReason, ScanContext};
+use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
 /// Cache directory printed by a package manager. A tool that cannot run is
@@ -226,13 +228,70 @@ const PNPM_PRUNE: &[&str] = &["store", "prune"];
 /// path `…/pnpm/store` does not match.
 const PNPM_COMMAND_LINE: &str = "(^|/)pnpm(-native|\\.c?js)?( |$)";
 
+/// Where macOS mounts other drives.
+const VOLUMES: &str = "/Volumes";
+
 pub struct PnpmStore {
     runner: Arc<dyn CommandRunner>,
+    /// Every store on the Mac, found from this home
+    /// (`CleanOptions::every_pnpm_store`). `None`: only the store of the pnpm
+    /// found first.
+    every: Option<PathBuf>,
 }
 
 impl PnpmStore {
     pub fn with_runner(runner: Arc<dyn CommandRunner>) -> Self {
-        Self { runner }
+        Self {
+            runner,
+            every: None,
+        }
+    }
+
+    pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
+        Self {
+            runner,
+            every: opts.every_pnpm_store.then(home).flatten(),
+        }
+    }
+
+    /// Each store as an item its own pnpm prunes, or as a locked cache.
+    fn discover_every(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+        let mut items = Vec::new();
+        for store in pnpm_stores::stores(self.runner.as_ref(), home, &|| ctx.is_cancelled()) {
+            let pnpm = match &store.pnpm {
+                None => Err(LockReason::NoMatchingPnpm),
+                Some(pnpm) => store_lock(&store.path).map_or(Ok(pnpm), Err),
+            };
+            match pnpm {
+                Err(reason) => {
+                    let worker = ScanContext::worker(ctx.cancel_flag());
+                    ctx.note_locked(&store.path, reason, dir_size_checked(&store.path, &worker));
+                }
+                Ok(pnpm) => {
+                    let mut found =
+                        prunable_cache(ctx, &store.path, PNPM_ID, PNPM_LABEL, RiskLevel::Review);
+                    if let Some(version) = pnpm_stores::release(self.runner.as_ref(), pnpm) {
+                        for item in &mut found {
+                            let version = version.clone();
+                            item.evidence.push(Evidence::PrunedBy { version });
+                        }
+                    }
+                    items.extend(found);
+                }
+            }
+        }
+        items
+    }
+}
+
+/// Why a store that has its pnpm must not be pruned now.
+fn store_lock(store: &Path) -> Option<LockReason> {
+    match pnpm_stores::disconnected_drive(store, Path::new(VOLUMES)) {
+        Ok(None) => None,
+        Ok(Some(drive)) => Some(LockReason::DriveDisconnected { drive }),
+        Err(error) => Some(LockReason::Unknown {
+            detail: format!("its list of projects could not be read: {error}"),
+        }),
     }
 }
 
@@ -255,8 +314,13 @@ impl CleanProvider for PnpmStore {
     fn requires_app_quit(&self) -> Option<&'static str> {
         Some("pnpm")
     }
+    /// With `every`, a store can be there when no pnpm is on the search path.
     fn available(&self) -> bool {
         self.runner.which("pnpm")
+            || self
+                .every
+                .as_ref()
+                .is_some_and(|home| is_dir_safe(&home.join(pnpm_stores::DEFAULT_STORES)))
     }
     fn required_tool(&self) -> Option<&'static str> {
         Some("pnpm")
@@ -265,6 +329,9 @@ impl CleanProvider for PnpmStore {
         true
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+        if let Some(home) = &self.every {
+            return Ok(self.discover_every(ctx, home));
+        }
         let path = match tool_path(self.runner.as_ref(), "pnpm", &["store", "path"])? {
             Some(p) => p,
             None => return Ok(Vec::new()),
@@ -287,11 +354,21 @@ impl CleanProvider for PnpmStore {
             PNPM_PRUNE,
         )
     }
+    /// With `every`, never the Trash route a `Prune` has: moving a store away
+    /// breaks what links into it (`pnpm_stores`).
     fn desktop_tool(&self) -> Option<DesktopTool> {
+        if self.every.is_some() {
+            return Some(DesktopTool::Remove { sure: false });
+        }
         self.runner.which("pnpm").then_some(DesktopTool::Prune)
     }
-    fn run_desktop_tool(&self, _item: &CleanItem) -> std::result::Result<(), String> {
-        run_tool_command(self.runner.as_ref(), "pnpm", PNPM_PRUNE)
+    fn run_desktop_tool(&self, item: &CleanItem) -> std::result::Result<(), String> {
+        let Some(home) = &self.every else {
+            return run_tool_command(self.runner.as_ref(), "pnpm", PNPM_PRUNE);
+        };
+        let pnpm = pnpm_stores::pnpm_of(self.runner.as_ref(), home, &item.path)
+            .ok_or_else(|| NO_PNPM.to_string())?;
+        run_tool_command(self.runner.as_ref(), &pnpm, PNPM_PRUNE)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match command_line_running(self.runner.as_ref(), PNPM_COMMAND_LINE) {
@@ -299,9 +376,21 @@ impl CleanProvider for PnpmStore {
             Ok(true) => return Err("pnpm is running".into()),
             Err(e) => return Err(format!("running-pnpm check failed: {e}")),
         }
+        // `run_desktop_tool` asks for the store's pnpm again, right before it runs it.
+        if self.every.is_some() {
+            return match store_lock(path) {
+                None => Ok(()),
+                Some(LockReason::DriveDisconnected { drive }) => Err(format!(
+                    "a project that uses it is on {drive}, which is not connected"
+                )),
+                Some(reason) => Err(format!("{reason:?}")),
+            };
+        }
         still_tool_path(self.runner.as_ref(), "pnpm", &["store", "path"], path)
     }
 }
+
+const NO_PNPM: &str = "no installed pnpm uses this store now";
 
 // ---------- yarn ----------
 
@@ -780,6 +869,90 @@ mod tests {
             .unwrap_err()
             .starts_with("pnpm now uses"));
         assert!(calls(&runner).is_empty());
+    }
+
+    fn every(home: &Path, runner: Arc<MockRunner>) -> PnpmStore {
+        PnpmStore {
+            runner,
+            every: Some(home.to_path_buf()),
+        }
+    }
+
+    fn default_store(home: &Path, format: &str) -> PathBuf {
+        let store = home.join(pnpm_stores::DEFAULT_STORES).join(format);
+        std::fs::create_dir_all(store.join("files")).unwrap();
+        std::fs::write(store.join("files/f"), [1u8; 8192]).unwrap();
+        store
+    }
+
+    /// The store's own pnpm prunes it, in either delete mode: no route moves
+    /// a store, which other folders link into.
+    #[test]
+    fn every_store_is_pruned_by_its_own_pnpm_and_one_without_is_locked() {
+        let home = tempfile::tempdir().unwrap();
+        let (v10, v11) = (
+            default_store(home.path(), "v10"),
+            default_store(home.path(), "v11"),
+        );
+        let runner = Arc::new(
+            pnpm_runner(&v11, 1)
+                .with_exit("pnpm", PNPM_PRUNE, 0, "")
+                .with_exit("pnpm", &["--version"], 0, "12.18.0\n"),
+        );
+        let pnpm = every(home.path(), runner.clone());
+        assert_eq!(
+            pnpm.desktop_tool(),
+            Some(DesktopTool::Remove { sure: false })
+        );
+        let ctx = ScanContext::unchecked();
+        let items = pnpm.discover(&ctx).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, v11);
+        assert!(items[0].evidence.contains(&Evidence::PrunedBy {
+            version: "12.18".into()
+        }));
+        let findings = ctx.take_findings();
+        assert!(findings.size_upper_bound.contains(&v11));
+        assert_eq!(findings.locked.len(), 1);
+        assert_eq!(findings.locked[0].path, v10);
+        assert_eq!(findings.locked[0].reason, LockReason::NoMatchingPnpm);
+        assert!(findings.locked[0].size >= 8192);
+
+        assert_eq!(pnpm.check_item(&v11), Ok(()));
+        assert_eq!(pnpm.run_desktop_tool(&items[0]), Ok(()));
+        let prunes = |runner: &MockRunner| {
+            let calls = runner.output_calls.lock().unwrap();
+            calls.iter().filter(|c| c.ends_with("prune")).count()
+        };
+        assert_eq!(prunes(&runner), 1);
+        // Its pnpm is gone, or names another store, since the scan.
+        let other = CleanItem {
+            path: v10,
+            ..items[0].clone()
+        };
+        assert_eq!(pnpm.run_desktop_tool(&other), Err(NO_PNPM.into()));
+        assert_eq!(prunes(&runner), 1, "no pnpm prunes a store it does not own");
+        let busy = every(home.path(), Arc::new(pnpm_runner(&v11, 0)));
+        assert_eq!(busy.check_item(&v11), Err("pnpm is running".into()));
+    }
+
+    #[test]
+    fn a_store_a_project_on_a_disconnected_drive_uses_is_locked() {
+        let home = tempfile::tempdir().unwrap();
+        let v11 = default_store(home.path(), "v11");
+        std::fs::create_dir_all(v11.join("projects")).unwrap();
+        let project = "/Volumes/tinysift-test-no-such-drive/app";
+        std::os::unix::fs::symlink(project, v11.join("projects/a")).unwrap();
+        let pnpm = every(home.path(), Arc::new(pnpm_runner(&v11, 1)));
+        let ctx = ScanContext::unchecked();
+        assert!(pnpm.discover(&ctx).unwrap().is_empty());
+        assert_eq!(
+            ctx.take_findings().locked[0].reason,
+            LockReason::DriveDisconnected {
+                drive: "tinysift-test-no-such-drive".into()
+            }
+        );
+        assert!(pnpm.check_item(&v11).unwrap_err().contains("not connected"));
     }
 
     #[test]

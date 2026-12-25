@@ -116,6 +116,11 @@ const PNPM_IN_HOME_ENV: &[(&str, &str)] = &[
     ("COREPACK_ENABLE_PROJECT_SPEC", "0"),
 ];
 
+/// The script names pnpm's own package runs through Node.
+const PNPM_SCRIPTS: &[&str] = &["pnpm.mjs", "pnpm.cjs"];
+/// Every name an installed pnpm is started by, which all run in the home.
+const PNPM_NAMES: &[&str] = &["pnpm", "pnpm-native", "pnpm.mjs", "pnpm.cjs"];
+
 /// Where a bare tool name is searched.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToolLookup {
@@ -212,8 +217,8 @@ impl ToolLookup {
 
     /// `PATH` for the child: tools found in a fallback dir (`npm`) or a
     /// per-user folder (nvm's `pnpm`) often look up siblings (`node`)
-    /// through `PATH` themselves, so `tool_dir` is added too.
-    fn child_path(&self, tool_dir: Option<&Path>) -> Option<OsString> {
+    /// through `PATH` themselves, so `tool_dirs` are added too.
+    fn child_path(&self, tool_dirs: &[PathBuf]) -> Option<OsString> {
         if self.fallback_dirs.is_empty() && self.path.is_none() && self.user_home.is_none() {
             return None;
         }
@@ -221,8 +226,10 @@ impl ToolLookup {
         let mut dirs: Vec<PathBuf> = std::env::split_paths(&path)
             .chain(self.fallback_dirs.iter().cloned())
             .collect();
-        if let Some(dir) = tool_dir.filter(|dir| !dirs.iter().any(|d| d == dir)) {
-            dirs.push(dir.to_path_buf());
+        for dir in tool_dirs {
+            if !dirs.contains(dir) {
+                dirs.push(dir.clone());
+            }
         }
         std::env::join_paths(dirs).ok()
     }
@@ -230,20 +237,33 @@ impl ToolLookup {
     fn command(&self, bin: &str) -> Option<Command> {
         let resolved = self.resolve(bin)?;
         let mut command = Command::new(&resolved);
+        // An isolated lookup sets its tool's whole environment itself.
+        let name = Path::new(bin).file_name().and_then(|n| n.to_str());
+        let mut tool_dirs: Vec<PathBuf> = resolved
+            .parent()
+            .map(Path::to_path_buf)
+            .into_iter()
+            .collect();
+        if name.is_some_and(|name| PNPM_SCRIPTS.contains(&name)) {
+            // Corepack's copies are scripts with no `node` beside them.
+            tool_dirs.extend(
+                self.user_home
+                    .as_deref()
+                    .and_then(|home| nvm_bin_dir(home, "node")),
+            );
+        }
         if let Some(isolation) = &self.isolation {
             isolation.apply(&mut command)?;
-        } else if let Some(path) = self.child_path(resolved.parent()) {
+        } else if let Some(path) = self.child_path(&tool_dirs) {
             command.env("PATH", path);
         }
         command.envs(self.env.iter().copied());
-        // An isolated lookup sets its tool's whole environment itself.
-        let name = Path::new(bin).file_name().and_then(|n| n.to_str());
         let shared = TOOL_ENV.iter().filter(|(tool, _)| Some(*tool) == name);
         for (_, env) in shared.filter(|_| self.isolation.is_none()) {
             command.envs(env.iter().copied());
         }
         if let Some(home) = &self.user_home {
-            if self.isolation.is_none() && name == Some("pnpm") {
+            if self.isolation.is_none() && name.is_some_and(|name| PNPM_NAMES.contains(&name)) {
                 command.current_dir(home);
                 command.envs(PNPM_IN_HOME_ENV.iter().copied());
             }
@@ -252,7 +272,7 @@ impl ToolLookup {
     }
 }
 
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 

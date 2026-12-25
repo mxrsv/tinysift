@@ -12,6 +12,8 @@ fn opts() -> CleanOpts {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        every_pnpm_store: false,
+        headless_chrome: false,
         root: None,
     }
 }
@@ -319,6 +321,7 @@ mod checked {
                         roots: Vec::new(),
                         refused: Vec::new(),
                         held: Vec::new(),
+                        locked: Vec::new(),
                     },
                 ),
                 category(
@@ -329,6 +332,7 @@ mod checked {
                         roots: Vec::new(),
                         refused: Vec::new(),
                         held: Vec::new(),
+                        locked: Vec::new(),
                     },
                 ),
                 category(
@@ -875,6 +879,7 @@ fn cli_adapter_refuses_both_category_and_candidate_unreadable_results() {
             roots: vec![PathBuf::from("/fixture")],
             refused: Vec::new(),
             held: Vec::new(),
+            locked: Vec::new(),
         };
         let result = cli_discovery(
             CheckedDiscovery {

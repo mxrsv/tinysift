@@ -215,6 +215,33 @@ fn nvm_pnpm_comes_from_the_default_alias_or_the_highest_version() {
     let _ = std::fs::remove_dir_all(&empty);
 }
 
+/// Corepack's copies of pnpm are asked by their path: they run in the home
+/// with the same settings, and find nvm's Node.
+#[test]
+fn a_pnpm_named_by_path_runs_as_the_one_found_by_name() {
+    let home = fixture_dir("pnpm-by-path");
+    let copy = home.join("copies/12.3.4/bin");
+    let node = nvm_bin(&home, "v24.16.0");
+    write_probe(&node, "node");
+    let lookup =
+        ToolLookup::new(Some(OsString::new()), Vec::new()).with_user_tools(Some(home.clone()));
+    for name in ["pnpm", "pnpm-native", "pnpm.mjs", "pnpm.cjs"] {
+        write_probe(&copy, name);
+        let command = lookup.command(copy.join(name).to_str().unwrap()).unwrap();
+        assert_eq!(command.get_current_dir(), Some(home.as_path()), "{name}");
+        let env = |key: &str| {
+            let set = command.get_envs().find(|(k, _)| *k == key)?;
+            set.1.map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("COREPACK_ENABLE_NETWORK").as_deref(), Some("0"));
+        assert_eq!(env("COREPACK_ENABLE_PROJECT_SPEC").as_deref(), Some("0"));
+        let path = env("PATH").unwrap();
+        let has_node = std::env::split_paths(&path).any(|dir| dir == node);
+        assert_eq!(has_node, name.ends_with("js"), "{name}: {path}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[test]
 fn nvm_pnpm_wins_over_homebrew_but_not_over_path() {
     let home = fixture_dir("nvm-first");
