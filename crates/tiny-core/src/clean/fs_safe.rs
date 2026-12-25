@@ -8,8 +8,9 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::thread::{Scope, ScopedJoinHandle};
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
@@ -297,8 +298,8 @@ pub fn dir_size_checked(root: &Path, ctx: &ScanContext<'_>) -> u64 {
     freed_size(root, ctx, FreedBytes::default)
 }
 
-/// Sizes `paths` on a shared 4-thread pool (kept separate from Rayon's global
-/// pool) and folds each worker's findings into `ctx` in deterministic order.
+/// Sizes `paths` on the calling thread and the free [`Helper`] threads, and
+/// folds each one's findings into `ctx` in the order of `paths`.
 pub(crate) fn size_all_checked(paths: &[&Path], ctx: &ScanContext<'_>) -> Vec<u64> {
     size_all_with(paths, ctx, dir_size_checked)
 }
@@ -331,57 +332,49 @@ pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u6
     (finish_freed(root, ctx, freed), newest)
 }
 
-/// The threads that size a list of items, and the folders inside each.
-static ITEMS_POOL: SizingPool = SizingPool::new();
-/// The threads that size one folder on its own. Apart from `ITEMS_POOL`, so
-/// neither kind of scan waits, deaf to its own cancel, behind the other's.
-static FOLDER_POOL: SizingPool = SizingPool::new();
-/// Set while a walk uses `FOLDER_POOL`.
-static FOLDER_POOL_TAKEN: AtomicBool = AtomicBool::new(false);
+/// Threads that may still join the ones that ask for sizes, over every scan at
+/// once. Three beside the caller: eight threads were no faster than four on an
+/// M4 Pro (82,000 files).
+static HELPERS: AtomicUsize = AtomicUsize::new(3);
 
-/// Four threads, started at first use and kept separate from Rayon's global
-/// pool. Eight were no faster on an M4 Pro (82,000 files). A walk nests stack
-/// frames per folder level and a waiting thread takes on other folders, hence
-/// the large (lazily used) stacks.
-struct SizingPool(OnceLock<Option<rayon::ThreadPool>>);
+/// Leave to run one helping thread, given back when dropped.
+struct Helper;
 
-impl SizingPool {
-    const fn new() -> Self {
-        Self(OnceLock::new())
-    }
-
-    /// `None` when the threads could not be started.
-    fn get(&self) -> Option<&rayon::ThreadPool> {
-        self.0
-            .get_or_init(|| {
-                rayon::ThreadPoolBuilder::new()
-                    .num_threads(4)
-                    .stack_size(16 * 1024 * 1024)
-                    .thread_name(|i| format!("tiny-clean-size-{i}"))
-                    .build()
-                    .ok()
-            })
-            .as_ref()
-    }
-}
-
-/// `FOLDER_POOL`, held by one walk until dropped.
-struct FolderPool(&'static rayon::ThreadPool);
-
-impl FolderPool {
-    /// `None` while another walk has it.
+impl Helper {
     fn take() -> Option<Self> {
-        let pool = FOLDER_POOL.get()?;
-        let taken = FOLDER_POOL_TAKEN.swap(true, Ordering::AcqRel);
-        // Lazily: a `Self` made and dropped here would free the other walk's.
-        (!taken).then(|| Self(pool))
+        let left = |helpers: usize| helpers.checked_sub(1);
+        let taken = HELPERS.fetch_update(Ordering::AcqRel, Ordering::Acquire, left);
+        // Lazily: a `Self` made and dropped here would give back too many.
+        taken.is_ok().then(|| Self)
+    }
+
+    /// Runs `work` beside the caller; `None` when every helper is busy or the
+    /// thread could not start, and the caller goes on alone.
+    fn start<'scope, T: Send + 'scope>(
+        scope: &'scope Scope<'scope, '_>,
+        work: impl FnOnce() -> T + Send + 'scope,
+    ) -> Option<ScopedJoinHandle<'scope, T>> {
+        let helper = Self::take()?;
+        std::thread::Builder::new()
+            .name("tiny-clean-size".into())
+            .spawn_scoped(scope, move || {
+                let _helper = helper;
+                work()
+            })
+            .ok()
     }
 }
 
-impl Drop for FolderPool {
+impl Drop for Helper {
     fn drop(&mut self) {
-        FOLDER_POOL_TAKEN.store(false, Ordering::Release);
+        HELPERS.fetch_add(1, Ordering::AcqRel);
     }
+}
+
+fn joined<T>(helper: ScopedJoinHandle<'_, T>) -> T {
+    helper
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 fn size_all_with<T: Send>(
@@ -389,24 +382,40 @@ fn size_all_with<T: Send>(
     ctx: &ScanContext<'_>,
     measure: fn(&Path, &ScanContext<'_>) -> T,
 ) -> Vec<T> {
-    use rayon::prelude::*;
-
-    if paths.len() <= 1 {
-        return paths.iter().map(|path| measure(path, ctx)).collect();
-    }
     let cancel = ctx.cancel_flag();
-    let size_one = |path: &Path| {
-        let worker = ScanContext::worker(cancel);
-        let measured = measure(path, &worker);
-        (measured, worker.take_findings())
+    let next = AtomicUsize::new(0);
+    // Sizes the paths nobody took yet, calling `before` ahead of each.
+    let size_rest = |before: &mut dyn FnMut()| {
+        let mut sized = Vec::new();
+        loop {
+            before();
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(path) = paths.get(index) else {
+                return sized;
+            };
+            let worker = ScanContext::worker(cancel);
+            let measured = measure(path, &worker);
+            sized.push((index, measured, worker.take_findings()));
+        }
     };
-    let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match ITEMS_POOL.get() {
-        Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
-        None => paths.iter().map(|path| size_one(path)).collect(),
-    };
+    let mut sized = std::thread::scope(|scope| {
+        let mut helpers = Vec::new();
+        let mut sized = size_rest(&mut || {
+            // One path stays for this thread; helpers join as they come free.
+            while next.load(Ordering::Relaxed) + 1 < paths.len() {
+                match Helper::start(scope, || size_rest(&mut || ())) {
+                    Some(helper) => helpers.push(helper),
+                    None => break,
+                }
+            }
+        });
+        sized.extend(helpers.into_iter().flat_map(joined));
+        sized
+    });
+    sized.sort_by_key(|(index, ..)| *index);
     sized
         .into_iter()
-        .map(|(measured, findings)| {
+        .map(|(_, measured, findings)| {
             ctx.absorb(findings);
             measured
         })
@@ -479,18 +488,18 @@ fn visit_files(
 /// they leave; a mount point shows the mounted volume's device to `lstat`.
 /// The CLI's `--hard` (`remove_recursive_safe`) does not stop there yet.
 ///
-/// Folders are read side by side on the sizing threads, or one by one on the
-/// calling thread while another walk has those. Each folder's files go
-/// to an accumulator of its own made by `start`, and `merge` joins them, so
-/// `merge` must give the same result in any order. What cannot be read is
-/// recorded in `ctx` under `root`, as one serial walk would record it. Once
-/// `ctx` is cancelled the result covers only part of `root`.
+/// Folders are read by the calling thread and, once enough of them wait, by
+/// free [`Helper`] threads. Each thread's files go to an accumulator of its
+/// own made by `start`, and `merge` joins them, so `merge` must give the same
+/// result in any order. What cannot be read is recorded in `ctx` under `root`,
+/// as one serial walk would record it. Once `ctx` is cancelled the result
+/// covers only part of `root`.
 pub(crate) fn fold_files<A: Send>(
     root: &Path,
     ctx: &ScanContext<'_>,
     start: impl Fn() -> A + Sync,
     file: impl Fn(&mut A, &Path, &fs::Metadata) + Sync,
-    merge: impl Fn(&mut A, A) + Sync,
+    merge: impl Fn(&mut A, A),
 ) -> A {
     let mut all = start();
     let meta = match fs::symlink_metadata(root) {
@@ -510,52 +519,84 @@ pub(crate) fn fold_files<A: Send>(
             cancel: ctx.cancel_flag(),
             start,
             file,
-            merge,
         };
-        let on_items_pool = ITEMS_POOL
-            .get()
-            .is_some_and(|pool| pool.current_thread_index().is_some());
-        let (found, findings) = if on_items_pool {
-            // `size_all_with` is sizing this item.
-            walk.side_by_side(root)
-        } else if let Some(pool) = FolderPool::take() {
-            pool.0.install(|| walk.side_by_side(root))
-        } else {
-            walk.one_by_one()
-        };
+        let (found, findings) = walk.run(merge);
         ctx.absorb(findings);
         return found;
     }
     all
 }
 
-struct FoldWalk<'a, S, F, M> {
+/// How many folders must wait before another thread is worth its start.
+const FOLDERS_WORTH_A_HELPER: usize = 8;
+
+struct FoldWalk<'a, S, F> {
     root: &'a Path,
     /// Only folders on this device are entered.
     device: u64,
     cancel: Option<&'a AtomicBool>,
     start: S,
     file: F,
-    merge: M,
 }
 
-impl<S, F, M> FoldWalk<'_, S, F, M> {
-    /// The whole walk on the calling thread. It keeps its own list of folders
-    /// to read: the app calls from threads with small stacks, which a deep
-    /// tree would overflow.
-    fn one_by_one<A>(&self) -> (A, ScanFindings)
+/// What a walk recorded at each folder that has findings, by its place.
+type Noted = Vec<(Vec<u32>, ScanFindings)>;
+
+impl<S, F> FoldWalk<'_, S, F> {
+    /// The walk keeps its own list of folders to read, never a stack frame per
+    /// folder: the app calls from threads with small stacks, and a thread that
+    /// takes on other folders while it waits (as Rayon's do) nests a frame for
+    /// each, without a bound.
+    fn run<A: Send>(&self, merge: impl Fn(&mut A, A)) -> (A, ScanFindings)
+    where
+        S: Fn() -> A + Sync,
+        F: Fn(&mut A, &Path, &fs::Metadata) + Sync,
+    {
+        let folders = Folders::from(self.root);
+        let (found, mut noted) = std::thread::scope(|scope| {
+            let mut helpers = Vec::new();
+            let (mut found, mut noted) = self.read_waiting(&folders, &mut |waiting| {
+                if waiting >= FOLDERS_WORTH_A_HELPER {
+                    helpers.extend(Helper::start(scope, || {
+                        self.read_waiting(&folders, &mut |_| ())
+                    }));
+                }
+            });
+            for (more, theirs) in helpers.into_iter().map(joined) {
+                merge(&mut found, more);
+                noted.extend(theirs);
+            }
+            (found, noted)
+        });
+        // In the listings' order, so the first error stays the same.
+        noted.sort_by(|(a, _), (b, _)| a.cmp(b));
+        let mut findings = ScanFindings::default();
+        for (_, theirs) in noted {
+            findings.absorb(theirs);
+        }
+        (found, findings)
+    }
+
+    /// Reads folders until none waits and none is being read. `before` hears
+    /// how many wait each time one is taken.
+    fn read_waiting<A>(&self, folders: &Folders, before: &mut dyn FnMut(usize)) -> (A, Noted)
     where
         S: Fn() -> A,
         F: Fn(&mut A, &Path, &fs::Metadata),
     {
-        let ctx = ScanContext::worker(self.cancel);
         let mut found = (self.start)();
-        let mut folders = vec![self.root.to_path_buf()];
-        while let Some(dir) = folders.pop() {
-            let deeper = self.read(&dir, &ctx, &mut found);
-            folders.extend(deeper.into_iter().rev());
+        let mut noted = Noted::new();
+        while let Some((mut reading, waiting)) = folders.next() {
+            before(waiting);
+            let ctx = ScanContext::worker(self.cancel);
+            let deeper = self.read(&reading.folder.path, &ctx, &mut found);
+            reading.found(deeper);
+            let findings = ctx.take_findings();
+            if findings != ScanFindings::default() {
+                noted.push((reading.folder.place.clone(), findings));
+            }
         }
-        (found, ctx.take_findings())
+        (found, noted)
     }
 
     /// Gives `file` the files in `dir` itself and returns the folders to
@@ -581,30 +622,93 @@ impl<S, F, M> FoldWalk<'_, S, F, M> {
         }
         folders
     }
+}
 
-    /// The files under `dir`, its folders shared out on the current pool.
-    fn side_by_side<A: Send>(&self, dir: &Path) -> (A, ScanFindings)
-    where
-        S: Fn() -> A + Sync,
-        F: Fn(&mut A, &Path, &fs::Metadata) + Sync,
-        M: Fn(&mut A, A) + Sync,
-    {
-        use rayon::prelude::*;
+struct Folder {
+    path: PathBuf,
+    /// Its index in its parent's listing, after its parent's place.
+    place: Vec<u32>,
+}
 
-        let ctx = ScanContext::worker(self.cancel);
-        let mut found = (self.start)();
-        let folders = self.read(dir, &ctx, &mut found);
-        let mut findings = ctx.take_findings();
-        // Collected in the listing's order, so the first error stays the same.
-        let deeper: Vec<_> = folders
-            .par_iter()
-            .map(|path| self.side_by_side(path))
-            .collect();
-        for (more, theirs) in deeper {
-            (self.merge)(&mut found, more);
-            findings.absorb(theirs);
+/// The folders of one walk that its threads share.
+struct Folders {
+    state: Mutex<FoldersState>,
+    changed: Condvar,
+}
+
+struct FoldersState {
+    waiting: Vec<Folder>,
+    /// How many are being read, each of which may add more.
+    reading: usize,
+}
+
+impl Folders {
+    fn from(root: &Path) -> Self {
+        Self {
+            state: Mutex::new(FoldersState {
+                waiting: vec![Folder {
+                    path: root.to_path_buf(),
+                    place: Vec::new(),
+                }],
+                reading: 0,
+            }),
+            changed: Condvar::new(),
         }
-        (found, findings)
+    }
+
+    fn state(&self) -> MutexGuard<'_, FoldersState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The next folder and how many still wait, once there is one; `None`
+    /// when the walk is over.
+    fn next(&self) -> Option<(Reading<'_>, usize)> {
+        let mut state = self.state();
+        loop {
+            if let Some(folder) = state.waiting.pop() {
+                state.reading += 1;
+                let reading = Reading {
+                    folders: self,
+                    folder,
+                    deeper: Vec::new(),
+                };
+                return Some((reading, state.waiting.len()));
+            }
+            if state.reading == 0 {
+                return None;
+            }
+            state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+/// A folder being read. Dropping it hands over the folders found in it, also
+/// when the read panicked, so no other thread waits for it forever.
+struct Reading<'a> {
+    folders: &'a Folders,
+    folder: Folder,
+    deeper: Vec<Folder>,
+}
+
+impl Reading<'_> {
+    fn found(&mut self, deeper: Vec<PathBuf>) {
+        let place = &self.folder.place;
+        let folder = |(index, path)| Folder {
+            path,
+            place: place.iter().copied().chain([index]).collect(),
+        };
+        self.deeper = (0..).zip(deeper).map(folder).collect();
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        let mut state = self.folders.state();
+        // The last one is taken first.
+        state.waiting.extend(self.deeper.drain(..).rev());
+        state.reading -= 1;
+        drop(state);
+        self.folders.changed.notify_all();
     }
 }
 
@@ -746,18 +850,16 @@ mod tests {
         });
         let bytes = finish_freed(&dir, &serial_ctx, freed);
 
-        // On a sizing thread, so another test's walk cannot make this serial.
-        let (mut seen, size, findings) = ITEMS_POOL.get().unwrap().install(|| {
-            let seen = fold_files(
-                &dir,
-                &ScanContext::unchecked(),
-                Vec::new,
-                |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
-                |seen, more| seen.extend(more),
-            );
-            let ctx = ScanContext::unchecked();
-            (seen, dir_size_checked(&dir, &ctx), ctx.take_findings())
-        });
+        let mut seen = fold_files(
+            &dir,
+            &ScanContext::unchecked(),
+            Vec::new,
+            |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
+            |seen, more| seen.extend(more),
+        );
+        let ctx = ScanContext::unchecked();
+        let size = dir_size_checked(&dir, &ctx);
+        let findings = ctx.take_findings();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 
         serial.sort();
@@ -788,9 +890,8 @@ mod tests {
                 file: |seen: &mut Vec<PathBuf>, path: &Path, _: &fs::Metadata| {
                     seen.push(path.strip_prefix(&dir).unwrap().to_path_buf())
                 },
-                merge: |seen: &mut Vec<PathBuf>, more| seen.extend(more),
             };
-            let mut seen = walk.side_by_side(&dir).0;
+            let mut seen = walk.run(|seen, more| seen.extend(more)).0;
             seen.sort();
             seen
         };
@@ -826,12 +927,16 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
-    /// The walk used while another has the threads finds the same files on the
-    /// calling thread, however deep the tree and small the thread's stack (a
-    /// GCD worker has 512 KB).
+    /// The calling thread needs no more stack for a deep tree or for many
+    /// folders (a GCD worker has 512 KB).
     #[test]
-    fn the_walk_on_the_calling_thread_matches_and_survives_a_deep_tree() {
-        let dir = tempdir("fold-alone");
+    fn a_walk_on_a_small_stack_survives_a_deep_and_wide_tree() {
+        let dir = tempdir("fold-stack");
+        for a in 0..40 {
+            for b in 0..40 {
+                fs::create_dir_all(dir.join(format!("wide/{a}/{b}"))).unwrap();
+            }
+        }
         let mut deep = dir.clone();
         for _ in 0..200 {
             deep.push("d");
@@ -848,17 +953,13 @@ mod tests {
         let alone = std::thread::Builder::new()
             .stack_size(128 * 1024)
             .spawn(move || {
-                let walk = FoldWalk {
-                    device: fs::symlink_metadata(&root).unwrap().dev(),
-                    root: &root,
-                    cancel: None,
-                    start: Vec::new,
-                    file: |seen: &mut Vec<PathBuf>, path: &Path, _: &fs::Metadata| {
-                        seen.push(path.to_path_buf())
-                    },
-                    merge: (),
-                };
-                walk.one_by_one().0
+                fold_files(
+                    &root,
+                    &ScanContext::unchecked(),
+                    Vec::new,
+                    |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
+                    |seen, more| seen.extend(more),
+                )
             });
         let mut alone = alone.unwrap().join().unwrap();
         serial.sort();
@@ -867,38 +968,83 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
-    /// Queued behind another scan's walk, a small one could neither start
-    /// nor be cancelled until that one ended.
+    /// The threads that read `dir`'s files.
+    fn readers(dir: &Path) -> std::collections::HashSet<std::thread::ThreadId> {
+        fold_files(
+            dir,
+            &ScanContext::unchecked(),
+            Default::default,
+            |threads: &mut std::collections::HashSet<_>, _, _| {
+                std::thread::sleep(std::time::Duration::from_micros(200));
+                threads.insert(std::thread::current().id());
+            },
+            |threads, more| threads.extend(more),
+        )
+    }
+
+    /// While another scan has every helper, a walk still starts at once on its
+    /// own thread, and it gets help again once they are given back.
     #[test]
-    fn a_walk_never_waits_for_another_walks_threads() {
+    fn a_walk_never_waits_for_a_busy_helper() {
         let dir = tempdir("fold-busy");
-        write_file(&dir.join("file"), b"hello");
-        let walk = || {
+        for folder in 0..64 {
+            fs::create_dir(dir.join(folder.to_string())).unwrap();
+            write_file(&dir.join(format!("{folder}/file")), b"hello");
+        }
+        let alone = [std::thread::current().id()].into();
+        // Other tests' walks have helpers for a moment.
+        let mut held = Vec::new();
+        while held.len() < 3 {
+            match Helper::take() {
+                Some(helper) => held.push(helper),
+                None => std::thread::yield_now(),
+            }
+        }
+        assert!(Helper::take().is_none(), "three helpers over all scans");
+        for _ in 0..3 {
+            assert_eq!(readers(&dir), alone);
+        }
+        drop(held);
+        assert!((0..1000).any(|_| readers(&dir).len() > 1), "helped again");
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// A panic in one thread's read ends the walk instead of leaving the
+    /// others waiting for the folder it had.
+    #[test]
+    fn a_panic_in_a_walk_reaches_the_caller() {
+        let dir = tempdir("fold-panic");
+        for folder in 0..64 {
+            fs::create_dir(dir.join(folder.to_string())).unwrap();
+            write_file(&dir.join(format!("{folder}/file")), b"hello");
+        }
+        let walked = std::panic::catch_unwind(|| {
             fold_files(
                 &dir,
                 &ScanContext::unchecked(),
-                || None,
-                |thread, _, _| *thread = Some(std::thread::current().id()),
-                |thread, more| *thread = thread.or(more),
+                || (),
+                |_, path, _| assert!(!path.ends_with("40/file"), "the test's panic"),
+                |_, _| (),
             )
-        };
-        let own = Some(std::thread::current().id());
-        // Another test's walk may have the threads for a moment.
-        let held = loop {
-            match FolderPool::take() {
-                Some(held) => break held,
-                None => std::thread::yield_now(),
-            }
-        };
-        for _ in 0..3 {
-            assert_eq!(walk(), own, "the threads stay taken");
-        }
-        drop(held);
-        let on_the_threads = (0..1000).any(|_| {
-            std::thread::yield_now();
-            walk() != own
         });
-        assert!(on_the_threads, "free again once the other walk ended");
+        assert!(walked.is_err());
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    #[test]
+    fn a_list_is_sized_in_its_order_with_and_without_helpers() {
+        let dir = tempdir("list-order");
+        let paths: Vec<PathBuf> = (0..50).map(|i| dir.join(i.to_string())).collect();
+        for (i, path) in paths.iter().enumerate() {
+            fs::create_dir(path).unwrap();
+            write_file(&path.join("file"), &vec![1u8; 4096 * (i + 1)]);
+        }
+        let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        let ctx = ScanContext::unchecked();
+        let one_by_one: Vec<u64> = paths.iter().map(|p| dir_size_checked(p, &ctx)).collect();
+        assert_eq!(size_all_checked(&paths, &ctx), one_by_one);
+        assert_eq!(size_all_checked(&paths[..1], &ctx), one_by_one[..1]);
+        assert!(size_all_checked(&[], &ctx).is_empty());
         let _ = remove_recursive_safe(&dir);
     }
 

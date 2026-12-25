@@ -51,6 +51,10 @@ const USER_CACHES: &str = "Library/Caches";
 /// Clean confirmed from a scan reuses the scan's list.
 const LISTING_FRESH: Duration = Duration::from_secs(15 * 60);
 
+/// The bound of a dry run started ahead: it shares the disk with the first
+/// categories, so it may take longer than one that runs alone.
+const AHEAD_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// The paths the latest dry run listed, and when.
 #[derive(Debug, Clone)]
 struct Listing {
@@ -96,17 +100,22 @@ impl Homebrew {
     /// Runs the dry run now and keeps its list. A dry run that cannot run
     /// or fails is an error.
     fn list(&self, home: Option<&Path>) -> std::result::Result<Vec<PathBuf>, String> {
-        Ok(self.keep(dry_run(self.runner.as_ref(), home, None)?))
+        let listed = dry_run(self.runner.as_ref(), home, TOOL_TIMEOUT, None);
+        Ok(self.keep(listed?))
     }
 
     /// The list of the dry run this scan started ahead, else of one run now.
-    fn scan_list(&self, home: Option<&Path>) -> std::result::Result<Vec<PathBuf>, String> {
+    fn scan_list(
+        &self,
+        home: Option<&Path>,
+        cancel: Option<&AtomicBool>,
+    ) -> std::result::Result<Vec<PathBuf>, String> {
         let started = self.ahead.lock().unwrap_or_else(|e| e.into_inner()).take();
         // `recv` fails only when the work ended without an answer.
-        match started.and_then(|answer| answer.recv().ok()) {
-            Some(listed) => Ok(self.keep(listed?)),
-            None => self.list(home),
-        }
+        let listed = started
+            .and_then(|answer| answer.recv().ok())
+            .unwrap_or_else(|| dry_run(self.runner.as_ref(), home, TOOL_TIMEOUT, cancel));
+        Ok(self.keep(listed?))
     }
 
     fn keep(&self, listing: Listing) -> Vec<PathBuf> {
@@ -137,10 +146,15 @@ impl Homebrew {
 
 /// One dry run, stopped when `cancel` is raised. Its lines are read as they
 /// arrive: the outcome keeps only the first part of a long list.
-fn dry_run(runner: &dyn CommandRunner, home: Option<&Path>, cancel: Option<&AtomicBool>) -> Listed {
+fn dry_run(
+    runner: &dyn CommandRunner,
+    home: Option<&Path>,
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> Listed {
     let mut paths = Vec::new();
     let end = runner
-        .stream(BREW, DRY_RUN, TOOL_TIMEOUT, cancel, &mut |line| {
+        .stream(BREW, DRY_RUN, timeout, cancel, &mut |line| {
             paths.extend(would_remove(line, home))
         })
         .map_err(|e| e.to_string())?;
@@ -148,7 +162,12 @@ fn dry_run(runner: &dyn CommandRunner, home: Option<&Path>, cancel: Option<&Atom
         return Err("the scan was cancelled".into());
     };
     if !out.success() {
-        let reason = out.stderr.lines().map(str::trim).find(|l| !l.is_empty());
+        // `brew` prints its error last, after any warnings.
+        let mut lines = out.stderr.lines().map(str::trim);
+        let reason = lines
+            .clone()
+            .find(|l| l.starts_with("Error:"))
+            .or_else(|| lines.find(|l| !l.is_empty()));
         return Err(format!(
             "brew cleanup --dry-run failed: {}",
             reason.unwrap_or("no error output")
@@ -193,10 +212,10 @@ impl CleanProvider for Homebrew {
     fn required_tool(&self) -> Option<&'static str> {
         Some(BREW)
     }
-    fn discover(&self, _ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+    fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         // A scan always asks brew afresh.
         let paths = self
-            .scan_list(home().as_deref())
+            .scan_list(home().as_deref(), ctx.cancel_flag())
             .map_err(|e| engine_error!("{e}"))?;
         let size = sized(&paths);
         if size == 0 {
@@ -224,7 +243,12 @@ impl CleanProvider for Homebrew {
         *self.ahead.lock().unwrap_or_else(|e| e.into_inner()) = Some(ahead);
         let runner = self.runner.clone();
         Some(Box::new(move |cancel| {
-            let _ = answer.send(dry_run(runner.as_ref(), home().as_deref(), cancel));
+            let _ = answer.send(dry_run(
+                runner.as_ref(),
+                home().as_deref(),
+                AHEAD_TIMEOUT,
+                cancel,
+            ));
         }))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
@@ -281,8 +305,9 @@ impl CleanProvider for Homebrew {
 
 /// The absolute paths `brew cleanup --dry-run` lists on stdout ("Would
 /// remove: /opt/homebrew/Cellar/x/1.0 (12 files, 3MB)"), without `/System`
-/// and without anything inside `home`'s `Library/Caches`. Warnings go to
-/// stderr and are never read as paths.
+/// and without anything inside `home`'s `Library/Caches`. `dry_run`
+/// hands over stderr's lines too; `brew`'s warnings and errors there never
+/// start like that.
 fn would_remove(stdout: &str, home: Option<&Path>) -> Vec<PathBuf> {
     let caches = home.map(|h| h.join(USER_CACHES));
     stdout
@@ -472,7 +497,7 @@ mod tests {
         assert!(!ctx.known_running(BREW));
     }
 
-    /// Work that ended without an answer (it panicked, or never ran) leaves
+    /// Work that ended without an answer (it panicked, or its thread never started) leaves
     /// the category as it was: it asks brew itself.
     #[test]
     fn a_head_start_without_an_answer_is_asked_again_and_a_failed_one_fails() {

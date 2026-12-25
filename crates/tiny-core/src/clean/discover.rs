@@ -8,6 +8,7 @@
 //!   `--include-destructive` adds Destructive.
 
 use crate::error::Result;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -362,7 +363,12 @@ pub fn discover_checked_counting(
         .collect();
     std::thread::scope(|scope| {
         for work in ahead {
-            scope.spawn(move || work(cancel));
+            // A panic, or a thread that cannot start, costs only the head
+            // start: `discover` then does the work itself.
+            let work = move || {
+                let _ = catch_unwind(AssertUnwindSafe(|| work(cancel)));
+            };
+            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
         }
         discover_in_order(providers, ctx, progress, counts)
     })

@@ -264,6 +264,7 @@ mod checked {
     struct Ahead {
         first: Arc<AtomicBool>,
         saw: Arc<AtomicBool>,
+        panics: bool,
     }
 
     impl CleanProvider for Ahead {
@@ -281,7 +282,9 @@ mod checked {
         }
         fn head_start(&self, _: &ScanContext<'_>) -> Option<HeadStart> {
             let (first, saw) = (self.first.clone(), self.saw.clone());
+            let panics = self.panics;
             Some(Box::new(move |cancel| {
+                assert!(!panics, "the test's panic");
                 let give_up = std::time::Instant::now() + std::time::Duration::from_secs(20);
                 while std::time::Instant::now() < give_up {
                     if first.load(Ordering::Acquire)
@@ -335,6 +338,7 @@ mod checked {
             Box::new(Ahead {
                 first,
                 saw: saw.clone(),
+                panics: false,
             }),
         ];
         let probe = MockChecker::with_running([""; 0]);
@@ -343,6 +347,18 @@ mod checked {
         let ids: Vec<&str> = report.categories.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, ["marks", "ahead"], "the order stays the providers'");
         assert!(saw.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_panic_ahead_costs_only_the_head_start() {
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Ahead {
+            first: Arc::default(),
+            saw: Arc::default(),
+            panics: true,
+        })];
+        let report = discover_checked(&providers, &ScanContext::unchecked(), None);
+        assert!(!report.cancelled);
+        assert_eq!(report.categories.len(), 1);
     }
 
     /// The scan waits for the work, so the work must hear the cancel flag.
@@ -358,6 +374,7 @@ mod checked {
             Box::new(Ahead {
                 first: Arc::default(),
                 saw: saw.clone(),
+                panics: false,
             }),
         ];
         let probe = MockChecker::with_running([""; 0]);
