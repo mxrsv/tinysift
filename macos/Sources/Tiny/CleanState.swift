@@ -101,6 +101,9 @@ final class CleanState {
     private(set) var preview: FfiPreview?
     private(set) var previewExpiresAt: Date?
     private(set) var previewLoading = false
+    /// Clean was pressed and its preview is still being built: the confirmation opens a turn after `previewLoading` ends, and a queued scan
+    /// must not start in between.
+    private(set) var confirmationsComing = 0
     /// Selection whose preview failed; asking again would only repeat the error.
     private(set) var previewFailedFor: [String]?
     private(set) var report: FfiRemovalReport?
@@ -353,6 +356,8 @@ final class CleanState {
     @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     /// The write on another screen by name, for the words of a held scan; nil says only that one runs. Set by `AppState`.
     @ObservationIgnored var heldBy: () -> String? = { nil }
+    /// A Clean is between its press and its answer: the preview is being built or the confirmation is open.
+    var isAsking: Bool { previewLoading || confirmationsComing > 0 || pendingConfirmation != nil }
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
     var scanBlocked: Bool { isBusy || (writeElsewhere() && !runsBesideWrite()) }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this
@@ -759,7 +764,12 @@ final class CleanState {
         }
         guard preview == nil || previewExpired else { deliver(); return nil }
         guard let refresh = requestPreview() else { return nil }
-        return Task { await refresh.value; deliver() }
+        confirmationsComing += 1
+        return Task {
+            await refresh.value
+            deliver()
+            confirmationsComing -= 1
+        }
     }
 
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.

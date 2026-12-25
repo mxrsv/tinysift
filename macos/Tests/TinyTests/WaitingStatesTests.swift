@@ -15,6 +15,7 @@ import TinyEngine
         try await aCancelledScanNeverStarts()
         try await aQueuedScanWaitsForAnOpenConfirmation()
         try await theFeaturesOwnCleanUsesTheQueuedScanUp()
+        try await aQueuedScanWaitsForAConfirmationOnItsWay()
         try await onlyTheScanStarts()
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
         try await dockersScanWaitsForDockersOwnUpdate()
@@ -22,7 +23,7 @@ import TinyEngine
         WaitingStatesSwitch.override = false
         try await withTheSwitchOffNothingChanges()
         try await turningTheSwitchOffEmptiesTheQueue()
-        print("PASS: 14 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation, the feature's own Clean, nothing but scans starts, a closed review holds the gate, Docker's own update, the tiles, the switch)")
+        print("PASS: 15 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a closed review holds the gate, Docker's own update, the tiles, the switch)")
     }
 
     private struct Rig {
@@ -244,6 +245,34 @@ import TinyEngine
         try check(during == 0 && rig.state.queuedScans == [.clean], "the scan waits behind the confirmation on its sheet")
         rig.state.clean.reviewing = false
         try await waitFor("the scan once it is answered") { await rig.clean.discoveryCount == 1 }
+    }
+
+    /// Clean is pressed while its scan is queued: the scan ending the job must not take the preview the confirmation is made of.
+    private static func aQueuedScanWaitsForAConfirmationOnItsWay() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let clean = rig.state.clean, cask = rig.state.cask
+        await clean.scan()?.value
+        await cask.loadOutdated()?.value
+        await rig.cask.holdPreview()
+        let review = cask.openUpdate(["ghostty"])
+        try await waitFor("the preview to reach its engine") { await rig.cask.heldPreviewCount == 1 }
+        rig.state.queueScan(.clean)
+        await rig.clean.holdPreviews()
+        var shown: String?
+        let asking = clean.confirmPreview { _, id in shown = id }
+        await rig.cask.releasePreview()
+        await review?.value
+        cask.close()
+        try await Task.sleep(for: .milliseconds(20))
+        await rig.clean.releasePreviews()
+        await asking?.value
+        try await Task.sleep(for: .milliseconds(20))
+        let during = await rig.clean.discoveryCount
+        guard let shown else { throw CheckFailure(message: "the confirmation opens") }
+        try check(during == 1 && rig.state.queuedScans == [.clean], "and the scan waits behind it")
+        clean.finishConfirmation(false, previewId: shown)
+        try await waitFor("the scan once it is cancelled") { await rig.clean.discoveryCount == 2 }
     }
 
     /// A scan started right after a Clean would take its result away, so the Clean uses the queued one up.

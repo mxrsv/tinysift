@@ -335,11 +335,11 @@ extension AppState {
     private func isConfirming(_ own: RunningScan) -> Bool {
         switch own {
         case .clean:
-            [clean, smartCleanFolder?.clean].compactMap { $0 }.contains { $0.reviewing || $0.previewLoading || $0.pendingConfirmation != nil }
+            [clean, smartCleanFolder?.clean].compactMap { $0 }.contains { $0.reviewing || $0.isAsking }
         case .largeFiles: (largeFilesFolder?.files ?? largeFiles).holdsFolderPage
         case .duplicates: (duplicatesFolder?.state ?? duplicates).holdsFolderPage
-        case .projects: projects.confirming || projects.clean.previewLoading || projects.clean.pendingConfirmation != nil
-        case .browsers: browsers.isWorking || browsers.confirming
+        case .projects: projects.confirming || projects.clean.isAsking
+        case .browsers: browsers.isWorking || browsers.confirming || browsers.clean.isAsking
         case .docker: docker.confirming
         case .storage, .leftovers, .appList, .caskList: false
         }
@@ -377,7 +377,10 @@ extension AppState {
         case .duplicates: duplicatesJob
         case .projects: moving(.projects, "Projects is cleaning", show: "Show Projects")
         case .worktrees: moving(.projects, "Worktrees are moving to the Trash", show: "Show Projects")
-        case .browsers: moving(.browsers, "Browsers is cleaning", show: "Show Browsers")
+        case .browsers:
+            // Its Undo cleans nothing.
+            moving(.browsers, browsers.cleaning && !browsers.runningClean ? "Browsers is putting data back" : "Browsers is cleaning",
+                   show: "Show Browsers")
         case .docker: moving(.docker, "Docker is cleaning", show: "Show Docker")
         case .uninstall:
             uninstall.phase == .executing ? moving(.applications, "An app is being uninstalled", show: "Show Applications")

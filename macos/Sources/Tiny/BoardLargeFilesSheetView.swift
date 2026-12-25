@@ -289,7 +289,7 @@ struct BoardLargeFilesSheetView: View {
     private func footer(_ sheet: BoardLargeFilesSheet) -> some View {
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: files.canMove,
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
-                        nothingSelected: sheet.selectedCount == 0, action: actions.move) {
+                        nothingSelected: sheet.footerWords == BoardLargeFilesSheet.nothingSelected, action: actions.move) {
             if sheet.hiddenPicks != nil {
                 BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind, at a size that shows every selected file")
             }
