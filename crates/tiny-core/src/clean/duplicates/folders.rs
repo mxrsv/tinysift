@@ -119,7 +119,7 @@ impl FolderGroup {
         for &i in which {
             shared[i] = self.members[i].shared.clone();
         }
-        SharedBlocks::retain_completable(&mut shared.iter_mut().collect::<Vec<_>>());
+        SharedBlocks::retain_freeing(&mut shared.iter_mut().collect::<Vec<_>>());
         shared
     }
 
@@ -535,4 +535,73 @@ pub(super) fn cover_files(groups: &mut Vec<DuplicateGroup>, folders: &[FolderGro
         group.members.sort_by(|a, b| a.path.cmp(&b.path));
         suggest_unlocked(group, home)
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clean::freed_size::{FileFacts, FreedBytes, Sharing};
+
+    /// A member of an empty folder on disk with `facts` as its files.
+    fn member(folder: &Path, facts: &[FileFacts]) -> FolderMember {
+        let mut freed = FreedBytes::with_query(|_| Sharing::Unknown);
+        facts.iter().for_each(|f| freed.add(*f));
+        let (bytes, upper_bound, shared) = freed.finish_shared();
+        let meta = std::fs::symlink_metadata(folder).unwrap();
+        FolderMember {
+            path: folder.to_path_buf(),
+            fingerprint: PathFingerprint::of(&meta),
+            created: None,
+            modified: None,
+            listing: FolderListing::read(
+                folder,
+                Path::new("/"),
+                std::os::unix::fs::MetadataExt::dev(&meta),
+                None,
+            )
+            .unwrap(),
+            size: PrivateSize {
+                bytes,
+                exact: !upper_bound,
+            },
+            shared,
+        }
+    }
+
+    /// Two folders hold the links of one file that is a clone of the kept
+    /// folder's: together they complete the links, never the clone family.
+    #[test]
+    fn a_linked_clone_of_what_stays_is_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |ino, nlink, sharing| FileFacts {
+            dev: 1,
+            ino,
+            nlink,
+            allocated: 4096,
+            sharing,
+        };
+        let clone = Sharing::Clone { id: 9, members: 2 };
+        let group = FolderGroup {
+            files: 2,
+            bytes: 8192,
+            members: vec![
+                member(dir.path(), &[file(1, 2, clone)]),
+                member(dir.path(), &[file(1, 2, clone)]),
+                member(dir.path(), &[file(2, 1, clone)]),
+                member(dir.path(), &[file(3, 1, Sharing::Unshared)]),
+            ],
+            keeper: 2,
+            keep_reason: KeepReason::FirstByPath,
+        };
+        let kept = group.evaluate(2, &[0, 1, 3]);
+        let locks: Vec<_> = kept.members.iter().map(|m| m.lock).collect();
+        let with_kept = Some(Lock::SharesBlocksWithKept);
+        assert_eq!(locks, [with_kept, with_kept, None, None]);
+        assert_eq!(kept.frees.bytes, 4096);
+        // With the independent one staying, all three free one copy together.
+        let all = group.evaluate(3, &[0, 1, 2]);
+        assert!(all.members.iter().all(|m| m.lock.is_none()));
+        assert_eq!(all.frees.bytes, 4096);
+        assert_eq!(group.evaluate(3, &[0, 1]).frees.bytes, 0);
+    }
 }
