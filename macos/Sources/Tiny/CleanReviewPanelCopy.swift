@@ -144,11 +144,14 @@ extension CleanCopy {
     static let afterSimulators = "Data inside a deleted simulator is gone."
     static let afterTrash = "They’re gone for good."
 
-    /// What follows from cleaning `card`, for a group that needs a decision (`Review first`, `Your files`, `Large downloads`, `Can’t undo`);
-    /// nil for one that rebuilds itself or downloads again. `categories` are what the scan found of it: Xcode's line says
+    /// The pills of a group that needs a decision: Recent Projects has the last one while Smart Clean offers build output.
+    static let decidingPills: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", SmartCleanBuildOutputCopy.notCounted]
+
+    /// What follows from cleaning `card`, for a group that needs a decision (`decidingPills`); nil for one that rebuilds itself, downloads
+    /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
     /// only what follows for the kinds found.
     static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
-        guard ["Review first", "Your files", "Large downloads", "Can’t undo"].contains(card.pill) else { return nil }
+        guard decidingPills.contains(card.pill) else { return nil }
         switch card.id {
         case "trash": return afterTrash
         case "adv": return afterGatekeeper

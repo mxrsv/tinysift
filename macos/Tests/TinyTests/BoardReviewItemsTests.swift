@@ -64,14 +64,23 @@ import TinyEngine
 
     // MARK: Checks
 
-    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card with one of the four pills has its line and no other card
-    /// does; Xcode names archives only where the scan found some; off, an open group has none.
+    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card whose pill asks for a decision has its line and no other card
+    /// does, with build output in Smart Clean and without; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
     private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
-        let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo"]
-        for entry in CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true) {
-            let after = CleanCopy.afterCleaning(entry.card, categories: [])
-            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+        let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
+        defer { SmartCleanBuildOutputSwitch.override = nil }
+        for buildOutput in [false, true] {
+            SmartCleanBuildOutputSwitch.override = buildOutput
+            let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
+            for entry in entries {
+                let after = CleanCopy.afterCleaning(entry.card, categories: [])
+                try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+            }
+            let recent = entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card
+            try check(recent.flatMap { CleanCopy.afterCleaning($0, categories: []) } == CleanCopy.reviewProjectComesBack,
+                      "projects in use say how their build output comes back, build output on: \(buildOutput)")
         }
+        SmartCleanBuildOutputSwitch.override = nil
         let xcode = try require(CleanCatalog.smartCards.first { $0.card.id == "xc" }?.card, "the Xcode card")
         func line(_ found: String...) -> String? {
             let empty = T.category(CleanCopy.xcodeArchivesID, risk: .review)
@@ -83,6 +92,10 @@ import TinyEngine
         try check(line("simulator-devices") == CleanCopy.afterSimulators, "a deleted simulator's data is gone")
         try check(line("xcode-derived", CleanCopy.xcodeArchivesID) == "\(CleanCopy.reviewXcodeRebuilds) \(CleanCopy.reviewArchivesLost)",
                   "build files are named only where some were found")
+        let reported = T.category(CleanCopy.xcodeArchivesID, risk: .review, desktop: .reportOnly, candidates: [T.candidate("archive-1")])
+        let derived = T.category("xcode-derived", risk: .review, candidates: [T.candidate("derived-1")])
+        try check(CleanCopy.afterCleaning(xcode, categories: [derived, reported]) == CleanCopy.reviewXcodeRebuilds,
+                  "archives Clean only reports are not said to be lost")
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
         GroupReasonsSwitch.override = true
