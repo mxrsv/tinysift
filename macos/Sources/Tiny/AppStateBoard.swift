@@ -490,7 +490,6 @@ extension AppState {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
-        _ = storage.refreshCapacity()
         if boardSheet?.kind == .disk {
             if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
                 boardAfterDisk = BoardAfterDisk(run: mark, sheet: .result)

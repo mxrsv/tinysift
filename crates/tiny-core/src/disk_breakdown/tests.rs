@@ -1,5 +1,5 @@
 use super::places::{Class, Layout};
-use super::volumes::{container_of, volume_name, Container, Volume};
+use super::volumes::{container_of, other_volumes, volume_name, Container, Volume};
 use super::*;
 use std::fs;
 use std::io::Write;
@@ -148,6 +148,39 @@ fn a_device_names_its_container() {
     assert_eq!(container_of("/dev/disk"), None);
     assert_eq!(volume_name("/"), "System volume");
     assert_eq!(volume_name("/System/Volumes/Preboot"), "Preboot");
+}
+
+/// The mounts of a Mac with a macOS update waiting: the system volume is mounted twice and its use counts once, on `/`'s row.
+#[test]
+fn a_volume_mounted_twice_counts_once() {
+    let mount = |device: &str, on: &str, used: u64| {
+        let volume = Volume {
+            mount: on.into(),
+            used,
+        };
+        (device.to_string(), volume)
+    };
+    let others = other_volumes(
+        "/dev/disk3s5",
+        vec![
+            mount("/dev/disk3s1", "/System/Volumes/Update/mnt1", 18),
+            mount("/dev/disk3s1s1", "/", 18),
+            mount("/dev/disk3s6", "/System/Volumes/VM", 3),
+            mount("/dev/disk3s10", "/System/Volumes/Preboot", 20),
+            // A snapshot of the Data volume is the volume the walk already covers.
+            mount("/dev/disk3s5s1", "/Volumes/snapshot", 400),
+            mount("/dev/disk5s1", "/Library/Developer/CoreSimulator/iOS", 9),
+        ],
+    );
+    let found: Vec<(&str, u64)> = others.iter().map(|v| (v.mount.as_str(), v.used)).collect();
+    assert_eq!(
+        found,
+        vec![
+            ("/", 18),
+            ("/System/Volumes/VM", 3),
+            ("/System/Volumes/Preboot", 20)
+        ]
+    );
 }
 
 /// A Data volume in a temp folder, with the home at `Users/me`.

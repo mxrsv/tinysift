@@ -22,6 +22,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
     case keptLists = "TinyDevKeptLists"
+    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
+    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
     var id: String { rawValue }
 
@@ -36,6 +38,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .leftovers: "Leftovers of Removed Apps"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
+        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }
 }

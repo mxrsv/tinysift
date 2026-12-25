@@ -137,6 +137,7 @@ pub(super) fn same_entry(a: &Path, b: &Path) -> bool {
         || same(fs::metadata(a), fs::metadata(b))
 }
 
+#[derive(Clone)]
 pub(super) enum Match {
     Exact(LeftoverClass),
     Boundary(&'static str),
@@ -194,9 +195,10 @@ pub(super) fn matching_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<P
 
 /// Lists the leftovers of the app, each tagged with its ownership. Nothing is
 /// listed without a valid bundle id (O1); shared roots, dot folders and
-/// system `/Library` are never candidates (O4). With `by_name` the folders
-/// [`named`](super::named) finds under the app's declared name are listed too;
-/// no other path built from a name is a candidate.
+/// system `/Library` are never candidates (O4). With `by_name` what
+/// [`family`](super::family) finds under the identifiers of the app and its
+/// parts and [`named`](super::named) under the names the app declares is listed
+/// too; no other path built from a name is a candidate.
 pub(crate) fn find_leftovers(
     home: &Path,
     bundle_id: Option<&str>,
@@ -216,10 +218,45 @@ pub(crate) fn find_leftovers(
         .filter_map(|(path, m)| leftover_item(home, &library, path, m, doubt))
         .collect();
     if by_name != NameSearch::Off {
+        items.extend(super::family::find_family(
+            home, &library, id, app_path, inventory, doubt, by_name,
+        ));
         items.extend(super::named::find_named(
             home, &library, id, app_path, inventory, doubt, by_name,
         ));
     }
+    settle_nested(items)
+}
+
+/// Lists each path once, as the first rule that found it says. An item that can
+/// be removed takes what is inside it along: one that holds an item kept for a
+/// reason is kept for the same, and what is inside one that can go is not listed
+/// beside it.
+fn settle_nested(found: Vec<RemovalItem>) -> Vec<RemovalItem> {
+    let mut items: Vec<RemovalItem> = Vec::new();
+    for item in found {
+        if !items.iter().any(|listed| listed.path == item.path) {
+            items.push(item);
+        }
+    }
+    let is_kept = |item: &RemovalItem| !item.ownership.allows(Consent::PerItem);
+    let is_inside = |inner: &Path, outer: &Path| inner != outer && inner.starts_with(outer);
+    let kept: Vec<(PathBuf, Ownership)> = items
+        .iter()
+        .filter(|item| is_kept(item))
+        .map(|item| (item.path.clone(), item.ownership.clone()))
+        .collect();
+    for item in items.iter_mut().filter(|item| !is_kept(item)) {
+        if let Some((_, why)) = kept.iter().find(|(inner, _)| is_inside(inner, &item.path)) {
+            item.ownership = why.clone();
+        }
+    }
+    let going: Vec<PathBuf> = items
+        .iter()
+        .filter(|item| !is_kept(item))
+        .map(|item| item.path.clone())
+        .collect();
+    items.retain(|item| !going.iter().any(|outer| is_inside(&item.path, outer)));
     items
 }
 
@@ -243,7 +280,12 @@ pub(super) fn leftover_item(
         return None;
     }
     let meta = fs::symlink_metadata(&path).ok()?;
-    let parent_ok = path.parent().is_some_and(is_real_dir) && is_real_dir(library);
+    let mut parents = path.ancestors().skip(1);
+    let parent_ok = parents
+        .by_ref()
+        .take_while(|parent| *parent != library)
+        .chain([library])
+        .all(is_real_dir);
     let ownership = if meta.file_type().is_symlink() {
         Ownership::Uncertain {
             reason: REASON_SYMLINK.into(),

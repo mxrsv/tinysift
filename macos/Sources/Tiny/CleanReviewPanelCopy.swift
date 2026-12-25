@@ -94,8 +94,11 @@ extension CleanCopy {
             return [CleanReviewFact(symbol: rebuildSymbol, text: reviewProjectComesBack), CleanReviewFact(symbol: shieldSymbol, text: reviewGitTracked),
                     CleanReviewFact(symbol: lockSymbol, text: reviewKeptNeverTouched)]
         case "out":
+            let days = "\(idleDays) \(idleDays == 1 ? "day" : "days")"
             return [CleanReviewFact(symbol: rebuildSymbol, text: reviewProjectComesBack),
-                    CleanReviewFact(symbol: clockSymbol, text: "Only projects idle for more than \(idleDays) \(idleDays == 1 ? "day" : "days").")]
+                    CleanReviewFact(symbol: clockSymbol, text: SmartCleanBuildOutputSwitch.isOn
+                        ? "A scan ticks worktrees merged or idle for a day, and other projects idle for more than \(days)."
+                        : "Only projects idle for more than \(days).")]
         case "xc":
             // The warning is about archives: it stands only when this scan found some. Without them the card says what every card can.
             let archives = categories.contains { $0.id == xcodeArchivesID && !$0.candidates.isEmpty }

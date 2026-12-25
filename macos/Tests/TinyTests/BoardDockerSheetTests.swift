@@ -19,7 +19,8 @@ import TinyEngine
         try await theSheetFollowsThePagesSwitch()
         try await theTileReadsTheCardsFigure()
         try await untaggedImagesLeadTheSheetAndNotThePage()
-        print("PASS: 12 board Docker sheet checks (the card's total, disk line and the footer's count over tickable rows, kind ticks with none on Volumes and lock reasons, `up to` with build cache, a removal's result line with the rows gone and Scan Again in the footer, Stop while removing, a failed removal spending the scan, the words with no list and nothing scanned on opening, the runtime's app for Open and the icon, the tile opening the sheet behind the page's switch, the sheet closing with that switch, the tile reading the card's figure, Untagged images first on the sheet only)")
+        try await oldImagesHaveTheirOwnSelectAll()
+        print("PASS: 13 board Docker sheet checks (the card's total, disk line and the footer's count over tickable rows, kind ticks with none on Volumes and lock reasons, `up to` with build cache, a removal's result line with the rows gone and Scan Again in the footer, Stop while removing, a failed removal spending the scan, the words with no list and nothing scanned on opening, the runtime's app for Open and the icon, the tile opening the sheet behind the page's switch, the sheet closing with that switch, the tile reading the card's figure, Untagged images first on the sheet only, the old images' heading and its Select All)")
     }
 
     private static func make(_ engine: DockerFixture = DockerFixture(), scanned: Bool = true) async -> (DockerState, URL) {
@@ -62,10 +63,10 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         var found = try list(docker)
         try check(found.groups.map(\.kind) == [.images, .containers, .volumes, .cache], "four kinds in the page's order")
-        try check(found.groups.map(\.count) == ["6", "2", "3", nil], "each kind's count, none on the cache: \(found.groups.map(\.count))")
+        try check(found.groups.map(\.count) == ["6", "2", "3", "3"], "each kind's count, the cache's its rows: \(found.groups.map(\.count))")
         let volumes = try unwrap(found.groups.first { $0.kind == .volumes }, "volumes")
         try check(volumes.tick == nil && volumes.warns, "Volumes have no tick-all and carry the warning triangle")
-        try check(found.groups.first { $0.kind == .cache }?.tick == .on, "a kind whose only tickable row is ticked is ticked")
+        try check(found.groups.first { $0.kind == .cache }?.tick == .mixed, "a removed builder's cache starts unticked beside the old cache")
         try check(found.groups.first { $0.kind == .images }?.tick == .mixed, "images start partly ticked")
         func row(_ id: String) throws -> BoardDockerSheet.Row {
             try unwrap(found.groups.flatMap(\.rows).first { $0.id == id }, id)
@@ -77,6 +78,7 @@ import TinyEngine
         try check(shared.control == BoardDockerSheet.Row.Control.none && !shared.counted, "shared layers only inform")
         try check(untagged.control == .tick(on: true, locked: false), "untagged images start ticked")
         try check(volume.control == .tick(on: false, locked: false), "an unused volume can be ticked on its own row")
+        try check(volume.badge == "Can’t undo" && untagged.badge == nil, "and says it cannot be undone")
         docker.toggle("c:storefront-api-1")
         found = try list(docker)
         let opened = try row("i:sha256:api")
@@ -115,10 +117,10 @@ import TinyEngine
         try check(kept.control == .mark(.warning) && kept.words == "Not removed: volume is in use", "a refused object says why: \(kept.words)")
         let result = try unwrap(found.result, "the result line")
         let expected = "\(CleanFigure.sizeText(8_100_000_000)) freed inside Docker · 1 not removed · disk on this Mac \(CleanFigure.sizeText(64_000_000_000)) → \(CleanFigure.sizeText(56_000_000_000)), it can shrink late"
+        let left = DockerModel.total(try unwrap(docker.report, "the report")) - 8_100_000_000
+        try check(found.summary.figure == CleanFigure.sizeText(left), "the card is the total less what was freed: \(found.summary.figure)")
         try check(result.title == expected && result.mark == .warning && result.stopping == nil, "the result line holds freed, kept and the disk: \(result.title)")
         try check(!found.summary.showsBar && found.summary.disk == nil, "the bar and the disk line go")
-        let left = docker.rows.filter { !DockerModel.isGone($0, removed: docker.removed) }
-        try check(found.summary.figure == CleanFigure.sizeText(DockerModel.bytes(left)), "the card counts what is still listed: \(found.summary.figure)")
         try check(found.footer.scansAgain && found.footer.title == "Scan Again" && found.footer.enabled && found.footer.words == "Scan again to remove more", "the footer's one button is Scan Again: \(found.footer)")
         await docker.scan()?.value
         let again = try list(docker)
@@ -168,7 +170,14 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: downFolder) }
         let off = BoardDockerSheet.make(docker: down, now: Date())
         try check(off.caption == "Docker Desktop", "the caption names the runtime alone: \(off.caption)")
-        try check(off.body == .message(.init(title: "Docker Desktop isn’t running", text: "TinySift reads Docker through its engine. Start it, then scan again.", button: .scanAgain, runtime: .dockerDesktop)), "not running")
+        try check(off.body == .message(.init(title: "Docker Desktop isn’t running", text: "Open it to see what can go.", button: .scanAgain, runtime: .dockerDesktop,
+                                               disk: .init(figure: CleanFigure.sizeText(21_000_000_000), caption: "used by Docker Desktop on this Mac"),
+                                               others: [.init(id: 0, name: "OrbStack", detail: "", words: "Also on this Mac · not running", size: CleanFigure.sizeText(14_000_000_000))])),
+                  "not running: what its disk takes, and the other runtime's")
+        let bare = BoardDockerSheet.message(.unavailable(.notRunning(runtime: .colima(profile: "default"), diskBytes: nil,
+                                                                     others: [FfiDockerDisk(runtime: .colima(profile: "work"), bytes: 1_000_000_000, running: true)])))
+        try check(bare.disk == nil && bare.text == "TinySift reads Docker through its engine. Start it, then scan again.", "no disk, no figure")
+        try check(bare.others.first?.detail == "work" && bare.others.first?.words == "Also on this Mac · running", "a Colima profile by name: \(bare.others)")
         let (empty, emptyFolder) = await make(DockerFixture(empty: true))
         defer { try? FileManager.default.removeItem(at: emptyFolder) }
         try check(BoardDockerSheet.make(docker: empty, now: Date()).body == .message(.init(title: "Docker holds nothing on this Mac", text: "No image, container, volume or build cache.", button: .scanAgain)), "nothing in Docker")
@@ -265,8 +274,7 @@ import TinyEngine
         state.docker.toggle("v:es-data")
         await state.docker.remove(state.docker.picked, generation: 1)?.value
         guard case .found(let after, _) = BoardDockerSheet.tile(state.docker) else { throw CheckFailure(message: "no tile figure") }
-        let left = state.docker.rows.filter { !DockerModel.isGone($0, removed: state.docker.removed) }
-        try check(after == DockerModel.bytes(left) && after < before, "after a removal the tile holds the remaining rows: \(after) of \(before)")
+        try check(after == before - 8_100_000_000, "after a removal the tile holds the total less what was freed: \(after) of \(before)")
         let card = try list(state.docker).summary.figure
         try check(card == CleanFigure.sizeText(after), "and it is the card's figure")
     }
@@ -279,6 +287,37 @@ import TinyEngine
         try check(docker.rows.filter { $0.kind == .images }.first?.id != DockerModel.untaggedID, "the page's order is unchanged")
     }
 
+    private static func oldImagesHaveTheirOwnSelectAll() async throws {
+        let (docker, folder) = await make()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func images() throws -> BoardDockerSheet.Group { try unwrap(try list(docker).groups.first { $0.kind == .images }, "images") }
+        let first = try images()
+        try check(first.old == .init(rest: "Recent or in use", note: "2 · \(CleanFigure.sizeText(3_920_000_000))", button: "Select All"), "the heading counts and sizes them: \(String(describing: first.old))")
+        try check(first.rows.map(\.id).prefix(3) == [DockerModel.untaggedID, "i:sha256:dev", "i:sha256:python"], "they follow the untagged row: \(first.rows.map(\.id))")
+        try check(first.rows.filter(\.old).allSatisfy { !$0.ticked }, "none starts ticked")
+        let undated = try await oneUndatedImage()
+        try check(undated == "Other images", "an image the engine does not date is not called recent: \(undated)")
+        let before = docker.ticks
+        docker.toggleOldImages()
+        try check(docker.ticks == before.union(["i:sha256:dev", "i:sha256:python"]), "Select All takes those and nothing else: \(docker.ticks)")
+        let all = try images()
+        try check(all.old?.button == "Deselect All", "and turns into its opposite")
+        docker.toggleOldImages()
+        try check(docker.ticks == before, "which gives the ticks back")
+        await docker.remove(docker.picked, generation: 1)?.value
+        let locked = try images()
+        try check(locked.old?.button == nil, "a locked list offers neither")
+    }
+
+    private static func oneUndatedImage() async throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-board-docker-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: InFlightMarker(directory: folder))
+        let docker = DockerState(engine: UndatedDocker(), actions: actions)
+        await docker.scan()?.value
+        return try unwrap(try list(docker).groups.first { $0.kind == .images }?.old?.rest, "the second heading")
+    }
+
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
         guard let value else { throw CheckFailure(message: "missing \(what)") }
         return value
@@ -288,6 +327,20 @@ import TinyEngine
 /// A scan that lists the fixture's objects and a removal that fails after the dialog.
 private final class ThrowingDocker: DockerEngine {
     func dockerScan() async throws -> FfiDockerScan { .ready(report: await DockerFixture.report()) }
+
+    func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
+                      listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
+        throw FfiError.Operation(detail: "The engine went away.")
+    }
+}
+
+/// The fixture's objects and one more image with no date.
+private final class UndatedDocker: DockerEngine {
+    func dockerScan() async throws -> FfiDockerScan {
+        var report = await DockerFixture.report()
+        report.images.append(await DockerFixture.image("undated", ["postgres:15"], 400_000_000, taggedDays: nil))
+        return .ready(report: report)
+    }
 
     func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
                       listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {

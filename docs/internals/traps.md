@@ -57,6 +57,11 @@ Things that are not obvious from reading one file.
 - **The app and the shell can run different pnpm.** An older Homebrew pnpm and a newer nvm or
   Corepack pnpm use different stores (`store/v10` against `store/v11` on the maintainer's Mac). The app's lookup puts nvm's pnpm before Homebrew's
   (`ToolLookup::app`); when a prune frees less than the sized store, check which pnpm resolved.
+- **pnpm up to 11.28.3 picks its store by writing in the folder it runs in.** An app opened from Finder runs in `/`, which
+  is read-only, so `pnpm store path` failed with `EROFS` and the scan read that as no store. The app runs pnpm in the
+  account's home, and tells pnpm and Corepack to ignore a version pinned in `~/package.json`, which pnpm 10 would
+  download during the scan (`PNPM_IN_HOME_ENV` in [`runner.rs`](../../crates/tiny-core/src/runner.rs)). The CLI keeps the
+  shell's folder.
 - **uv in Trash mode moves the whole cache folder** to the Trash, since a prune has no Trash
   route; only Permanent mode runs `uv cache prune`.
 - **Homebrew's list outlives the provider.** `brew cleanup --prune=30 --dry-run` (about 5 s) runs
@@ -201,6 +206,9 @@ Things that are not obvious from reading one file.
   `f_blocks - f_bfree` is the container's use, the same for each volume.
   [`volumes.rs`](../../crates/tiny-core/src/disk_breakdown/volumes.rs) reads each volume's
   `ATTR_VOL_SPACEUSED` instead, the figure `df` and `diskutil apfs list` show.
+- **One volume can be mounted twice.** While a macOS update waits, the system volume is at `/` (its snapshot, `disk3s1s1`)
+  and at `/System/Volumes/Update/mnt1` (`disk3s1`), and both report the whole volume's use.
+  [`other_volumes`](../../crates/tiny-core/src/disk_breakdown/volumes.rs) counts a volume once, by its device's slice.
 - **`EPERM` means Full Disk Access only inside the home.** Outside it (`/.Spotlight-V100`,
   `/Library/Application Support/com.apple.TCC`) the refusal is System Integrity Protection, which
   Full Disk Access does not lift; [`walk.rs`](../../crates/tiny-core/src/disk_breakdown/walk.rs) files

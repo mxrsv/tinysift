@@ -44,6 +44,39 @@ pub(crate) fn container_of(device: &str) -> Option<&str> {
     (end > 0).then(|| &name[..4 + end])
 }
 
+/// `disk3s1` of `/dev/disk3s1` and of `/dev/disk3s1s1`, a snapshot of it; `None` for a device that is not a disk slice.
+fn volume_of(device: &str) -> Option<&str> {
+    let container = container_of(device)?;
+    let name = device.strip_prefix("/dev/")?;
+    let digits = name[container.len()..].strip_prefix('s')?;
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    (end > 0).then(|| &name[..container.len() + 1 + end])
+}
+
+/// The volumes of `data_device`'s container beside the Data volume, each counted once. macOS can mount one volume twice: while an
+/// update waits, the system volume is at `/` (its sealed snapshot, `disk3s1s1`) and at `/System/Volumes/Update/mnt1` (`disk3s1`), and
+/// both mounts report the whole volume's use. `/` keeps the volume's row, else the first mount. `mounts` are (device, volume) pairs.
+pub(crate) fn other_volumes(data_device: &str, mounts: Vec<(String, Volume)>) -> Vec<Volume> {
+    let Some(container) = container_of(data_device) else {
+        return Vec::new();
+    };
+    let mut mounts: Vec<(String, Volume)> = mounts
+        .into_iter()
+        .filter(|(device, _)| container_of(device) == Some(container))
+        .collect();
+    // Stable: only the root moves, to the front.
+    mounts.sort_by_key(|(_, volume)| volume.mount != "/");
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(volume_of(data_device).unwrap_or(data_device).to_owned());
+    mounts
+        .into_iter()
+        .filter(|(device, _)| seen.insert(volume_of(device).unwrap_or(device).to_owned()))
+        .map(|(_, volume)| volume)
+        .collect()
+}
+
 /// The volume's name in the breakdown: `System volume` for `/`, else its mount point's last part (`Preboot`, `Update`).
 pub(crate) fn volume_name(mount: &str) -> String {
     if mount == "/" {
@@ -115,21 +148,20 @@ pub(crate) fn startup_container() -> std::io::Result<Container> {
     let data_used = data
         .used
         .ok_or_else(|| Error::other("macOS did not report the Data volume's used space."))?;
-    let container = container_of(&data.from).map(str::to_owned);
-    let others = mounts
-        .iter()
-        .filter(|mount| {
-            mount.on != DATA_MOUNT
-                && container.is_some()
-                && container_of(&mount.from) == container.as_deref()
-        })
-        .filter_map(|mount| {
-            mount.used.map(|used| Volume {
-                mount: mount.on.clone(),
-                used,
+    let others = other_volumes(
+        &data.from,
+        mounts
+            .iter()
+            .filter(|mount| mount.on != DATA_MOUNT)
+            .filter_map(|mount| {
+                let volume = Volume {
+                    mount: mount.on.clone(),
+                    used: mount.used?,
+                };
+                Some((mount.from.clone(), volume))
             })
-        })
-        .collect();
+            .collect(),
+    );
     Ok(Container {
         total: data.total,
         available: data.available,
