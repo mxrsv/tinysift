@@ -270,6 +270,15 @@ pub(super) fn scan_duplicates_on(
     Some(scan)
 }
 
+/// True when both paths name one entry of one folder.
+fn same_entry(a: &Path, b: &Path) -> bool {
+    let folder = |path: &Path| {
+        let meta = std::fs::symlink_metadata(path.parent()?).ok()?;
+        Some(PathFingerprint::of(&meta).identity())
+    };
+    a.file_name() == b.file_name() && folder(a).is_some_and(|of_a| folder(b) == Some(of_a))
+}
+
 /// One member per inode, links in path order.
 fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
     seen.sort_by(|a, b| a.path.cmp(&b.path));
@@ -280,8 +289,8 @@ fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
         if let Some(&at) = by_inode.get(&key) {
             let member = &mut members[at];
             member.in_icloud_drive |= synced.holds(&file.path);
-            // More ways to it than it has links: a folder reached twice.
-            if 1 + (member.other_links.len() as u64) < member.nlink {
+            // Not another link when its folder was reached by two ways.
+            if !member.links().any(|link| same_entry(link, &file.path)) {
                 member.other_links.push(file.path);
             }
             continue;
@@ -425,4 +434,35 @@ pub(super) fn full_hash(
         return Err(io::Error::other("length changed while reading"));
     }
     Ok(Some(*hasher.finalize().as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_ways_to_one_entry_are_not_two_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for folder in ["a", "b"] {
+            std::fs::create_dir(root.join(folder)).unwrap();
+        }
+        let file = root.join("a/x.pdf");
+        std::fs::write(&file, b"x").unwrap();
+        std::fs::hard_link(&file, root.join("b/x.pdf")).unwrap();
+        // `b/../a` stands in for a folder reached by a second path.
+        assert!(same_entry(&file, &root.join("b/../a/x.pdf")));
+        assert!(!same_entry(&file, &root.join("b/x.pdf")));
+        assert!(!same_entry(&file, &root.join("a/y.pdf")));
+        let seen = [file, root.join("b/../a/x.pdf"), root.join("b/x.pdf")]
+            .into_iter()
+            .map(|path| Seen {
+                meta: std::fs::symlink_metadata(&path).unwrap(),
+                path,
+            })
+            .collect();
+        let members = fold_links(seen, &Synced::none());
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].links().count() as u64, members[0].nlink);
+    }
 }

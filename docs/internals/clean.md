@@ -1088,9 +1088,9 @@ files the scan already hashed; a folder with a listed file that has no copy is o
 
 ### iCloud Drive
 
-With `icloud_drive` the scan also walks `~/Library/Mobile Documents/com~apple~CloudDocs`, never the other apps' folders beside it, and
-the same rules hold there: its own `Desktop` and `Downloads` are low places for a keeper, and its top folders of the home's names
-are never offered whole. The home's `.tinyignore` applies there; one inside iCloud Drive is not read. A copy there, or in the
+With `icloud_drive` the scan also walks `~/Library/Mobile Documents/com~apple~CloudDocs`, never the other apps' folders beside it. The
+same rules hold there, for a scan of one folder inside it too: its own `Desktop` and `Downloads` are low places for a keeper, and
+its top folders of the home's names are never offered whole. The home's `.tinyignore` applies there; one inside iCloud Drive is not read. A copy there, or in the
 home's Desktop or Documents when iCloud Drive holds a way to that folder, is marked `in_icloud_drive`: moving it takes it off the
 user's other devices too, so with all else equal it is the one kept (`in_icloud_drive`). macOS may later take a kept copy off this Mac
 and leave it in iCloud only. A folder or file reached by two paths counts once.
