@@ -215,13 +215,14 @@ extension AppState {
         let queued = queuedScans.contains(own) && !isAtWork(own)
         var job = holding
         if job == nil, !isAtWork(own) {
-            job = runningWrites(besides: own).first.map(self.job(of:)) ?? runningScan(besides: own).map(self.job(of:))
+            job = runningWrites(besides: own).first.map { self.job(of: $0) } ?? runningScan(besides: own).map { self.job(of: $0) }
         }
         guard queued || job != nil else { return nil }
         var hold = BoardHold(job: job, holdsScan: holding != nil, queued: queued, ask: queued ? nil : ask)
         if let sheet = job?.sheet, sheet.kind != boardSheet?.kind { hold.show = { [weak self] in self?.boardFollow(sheet) } }
         if let scan = job?.stops { hold.stop = { [weak self] in self?.stopScan(scan) } }
-        if holding != nil { hold.queue = { [weak self] in self?.askThenQueue(own) } }
+        // An Undo that can be tried again keeps Browsers' scan off, and its own words say so.
+        if holding != nil, own != .browsers || !browsers.offersUndoRetry { hold.queue = { [weak self] in self?.askThenQueue(own) } }
         hold.cancel = { [weak self] in self?.cancelQueuedScan(own) }
         return hold
     }
@@ -262,13 +263,20 @@ extension AppState {
 
     func cancelQueuedScan(_ own: RunningScan) { queuedScans.remove(own) }
 
-    /// Starts every queued scan that nothing holds. One started by hand meanwhile uses its place up.
+    /// Starts every queued scan that nothing holds. One started by hand meanwhile uses its place up, and so does the feature's own Clean,
+    /// move or Undo: a scan right after it would take away the result and the Undo it leaves. A start that is refused is dropped too, so
+    /// no scan waits for a reason nothing here watches; the sheet offers its Scan again.
     func startQueuedScans() {
+        guard WaitingStatesSwitch.isOn else {
+            queuedScans.removeAll()
+            return
+        }
         for own in RunningScan.allCases where queuedScans.contains(own) {
-            if runningScans.contains(own) {
+            if runningScans.contains(own) || changesFiles(own) {
                 queuedScans.remove(own)
-            } else if !queuedScanWaits(own), startScan(own) {
+            } else if !queuedScanWaits(own) {
                 queuedScans.remove(own)
+                startScan(own)
             }
         }
     }
@@ -279,6 +287,7 @@ extension AppState {
         withObservationTracking {
             for own in queuedScans {
                 _ = queuedScanWaits(own)
+                _ = changesFiles(own)
                 _ = runningScans
             }
         } onChange: { [weak self] in
@@ -302,11 +311,24 @@ extension AppState {
         case .storage: storage.holdsSlot || breakdown.holdsSlot
         case .largeFiles: largeFiles.isBusy || largeFilesFolderBusy
         case .duplicates: duplicates.isBusy || duplicatesFolderBusy
-        case .projects: projects.cleaning || projects.clean.phase == .scanning || projects.clean.writes
+        case .projects: projects.isScanning || projects.cleaning || projects.clean.phase == .scanning || projects.clean.writes
         case .browsers: browsers.ownScanRunning || browsers.phase == .scanning || browsers.cleaning || browsers.clean.isBusy
         case .docker: docker.isScanning || docker.cleaning
         case .leftovers: leftovers.isScanning || leftovers.isMoving
         case .appList, .caskList: false
+        }
+    }
+
+    /// The feature's own Clean, move or Undo runs: not a preview, and not a Kept rule, which leave its results as they are.
+    private func changesFiles(_ own: RunningScan) -> Bool {
+        switch own {
+        case .clean: clean.phase == .executing || smartCleanFolder?.clean.phase == .executing
+        case .largeFiles: largeFiles.holdsActionGuard || largeFilesFolder?.files.holdsActionGuard == true
+        case .duplicates: duplicates.holdsActionGuard || duplicatesFolder?.state.holdsActionGuard == true
+        case .projects: projects.cleaning
+        case .browsers: browsers.cleaning
+        case .docker: docker.cleaning
+        case .storage, .leftovers, .appList, .caskList: false
         }
     }
 
@@ -317,27 +339,29 @@ extension AppState {
         case .largeFiles: (largeFilesFolder?.files ?? largeFiles).holdsFolderPage
         case .duplicates: (duplicatesFolder?.state ?? duplicates).holdsFolderPage
         case .projects: projects.confirming || projects.clean.previewLoading || projects.clean.pendingConfirmation != nil
-        case .browsers: browsers.isWorking
+        case .browsers: browsers.isWorking || browsers.confirming
         case .docker: docker.confirming
         case .storage, .leftovers, .appList, .caskList: false
         }
     }
 
-    /// The feature's own scan, as its sheet's button starts it: the folder's while the sheet lists one. False when nothing started.
-    private func startScan(_ own: RunningScan) -> Bool {
+    /// The feature's own scan, as its sheet's button starts it: the folder's while the sheet lists one.
+    private func startScan(_ own: RunningScan) {
         switch own {
         case .clean:
-            if let folder = smartCleanFolder { return folder.clean.scan() != nil }
-            // The question was answered before the scan was queued; one that stands again is asked by the next press, never from here.
-            guard !boardScanAsks, !clean.scanBlocked else { return false }
-            return boardScanSmartClean() != nil
-        case .storage: return breakdown.measure() != nil
-        case .largeFiles: return (largeFilesFolder?.files ?? largeFiles).scan() != nil
-        case .duplicates: return (duplicatesFolder?.state ?? duplicates).scan() != nil
-        case .projects: return projects.scan() != nil
-        case .browsers: return browsers.scan(endingUndo: true) != nil
-        case .docker: return docker.scan() != nil
-        case .appList, .caskList, .leftovers: return false
+            if let folder = smartCleanFolder {
+                folder.clean.scan()
+            } else if !boardScanAsks {
+                // The question was answered before the scan was queued; one that stands again is asked by the next press, never from here.
+                boardScanSmartClean()
+            }
+        case .storage: breakdown.measure()
+        case .largeFiles: (largeFilesFolder?.files ?? largeFiles).scan()
+        case .duplicates: (duplicatesFolder?.state ?? duplicates).scan()
+        case .projects: projects.scan()
+        case .browsers: browsers.scan(endingUndo: true)
+        case .docker: docker.scan()
+        case .appList, .caskList, .leftovers: break
         }
     }
 
@@ -349,13 +373,15 @@ extension AppState {
         case .clean: cleanJob
         case .keptRule: RunningJob(title: "A Kept rule is being saved", reason: RunningJob.moment)
         case .loginItems: RunningJob(title: "Login Items is changing", reason: RunningJob.moment)
-        case .largeFiles: moving(.largeFiles, "Large Files is moving files", show: "Show Large Files")
-        case .duplicates: moving(.duplicates, "Duplicates is moving files", show: "Show Duplicates")
+        case .largeFiles: largeFilesJob
+        case .duplicates: duplicatesJob
         case .projects: moving(.projects, "Projects is cleaning", show: "Show Projects")
         case .worktrees: moving(.projects, "Worktrees are moving to the Trash", show: "Show Projects")
         case .browsers: moving(.browsers, "Browsers is cleaning", show: "Show Browsers")
         case .docker: moving(.docker, "Docker is cleaning", show: "Show Docker")
-        case .uninstall: moving(.applications, "An app is being uninstalled", show: "Show Applications")
+        case .uninstall:
+            uninstall.phase == .executing ? moving(.applications, "An app is being uninstalled", show: "Show Applications")
+                : checking(.applications, "Checking an app to uninstall", show: "Show Applications")
         case .leftovers: moving(.applications, "Leftovers is moving files", show: "Show Applications")
         }
         if job.after.isEmpty { job.after = write.name }
@@ -364,6 +390,25 @@ extension AppState {
 
     private func moving(_ sheet: BoardSheet, _ title: String, show: String) -> RunningJob {
         RunningJob(title: title, reason: RunningJob.filesMove, sheet: sheet, showTitle: show)
+    }
+
+    /// A preview or a check: it holds the gate and changes nothing.
+    private func checking(_ sheet: BoardSheet, _ title: String, show: String) -> RunningJob {
+        RunningJob(title: title, reason: RunningJob.moment, sheet: sheet, showTitle: show)
+    }
+
+    private var largeFilesJob: RunningJob {
+        let files = largeFilesFolder?.files.isWorking == true ? largeFilesFolder?.files ?? largeFiles : largeFiles
+        let show = "Show Large Files"
+        guard files.holdsActionGuard else { return checking(.largeFiles, "Large Files is checking files", show: show) }
+        return moving(.largeFiles, files.moving == nil ? "Large Files is putting files back" : "Large Files is moving files", show: show)
+    }
+
+    private var duplicatesJob: RunningJob {
+        let page = duplicatesFolder?.state.isWorking == true ? duplicatesFolder?.state ?? duplicates : duplicates
+        let show = "Show Duplicates"
+        guard page.holdsActionGuard else { return checking(.duplicates, "Duplicates is checking files", show: show) }
+        return moving(.duplicates, page.phase == .moving ? "Duplicates is moving files" : "Duplicates is putting files back", show: show)
     }
 
     private var cleanJob: RunningJob {
@@ -502,6 +547,7 @@ extension AppState {
     var boardAppsRun: BoardApps.Run? {
         guard WaitingStatesSwitch.isOn, cask.isExecuting else { return nil }
         let job = homebrewJob
-        return BoardApps.Run(count: job.count, caption: "\(job.step ?? job.title)…", level: job.level)
+        return BoardApps.Run(count: job.count, caption: "\(job.step ?? job.title)…", level: job.level,
+                             short: cask.installApp == nil ? BoardApps.updating : BoardApps.installing)
     }
 }

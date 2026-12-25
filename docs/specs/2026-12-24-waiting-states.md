@@ -61,7 +61,9 @@ elsewhere: a held control still says why on the sheet.
   ([`homebrew.rs`](../../crates/tiny-core/src/clean/providers/homebrew.rs)). Disk, the app list and Leftovers read the apps being replaced.
 - Large Files reads the installed apps only to recognise an installer
   ([`installers.rs`](../../crates/tiny-core/src/clean/large_files/installers.rs)). An app missing for the moment of its swap leaves its
-  installer unrecognised in that scan; nothing is offered that would not be otherwise.
+  installer unrecognised in that scan; nothing is offered that would not be otherwise. If an install fails after the scan saw its new
+  app, the row says `Slack is installed in Applications` until the next scan, as a scan just before a removal already does. Nothing there
+  is ticked by itself, and a move goes to the Trash after a confirmation.
 - Browsers scans while a browser is updated: its scan reads the browsers' profiles and data, which the update leaves alone
   ([`browsers`](../../crates/tiny-core/src/browsers)). Docker's scan would answer that Docker is not installed while the app that brings
   the `docker` command is being replaced, so it waits while one of those casks is in the review or the run
@@ -75,7 +77,8 @@ elsewhere: a held control still says why on the sheet.
 2. **Queued.** Pressing it changes the body to `Your scan is next` with `Cancel Scan`. Closing the sheet keeps the scan queued. It starts
    once nothing it waits for runs, whether the job finished, failed or was stopped. Several features can be queued; they start together.
 3. **Queue rules.** Full Disk Access is asked before queueing, never after. A queued scan waits behind an open confirmation on its own
-   sheet. Starting that scan by hand uses up the queued one. The queue lives in memory: quitting drops it, and nothing starts at launch.
+   sheet. Starting that scan by hand uses up the queued one, and so does a Clean, a move or an Undo of the same feature, whose result a
+   new scan would take away. A start the feature refuses drops it, and the sheet offers its Scan again. The queue lives in memory: quitting drops it, and nothing starts at launch.
 4. **Show.** It follows to the sheet that owns the job, with the crumb back (widget-board D154). Stop is there, as today.
 5. **A list on screen.** Rows and ticks stay usable. The footer's words are the job and its count, with `Show <job>` beside the held
    blue button. `Scan Again` queues in the same way, and the header's caption says `scan is next`.
@@ -108,7 +111,7 @@ shows its name and `Scan When Done`, without `Show`. Also:
 | ID | Choice | Why |
 | --- | --- | --- |
 | A1 | Large Files and Projects also scan beside Homebrew; the first proposal in the chat named only Duplicates, Browsers and Docker. | Neither reads what Homebrew writes, apart from the installer check above. |
-| A2 | The switch is a new `DevFlag` case, `waitingStates`, for the app's part. The gate change is compiled in and unused while the switch is off. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A2 | The switch is a new `DevFlag` case, `waitingStates`, for the app's part. The gate change is compiled in and unused while the switch is off. Behavior 8 has no switch: it corrects when a scan is refused in every build. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A queued scan that has started shows no toast; its tile and sheet show the scan. | One less thing to read. |
 
 ## Build

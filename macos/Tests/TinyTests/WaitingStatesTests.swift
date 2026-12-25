@@ -14,13 +14,15 @@ import TinyEngine
         try await aQueuedScanStartsOnceHoweverTheJobEnds()
         try await aCancelledScanNeverStarts()
         try await aQueuedScanWaitsForAnOpenConfirmation()
+        try await theFeaturesOwnCleanUsesTheQueuedScanUp()
         try await onlyTheScanStarts()
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
         try await dockersScanWaitsForDockersOwnUpdate()
         try await tilesSayWhatRunsAndWhatIsNext()
         WaitingStatesSwitch.override = false
         try await withTheSwitchOffNothingChanges()
-        print("PASS: 12 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation, nothing but scans starts, a closed review holds the gate, Docker's own update, the tiles, the switch)")
+        try await turningTheSwitchOffEmptiesTheQueue()
+        print("PASS: 14 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation, the feature's own Clean, nothing but scans starts, a closed review holds the gate, Docker's own update, the tiles, the switch)")
     }
 
     private struct Rig {
@@ -172,6 +174,9 @@ import TinyEngine
         defer { rig.cleanup() }
         let state = rig.state
         try check(state.boardAppsRun == nil, "no run, no change to the Applications tile")
+        let install = BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading,
+                                run: BoardApps.Run(caption: "Installing Slack…", short: BoardApps.installing)).tiles[0]
+        try check(install.figure == "Installing…" && install.shortCaption == "Installing…", "an install never reads as an update")
         let run = try await startUpdates(rig)
         let apps = BoardApps(installed: .count(142), updates: 2, loginItemsOn: .reading, run: state.boardAppsRun).tiles[0]
         try check(apps.figure == "1 of 2" && apps.captionText == "Updating Ghostty…" && apps.progress == 0 && apps.target == .screen(.apps),
@@ -241,6 +246,31 @@ import TinyEngine
         try await waitFor("the scan once it is answered") { await rig.clean.discoveryCount == 1 }
     }
 
+    /// A scan started right after a Clean would take its result away, so the Clean uses the queued one up.
+    private static func theFeaturesOwnCleanUsesTheQueuedScanUp() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let clean = rig.state.clean, cask = rig.state.cask
+        await clean.scan()?.value
+        await cask.loadOutdated()?.value
+        await rig.cask.holdPreview()
+        let review = cask.openUpdate(["ghostty"])
+        try await waitFor("the preview to reach its engine") { await rig.cask.heldPreviewCount == 1 }
+        rig.state.queueScan(.clean)
+        try check(rig.state.queuedScans == [.clean], "the scan is queued")
+        clean.reviewing = true
+        await clean.requestPreview()?.value
+        await rig.cask.releasePreview()
+        await review?.value
+        cask.close()
+        guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "the review can clean") }
+        await clean.finishConfirmation(true, previewId: preview.previewId)?.value
+        clean.reviewing = false
+        try await Task.sleep(for: .milliseconds(30))
+        let scans = await rig.clean.discoveryCount
+        try check(scans == 1 && rig.state.queuedScans.isEmpty && clean.report != nil, "no scan follows the Clean, and its result stays")
+    }
+
     /// AC6: ticks, a review and an update offer are all there when the queue runs, and none of them is acted on.
     private static func onlyTheScanStarts() async throws {
         let rig = await make()
@@ -288,5 +318,19 @@ import TinyEngine
                   "with the switch off every scan waits for Homebrew, in today's words, and nothing queues")
         await rig.cask.release(report: ghostty)
         await run?.value
+    }
+
+    private static func turningTheSwitchOffEmptiesTheQueue() async throws {
+        WaitingStatesSwitch.override = true
+        let rig = await make()
+        defer { rig.cleanup() }
+        let run = try await startUpdates(rig)
+        rig.state.queueScan(.clean)
+        WaitingStatesSwitch.override = false
+        await rig.cask.release(report: ghostty)
+        await run?.value
+        try await waitFor("the queue to empty") { rig.state.queuedScans.isEmpty }
+        let scans = await rig.clean.discoveryCount
+        try check(scans == 0, "a scan that nothing shows as queued never starts")
     }
 }

@@ -577,7 +577,10 @@ final class AppState {
         duplicates.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicatesFolderBusy != true }
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
-        clean.heldBy = { [weak self] in WaitingStatesSwitch.isOn ? self?.runningWrite(besides: .clean) : nil }
+        clean.heldBy = { [weak self] in
+            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
+        }
         clean.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .clean)?.holdsUp ?? (self?.smartCleanFolderScanning == true ? RunningScan.clean.holdsUp : nil)
         }
@@ -710,9 +713,9 @@ final class AppState {
     func runningWrites(besides own: RunningScan) -> [RunningWrite] {
         var writes: [RunningWrite] = []
         if own != .clean {
-            if clean.phase == .executing || smartCleanFolder?.clean.writes == true {
+            if clean.phase == .executing || smartCleanFolder?.clean.phase == .executing {
                 writes.append(.clean)
-            } else if clean.protection.isWriting {
+            } else if clean.protection.isWriting || smartCleanFolder?.clean.protection.isWriting == true {
                 writes.append(.keptRule)
             }
         }

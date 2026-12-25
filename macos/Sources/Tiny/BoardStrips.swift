@@ -404,6 +404,7 @@ struct BoardApps: Equatable {
     static let label = "Apps"
     /// The Applications tile's caption when an app's name does not fit.
     static let updating = "Updating…"
+    static let installing = "Installing…"
 
     /// A list read on its own: not read yet, failed, or its count.
     enum Count: Equatable {
@@ -415,6 +416,7 @@ struct BoardApps: Equatable {
         var count: String?
         let caption: String
         var level: Double?
+        var short = BoardApps.updating
     }
 
     /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
@@ -437,12 +439,12 @@ struct BoardApps: Equatable {
         if let run {
             if let count = run.count { applications.state = .value(count) }
             applications.caption = run.caption
-            applications.shortCaption = Self.updating
+            applications.shortCaption = run.short
             applications.target = .screen(.apps)
             applications.progress = run.level
             applications.barLane = true
             // A list not read yet has no value to stand over the caption.
-            if run.count == nil, applications.figure == nil { applications.state = .value(Self.updating) }
+            if run.count == nil, applications.figure == nil { applications.state = .value(run.short) }
         }
         let login = AppState.Screen.loginItems
         var items = BoardTileContent(id: "login-items", label: login.title, glyph: .symbol(login.icon), width: .one, state: .warming,

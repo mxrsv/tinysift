@@ -296,7 +296,8 @@ struct BoardProjectsSheetView: View {
     // MARK: Footer
 
     private func footer(_ sheet: BoardProjectsSheet) -> some View {
-        BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.canClean, help: sheet.help, action: actions.clean) {
+        BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.canClean, help: sheet.help,
+                        nothingSelected: sheet.footerWords == BoardProjectsSheet.nothingSelected, action: actions.clean) {
             if sheet.hidesPicks {
                 BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
                 BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.ticksLocked).help("Clear what this filter hides")

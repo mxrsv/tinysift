@@ -456,6 +456,8 @@ struct BoardReviewSheetView: View {
     private var footerHold: BoardHold? {
         guard let hold else { return nil }
         return switch review.body {
+        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
+        case .groups where review.footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
         case .groups: !review.canClean || review.cleanHeld != nil ? hold : nil
         case .kept: hold.waits ? hold : nil
         case .never, .scanning, .nothing: nil

@@ -77,7 +77,7 @@ struct BoardDuplicatesSheetView: View {
                 .padding(.bottom, Theme.Space.s3)
                 list
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
-                                action: actions.move) { EmptyView() }
+                                nothingSelected: page.tickedGroups.isEmpty, action: actions.move) { EmptyView() }
             } else {
                 BoardSheetCentred { message }
             }

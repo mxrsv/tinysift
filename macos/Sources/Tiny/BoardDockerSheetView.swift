@@ -144,7 +144,7 @@ struct BoardDockerSheetView: View {
     private func footer(_ footer: BoardDockerSheet.Footer) -> some View {
         BoardToolFooter(words: footer.words, actionTitle: footer.title, enabled: footer.enabled, help: footer.help,
                         shortcut: footer.scansAgain ? KeyboardShortcut("r", modifiers: .command) : nil,
-                        scans: footer.scansAgain, action: footer.scansAgain ? scan : actions.clean) { EmptyView() }
+                        scans: footer.scansAgain, nothingSelected: footer.words == BoardDockerSheet.nothingSelected, action: footer.scansAgain ? scan : actions.clean) { EmptyView() }
     }
 
     // MARK: No list

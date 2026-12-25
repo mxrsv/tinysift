@@ -173,6 +173,9 @@ final class BrowsersState {
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
 
+    /// The confirmation of a Clean that takes cookies or history alone is up: a queued scan waits for its answer.
+    private(set) var confirming = false
+
     /// The profiles of `settledPage`: what the sidebar's found total sums.
     var settledProfiles: [BrowserProfileModel] { settledPage.profiles }
 
@@ -420,7 +423,9 @@ final class BrowsersState {
         cleanStartedFrom = profile
         let generation = report?.generation ?? 0
         guard !plan.itemIDs.isEmpty else {
+            confirming = true
             present(BrowsersCopy.confirmation(nil, plan: plan)) { [weak self] confirmed in
+                self?.confirming = false
                 if confirmed { self?.run(plan, generation: generation, caches: nil) }
             }
             return .asking

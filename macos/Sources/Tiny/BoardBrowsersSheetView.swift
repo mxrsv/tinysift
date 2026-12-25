@@ -152,7 +152,7 @@ struct BoardBrowsersSheetView: View {
             }
         }
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
-                        action: { actions.clean(nil) }, accessories: { EmptyView() })
+                        nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
 
     /// The private profiles, a line for each open browser, then the summary.

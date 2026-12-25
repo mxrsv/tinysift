@@ -789,13 +789,15 @@ struct BoardToolFooter<Accessories: View>: View {
     var shortcut: KeyboardShortcut?
     /// The button starts a scan, so a held one is left to start by itself, as the header's Scan Again is.
     var scans = false
+    /// The words say that nothing is selected: they stay unless the sheet's scan waits too, since the job is not what holds the button.
+    var nothingSelected = false
     let action: () -> Void
     @Environment(\.boardHold) private var hold
     @ViewBuilder var accessories: Accessories
 
     var body: some View {
         // A job elsewhere takes the words' place, with its count and the way to it.
-        let held = enabled ? nil : hold
+        let held = enabled || (nothingSelected && hold?.holdsScan != true) ? nil : hold
         HStack(spacing: Theme.Space.s3) {
             if let job = held?.job {
                 BoardHeldLine(job: job)

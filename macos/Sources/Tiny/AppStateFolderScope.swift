@@ -27,6 +27,10 @@ extension AppState {
         let engine = FolderCleanEngine(base: base, root: path, after: folderDiscard)
         let folderClean = CleanState(engine: engine, actions: actions, defaults: defaults, now: folderClock, recordsLastScan: false)
         folderClean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.clean.isBusy == true }
+        folderClean.heldBy = { [weak self] in
+            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            return runningWrite(besides: .clean) ?? (clean.isBusy ? "Smart Clean" : nil)
+        }
         folderClean.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .clean)?.holdsUp ?? (self?.clean.phase == .scanning ? RunningScan.clean.holdsUp : nil)
         }
