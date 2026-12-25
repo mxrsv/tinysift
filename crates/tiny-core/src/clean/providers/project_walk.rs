@@ -71,15 +71,15 @@ impl Walker {
             // Git's own data, never a project's build output; on an active
             // repository it holds more entries than its work tree.
             _ if name == GIT_DIR && path != root => (false, false),
-            Walker::NodeModules if name == "node_modules" => (file_beside("package.json"), false),
-            Walker::NodeModules => (false, true),
-            _ if is_node_modules(path) => (false, false),
             // Python packages ship built files their code reads.
             Walker::BuildFolders | Walker::NodeModules | Walker::RustTargets
                 if name == SITE_PACKAGES =>
             {
                 (false, false)
             }
+            Walker::NodeModules if name == "node_modules" => (file_beside("package.json"), false),
+            Walker::NodeModules => (false, true),
+            _ if is_node_modules(path) => (false, false),
             Walker::RustTargets if name == "target" => {
                 (file_beside("Cargo.toml") || is_cargo_written(path), false)
             }
@@ -247,7 +247,8 @@ impl ProjectWalk {
         let local = ScanContext::worker(cancel);
         let entries = read_kinds(root, dir, &local);
         self.attribute(active, local.take_findings());
-        if dir != root && is_installed_tool(dir, &entries) {
+        // Not even the folder the walk starts at: `~/emsdk-main` is no project.
+        if is_installed_tool(dir, &entries) {
             return;
         }
         // The folder the walk starts at is the user's, whatever it holds.
@@ -515,22 +516,40 @@ mod tests {
 
     #[test]
     fn an_installed_tool_is_never_entered() {
-        for (tool, sign) in [
-            ("flutter", "packages/flutter_tools/lib"),
-            ("conda", "conda-meta"),
+        for sign in [
+            "packages/flutter_tools",
+            "conda-meta",
+            "emsdk_env.sh",
+            "other",
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let package = dir.path().join(tool).join("packages/flutter_tools");
+            let tool = dir.path().join("tool");
+            let package = tool.join("packages/x");
             fs::create_dir_all(package.join(".dart_tool")).unwrap();
             fs::write(package.join("pubspec.yaml"), "").unwrap();
             fs::create_dir_all(package.join("x/__pycache__")).unwrap();
-            fs::create_dir_all(dir.path().join(tool).join(sign)).unwrap();
+            fs::create_dir_all(tool.join(sign)).unwrap();
             let ctx = ScanContext::unchecked();
-            for walker in WALKERS {
-                let found = project_walk(&ctx, dir.path(), walker);
-                assert!(found.is_empty(), "{tool} {walker:?}: {found:?}");
+            for root in [dir.path(), &tool] {
+                let found = WALKERS.map(|walker| project_walk(&ctx, root, walker));
+                let expected = if sign == "other" { 2 } else { 0 };
+                assert_eq!(found.concat().len(), expected, "{sign} {root:?}: {found:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_python_package_keeps_the_built_files_it_ships() {
+        let dir = tempfile::tempdir().unwrap();
+        let package = dir.path().join("app/lib/site-packages/widget");
+        fs::create_dir_all(package.join("node_modules")).unwrap();
+        fs::create_dir_all(package.join("target")).unwrap();
+        fs::create_dir_all(package.join(".next")).unwrap();
+        fs::write(package.join("package.json"), "").unwrap();
+        fs::write(package.join("Cargo.toml"), "").unwrap();
+        let ctx = ScanContext::unchecked();
+        let found = WALKERS.map(|walker| project_walk(&ctx, dir.path(), walker));
+        assert_eq!(found.concat(), Vec::<PathBuf>::new());
     }
 
     #[test]

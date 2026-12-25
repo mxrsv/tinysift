@@ -47,6 +47,9 @@ import TinyEngine
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories)
         try check(CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
         try check(CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"], "a held idle project is not ticked either")
+        let ticked = T.candidate("b", risk: .review)
+        try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.editedInside]), than: ticked), "a tick is not carried onto a folder edited since")
+        try check(!CleanState.needsMoreCare(ticked, than: ticked), "nor lost when nothing changed")
     }
 
     /// SC24: a virtualenv is idle by its manifest's age alone outside git, so no scan ticks it; one in an idle repository and

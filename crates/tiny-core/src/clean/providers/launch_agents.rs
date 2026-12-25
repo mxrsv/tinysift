@@ -8,8 +8,11 @@
 //! doubt keeps the folder; a match too many costs a listing, one too few a job.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::is_node_modules;
+use super::python_caches::VENV_CONFIG;
 
 /// The user's own jobs, below the home folder.
 const USER_JOBS: &str = "Library/LaunchAgents";
@@ -21,8 +24,14 @@ const BINARY_PLIST: &[u8] = b"bplist";
 const HOME_COMMANDS: [&str; 2] = [".local/bin", "bin"];
 const SHARED_COMMANDS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
 
+/// The links are read once for a run of checks: a package manager keeps
+/// thousands of them, and a clean asks for each folder.
+const FRESH_FOR: Duration = Duration::from_secs(30);
+/// More links in a row than this is a loop.
+const MOST_LINKS: usize = 16;
+
 /// Why build output a command links into is never offered.
-pub(crate) const LINKED_TO: &str = "a command in your PATH is a link into it";
+pub(crate) const LINKED_TO: &str = "a command in your PATH links to it or its project";
 /// Why build output a job runs from is never offered.
 pub(crate) const RUNS_FROM_IT: &str = "a background job (LaunchAgent) runs from it";
 
@@ -30,7 +39,7 @@ pub(crate) const RUNS_FROM_IT: &str = "a background job (LaunchAgent) runs from 
 pub(crate) struct LaunchAgents {
     home: Option<PathBuf>,
     jobs: Vec<Job>,
-    /// The files that linked commands lead to.
+    /// The files that linked commands lead to, each link on the way included.
     commands: Vec<PathBuf>,
     /// Every job of the user's own could be read.
     pub complete: bool,
@@ -46,14 +55,19 @@ struct Job {
 
 impl LaunchAgents {
     pub(crate) fn read_now() -> Self {
-        let mut agents = Self::read(super::home(), &SHARED_JOBS.map(Path::new));
-        for folder in SHARED_COMMANDS {
-            read_commands(Path::new(folder), &mut agents.commands);
-        }
-        agents
+        let home = super::home();
+        let commands = known_commands(home.as_deref());
+        Self::with(home, &SHARED_JOBS.map(Path::new), commands)
     }
 
+    /// The jobs and commands of `home`, for tests: none of this Mac's own.
+    #[cfg(test)]
     pub(crate) fn read(home: Option<PathBuf>, shared: &[&Path]) -> Self {
+        let commands = linked_commands(home.as_deref(), &[]);
+        Self::with(home, shared, commands)
+    }
+
+    fn with(home: Option<PathBuf>, shared: &[&Path], commands: Vec<PathBuf>) -> Self {
         let mut jobs = Vec::new();
         let complete = home
             .as_ref()
@@ -61,13 +75,6 @@ impl LaunchAgents {
         // Some shared jobs are readable by root alone; those name no build output of a user.
         for folder in shared {
             read_folder(folder, &mut jobs);
-        }
-        let mut commands = Vec::new();
-        for folder in home
-            .iter()
-            .flat_map(|home| HOME_COMMANDS.map(|dir| home.join(dir)))
-        {
-            read_commands(&folder, &mut commands);
         }
         Self {
             home,
@@ -78,13 +85,19 @@ impl LaunchAgents {
     }
 
     /// Why build output `folder` must stay: a job runs from it, or a command
-    /// in the user's PATH links into it.
+    /// in the user's PATH links into it. A command that is any file of the
+    /// project needs its `node_modules` or virtualenv (`npm link`).
     pub(crate) fn refusal(&self, folder: &Path) -> Option<&'static str> {
         if self.run_from(folder) {
             return Some(RUNS_FROM_IT);
         }
         let real = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-        let linked = self.commands.iter().any(|file| file.starts_with(&real));
+        let whole_project = is_node_modules(folder) || folder.join(VENV_CONFIG).is_file();
+        let needs = match real.parent() {
+            Some(project) if whole_project && project.parent().is_some() => project,
+            _ => &real,
+        };
+        let linked = self.commands.iter().any(|file| file.starts_with(needs));
         linked.then_some(LINKED_TO)
     }
 
@@ -150,16 +163,62 @@ fn in_a_name(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | '_' | '.')
 }
 
-/// Adds what the links in `folder` lead to. A folder that is not there, or a
-/// link that leads nowhere, names no command.
-fn read_commands(folder: &Path, commands: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return;
-    };
-    let links = entries
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()));
-    commands.extend(links.filter_map(|link| std::fs::canonicalize(link.path()).ok()));
+/// `linked_commands` for the user at `home`, read at most every `FRESH_FOR`.
+fn known_commands(home: Option<&Path>) -> Vec<PathBuf> {
+    static KNOWN: Mutex<Option<(Instant, Option<PathBuf>, Vec<PathBuf>)>> = Mutex::new(None);
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    match known.as_ref() {
+        Some((at, of, commands)) if of.as_deref() == home && at.elapsed() < FRESH_FOR => {
+            commands.clone()
+        }
+        _ => {
+            let commands = linked_commands(home, &SHARED_COMMANDS.map(Path::new));
+            *known = Some((
+                Instant::now(),
+                home.map(Path::to_path_buf),
+                commands.clone(),
+            ));
+            commands
+        }
+    }
+}
+
+/// What the links in the command folders of `home` and in `shared` lead to. A
+/// folder that is not there, or a link that leads nowhere, names no command.
+fn linked_commands(home: Option<&Path>, shared: &[&Path]) -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = shared.iter().map(|dir| dir.to_path_buf()).collect();
+    folders.extend(
+        home.into_iter()
+            .flat_map(|home| HOME_COMMANDS.map(|dir| home.join(dir))),
+    );
+    let mut commands = Vec::new();
+    for entries in folders.iter().flat_map(std::fs::read_dir) {
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+                follow(entry.path(), &mut commands);
+            }
+        }
+    }
+    commands
+}
+
+/// Adds every file the link `path` leads through: a virtualenv's `python` is
+/// itself a link, to the system's.
+fn follow(mut path: PathBuf, commands: &mut Vec<PathBuf>) {
+    for _ in 0..MOST_LINKS {
+        let Ok(target) = std::fs::read_link(&path) else {
+            return;
+        };
+        let next = path.parent().unwrap_or(&path).join(target);
+        let (Some(folder), Some(name)) = (next.parent(), next.file_name()) else {
+            return;
+        };
+        let Ok(folder) = std::fs::canonicalize(folder) else {
+            return;
+        };
+        path = folder.join(name);
+        commands.push(path.clone());
+    }
 }
 
 /// Adds the jobs in `folder` to `jobs`. False when one could not be read.
@@ -366,15 +425,35 @@ mod tests {
     #[test]
     fn output_a_command_links_into_is_kept() {
         let home = tempfile::tempdir().unwrap();
-        let built = home.path().join("tool/target/release");
-        fs::create_dir_all(&built).unwrap();
-        fs::write(built.join("tool"), "x").unwrap();
+        let tool = home.path().join("tool");
+        for file in ["target/release/tool", "node_modules/dep/i.js", "cli.js"] {
+            fs::create_dir_all(tool.join(file).parent().unwrap()).unwrap();
+            fs::write(tool.join(file), "x").unwrap();
+        }
+        fs::create_dir_all(tool.join(".venv/bin")).unwrap();
+        fs::write(tool.join(".venv").join(VENV_CONFIG), "").unwrap();
+        std::os::unix::fs::symlink("/bin/sh", tool.join(".venv/bin/python")).unwrap();
         fs::create_dir_all(home.path().join(".local/bin")).unwrap();
         let link = home.path().join(".local/bin/tool");
-        std::os::unix::fs::symlink(built.join("tool"), link).unwrap();
-        let agents = LaunchAgents::read(Some(home.path().to_path_buf()), &[]);
-        let target = home.path().join("tool/target");
-        assert_eq!(agents.refusal(&target), Some(LINKED_TO));
-        assert_eq!(agents.refusal(&home.path().join("tool/dist")), None);
+        for (target, kept) in [
+            (
+                "target/release/tool",
+                ["target", "node_modules", ".venv"].as_slice(),
+            ),
+            ("cli.js", &["node_modules", ".venv"]),
+            (".venv/bin/python", &["node_modules", ".venv"]),
+        ] {
+            std::os::unix::fs::symlink(tool.join(target), &link).unwrap();
+            let agents = LaunchAgents::read(Some(home.path().to_path_buf()), &[]);
+            for output in ["target", "node_modules", ".venv", "dist"] {
+                let expected = kept.contains(&output).then_some(LINKED_TO);
+                assert_eq!(
+                    agents.refusal(&tool.join(output)),
+                    expected,
+                    "{target} {output}"
+                );
+            }
+            fs::remove_file(&link).unwrap();
+        }
     }
 }

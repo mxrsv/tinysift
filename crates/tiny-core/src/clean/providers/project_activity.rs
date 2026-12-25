@@ -61,6 +61,7 @@ pub(super) const SECS_PER_DAY: i64 = 86_400;
 /// project idle.
 pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 
+const JOB_MAY_NEED_IT: &str = "a background job may need it since the scan";
 /// Why build output is not offered when git cannot list its tracked files.
 /// The app shows refusal reasons as they are.
 /// Why a build folder that holds a file git tracks is never offered.
@@ -111,7 +112,7 @@ impl SafeRule {
     }
 
     /// `recheck_idle` for `output` offered as Safe: the project of `manifest`
-    /// must still pass this rule, judged now.
+    /// must still pass this rule, judged now, and no job may have come to need it.
     pub(crate) fn recheck(
         self,
         runner: &dyn CommandRunner,
@@ -119,6 +120,9 @@ impl SafeRule {
         manifest: &Path,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
+        if LaunchAgents::read_now().may_need(output) {
+            return Err(JOB_MAY_NEED_IT.into());
+        }
         match self {
             Self::Untouched { days } => refuse_if_used_since(runner, manifest, days, run),
             Self::Quiet { days } => {

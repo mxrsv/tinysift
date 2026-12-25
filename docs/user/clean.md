@@ -109,7 +109,7 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`is_cargo_written`](../../crates/tiny-core/src/clean/providers/rust_targets.rs)).
 - Project output is also kept when a background job in `~/Library/LaunchAgents`, `/Library/LaunchAgents` or
   `/Library/LaunchDaemons` runs from it, when a command in
-  `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` links into it, and when it holds a git repository of its own
+  `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` links into it (for `node_modules` and a virtualenv, into its project), and when it holds a git repository of its own
   ([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs)).
 - A `node_modules`, `target/` or build folder that holds a file git tracks is never listed or
   removed, and neither is one whose tracked files git cannot list (for example without the

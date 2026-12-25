@@ -147,7 +147,8 @@ program may write one (`cache_tag`).
 A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
 engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
-lockfile covers (`has_lockfile`). Swift ticks build output beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
+beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
 these and the ones the guards below mark out of the start ticks.
 
 The CLI offers only projects
@@ -187,8 +188,9 @@ More guards protect what no build brings back
   project folder around it, and for `node_modules` names any file of that project. The job may not run during the scan, so no
   process shows it. A job that names anything else in the same repository may start the program through a script, so the folder is
   Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
-  searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into is refused too.
-  `check_item` repeats both refusals.
+  searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
+  too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
+  the recheck of a Safe item repeats `may_need`.
 - A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
   CMake's `_deps` are the tools' own clones and pass.
 - A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
@@ -196,6 +198,7 @@ More guards protect what no build brings back
   A workspace package is judged by the workspace's record. Without one (Bun, npm before 7) an edit cannot be told. The scan sees
   both while it sizes the folder.
 - A .NET `bin` or a `.dart_tool` holding a database is Review with `Evidence::HardToRestore`: a program run from there wrote it.
+  The recheck of a Safe one looks again (`refuse_if_database`).
 
 The walk leaves out a folder kept only in iCloud (`is_dataless`), whose listing would download it, one on another volume, and an
 installed Conda, Emscripten or Flutter (`is_installed_tool`), wherever it lies. The CLI never lists output whose only manifest is

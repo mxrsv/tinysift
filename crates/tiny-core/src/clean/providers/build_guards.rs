@@ -95,7 +95,7 @@ fn size_and_look(folder: &Path, ctx: &ScanContext<'_>) -> (u64, Seen) {
     let mut freed = FreedBytes::default();
     let mut seen = Seen::default();
     let installed = installed_at(folder);
-    let run_in_place = RUN_IN_PLACE.iter().any(|name| folder.ends_with(name));
+    let run_in_place = runs_in_place(folder);
     walk_files(folder, ctx, &mut |path, meta| {
         freed.add_file(path, meta);
         if seen.repository.is_none() {
@@ -105,6 +105,10 @@ fn size_and_look(folder: &Path, ctx: &ScanContext<'_>) -> (u64, Seen) {
         seen.edited |= installed.is_some_and(|at| changed_since(at, folder, path, meta));
     });
     (finish_freed(folder, ctx, freed), seen)
+}
+
+fn runs_in_place(folder: &Path) -> bool {
+    RUN_IN_PLACE.iter().any(|name| folder.ends_with(name))
 }
 
 fn is_database(path: &Path) -> bool {
@@ -234,6 +238,21 @@ pub(crate) fn refuse_if_edited(folder: &Path) -> std::result::Result<(), String>
     });
     match edited {
         true => Err(EDITED.into()),
+        false => Ok(()),
+    }
+}
+
+/// `recheck_idle`'s half of the database guard, for a build folder offered as
+/// Safe: its program may have run since the scan.
+pub(crate) fn refuse_if_database(folder: &Path) -> std::result::Result<(), String> {
+    let mut database = false;
+    if runs_in_place(folder) {
+        walk_files(folder, &ScanContext::unchecked(), &mut |path, _| {
+            database |= is_database(path);
+        });
+    }
+    match database {
+        true => Err("a program run from it keeps a database there".into()),
         false => Ok(()),
     }
 }
@@ -401,6 +420,8 @@ mod tests {
             write(&dir.path().join(file), 0);
             let folder = dir.path().join(file.split('/').next().unwrap());
             assert_eq!(guard(&folder).0.unwrap().risk, risk, "{file}");
+            let refused = refuse_if_database(&folder).is_err();
+            assert_eq!(refused, risk == RiskLevel::Review, "{file}");
         }
     }
 }
