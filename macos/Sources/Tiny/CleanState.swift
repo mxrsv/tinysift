@@ -228,25 +228,29 @@ final class CleanState {
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
     @ObservationIgnored let recordsLastScan: Bool
+    /// A page's own state (Projects, Browsers), not Smart Clean's whole home or folder.
+    @ObservationIgnored private let isPage: Bool
 
     /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
-    /// whole home's state drops those cards; a folder's state keeps them, since build output is what a folder scan looks for.
+    /// whole home's state drops those cards, until `SmartCleanBuildOutputSwitch` brings them back; a folder's state keeps them, since build
+    /// output is what a folder scan looks for.
     var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
     /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
     var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
     var smartScanSet: Set<String> { Set(smartScanIDs) }
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
     /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
-    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.categoryIDs) : [] }
+    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.ownedIDs) : [] }
 
     /// Checks and fixtures pass their own defaults; the app reads and writes the standard ones.
     init(engine: any CleanEngine, actions: ActionState, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
-         recordsLastScan: Bool = true) {
+         recordsLastScan: Bool = true, isPage: Bool = false) {
         self.engine = engine
         self.actions = actions
         self.defaults = defaults
         self.now = now
         self.recordsLastScan = recordsLastScan
+        self.isPage = isPage
         trashesRebuilt = defaults.bool(forKey: Self.trashesRebuiltKey)
         lastScan = recordsLastScan ? CleanLastScan.load(from: defaults) : nil
     }
@@ -447,6 +451,8 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
+        // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
+        options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
             do {
                 let found = try await engine.cleanDiscover(options, token: token, progress: relay)

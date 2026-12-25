@@ -80,7 +80,7 @@ extension CleanState {
 
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
     /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
-    /// item, idle projects and Recent Projects alike (preselected by default). Your files and the Trash row: nothing. Private-looking items, items a rule holds and items a running
+    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
     /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
@@ -95,9 +95,11 @@ extension CleanState {
         let eligible = discovery.categories.filter { isSelectable($0) && $0.desktopAction != .emptyTrash && !CleanCatalog.neverOffered.contains($0.id)
                 && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
                 && !(mode == .trash && isPermanentByNature($0)) }
-            .flatMap { category in
-                category.candidates.filter { candidate in
+            .flatMap { category -> [FfiCleanCandidate] in
+                let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
+                return category.candidates.filter { candidate in
                     guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate) else { return false }
+                    if safeOnly, candidate.risk != .safe { return false }
                     switch group(of: category) {
                     // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).
                     case .rebuilt: return !CleanModelNames.categories.contains(category.id)

@@ -1,0 +1,188 @@
+import Foundation
+import TinyEngine
+
+/// Build output in the whole home's Smart Clean (spec 2026-12-24-smart-clean-build-output, AC5 to AC7), on `FakeCleanEngine`: nothing is
+/// read from disk and nothing is removed. Core's own rule has its checks beside it (`project_quiet`); these are about what Smart Clean
+/// scans, ticks, counts and says once the rule has sorted the folders.
+@MainActor enum SmartCleanBuildOutputTests {
+    private typealias T = CleanTests
+    private static let mb: UInt64 = 1_000_000
+
+    static func run() async throws {
+        defer { SmartCleanBuildOutputSwitch.override = nil }
+        SmartCleanBuildOutputSwitch.override = true
+        try await smartCleanScansTheFourCategoriesAndAsksForTheRule()
+        try await aScanTicksExactlyTheSafeFolders()
+        try await projectsInUseComeLastAndCountOnlyWhatIsTicked()
+        try await projectOutputIsTwoLinesWithATickEach()
+        try await selectAllLeavesProjectsInUseOut()
+        try await onlyProjectsInUseFindNothing()
+        try await whatAnotherScreenTookLeavesTheGroups()
+        try rowsSayWhatCoreWentBy()
+        print("PASS: 8 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
+              + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
+              + "idle and Not in git tick apart and add up to the group; Select all leaves projects in use out; a scan that found only those "
+              + "found nothing; a folder another screen took is gone from the group and its figure; each row says what core went by)")
+    }
+
+    // MARK: Fixtures
+
+    /// Project Output 4,540 MB, 3,040 of it Safe; 20,060 MB in use; App Caches 2,000 MB.
+    private static func universe() -> [FfiCleanCategory] {
+        [
+            T.category("node-modules", risk: .review, candidates: [
+                T.candidate("nm-idle", size: 3_000 * mb, path: "/u/w/idle/node_modules", evidence: [.lastActivity(at: 0), .mergedBranch]),
+                T.candidate("nm-busy", risk: .review, size: 20_000 * mb, path: "/u/w/busy/node_modules", evidence: [.workedIn]),
+                T.candidate("nm-loose", risk: .review, size: 1_000 * mb, path: "/u/w/loose/node_modules", evidence: [.notGitRepo]),
+            ], comesBack: .rebuild(command: "npm install")),
+            T.category("python-caches", risk: .review, candidates: [
+                T.candidate("pc-idle", size: 40 * mb, path: "/u/w/idle/__pycache__", evidence: [.lastActivity(at: 0)]),
+                T.candidate("pc-busy", risk: .review, size: 60 * mb, path: "/u/w/busy/__pycache__", evidence: [.lastActivity(at: 0)]),
+                T.candidate("pc-loose", risk: .review, size: 500 * mb, path: "/u/w/loose/.venv", evidence: [.venvMarker, .notGitRepo]),
+            ], comesBack: .rebuild(command: "python")),
+            T.category("user-caches", candidates: [T.candidate("uc-1", size: 2_000 * mb, path: "/u/Library/Caches/uc-1")]),
+        ]
+    }
+
+    private static func scanned(_ categories: [FfiCleanCategory] = universe()) async -> (CleanState, FakeCleanEngine, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        await engine.useCategories(categories)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (clean, engine, cleanup)
+    }
+
+    private static func layout(_ clean: CleanState) -> SmartCleanCards.Layout { SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis) }
+
+    private static func review(_ clean: CleanState) -> BoardReview { BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent) }
+
+    private static func tileBytes(_ clean: CleanState) -> UInt64? {
+        let source = OverviewCleanLists.source(clean: clean, now: Date())
+        return BoardClean(phase: source.phase, cards: source.cards, lastScan: nil, pills: [:], now: Date()).foundBytes
+    }
+
+    // MARK: Checks
+
+    /// AC5. A page's own scan never asks for the rule: Projects ticks by its own.
+    private static func smartCleanScansTheFourCategoriesAndAsksForTheRule() async throws {
+        defer { SmartCleanBuildOutputSwitch.override = true }
+        let four = SmartCleanBuildOutputSwitch.categoryIDs
+        for on in [true, false] {
+            SmartCleanBuildOutputSwitch.override = on
+            let asked = Set(SmartCleanPlaces.scanIDs), cards = CleanCatalog.smartCards.map(\.card.id)
+            try check(asked.isSuperset(of: four) == on && asked.isDisjoint(with: four) != on, "switch \(on): the four are scanned or none is")
+            try check(!asked.contains("xcode-derived"), "switch \(on): DerivedData stays with Projects")
+            try check(cards.contains("out") == on && cards.contains("recent") == on, "switch \(on): both groups or neither: \(cards)")
+            let (clean, engine, cleanup) = await scanned()
+            defer { cleanup() }
+            try check(await engine.requestedOptions.last?.quietWorktrees == on, "switch \(on): the scan hands core the rule")
+            let page = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-build-output-page")!,
+                                  recordsLastScan: false, isPage: true)
+            await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
+            try check(await engine.requestedOptions.last?.quietWorktrees == false, "switch \(on): Projects' scan keeps its own rule")
+        }
+    }
+
+    /// AC6: the whole home's start and a folder's.
+    private static func aScanTicksExactlyTheSafeFolders() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        try check(clean.selection == ["nm-idle", "pc-idle", "uc-1"], "the start: \(clean.selection.sorted())")
+        let folder = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-build-output-folder")!,
+                                recordsLastScan: false)
+        await folder.scan()?.value
+        try check(folder.selection == ["nm-idle", "pc-idle", "uc-1"], "a folder's start: \(folder.selection.sorted())")
+    }
+
+    /// AC6: the largest group is last and in no figure until it is ticked.
+    private static func projectsInUseComeLastAndCountOnlyWhatIsTicked() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        var sheet = review(clean)
+        try check(sheet.rows.map(\.id) == ["out", "user-caches", "recent"], "in use last: \(sheet.rows.map(\.id))")
+        try check(sheet.rows.last?.pill == "In use · not counted" && sheet.rows.last?.check == .off, "and says so: \(sheet.rows.last?.pill ?? "none")")
+        try check(sheet.summary?.parts.map(\.id) == ["out", "user-caches"], "the bar has no part for it")
+        try check(tileBytes(clean) == 6_540 * mb, "the tile's found figure leaves it out: \(tileBytes(clean) ?? 0)")
+        try check(clean.lastScan?.cards?.map(\.id) == ["out", "user-caches"] && clean.lastScan?.bytes == 5_040 * mb, "Last scan keeps no group in use")
+        clean.toggle(card: "recent")
+        try check(clean.selection.isSuperset(of: ["nm-busy", "pc-busy"]), "one click ticks it: \(clean.selection.sorted())")
+        sheet = review(clean)
+        try check(sheet.rows.map(\.id) == ["out", "user-caches", "recent"] && sheet.rows.last?.pill == "In use", "ticked, still last: \(sheet.rows.map(\.pill))")
+        try check(sheet.summary?.parts.map(\.id) == ["out", "user-caches", "recent"], "and part of the bar")
+        try check(tileBytes(clean) == 26_600 * mb, "what is ticked counts as found: \(tileBytes(clean) ?? 0)")
+        let kept = clean.lastScan?.cards ?? []
+        try check(kept.last?.id == "recent" && kept.last?.found == 20_060 * mb && kept.last?.ticked == 20_060 * mb, "Last scan keeps the ticked part: \(kept)")
+        try check(BoardReview.kept(kept, age: nil).rows.last?.pill == "In use", "after a relaunch it reads as counted")
+    }
+
+    /// D4: the two lines add up to the group; a scan never ticks the second, a click on the group takes both.
+    private static func projectOutputIsTwoLinesWithATickEach() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        guard let card = layout(clean).cards.first(where: { $0.id == "out" }) else { throw CheckFailure(message: "no Project Output") }
+        try check(card.availableBytes == 4_540 * mb && card.selectedBytes == 3_040 * mb && card.mark == .mixed, "3,040 of 4,540: \(card)")
+        guard let items = BoardReviewItems(clean: clean, cardID: "out", home: "/u") else { throw CheckFailure(message: "no items") }
+        try check(items.parts.map(\.title) == ["Merged or idle", "Not in git"], "two lines: \(items.parts.map(\.title))")
+        try check(items.parts.map(\.figure) == [CleanCopy.bytes(3_040 * mb), CleanCopy.bytes(1_500 * mb)], "their figures: \(items.parts.map(\.figure))")
+        try check(items.parts.map { $0.check(ticked: clean.selection) } == [.on, .off], "the scan ticked the first alone")
+        try check(items.shown(expanded: false).isEmpty && items.more == "Show 4 folders", "the folders wait: \(items.more ?? "none")")
+        try check(items.shown(expanded: true).count == 4 && items.less == "Hide folders", "and show whole")
+        BoardReviewItems.toggle(items.parts[1], in: clean)
+        try check(clean.selection.isSuperset(of: ["nm-loose", "pc-loose"]) && layout(clean).cards.first?.mark == .on, "the second line completes the group")
+        BoardReviewItems.toggle(items.parts[0], in: clean)
+        try check(clean.selection == ["nm-loose", "pc-loose", "uc-1"], "the first clears its own: \(clean.selection.sorted())")
+        clean.toggle(card: "out")
+        clean.toggle(card: "out")
+        try check(clean.selection == ["nm-idle", "pc-idle", "nm-loose", "pc-loose", "uc-1"], "the group's click takes its figure: \(clean.selection.sorted())")
+        let caches = BoardReviewItems(clean: clean, cardID: "user-caches", home: "/u")
+        try check(caches?.parts.isEmpty == true && caches?.shown(expanded: false).count == 1, "any other group lists its items")
+    }
+
+    private static func selectAllLeavesProjectsInUseOut() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == ["nm-idle", "pc-idle", "nm-loose", "pc-loose", "uc-1"], "every group but it: \(clean.selection.sorted())")
+        try check(review(clean).allCheck == .on, "which is all Select all has")
+        clean.toggle(candidate: "nm-busy")
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection.isEmpty, "clearing clears it too: \(clean.selection.sorted())")
+    }
+
+    private static func onlyProjectsInUseFindNothing() async throws {
+        var categories = universe()
+        for index in categories.indices { categories[index].candidates.removeAll { !$0.id.hasSuffix("busy") } }
+        let (clean, _, cleanup) = await scanned(categories)
+        defer { cleanup() }
+        let sheet = review(clean)
+        try check(sheet.rows.map(\.id) == ["recent"] && sheet.allCheck == nil, "it is listed, with nothing for Select all: \(sheet.rows.map(\.id))")
+        try check(tileBytes(clean) == 0 && clean.lastScan?.bytes == 0, "nothing found, nothing selected")
+        try check(BoardResult.left(clean: clean) == nil, "a run that left only them left nothing")
+    }
+
+    /// AC7: the other screen's Clean names the folder, a worktree move names the worktree above it.
+    private static func whatAnotherScreenTookLeavesTheGroups() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        let scans = await engine.requestedOptions.count
+        clean.removedElsewhere(paths: ["/u/w/loose/node_modules"])
+        try check(tileBytes(clean) == 5_540 * mb, "the folder is out of the figure: \(tileBytes(clean) ?? 0)")
+        clean.removedElsewhere(paths: ["/u/w/idle", "/u/w/busy"])
+        try check(clean.selection == ["uc-1"], "a moved worktree takes its folders' ticks: \(clean.selection.sorted())")
+        try check(review(clean).rows.map(\.id) == ["user-caches", "out"], "and its folders: \(review(clean).rows.map(\.id))")
+        try check(await engine.requestedOptions.count == scans, "with no scan")
+    }
+
+    private static func rowsSayWhatCoreWentBy() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let ago = { (hours: Int64) in Int64(1_800_000_000) - hours * 3_600 }
+        let words = { (risk: FfiRisk, evidence: [FfiEvidence]) in
+            CleanReviewPanesModel.fact(of: T.candidate("x", risk: risk, evidence: evidence), in: T.category("node-modules", risk: .review), now: now, idleDays: 7)
+        }
+        try check(words(.safe, [.lastActivity(at: ago(5)), .mergedBranch]) == "Merged · edited today", "a merged worktree")
+        try check(words(.safe, [.lastActivity(at: ago(80))]) == "Idle for 3 days", "an idle one, within the chosen 7 days")
+        try check(words(.review, [.lastActivity(at: ago(2))]) == "In use · edited today", "one in use")
+        try check(words(.review, [.workedIn]) == "In use by a running program", "one a process works in")
+        try check(words(.review, [.manifestModified(file: "package.json", at: ago(48)), .notGitRepo]) == "Not in git · edited 2 days ago", "one outside git")
+        try check(words(.review, []) == "Activity unknown", "one git said nothing about")
+    }
+}

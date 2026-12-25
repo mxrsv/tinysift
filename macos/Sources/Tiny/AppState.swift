@@ -596,6 +596,10 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
+        // A worktree takes its build output with it, which Smart Clean and Projects may list.
+        worktrees.movedPaths = { [weak self] paths in
+            for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
+        }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
