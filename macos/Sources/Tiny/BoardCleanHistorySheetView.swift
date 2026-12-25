@@ -31,7 +31,7 @@ struct BoardCleanHistorySheetView: View {
             switch content {
             case .reading: BoardSheetCentred { EmptyView() }
             case .unreadable:
-                BoardSheetCentred { BoardToolMessage(title: CleanHistory.unreadable) { BoardSheetButton(title: "Try Again", action: retry) } }
+                BoardSheetCentred { BoardToolMessage(title: CleanHistory.unreadable, text: CleanHistory.unreadableText) { BoardSheetButton(title: "Try Again", action: retry) } }
             case .runs(let sections) where sections.isEmpty:
                 BoardSheetCentred { BoardToolMessage(title: CleanHistory.emptyTitle, text: CleanHistory.emptyText) { EmptyView() } }
             case .runs(let sections): list(sections)
@@ -106,7 +106,8 @@ struct BoardCleanHistorySheetHost: View {
             BoardCleanHistorySheetView(content: content, trail: state.boardCrumb(now: Date()), close: close,
                                        trailBack: { state.boardBack(steps: $0) }, retry: { reads += 1 })
         }
-        .task(id: reads) {
+        // Again once a move ends: its worktrees are written one by one.
+        .task(id: [reads, state.worktrees.isMoving ? 1 : 0]) {
             guard let runs = await state.worktrees.history() else {
                 content = .unreadable
                 return

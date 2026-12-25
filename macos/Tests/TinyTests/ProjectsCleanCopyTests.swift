@@ -75,10 +75,11 @@ import TinyEngine
     }
 
     private static func whatGitIgnoresIsSaid() throws {
-        let rows = ["/a", "/b", "/c", "/d"].map { row($0, branch: "x", bytes: mb) }
+        let rows = ["/a", "/b", "/c", "/d", "/e"].map { row($0, branch: "x", bytes: mb) }
         let ignored = [
             "/a": FfiIgnored(names: [".env", ".env.local"], more: 0, unread: nil),
             "/b": FfiIgnored(names: [".env", "a", "b", "c", "d"], more: 7, unread: nil),
+            "/e": FfiIgnored(names: [".env"], more: 0, unread: "a submodule did not answer"),
             "/c": FfiIgnored(names: [], more: 0, unread: "git timed out"),
         ]
         let copy = ProjectsCleanCopy.moveConfirmation(rows, ignored: ignored, home: home)
@@ -86,6 +87,7 @@ import TinyEngine
         try check(copy.rows[1].warning == "Holds files git ignores: .env, a, b, c and 8 more", "a long list is counted: \(copy.rows[1].warning ?? "nil")")
         let unchecked = "TinySift could not check it for files git ignores"
         try check(copy.rows[2].warning == unchecked && copy.rows[3].warning == unchecked, "git's silence is never read as none: \(copy.rows[2].warning ?? "nil")")
+        try check(copy.rows[4].warning == "Holds files git ignores: .env. TinySift could not check all of it", "nor a part for the whole: \(copy.rows[4].warning ?? "nil")")
         try check(copy.warning == CleanHistory.ignoredWarning, "and nothing brings them back: \(copy.warning ?? "nil")")
     }
 }

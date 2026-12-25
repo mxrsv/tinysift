@@ -434,7 +434,7 @@ fn a_program_running_from_inside_locks_the_row_under_its_apps_name() {
 }
 
 #[test]
-fn a_dirty_submodule_makes_the_worktree_uncommitted() {
+fn a_populated_submodule_locks_the_worktree() {
     let f = Fixture::new("main");
     let wt = f.branch("with-sub", "with-sub");
     let sub = wt.join("vendor");
@@ -449,7 +449,12 @@ fn a_dirty_submodule_makes_the_worktree_uncommitted() {
     git(&wt, &["add", "--", ".gitmodules", "vendor"]);
     git(&wt, &["commit", "-qm", "sub"]);
     git(&f.repo, &["merge", "-q", "--ff-only", "with-sub"]);
-    assert_eq!(status_of(&f.statuses(), "with-sub"), WorktreeStatus::Merged);
+    // Its commits may be nowhere else, pushed or not.
+    let kept = |rows: &[(String, WorktreeStatus)]| {
+        let status = status_of(rows, "with-sub");
+        matches!(&status, WorktreeStatus::NotChecked { reason } if reason.contains("submodules"))
+    };
+    assert!(kept(&f.statuses()));
 
     fs::write(sub.join("lib"), "changed").unwrap();
     assert_eq!(
@@ -461,6 +466,49 @@ fn a_dirty_submodule_makes_the_worktree_uncommitted() {
         status_of(&f.statuses(), "with-sub"),
         WorktreeStatus::Uncommitted
     );
+}
+
+/// What git keeps in `.git/worktrees/<name>` goes with the prune.
+#[test]
+fn work_git_keeps_outside_the_folder_locks_the_worktree() {
+    let f = Fixture::new("main");
+    let wt = f.branch("held", "held");
+    commit(&wt, "work");
+    git(&f.repo, &["merge", "-q", "--ff-only", "held"]);
+    assert_eq!(status_of(&f.statuses(), "held"), WorktreeStatus::Merged);
+    let admin = f.repo.join(".git/worktrees/held");
+    for name in ["rebase-merge", "modules"] {
+        fs::create_dir(admin.join(name)).unwrap();
+        let status = status_of(&f.statuses(), "held");
+        assert!(
+            matches!(status, WorktreeStatus::NotChecked { .. }),
+            "{name}: {status:?}"
+        );
+        fs::remove_dir(admin.join(name)).unwrap();
+    }
+    assert_eq!(status_of(&f.statuses(), "held"), WorktreeStatus::Merged);
+}
+
+/// git only warns about a folder it may not open, and lists nothing in it.
+#[test]
+fn a_folder_git_may_not_open_locks_the_worktree() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new("main");
+    let wt = f.branch("held", "held");
+    let shut = wt.join("shut");
+    fs::create_dir(&shut).unwrap();
+    fs::write(shut.join(".env"), "x").unwrap();
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+    // root may open it all the same.
+    if fs::read_dir(&shut).is_err() {
+        let status = status_of(&f.statuses(), "held");
+        assert!(
+            matches!(status, WorktreeStatus::NotChecked { .. }),
+            "{status:?}"
+        );
+        assert!(super::ignored::of(&RealRunner, &wt).unread.is_some());
+    }
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).unwrap();
 }
 
 #[test]

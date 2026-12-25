@@ -1,10 +1,13 @@
 //! What the Projects sheet cleaned, for Clean History: the last
-//! [`MAX_RUNS`] runs in `~/Library/Application Support/Tiny/clean-history.json`.
+//! [`MAX_RUNS`] runs in `~/Library/Application Support/Tiny/clean-history.json`,
+//! and older ones while a worktree of theirs may still be in the Trash: this
+//! is all that names it before the Trash is emptied.
 //!
 //! A worktree is written down before it goes to the Trash, with its branch,
 //! commit and the files git ignores in it, because after the move git is
 //! asked to forget it (`git worktree prune`) and nothing else says what it
-//! was. A worktree that cannot be written down is not moved.
+//! was. A worktree that cannot be written down is not moved: a history that
+//! cannot be read takes no writes, since a new one would hide what it held.
 
 use std::fs;
 use std::io;
@@ -16,10 +19,10 @@ use super::ignored::Ignored;
 use super::json_file::{JsonFile, HOME_RELATIVE};
 
 const FILE_NAME: &str = "clean-history.json";
-/// What an unreadable history is renamed to, so a new one can start.
-const SET_ASIDE_SUFFIX: &str = "unreadable";
 const VERSION: u32 = 1;
 pub const MAX_RUNS: usize = 20;
+/// The most kept for worktrees that may still be in the Trash.
+const MAX_RUNS_IN_TRASH: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Document {
@@ -136,27 +139,35 @@ impl History {
 
     fn change(&self, edit: impl FnOnce(&mut Vec<Run>)) -> io::Result<()> {
         let _lock = self.file.lock()?;
-        let mut runs = match self.read() {
-            Ok(runs) => runs,
-            Err(_) => {
-                let aside = self.file.path.with_extension(SET_ASIDE_SUFFIX);
-                fs::rename(&self.file.path, aside)?;
-                Vec::new()
-            }
-        };
+        let mut runs = self.read()?;
         edit(&mut runs);
         while runs.len() > MAX_RUNS {
-            // Build output first: a worktree can still be in the Trash, and
-            // this is all that names it before the Trash is emptied.
-            let built = |run: &Run| matches!(run.what, Cleaned::BuildOutput { .. });
-            let oldest = runs.iter().position(built).unwrap_or(0);
-            runs.remove(oldest);
+            match runs.iter().position(|run| !may_be_in_trash(run)) {
+                Some(oldest) => runs.remove(oldest),
+                None if runs.len() > MAX_RUNS_IN_TRASH => runs.remove(0),
+                None => break,
+            };
         }
         self.file.write(&Document {
             version: VERSION,
             runs,
         })
     }
+}
+
+/// Whether a worktree of `run` is in the Trash, or macOS does not let
+/// TinySift look.
+fn may_be_in_trash(run: &Run) -> bool {
+    let Cleaned::Worktrees(worktrees) = &run.what else {
+        return false;
+    };
+    worktrees.iter().any(|worktree| match &worktree.state {
+        State::Moved { to: Some(to) } => !matches!(
+            fs::symlink_metadata(to),
+            Err(e) if e.kind() == io::ErrorKind::NotFound
+        ),
+        _ => true,
+    })
 }
 
 /// The worktrees of one confirmed move, written one by one.
@@ -178,7 +189,7 @@ impl Moves<'_> {
                 found = true;
             }
         })?;
-        // Not so when the file was set aside, or removed, since.
+        // Not so when the file was removed since.
         found
             .then_some(())
             .ok_or_else(|| io::Error::other("it is no longer in the history"))
@@ -268,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn the_last_twenty_runs_stay_and_an_unreadable_file_is_set_aside() {
+    fn the_last_twenty_runs_stay_and_an_unreadable_file_takes_no_writes() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("clean-history.json");
         let history = History::at(path.clone());
@@ -280,21 +291,26 @@ mod tests {
         };
         assert_eq!(ats(&history), (5..25).rev().collect::<Vec<_>>());
 
+        // Twenty-five moves still in the Trash outlast the twenty; one that
+        // left it does not.
         let gone = dir.path().join("gone");
-        let moves = history.moves(25);
-        moves.about_to_move(worktree(&gone)).unwrap();
-        moves.moved(&gone, None).unwrap();
-        for at in 26..60 {
-            history.add_build_output(1, 1, 1, at).unwrap();
+        let in_trash = dir.path().join("in-trash");
+        fs::create_dir(&in_trash).unwrap();
+        let emptied = dir.path().join("emptied");
+        for at in 100..126 {
+            let moves = history.moves(at);
+            moves.about_to_move(worktree(&gone)).unwrap();
+            let to = if at == 110 { &emptied } else { &in_trash };
+            moves.moved(&gone, Some(to.clone())).unwrap();
         }
-        let kept = ats(&history);
-        assert_eq!((kept.len(), kept.last()), (MAX_RUNS, Some(&25)));
+        history.add_build_output(1, 1, 1, 200).unwrap();
+        let kept: Vec<i64> = (100..126).rev().filter(|at| *at != 110).collect();
+        assert_eq!(ats(&history), kept);
 
         fs::write(&path, b"{not json").unwrap();
         assert!(history.runs().is_err(), "unreadable is not empty");
-        history.add_build_output(1, 1, 1, 30).unwrap();
-        assert_eq!(history.runs().unwrap().len(), 1);
-        let aside = fs::read(path.with_extension(SET_ASIDE_SUFFIX)).unwrap();
-        assert_eq!(aside, b"{not json");
+        assert!(history.add_build_output(1, 1, 1, 30).is_err());
+        assert!(history.moves(30).about_to_move(worktree(&gone)).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"{not json");
     }
 }

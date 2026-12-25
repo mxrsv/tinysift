@@ -12,6 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,6 +34,22 @@ pub(super) const SUBMODULE_DEPTH: usize = 3;
 pub const RECENT_DAYS: u64 = 7;
 /// Finder writes it when a folder is only looked at.
 const FINDER_FILE: &str = ".DS_Store";
+/// What git keeps in a worktree's own folder in the repository while an
+/// operation is under way there; the prune after a move deletes it.
+const UNDER_WAY: [&str; 7] = [
+    "rebase-merge",
+    "rebase-apply",
+    "sequencer",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+];
+/// Where a linked worktree's submodules keep their repositories.
+const SUBMODULE_REPOSITORIES: &str = "modules";
+const HOLDS_SUBMODULES: &str = "its submodules have a history of their own, which would go with it";
+/// What git warns, and exits 0, when it skips a folder it may not open.
+const SKIPPED_FOLDER: &str = "could not open directory";
 const GITLINK_MODE: &str = "160000";
 const ORIGIN_HEAD: &str = "refs/remotes/origin/HEAD";
 const ORIGIN_PREFIX: &str = "refs/remotes/origin/";
@@ -217,6 +234,9 @@ pub(crate) fn judge(context: &Context<'_>, entry: &Entry, base: Option<&str>) ->
         Ok(true) => return WorktreeStatus::Uncommitted,
         Ok(false) => {}
     }
+    if let Err(reason) = nothing_under_way(&entry.path) {
+        return not_checked(reason);
+    }
     match has_own_commits(runner, dir, entry.branch.as_deref()) {
         Err(reason) => return not_checked(reason),
         Ok(true) if entry.branch.is_some() => return WorktreeStatus::Unpushed,
@@ -253,10 +273,36 @@ fn not_checked(reason: String) -> WorktreeStatus {
     WorktreeStatus::NotChecked { reason }
 }
 
-/// git's stdout for a call that must succeed, or why it did not.
+/// Whether git keeps nothing of the worktree's own in the repository that a
+/// prune would delete: a rebase's saved changes, or a submodule's commits.
+fn nothing_under_way(path: &Path) -> Result<(), String> {
+    let admin = pointed_git_dir(path).ok_or("its .git file could not be read")?;
+    let there = |name: &str| match fs::symlink_metadata(admin.join(name)) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.to_string()),
+    };
+    for name in UNDER_WAY {
+        if there(name)? {
+            return Err("a rebase, merge or bisect is under way in it".into());
+        }
+    }
+    if there(SUBMODULE_REPOSITORIES)? {
+        return Err(HOLDS_SUBMODULES.into());
+    }
+    Ok(())
+}
+
+/// git's stdout for a call that must succeed and read everything it was
+/// asked about, or why it did not.
 pub(super) fn ask(runner: &dyn CommandRunner, dir: &str, args: &[&str]) -> Result<String, String> {
     match run_git(runner, dir, args) {
-        Ok(outcome) if outcome.success() => Ok(outcome.stdout),
+        Ok(outcome) if outcome.success() => {
+            match outcome.stderr.lines().find(|l| l.contains(SKIPPED_FOLDER)) {
+                Some(line) => Err(line.trim().to_string()),
+                None => Ok(outcome.stdout),
+            }
+        }
         Ok(outcome) => Err(exit_detail(&outcome)),
         Err(error) => Err(error.to_string()),
     }
@@ -264,7 +310,8 @@ pub(super) fn ask(runner: &dyn CommandRunner, dir: &str, args: &[&str]) -> Resul
 
 /// Whether the work tree at `path` has tracked or untracked changes, or a
 /// populated submodule that moved off its recorded commit or has changes of
-/// its own. `Err` when git may not be asked (a repository that could fetch
+/// its own. `Err` for any other populated submodule, whose commits, branches
+/// and stashes may be nowhere else, and when git may not be asked (a repository that could fetch
 /// or defines its own filter) or does not answer.
 fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<bool, String> {
     let dir = path
@@ -297,11 +344,13 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
         return Err("its submodules nest too deep to check".into());
     }
     let staged = ask(runner, dir, &["ls-files", "--stage", "-z"])?;
+    let mut populated = false;
     for (commit, sub) in gitlinks(&staged) {
         let sub = path.join(sub);
         if fs::symlink_metadata(sub.join(".git")).is_err() {
             continue;
         }
+        populated = true;
         let sub_dir = sub
             .to_str()
             .ok_or_else(|| "a submodule's path is not valid UTF-8".to_string())?;
@@ -313,6 +362,9 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
         if head.trim() != commit || has_changes(runner, &sub, depth + 1)? {
             return Ok(true);
         }
+    }
+    if populated {
+        return Err(HOLDS_SUBMODULES.into());
     }
     Ok(false)
 }
@@ -396,28 +448,34 @@ pub(crate) fn merged(runner: &dyn CommandRunner, dir: &str, branch: &str, base: 
 /// The latest of `HEAD`'s commit time, the worktree's `HEAD` and index file
 /// times, and the times of what lies directly in its folder, in Unix seconds:
 /// a build or an install changes a folder git does not look at. `None` when
-/// the commit or the folder cannot be read.
+/// any of them cannot be read.
 fn last_change(runner: &dyn CommandRunner, dir: &str, path: &Path) -> Option<i64> {
     let committed = ask(runner, dir, &["log", "-1", "--format=%ct", "HEAD", "--"])
         .ok()
         .and_then(|text| text.trim().parse::<i64>().ok())?;
-    let admin = pointed_git_dir(path);
-    let touched = admin.iter().flat_map(|admin| {
-        ["HEAD", "index"]
-            .into_iter()
-            .filter_map(move |file| modified_secs(&admin.join(file)))
-    });
-    let inside = fs::read_dir(path).ok()?;
-    let inside = inside
-        .flatten()
-        .filter(|entry| entry.file_name() != FINDER_FILE)
-        .filter_map(|entry| modified_secs(&entry.path()));
-    touched.chain(inside).chain([committed]).max()
+    let admin = pointed_git_dir(path)?;
+    let mut latest = committed;
+    for file in ["HEAD", "index"] {
+        latest = latest.max(modified_secs(&admin.join(file))?);
+    }
+    for entry in fs::read_dir(path).ok()? {
+        let entry = entry.ok()?;
+        if entry.file_name() != FINDER_FILE {
+            latest = latest.max(modified_secs(&entry.path())?);
+        }
+    }
+    Some(latest)
 }
 
+/// 0 for a path that is not there; `None` when its time cannot be read.
 fn modified_secs(path: &Path) -> Option<i64> {
-    let modified = fs::symlink_metadata(path).ok()?.modified().ok()?;
-    i64::try_from(modified.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(0),
+        Err(_) => return None,
+    };
+    let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(modified.as_secs()).ok()
 }
 
 /// The repository's base branch as a full ref, or `None` when it has none

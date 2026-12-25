@@ -67,7 +67,7 @@ pub struct FfiCleanRun {
 
 #[uniffi::export]
 impl TinySession {
-    /// The last 20 runs, newest first.
+    /// The last 20 runs, and older moves still in the Trash, newest first.
     pub fn clean_history(&self) -> Result<Vec<FfiCleanRun>, FfiError> {
         let history = History::for_home(&self.worktree_home()?);
         let runs = history.runs().map_err(|e| FfiError::Io {

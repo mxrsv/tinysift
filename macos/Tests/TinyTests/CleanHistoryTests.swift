@@ -50,6 +50,8 @@ import TinyEngine
         try check(moved.items[1].detail == "commit 91c04de" && moved.items[1].state == "No longer in the Trash" && moved.items[1].trashPath == nil,
                   "no branch, and gone: \(moved.items[1])")
         try check(sections[1].rows[0].size == "–", "a total with an unknown size is not guessed: \(sections[1].rows[0].size)")
+        let many = (0..<30).map { run([worktree("m\($0)")], ago: $0) }
+        try check(CleanHistory.sections(many, now: now, calendar: calendar) { _ in true }.flatMap(\.rows).count == 20, "the last twenty show")
         try check(Set(sections.flatMap { $0.rows.map(\.id) }).count == 4, "each run has its own id")
     }
 
@@ -84,7 +86,10 @@ import TinyEngine
                   && copy.rows[0].trailing == CleanFigure.sizeText(800 * mb), "the worktrees first, in orange: \(copy.rows[0])")
         try check(copy.rows[1].title == "~/wt/a" && copy.rows[1].warning == "Holds files git ignores: .env" && copy.rows[1].reveal == "/T/a", "each folder: \(copy.rows[1])")
         try check(copy.rows[2].caption == "May be in the Trash" && copy.rows[2].reveal == nil, "one TinySift cannot see is not promised: \(copy.rows[2])")
-        try check(copy.rows[3].title == CleanHistory.everythingElse && copy.rows[3].trailing == CleanFigure.sizeText(200 * mb), "then the rest: \(copy.rows[3])")
+        try check(copy.rows[3].title == CleanHistory.everythingElse && copy.rows[3].trailing == nil,
+                  "the rest has no figure while one worktree may be gone: \(copy.rows[3])")
+        let sure = CleanHistory.naming([item(worktree("a"), ago: 60)], in: base, trashBytes: 1_000 * mb, now: now)
+        try check(sure.rows.last?.title == CleanHistory.everythingElse && sure.rows.last?.trailing == CleanFigure.sizeText(600 * mb), "and has one otherwise: \(sure.rows)")
         let mixed = CleanHistory.naming([item(worktree("a"), ago: 60), item(worktree("b", bytes: nil), ago: 9_000)], in: base, trashBytes: 1_000 * mb, now: now)
         try check(mixed.rows.count == 3 && mixed.rows[0].title == "2 worktrees you moved with TinySift" && mixed.rows[0].trailing == nil,
                   "two moves name no one time, and an unknown size no figure: \(mixed.rows[0])")

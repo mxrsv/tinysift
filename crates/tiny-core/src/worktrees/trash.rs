@@ -305,14 +305,18 @@ fn move_one(
             MoveOutcome::Moved
         }
         Err(error) => {
-            // Left as it is, the entry shows only once the folder is gone.
-            let _ = history.stayed(&planned.path);
+            let source_present = fs::symlink_metadata(&planned.path).is_ok();
+            // One that left its place all the same stays written down. Left
+            // as it is, an entry shows only once the folder is gone.
+            if source_present {
+                let _ = history.stayed(&planned.path);
+            }
             if matches!(error, TrashError::AutomationDenied(_)) {
                 *run.stopped = Some(StopReason::AutomationDenied);
             }
             MoveOutcome::Failed {
                 error,
-                source_present: fs::symlink_metadata(&planned.path).is_ok(),
+                source_present,
             }
         }
     }

@@ -29,6 +29,10 @@ enum CleanHistory {
     static let emptyTitle = "Nothing cleaned yet"
     static let emptyText = "What Projects cleans or moves to the Trash is listed here."
     static let unreadable = "Clean History could not be read."
+    static let unreadableText = "Worktrees can’t be moved until it can be read. To start a new one, take clean-history.json out of "
+        + "~/Library/Application Support/Tiny."
+    /// Core keeps older runs while a worktree of theirs may be in the Trash; the sheet lists the last ones.
+    static let shownRuns = 20
     static let trashUnchecked = "\(unreadable) The Trash may hold worktrees you moved from Projects."
     static let showInTrash = "Show in Trash"
     static let everythingElse = "Everything else in the Trash"
@@ -75,7 +79,9 @@ enum CleanHistory {
 
     /// `Holds files git ignores: .env`, or that git could not say; nil when there are none.
     static func ignoredLine(_ ignored: FfiIgnored) -> String? {
-        if let names = names(ignored) { return "Holds files git ignores: \(names)" }
+        if let names = names(ignored) {
+            return "Holds files git ignores: \(names)" + (ignored.unread == nil ? "" : ". TinySift could not check all of it")
+        }
         return ignored.unread == nil ? nil : "TinySift could not check it for files git ignores"
     }
 
@@ -131,7 +137,7 @@ enum CleanHistory {
     static func sections(_ runs: [FfiCleanRun], now: Date, home: String = NSHomeDirectory(), calendar: Calendar = .current,
                          exists: (String) -> Bool? = CleanHistory.exists) -> [Section] {
         var sections: [Section] = []
-        for (index, run) in runs.enumerated() {
+        for (index, run) in runs.prefix(shownRuns).enumerated() {
             let title = day(date(run), now: now, calendar: calendar)
             let line = row(run, id: "\(run.at)-\(index)", home: home, exists: exists)
             if let last = sections.last, last.title == title {
@@ -195,7 +201,10 @@ enum CleanHistory {
                                         caption: caption, warning: ignoredLine(item.worktree.ignored),
                                         reveal: item.place == .inTrash ? item.worktree.trashPath : nil)
         }
-        if let bytes, trashBytes > bytes {
+        if trashed.contains(where: { $0.place != .inTrash }) {
+            // One that may be gone already: no figure is right for the rest.
+            rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse))
+        } else if let bytes, trashBytes > bytes {
             rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse, trailing: CleanFigure.sizeText(trashBytes - bytes)))
         }
         var named = copy

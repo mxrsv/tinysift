@@ -43,6 +43,10 @@ const MADE_AGAIN: &[&str] = &[
     ".mypy_cache",
     ".ruff_cache",
 ];
+/// Names of [`MADE_AGAIN`] people also give folders git tracks, so a single
+/// ignored file in one can be theirs.
+const ALSO_KEPT_BY_HAND: &[&str] = &["target", "build", "dist", "out", "coverage"];
+const ENV_FILE: &str = ".env";
 /// Files a tool writes again.
 const REWRITTEN: &[&str] = &[".DS_Store", ".eslintcache"];
 const REWRITTEN_ENDINGS: &[&str] = &[".pyc", ".tsbuildinfo"];
@@ -136,11 +140,12 @@ fn is_made_again(name: &str) -> bool {
     if name.ends_with('/') {
         return MADE_AGAIN.contains(&last);
     }
+    if last.starts_with(ENV_FILE) {
+        return false;
+    }
     // One file of such a folder is listed by itself when git tracks another.
-    let inside = name.split('/').rev().skip(1);
-    inside
-        .into_iter()
-        .any(|folder| MADE_AGAIN.contains(&folder))
+    let mut inside = name.split('/').rev().skip(1);
+    inside.any(|folder| MADE_AGAIN.contains(&folder) && !ALSO_KEPT_BY_HAND.contains(&folder))
         || REWRITTEN.contains(&last)
         || REWRITTEN_ENDINGS
             .iter()
@@ -148,7 +153,7 @@ fn is_made_again(name: &str) -> bool {
 }
 
 fn rank(name: &str) -> u8 {
-    if last_name(name).starts_with(".env") {
+    if last_name(name).starts_with(ENV_FILE) {
         0
     } else if name.ends_with('/') {
         2
@@ -195,6 +200,23 @@ mod tests {
             [".env.local", "apps/web/.env", "notes.txt", "data/"]
         );
         assert_eq!((ignored.more, ignored.unread), (0, None));
+    }
+
+    #[test]
+    fn a_file_in_a_build_folder_git_tracks_is_named() {
+        let f = Fixture::new("main");
+        let wt = f.branch("wt", "feat");
+        fs::write(wt.join(".gitignore"), ".env\nsigning.key\nout/\n").unwrap();
+        fs::create_dir(wt.join("build")).unwrap();
+        fs::write(wt.join("build/make.sh"), "x").unwrap();
+        git(&wt, &["add", ".gitignore", "build/make.sh"]);
+        git(&wt, &["commit", "-qm", "scripts"]);
+        fs::create_dir(wt.join("out")).unwrap();
+        for file in ["build/.env", "build/signing.key", "out/a.o"] {
+            fs::write(wt.join(file), "x").unwrap();
+        }
+        let names = of(&RealRunner, &wt).names;
+        assert_eq!(names, ["build/.env", "build/signing.key"]);
     }
 
     #[test]

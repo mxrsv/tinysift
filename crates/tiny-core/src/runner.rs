@@ -96,12 +96,16 @@ pub const APP_TOOL_ENV: &[(&str, &str)] = &[
 /// lacks, which would run the transport that repository's config names. An
 /// empty `GIT_ALLOW_PROTOCOL` allows no transport, whatever the repository's
 /// config says, on every git; `GIT_NO_LAZY_FETCH` (git 2.45 on) stops the
-/// fetch before it is tried.
+/// fetch before it is tried. Its messages are read, so they are in English.
 pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
     ("brew", &[("HOMEBREW_NO_AUTOREMOVE", "1")]),
     (
         "git",
-        &[("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "")],
+        &[
+            ("GIT_NO_LAZY_FETCH", "1"),
+            ("GIT_ALLOW_PROTOCOL", ""),
+            ("LC_ALL", "C"),
+        ],
     ),
 ];
 

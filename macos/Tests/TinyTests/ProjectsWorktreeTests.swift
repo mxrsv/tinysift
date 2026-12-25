@@ -205,6 +205,7 @@ import TinyEngine
         defer { fixture.cleanup() }
         let state = fixture.state
         state.toggle(row: row(state, "busy"))
+        state.toggle(worktree: "/wt/b-merged")
         state.toggle(worktree: "/wt/s-merged")
         state.setFilter(.sleeping)
         try check(state.hiddenPicks == 1 && state.hiddenWorktreePicks == 1, "one hidden project, one hidden worktree: \(state.hiddenPicks) \(state.hiddenWorktreePicks)")

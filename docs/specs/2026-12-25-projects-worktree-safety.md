@@ -27,8 +27,8 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
    `node_modules only · 0 of 15 worktrees`. An open project has two parts, `Build folders` and `Worktrees: whole folders with code, ticked
    one by one`; `Show N more` says `none selected`, and a ticked worktree is never behind it.
 2. **Core locks a worktree somebody may be using.** On top of the locks it had, one is locked while a program runs from inside it
-   (`TinySift RC3 is open`) or when it was used in the last 7 days (`Used today`). What core cannot read locks it too. The checks run for the
-   list and again right before the move ([`status.rs`](../../crates/tiny-core/src/worktrees/status.rs)).
+   (`TinySift RC3 is open`) or when it was used in the last 7 days (`Used today`). What core cannot read locks it too, and so do a rebase,
+   merge or bisect under way and a populated submodule: git keeps those in the folder the prune deletes. The checks run for the list and again right before the move ([`status.rs`](../../crates/tiny-core/src/worktrees/status.rs)).
 3. **Two actions, two buttons, two confirmations.** Clean takes build output and never a ticked worktree. `Move 2 Worktrees…` takes ticked
    worktrees and never build output. Neither starts the other.
 4. **The move's confirmation names every folder**, with its branch (or commit when on none), its size and the files in it that git ignores
@@ -38,7 +38,7 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
    ([`history.rs`](../../crates/tiny-core/src/worktrees/history.rs)). When the line cannot be written, the worktree stays. This comes before
    `git worktree prune`, after which git no longer knows the branch belonged to that folder.
 6. **Clean History** lists the last 20 runs of the Projects sheet, by day. A move opens on each folder: branch, commit, ignored files, and
-   whether it is still in the Trash. Past 20, build-output runs leave first.
+   whether it is still in the Trash. Core keeps an older move while one of its worktrees may still be in the Trash.
 7. **After a move the line offers Clean History, never Empty Trash.**
 8. **Every Empty Trash confirmation names the worktrees that would go for good**, whichever screen asked, with `Show in Trash` for each
    ([`CleanHistory.naming`](../../macos/Sources/Tiny/CleanHistory.swift)). One TinySift cannot look for is named as `May be in the Trash`. A
@@ -50,7 +50,8 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
   The owner saw the lock in the approved picture.
 - D2. Last use is the newest of git's own files for the worktree and its top-level entries. A deeper edit alone does not move it, but an
   uncommitted edit locks the worktree anyway.
-- D3. Clean History is one small owner-only JSON file beside TinySift's others. A file that cannot be read is set aside, never overwritten.
+- D3. Clean History is one small owner-only JSON file beside TinySift's others. While it cannot be read no worktree moves and
+  nothing is written: a new file would hide which worktrees are in the Trash.
 - D4. The history says where a folder went; it does not offer Put Back. The move prunes git's record, so a folder dragged out of the Trash
   is a copy of the files, not a worktree. The branch and commit are what bring the code back.
 
@@ -59,6 +60,9 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
 - A Trash emptied in Finder is outside TinySift: nothing is asked there.
 - Without Full Disk Access macOS does not let TinySift look into the Trash, so a worktree emptied in Finder can still read `May be in the
   Trash`.
+- A folder of build output that git ignores whole (`dist/`, `out/`) is taken for rebuildable, whatever was put in it by hand.
+- A tracked file hidden from git with `skip-worktree` or `assume-unchanged` is not seen as changed.
+- An editor that only has the folder open is not seen as using it; the 7 days cover most of that.
 - Worktrees moved before this change are in no history.
 
 ## Checks
