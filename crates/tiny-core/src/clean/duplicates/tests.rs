@@ -16,7 +16,6 @@ const KB: usize = 1024;
 struct Home {
     _dir: TempDir,
     root: PathBuf,
-    hashes: HashCache,
 }
 
 impl Home {
@@ -24,11 +23,7 @@ impl Home {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap().join("home");
         fs::create_dir_all(&root).unwrap();
-        Self {
-            _dir: dir,
-            root,
-            hashes: HashCache::default(),
-        }
+        Self { _dir: dir, root }
     }
 
     /// `len` bytes from `seed` at `relative`.
@@ -68,7 +63,6 @@ impl Home {
                 min_bytes,
                 min_photo_or_document_bytes: min_bytes,
                 ignore,
-                hashes: &self.hashes,
             },
             device,
             cancel,
@@ -385,7 +379,6 @@ fn a_cancelled_scan_returns_nothing() {
             min_bytes: 1,
             min_photo_or_document_bytes: 1,
             ignore: &IgnoreRules::default(),
-            hashes: &home.hashes,
         },
         device,
         Some(&cancel),
@@ -469,6 +462,7 @@ fn a_group_frees_its_copies_and_never_counts_the_keeper() {
 fn the_original_name_is_kept_over_a_name_that_marks_a_copy() {
     for copy in [
         "report (1).pdf",
+        "report(1).pdf",
         "report 2.pdf",
         "report-1.pdf",
         "Report copy.pdf",
@@ -487,12 +481,30 @@ fn the_original_name_is_kept_over_a_name_that_marks_a_copy() {
 }
 
 #[test]
-fn a_number_in_a_name_marks_no_copy_without_its_original() {
+fn a_year_or_a_serial_number_marks_no_copy() {
+    for name in ["Invoice 2024.pdf", "Invoice-2024.pdf", "Invoice (2024).pdf"] {
+        let home = Home::new();
+        home.file(&format!("Documents/{name}"), 64 * KB, 1);
+        home.file("Documents/Taxes/Old invoices/Invoice.pdf", 64 * KB, 1);
+        let scan = home.scan();
+        assert_ne!(
+            scan.groups[0].keep_reason,
+            KeepReason::OriginalName,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_copy_whose_original_is_in_downloads_is_not_ranked_down() {
     let home = Home::new();
-    home.file("Pictures/trip 2024.jpg", 64 * KB, 1);
-    home.file("Pictures/Albums/holiday.jpg", 64 * KB, 1);
+    home.file("Downloads/a.pdf", 64 * KB, 1);
+    let copy = home.file("Documents/a (1).pdf", 64 * KB, 1);
+    home.file("Documents/Work/Scans/scan.pdf", 64 * KB, 1);
     let scan = home.scan();
-    assert_ne!(scan.groups[0].keep_reason, KeepReason::OriginalName);
+    let group = &scan.groups[0];
+    assert_eq!(group.members[group.keeper].path, copy);
+    assert_ne!(group.keep_reason, KeepReason::OriginalName);
 }
 
 #[test]
@@ -512,7 +524,6 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
             min_bytes: 128 * KB as u64,
             min_photo_or_document_bytes: 32 * KB as u64,
             ignore: &IgnoreRules::default(),
-            hashes: &home.hashes,
         },
         None,
         None,
@@ -522,29 +533,4 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
     kinds.sort_by_key(|k| k.id());
     assert_eq!(kinds, vec![Kind::Document, Kind::Photo]);
     assert_eq!(MIN_PHOTO_OR_DOCUMENT_BYTES, 100_000);
-}
-
-#[test]
-fn a_second_scan_reads_nothing_and_a_changed_file_is_read_again() {
-    let home = Home::new();
-    home.file("Documents/a.bin", 64 * KB, 1);
-    let b = home.file("Pictures/b.bin", 64 * KB, 1);
-    // Just written: not remembered yet.
-    assert!(home.scan().bytes_read > 0);
-    assert!(home.scan().bytes_read > 0);
-    std::thread::sleep(std::time::Duration::from_millis(3_100));
-    home.scan();
-    let again = home.scan();
-    assert_eq!(again.bytes_read, 0);
-    assert_eq!(again.groups.len(), 1);
-    // Other bytes in the middle, the same length and modification time.
-    let modified = fs::metadata(&b).unwrap().modified().unwrap();
-    let mut bytes = fs::read(&b).unwrap();
-    bytes[32 * KB] ^= 0xff;
-    fs::write(&b, &bytes).unwrap();
-    let file = fs::File::options().write(true).open(&b).unwrap();
-    file.set_modified(modified).unwrap();
-    let changed = home.scan();
-    assert!(changed.bytes_read > 0);
-    assert!(changed.groups.is_empty(), "{:?}", changed.groups);
 }

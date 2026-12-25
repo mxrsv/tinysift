@@ -8,7 +8,6 @@
 //! the blocks elsewhere frees nothing, and is never counted as a copy.
 
 mod figures;
-mod hash_cache;
 mod keeper;
 mod kind;
 mod matcher;
@@ -20,7 +19,6 @@ use super::freed_size::Sharing;
 use super::fs_safe::PathFingerprint;
 
 pub use figures::{Evaluation, Lock, MemberFigure};
-pub use hash_cache::HashCache;
 pub use keeper::KeepReason;
 pub use kind::Kind;
 pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES};
@@ -41,8 +39,7 @@ pub struct DuplicateScan {
     pub unread_files: Vec<PathBuf>,
     /// Entries the walk looked at.
     pub visited: u64,
-    /// Bytes read from disk, partial and full reads together; a file whose
-    /// hash was remembered adds none.
+    /// Bytes hashed, partial and full reads together.
     pub bytes_read: u64,
 }
 

@@ -8,7 +8,7 @@
 //! instead, unless it lies in a worse place by rule (a).
 
 use super::{DuplicateGroup, Lock, Member};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Component, Path};
 use std::time::SystemTime;
 
@@ -47,13 +47,26 @@ type Rank<'a> = (bool, bool, (bool, Option<SystemTime>), usize, &'a Path);
 
 /// Every member's rank, in `members` order.
 fn ranks<'a>(members: &'a [Member], home: &Path) -> Vec<Rank<'a>> {
-    let names: HashSet<String> = members.iter().map(|m| name_of(&m.path)).collect();
+    // Whether every member of a name lies in a low place: a copy ranks below
+    // its original, unless the original itself is only in a worse place.
+    let mut names: HashMap<String, bool> = HashMap::new();
+    for m in members {
+        let low = in_low_place(&m.path, home);
+        names
+            .entry(name_of(&m.path))
+            .and_modify(|all| *all &= low)
+            .or_insert(low);
+    }
     members
         .iter()
         .map(|m| {
+            let low = in_low_place(&m.path, home);
+            let is_copy = original_name(&name_of(&m.path))
+                .and_then(|name| names.get(&name))
+                .is_some_and(|&original_is_low| low || !original_is_low);
             (
-                in_low_place(&m.path, home),
-                original_name(&name_of(&m.path)).is_some_and(|name| names.contains(&name)),
+                low,
+                is_copy,
                 (m.created.is_none(), m.created),
                 m.path.as_os_str().len(),
                 m.path.as_path(),
@@ -69,9 +82,9 @@ fn name_of(path: &Path) -> String {
 }
 
 /// The name a lower-case `name` marks itself a copy of: `a (1).pdf`,
-/// `a 2.pdf`, `a-1.pdf`, `a copy.pdf`, `a copy 2.pdf` and `copy of a.pdf`
-/// give `a.pdf`. It counts only when a file with that name is in the group,
-/// so `trip 2024.jpg` alone is no copy.
+/// `a(1).pdf`, `a 2.pdf`, `a-1.pdf`, `a copy.pdf`, `a copy 2.pdf` and `copy of a.pdf`
+/// give `a.pdf`. A number of three digits or more is a year, a date or a
+/// serial number, never a copy's.
 fn original_name(name: &str) -> Option<String> {
     let (stem, extension) = match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
@@ -80,14 +93,14 @@ fn original_name(name: &str) -> Option<String> {
     if let Some(rest) = stem.strip_prefix("copy of ") {
         return Some(format!("{rest}{extension}"));
     }
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| matches!(s.len(), 1..=2) && s.bytes().all(|b| b.is_ascii_digit());
     let unnumbered = stem
         .strip_suffix(')')
-        .and_then(|s| s.rsplit_once(" ("))
+        .and_then(|s| s.rsplit_once('('))
         .or_else(|| stem.rsplit_once(' '))
         .filter(|(_, number)| digits(number))
         .or_else(|| stem.rsplit_once('-').filter(|(_, number)| digits(number)))
-        .map(|(rest, _)| rest);
+        .map(|(rest, _)| rest.trim_end());
     let rest = unnumbered.unwrap_or(stem);
     let rest = rest.strip_suffix(" copy").or(unnumbered)?;
     (!rest.is_empty()).then(|| format!("{rest}{extension}"))

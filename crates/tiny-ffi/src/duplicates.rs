@@ -18,8 +18,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::duplicates::{
-    scan_duplicates, DuplicateGroup, DuplicatesWalk, HashCache, MIN_FILE_BYTES,
-    MIN_PHOTO_OR_DOCUMENT_BYTES,
+    scan_duplicates, DuplicateGroup, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
@@ -53,8 +52,6 @@ pub(crate) struct DuplicatesState {
     next_id: u64,
     home: DuplicatesSlot,
     folder: DuplicatesSlot,
-    /// Hashes of files already read, for the next scan of either.
-    hashes: Arc<HashCache>,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
 }
@@ -451,7 +448,6 @@ impl TinySession {
         let start = within.unwrap_or(home);
         let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
-        let hashes = Arc::clone(&self.duplicates_state().hashes);
         let found = scan_duplicates(
             &DuplicatesWalk {
                 home,
@@ -459,7 +455,6 @@ impl TinySession {
                 min_bytes,
                 min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
-                hashes: &hashes,
             },
             Some(token.flag()),
             Some(&on_progress),
