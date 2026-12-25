@@ -84,7 +84,8 @@ their own. Clean's run reports already keep paths on this Mac
    since its pill says `Next build restores it`.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
    items differ, it follows what the scan found: Xcode names build files, simulator systems and
-   archives only where there are some. The sentences for simulator systems, for deleted simulators and for the rest of Xcode are new, for the owner to read.
+   archives only where there are some. The sentences for simulator systems, for deleted simulators, for the rest of Xcode and for Python
+   environments are new, for the owner to read.
 
 ## Copy
 
@@ -95,6 +96,7 @@ their own. Clean's run reports already keep paths on this Mac
 | Test browsers | `After cleaning: Tests that need them stop working until you run the tool’s install command again.` |
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
 | Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
+| Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.` |
 | Deleted simulators, on Xcode's group | `After cleaning: Data inside a deleted simulator is gone.` |
 | Your files | `After cleaning: They wait in the Trash until you empty it.` |
 | Trash | `After cleaning: They’re gone for good.` |
@@ -143,4 +145,5 @@ takes its footer instead.
 - 2026-12-24: both parts written in a Linux container with no Swift compiler: not compiled, no native check run, no scene rendered, AC10's
   look at the running app open. Both switches are off for release.
 - 2026-12-25: compiled and its logic checks passed on GitHub at `bae8958`, before `main` with PR 276 came in. AC10 is still open. Known
-  limit: a kept Projects list still names a project whose build output Smart Clean removed after the relaunch, until the next scan.
+  limit: a kept list drops a row only when the row's own path is gone. After a relaunch, a Projects row keeps its size though Smart Clean
+  or a worktree move took part of it, and so does a Browsers row whose cache Smart Clean cleaned, until the next scan or the 7 days end.

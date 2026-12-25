@@ -88,7 +88,13 @@ import TinyEngine
         showsTool = panel.sections.count > 1
         after = GroupReasonsSwitch.isOn ? clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
             let ids = Set(entry.card.categoryIDs)
-            return CleanCopy.afterCleaning(entry.card, categories: clean.categories.filter { ids.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) })
+            // Recent Projects and Project Output share their categories: each line follows its own items.
+            let own = clean.categories.filter { ids.contains($0.id) }.map { category in
+                var left = CleanState.withoutGone(category, gone: clean.goneIDs)
+                left.candidates = entry.part.items(of: left)
+                return left
+            }
+            return CleanCopy.afterCleaning(entry.card, categories: own)
         } : nil
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }

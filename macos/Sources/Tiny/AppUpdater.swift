@@ -224,7 +224,7 @@ import TinyEngine
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
 #if !TINY_LOGIC_CHECKS
-        // Never from the checks' binary: with the switch off this deletes what is stored, and that binary would name the app's own folder.
+        // Never from the checks' binary: with the switch off this deletes what is stored.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
 #endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.

@@ -92,7 +92,7 @@ import TinyEngine
         try check(line("simulator-devices") == CleanCopy.afterSimulators, "a deleted simulator's data is gone")
         try check(line("xcode-derived", CleanCopy.xcodeArchivesID) == "\(CleanCopy.reviewXcodeRebuilds) \(CleanCopy.reviewArchivesLost)",
                   "build files are named only where some were found")
-        let reported = T.category(CleanCopy.xcodeArchivesID, risk: .review, desktop: .reportOnly, candidates: [T.candidate("archive-1")])
+        let reported = T.category(CleanCopy.xcodeArchivesID, risk: .review, desktop: .reportOnly(reason: .notPerPathTrash), candidates: [T.candidate("archive-1")])
         let derived = T.category("xcode-derived", risk: .review, candidates: [T.candidate("derived-1")])
         try check(CleanCopy.afterCleaning(xcode, categories: [derived, reported]) == CleanCopy.reviewXcodeRebuilds,
                   "archives Clean only reports are not said to be lost")
@@ -106,6 +106,21 @@ import TinyEngine
         GroupReasonsSwitch.override = false
         let off = try items("trash", in: clean)
         try check(off.after == nil, "off, no line")
+        GroupReasonsSwitch.override = true
+        SmartCleanBuildOutputSwitch.override = true
+        for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),
+                                        (true, "\(CleanCopy.reviewProjectComesBack) \(CleanCopy.afterVirtualenvs)")] {
+            let (projects, end) = await scanned([
+                T.category("node-modules", risk: .review, candidates: [T.candidate("nm-busy", risk: .review, path: "/u/w/busy/node_modules", evidence: [.workedIn])],
+                           comesBack: .rebuild(command: "npm install")),
+                T.category("python-caches", risk: .review, candidates: [
+                    T.candidate("env", risk: .review, path: "/u/w/api/.venv", evidence: busyEnvironment ? [.venvMarker] : [.venvMarker, .notGitRepo]),
+                ], comesBack: .rebuild(command: "python")),
+            ])
+            defer { end() }
+            let recent = try items(CleanCatalog.recentProjectsID, in: projects)
+            try check(recent.after == line, "an environment is named only in the group that holds it: \(recent.after ?? "nil")")
+        }
     }
 
     /// D79: a child tile's focus opens its own group; the arrow and More open none; a kept scan's rows have no items to open.
