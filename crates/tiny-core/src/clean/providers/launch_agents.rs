@@ -25,8 +25,9 @@ const HOME_COMMANDS: [&str; 2] = [".local/bin", "bin"];
 const SHARED_COMMANDS: [&str; 2] = ["/usr/local/bin", "/opt/homebrew/bin"];
 
 /// The links are read once for a run of checks: a package manager keeps
-/// thousands of them, and a clean asks for each folder.
-const FRESH_FOR: Duration = Duration::from_secs(30);
+/// thousands of them, and a clean asks for each folder. Short, so that a link
+/// made between the scan and the clean is seen.
+const FRESH_FOR: Duration = Duration::from_secs(5);
 /// More links in a row than this is a loop.
 const MOST_LINKS: usize = 16;
 
@@ -101,16 +102,20 @@ impl LaunchAgents {
         linked.then_some(LINKED_TO)
     }
 
-    /// Whether a job may need build output `folder` without naming it: it
-    /// names something in the same repository (a script that starts the
-    /// program, a workspace's root), or not every job could be read.
+    /// Whether a job or a linked command may need build output `folder`
+    /// without naming it: it names something in the same repository (a script
+    /// that starts the program, `bin/cli.js` that loads `dist`), or not every
+    /// job could be read.
     pub(crate) fn may_need(&self, folder: &Path) -> bool {
         let project = folder.parent().unwrap_or(folder);
         // A repository of the home itself (dotfiles) holds every job.
         let top = super::repository_root_of(project)
             .filter(|root| self.home.as_deref() != Some(root))
             .unwrap_or(project);
-        !self.complete || self.names(top, true)
+        let real = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_path_buf());
+        !self.complete
+            || self.names(top, true)
+            || self.commands.iter().any(|file| file.starts_with(&real))
     }
 
     /// Whether a job runs from build output `folder`: it names the folder or
@@ -447,11 +452,9 @@ mod tests {
             let agents = LaunchAgents::read(Some(home.path().to_path_buf()), &[]);
             for output in ["target", "node_modules", ".venv", "dist"] {
                 let expected = kept.contains(&output).then_some(LINKED_TO);
-                assert_eq!(
-                    agents.refusal(&tool.join(output)),
-                    expected,
-                    "{target} {output}"
-                );
+                let output = tool.join(output);
+                assert_eq!(agents.refusal(&output), expected, "{target} {output:?}");
+                assert!(agents.may_need(&output), "{target} may load {output:?}");
             }
             fs::remove_file(&link).unwrap();
         }

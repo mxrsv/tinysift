@@ -186,8 +186,8 @@ More guards protect what no build brings back
 
 - A folder a LaunchAgent or LaunchDaemon runs from is refused (`LaunchAgents::run_from`): the job names the folder or runs in the
   project folder around it, and for `node_modules` names any file of that project. The job may not run during the scan, so no
-  process shows it. A job that names anything else in the same repository may start the program through a script, so the folder is
-  Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
+  process shows it. A job that names anything else in the same repository may start the program through a script, and a linked
+  command may load the project's `dist`, so there the folder is Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
   searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
   too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
   the recheck of a Safe item repeats `may_need`.

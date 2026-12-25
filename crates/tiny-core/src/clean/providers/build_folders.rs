@@ -485,13 +485,13 @@ fn tsconfig_names(tsconfig: &Path, folder: &str) -> bool {
 }
 
 /// Reading a file kept only in iCloud would download it, so it proves nothing.
-fn read_json(path: &Path) -> Option<serde_json::Value> {
+pub(crate) fn read_local(path: &Path) -> Option<String> {
     let here = std::fs::metadata(path).is_ok_and(|meta| !is_dataless(&meta));
-    if !here {
-        return None;
-    }
-    let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+    here.then(|| std::fs::read_to_string(path).ok())?
+}
+
+pub(crate) fn read_json(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_str(&read_local(path)?).ok()
 }
 
 /// A string inside `value` (nested arrays and objects too) is a path whose

@@ -5,8 +5,8 @@ use crate::error::Result;
 
 use super::build_guards::size_and_guard;
 use super::project_activity::{
-    assess, assess_build_output, refuse_if_used_since, refuse_needed, refuse_tracked,
-    repository_root, tracked_pycache_dirs, SafeRule,
+    assess, assess_build_output, refuse_if_may_be_needed, refuse_if_used_since, refuse_needed,
+    refuse_tracked, repository_root, tracked_pycache_dirs, SafeRule,
 };
 use super::project_quiet::{judge, refuse_if_in_use, refuse_if_worked_in, Project};
 use super::project_walk::{project_walk, Walker};
@@ -120,6 +120,7 @@ impl CleanProvider for PythonCaches {
             return refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run);
         };
         if item.risk == RiskLevel::Safe {
+            refuse_if_may_be_needed(&item.path, run)?;
             refuse_if_in_use(&*self.runner, project, self.safe_days, run)?;
             return refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run);
         }

@@ -61,7 +61,7 @@ pub(super) const SECS_PER_DAY: i64 = 86_400;
 /// project idle.
 pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 
-const JOB_MAY_NEED_IT: &str = "a background job may need it since the scan";
+const JOB_MAY_NEED_IT: &str = "a background job or a linked command may need it since the scan";
 /// Why build output is not offered when git cannot list its tracked files.
 /// The app shows refusal reasons as they are.
 /// Why a build folder that holds a file git tracks is never offered.
@@ -120,9 +120,7 @@ impl SafeRule {
         manifest: &Path,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
-        if LaunchAgents::read_now().may_need(output) {
-            return Err(JOB_MAY_NEED_IT.into());
-        }
+        refuse_if_may_be_needed(output, run)?;
         match self {
             Self::Untouched { days } => refuse_if_used_since(runner, manifest, days, run),
             Self::Quiet { days } => {
@@ -543,6 +541,18 @@ pub(crate) fn around_program_keypair(
         .filter(|child| std::fs::symlink_metadata(child).is_ok_and(|m| m.file_type().is_dir()))
         .collect();
     Some(parts)
+}
+
+/// `recheck_idle`'s half of `LaunchAgents::may_need`, for `output` offered as
+/// Safe. The jobs and links are read once for the run.
+pub(crate) fn refuse_if_may_be_needed(
+    output: &Path,
+    run: &ScanContext<'_>,
+) -> std::result::Result<(), String> {
+    match run.launch_agents().may_need(output) {
+        true => Err(JOB_MAY_NEED_IT.into()),
+        false => Ok(()),
+    }
 }
 
 /// `check_item` for build output: `refuse_tracked`, and refuses a folder a
@@ -2252,5 +2262,27 @@ mod tests {
         fs::write(home.join("Library/LaunchAgents"), "not a folder").unwrap();
         assert_eq!(risk(), RiskLevel::Review);
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_safe_folder_a_job_came_to_need_is_refused_before_acting() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("app/dist");
+        fs::create_dir_all(&output).unwrap();
+        fs::create_dir_all(dir.path().join("Library/LaunchAgents")).unwrap();
+        let refused = |job: &str| {
+            let plist = dir
+                .path()
+                .join("Library/LaunchAgents/com.example.job.plist");
+            fs::write(plist, dir.path().join(job).display().to_string()).unwrap();
+            let agents = LaunchAgents::read(Some(dir.path().to_path_buf()), &[]);
+            let run = ScanContext::unchecked().with_launch_agents(agents);
+            let rule = SafeRule::Quiet { days: 7 };
+            let manifest = dir.path().join("app/package.json");
+            let result = rule.recheck(&MockRunner::new(), &output, &manifest, &run);
+            result == Err(JOB_MAY_NEED_IT.to_string())
+        };
+        assert!(refused("app/run.sh"));
+        assert!(!refused("other/run.sh"));
     }
 }
