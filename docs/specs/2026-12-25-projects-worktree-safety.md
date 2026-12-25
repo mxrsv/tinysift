@@ -64,6 +64,8 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
 - A folder of build output that git ignores whole (`dist/`, `out/`) is taken for rebuildable, whatever was put in it by hand.
 - A tracked file hidden from git with `skip-worktree` or `assume-unchanged` is not seen as changed.
 - Commits left behind on a worktree with no branch are found only in its own reflog, which the prune deletes, as `git worktree remove` does.
+- A repository made with `git init` inside a folder the worktree tracks is not found, so its history is not named. One git takes as a
+  submodule, or as untracked, is.
 - An editor that only has the folder open is not seen as using it; the 7 days cover most of that.
 - Worktrees moved before this change are in no history.
 

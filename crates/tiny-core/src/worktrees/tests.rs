@@ -464,6 +464,33 @@ fn a_populated_submodule_locks_the_worktree() {
     );
 }
 
+/// Git reports nothing in a submodule's folder that holds no repository.
+#[test]
+fn files_in_a_submodule_with_no_repository_lock_the_worktree() {
+    let f = Fixture::new("main");
+    let wt = f.branch("with-sub", "with-sub");
+    let sub = wt.join("vendor");
+    fs::create_dir(&sub).unwrap();
+    git(&sub, &["init", "-q", "-b", "main"]);
+    commit(&sub, "lib");
+    git(&wt, &["add", "--", "vendor"]);
+    git(&wt, &["commit", "-qm", "sub"]);
+    git(&f.repo, &["merge", "-q", "--ff-only", "with-sub"]);
+
+    fs::remove_dir_all(sub.join(".git")).unwrap();
+    let status = status_of(&f.statuses(), "with-sub");
+    assert!(
+        matches!(status, WorktreeStatus::NotChecked { .. }),
+        "{status:?}"
+    );
+    assert!(super::ignored::of(&RealRunner, &wt).unread.is_some());
+
+    // Never checked out, as `git worktree add` leaves it.
+    fs::remove_file(sub.join("lib")).unwrap();
+    assert_eq!(status_of(&f.statuses(), "with-sub"), WorktreeStatus::Merged);
+    assert_eq!(super::ignored::of(&RealRunner, &wt).unread, None);
+}
+
 /// What git keeps in `.git/worktrees/<name>` goes with the prune.
 #[test]
 fn work_git_keeps_outside_the_folder_locks_the_worktree() {

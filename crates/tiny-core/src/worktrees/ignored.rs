@@ -2,12 +2,11 @@
 //! `.env`: it is in no commit, so once the Trash is emptied it is gone.
 //! The person is told before a worktree moves and before the Trash empties.
 
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::status::{ask, gitlinks, SUBMODULE_DEPTH};
+use super::status::{ask, gitlinks, is_populated, SUBMODULE_DEPTH};
 use crate::clean::providers::project_activity::fetch_refusal;
 use crate::runner::CommandRunner;
 
@@ -117,7 +116,7 @@ fn collect(
     let staged = ask(runner, dir, &["ls-files", "--stage", "-z"])?;
     for (_, sub) in gitlinks(&staged) {
         let path = folder.join(sub);
-        if fs::symlink_metadata(path.join(".git")).is_ok() {
+        if is_populated(&path)? {
             if depth >= SUBMODULE_DEPTH {
                 return Err("its submodules nest too deep to check".into());
             }
@@ -149,13 +148,13 @@ fn is_made_again(name: &str) -> bool {
             .any(|ending| last.ends_with(ending))
 }
 
-/// The order names are shown in. Files git lists one by one in a build folder
+/// The order names are shown in. What git lists one by one in a build folder
 /// (`dist/*` with one file kept) come last, so they never crowd out others.
 fn rank(name: &str) -> u8 {
     let mut inside = name.split('/').rev().skip(1);
     if last_name(name).starts_with(ENV_FILE) {
         0
-    } else if !name.ends_with('/') && inside.any(|f| ALSO_KEPT_BY_HAND.contains(&f)) {
+    } else if inside.any(|f| ALSO_KEPT_BY_HAND.contains(&f)) {
         3
     } else if name.ends_with('/') {
         2
@@ -166,6 +165,8 @@ fn rank(name: &str) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::super::tests::{commit, git, Fixture};
     use super::*;
     use crate::runner::RealRunner;
@@ -250,9 +251,14 @@ mod tests {
         for n in 0..MOST_NAMES + 3 {
             fs::write(wt.join(format!("dist/{n}.key")), "x").unwrap();
         }
+        fs::create_dir_all(wt.join("dist/lib.key")).unwrap();
+        fs::write(wt.join("dist/lib.key/a"), "x").unwrap();
+        fs::create_dir(wt.join("secrets.key")).unwrap();
+        fs::write(wt.join("secrets.key/a"), "x").unwrap();
         fs::write(wt.join("server.key"), "x").unwrap();
         let ignored = of(&RealRunner, &wt);
-        assert_eq!((ignored.names.len(), ignored.more), (MOST_NAMES, 4));
-        assert_eq!(ignored.names[0], "server.key", "before the build's own");
+        assert_eq!((ignored.names.len(), ignored.more), (MOST_NAMES, 6));
+        let first = &ignored.names[..2];
+        assert_eq!(first, ["server.key", "secrets.key/"], "before the build's");
     }
 }

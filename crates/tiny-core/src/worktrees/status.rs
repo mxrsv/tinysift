@@ -343,7 +343,7 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
     let mut populated = false;
     for (commit, sub) in gitlinks(&staged) {
         let sub = path.join(sub);
-        if fs::symlink_metadata(sub.join(".git")).is_err() {
+        if !is_populated(&sub)? {
             continue;
         }
         if depth >= SUBMODULE_DEPTH {
@@ -364,6 +364,30 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
     }
     if populated {
         return Err(HOLDS_SUBMODULES.into());
+    }
+    Ok(false)
+}
+
+/// Whether the submodule at `sub` is a repository; `false` for one never
+/// checked out. `Err` when it holds files but no repository: git sees nothing
+/// in there, so they would go unnoticed.
+pub(super) fn is_populated(sub: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(sub.join(".git")) {
+        Ok(_) => return Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        // A file stands where the submodule was: git status tells of it.
+        Err(e) if e.kind() == io::ErrorKind::NotADirectory => return Ok(false),
+        Err(e) => return Err(e.to_string()),
+    }
+    let entries = match fs::read_dir(sub) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.to_string()),
+    };
+    for entry in entries {
+        if entry.map_err(|e| e.to_string())?.file_name() != FINDER_FILE {
+            return Err("a submodule's folder holds files git does not see".into());
+        }
     }
     Ok(false)
 }
