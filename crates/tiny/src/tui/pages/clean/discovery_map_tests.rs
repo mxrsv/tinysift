@@ -178,6 +178,12 @@ fn the_failure_is_the_first_diagnostic_or_a_plain_sentence() {
     assert_eq!(failure(&read).as_deref(), Some(UNNAMED_FAILURE));
     read.diagnostics = vec!["a: permission denied".into(), "b: other".into()];
     assert_eq!(failure(&read).as_deref(), Some("a: permission denied"));
+    read.failed_categories = vec![("b".into(), "scan failed: other".into())];
+    assert_eq!(
+        failure(&read).as_deref(),
+        Some("b: scan failed: other"),
+        "a diagnostic that failed nothing is not the reason"
+    );
 }
 
 /// TU8: with every provider `sift clean` selects found, the page opens with

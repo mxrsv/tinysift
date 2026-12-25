@@ -260,7 +260,7 @@ fn every_category_that_fails_the_read_is_named_and_no_other() {
         result.diagnostics[3..],
         [
             "refusing: 1 paths refused by safety checks",
-            "private: not scanned: macOS keeps Safari's data private without Full Disk Access"
+            "private: some folders left out: macOS keeps Safari's data private without Full Disk Access"
         ],
         "a folder macOS keeps private says so, and no safety check is blamed"
     );

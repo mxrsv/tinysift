@@ -282,14 +282,11 @@ struct BoardReview: Equatable {
             guard let cause else { continue }
             gaps.append(BoardReviewGap.Group(id: card.id, name: card.name, cause: cause, alsoUnread: unread.contains { $0.id == card.id }))
         }
+        let floors = Set(clean.categories.filter(CleanCopy.isLowerBound).map(\.id))
         for group in unread where !gaps.contains(where: { $0.id == group.id }) {
-            gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: .partly))
-        }
-        // A group with other items keeps its row and exact figure; this says why Safari is not in it.
-        let byID = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for entry in clean.smartCards where !gaps.contains(where: { $0.id == entry.card.id })
-            && SmartCleanCards.needsAccess(entry.card.categoryIDs.compactMap { byID[$0] }) {
-            gaps.append(BoardReviewGap.Group(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, cause: .needsAccess))
+            // With no floor among its categories, all it lacks is Safari.
+            let partly = clean.smartCards.contains { $0.card.id == group.id && !floors.isDisjoint(with: $0.card.categoryIDs) }
+            gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: partly ? .partly : .needsAccess))
         }
         gap = BoardReviewGap(gaps, heldLine: results.heldLine)
         let missed = Set(gaps.map(\.id))

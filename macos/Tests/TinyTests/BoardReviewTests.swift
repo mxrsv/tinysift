@@ -114,6 +114,10 @@ import TinyEngine
             let sheet = review(closed)
             try check(sheet.gap?.groups == [.init(id: "browser-caches", name: "Browser Caches", cause: .needsAccess)] && sheet.gap?.accessHelps == true,
                       "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
+            // The release sheet's line and the Result sheet's, which draw no gap row.
+            try check(sheet.unread == ["Browser Caches"] && BoardResult.unread(clean: closed) == ["Browser Caches"], "both sheets name it: \(sheet.unread)")
+            let cards = SmartCleanCards.make(clean: closed, basis: closed.cachedHeadroomBasis).cards
+            try check(cards.allSatisfy { $0.available.mark == .exact }, "the other browsers' figure stays exact")
             try check(sheet.emptySections.isEmpty && sheet.rows.count == items.count, "never as nothing to clean, and what was found keeps its row")
         }
 

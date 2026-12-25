@@ -248,7 +248,7 @@ fn cli_discovery(
                     );
                 }
                 if let Some((_, reason)) = private.first() {
-                    note(false, format!("not scanned: {reason}"));
+                    note(false, format!("some folders left out: {reason}"));
                 }
             }
             _ => {}
