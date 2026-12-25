@@ -137,18 +137,19 @@ mod apple {
         }
 
         fn copy_metadata(&self, from: &File, to: &File) -> io::Result<()> {
-            // copyfile(3) removes the attributes that came from the keeper,
-            // then copies the access list, the attributes, the owner, the
-            // mode, the flags and the times.
-            // SAFETY: both descriptors are live; no state is passed.
-            check(unsafe {
-                libc::fcopyfile(
-                    from.as_raw_fd(),
-                    to.as_raw_fd(),
-                    std::ptr::null_mut(),
-                    libc::COPYFILE_METADATA,
-                )
-            })?;
+            let copy = |what| {
+                // SAFETY: both descriptors are live; no state is passed.
+                check(unsafe {
+                    libc::fcopyfile(from.as_raw_fd(), to.as_raw_fd(), std::ptr::null_mut(), what)
+                })
+            };
+            // copyfile(3) removes the attributes that came from the keeper
+            // and copies the copy's.
+            copy(libc::COPYFILE_XATTR)?;
+            restore_attributes(from, to)?;
+            // Then the access list, the owner, the mode, the flags and the
+            // times: a read-only mode would refuse an attribute.
+            copy(libc::COPYFILE_SECURITY)?;
             let meta = from.metadata()?;
             set_times(to, &meta)?;
             // Finder's Date Added, which Downloads is often sorted by. Not
@@ -191,6 +192,32 @@ mod apple {
         } else {
             Err(io::Error::last_os_error())
         }
+    }
+
+    /// Writes again, byte for byte, each attribute that copyfile(3) changed:
+    /// some macOS versions fill in a quarantine's date and drop the app that
+    /// downloaded the file. What macOS still changes is found by the caller's
+    /// comparison, and the copy then stays as it is.
+    pub(in super::super) fn restore_attributes(from: &File, to: &File) -> io::Result<()> {
+        let now = attributes(to)?;
+        for (name, value) in attributes(from)? {
+            if now.get(&name) == Some(&value) {
+                continue;
+            }
+            // SAFETY: the descriptor is live, the name NUL-terminated and
+            // `value` holds the length passed.
+            check(unsafe {
+                libc::fsetxattr(
+                    to.as_raw_fd(),
+                    name.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                    0,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     fn attribute_list(common: u32) -> libc::attrlist {
@@ -406,4 +433,4 @@ mod apple {
 }
 
 #[cfg(all(test, target_os = "macos"))]
-pub(super) use apple::{access_list, attributes, date_added};
+pub(super) use apple::{access_list, attributes, date_added, restore_attributes};

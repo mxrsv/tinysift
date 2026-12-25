@@ -942,6 +942,29 @@ mod apfs {
         assert_eq!(fs::read(&keeper).unwrap(), bytes(1));
     }
 
+    /// macOS may rewrite a quarantine while copying it.
+    #[test]
+    fn an_attribute_changed_by_the_copying_is_written_again() {
+        let fixture = Fixture::new();
+        let (from, to) = fixture.pair();
+        let mark = |value: &str, path: &Path| {
+            tool(
+                "/usr/bin/xattr",
+                &["-w", "com.apple.quarantine", value],
+                path,
+            );
+        };
+        mark("0083;00000000;Safari;", &from);
+        mark("0083;6b2e41a1;;", &to);
+        tool("/usr/bin/xattr", &["-w", "tiny.copy", "copy"], &from);
+        let to = File::options().read(true).write(true).open(&to).unwrap();
+        system::restore_attributes(&opened(&from), &to).unwrap();
+        assert_eq!(
+            system::attributes(&to).unwrap(),
+            system::attributes(&opened(&from)).unwrap()
+        );
+    }
+
     #[test]
     fn locked_denied_and_special_files_are_refused() {
         let refused = |prepare: &dyn Fn(&Path, &Path)| {
