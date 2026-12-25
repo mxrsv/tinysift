@@ -168,9 +168,12 @@ fn in_a_name(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | '_' | '.')
 }
 
+/// When, for which home, and what `known_commands` read last.
+type KnownCommands = (Instant, Option<PathBuf>, Vec<PathBuf>);
+
 /// `linked_commands` for the user at `home`, read at most every `FRESH_FOR`.
 fn known_commands(home: Option<&Path>) -> Vec<PathBuf> {
-    static KNOWN: Mutex<Option<(Instant, Option<PathBuf>, Vec<PathBuf>)>> = Mutex::new(None);
+    static KNOWN: Mutex<Option<KnownCommands>> = Mutex::new(None);
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     match known.as_ref() {
         Some((at, of, commands)) if of.as_deref() == home && at.elapsed() < FRESH_FOR => {
@@ -258,8 +261,10 @@ fn job(bytes: &[u8]) -> Job {
         // A binary plist holds a string outside ASCII as UTF-16, at an even or an odd offset.
         for start in [0, 1] {
             let units = bytes[start..]
-                .chunks_exact(2)
-                .map(|pair| u16::from_be_bytes([pair[0], pair[1]]));
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_be_bytes(*pair));
             text.extend(
                 char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)),
             );
