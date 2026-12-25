@@ -268,7 +268,7 @@ private struct BoardLeftoversRowFrame: ViewModifier {
     if let path = paths.lazy.compactMap({ Finder.existing($0) }).first { Finder.reveal(path) }
 }
 
-private extension FfiUnsureLeftovers {
+extension FfiUnsureLeftovers {
     /// Its place on screen: core gives it no ID.
-    var rowID: String { "unsure:\(paths.first ?? name)" }
+    fileprivate var rowID: String { "unsure:\(paths.first ?? name)" }
 }
