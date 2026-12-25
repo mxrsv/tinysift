@@ -431,6 +431,22 @@ fn a_symlinked_safari_cache_is_not_followed() {
 }
 
 #[test]
+fn a_refusal_behind_a_symlinked_safari_folder_is_not_noted() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture_home("safari-link-refused");
+    let own = home.join("Library/Caches/com.apple.Safari");
+    let elsewhere = home.join("elsewhere");
+    fs::rename(&own, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &own).unwrap();
+    let mode = |bits| fs::set_permissions(&elsewhere, fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o000);
+    let refused = refused_safari_roots(&home);
+    mode(0o755);
+    assert!(refused.is_empty(), "{refused:?}");
+    cleanup(&home);
+}
+
+#[test]
 fn each_folder_is_gated_on_its_own_browser() {
     let home = Path::new("/Users/someone");
     let of = |rel: &str| browser_of(home, &home.join(rel));

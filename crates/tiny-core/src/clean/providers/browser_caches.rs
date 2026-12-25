@@ -100,7 +100,7 @@ fn refused_safari_roots(home: &Path) -> Vec<PathBuf> {
     let denied = |error: io::Error| error.kind() == io::ErrorKind::PermissionDenied;
     SAFARI_CACHE_ROOTS
         .iter()
-        .map(|root| home.join(root))
+        .filter_map(|root| real_folder(home, root))
         .filter(|root| {
             SAFARI_NETWORK_CACHES.iter().any(|cache| {
                 let cache = root.join(cache);
