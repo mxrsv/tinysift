@@ -43,6 +43,8 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean is under way, from the confirmation until both of its parts have ended.
     private(set) var cleaning = false
+    /// Clean's dialog is up: a queued scan waits for its answer.
+    private(set) var confirming = false
     /// Stop was pressed during the Clean: its build-output run ends where it is and the worktree part does not start.
     private(set) var stopping = false
     /// The worktree part of the Clean is moving its folders.
@@ -385,7 +387,9 @@ final class ProjectsState {
         let worktreePart = pressed.isEmpty ? nil
             : ProjectsCleanCopy.Worktrees(paths: pressed.map(\.id), bytes: pressed.reduce(UInt64(0)) { $0 + ($1.bytes ?? 0) })
         guard !ticked.isEmpty else {
+            confirming = true
             present(ProjectsCleanCopy.confirmation(output: nil, worktrees: worktreePart)) { [weak self] confirmed in
+                self?.confirming = false
                 guard confirmed else { return }
                 self?.run(build: nil, worktrees: pressed)
             }
@@ -410,7 +414,9 @@ final class ProjectsState {
             let output = clean.preview.map {
                 ProjectsCleanCopy.Output(projects: projectCount, selected: $0.bytesSelected, split: clean.selectionSplit)
             }
+            self?.confirming = true
             present(ProjectsCleanCopy.confirmation(output: output, worktrees: worktreePart)) { confirmed in
+                self?.confirming = false
                 // A scan elsewhere holds the run up without Clean calling back: its words, read before the answer clears them.
                 let held = clean.scanElsewhere()
                 // Clean's own answer first: a confirmed preview starts its run (or is refused) right here, a cancel restores the ticks.

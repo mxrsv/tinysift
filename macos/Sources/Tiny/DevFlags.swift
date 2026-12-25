@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
+    case waitingStates = "TinyDevWaitingStates"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .waitingStates: "Waiting States"
         }
     }
 }

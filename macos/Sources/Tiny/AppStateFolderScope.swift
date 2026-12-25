@@ -54,6 +54,8 @@ extension AppState {
     /// change, a preview being built or an open confirmation keeps the folder (`holdsFolderPage`; the chip's ✕ is off then).
     func leaveSmartCleanFolder() {
         guard let folder = smartCleanFolder, !folder.clean.holdsFolderPage else { return }
+        // A scan queued on the folder's sheet was the folder's.
+        cancelQueuedScan(.clean)
         let stopping = folder.clean.phase == .scanning ? smartCleanFolderScan : nil
         if stopping != nil {
             folder.clean.cancel()
@@ -99,6 +101,7 @@ extension AppState {
         let engine = FolderLargeFilesEngine(base: largeFilesFolderEngine, root: path, after: folderDiscard)
         let files = LargeFilesState(engine: engine, actions: actions, now: folderClock, sizes: largeFiles.sizes)
         files.writeElsewhere = { [weak self] in self?.runningWrite(besides: .largeFiles) != nil || self?.largeFiles.isBusy == true }
+        files.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFiles.isBusy != true }
         files.heldBy = { [weak self] in
             self?.runningWrite(besides: .largeFiles) ?? (self?.largeFiles.isBusy == true ? AppState.Screen.largeFiles.title : nil)
         }
@@ -122,6 +125,7 @@ extension AppState {
     /// keeps the folder (the ✕ is off then), and so does an open move confirmation (`holdsFolderPage`).
     func leaveLargeFilesFolder() {
         guard let folder = largeFilesFolder, !folder.files.holdsFolderPage else { return }
+        cancelQueuedScan(.largeFiles)
         let stopping = folder.files.isScanning ? largeFilesFolderScan : nil
         folder.files.cancel()
         largeFilesFolder = nil
@@ -145,7 +149,7 @@ extension AppState {
     /// Why Large Files' `Scan Folder…`, Storage's `Large Files` row and Smart Clean's `Find Large Files Here` cannot start a folder scan
     /// now (FS5, FS6, FS9): a scan or a move of Large Files' runs, or a write elsewhere holds core's gate.
     var largeFilesFolderHeldReason: String? {
-        if let write = runningWrite(besides: .largeFiles) { return RunningScan.waitFor(write) }
+        if let write = scanWrite(besides: .largeFiles) { return RunningScan.waitFor(write) }
         if largeFiles.isBusy || largeFilesFolderBusy { return RunningScan.waitFor(AppState.Screen.largeFiles.title) }
         return nil
     }
@@ -168,6 +172,7 @@ extension AppState {
         let state = DuplicatesState(engine: engine, actions: actions, now: folderClock)
         state.editsAfterMove = { true }
         state.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicates.isBusy == true }
+        state.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicates.isBusy != true }
         state.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
         }
@@ -182,6 +187,7 @@ extension AppState {
     /// confirmation keeps the folder.
     func leaveDuplicatesFolder() {
         guard let folder = duplicatesFolder, !folder.state.holdsFolderPage else { return }
+        cancelQueuedScan(.duplicates)
         let stopping = folder.state.isScanning ? duplicatesFolderScan : nil
         folder.state.cancel()
         duplicatesFolder = nil
@@ -204,7 +210,7 @@ extension AppState {
 
     /// Why a Duplicates folder scan cannot start now: a scan or a move of Duplicates runs, or a write elsewhere holds core's gate.
     var duplicatesFolderHeldReason: String? {
-        if let write = runningWrite(besides: .duplicates) { return RunningScan.waitFor(write) }
+        if let write = scanWrite(besides: .duplicates) { return RunningScan.waitFor(write) }
         if duplicates.isBusy || duplicatesFolderBusy { return RunningScan.waitFor(AppState.Screen.duplicates.title) }
         return nil
     }

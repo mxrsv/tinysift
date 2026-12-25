@@ -39,6 +39,7 @@ struct BoardToolHeader<Extras: View>: View {
     var trail: [BoardCrumbStep] = []
     /// Back to the sheet `steps` back in the trail.
     var trailBack: (Int) -> Void = { _ in }
+    @Environment(\.boardHold) private var hold
     @ViewBuilder var extras: Extras
 
     var body: some View {
@@ -56,6 +57,7 @@ struct BoardToolHeader<Extras: View>: View {
         BoardSheetHeading(title: title) {
             // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)). Empty where the body's title
             // already says all there is (Docker not installed).
+            let caption = WaitingCopy.caption(caption, queued: hold?.queued == true)
             if !caption.isEmpty {
                 Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
             }
@@ -64,10 +66,7 @@ struct BoardToolHeader<Extras: View>: View {
             if scanning {
                 BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
             } else if offersScan {
-                BoardSheetButton(title: "Scan Again", action: scanAgain)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(scanHeld != nil)
-                    .help(scanHeld ?? "")
+                BoardScanAgainButton(title: "Scan Again", held: scanHeld, scan: scanAgain)
             }
             BoardSheetButton(symbol: "xmark", label: "Close", action: close)
                 .keyboardShortcut(.cancelAction)
@@ -788,15 +787,29 @@ struct BoardToolFooter<Accessories: View>: View {
     var help: String?
     /// A key that presses the button (Docker's Scan Again after a removal, ⌘R); nil for none.
     var shortcut: KeyboardShortcut?
+    /// The button starts a scan, so a held one is left to start by itself, as the header's Scan Again is.
+    var scans = false
     let action: () -> Void
+    @Environment(\.boardHold) private var hold
     @ViewBuilder var accessories: Accessories
 
     var body: some View {
+        // A job elsewhere takes the words' place, with its count and the way to it.
+        let held = enabled ? nil : hold
         HStack(spacing: Theme.Space.s3) {
-            Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
+            if let job = held?.job {
+                BoardHeldLine(job: job)
+            } else {
+                Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
+            }
             accessories
             Spacer(minLength: Theme.Space.s4)
-            BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
+            if let held { BoardHeldButton(hold: held) }
+            if scans, let held, held.waits {
+                BoardHeldScanButton(hold: held)
+            } else {
+                BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
+            }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
@@ -806,13 +819,17 @@ struct BoardToolFooter<Accessories: View>: View {
 
 /// The body of a sheet with nothing to list (never scanned, scanning, failed, nothing found): its message in the middle of the room left
 /// under the header, so the sheet keeps its height and its message keeps one place from the first Scan to the end of the scan.
+/// While the sheet's scan waits for a job, the waiting body stands there instead (`BoardHold`); `givesWay` false keeps the message, for
+/// one a scan would not change (Docker not installed).
 struct BoardSheetCentred<Content: View>: View {
+    var givesWay = true
+    @Environment(\.boardHold) private var hold
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            content
+            if givesWay, let hold, hold.waits { BoardWaitingBody(hold: hold) } else { content }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

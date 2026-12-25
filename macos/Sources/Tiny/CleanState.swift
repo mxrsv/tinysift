@@ -349,15 +349,20 @@ final class CleanState {
     /// Another feature's running scan, in the words a held-up control shows ("Storage is scanning"); nil when none. A Clean, a
     /// Keep and a remove-Kept are writes, and core refuses a write while any scan runs (PR10). Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which a page's own scan may run beside (`AppState.scansBesideHomebrew`); never Smart Clean's.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    /// The write on another screen by name, for the words of a held scan; nil says only that one runs. Set by `AppState`.
+    @ObservationIgnored var heldBy: () -> String? = { nil }
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
-    var scanBlocked: Bool { isBusy || writeElsewhere() }
+    var scanBlocked: Bool { isBusy || (writeElsewhere() && !runsBesideWrite()) }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this
     /// page hears, so a queued press could wait for ever. Another feature's scan does not hold it up (PR8). Nil while this state's own
     /// scan or Clean runs, which a press joins.
     var scanBlockedReason: String? {
         guard phase != .scanning, phase != .executing else { return nil }
         if protection.isWriting { return "A Kept rule is being saved" }
-        return writeElsewhere() ? "Another operation is running" : nil
+        guard writeElsewhere(), !runsBesideWrite() else { return nil }
+        return heldBy().map(RunningScan.waitFor) ?? "Another operation is running"
     }
     var selectedCandidates: [FfiCleanCandidate] {
         let ticked = previewSelection

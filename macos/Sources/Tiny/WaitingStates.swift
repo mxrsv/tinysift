@@ -1,0 +1,507 @@
+import Foundation
+import TinyEngine
+
+// What a scan or a Clean waits for, and the scan left to start by itself (spec 2026-12-24-waiting-states). Only scans queue: nothing here
+// starts a Clean, a move, an uninstall or an update.
+//
+// Public API
+//   RunningJob                        the job in the way: its words, its step and count, the sheet it is on, whether it can stop
+//   BoardHold                         what one board sheet draws of it, with the presses it offers (`AppState.boardHold(for:)`)
+//   AppState.scanJob(for:)            the job a feature's scan waits for; nil when a press scans
+//   AppState.scansBesideHomebrew(_:)  the one write that runs is Homebrew's, and this scan reads nothing it changes
+//   AppState.queueScan(_:)            `Scan When Done`
+
+/// The switch of the waiting states (spec 2026-12-24-waiting-states, A2): on in development and canary builds only until the maintainer
+/// turns it on for release; there the Develop menu turns it off and on again at once (`DevFlags`). Checks set `override`.
+enum WaitingStatesSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.waitingStates) }
+}
+
+extension RunningScan {
+    /// Core lets this scan run beside Homebrew: it reads nothing an update changes (`ScanSlot::runs_beside_homebrew` in `session.rs`).
+    var runsBesideHomebrew: Bool {
+        switch self {
+        case .largeFiles, .duplicates, .projects, .browsers, .docker: true
+        case .clean, .storage, .appList, .caskList, .leftovers: false
+        }
+    }
+}
+
+/// A write that holds core's gate, as a control it holds up names it.
+enum RunningWrite: Equatable {
+    case clean, keptRule, largeFiles, projects, browsers, duplicates, uninstall, leftovers, homebrew, docker, worktrees, loginItems
+
+    var name: String {
+        switch self {
+        case .clean, .keptRule: "Clean"
+        case .largeFiles: "Large Files"
+        case .projects: "Projects"
+        case .browsers: "Browsers"
+        case .duplicates: "Duplicates"
+        case .uninstall: "the uninstall"
+        case .leftovers: "the leftovers move"
+        case .homebrew: "Homebrew"
+        case .docker: "Docker"
+        case .worktrees: "the worktree move"
+        case .loginItems: "Login Items"
+        }
+    }
+}
+
+/// The job that holds up a scan or a Clean, in the words a sheet shows.
+struct RunningJob: Equatable {
+    /// `Apps are updating`.
+    let title: String
+    /// Why the scan waits, in one sentence.
+    let reason: String
+    /// `Updating Slack`; nil where the job says no more than its title.
+    var step: String?
+    /// `3 of 11`.
+    var count: String?
+    /// How far it is, 0 to 1, only where the code knows a total.
+    var level: Double?
+    /// The sheet that shows the job, and the words of the button that goes there.
+    var sheet: BoardSheet?
+    var showTitle: String?
+    /// The scan a held Clean can stop in place, and the words of that button.
+    var stops: RunningScan?
+    var stopTitle: String?
+    /// What a queued scan's tile says it comes after (`app updates`).
+    var after = ""
+
+    /// The footer's line: `Updating Slack · 3 of 11`.
+    var line: String { [step ?? title, count].compactMap { $0 }.joined(separator: " · ") }
+
+    static let sizesMove = "Sizes are only right once they’re done."
+    static let filesMove = "Files are changing right now."
+    static let moment = "This takes a moment."
+}
+
+enum WaitingCopy {
+    static let queue = "Scan When Done"
+    static let cancel = "Cancel Scan"
+    static let nextTitle = "Your scan is next"
+    static let nextText = "It starts by itself. You can close this."
+    /// Leftovers scans by itself when its list opens, so closing it leaves no scan behind.
+    static let nextHere = "It starts by itself."
+    static let nextCaption = "scan is next"
+    static let nextTile = "Scan is next"
+
+    static func caption(_ caption: String, queued: Bool) -> String {
+        guard queued else { return caption }
+        return caption.isEmpty ? nextTile : "\(caption) · \(nextCaption)"
+    }
+}
+
+/// What a board sheet draws while a job holds it up or its scan is queued. The sheet's host reads it from the state
+/// (`AppState.boardHold(for:)`) and hands it to the shared blocks through the environment.
+@MainActor struct BoardHold {
+    /// The job in the way; nil once it has ended and a queued scan waits for something on its own sheet (an open confirmation).
+    var job: RunningJob?
+    /// The sheet's scan cannot start now. False while only its Clean waits.
+    var holdsScan = false
+    var queued = false
+    /// The first scan's Full Disk Access question (R7), which comes before queueing.
+    var ask: ScanAccessAsk?
+    var show: (() -> Void)?
+    var stop: (() -> Void)?
+    var queue: (() -> Void)?
+    /// Nil for a scan that starts by itself with no press (Leftovers).
+    var cancel: (() -> Void)?
+
+    /// The sheet's scan waits, asked for or not: a body with no list gives its place to the waiting body.
+    var waits: Bool { holdsScan || queued }
+    /// `Scan Again` queues; nil where the first scan's question comes first or nothing holds the scan.
+    var queuesAgain: (() -> Void)? { holdsScan && !queued && ask == nil ? queue : nil }
+    var title: String { queued ? WaitingCopy.nextTitle : job?.title ?? "" }
+    var text: String { queued ? (cancel == nil ? WaitingCopy.nextHere : WaitingCopy.nextText) : job?.reason ?? "" }
+}
+
+extension BoardTileContent {
+    /// A queued scan's tile (spec, Behavior 7): `Scan is next` over `after app updates`, and on a 1x tile the caption alone, which is as
+    /// wide as the tile.
+    func queued(after: String?, opens: BoardTarget?) -> BoardTileContent {
+        var tile = self
+        if width == .one {
+            switch state {
+            case .value, .neverScanned: break
+            default: tile.state = .neverScanned
+            }
+            tile.caption = WaitingCopy.nextCaption
+        } else {
+            tile.state = .value(WaitingCopy.nextTile)
+            tile.valueTone = .plain
+            tile.segments = nil
+            tile.caption = after.map { "after \($0)" }
+            tile.spokenFigure = nil
+            tile.compactFigure = nil
+        }
+        tile.middleCaption = nil
+        tile.shortCaption = nil
+        if let opens { tile.target = opens }
+        return tile
+    }
+}
+
+extension CaskState {
+    /// Casks that bring the `docker` command: while one is replaced, Docker's scan would say that Docker is not installed.
+    static let dockerCasks: Set<String> = ["docker", "docker-desktop", "orbstack", "rancher"]
+
+    /// The open review or run is about one of them. The review counts too, since its run follows from it.
+    var touchesDocker: Bool {
+        switch subject {
+        case .install(let app)?: Self.dockerCasks.contains(app.id)
+        case .updates(let tokens)?: !Self.dockerCasks.isDisjoint(with: tokens)
+        case nil: false
+        }
+    }
+
+    /// The update that runs: the app, its place in the ticked queue, and the queue's length.
+    var updating: (name: String, place: Int, total: Int)? {
+        guard isExecuting, case .updates? = subject else { return nil }
+        let queue = (updatePreview?.updates ?? []).filter { selection.contains($0.id) }
+        guard let index = queue.firstIndex(where: { $0.id == currentToken }) else { return nil }
+        return (queue[index].name, index, queue.count)
+    }
+}
+
+extension AppState {
+    // MARK: What runs beside Homebrew
+
+    /// The one write that runs is Homebrew's, and `own`'s scan reads nothing it changes: core admits it (`begin_scan`). An action that is
+    /// not Homebrew's own run (a Quit) still holds it, as it always has.
+    func scansBesideHomebrew(_ own: RunningScan) -> Bool {
+        guard WaitingStatesSwitch.isOn, own.runsBesideHomebrew, cask.holdsGate else { return false }
+        if own == .docker, cask.touchesDocker { return false }
+        if actions.isRunning, !cask.isExecuting { return false }
+        return runningWrites(besides: own) == [.homebrew]
+    }
+
+    /// The scan a Homebrew review or run waits for: any but its own lists', and with the waiting states only one it would disturb.
+    var scanHoldingHomebrew: RunningScan? {
+        runningScans.first { scan in
+            guard scan != .caskList else { return false }
+            guard WaitingStatesSwitch.isOn, scan.runsBesideHomebrew else { return true }
+            return scan == .docker && cask.touchesDocker
+        }
+    }
+
+    /// The write that holds `own`'s scan up, by name; nil when none runs or the scan runs beside it.
+    func scanWrite(besides own: RunningScan) -> String? {
+        scansBesideHomebrew(own) ? nil : runningWrite(besides: own)
+    }
+
+    // MARK: What a sheet waits for
+
+    /// The job `own`'s scan waits for; nil when a press scans, when the feature is itself at work, and with the switch off.
+    func scanJob(for own: RunningScan) -> RunningJob? {
+        guard WaitingStatesSwitch.isOn, !isAtWork(own), !scansBesideHomebrew(own) else { return nil }
+        if let write = runningWrites(besides: own).first { return job(of: write) }
+        // A Kept rule is Clean's own write, but its scan waits for it all the same.
+        if own == .clean, clean.protection.isWriting { return job(of: .keptRule) }
+        // Large Files and Duplicates share the window's action guard: a Quit holds them for a moment.
+        if own == .largeFiles || own == .duplicates, let running = actions.running {
+            return RunningJob(title: running.summary, reason: RunningJob.moment, after: "this")
+        }
+        return nil
+    }
+
+    /// What `own`'s sheet draws of the job in its way and of its queued scan; nil when neither is there.
+    func boardHold(for own: RunningScan, ask: ScanAccessAsk? = nil) -> BoardHold? {
+        guard WaitingStatesSwitch.isOn else { return nil }
+        let holding = scanJob(for: own)
+        let queued = queuedScans.contains(own) && !isAtWork(own)
+        var job = holding
+        if job == nil, !isAtWork(own) {
+            job = runningWrites(besides: own).first.map(self.job(of:)) ?? runningScan(besides: own).map(self.job(of:))
+        }
+        guard queued || job != nil else { return nil }
+        var hold = BoardHold(job: job, holdsScan: holding != nil, queued: queued, ask: queued ? nil : ask)
+        if let sheet = job?.sheet, sheet.kind != boardSheet?.kind { hold.show = { [weak self] in self?.boardFollow(sheet) } }
+        if let scan = job?.stops { hold.stop = { [weak self] in self?.stopScan(scan) } }
+        if holding != nil { hold.queue = { [weak self] in self?.askThenQueue(own) } }
+        hold.cancel = { [weak self] in self?.cancelQueuedScan(own) }
+        return hold
+    }
+
+    /// Leftovers scans by itself as soon as it can, so its list says so and offers no press.
+    var leftoversHold: BoardHold? {
+        guard leftovers.phase == .idle, let job = scanJob(for: .leftovers) else { return nil }
+        return BoardHold(job: job, holdsScan: true, queued: true)
+    }
+
+    // MARK: The queue
+
+    /// Smart Clean's first scan asks about Full Disk Access before it queues, under its tile (D32); every other question is on the sheet.
+    private func askThenQueue(_ own: RunningScan) {
+        if own == .clean, smartCleanFolder == nil, boardScanAsks {
+            boardSheet = nil
+            boardScanAsking = true
+        } else {
+            queueScan(own)
+        }
+    }
+
+    /// `Scan Without It` under Smart Clean's tile: the scan, or its place in the queue with the Review sheet saying what runs.
+    func boardScanAnswered() {
+        leaveSmartCleanFolder()
+        if scanJob(for: .clean) != nil { queueScan(.clean) }
+        boardScanSmartClean()
+    }
+
+    /// Leaves `own`'s scan to start once nothing it waits for runs, whether that job finished, failed or was stopped. In memory only:
+    /// quitting drops it.
+    func queueScan(_ own: RunningScan) {
+        guard WaitingStatesSwitch.isOn else { return }
+        queuedScans.insert(own)
+        startQueuedScans()
+        if !watchesQueuedScans { watchQueuedScans() }
+    }
+
+    func cancelQueuedScan(_ own: RunningScan) { queuedScans.remove(own) }
+
+    /// Starts every queued scan that nothing holds. One started by hand meanwhile uses its place up.
+    func startQueuedScans() {
+        for own in RunningScan.allCases where queuedScans.contains(own) {
+            if runningScans.contains(own) {
+                queuedScans.remove(own)
+            } else if !queuedScanWaits(own), startScan(own) {
+                queuedScans.remove(own)
+            }
+        }
+    }
+
+    private func watchQueuedScans() {
+        watchesQueuedScans = !queuedScans.isEmpty
+        guard watchesQueuedScans else { return }
+        withObservationTracking {
+            for own in queuedScans {
+                _ = queuedScanWaits(own)
+                _ = runningScans
+            }
+        } onChange: { [weak self] in
+            // The change is not made yet when this is called: the next turn reads it.
+            Task { @MainActor in
+                self?.startQueuedScans()
+                self?.watchQueuedScans()
+            }
+        }
+    }
+
+    /// A job in the way, the feature's own work, or a confirmation open on its sheet: a scan under it would drop what it asks about.
+    private func queuedScanWaits(_ own: RunningScan) -> Bool {
+        scanJob(for: own) != nil || isAtWork(own) || isConfirming(own)
+    }
+
+    /// The feature scans, cleans or moves: its own sheet shows that, and no job elsewhere holds it.
+    private func isAtWork(_ own: RunningScan) -> Bool {
+        switch own {
+        case .clean: clean.phase == .scanning || clean.phase == .executing || smartCleanFolderBusy
+        case .storage: storage.holdsSlot || breakdown.holdsSlot
+        case .largeFiles: largeFiles.isBusy || largeFilesFolderBusy
+        case .duplicates: duplicates.isBusy || duplicatesFolderBusy
+        case .projects: projects.cleaning || projects.clean.phase == .scanning || projects.clean.writes
+        case .browsers: browsers.ownScanRunning || browsers.phase == .scanning || browsers.cleaning || browsers.clean.isBusy
+        case .docker: docker.isScanning || docker.cleaning
+        case .leftovers: leftovers.isScanning || leftovers.isMoving
+        case .appList, .caskList: false
+        }
+    }
+
+    private func isConfirming(_ own: RunningScan) -> Bool {
+        switch own {
+        case .clean:
+            [clean, smartCleanFolder?.clean].compactMap { $0 }.contains { $0.reviewing || $0.previewLoading || $0.pendingConfirmation != nil }
+        case .largeFiles: (largeFilesFolder?.files ?? largeFiles).holdsFolderPage
+        case .duplicates: (duplicatesFolder?.state ?? duplicates).holdsFolderPage
+        case .projects: projects.confirming || projects.clean.previewLoading || projects.clean.pendingConfirmation != nil
+        case .browsers: browsers.isWorking
+        case .docker: docker.confirming
+        case .storage, .leftovers, .appList, .caskList: false
+        }
+    }
+
+    /// The feature's own scan, as its sheet's button starts it: the folder's while the sheet lists one. False when nothing started.
+    private func startScan(_ own: RunningScan) -> Bool {
+        switch own {
+        case .clean:
+            if let folder = smartCleanFolder { return folder.clean.scan() != nil }
+            // The question was answered before the scan was queued; one that stands again is asked by the next press, never from here.
+            guard !boardScanAsks, !clean.scanBlocked else { return false }
+            return boardScanSmartClean() != nil
+        case .storage: return breakdown.measure() != nil
+        case .largeFiles: return (largeFilesFolder?.files ?? largeFiles).scan() != nil
+        case .duplicates: return (duplicatesFolder?.state ?? duplicates).scan() != nil
+        case .projects: return projects.scan() != nil
+        case .browsers: return browsers.scan(endingUndo: true) != nil
+        case .docker: return docker.scan() != nil
+        case .appList, .caskList, .leftovers: return false
+        }
+    }
+
+    // MARK: Jobs
+
+    private func job(of write: RunningWrite) -> RunningJob {
+        var job = switch write {
+        case .homebrew: homebrewJob
+        case .clean: cleanJob
+        case .keptRule: RunningJob(title: "A Kept rule is being saved", reason: RunningJob.moment)
+        case .loginItems: RunningJob(title: "Login Items is changing", reason: RunningJob.moment)
+        case .largeFiles: moving(.largeFiles, "Large Files is moving files", show: "Show Large Files")
+        case .duplicates: moving(.duplicates, "Duplicates is moving files", show: "Show Duplicates")
+        case .projects: moving(.projects, "Projects is cleaning", show: "Show Projects")
+        case .worktrees: moving(.projects, "Worktrees are moving to the Trash", show: "Show Projects")
+        case .browsers: moving(.browsers, "Browsers is cleaning", show: "Show Browsers")
+        case .docker: moving(.docker, "Docker is cleaning", show: "Show Docker")
+        case .uninstall: moving(.applications, "An app is being uninstalled", show: "Show Applications")
+        case .leftovers: moving(.applications, "Leftovers is moving files", show: "Show Applications")
+        }
+        if job.after.isEmpty { job.after = write.name }
+        return job
+    }
+
+    private func moving(_ sheet: BoardSheet, _ title: String, show: String) -> RunningJob {
+        RunningJob(title: title, reason: RunningJob.filesMove, sheet: sheet, showTitle: show)
+    }
+
+    private var cleanJob: RunningJob {
+        var job = moving(.review(.top), "Smart Clean is cleaning", show: "Show Smart Clean")
+        if let run = boardCleaning(now: Date()) {
+            job.step = "Cleaning"
+            job.count = run.processed
+            job.level = run.level
+        }
+        return job
+    }
+
+    private var homebrewJob: RunningJob {
+        guard cask.isExecuting else {
+            // A review closed while `brew` was still answering has no sheet left to show.
+            guard case .reviewing = cask.flow else {
+                return RunningJob(title: "Homebrew is finishing a check", reason: RunningJob.moment, after: "Homebrew")
+            }
+            return RunningJob(title: cask.installApp == nil ? "Checking app updates" : "Checking an app to install", reason: RunningJob.moment,
+                              sheet: .applications, showTitle: "Show Applications", after: "Homebrew")
+        }
+        if let app = cask.installApp {
+            return RunningJob(title: "An app is installing", reason: "Sizes are only right once it’s done.", step: "Installing \(app.name)",
+                              sheet: .applications, showTitle: "Show Applications", after: "the install")
+        }
+        var job = RunningJob(title: "Apps are updating", reason: RunningJob.sizesMove, step: "Updating apps", sheet: .applications,
+                             showTitle: "Show Updates", after: "app updates")
+        if let now = cask.updating {
+            job.step = "Updating \(now.name)"
+            if now.total > 1 {
+                job.count = "\(now.place + 1) of \(now.total)"
+                job.level = Double(now.place) / Double(now.total)
+            }
+        }
+        return job
+    }
+
+    /// A scan in a Clean's way: it only reads, so the footer stops it in place. One already ending, and a list read, have no Stop.
+    private func job(of scan: RunningScan) -> RunningJob {
+        var job = RunningJob(title: scan.holdsUp, reason: "Cleaning waits for every scan.", after: "the scan")
+        switch scan {
+        case .clean:
+            job.step = "Scanning Smart Clean"
+            let scanning = smartCleanFolder?.clean.phase == .scanning ? smartCleanFolder?.clean : clean
+            // `scanTracker` is not observed; `progress` is, and moves with it.
+            if let scanning, scanning.phase == .scanning {
+                job.count = scanning.progress == nil ? nil : scanning.scanTracker.line?.count
+                job.stops = .clean
+            }
+        case .storage:
+            job.step = breakdown.holdsSlot ? "Measuring Disk" : "Scanning a Folder"
+            job.count = (breakdown.holdsSlot ? breakdown.progress : storage.progress).flatMap { Self.files($0.completed) }
+            if breakdown.isMeasuring || storage.isScanning { job.stops = .storage }
+            job.stopTitle = breakdown.isMeasuring ? "Stop Measuring" : nil
+        case .largeFiles:
+            job.step = "Scanning Large Files"
+            let files = largeFilesFolder?.files.isScanning == true ? largeFilesFolder?.files : largeFiles
+            if let files, files.isScanning {
+                job.count = Self.files(files.checked)
+                job.stops = .largeFiles
+            }
+        case .duplicates:
+            job.step = "Scanning Duplicates"
+            let page = duplicatesFolder?.state.isScanning == true ? duplicatesFolder?.state : duplicates
+            if let page, page.isScanning {
+                job.count = Self.files(page.progress.checked)
+                job.stops = .duplicates
+            }
+        case .projects:
+            job.step = "Scanning Projects"
+            job.stops = .projects
+        case .browsers:
+            job.step = "Scanning Browsers"
+            if browsers.phase == .scanning { job.stops = .browsers }
+        case .leftovers:
+            job.step = "Scanning Leftovers"
+            if !leftovers.stopping { job.stops = .leftovers }
+        case .docker: job.step = "Scanning Docker"
+        case .appList: job.step = "Reading the app list"
+        case .caskList: job.step = "Checking Homebrew"
+        }
+        if job.stops != nil, job.stopTitle == nil { job.stopTitle = "Stop Scan" }
+        return job
+    }
+
+    /// `41,203 files`, and from 100,000 on `1.3M files`, as the tiles count (`BoardTools.checkedShort`); nil before the first.
+    private static func files(_ count: UInt64) -> String? {
+        guard count > 0 else { return nil }
+        guard count >= 100_000 else { return "\(count.formatted()) files" }
+        return "\(count.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)))) files"
+    }
+
+    private func stopScan(_ scan: RunningScan) {
+        switch scan {
+        case .clean: if let folder = smartCleanFolder, folder.clean.phase == .scanning { folder.clean.cancel() } else if clean.phase == .scanning { clean.cancel() }
+        case .storage: if breakdown.isMeasuring { breakdown.cancel() } else if storage.isScanning { storage.cancel() }
+        case .largeFiles: if let folder = largeFilesFolder, folder.files.isScanning { folder.files.cancel() } else { largeFiles.cancel() }
+        case .duplicates: if let folder = duplicatesFolder, folder.state.isScanning { folder.state.cancel() } else { duplicates.cancel() }
+        case .projects: projects.cancel()
+        case .browsers: browsers.cancel()
+        case .leftovers: leftovers.stop()
+        case .docker, .appList, .caskList: break
+        }
+    }
+
+    // MARK: Tiles
+
+    /// The tile of a feature whose scan is queued; any other as it is.
+    func marked(_ tile: BoardTileContent, for own: RunningScan) -> BoardTileContent {
+        guard WaitingStatesSwitch.isOn, queuedScans.contains(own), !isAtWork(own) else { return tile }
+        // A failed scan's tile opened why it failed, and a never-scanned Smart Clean's started its scan: both now open the sheet.
+        let opens: BoardTarget? = own == .clean ? .smartClean : Self.screen(of: own).map { BoardTarget.screen($0) }
+        return tile.queued(after: scanJob(for: own)?.after, opens: opens)
+    }
+
+    /// The tools' tiles, each marked when its scan is queued.
+    func marked(_ tiles: [BoardTileContent]) -> [BoardTileContent] {
+        tiles.map { tile in
+            let own = [RunningScan.largeFiles, .duplicates, .projects, .browsers, .docker].first { Self.screen(of: $0)?.rawValue == tile.id }
+            return own.map { marked(tile, for: $0) } ?? tile
+        }
+    }
+
+    private static func screen(of scan: RunningScan) -> Screen? {
+        switch scan {
+        case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
+        case .projects: .projects
+        case .browsers: .browsers
+        case .docker: .docker
+        case .clean, .storage, .appList, .caskList, .leftovers: nil
+        }
+    }
+
+    /// What the Applications tile shows while Homebrew changes apps, whether its sheet is open or not; nil otherwise.
+    var boardAppsRun: BoardApps.Run? {
+        guard WaitingStatesSwitch.isOn, cask.isExecuting else { return nil }
+        let job = homebrewJob
+        return BoardApps.Run(count: job.count, caption: "\(job.step ?? job.title)…", level: job.level)
+    }
+}

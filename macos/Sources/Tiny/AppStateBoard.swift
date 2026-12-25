@@ -232,6 +232,11 @@ extension AppState {
             }
         }
         let runs = clean.phase == .scanning || clean.phase == .executing
+        if !runs, !clean.reviewing, scanJob(for: .clean) != nil {
+            // The Review sheet says what runs and offers `Scan When Done`, which a toast could not.
+            if boardSheet?.kind != .review { openReviewSheet() }
+            return nil
+        }
         if !runs, clean.scanBlocked || clean.reviewing {
             actions.post(BoardNotYet.cannotScan)
             return nil

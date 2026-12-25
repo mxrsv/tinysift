@@ -645,6 +645,7 @@ struct BoardBrowsersSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
                                        saved: state.foundTotals[AppState.Screen.browsers.rawValue], actions: actions)
+                    .boardHold(state.boardHold(for: .browsers))
             }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
@@ -676,7 +677,7 @@ struct BoardBrowsersSheetHost: View {
 
     private var scanFree: Bool {
         let browsers = state.browsers
-        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.writeElsewhere() == nil
+        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.scanWaitsFor == nil
     }
 
     private var finderOff: Bool {

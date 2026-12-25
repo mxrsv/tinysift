@@ -49,6 +49,10 @@ final class CaskState {
     @ObservationIgnored private var previewRequest: UUID?
     @ObservationIgnored private var operation: UUID?
     @ObservationIgnored private var run: Task<Void, Never>?
+    /// Preview calls the engine has not answered yet. Closing a review drops its answer, not the call: core holds its gate until `brew`
+    /// answers, so a scan started before then would be refused as busy.
+    private(set) var previewCalls = 0
+    @ObservationIgnored private var previewCall: Task<Void, Never>?
     /// Stop was pressed during a run: core lets the cask it is installing finish and starts no other (status-display SR5).
     private(set) var stopping = false
     /// The background check's `brew update` runs (UP2). It holds core's cask slot, so the lists
@@ -81,6 +85,8 @@ final class CaskState {
         }
     }
     var isExecuting: Bool { stage != nil }
+    /// A preview or a run holds core's gate, a preview whose review was closed included.
+    var holdsGate: Bool { isExecuting || previewLoading || previewCalls > 0 }
     /// A list read, or the background refresh, holds core's cask scan slot.
     var isLoadingLists: Bool { catalogue == .loading || outdated == .loading || refreshing }
     /// Why a review cannot open now, in the words a held-up control shows; nil when it can.
@@ -207,7 +213,13 @@ final class CaskState {
         previewRequest = request
         previewLoading = true
         let engine = engine
-        return Task {
+        // One at a time in core: a closed review's call ends first, and one closed while it waited is never sent.
+        let earlier = previewCall
+        previewCalls += 1
+        let task = Task {
+            defer { previewCalls -= 1 }
+            await earlier?.value
+            guard previewRequest == request else { return }
             do {
                 switch subject {
                 case .install(let app):
@@ -233,6 +245,8 @@ final class CaskState {
                 setMessage(ActionNotice(tone: .warning, text: kept + failure.text), failure.listAgain ? .listAgain : .reviewAgain)
             }
         }
+        previewCall = task
+        return task
     }
 
     /// True only for the newest request while its review is still open; a late answer after Close is dropped.

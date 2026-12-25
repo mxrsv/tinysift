@@ -77,6 +77,7 @@ import TinyEngine
             try await LargeFilesElsewhereTests.run()
             try await LargeFilesCopiesTests.run()
             try await ParallelScansTests.run()
+            try await WaitingStatesTests.run()
             try await LargeFilesPageTests.run()
             try await FolderScopeTests.run()
             // Look v2 region browsers

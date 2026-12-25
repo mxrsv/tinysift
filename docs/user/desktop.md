@@ -221,6 +221,11 @@ process list open as sheets over the board; so does Docker, in development and c
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
+In development and canary builds only, a sheet that has to wait shows what runs, how far it is and a button to it, such as **Show
+Updates**. **Scan When Done** leaves its scan to start by itself once that ends; **Cancel Scan** takes it back, and quitting TinySift
+drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects,
+Browsers and Docker can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
+
 In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Tick an app and **Move to Trash…** moves everything it left,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked

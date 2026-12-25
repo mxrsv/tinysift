@@ -24,6 +24,8 @@ struct BoardApplicationsSheetView: View {
     var trailBack: (Int) -> Void = { _ in }
     /// Opens the Full Disk Access guide for the Leftovers list; nil where it has nothing to do.
     var reviewAccess: (() -> Void)?
+    /// The job the Leftovers scan waits for (`AppState.leftoversHold`).
+    var leftoversHold: BoardHold?
     /// A scene's row drawn as under the pointer (a bundle path); the running app never sets it.
     var pointed: String?
 
@@ -69,6 +71,7 @@ struct BoardApplicationsSheetView: View {
             if let line = sheet.line { resultLine(line) }
             segments
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
+                .boardHold(leftoversHold)
         }
     }
 
@@ -489,7 +492,8 @@ struct BoardApplicationsSheetHost: View {
                                            stopMeasurement: { state.breakdown.cancel() }, close: close,
                                            trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) },
                                            reviewAccess: UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview
-                                               ? { state.permissions.showGuide(.fullDiskAccess) } : nil)
+                                               ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
+                                           leftoversHold: state.leftoversHold)
             }
         }
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }

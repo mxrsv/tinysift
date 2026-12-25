@@ -220,11 +220,12 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   1, another user, a protected name, or a port owner that started after `lsof` ran. Also gates
   the app's Swift-side Quit.
 - **Busy** (`FfiError::Busy`) — The [session](../../crates/tiny-ffi/src/session.rs) gate
-  refused the call, rather than queueing it. A write (a move, a delete, an install, a rule, a
-  gated preview) holds the gate alone. A scan holds one **scan slot** (`ScanSlot`: Clean,
+  refused the call, rather than queueing it. A write (a move, a delete, a rule, a gated
+  preview) holds the gate alone. A Homebrew preview, install or update does too, except that
+  the scans it cannot disturb (`ScanSlot::runs_beside_homebrew`) run beside it. A scan holds one **scan slot** (`ScanSlot`: Clean,
   Clean Projects, Clean Browsers, Storage, Large Files, Apps, Casks, Browsers, Login Items, Duplicates,
   Docker, Gone Apps): scans in different slots run together, a second scan in
-  the same slot is `Busy`, and any scan refuses a write. A process signal
+  the same slot is `Busy`, and any scan refuses a write other than Homebrew's. A process signal
   ([`process_terminate`](../../crates/tiny-ffi/src/processes.rs)) does not take it. Not: locked.
 - **Network throughput** (`NetworkThroughput`, `FfiNetworkThroughput`) — Whole-machine bytes
   per second received and sent since the previous sample, summed over the ports and AirDrop

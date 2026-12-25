@@ -62,8 +62,11 @@ elsewhere: a held control still says why on the sheet.
 - Large Files reads the installed apps only to recognise an installer
   ([`installers.rs`](../../crates/tiny-core/src/clean/large_files/installers.rs)). An app missing for the moment of its swap leaves its
   installer unrecognised in that scan; nothing is offered that would not be otherwise.
-- To check while building: Docker and Browsers when the cask being updated is Docker Desktop or a browser. If a scan can then report a
-  wrong result rather than a failure, that scan waits too.
+- Browsers scans while a browser is updated: its scan reads the browsers' profiles and data, which the update leaves alone
+  ([`browsers`](../../crates/tiny-core/src/browsers)). Docker's scan would answer that Docker is not installed while the app that brings
+  the `docker` command is being replaced, so it waits while one of those casks is in the review or the run
+  ([`CaskState.touchesDocker`](../../macos/Sources/Tiny/WaitingStates.swift)). This rule is the app's; core admits the scan.
+- Login Items' list reads the apps too, so core refuses it beside Homebrew, as before.
 
 ## Behavior
 
@@ -93,7 +96,12 @@ elsewhere: a held control still says why on the sheet.
 | Footer | `Updating Slack · 3 of 11` · `Show Updates`; `Measuring Disk · 1.3M files` · `Stop Measuring` |
 
 The other writes take the Clean row's form with their own name. A write that ends in moments and has no sheet (a Kept rule, Login Items)
-shows its name and `Scan When Done`, without `Show`.
+shows its name and `Scan When Done`, without `Show`. Also:
+
+- One app updating has no count and no bar. An install reads `An app is installing` · `Installing Slack` · `Show Applications`.
+- A preview's button is `Show Applications`. Once its review is closed the title is `Homebrew is finishing a check`, with no `Show`.
+- A scan in a Clean's way reads `Scanning Large Files · 41,203 files` with `Stop Scan`. Docker's scan and the list reads have no Stop.
+- Leftovers scans when its list opens, so its body says `Your scan is next` · `It starts by itself.` with no button for the queue.
 
 ## Agent's choices, open to the owner
 
@@ -110,13 +118,13 @@ shows its name and `Scan When Done`, without `Show`.
 2. App: one `RunningJob` (name, step, count, level, sheet, whether it stops) in place of the strings of `runningWrite` and
    `runningScan`; each feature's hold asks it for its own scan. The shared action guard (`ActionState.isRunning`) no longer holds the
    scans that may run beside Homebrew.
-3. The waiting body, footer and queue, then the tiles. Smart Clean's body builds on scanning in the sheet
-   ([PR 279](https://github.com/mxrsv/tinysift/pull/279), Part A), so that merges first.
+3. The waiting body, footer and queue, then the tiles. A held Smart Clean opens its Review sheet, which shows the waiting body, so this
+   does not need scanning in the sheet ([PR 279](https://github.com/mxrsv/tinysift/pull/279), Part A); whichever merges second joins them.
 4. DESIGN.md, the widget-board spec's D152 line and the user guide, in the same pull requests.
 
 ## Acceptance criteria
 
-1. Core test: with the Homebrew claim held, the five slots in the first column start and every other slot is `Busy`; the reverse order too.
+1. Core test: with the Homebrew claim held, the six slots of the five features in the first column start (Browsers has two) and every other slot is `Busy`; the reverse order too.
 2. Core test: with the Homebrew claim held, or any scan beside it, every other write is `Busy`; a second Homebrew claim is `Busy`.
 3. App logic test: each hold names its job, count and sheet; Smart Clean never says `Another operation is running`.
 4. App logic test: a queued scan starts once after the job finishes, fails or is stopped, and never after Cancel or a relaunch.
@@ -128,3 +136,5 @@ shows its name and `Scan When Done`, without `Show`.
 ## Status
 
 - 2026-12-24: pictures approved, spec written. No code. Build starts after 0.17.0 is released.
+- 2026-12-25: 0.17.0 released and the code written, on `main`'s own sheets: it does not need #279. The Swift has not been compiled and no
+  native check has run; both wait for a CI run. No real window has been looked at.

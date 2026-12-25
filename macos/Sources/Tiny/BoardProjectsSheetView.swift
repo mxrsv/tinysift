@@ -346,6 +346,7 @@ struct BoardProjectsSheetHost: View {
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
                                        actions: actions)
+                    .boardHold(state.boardHold(for: .projects))
             }
         }
         .onAppear { _ = state.projects.openSheet() }

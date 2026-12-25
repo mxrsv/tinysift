@@ -377,6 +377,7 @@ struct BoardLargeFilesSheetHost: View {
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
                                          actions: actions(files))
+                    .boardHold(state.boardHold(for: .largeFiles, ask: ask(files)))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(files))
             }
@@ -386,6 +387,12 @@ struct BoardLargeFilesSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
+
+    /// The first scan's Full Disk Access question (R7), asked before a held scan is queued: its answer queues it.
+    private func ask(_ files: LargeFilesState) -> ScanAccessAsk? {
+        guard files.root == nil else { return nil }
+        return ScanAccessAsk.of(permissions, pending: .largeFilesHome) { state.queueScan(.largeFiles) }
+    }
 
     private func actions(_ files: LargeFilesState) -> BoardLargeFilesSheetView.Actions {
         BoardLargeFilesSheetView.Actions(

@@ -397,6 +397,7 @@ struct BoardDuplicatesSheetHost: View {
                                          trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.duplicates.rawValue], now: context.date),
                                          actions: actions(page))
+                    .boardHold(state.boardHold(for: .duplicates))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(page))
             }
