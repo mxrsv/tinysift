@@ -16,7 +16,7 @@ use std::time::SystemTime;
 pub enum KeepReason {
     /// Not in Downloads, Desktop or a backup folder, unlike the others.
     NotInDownloadsOrBackup,
-    /// The others are named as copies of it.
+    /// The next best is named as a copy of it.
     OriginalName,
     OldestCopy,
     ShortestPath,

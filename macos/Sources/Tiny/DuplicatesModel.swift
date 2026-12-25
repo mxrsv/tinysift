@@ -45,6 +45,7 @@ enum DuplicatesKeepReason {
     static func words(_ reason: String) -> String {
         switch reason {
         case "not_in_downloads_or_backup": "not in Downloads, Desktop or a backup folder"
+        case "original_name": "original name"
         case "oldest_copy": "oldest copy"
         case "shortest_path": "shortest path"
         case "shares_space_outside": "shares its space with a file elsewhere"
@@ -246,7 +247,7 @@ enum DuplicatesCopy {
 
     // MARK: Empty
 
-    static let emptyTitle = "No duplicates over 1 MB"
+    static let emptyTitle = "No duplicates found"
     static let emptyBlockedTitle = "No duplicates in what could be read"
 
     /// The empty hub's sentence: what was checked, what could not be read, and the groups that free nothing.
