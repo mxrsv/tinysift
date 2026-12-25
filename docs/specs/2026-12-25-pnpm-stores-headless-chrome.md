@@ -44,13 +44,15 @@ sees why not.
    mise's folders, then the usual install paths. Asking stops once every store on disk has an owner
    ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)).
 3. **Locked stores.** `No installed pnpm can clean it`; or `Connect <drive> first: a project there uses it`, because a prune forgets a
-   project whose folder it cannot see.
+   project whose folder it cannot see. Also locked, with `TinySift couldn’t check that it is safe to clean`: a project the store lists that
+   cannot be read, a pnpm 10 store with `links` in use (its early releases record no project), and a pnpm that failed to answer.
 4. **Headless Chrome.** `Headless Chrome leftovers` is an item of its own in App Caches, offered while Chrome is open. It is locked while a
-   Chrome runs with `--headless`, and while any file in it changed in the last 24 hours
+   Chrome runs with `--headless`, or `chrome-headless-shell` runs, and while any file in it changed in the last 24 hours
    ([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)).
-5. **Before acting**, core repeats the checks: pnpm is not running, no drive is missing, a pnpm still names the store; no headless Chrome,
+5. **Around a store.** App Caches never offers a folder that holds a store, locked or not: the store is cut out of it.
+6. **Before acting**, core repeats the checks: pnpm is not running, no drive is missing, a pnpm still names the store; no headless Chrome,
    nothing recent.
-6. **A locked line** is always visible under its group, has nothing to press, and is dropped when a Kept rule covers it. A group that holds
+7. **A locked line** is always visible under its group, has nothing to press, and is dropped when a Kept rule covers it. A group that holds
    only locked caches is still listed, with its box off.
 
 ## Agent's choices, open to the owner
@@ -60,6 +62,12 @@ sees why not.
 | A1 | One `DevFlag`, `toolLeftovers`, for both. | They were approved in one picture. |
 | A2 | Locked lines are always visible, not only when the group is open. | A reason hidden behind a closed group is not told. |
 | A3 | A headless item's line also says where Clean sends it and when it changed. | App Caches' other rows do ([`CleanReviewPanesModel`](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)). |
+
+## Known limits
+
+- `pnpm store prune` also clears pnpm's metadata cache and, from pnpm 12, pinned releases, Python environments and Cargo crates it no longer
+  uses. The row's words name only the packages.
+- pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Not measured on a Mac.
 
 ## Acceptance criteria
 

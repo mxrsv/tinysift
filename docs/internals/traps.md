@@ -60,7 +60,8 @@ Things that are not obvious from reading one file.
   With `every_pnpm_store` (the app's `toolLeftovers` switch) each store is pruned by a pnpm that names it.
 - **Never delete or move a pnpm store.** From `v11` on its `links` folder holds the packages that global installs and some projects link into.
   A hard-link count does not tell either: on APFS pnpm clones, so every file counts one. A prune also forgets a project it cannot see, so a
-  store that a project on a disconnected drive uses is locked ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)).
+  store that a project on a disconnected drive uses is locked. The list in `projects` holds absolute or relative links by release, so resolve
+  them before reading the drive ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)).
 - **pnpm up to 11.28.3 picks its store by writing in the folder it runs in.** An app opened from Finder runs in `/`, which
   is read-only, so `pnpm store path` failed with `EROFS` and the scan read that as no store. The app runs pnpm in the
   account's home, and tells pnpm and Corepack to ignore a version pinned in `~/package.json`, which pnpm 10 would

@@ -10,11 +10,14 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use super::dev_caches::tool_path;
 use super::run_tool;
 use crate::clean::fs_safe::is_dir_safe;
+use crate::clean::scan_context::LockReason;
 use crate::runner::{is_executable, CommandRunner};
 
 /// pnpm's home on macOS, and its default store in it.
@@ -23,12 +26,13 @@ pub(super) const DEFAULT_STORES: &str = "Library/pnpm/store";
 const STORE_PATH: &[&str] = &["store", "path"];
 
 /// Where installs live that carry their version in their path: the folder of
-/// versions, and what to run below one. Corepack's pnpm 12 is a script that
-/// downloads the program beside it, so only the program counts.
+/// versions, and what to run below one. Corepack's pnpm 12 is a script, not
+/// executable, that downloads the program into its package's own folder, so
+/// only the program counts.
 const VERSIONED: &[(&str, &[&str])] = &[
     (
         ".cache/node/corepack/v1/pnpm",
-        &["bin/pnpm-native", "bin/pnpm.mjs", "bin/pnpm.cjs"],
+        &["pnpm-native", "bin/pnpm.mjs", "bin/pnpm.cjs"],
     ),
     ("Library/pnpm/.tools/pnpm", &["bin/pnpm"]),
     (
@@ -47,16 +51,29 @@ pub(super) struct Store {
     pub pnpm: Option<String>,
 }
 
-/// Every store found, sorted by path. Installed pnpms are asked until each
-/// store on disk has one, so a Mac with one store runs one command.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Found {
+    /// Sorted by path.
+    pub stores: Vec<Store>,
+    /// Why a pnpm that was asked could not run: a store without a pnpm may be
+    /// that one's.
+    pub failed: Option<String>,
+}
+
+/// One scan's search, which the store's own category and the one that lists
+/// the folder a store may lie in both need.
+pub(super) type SharedStores = Arc<OnceLock<Found>>;
+
+/// Every store found. Installed pnpms are asked until each store on disk has
+/// one, so a Mac with one store runs one command.
 pub(super) fn stores(
     runner: &dyn CommandRunner,
     home: &Path,
     cancelled: &dyn Fn() -> bool,
-) -> Vec<Store> {
+) -> Found {
     let mut folders = BTreeSet::from([home.join(DEFAULT_STORES)]);
     let mut owned: Vec<Store> = Vec::new();
-    ask(runner, home, &mut |pnpm, path| {
+    let failed = ask(runner, home, cancelled, &mut |pnpm, path| {
         if let Some(parent) = path.parent() {
             folders.insert(parent.to_path_buf());
         }
@@ -66,11 +83,10 @@ pub(super) fn stores(
                 pnpm: Some(pnpm.to_string()),
             });
         }
-        let all_owned = folders
+        folders
             .iter()
             .flat_map(|folder| stores_in(folder))
-            .all(|found| owned.iter().any(|store| store.path == found));
-        cancelled() || all_owned
+            .all(|found| owned.iter().any(|store| store.path == found))
     });
     for path in folders.iter().flat_map(|folder| stores_in(folder)) {
         if !owned.iter().any(|store| store.path == path) {
@@ -78,13 +94,16 @@ pub(super) fn stores(
         }
     }
     owned.sort_by(|a, b| a.path.cmp(&b.path));
-    owned
+    Found {
+        stores: owned,
+        failed,
+    }
 }
 
 /// The installed pnpm that names `store` as its own now.
 pub(super) fn pnpm_of(runner: &dyn CommandRunner, home: &Path, store: &Path) -> Option<String> {
     let mut found = None;
-    ask(runner, home, &mut |pnpm, path| {
+    ask(runner, home, &|| false, &mut |pnpm, path| {
         if path == store {
             found = Some(pnpm.to_string());
         }
@@ -103,39 +122,130 @@ pub(super) fn release(runner: &dyn CommandRunner, pnpm: &str) -> Option<String> 
     }
 }
 
-/// The drive a project registered in `store` is on, when that drive is not
-/// connected: a prune would forget the project and drop the packages it links
-/// to. `Err` when the store's list of projects cannot be read.
-pub(super) fn disconnected_drive(store: &Path, volumes: &Path) -> io::Result<Option<String>> {
-    let projects = match std::fs::read_dir(store.join("projects")) {
+/// Why a prune of `store` could drop packages a project still needs. A prune
+/// removes what no project in the store's list links to, and drops from that
+/// list each project whose folder it cannot find.
+pub(super) fn unsafe_to_prune(
+    store: &Path,
+    volumes: &Path,
+    is_mounted: &dyn Fn(&Path) -> bool,
+) -> Option<LockReason> {
+    let unknown = |detail: String| Some(LockReason::Unknown { detail });
+    // pnpm 10 fills `links` only only for who asks, and not every release of it
+    // writes the project down.
+    let format = store.file_name().and_then(|name| format_of(name.to_str()?));
+    if format.is_none_or(|format| format < 11) && !children(&store.join("links")).is_empty() {
+        return unknown("projects its pnpm did not record may link into it".into());
+    }
+    let list = store.join("projects");
+    let projects = match std::fs::read_dir(&list) {
         Ok(projects) => projects,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => return unknown(format!("its list of projects could not be read: {error}")),
     };
     for entry in projects {
-        // Each entry is a link to the project's folder; anything else names none.
-        let Ok(project) = std::fs::read_link(entry?.path()) else {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                return unknown(format!("its list of projects could not be read: {error}"))
+            }
+        };
+        // Each entry is a link to the project's folder, absolute or relative
+        // to the list by release; anything else names no project.
+        let Ok(link) = std::fs::read_link(entry.path()) else {
             continue;
         };
-        let Some(drive) = project
-            .strip_prefix(volumes)
-            .ok()
-            .and_then(|inside| inside.components().next())
-        else {
-            continue;
-        };
-        if std::fs::symlink_metadata(volumes.join(drive)).is_err() {
-            return Ok(Some(drive.as_os_str().to_string_lossy().into_owned()));
+        let project = follow(&list.join(link));
+        if let Ok(inside) = project.strip_prefix(volumes) {
+            if let Some(drive) = inside.components().next() {
+                if !is_mounted(&volumes.join(drive)) {
+                    return Some(LockReason::DriveDisconnected {
+                        drive: drive.as_os_str().to_string_lossy().into_owned(),
+                    });
+                }
+            }
+        }
+        // A pnpm before 11.29 takes a project it may not read for one that
+        // uses nothing.
+        for folder in [project.join("node_modules"), project] {
+            match std::fs::read_dir(&folder) {
+                Ok(_) => {}
+                Err(error) if is_absent(&error) => {}
+                Err(error) => {
+                    return unknown(format!("{} could not be read: {error}", folder.display()))
+                }
+            }
         }
     }
-    Ok(None)
+    None
+}
+
+fn is_absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+/// Whether another drive is mounted at `drive`, a folder of `/Volumes`: a
+/// plain folder left there by a program that wrote to a missing drive is not
+/// one. The startup disk is a link to `/`.
+pub(super) fn is_mounted(drive: &Path) -> bool {
+    let (Ok(found), Some(Ok(parent))) = (
+        std::fs::symlink_metadata(drive),
+        drive.parent().map(std::fs::symlink_metadata),
+    ) else {
+        return false;
+    };
+    found.file_type().is_symlink() || found.dev() != parent.dev()
+}
+
+/// `path` with its links and `..` followed as far as folders exist, and the
+/// rest kept as written: where a folder on a missing drive would be.
+fn follow(path: &Path) -> PathBuf {
+    /// As many as macOS follows (`MAXSYMLINKS`).
+    const MOST_LINKS: usize = 32;
+    let mut links = 0;
+    let mut at = PathBuf::new();
+    let mut rest: Vec<PathBuf> = parts(path);
+    while let Some(part) = rest.pop() {
+        if part == Path::new("..") {
+            at.pop();
+            continue;
+        }
+        let next = at.join(&part);
+        match std::fs::read_link(&next) {
+            Ok(target) if links < MOST_LINKS => {
+                links += 1;
+                rest.extend(parts(&target));
+            }
+            _ => at = next,
+        }
+    }
+    at
+}
+
+/// The components of `path`, last first; joining `/` starts over from the root.
+fn parts(path: &Path) -> Vec<PathBuf> {
+    path.components()
+        .rev()
+        .filter(|part| *part != Component::CurDir)
+        .map(|part| PathBuf::from(part.as_os_str()))
+        .collect()
 }
 
 /// Asks the installed pnpms for their store, one after another, until `done`
 /// says so: the one the app finds first, then the newest of each major
 /// version, then the ones whose path does not say a version. A pnpm that does
-/// not answer gives way to the next newest of its major version.
-fn ask(runner: &dyn CommandRunner, home: &Path, done: &mut dyn FnMut(&str, PathBuf) -> bool) {
+/// not answer gives way to the next newest of its major version. Returns why
+/// one could not run, if any.
+fn ask(
+    runner: &dyn CommandRunner,
+    home: &Path,
+    cancelled: &dyn Fn() -> bool,
+    done: &mut dyn FnMut(&str, PathBuf) -> bool,
+) -> Option<String> {
+    let mut failed = None;
     let mut answered: BTreeSet<u64> = BTreeSet::new();
     let bare = runner.which("pnpm").then(|| (None, "pnpm".to_string()));
     let versioned = versioned(home)
@@ -143,20 +253,26 @@ fn ask(runner: &dyn CommandRunner, home: &Path, done: &mut dyn FnMut(&str, PathB
         .map(|(version, path)| (version.first().copied(), path));
     let plain = plain(home).into_iter().map(|path| (None, path));
     for (major, pnpm) in bare.into_iter().chain(versioned).chain(plain) {
+        if cancelled() {
+            break;
+        }
         if major.is_some_and(|major| answered.contains(&major)) {
             continue;
         }
-        let Ok(Some(path)) = tool_path(runner, &pnpm, STORE_PATH) else {
-            continue;
+        let path = match tool_path(runner, &pnpm, STORE_PATH) {
+            Ok(Some(path)) if path.is_absolute() => path,
+            Ok(_) => continue,
+            Err(error) => {
+                failed.get_or_insert(error.to_string());
+                continue;
+            }
         };
-        if !path.is_absolute() {
-            continue;
-        }
         answered.extend(major);
         if done(&pnpm, path) {
-            return;
+            break;
         }
     }
+    failed
 }
 
 /// Installs whose path names their version, newest first.
@@ -187,12 +303,15 @@ fn versioned(home: &Path) -> Vec<(Vec<u64>, String)> {
     }
     // pnpm 11 and later keep the releases projects pin in a store of their own.
     for format in children(&home.join(PNPM_HOME).join("package-manager-store")) {
-        add(&format.join("links/@pnpm/exe"), &|folder| {
-            children(folder)
-                .into_iter()
-                .map(|build| build.join("bin/pnpm"))
-                .collect()
-        });
+        // pnpm 12 is the package `pnpm`; the programs before it were `@pnpm/exe`.
+        for package in ["links/@pnpm/exe", "links/@/pnpm"] {
+            add(&format.join(package), &|folder| {
+                children(folder)
+                    .into_iter()
+                    .map(|build| build.join("bin/pnpm"))
+                    .collect()
+            });
+        }
     }
     found.sort_by(|a, b| b.cmp(a));
     found
@@ -218,15 +337,20 @@ fn stores_in(folder: &Path) -> Vec<PathBuf> {
     children(folder)
         .into_iter()
         .filter(|path| {
-            let format = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .and_then(|name| name.strip_prefix('v'));
-            format.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            path.file_name()
+                .and_then(|name| format_of(name.to_str()?))
+                .is_some()
                 && is_dir_safe(path)
                 && is_dir_safe(&path.join("files"))
         })
         .collect()
+}
+
+/// 11 for `v11`.
+fn format_of(name: &str) -> Option<u32> {
+    let digits = name.strip_prefix('v')?;
+    let is_number = digits.bytes().all(|b| b.is_ascii_digit());
+    is_number.then(|| digits.parse().ok()).flatten()
 }
 
 /// `12.18.0` as numbers; `None` for a pre-release or anything else.

@@ -300,16 +300,16 @@ fn the_app_runs_pnpm_in_the_home_and_other_tools_where_it_runs_itself() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// pnpm 10 downloads the version `~/package.json` pins, during a scan too.
+/// pnpm 10 and 11 download the version `~/package.json` pins, during a scan too.
 #[test]
 fn the_apps_pnpm_ignores_a_version_the_home_pins() {
     let home = fixture_dir("tool-pin");
-    let body = "echo \"$npm_config_manage_package_manager_versions|$COREPACK_ENABLE_PROJECT_SPEC\"";
+    let body = "echo \"$npm_config_manage_package_manager_versions|$COREPACK_ENABLE_PROJECT_SPEC|$pnpm_config_pm_on_fail\"";
     write_tool(&home, "pnpm", body);
     let lookup = ToolLookup::new(Some(home.as_os_str().to_owned()), Vec::new())
         .with_user_tools(Some(home.clone()));
     let outcome = ToolRunner::new(lookup).output("pnpm", &[], GENEROUS);
-    assert_eq!(outcome.expect("the probe runs").stdout, "false|0\n");
+    assert_eq!(outcome.expect("the probe runs").stdout, "false|0|ignore\n");
     let _ = std::fs::remove_dir_all(&home);
 }
 

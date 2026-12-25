@@ -17,7 +17,7 @@ fn store(home: &Path, format: &str) -> PathBuf {
 
 fn corepack(home: &Path, version: &str, file: &str) -> String {
     let versions = home.join(".cache/node/corepack/v1/pnpm");
-    program(&versions.join(version).join("bin").join(file))
+    program(&versions.join(version).join(file))
 }
 
 fn names(runner: MockRunner, pnpm: &str, store: &Path) -> MockRunner {
@@ -25,7 +25,7 @@ fn names(runner: MockRunner, pnpm: &str, store: &Path) -> MockRunner {
 }
 
 fn found(runner: &MockRunner, home: &Path) -> Vec<Store> {
-    stores(runner, home, &|| false)
+    stores(runner, home, &|| false).stores
 }
 
 fn owned(path: &Path, pnpm: &str) -> Store {
@@ -55,7 +55,7 @@ fn each_store_gets_the_newest_installed_pnpm_that_names_it() {
 fn one_store_with_its_pnpm_asks_no_other() {
     let home = tempfile::tempdir().unwrap();
     let v11 = store(home.path(), "v11");
-    corepack(home.path(), "10.1.0", "pnpm.cjs");
+    corepack(home.path(), "10.1.0", "bin/pnpm.cjs");
     let runner = names(MockRunner::new().with_which("pnpm"), "pnpm", &v11);
     assert_eq!(found(&runner, home.path()), [owned(&v11, "pnpm")]);
     assert_eq!(runner.output_calls.lock().unwrap().len(), 1);
@@ -97,7 +97,8 @@ fn every_place_an_install_can_be_is_searched() {
     let pnpm_home = home.path().join(PNPM_HOME);
     let mut expected = vec![
         program(&pnpm_home.join("package-manager-store/v11/links/@pnpm/exe/12.9.0/ab12/bin/pnpm")),
-        corepack(home.path(), "11.2.0", "pnpm.mjs"),
+        program(&pnpm_home.join("package-manager-store/v11/links/@/pnpm/12.3.4/cd34/bin/pnpm")),
+        corepack(home.path(), "11.2.0", "bin/pnpm.mjs"),
         program(&pnpm_home.join(".tools/pnpm/10.17.1/bin/pnpm")),
         program(
             &home
@@ -108,7 +109,7 @@ fn every_place_an_install_can_be_is_searched() {
     let listed: Vec<String> = versioned(home.path()).into_iter().map(|(_, p)| p).collect();
     assert_eq!(listed, expected, "newest first");
     expected.push(program(&pnpm_home.join("pnpm")));
-    assert!(plain(home.path()).contains(&expected[4]));
+    assert!(plain(home.path()).contains(&expected[5]));
 }
 
 #[test]
@@ -122,28 +123,107 @@ fn only_real_store_folders_count() {
     assert_eq!(stores_in(&folder), [v10]);
 }
 
+/// A pnpm that could not run may be the one a store waits for.
 #[test]
-fn a_store_a_disconnected_drive_uses_is_named() {
+fn a_pnpm_that_cannot_run_is_told_from_none_installed() {
+    let home = tempfile::tempdir().unwrap();
+    store(home.path(), "v11");
+    let timeout = crate::runner::CommandError::Timeout {
+        bin: "pnpm".into(),
+        timeout_ms: 30_000,
+    };
+    let runner = MockRunner::new()
+        .with_which("pnpm")
+        .with_output("pnpm", STORE_PATH, Err(timeout));
+    let all = stores(&runner, home.path(), &|| false);
+    assert_eq!(all.stores[0].pnpm, None);
+    assert!(all.failed.is_some());
+    let none = stores(&MockRunner::new(), home.path(), &|| false);
+    assert_eq!((none.stores.len(), none.failed), (1, None));
+}
+
+/// A home and a `Volumes` with one drive in, both by their real paths.
+fn drives() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    let volumes = root.path().join("Volumes");
-    std::fs::create_dir_all(volumes.join("Here")).unwrap();
-    let v11 = store(root.path(), "v11");
-    assert_eq!(disconnected_drive(&v11, &volumes).unwrap(), None, "no list");
-    let projects = v11.join("projects");
-    std::fs::create_dir_all(&projects).unwrap();
+    let real = root.path().canonicalize().unwrap();
+    std::fs::create_dir_all(real.join("Volumes/Here")).unwrap();
+    // What a program left behind that wrote to a drive after it was gone.
+    std::fs::create_dir_all(real.join("Volumes/Left/app")).unwrap();
+    let store = store(&real, "v11");
+    std::fs::create_dir_all(store.join("projects")).unwrap();
+    (root, store, real.join("Volumes"))
+}
+
+fn lock(store: &Path, volumes: &Path) -> Option<LockReason> {
+    unsafe_to_prune(store, volumes, &|drive| drive.ends_with("Here"))
+}
+
+fn missing(drive: &str) -> Option<LockReason> {
+    let drive = drive.into();
+    Some(LockReason::DriveDisconnected { drive })
+}
+
+/// pnpm 10, 11 up to 11.28 and some 12 releases write the link relative to the list,
+/// later ones absolute.
+#[test]
+fn a_store_a_project_on_a_disconnected_drive_uses_is_locked() {
+    let (_root, store, volumes) = drives();
+    let real = volumes.parent().unwrap();
+    let link = store.join("projects/a");
+    let up = "../".repeat(store.join("projects").components().count() - 1);
+    let relative = |path: PathBuf| format!("{up}{}", path.strip_prefix("/").unwrap().display());
     // A deleted project on a connected drive, and one that was on this Mac.
-    symlink(volumes.join("Here/gone"), projects.join("a")).unwrap();
-    symlink(root.path().join("gone"), projects.join("b")).unwrap();
-    assert_eq!(disconnected_drive(&v11, &volumes).unwrap(), None);
-    symlink(volumes.join("Work Disk/app"), projects.join("c")).unwrap();
-    assert_eq!(
-        disconnected_drive(&v11, &volumes).unwrap().as_deref(),
-        Some("Work Disk")
-    );
-    std::fs::remove_file(projects.join("c")).unwrap();
-    std::fs::remove_file(projects.join("a")).unwrap();
-    std::fs::remove_file(projects.join("b")).unwrap();
-    std::fs::remove_dir(&projects).unwrap();
-    std::fs::write(&projects, "").unwrap();
-    assert!(disconnected_drive(&v11, &volumes).is_err(), "unread");
+    for gone in [volumes.join("Here/gone"), real.join("gone")] {
+        symlink(relative(gone), &link).unwrap();
+        assert_eq!(lock(&store, &volumes), None);
+        std::fs::remove_file(&link).unwrap();
+    }
+    symlink(volumes.join("Work Disk"), real.join("work")).unwrap();
+    let away = volumes.join("Work Disk/app");
+    for (project, drive) in [
+        (away.clone(), "Work Disk"),
+        (relative(away).into(), "Work Disk"),
+        (real.join("work/app"), "Work Disk"),
+        (volumes.join("Left/app"), "Left"),
+    ] {
+        symlink(&project, &link).unwrap();
+        assert_eq!(lock(&store, &volumes), missing(drive), "{project:?}");
+        std::fs::remove_file(&link).unwrap();
+    }
+}
+
+#[test]
+fn only_a_mounted_drive_or_the_link_to_the_startup_disk_counts() {
+    let (_root, _store, volumes) = drives();
+    assert!(!is_mounted(&volumes.join("Left")), "a plain folder");
+    assert!(!is_mounted(&volumes.join("Nothing")));
+    symlink("/", volumes.join("Macintosh HD")).unwrap();
+    assert!(is_mounted(&volumes.join("Macintosh HD")));
+}
+
+#[test]
+fn a_store_whose_users_cannot_be_told_is_locked() {
+    let unknown = |store: &Path, volumes: &Path| {
+        matches!(lock(store, volumes), Some(LockReason::Unknown { .. }))
+    };
+    let (_root, v11, volumes) = drives();
+    let real = volumes.parent().unwrap();
+    let modules = real.join("app/node_modules");
+    std::fs::create_dir_all(&modules).unwrap();
+    symlink(real.join("app"), v11.join("projects/a")).unwrap();
+    assert_eq!(lock(&v11, &volumes), None);
+    // Root reads any folder, so a loop of links stands in for a refused one.
+    std::fs::remove_dir(&modules).unwrap();
+    symlink("node_modules", &modules).unwrap();
+    assert!(unknown(&v11, &volumes), "a project that cannot be read");
+
+    let v10 = store(real, "v10");
+    assert_eq!(lock(&v10, &volumes), None, "no list, nothing links into it");
+    std::fs::create_dir_all(v10.join("links/is-odd")).unwrap();
+    assert!(unknown(&v10, &volumes), "pnpm 10 records not every project");
+
+    std::fs::remove_dir_all(v11.join("projects")).unwrap();
+    assert_eq!(lock(&v11, &volumes), None, "no list");
+    std::fs::write(v11.join("projects"), "").unwrap();
+    assert!(unknown(&v11, &volumes), "a list that cannot be read");
 }

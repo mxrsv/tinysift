@@ -8,6 +8,7 @@ use super::browser_caches::{browser_of, claimed_folders};
 use super::dev_caches::tool_path;
 use super::headless_chrome::{self, HEADLESS_CHROME};
 use super::never_cache::holds_user_data;
+use super::pnpm_stores::{self, SharedStores};
 use super::purged_caches::{real_pip, PIP_FOLDER};
 use super::{execute_per_item, run_tool, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
@@ -169,6 +170,9 @@ pub struct UserCaches {
     owners: Mutex<HashMap<String, Option<Owner>>>,
     /// Chrome's headless cache is listed on its own (`CleanOptions::headless_chrome`).
     headless_chrome: bool,
+    /// The pnpm stores of this scan, when `pnpm` lists every one
+    /// (`CleanOptions::every_pnpm_store`).
+    stores: Option<SharedStores>,
 }
 
 impl UserCaches {
@@ -177,12 +181,18 @@ impl UserCaches {
             runner,
             owners: Mutex::new(HashMap::new()),
             headless_chrome: false,
+            stores: None,
         }
     }
 
-    pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
+    pub(super) fn with_options(
+        opts: &CleanOptions,
+        runner: Arc<dyn CommandRunner>,
+        stores: SharedStores,
+    ) -> Self {
         Self {
             headless_chrome: opts.headless_chrome,
+            stores: opts.every_pnpm_store.then_some(stores),
             ..Self::with_runner(runner)
         }
     }
@@ -375,6 +385,14 @@ impl UserCaches {
     ) -> Result<Vec<CleanItem>> {
         let mut claimed = claimed_folders(ctx, home);
         claimed.extend(self.tool_claimed());
+        // A store kept in here is only ever pruned by its pnpm, a locked one
+        // not at all: a folder around it must not carry it along.
+        if let Some(stores) = &self.stores {
+            let found = stores.get_or_init(|| {
+                pnpm_stores::stores(self.runner.as_ref(), home, &|| ctx.is_cancelled())
+            });
+            claimed.extend(found.stores.iter().map(|store| store.path.clone()));
+        }
         let headless = home.join(HEADLESS_CHROME);
         let mut own = None;
         // Both real folders: Clean refuses a path below a symlink.
@@ -1203,6 +1221,46 @@ mod tests {
         assert_eq!(names(&alone).len(), 3, "{:?}", names(&alone));
     }
 
+    /// A store kept in `~/Library/Caches` goes with no folder around it, also
+    /// when no pnpm can clean it.
+    #[test]
+    fn a_pnpm_store_in_the_caches_is_never_part_of_an_item() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let folder = h.join(CACHES).join("pnpm");
+        let (v10, v11) = (folder.join("store/v10"), folder.join("store/v11"));
+        for part in [
+            v10.join("files"),
+            v11.join("files"),
+            folder.join("metadata"),
+        ] {
+            std::fs::create_dir_all(&part).unwrap();
+            std::fs::write(part.join("f"), [1u8; 8192]).unwrap();
+        }
+        let runner = || {
+            let path = format!("{}\n", v11.display());
+            Arc::new(MockRunner::new().with_which("pnpm").with_exit(
+                "pnpm",
+                &["store", "path"],
+                0,
+                &path,
+            ))
+        };
+        let scan = |every: bool| {
+            let options = CleanOptions {
+                every_pnpm_store: every,
+                ..CleanOptions::default()
+            };
+            let caches = UserCaches::with_options(&options, runner(), SharedStores::default());
+            let items = caches
+                .list_home_caches(&ScanContext::unchecked(), h)
+                .unwrap();
+            items.into_iter().map(|item| item.path).collect::<Vec<_>>()
+        };
+        assert_eq!(scan(false), std::slice::from_ref(&folder));
+        assert_eq!(scan(true), [folder.join("metadata")]);
+    }
+
     /// An open Chrome holds its own caches, not what headless runs left, once
     /// the scan asks for those on their own.
     #[test]
@@ -1232,7 +1290,8 @@ mod tests {
                 pgrep,
                 "",
             );
-            let caches = UserCaches::with_options(&options, Arc::new(runner));
+            let caches =
+                UserCaches::with_options(&options, Arc::new(runner), SharedStores::default());
             let ctx = ScanContext::new(None, &chrome);
             let items = caches.list_home_caches(&ctx, h).unwrap();
             let paths: Vec<PathBuf> = items.into_iter().map(|item| item.path).collect();

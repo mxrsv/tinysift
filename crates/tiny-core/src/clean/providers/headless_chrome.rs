@@ -19,7 +19,8 @@ pub(super) const HEADLESS_CHROME: &str = "Library/Caches/Google/Chrome-headless"
 pub(super) const OWNER: &str = "Google Chrome";
 /// `pgrep -f` pattern for a Chrome started with no window. It may match more
 /// (another program given both words), which only holds the folder back.
-pub(super) const HEADLESS_COMMAND_LINE: &str = "Google Chrome.* --headless( |=|$)";
+pub(super) const HEADLESS_COMMAND_LINE: &str =
+    "Google Chrome.* --?headless( |=|$)|chrome-headless-shell";
 const DAY: i64 = 24 * 60 * 60;
 
 /// The folder with its size and newest file, or nothing once it is noted as

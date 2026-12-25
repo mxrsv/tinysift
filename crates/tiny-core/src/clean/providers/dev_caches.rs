@@ -1,9 +1,11 @@
 use super::home;
+use crate::engine_error;
 use crate::error::Result;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::never_cache::root_sparing_user_data;
+use super::pnpm_stores::SharedStores;
 use super::tool_command::run_tool_command;
 use super::{
     execute_per_item, execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider,
@@ -222,11 +224,11 @@ const PNPM_LABEL: &str = "pnpm store";
 const PNPM_PRUNE: &[&str] = &["store", "prune"];
 
 /// `pgrep -f` pattern for a running pnpm: the native binary, `pnpm-native`
-/// (what Corepack's `pnpm.mjs` starts for pnpm 11 and later), or the
-/// `pnpm.cjs`/`pnpm.js` script Node runs for npm installs, whose process name
-/// is `node`. Anchored on a path component, so `pnpm-lock.yaml` or the store
+/// (what Corepack's `pnpm.mjs` starts for pnpm 12), its other names (`pn`,
+/// `pnpx`, `pnx`), or the script Node runs for npm installs, whose process
+/// name is `node`. Anchored on a path component, so `pnpm-lock.yaml` or the store
 /// path `…/pnpm/store` does not match.
-const PNPM_COMMAND_LINE: &str = "(^|/)pnpm(-native|\\.c?js)?( |$)";
+const PNPM_COMMAND_LINE: &str = "(^|/)(pnpm|pnpx|pn|pnx)(-native|\\.[cm]?js)?( |$)";
 
 /// Where macOS mounts other drives.
 const VOLUMES: &str = "/Volumes";
@@ -236,7 +238,12 @@ pub struct PnpmStore {
     /// Every store on the Mac, found from this home
     /// (`CleanOptions::every_pnpm_store`). `None`: only the store of the pnpm
     /// found first.
-    every: Option<PathBuf>,
+    every: Option<Every>,
+}
+
+struct Every {
+    home: PathBuf,
+    found: SharedStores,
 }
 
 impl PnpmStore {
@@ -247,25 +254,41 @@ impl PnpmStore {
         }
     }
 
-    pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
+    pub(super) fn with_options(
+        opts: &CleanOptions,
+        runner: Arc<dyn CommandRunner>,
+        found: SharedStores,
+    ) -> Self {
+        let home = opts.every_pnpm_store.then(home).flatten();
         Self {
             runner,
-            every: opts.every_pnpm_store.then(home).flatten(),
+            every: home.map(|home| Every { home, found }),
         }
     }
 
     /// Each store as an item its own pnpm prunes, or as a locked cache.
-    fn discover_every(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    fn discover_every(&self, ctx: &ScanContext<'_>, every: &Every) -> Result<Vec<CleanItem>> {
+        let runner = self.runner.as_ref();
+        let found = every
+            .found
+            .get_or_init(|| pnpm_stores::stores(runner, &every.home, &|| ctx.is_cancelled()));
+        if let (true, Some(failed)) = (found.stores.is_empty(), &found.failed) {
+            return Err(engine_error!("{failed}"));
+        }
         let mut items = Vec::new();
-        for store in pnpm_stores::stores(self.runner.as_ref(), home, &|| ctx.is_cancelled()) {
+        for store in &found.stores {
             let pnpm = match &store.pnpm {
-                None => Err(LockReason::NoMatchingPnpm),
+                None => Err(match &found.failed {
+                    None => LockReason::NoMatchingPnpm,
+                    Some(failed) => LockReason::Unknown {
+                        detail: failed.clone(),
+                    },
+                }),
                 Some(pnpm) => store_lock(&store.path).map_or(Ok(pnpm), Err),
             };
             match pnpm {
                 Err(reason) => {
-                    let worker = ScanContext::worker(ctx.cancel_flag());
-                    ctx.note_locked(&store.path, reason, dir_size_checked(&store.path, &worker));
+                    ctx.note_locked(&store.path, reason, dir_size_checked(&store.path, ctx));
                 }
                 Ok(pnpm) => {
                     let mut found =
@@ -280,19 +303,13 @@ impl PnpmStore {
                 }
             }
         }
-        items
+        Ok(items)
     }
 }
 
 /// Why a store that has its pnpm must not be pruned now.
 fn store_lock(store: &Path) -> Option<LockReason> {
-    match pnpm_stores::disconnected_drive(store, Path::new(VOLUMES)) {
-        Ok(None) => None,
-        Ok(Some(drive)) => Some(LockReason::DriveDisconnected { drive }),
-        Err(error) => Some(LockReason::Unknown {
-            detail: format!("its list of projects could not be read: {error}"),
-        }),
-    }
+    pnpm_stores::unsafe_to_prune(store, Path::new(VOLUMES), &pnpm_stores::is_mounted)
 }
 
 impl CleanProvider for PnpmStore {
@@ -320,7 +337,7 @@ impl CleanProvider for PnpmStore {
             || self
                 .every
                 .as_ref()
-                .is_some_and(|home| is_dir_safe(&home.join(pnpm_stores::DEFAULT_STORES)))
+                .is_some_and(|every| is_dir_safe(&every.home.join(pnpm_stores::DEFAULT_STORES)))
     }
     fn required_tool(&self) -> Option<&'static str> {
         Some("pnpm")
@@ -329,8 +346,8 @@ impl CleanProvider for PnpmStore {
         true
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        if let Some(home) = &self.every {
-            return Ok(self.discover_every(ctx, home));
+        if let Some(every) = &self.every {
+            return self.discover_every(ctx, every);
         }
         let path = match tool_path(self.runner.as_ref(), "pnpm", &["store", "path"])? {
             Some(p) => p,
@@ -363,11 +380,13 @@ impl CleanProvider for PnpmStore {
         self.runner.which("pnpm").then_some(DesktopTool::Prune)
     }
     fn run_desktop_tool(&self, item: &CleanItem) -> std::result::Result<(), String> {
-        let Some(home) = &self.every else {
+        let Some(every) = &self.every else {
             return run_tool_command(self.runner.as_ref(), "pnpm", PNPM_PRUNE);
         };
-        let pnpm = pnpm_stores::pnpm_of(self.runner.as_ref(), home, &item.path)
+        let pnpm = pnpm_stores::pnpm_of(self.runner.as_ref(), &every.home, &item.path)
             .ok_or_else(|| NO_PNPM.to_string())?;
+        // Sizing a large store and finding its pnpm take a while.
+        self.check_item(&item.path)?;
         run_tool_command(self.runner.as_ref(), &pnpm, PNPM_PRUNE)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
@@ -383,6 +402,7 @@ impl CleanProvider for PnpmStore {
                 Some(LockReason::DriveDisconnected { drive }) => Err(format!(
                     "a project that uses it is on {drive}, which is not connected"
                 )),
+                Some(LockReason::Unknown { detail }) => Err(detail),
                 Some(reason) => Err(format!("{reason:?}")),
             };
         }
@@ -874,7 +894,10 @@ mod tests {
     fn every(home: &Path, runner: Arc<MockRunner>) -> PnpmStore {
         PnpmStore {
             runner,
-            every: Some(home.to_path_buf()),
+            every: Some(Every {
+                home: home.to_path_buf(),
+                found: SharedStores::default(),
+            }),
         }
     }
 
@@ -978,6 +1001,9 @@ mod tests {
             "/usr/local/bin/pnpm",
             "node /Users/a/.nvm/versions/node/v24/lib/node_modules/corepack/dist/pnpm.js i",
             "node /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs store prune",
+            "node /a/.cache/node/corepack/v1/pnpm/11.29.1/bin/pnpm.mjs i",
+            "/opt/homebrew/bin/pn install",
+            "pnx create-app",
         ] {
             assert!(matches(pnpm), "{pnpm}");
         }
@@ -986,6 +1012,8 @@ mod tests {
             "ls /Users/a/Library/pnpm/store/v11",
             "node /a/node_modules/.pnpm/vite@5/node_modules/vite/bin/vite.js",
             "cat notpnpm",
+            "node /a/pn-tools/x.js",
+            "vim open",
             "zsh -c pnpmfile",
         ] {
             assert!(!matches(other), "{other}");

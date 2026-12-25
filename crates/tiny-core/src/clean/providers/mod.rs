@@ -428,10 +428,15 @@ pub fn all_providers_with(
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
     let pins = toolchains::PinWalk::new(dev_search_roots());
+    let stores = pnpm_stores::SharedStores::default();
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
-        Box::new(user_caches::UserCaches::with_options(opts, runner.clone())),
+        Box::new(user_caches::UserCaches::with_options(
+            opts,
+            runner.clone(),
+            stores.clone(),
+        )),
         Box::new(electron_app_caches::ElectronAppCaches::new()),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
@@ -439,7 +444,11 @@ pub fn all_providers_with(
         Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
-        Box::new(dev_caches::PnpmStore::with_options(opts, runner.clone())),
+        Box::new(dev_caches::PnpmStore::with_options(
+            opts,
+            runner.clone(),
+            stores,
+        )),
         Box::new(dev_caches::YarnCache::with_runner(runner.clone())),
         Box::new(dev_caches::UvCache::with_runner(runner.clone())),
         Box::new(purged_caches::BunCache::with_runner(runner.clone())),

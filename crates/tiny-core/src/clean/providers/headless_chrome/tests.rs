@@ -90,6 +90,8 @@ fn the_pattern_matches_a_chrome_with_no_window_only() {
         format!("{CHROME} --headless"),
         format!("{CHROME} --headless=new --remote-debugging-port=0"),
         format!("{CHROME} --disable-gpu --headless about:blank"),
+        format!("{CHROME} -headless"),
+        "/a/chrome-headless-shell-mac-arm64/chrome-headless-shell --user-data-dir=/t".to_string(),
     ] {
         assert!(matches(&headless), "{headless}");
     }

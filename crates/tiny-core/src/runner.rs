@@ -109,10 +109,12 @@ pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
 /// Finder has `/` as its folder, and `pnpm store path` (up to pnpm 11.28.3) picks
 /// the store by writing a test file in the folder it runs in: on the read-only
 /// system volume it exits non-zero, which reads as no store. In the home a
-/// `package.json` can pin another pnpm, which pnpm 10 would download and
-/// Corepack would refuse, so both are told to ignore the pin.
+/// `package.json` can pin another pnpm, which pnpm 10 would download, pnpm 11
+/// would too for `--version`, and Corepack would refuse, so each is told to
+/// ignore the pin.
 const PNPM_IN_HOME_ENV: &[(&str, &str)] = &[
     ("npm_config_manage_package_manager_versions", "false"),
+    ("pnpm_config_pm_on_fail", "ignore"),
     ("COREPACK_ENABLE_PROJECT_SPEC", "0"),
 ];
 
