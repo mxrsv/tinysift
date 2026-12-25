@@ -89,18 +89,21 @@ fn safari_caches(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+const SAFARI_REFUSED: &str = "macOS keeps Safari's data private without Full Disk Access";
+
 /// Records each of [`SAFARI_CACHE_ROOTS`] macOS refuses to look into, which
 /// is Safari's without Full Disk Access. [`safari_caches`] sees only folders
 /// it can check, so a refused one would otherwise read as no cache at all.
+/// Refused, not unreadable: the other browsers' figures and Clean stand.
 fn note_refused_safari(ctx: &ScanContext<'_>, home: &Path) {
     for root in SAFARI_CACHE_ROOTS {
         let root = home.join(root);
         let refused = SAFARI_NETWORK_CACHES
             .iter()
             .filter_map(|cache| fs::symlink_metadata(root.join(cache)).err())
-            .find(|error| error.kind() == io::ErrorKind::PermissionDenied);
-        if let Some(error) = refused {
-            ctx.note_unreadable(&root, &error);
+            .any(|error| error.kind() == io::ErrorKind::PermissionDenied);
+        if refused {
+            ctx.note_refused(&root, SAFARI_REFUSED.into());
         }
     }
 }

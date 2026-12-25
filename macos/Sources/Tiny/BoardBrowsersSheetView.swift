@@ -256,16 +256,17 @@ struct BoardBrowsersSheetView: View {
     /// Chrome's on-device AI model, after its profiles: its size and the way to Chrome's own switch. It has no tick, and the sheet's
     /// figures leave it out (`BrowserGroupModel.aiModelBytes`).
     private func aiModelRow(_ group: BrowserGroupModel) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s1) {
+        // Opening Chrome during a Clean, this sheet's or another's, would hold back the caches that Clean is taking.
+        let held = browsers.isWorking ? BoardBrowsersSheet.waitForClean : browsers.writeElsewhere().map(RunningScan.waitFor)
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
             HStack(spacing: Theme.Space.s3) {
                 Text(BrowsersCopy.aiModelTitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
                 Spacer(minLength: Theme.Space.s3)
                 Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption)
                     .lineLimit(1).fixedSize()
-                // Opening Chrome during a Clean would hold back the caches that Clean is taking.
                 BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
-                    .disabled(browsers.isWorking).opacity(browsers.isWorking ? Theme.Look.Board.dimmed : 1)
-                    .help(browsers.isWorking ? BoardBrowsersSheet.waitForClean : BrowsersCopy.aiModelAction)
+                    .disabled(held != nil).opacity(held == nil ? 1 : Theme.Look.Board.dimmed)
+                    .help(held ?? BrowsersCopy.aiModelAction)
             }
             caption(BrowsersCopy.aiModelDetail)
         }

@@ -485,7 +485,7 @@ that no cookie, login, preference, history, extension or site-storage file lies 
 for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
 (`SAFARI_NETWORK_CACHES`) in its container and in the older `~/Library/Caches/com.apple.Safari`, never the folder around it:
 WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. A root
-macOS refuses to look into (no Full Disk Access) is noted as unreadable, not read as empty
+macOS refuses to look into (no Full Disk Access) is noted as refused, so it does not read as empty and the other browsers stand
 ([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder

@@ -387,7 +387,8 @@ fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
         let ctx = ScanContext::new(None, &m);
         BrowserCaches::new().discover_in(&ctx, &home);
         let found = ctx.take_findings();
-        found.unreadable.into_keys().collect::<Vec<_>>()
+        assert!(found.unreadable.is_empty(), "the other browsers stand");
+        found.refused.into_keys().collect::<Vec<_>>()
     };
     assert!(noted().is_empty());
 
