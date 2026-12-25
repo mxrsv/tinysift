@@ -87,7 +87,12 @@ pub(super) fn stores(
     cancelled: &dyn Fn() -> bool,
 ) -> Found {
     let mut folders = BTreeSet::from([home.join(DEFAULT_STORES)]);
-    folders.extend(cache_folders(home));
+    let in_caches = cache_stores(home);
+    let on_disk = |folders: &BTreeSet<PathBuf>| {
+        let mut stores: BTreeSet<PathBuf> = in_caches.iter().cloned().collect();
+        stores.extend(folders.iter().flat_map(|folder| stores_in(folder)));
+        stores
+    };
     let mut owned: Vec<Store> = Vec::new();
     let unasked = ask(runner, home, cancelled, &mut |pnpm, path| {
         if let Some(parent) = path.parent() {
@@ -99,12 +104,11 @@ pub(super) fn stores(
                 pnpm: Some(pnpm.to_string()),
             });
         }
-        folders
+        on_disk(&folders)
             .iter()
-            .flat_map(|folder| stores_in(folder))
-            .all(|found| owned.iter().any(|store| store.path == found))
+            .all(|found| owned.iter().any(|store| store.path == *found))
     });
-    for path in folders.iter().flat_map(|folder| stores_in(folder)) {
+    for path in on_disk(&folders) {
         if !owned.iter().any(|store| store.path == path) {
             owned.push(Store { path, pnpm: None });
         }
@@ -114,6 +118,15 @@ pub(super) fn stores(
         stores: owned,
         unasked,
     }
+}
+
+/// Whether [`stores`] could find one: a store where it looks, or an installed
+/// pnpm to ask. Runs nothing.
+pub(super) fn may_exist(home: &Path) -> bool {
+    is_dir_safe(&home.join(DEFAULT_STORES))
+        || !versioned(home).is_empty()
+        || !plain(home).is_empty()
+        || !cache_stores(home).is_empty()
 }
 
 /// The installed pnpm that names `store` as its own now, or why none does.
@@ -358,26 +371,35 @@ fn plain(home: &Path) -> Vec<String> {
     .collect()
 }
 
-/// Folders of `~/Library/Caches` that hold a store by its shape. No pnpm may
-/// name one any more, and App Caches must not take it for a plain cache.
-fn cache_folders(home: &Path) -> Vec<PathBuf> {
-    let folders = children(&home.join("Library/Caches"));
+/// The stores in `~/Library/Caches` by their shape. No pnpm may name one any
+/// more, and App Caches must not take it for a plain cache.
+fn cache_stores(home: &Path) -> Vec<PathBuf> {
+    let caches = home.join("Library/Caches");
     let named = |path: &PathBuf| {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         name == "store" || name.contains("pnpm")
     };
-    // Below the first level by name only: some caches hold thousands of folders.
-    let nested: Vec<PathBuf> = folders
-        .iter()
-        .filter(|folder| named(folder) && is_dir_safe(folder))
-        .flat_map(|folder| children(folder))
-        .filter(named)
-        .collect();
-    folders
-        .into_iter()
-        .chain(nested)
-        .filter(|folder| is_dir_safe(folder) && !stores_in(folder).is_empty())
-        .collect()
+    let mut stores = stores_in(&caches);
+    for folder in children(&caches).iter().filter(|path| is_dir_safe(path)) {
+        let inside = children(folder);
+        // Below the first level by name only: some caches hold thousands of folders.
+        let nested = inside
+            .iter()
+            .filter(|path| named(path) && is_dir_safe(path));
+        stores.extend(nested.flat_map(|path| stores_in(path)));
+        stores.extend(inside.into_iter().filter(|path| is_store(path)));
+    }
+    stores.retain(|store| holds_packages(store));
+    stores
+}
+
+/// Whether `store` files its content as pnpm does, by the first two digits
+/// of its hash (`files/0a`): any app may keep a cache in `v1/files`.
+fn holds_packages(store: &Path) -> bool {
+    children(&store.join("files")).iter().any(|path| {
+        let name = path.file_name().unwrap_or_default().as_encoded_bytes();
+        name.len() == 2 && name.iter().all(u8::is_ascii_hexdigit) && is_dir_safe(path)
+    })
 }
 
 /// The stores in `folder`: real folders named by their format (`v11`) that
@@ -385,14 +407,16 @@ fn cache_folders(home: &Path) -> Vec<PathBuf> {
 fn stores_in(folder: &Path) -> Vec<PathBuf> {
     children(folder)
         .into_iter()
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| format_of(name.to_str()?))
-                .is_some()
-                && is_dir_safe(path)
-                && is_dir_safe(&path.join("files"))
-        })
+        .filter(|path| is_store(path))
         .collect()
+}
+
+fn is_store(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| format_of(name.to_str()?))
+        .is_some()
+        && is_dir_safe(path)
+        && is_dir_safe(&path.join("files"))
 }
 
 /// 11 for `v11`.

@@ -50,7 +50,7 @@ sees why not.
    Chrome runs with `--headless`, or `chrome-headless-shell` runs, and while any file in it changed in the last 24 hours
    ([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)).
 5. **Around a store.** App Caches never offers a folder that holds a store, locked or not: the store is cut out of it,
-   whether a pnpm names it or only its shape (`v11/files`) shows it.
+   whether a pnpm names it or only its shape (`v11/files/0a`) shows it.
 6. **Before acting**, core repeats the checks: pnpm is not running, no drive is missing, a pnpm still names the store; no headless Chrome,
    nothing recent.
 7. **A locked line** is always visible under its group, has nothing to press, and is dropped when a Kept rule covers it. A group that holds
@@ -69,6 +69,8 @@ sees why not.
 - `pnpm store prune` also clears pnpm's metadata cache and, from pnpm 12, pinned releases, Python environments and Cargo crates it no longer
   uses. The row's words name only the packages.
 - pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Not measured on a Mac.
+- A store in the caches that no pnpm names is searched for in `~/Library/Caches`, in each folder there, and in a folder below one named
+  `store` or `*pnpm*`. One deeper than that stays part of its App Caches folder.
 
 ## Acceptance criteria
 

@@ -121,19 +121,27 @@ fn a_store_in_the_caches_is_found_by_its_shape() {
     let caches = home.path().join("Library/Caches");
     let plain = caches.join("pnpm-store/v10");
     let nested = caches.join("pnpm/store/v3");
-    for store in [&plain, &nested] {
-        std::fs::create_dir_all(store.join("files")).unwrap();
+    // Below a folder whose name says nothing, and in the caches themselves.
+    let hidden = caches.join("my-tool/pnpm-store/v10");
+    let bare = caches.join("v10");
+    for store in [&plain, &nested, &hidden, &bare] {
+        std::fs::create_dir_all(store.join("files/0a")).unwrap();
     }
+    // Another app's cache that only looks a little like one.
+    std::fs::create_dir_all(caches.join("com.some.app/v1/files/images")).unwrap();
     let older = corepack(home.path(), "10.4.0", "bin/pnpm.cjs");
     let runner = names(MockRunner::new().with_which("pnpm"), "pnpm", &v11);
     let runner = names(runner, &older, &plain);
-    let alone = Store {
-        path: nested,
-        pnpm: None,
-    };
+    let alone = |path: PathBuf| Store { path, pnpm: None };
     assert_eq!(
         found(&runner, home.path()),
-        [alone, owned(&plain, &older), owned(&v11, "pnpm")]
+        [
+            alone(hidden),
+            alone(nested),
+            owned(&plain, &older),
+            alone(bare),
+            owned(&v11, "pnpm")
+        ]
     );
 }
 

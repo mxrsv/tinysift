@@ -335,7 +335,7 @@ impl CleanProvider for PnpmStore {
             || self
                 .every
                 .as_ref()
-                .is_some_and(|every| is_dir_safe(&every.home.join(pnpm_stores::DEFAULT_STORES)))
+                .is_some_and(|every| pnpm_stores::may_exist(&every.home))
     }
     fn required_tool(&self) -> Option<&'static str> {
         Some("pnpm")
@@ -901,6 +901,27 @@ mod tests {
         std::fs::create_dir_all(store.join("files")).unwrap();
         std::fs::write(store.join("files/f"), [1u8; 8192]).unwrap();
         store
+    }
+
+    /// App Caches cuts such a store out, so the category must still run to
+    /// list it.
+    #[test]
+    fn a_store_found_only_in_the_caches_is_listed_without_any_pnpm() {
+        let home = tempfile::tempdir().unwrap();
+        let pnpm = every(home.path(), Arc::new(MockRunner::new()));
+        assert!(!pnpm.available());
+        let store = home.path().join("Library/Caches/pnpm-store/v10");
+        std::fs::create_dir_all(store.join("files/0a")).unwrap();
+        std::fs::write(store.join("files/0a/f"), [1u8; 8192]).unwrap();
+        assert!(pnpm.available());
+        let ctx = ScanContext::unchecked();
+        assert!(pnpm.discover(&ctx).unwrap().is_empty());
+        let locked = ctx.take_findings().locked;
+        assert_eq!(locked.len(), 1);
+        assert_eq!(
+            (&locked[0].path, &locked[0].reason),
+            (&store, &LockReason::NoMatchingPnpm)
+        );
     }
 
     /// The store's own pnpm prunes it, in either delete mode: no route moves
