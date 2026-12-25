@@ -41,7 +41,7 @@ const OPTIONS: UninstallOptions = UninstallOptions {
     shallow: false,
     leftovers_only: false,
     force: false,
-    by_name: tiny_core::options::NameSearch::On,
+    by_name: tiny_core::options::NameSearch::Narrow,
 };
 
 /// The real engine.

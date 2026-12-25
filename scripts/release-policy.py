@@ -170,6 +170,8 @@ def verify_feed_file(feed_file, candidate_version, candidate_build, expected_url
     require(url == expected_url, f'Generated feed enclosure URL mismatch: {url}')
     require(length == str(int(expected_length)), f'Generated feed enclosure length mismatch: {length} != {expected_length}')
     require(valid_ed_signature(signature), 'Generated feed entry is missing a valid 64-byte sparkle:edSignature')
+    # generate_appcast writes this for an app without Intel code, and Sparkle then offers the update to no Intel Mac.
+    require(ET.parse(feed_file).find(f'.//{SPARKLE}hardwareRequirements') is None, 'Generated feed excludes Intel Macs')
     return signature.strip()
 
 
@@ -268,9 +270,12 @@ def cask_update(candidate_version, sha):
     require(new_version >= old_version, 'Cask already offers a newer release')
     if new_version == old_version:
         require(hashes[0] == sha, 'Cask has the same version with different archive bytes')
-        return None
     updated = text.replace(f'  version "{versions[0]}"', f'  version "{candidate_version}"')
     updated = updated.replace(f'  sha256 "{hashes[0]}"', f'  sha256 "{sha}"')
+    # The app runs on Intel too, so Homebrew must not refuse it there.
+    updated = re.sub(r'^  depends_on arch: :arm64\n', '', updated, flags=re.MULTILINE)
+    if updated == text:
+        return None
     return {'message': f'feat(tinysift): update to {candidate_version}', 'sha': data['sha'],
             'content': base64.b64encode(updated.encode()).decode()}
 

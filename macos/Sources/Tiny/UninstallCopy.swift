@@ -103,12 +103,12 @@ enum UninstallCopy {
     }
 
     /// The one line under a row: what a data item holds, or why an item is never moved.
-    /// `app` is the name the list shows, for a folder the app names differently.
-    static func note(for item: FfiUninstallItem, app: String? = nil) -> String? {
+    /// `app` is the name the list shows, for a folder the app names differently; `identifier` tells a part under the app's own identifier.
+    static func note(for item: FfiUninstallItem, app: String? = nil, identifier: String? = nil) -> String? {
         switch item.ownership {
         case .reportOnly(let reason), .uncertain(let reason): return ownershipReason(reason)
         case .data: return dataPurpose(item.path)
-        case .named: return namedNote(item.path, app: app)
+        case .named: return namedNote(item.path, app: app, identifier: identifier)
         case .app, .cache: return nil
         }
     }
@@ -126,11 +126,15 @@ enum UninstallCopy {
     }
 
     /// An app can name itself otherwise than its file: "Grok Build" declares "Cursor". The folder is spelled as the app declares it, so
-    /// the note says whose name it is before what the folder usually holds.
-    static func namedNote(_ path: String, app: String?) -> String? {
+    /// the note says whose name it is before what the folder usually holds. `com.acme.Paint.Share` can be a part of Paint or an app of its
+    /// own that is not on this Mac, so it says only what its name shows.
+    static func namedNote(_ path: String, app: String?, identifier: String? = nil) -> String? {
         let folder = (path as NSString).lastPathComponent
+        if let identifier, folder.lowercased().hasPrefix(identifier.lowercased() + ".") {
+            return "Its name starts with the app’s identifier; it may be a part of the app or an older version’s."
+        }
         let same = app.map { $0.caseInsensitiveCompare(folder) == .orderedSame } ?? true
-        let parts = [same ? nil : "“\(folder)” is the name \(app ?? "this app") gives itself.", namedPurpose(path).map { $0 + (same ? "" : ".") }]
+        let parts = [same ? nil : "“\(folder)” is a name \(app ?? "this app") uses for its own files.", namedPurpose(path).map { $0 + (same ? "" : ".") }]
         let words = parts.compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: " ")
     }
@@ -148,12 +152,16 @@ enum UninstallCopy {
     /// What the standard Library folder an exact-name leftover sits in usually holds.
     static func dataPurpose(_ path: String) -> String? {
         let purposes: [(folder: String, text: String)] = [
+            ("/Library/Application Support/com.apple.sharedfilelist/", "Its list of recent documents"),
             ("/Library/Application Support/", "Settings, documents and sign-ins the app saved"),
             ("/Library/Containers/", "The app’s own data and settings"),
             ("/Library/Preferences/", "Preferences"),
             ("/Library/Saved Application State/", "Open windows to restore"),
             ("/Library/HTTPStorages/", "Cookies and web sign-ins"),
             ("/Library/WebKit/", "Website data and sign-ins"),
+            ("/Library/Cookies/", "Cookies and web sign-ins"),
+            ("/Library/Application Scripts/", "Scripts the app can run"),
+            ("/Library/Logs/", "Records of what the app did"),
             ("/Library/LaunchAgents/", "Starts something when you log in"),
         ]
         return purposes.first { path.contains($0.folder) }?.text

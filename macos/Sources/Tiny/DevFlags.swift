@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// Share Space beside Move to Trash on the board's Duplicates sheet (`ShareSpaceSwitch`).
     case shareSpace = "TinyDevShareSpace"
+    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
+    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .shareSpace: "Share Space for Duplicates"
+        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }
 }

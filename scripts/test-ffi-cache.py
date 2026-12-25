@@ -20,22 +20,29 @@ fi
 args="$*"
 while [ "$1" != --target-dir ]; do shift; done
 target="$2"
+triple="$4"
 if [[ "$args" == *--release* ]]; then
   echo "archive $PWD" >> "$FIXTURE_LOG"
-  mkdir -p "$target/host/release"
-  cat crates/tiny-core/lib.rs > "$target/host/release/libtiny_ffi.a"
+  mkdir -p "$target/$triple/release"
+  cat crates/tiny-core/lib.rs > "$target/$triple/release/libtiny_ffi.a"
   if [ -n "${FIXTURE_EDIT:-}" ]; then echo "$FIXTURE_EDIT" > crates/tiny-core/lib.rs; fi
   exit "${FIXTURE_FAIL:-0}"
 fi
 echo "bindgen $target" >> "$FIXTURE_LOG"
-mkdir -p "$target/host/debug"
-cat > "$target/host/debug/uniffi-bindgen" <<'BIN'
+mkdir -p "$target/$triple/debug"
+cat > "$target/$triple/debug/uniffi-bindgen" <<'BIN'
 #!/bin/bash
 for f in tiny_ffi.swift tiny_ffiFFI.h tiny_ffiFFI.modulemap; do echo "$f of $(cat "$3")" > "$7/$f"; done
 BIN
-chmod +x "$target/host/debug/uniffi-bindgen"
+chmod +x "$target/$triple/debug/uniffi-bindgen"
 '''
-RUSTC = '#!/bin/bash\nprintf "rustc %s\\nhost: host\\n" "${FIXTURE_RUST:-1.99.0}"\n'
+RUSTC = '#!/bin/bash\nprintf "rustc %s\\nhost: %s\\n" "${FIXTURE_RUST:-1.99.0}" "${FIXTURE_HOST:-host}"\n'
+# A joined archive holds one line per processor.
+LIPO = r'''#!/bin/bash
+set -euo pipefail
+if [ "$1" = -create ]; then cat "$2" <(echo) "$3" <(echo) > "$5.joined"; mv "$5.joined" "$5"; exit 0; fi
+[ "$2 $3 $4" = "-verify_arch arm64 x86_64" ] && [ "$(grep -c . "$1")" = 2 ]
+'''
 
 
 class BridgeCache(unittest.TestCase):
@@ -45,7 +52,7 @@ class BridgeCache(unittest.TestCase):
         self.cache = self.dir / 'cache'
         self.log = self.dir / 'log'
         self.log.touch()
-        for name, body in {'cargo': CARGO, 'rustc': RUSTC}.items():
+        for name, body in {'cargo': CARGO, 'rustc': RUSTC, 'lipo': LIPO}.items():
             path = self.dir / 'bin' / name
             path.parent.mkdir(exist_ok=True)
             path.write_text(body)
@@ -154,6 +161,25 @@ class BridgeCache(unittest.TestCase):
             self.assertEqual((self.built(), self.built('bindgen')), (count, count))
             self.assertEqual(sorted(self.cache.rglob('*')), before)
         self.build(a, fails=True, TINY_FFI_CACHE='relative')
+
+    def test_a_universal_bridge_holds_both_processors_and_has_its_own_entry(self):
+        a = self.checkout('a')
+        mac = {'FIXTURE_HOST': 'aarch64-apple-darwin'}
+        archive = a / 'macos/Generated/libtiny_ffi.a'
+        self.build(a, **mac)
+        self.assertEqual(archive.read_text().split(), ['one'])
+        self.build(a, TINY_UNIVERSAL='1', **mac)
+        self.assertEqual(archive.read_text().split(), ['one', 'one'])
+        self.assertTrue((a / 'target/x86_64-apple-darwin/release/libtiny_ffi.a').exists())
+        self.assertEqual(self.built(), 3)
+        self.build(a, **mac)
+        self.assertEqual(archive.read_text().split(), ['one'])
+        # CI's restored bridge: reused for the processors it holds, built again for the one it lacks.
+        self.build(a, TINY_UNIVERSAL='1', TINY_FFI_REUSE='1', CI='true', **mac)
+        self.assertEqual((self.built(), archive.read_text().split()), (5, ['one', 'one']))
+        self.build(a, TINY_UNIVERSAL='1', TINY_FFI_REUSE='1', CI='true', **mac)
+        self.assertEqual(self.built(), 5)
+        self.build(a, fails=True, TINY_UNIVERSAL='1')
 
     def test_an_edit_during_the_build_is_not_cached(self):
         a, b = self.checkout('a'), self.checkout('b')
