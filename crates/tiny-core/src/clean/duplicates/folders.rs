@@ -25,12 +25,12 @@ use crate::clean::private_size::PrivateSize;
 use super::figures::{Evaluation, Lock, MemberFigure};
 use super::keeper::{order, suggest_places, suggest_unlocked, KeepReason, Place};
 use super::matcher::{full_hash, DuplicatesWalk, Target};
-use super::{DuplicateGroup, Member};
+use super::{icloud_drive, DuplicateGroup, Member};
 
 /// A folder of one file is that file's row, not a folder's.
 const MIN_FILES: u64 = 2;
 
-/// The home's own folders: never a copy of another folder to be moved, only
+/// The home's own folders, and iCloud Drive's of the same names: never a copy of another folder to be moved, only
 /// what is in them.
 const HOME_FOLDERS: &[&str] = &[
     "Applications",
@@ -255,7 +255,7 @@ fn candidates(
     let folders_above = |path: &Path| -> Vec<PathBuf> {
         path.ancestors()
             .skip(1)
-            .take_while(|folder| *folder != walk.start && folder.starts_with(walk.start))
+            .take_while(|folder| !walk.roots().any(|root| root == *folder))
             .map(Path::to_path_buf)
             .collect()
     };
@@ -315,7 +315,8 @@ fn candidates(
 }
 
 fn is_home_folder(folder: &Path, home: &Path) -> bool {
-    folder.parent() == Some(home)
+    let parent = folder.parent();
+    (parent == Some(home) || parent == Some(&icloud_drive(home)))
         && folder.file_name().is_some_and(|name| {
             HOME_FOLDERS
                 .iter()
@@ -423,7 +424,9 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
             })
         })
         .collect();
-    if members.len() < 2 {
+    // One folder reached by two ways is no copy of itself.
+    let same: HashSet<_> = members.iter().map(|m| m.fingerprint.identity()).collect();
+    if members.len() < 2 || same.len() < members.len() {
         return None;
     }
     let places: Vec<Place<'_>> = members

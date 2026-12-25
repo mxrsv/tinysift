@@ -3,11 +3,12 @@
 //! the reason: (a) outside Downloads, Desktop and a folder named like a copy
 //! beats inside; (b) the original name beats one that marks a copy of it
 //! (`report (1).pdf` beside `report.pdf`); (c) the oldest creation date;
-//! (d) the shortest path; (e) path order. When that keeper frees nothing because the other copies'
+//! (d) a copy in iCloud Drive, whose move would reach the user's other
+//! devices; (e) the shortest path; (f) path order. When that keeper frees nothing because the other copies'
 //! blocks are also held outside the scan, the first of those copies is kept
 //! instead, unless it lies in a worse place by rule (a).
 
-use super::{DuplicateGroup, Lock, Member};
+use super::{icloud_drive, DuplicateGroup, Lock, Member};
 use std::collections::HashMap;
 use std::path::{Component, Path};
 use std::time::SystemTime;
@@ -19,6 +20,8 @@ pub enum KeepReason {
     /// The next best is named as a copy of it.
     OriginalName,
     OldestCopy,
+    /// In iCloud Drive: moving it takes it off the other devices too.
+    InICloudDrive,
     ShortestPath,
     /// Nothing else separated them: the first in path order.
     FirstByPath,
@@ -37,6 +40,7 @@ impl KeepReason {
             Self::NotInDownloadsOrBackup => "not_in_downloads_or_backup",
             Self::OriginalName => "original_name",
             Self::OldestCopy => "oldest_copy",
+            Self::InICloudDrive => "in_icloud_drive",
             Self::ShortestPath => "shortest_path",
             Self::FirstByPath => "first_by_path",
             Self::SharesSpaceOutside => "shares_space_outside",
@@ -46,8 +50,16 @@ impl KeepReason {
 }
 
 /// What K1 compares, best first: a low place, a copy's name, the creation
-/// date (an unknown one after every known one), the path's length, the path.
-type Rank<'a> = (bool, bool, (bool, Option<SystemTime>), usize, &'a Path);
+/// date (an unknown one after every known one), outside iCloud Drive, the
+/// path's length, the path.
+type Rank<'a> = (
+    bool,
+    bool,
+    (bool, Option<SystemTime>),
+    bool,
+    usize,
+    &'a Path,
+);
 
 /// What the rules read of one copy, a file or a folder.
 #[derive(Clone, Copy)]
@@ -81,6 +93,7 @@ fn places(members: &[Member]) -> Vec<Place<'_>> {
 
 /// Every copy's rank, in `places` order.
 fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
+    let icloud = icloud_drive(home);
     // Whether every member of a name lies in a low place: a copy ranks below
     // its original, unless the original itself is only in a worse place.
     let mut names: HashMap<String, bool> = HashMap::new();
@@ -102,6 +115,7 @@ fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
                 low,
                 is_copy,
                 (place.created.is_none(), place.created),
+                !place.path.starts_with(&icloud),
                 place.path.as_os_str().len(),
                 place.path,
             )
@@ -184,6 +198,8 @@ pub(super) fn suggest_places(places: &[Place<'_>], home: &Path) -> (usize, KeepR
     } else if first.2 != second.2 {
         KeepReason::OldestCopy
     } else if first.3 != second.3 {
+        KeepReason::InICloudDrive
+    } else if first.4 != second.4 {
         KeepReason::ShortestPath
     } else {
         KeepReason::FirstByPath
@@ -219,10 +235,15 @@ pub(super) fn suggest_unlocked(group: &mut DuplicateGroup, home: &Path) -> bool 
     true
 }
 
-/// True inside `~/Downloads`, `~/Desktop`, or under a folder named like a
-/// copy (`Old`, or a name holding `copy` or `backup`).
+/// True inside `~/Downloads`, `~/Desktop` or iCloud Drive's folders of those
+/// names, or under a folder named like a copy (`Old`, or a name holding
+/// `copy` or `backup`).
 fn in_low_place(path: &Path, home: &Path) -> bool {
-    let Ok(rel) = path.strip_prefix(home) else {
+    let icloud = icloud_drive(home);
+    let Ok(rel) = path
+        .strip_prefix(&icloud)
+        .or_else(|_| path.strip_prefix(home))
+    else {
         return false;
     };
     let folders: Vec<String> = rel

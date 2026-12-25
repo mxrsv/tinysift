@@ -255,7 +255,9 @@ fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), Skip
     let still = |path: &Path, listing: &FolderListing| {
         FolderListing::read(path, ctx.home, device, None).as_ref() == Some(listing)
     };
+    // The keeper must be another folder, by place and by identity.
     if folder.keeper.starts_with(&planned.path)
+        || folder.keeper_listing.entries()[0].fingerprint == planned.fingerprint
         || !ancestors_are_real_dirs(&folder.keeper)
         || !still(&folder.keeper, &folder.keeper_listing)
     {

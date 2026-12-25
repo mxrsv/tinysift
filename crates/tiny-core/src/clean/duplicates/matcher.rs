@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use crate::clean::freed_size::sharing_of;
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
+use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
@@ -44,6 +45,10 @@ pub struct DuplicatesWalk<'a> {
     pub home: &'a Path,
     /// The home, or one folder inside it (R1).
     pub start: &'a Path,
+    /// iCloud Drive's folder ([`icloud_drive`]), to look there too.
+    ///
+    /// [`icloud_drive`]: super::icloud_drive
+    pub icloud: Option<&'a Path>,
     /// Files shorter than this are not listed.
     pub min_bytes: u64,
     /// The same for a photo or a document, when it is less.
@@ -55,6 +60,11 @@ pub struct DuplicatesWalk<'a> {
 }
 
 impl DuplicatesWalk<'_> {
+    /// The folders the walk lists, each apart from the others.
+    pub(super) fn roots(&self) -> impl Iterator<Item = &Path> {
+        std::iter::once(self.start).chain(self.icloud)
+    }
+
     pub(super) fn lists(&self, path: &Path, length: u64) -> bool {
         length > 0
             && (length >= self.min_bytes
@@ -108,17 +118,18 @@ pub(super) fn scan_duplicates_on(
     };
     let mut by_size: HashMap<u64, Vec<Seen>> = HashMap::new();
     let mut listed: Vec<PathBuf> = Vec::new();
-    let walked = walk_home_files(
-        &HomeWalker {
-            home: walk.home,
-            start: walk.start,
-            device,
-            ignore: Some(walk.ignore),
-            models_in_hidden: false,
-        },
-        cancel,
-        progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
-        &mut |path, meta| {
+    let mut scan = DuplicateScan::default();
+    // Not even a listing may download.
+    let no_downloads = NoDownloads::on_this_thread();
+    if no_downloads.is_none() && walk.icloud.is_some() {
+        // Without the policy iCloud Drive is not opened at all.
+        scan.unreadable.extend(walk.icloud.map(Path::to_path_buf));
+    }
+    for start in walk
+        .roots()
+        .filter(|root| no_downloads.is_some() || Some(*root) != walk.icloud)
+    {
+        let mut on_file = |path: &Path, meta: &Metadata| {
             if walk.lists(path, meta.len()) {
                 if walk.folders {
                     listed.push(path.to_path_buf());
@@ -128,17 +139,26 @@ pub(super) fn scan_duplicates_on(
                     meta: meta.clone(),
                 });
             }
-        },
-    );
-    if walked.cancelled {
-        return None;
+        };
+        let walked = walk_home_files(
+            &HomeWalker {
+                home: walk.home,
+                start,
+                device,
+                ignore: Some(walk.ignore),
+                models_in_hidden: false,
+            },
+            cancel,
+            progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
+            &mut on_file,
+        );
+        if walked.cancelled {
+            return None;
+        }
+        scan.unreadable.extend(walked.unreadable);
+        scan.visited += walked.visited;
     }
-    report(progress, "list", walked.visited, None, "Done");
-    let mut scan = DuplicateScan {
-        unreadable: walked.unreadable,
-        visited: walked.visited,
-        ..DuplicateScan::default()
-    };
+    report(progress, "list", scan.visited, None, "Done");
     // Buckets of two or more inodes; links of one inode are one member.
     let mut buckets: Vec<Vec<Member>> = by_size
         .into_values()
@@ -151,6 +171,11 @@ pub(super) fn scan_duplicates_on(
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(READ_THREADS)
         .thread_name(|i| format!("tiny-duplicates-{i}"))
+        .start_handler(|_| {
+            if let Some(policy) = NoDownloads::on_this_thread() {
+                policy.for_good();
+            }
+        })
         .build()
         .ok()?;
     let unread = Mutex::new(Vec::new());

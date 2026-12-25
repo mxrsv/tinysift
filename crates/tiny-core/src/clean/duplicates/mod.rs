@@ -13,7 +13,7 @@ mod keeper;
 mod kind;
 mod matcher;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::freed_size::Sharing;
@@ -24,6 +24,12 @@ pub use folders::{FolderGroup, FolderMember};
 pub use keeper::KeepReason;
 pub use kind::Kind;
 pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES};
+
+/// iCloud Drive's own folder. The other apps' folders beside it hold their
+/// documents, and are never looked into.
+pub fn icloud_drive(home: &Path) -> PathBuf {
+    home.join("Library/Mobile Documents/com~apple~CloudDocs")
+}
 
 /// What one scan found.
 #[derive(Debug, Clone, Default)]

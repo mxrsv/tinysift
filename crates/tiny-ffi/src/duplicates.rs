@@ -18,8 +18,8 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::duplicates::{
-    scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock, MIN_FILE_BYTES,
-    MIN_PHOTO_OR_DOCUMENT_BYTES,
+    icloud_drive, scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock,
+    MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
@@ -627,7 +627,11 @@ impl TinySession {
         let _gate = self.begin_scan(ScanSlot::Duplicates)?;
         token.check()?;
         let start = within.unwrap_or(home);
-        let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
+        let icloud = (options.icloud_drive && within.is_none()).then(|| icloud_drive(home));
+        let roots: Vec<PathBuf> = std::iter::once(start.to_path_buf())
+            .chain(icloud.clone())
+            .collect();
+        let ignore = IgnoreRules::load(&roots, Some(home));
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let found = scan_duplicates(
             &DuplicatesWalk {
@@ -637,6 +641,7 @@ impl TinySession {
                 min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
                 folders: options.identical_folders,
+                icloud: icloud.as_deref(),
             },
             Some(token.flag()),
             Some(&on_progress),
@@ -661,7 +666,7 @@ impl TinySession {
             let member_ids: Vec<String> = (0..group.len())
                 .map(|m| format!("{group_id}-{m}"))
                 .collect();
-            records.push(group_record(&group_id, &member_ids, &group));
+            records.push(group_record(&group_id, &member_ids, &group, home));
             groups.insert(
                 group_id,
                 StoredGroup {
@@ -677,11 +682,7 @@ impl TinySession {
             Scope::Home
         };
         let slot = state.slot_mut(scope);
-        slot.scan = Some(StoredScan {
-            id,
-            roots: vec![start.to_path_buf()],
-            groups,
-        });
+        slot.scan = Some(StoredScan { id, roots, groups });
         slot.preview = None;
         // Undo lasts until the next scan (R9).
         slot.undo = None;
@@ -975,8 +976,9 @@ impl TinySession {
     }
 }
 
-fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateGroup {
+fn group_record(id: &str, member_ids: &[String], group: &Found, home: &Path) -> FfiDuplicateGroup {
     let evaluation = group.suggested();
+    let drive = icloud_drive(home);
     let member = |i: usize, created: Option<SystemTime>, modified: Option<SystemTime>| {
         let figure = &evaluation.members[i];
         FfiDuplicateMember {
@@ -991,6 +993,7 @@ fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateG
             modified: modified.map(unix_seconds),
             frees_bytes: figure.frees,
             lock: figure.lock.map(Into::into),
+            in_icloud_drive: group.path(i).starts_with(&drive),
         }
     };
     let (bytes, kind, files, keep_reason) = match group {
