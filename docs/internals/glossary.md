@@ -177,7 +177,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
 - **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
-  (outside Downloads, Desktop and copy-named folders; the original name; oldest; in iCloud Drive; shortest path; path order), or a copy whose blocks are held outside the
+  (on the home's drive; outside Downloads, Desktop and copy-named folders; the original name; oldest; in iCloud Drive; shortest path; path order), or a copy whose blocks are held outside the
   scan when only that frees something, with its reason; the user may pick another
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
 - **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With

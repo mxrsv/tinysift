@@ -197,6 +197,8 @@ pub(super) fn find(
         .flat_map(|(at, members)| {
             members
                 .iter()
+                // Folders are matched on the home's drive only.
+                .filter(|m| !m.on_another_drive)
                 .flat_map(move |m| m.links().map(move |link| (link.as_path(), (at, m))))
         })
         .collect();
@@ -445,6 +447,7 @@ fn group_of(
             created: m.created,
             is_folder: true,
             in_icloud_drive: m.in_icloud_drive,
+            on_another_drive: false,
         })
         .collect();
     let (keeper, keep_reason) = suggest_places(&places, home);

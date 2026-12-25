@@ -1104,6 +1104,21 @@ home too, and the move hold macOS's policy that makes reading such a file fail
 since the scan is skipped as `Changed`: moving it would free nothing. When macOS refuses the policy for the walk, or that folder is a
 symlink, iCloud Drive is not opened and is listed in `unreadable_folders`.
 
+### Other drives
+
+`duplicates_drives()` lists the drives a scan may look at and `drive_folders` names the picked ones, or folders on them
+([`drives.rs`](../../crates/tiny-core/src/clean/duplicates/drives.rs)). The home is always looked at too.
+
+- **Never listed:** a network share, a read-only volume, one macOS keeps out of Finder, a mount outside `/Volumes`, a disk image, a
+  Time Machine drive, and a drive with macOS on it. A drive `diskutil` says nothing about is left out as well.
+- **Shown, never moved.** A copy there is locked (`OnAnotherDrive`), because Finder may delete at once on a drive with no Trash. Its
+  record names the `drive`, and `may_be_backup` says that a folder above it is named like a backup. So every figure is about the
+  home's drive alone. A group is listed even when its only other copy is on a drive and the figure is 0.
+- **Keeper.** A copy on the home's drive is suggested before any on another one (`on_this_mac`). The user may keep the drive's
+  instead and move the home's; if the drive is unplugged by then, the move is skipped as `KeeperChanged`.
+- **Folders** are matched on the home's drive only. A drive that is gone, or whose place another disk took, is not read and is
+  listed in `unreadable_folders`.
+
 ## Browsers
 
 [`tiny-ffi/src/browsers.rs`](../../crates/tiny-ffi/src/browsers.rs) is the read side of the app's Browsers page, built on

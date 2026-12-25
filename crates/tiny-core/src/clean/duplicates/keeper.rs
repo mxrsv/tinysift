@@ -1,6 +1,7 @@
 //! Which copy of a group stays (R5, rule K1), and the reason shown for it.
 //! The first rule that separates the keeper from the next best copy names
-//! the reason: (a) outside Downloads, Desktop and a folder named like a copy
+//! the reason: a copy on the home's drive beats one on another, which can be
+//! unplugged and is never moved; then (a) outside Downloads, Desktop and a folder named like a copy
 //! beats inside; (b) the original name beats one that marks a copy of it
 //! (`report (1).pdf` beside `report.pdf`); (c) the oldest creation date;
 //! (d) a copy in iCloud Drive, whose move would reach the user's other
@@ -15,6 +16,8 @@ use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepReason {
+    /// The next best is on another drive.
+    OnThisMac,
     /// Not in Downloads, Desktop or a backup folder, unlike the others.
     NotInDownloadsOrBackup,
     /// The next best is named as a copy of it.
@@ -37,6 +40,7 @@ impl KeepReason {
     /// The stable identifier the clients key on.
     pub fn id(self) -> &'static str {
         match self {
+            Self::OnThisMac => "on_this_mac",
             Self::NotInDownloadsOrBackup => "not_in_downloads_or_backup",
             Self::OriginalName => "original_name",
             Self::OldestCopy => "oldest_copy",
@@ -49,10 +53,11 @@ impl KeepReason {
     }
 }
 
-/// What K1 compares, best first: a low place, a copy's name, the creation
+/// What K1 compares, best first: another drive, a low place, a copy's name, the creation
 /// date (an unknown one after every known one), outside iCloud Drive, the
 /// path's length, the path.
 type Rank<'a> = (
+    bool,
     bool,
     bool,
     (bool, Option<SystemTime>),
@@ -68,6 +73,7 @@ pub(super) struct Place<'a> {
     pub created: Option<SystemTime>,
     pub is_folder: bool,
     pub in_icloud_drive: bool,
+    pub on_another_drive: bool,
 }
 
 impl Place<'_> {
@@ -89,6 +95,7 @@ fn places(members: &[Member]) -> Vec<Place<'_>> {
             created: m.created,
             is_folder: false,
             in_icloud_drive: m.in_icloud_drive,
+            on_another_drive: m.on_another_drive,
         })
         .collect()
 }
@@ -113,6 +120,7 @@ fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
                 .and_then(|name| names.get(&name))
                 .is_some_and(|&original_is_low| low || !original_is_low);
             (
+                place.on_another_drive,
                 low,
                 is_copy,
                 (place.created.is_none(), place.created),
@@ -193,14 +201,16 @@ pub(super) fn suggest_places(places: &[Place<'_>], home: &Path) -> (usize, KeepR
     let order = order(places, home);
     let (first, second) = (ranks[order[0]], ranks[order[1]]);
     let reason = if first.0 != second.0 {
-        KeepReason::NotInDownloadsOrBackup
+        KeepReason::OnThisMac
     } else if first.1 != second.1 {
-        KeepReason::OriginalName
+        KeepReason::NotInDownloadsOrBackup
     } else if first.2 != second.2 {
-        KeepReason::OldestCopy
+        KeepReason::OriginalName
     } else if first.3 != second.3 {
-        KeepReason::InICloudDrive
+        KeepReason::OldestCopy
     } else if first.4 != second.4 {
+        KeepReason::InICloudDrive
+    } else if first.5 != second.5 {
         KeepReason::ShortestPath
     } else {
         KeepReason::FirstByPath

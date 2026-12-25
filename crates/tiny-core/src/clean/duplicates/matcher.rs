@@ -23,6 +23,7 @@ use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
+use super::drives::DriveFolder;
 use super::folders::{cover_files, find, Hashed};
 use super::keeper::{suggest, suggest_shared_outside, KeepReason};
 use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member, Synced};
@@ -50,6 +51,9 @@ pub struct DuplicatesWalk<'a> {
     ///
     /// [`icloud_drive`]: super::icloud_drive
     pub icloud: Option<&'a Path>,
+    /// Other drives, or folders of them, to look at too, each apart from
+    /// the others.
+    pub drives: &'a [DriveFolder],
     /// Files shorter than this are not listed.
     pub min_bytes: u64,
     /// The same for a photo or a document, when it is less.
@@ -61,7 +65,8 @@ pub struct DuplicatesWalk<'a> {
 }
 
 impl DuplicatesWalk<'_> {
-    /// The folders the walk lists, each apart from the others.
+    /// The folders the walk lists on the home's drive, each apart from the
+    /// others.
     pub(super) fn roots(&self) -> impl Iterator<Item = &Path> {
         std::iter::once(self.start).chain(self.icloud)
     }
@@ -90,6 +95,7 @@ impl DuplicatesWalk<'_> {
 struct Seen {
     path: PathBuf,
     meta: Metadata,
+    on_another_drive: bool,
 }
 
 /// Reads only. A cancelled scan returns `None`.
@@ -125,7 +131,18 @@ pub(super) fn scan_duplicates_on(
     let synced = walk
         .icloud
         .map_or_else(Synced::none, |_| Synced::of(walk.home));
-    for start in walk.roots() {
+    let on_drives = (walk.drives.iter()).map(|f| (f.path.as_path(), Some(f.drive.device)));
+    for (start, drive) in walk.roots().map(|root| (root, None)).chain(on_drives) {
+        let device = drive.unwrap_or(device);
+        if drive.is_some() {
+            // Unplugged, or another disk took its place.
+            let there = std::fs::symlink_metadata(start)
+                .is_ok_and(|meta| meta.is_dir() && meta.dev() == device);
+            if !there {
+                scan.unreadable.push(start.to_path_buf());
+                continue;
+            }
+        }
         if Some(start) == walk.icloud {
             match std::fs::symlink_metadata(start) {
                 // Without the policy iCloud Drive is not opened at all, nor
@@ -146,12 +163,13 @@ pub(super) fn scan_duplicates_on(
         }
         let mut on_file = |path: &Path, meta: &Metadata| {
             if walk.lists(path, meta.len()) {
-                if walk.folders {
+                if walk.folders && drive.is_none() {
                     listed.push(path.to_path_buf());
                 }
                 by_size.entry(meta.len()).or_default().push(Seen {
                     path: path.to_path_buf(),
                     meta: meta.clone(),
+                    on_another_drive: drive.is_some(),
                 });
             }
         };
@@ -248,12 +266,14 @@ pub(super) fn scan_duplicates_on(
         };
         let frees = group.evaluate(keeper, &group.all_copies(keeper)).frees;
         if frees.bytes == 0 {
-            let Some(other) = suggest_shared_outside(&group, walk.home) else {
+            if let Some(other) = suggest_shared_outside(&group, walk.home) {
+                group.keeper = other;
+                group.keep_reason = KeepReason::SharesSpaceOutside;
+            } else if !group.members.iter().any(|m| m.on_another_drive) {
                 scan.shared_groups += 1;
                 continue;
-            };
-            group.keeper = other;
-            group.keep_reason = KeepReason::SharesSpaceOutside;
+            }
+            // A copy on another drive is shown, though it cannot be moved.
         }
         scan.groups.push(group);
     }
@@ -309,6 +329,7 @@ fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
             path: file.path,
             other_links: Vec::new(),
             in_folder_group: false,
+            on_another_drive: file.on_another_drive,
         });
     }
     members
@@ -459,6 +480,7 @@ mod tests {
             .map(|path| Seen {
                 meta: std::fs::symlink_metadata(&path).unwrap(),
                 path,
+                on_another_drive: false,
             })
             .collect();
         let members = fold_links(seen, &Synced::none());

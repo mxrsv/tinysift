@@ -17,6 +17,20 @@ pub struct FfiDuplicatesOptions {
     /// downloaded. Ignored by a scan of one folder.
     #[uniffi(default = false)]
     pub icloud_drive: bool,
+    /// Other drives from `duplicates_drives`, or folders on them, to look at
+    /// beside the home. A copy there is shown and can stay, but is locked.
+    /// Ignored by a scan of one folder.
+    #[uniffi(default = [])]
+    pub drive_folders: Vec<String>,
+}
+
+/// A drive `drive_folders` may name.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesDrive {
+    pub path: String,
+    pub name: String,
+    pub used_bytes: u64,
+    pub total_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -50,7 +64,7 @@ pub struct FfiDuplicateGroup {
     pub members: Vec<FfiDuplicateMember>,
     /// The suggested keeper (rule K1).
     pub keeper_id: String,
-    /// Why it stays: "not_in_downloads_or_backup",
+    /// Why it stays: "on_this_mac" (the others are on another drive), "not_in_downloads_or_backup",
     /// "original_name", "oldest_copy", "shortest_path", "first_by_path",
     /// "in_icloud_drive", "shares_space_outside" or, beside a folder group, "in_identical_folder".
     pub keep_reason: String,
@@ -81,6 +95,12 @@ pub struct FfiDuplicateMember {
     /// scan with `icloud_drive`.
     #[uniffi(default = false)]
     pub in_icloud_drive: bool,
+    /// The other drive it is on, by name.
+    #[uniffi(default = None)]
+    pub drive: Option<String>,
+    /// On another drive, in a folder named like a backup.
+    #[uniffi(default = false)]
+    pub may_be_backup: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -92,6 +112,8 @@ pub enum FfiDuplicateLock {
     SharesBlocksOutside,
     /// It lies in a folder of a "folder" group, and goes only with it.
     InFolderGroup,
+    /// It is on another drive, where nothing is moved.
+    OnAnotherDrive,
 }
 
 /// One group's pick: the copy that stays and the copies that go.
@@ -208,6 +230,7 @@ impl From<Lock> for FfiDuplicateLock {
             Lock::SharesBlocksWithKept => Self::SharesBlocksWithKept,
             Lock::SharesBlocksOutside => Self::SharesBlocksOutside,
             Lock::InFolderGroup => Self::InFolderGroup,
+            Lock::OnAnotherDrive => Self::OnAnotherDrive,
         }
     }
 }
