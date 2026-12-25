@@ -183,7 +183,8 @@ import TinyEngine
 
     /// A worktree row's focus and scroll id. Core can list a locked linked worktree as a project too, under the same path, so the
     /// worktree's id carries a prefix and no two rows of the list share one (arrow keys walk `focusIDs`).
-    nonisolated static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { "worktree:" + worktree.id }
+    nonisolated static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { worktreePrefix + worktree.id }
+    nonisolated static let worktreePrefix = "worktree:"
 
     /// The shown rows' ids in drawing order: each project, and under the open one the worktrees drawn in it.
     static func focusIDs(_ rows: [ProjectsModel.Row], open: String?, worktrees: [ProjectsModel.WorktreeRow]) -> [String] {

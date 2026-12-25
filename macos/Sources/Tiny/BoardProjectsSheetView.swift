@@ -167,6 +167,8 @@ struct BoardProjectsSheetView: View {
                                              detailsLeading: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
                             disclose: {
+                                // The open project's worktrees go with the change: a focused one hands the arrows to the clicked project.
+                                if let id = focus, id.hasPrefix(BoardProjectsSheet.worktreePrefix) { focus = row.id }
                                 projects.openWorktree(nil)
                                 worktreesExpanded = nil
                                 projects.select(open ? nil : row.id)
@@ -210,6 +212,10 @@ struct BoardProjectsSheetView: View {
                     .accessibilityHint("Shows the rest of this project's worktrees")
             }
         }
+        // A worktree row has its own inset inside the details': its tick stays in the folders' column under the project's symbol, and its
+        // size ends where every size does.
+        .padding(.leading, -LookTickBox.side / 2)
+        .padding(.trailing, -BoardLayout.sheetRowInset)
     }
 
     private func folderLine(_ folder: ProjectsModel.Folder, in project: FfiProject) -> some View {
