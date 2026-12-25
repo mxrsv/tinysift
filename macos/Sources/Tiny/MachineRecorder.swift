@@ -217,6 +217,10 @@ final class MachineRecorder {
         return average
     }
 
+    /// A disk reading made elsewhere, after a clean or by the open window: the menu bar and the popover show it at once, without waiting
+    /// for the next `diskEvery` tick. The 24 hour samples keep their own pace.
+    func adopt(disk reading: FfiDiskCapacity?) { disk = reading }
+
     func sleep() {
         asleep = true
         flushDayRecord()

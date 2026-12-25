@@ -544,6 +544,9 @@ final class AppState {
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
+        // Every write that can change the disk is tracked: its end reads the disk once, for the window and the menu bar alike.
+        actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
