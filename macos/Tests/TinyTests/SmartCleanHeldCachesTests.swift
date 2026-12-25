@@ -235,7 +235,8 @@ import TinyEngine
                          close: { _ in false }, scan: scan(clean))?.value
         let now = await engine.requestedOptions.count
         try check(now == scans && ticked(clean) == start && flow.work == nil && flow.gone.isEmpty, "a quit that was declined, refused or timed out scans nothing")
-        try check(try line("Google Chrome", in: clean, flow).action == .quit, "the line returns")
+        let back = try line("Google Chrome", in: clean, flow)
+        try check(back.action == .quit, "the line returns")
     }
 
     private static func cancelLeavesTheRestToScan() async throws {
