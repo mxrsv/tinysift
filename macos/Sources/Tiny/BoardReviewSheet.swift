@@ -302,7 +302,7 @@ struct BoardReviewSheetView: View {
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
                 BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, faded: fading == row.id, places: places,
-                                   tick: { actions.tick(row.id) },
+                                   tick: { if !row.opensToTick { actions.tick(row.id) } else if open != row.id { disclose(row.id) } },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
@@ -316,7 +316,7 @@ struct BoardReviewSheetView: View {
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
-    /// or Space ticks every group whole, or clears them all when every one is on (`BoardReview.tickAll`). Locked as the rows' ticks are
+    /// or Space ticks every group as its own box does, or clears them all when that is done (`BoardReview.tickAll`). Locked as the rows' ticks are
     /// (`SmartCleanRefreshTick`), not disabled as the Duplicates line is: it keeps its focus and says why in its tooltip and hint.
     private func selectAll(_ check: ListCheck) -> some View {
         let locked = review.locked
@@ -537,7 +537,8 @@ private struct BoardReviewRowView<Items: View>: View {
     private var line: some View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
-                SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil, action: tick)
+                SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil,
+                                      hint: row.opensToTick ? Self.discloseLabel(open: false, name: row.name) : "", action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)

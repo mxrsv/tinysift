@@ -47,6 +47,8 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
+        /// All it holds asks for a tick of its own (`Not in git` alone), so its box opens the row on it and ticks nothing.
+        var opensToTick = false
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
@@ -306,7 +308,8 @@ struct BoardReview: Equatable {
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
-                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse)
+                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
+                       opensToTick: row.groupClick == .nothing && row.check == .off)
         }
         let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))

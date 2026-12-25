@@ -174,6 +174,10 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let check: ListCheck
     /// Projects in use (`SmartCleanCard.isInUse`): Select all neither ticks nor waits for them.
     let isInUse: Bool
+    /// Where a click on the group stands (`SmartCleanCard.Click`).
+    let groupClick: SmartCleanCard.Click
+    /// Everything Select all would tick of it is ticked.
+    var isDone: Bool { check == .on || groupClick != .open }
 
     /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
     let figure: String
@@ -198,6 +202,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         family = card.family
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
         isInUse = card.isInUse
+        groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -248,12 +253,13 @@ struct SmartCleanRefreshResults: Equatable {
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// Something other than projects in use is listed, so Select all has something to tick.
-    var offersSelectAll: Bool { rows.contains { !$0.isInUse } }
+    /// Something is listed that a click on its group ticks, projects in use apart, so Select all has something to tick.
+    var offersSelectAll: Bool { rows.contains { !$0.isInUse && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when every row but projects in use is, off when none has anything ticked, mixed otherwise.
+    /// The header's tick: on when all it takes is ticked (every group but projects in use, less `Not in git`), off when nothing is ticked,
+    /// mixed otherwise.
     var allCheck: ListCheck {
-        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.check == .on }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.isDone }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -351,19 +357,16 @@ extension SmartCleanRefreshResults {
         }
     }
 
-    /// Tick-all (SC-F30): when every row is on it clears them all; otherwise every row ends selecting what its figure counts. Made of the
-    /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected. Projects in
-    /// use are only ever cleared by it.
+    /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
+    /// (`fill(card:)`). Projects in use and `Not in git` are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
-        for row in rows where clearing || !row.isInUse {
-            switch (row.check, clearing) {
-            case (.on, true), (.mixed, true), (.off, false): clean.toggle(card: row.id)
-            case (.mixed, false):
-                clean.toggle(card: row.id)
-                clean.toggle(card: row.id)
-            case (.on, false), (.off, true): continue
+        for row in rows {
+            if clearing {
+                if row.check != .off { clean.toggle(card: row.id) }
+            } else if !row.isInUse, !row.isDone {
+                clean.fill(card: row.id)
             }
         }
     }

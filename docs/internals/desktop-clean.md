@@ -90,6 +90,7 @@ an item the scope leaves out is dropped from every figure, because core would ex
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads
 `CleanHeadroomBasis.ownClean(in:part:)` and its click ticks exactly those IDs ([`toggle(card:)`](../../macos/Sources/Tiny/SmartCleanCards.swift));
 a card that showed everything a tick could take promised 34.86 GB on the owner's Mac while a click took 3.5 MB.
+One exception: Project Output's figure counts `Not in git`, which its click leaves out (`cardClick`), since a closed row would tick it unseen.
 A card may hold part of a category: Project Output and Recent Projects split the build output categories by item risk
 (`CleanBuildOutputPart`), so per-card work goes by item IDs (`members(of:part:)`, `setTicks(of:to:)`), never by category IDs.
 [`SmartCleanFigureRuleTests`](../../macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift) clicks every card from an empty
@@ -172,7 +173,8 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
 - Recent Projects comes last whatever its size and is in the found figure only for what is ticked of it (`SmartCleanCard.foundBytes`), on
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
-  (`BoardReviewItems.parts`).
+  (`BoardReviewItems.parts`). Only that tick, or a folder's own, takes `Not in git`: the group's box and Select all never do, Select all is
+  on without it, and in a group that holds nothing else the box opens the row (`BoardReview.Row.opensToTick`).
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

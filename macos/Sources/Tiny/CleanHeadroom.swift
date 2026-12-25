@@ -151,6 +151,7 @@ struct CleanRemoval: Equatable {
 
     private final class CardMemo {
         var own: [CardKey: CleanRemoval] = [:]
+        var clicks: [CardKey: Set<String>] = [:]
         var members: [CardKey: Set<String>] = [:]
     }
 
@@ -189,6 +190,24 @@ struct CleanRemoval: Equatable {
         let own = removal(of: resolved(ownItems(in: categoryIDs, part: part)), scope: categoryIDs)
         cardMemo.own[key] = own
         return own
+    }
+
+    /// What a click on a whole card ticks: its `ownClean`, less `outsideGit`, which a closed row would tick unseen.
+    func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
+        let key = CardKey(ids: categoryIDs, part: part)
+        if let kept = cardMemo.clicks[key] { return kept }
+        let apart = outsideGit(in: categoryIDs)
+        let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
+            : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
+        cardMemo.clicks[key] = click
+        return click
+    }
+
+    /// Project Output's `Not in git` while `SmartCleanBuildOutputSwitch` is on: ticked only on that line or one by one, never with the
+    /// group or by Select all.
+    func outsideGit(in categoryIDs: Set<String>) -> Set<String> {
+        Set(live.filter { categoryIDs.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+            .filter(CleanState.isIdleUnproven).map(\.id))
     }
 
     /// Every item a card holds, whatever a click takes of it (Kept, private-looking): what clearing the card unticks and the part of the
