@@ -292,6 +292,12 @@ final class LargeFilesState {
 
     /// The figure above the list and the chips' counts read the same rows the list holds.
     var summary: LargeFilesSummary { LargeFilesSummary(found: found, filter: filter) }
+    /// The board's tile and the sidebar: every file Move to Trash could take, whatever the filters show, so it is the sheet's figure with
+    /// no filter on. A row to remove elsewhere (a virtual machine) is not in it, as it is not in the sheet's total.
+    var foundTotal: LargeFilesFigure { LargeFilesSummary(found: found, filter: unfiltered).total }
+    /// The size `foundTotal` starts from (`100 MB`), for the tile's caption.
+    var floorShort: String { unfiltered.floorShort }
+    private var unfiltered: LargeFilesFilter { LargeFilesFilter(kind: nil, minBytes: sizes.floorBytes) }
     var pickLine: LargeFilesPickLine { LargeFilesPickLine(picked: pickedFiles, filter: filter) }
 
     private func refilter(_ next: LargeFilesFilter) {
