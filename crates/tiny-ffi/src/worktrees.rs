@@ -8,7 +8,9 @@ use std::sync::{MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tiny_core::clean::trash_plan::trusted_account_home;
-use tiny_core::processes::working_dir::{all_working_directories, is_running, working_directory};
+use tiny_core::processes::working_dir::{
+    all_program_files, all_working_directories, is_running, working_directory,
+};
 use tiny_core::runner::RealRunner;
 use tiny_core::worktrees::trash::PlannedWorktree;
 use tiny_core::worktrees::{
@@ -18,7 +20,9 @@ use tiny_core::worktrees::{
 
 use crate::{FfiError, TinySession};
 
+mod history;
 mod trash;
+pub use history::*;
 pub use trash::*;
 
 /// A running agent session's root process and its tool, as Swift names it.
@@ -35,10 +39,14 @@ pub enum FfiManagedBy {
 }
 
 /// One status per worktree, the first that matches (spec UG-W4). Only
-/// `Merged` and `LastChange` can be ticked; only `Merged` starts ticked.
+/// `Merged` and `LastChange` can be ticked.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiWorktreeStatus {
     ActiveSession,
+    /// A program started from inside it is running.
+    AppOpen {
+        name: String,
+    },
     Uncommitted,
     Unpushed,
     DetachedCommits,
@@ -52,6 +60,10 @@ pub enum FfiWorktreeStatus {
     /// git could not say whether it holds work; `reason` is git's.
     NotChecked {
         reason: String,
+    },
+    /// Used `days` whole days ago, less than seven.
+    UsedRecently {
+        days: u64,
     },
     Merged,
     LastChange {
@@ -104,6 +116,10 @@ pub(crate) struct WorktreesState {
     /// Tests keep the remembered list in a temporary home.
     #[cfg(test)]
     home: Option<PathBuf>,
+    /// Seconds the tests' clock is ahead, so a worktree made now is not
+    /// locked as used recently.
+    #[cfg(test)]
+    ahead: i64,
 }
 
 #[uniffi::export]
@@ -132,14 +148,16 @@ impl TinySession {
         let home = self.worktree_home()?;
         let memory = RepoMemory::for_home(&home);
         let folders = all_working_directories();
+        let programs = all_program_files();
         let sightings = sightings(&sessions);
         let listing = worktrees::list(&ListInputs {
             runner: &RealRunner,
             memory: &memory,
             home: &home,
             working_directories: &folders,
+            running_programs: &programs,
             sessions: &sightings,
-            now: now(),
+            now: self.worktree_now(),
         });
         let repos = match listing {
             Listing::NoGit { detail } => {
@@ -249,6 +267,13 @@ impl TinySession {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn worktree_now(&self) -> i64 {
+        #[cfg(test)]
+        return now() + self.worktrees().ahead;
+        #[cfg(not(test))]
+        now()
+    }
+
     pub(crate) fn worktree_home(&self) -> Result<PathBuf, FfiError> {
         #[cfg(test)]
         if let Some(home) = self.worktrees().home.clone() {
@@ -283,6 +308,8 @@ impl From<WorktreeStatus> for FfiWorktreeStatus {
     fn from(status: WorktreeStatus) -> Self {
         match status {
             WorktreeStatus::ActiveSession => Self::ActiveSession,
+            WorktreeStatus::AppOpen { name } => Self::AppOpen { name },
+            WorktreeStatus::UsedRecently { days } => Self::UsedRecently { days },
             WorktreeStatus::Uncommitted => Self::Uncommitted,
             WorktreeStatus::Unpushed => Self::Unpushed,
             WorktreeStatus::DetachedCommits => Self::DetachedCommits,
@@ -373,7 +400,7 @@ mod tests {
         assert_eq!(listed.repos.len(), 1);
         let row = &listed.repos[0].worktrees[0];
         assert_eq!(row.branch.as_deref(), Some("feat"));
-        assert!(matches!(row.status, FfiWorktreeStatus::LastChange { .. }));
+        assert_eq!(row.status, FfiWorktreeStatus::UsedRecently { days: 0 });
         assert_eq!(row.bytes, None);
 
         let sizes = session.worktree_sizes();

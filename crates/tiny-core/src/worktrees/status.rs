@@ -1,7 +1,8 @@
 //! One status per worktree, the first of this table that matches (spec
-//! UG-W4): Active session, Uncommitted, Unpushed, Detached commits, Managed
-//! by a tool, On another disk, Locked by git, Merged, Last change. All but the
-//! last two lock the row. Anything git cannot answer locks it too, as Not
+//! UG-W4, and 2026-12-25-projects-worktree-safety): Active session, App open,
+//! Uncommitted, Unpushed, Detached commits, Managed by a tool, On another
+//! disk, Locked by git, Used recently, Merged, Last change. All but the last
+//! two lock the row. Anything git cannot answer locks it too, as Not
 //! checked with git's reason: when safety and convenience collide, the row
 //! stays.
 //!
@@ -9,7 +10,7 @@
 //! else `main`, else `master`; none means nothing is Merged. git never
 //! fetches, so a branch squash-merged on the remote reads as Last change.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -27,7 +28,11 @@ use crate::runner::CommandRunner;
 /// At most this many worktrees are asked about at once.
 const WORKERS: usize = 4;
 /// Submodules inside submodules are checked this deep; deeper is Not checked.
-const SUBMODULE_DEPTH: usize = 3;
+pub(super) const SUBMODULE_DEPTH: usize = 3;
+/// A worktree used within this many days is locked.
+pub const RECENT_DAYS: u64 = 7;
+/// Finder writes it when a folder is only looked at.
+const FINDER_FILE: &str = ".DS_Store";
 const GITLINK_MODE: &str = "160000";
 const ORIGIN_HEAD: &str = "refs/remotes/origin/HEAD";
 const ORIGIN_PREFIX: &str = "refs/remotes/origin/";
@@ -48,6 +53,11 @@ pub enum ManagedBy {
 pub enum WorktreeStatus {
     /// A process works inside it, or a session's folder cannot be read.
     ActiveSession,
+    /// A program started from inside it is running: an app's name, or the
+    /// program file's.
+    AppOpen {
+        name: String,
+    },
     /// Tracked or untracked changes, a changed submodule included.
     Uncommitted,
     /// Its branch has commits no other branch, remote branch or tag has.
@@ -65,6 +75,10 @@ pub enum WorktreeStatus {
     NotChecked {
         reason: String,
     },
+    /// Used `days` whole days ago, less than [`RECENT_DAYS`].
+    UsedRecently {
+        days: u64,
+    },
     /// Its branch has commits of its own, all on the base branch, and the
     /// tree is clean.
     Merged,
@@ -75,14 +89,9 @@ pub enum WorktreeStatus {
 }
 
 impl WorktreeStatus {
-    /// Whether the row can never be ticked.
+    /// Whether the row can never be ticked. One that can never starts ticked.
     pub fn is_locked(&self) -> bool {
         !matches!(self, Self::Merged | Self::LastChange { .. })
-    }
-
-    /// Whether the row starts ticked.
-    pub fn ticked_by_default(&self) -> bool {
-        matches!(self, Self::Merged)
     }
 }
 
@@ -116,10 +125,44 @@ impl BusyFolders {
     }
 }
 
+/// The folders that hold a running program, each with that program's name.
+#[derive(Debug, Default)]
+pub(crate) struct RunningPrograms {
+    names: HashMap<(u64, u64), String>,
+}
+
+impl RunningPrograms {
+    /// `programs` are the files processes run.
+    pub(crate) fn new(programs: &[PathBuf]) -> Self {
+        let mut names = HashMap::new();
+        for program in programs {
+            // From the file up, so a folder's name is the outermost app in it.
+            let mut name = program.file_name().unwrap_or_default().to_string_lossy();
+            for dir in program.ancestors().skip(1) {
+                if let Ok(meta) = fs::metadata(dir) {
+                    names
+                        .entry((meta.dev(), meta.ino()))
+                        .or_insert_with(|| name.to_string());
+                }
+                if dir.extension().is_some_and(|e| e == "app") {
+                    name = dir.file_stem().unwrap_or_default().to_string_lossy();
+                }
+            }
+        }
+        Self { names }
+    }
+
+    fn name_in(&self, path: &Path) -> Option<&String> {
+        let meta = fs::metadata(path).ok()?;
+        self.names.get(&(meta.dev(), meta.ino()))
+    }
+}
+
 pub(crate) struct Context<'a> {
     pub runner: &'a dyn CommandRunner,
     pub home: &'a Path,
     pub busy: BusyFolders,
+    pub running: RunningPrograms,
     pub unreadable_session: bool,
     pub now: i64,
 }
@@ -162,6 +205,9 @@ pub(crate) fn judge(context: &Context<'_>, entry: &Entry, base: Option<&str>) ->
     if context.unreadable_session || context.busy.contains(&entry.path) {
         return WorktreeStatus::ActiveSession;
     }
+    if let Some(name) = context.running.name_in(&entry.path) {
+        return WorktreeStatus::AppOpen { name: name.clone() };
+    }
     let Some(dir) = entry.path.to_str() else {
         return not_checked("its path is not valid UTF-8".into());
     };
@@ -187,16 +233,20 @@ pub(crate) fn judge(context: &Context<'_>, entry: &Entry, base: Option<&str>) ->
         let reason = Some(reason.clone()).filter(|r| !r.is_empty());
         return WorktreeStatus::LockedByGit { reason };
     }
+    let Some(changed) = last_change(runner, dir, &entry.path) else {
+        return not_checked("its last use could not be read".into());
+    };
+    let days = context.now.saturating_sub(changed).max(0) / SECS_PER_DAY;
+    let days = u64::try_from(days).unwrap_or(0);
+    if days < RECENT_DAYS {
+        return WorktreeStatus::UsedRecently { days };
+    }
     if let (Some(branch), Some(base)) = (entry.branch.as_deref(), base) {
         if merged(runner, dir, branch, base) {
             return WorktreeStatus::Merged;
         }
     }
-    let changed = last_change(runner, dir, &entry.path).unwrap_or(0);
-    let days = context.now.saturating_sub(changed).max(0) / SECS_PER_DAY;
-    WorktreeStatus::LastChange {
-        days: u64::try_from(days).unwrap_or(0),
-    }
+    WorktreeStatus::LastChange { days }
 }
 
 fn not_checked(reason: String) -> WorktreeStatus {
@@ -204,7 +254,7 @@ fn not_checked(reason: String) -> WorktreeStatus {
 }
 
 /// git's stdout for a call that must succeed, or why it did not.
-fn ask(runner: &dyn CommandRunner, dir: &str, args: &[&str]) -> Result<String, String> {
+pub(super) fn ask(runner: &dyn CommandRunner, dir: &str, args: &[&str]) -> Result<String, String> {
     match run_git(runner, dir, args) {
         Ok(outcome) if outcome.success() => Ok(outcome.stdout),
         Ok(outcome) => Err(exit_detail(&outcome)),
@@ -343,19 +393,26 @@ pub(crate) fn merged(runner: &dyn CommandRunner, dir: &str, branch: &str, base: 
     ask(runner, dir, &["rev-list", "-n", "1", &since, "--"]).is_ok_and(|own| !own.trim().is_empty())
 }
 
-/// The latest of `HEAD`'s commit time and the worktree's `HEAD` and index
-/// file times, in Unix seconds.
+/// The latest of `HEAD`'s commit time, the worktree's `HEAD` and index file
+/// times, and the times of what lies directly in its folder, in Unix seconds:
+/// a build or an install changes a folder git does not look at. `None` when
+/// the commit or the folder cannot be read.
 fn last_change(runner: &dyn CommandRunner, dir: &str, path: &Path) -> Option<i64> {
     let committed = ask(runner, dir, &["log", "-1", "--format=%ct", "HEAD", "--"])
         .ok()
-        .and_then(|text| text.trim().parse::<i64>().ok());
+        .and_then(|text| text.trim().parse::<i64>().ok())?;
     let admin = pointed_git_dir(path);
     let touched = admin.iter().flat_map(|admin| {
         ["HEAD", "index"]
             .into_iter()
             .filter_map(move |file| modified_secs(&admin.join(file)))
     });
-    committed.into_iter().chain(touched).max()
+    let inside = fs::read_dir(path).ok()?;
+    let inside = inside
+        .flatten()
+        .filter(|entry| entry.file_name() != FINDER_FILE)
+        .filter_map(|entry| modified_secs(&entry.path()));
+    touched.chain(inside).chain([committed]).max()
 }
 
 fn modified_secs(path: &Path) -> Option<i64> {
@@ -398,9 +455,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_merged_and_last_change_can_be_ticked_and_only_merged_starts_ticked() {
+    fn only_merged_and_last_change_can_be_ticked() {
         let all = [
             WorktreeStatus::ActiveSession,
+            WorktreeStatus::AppOpen { name: "x".into() },
             WorktreeStatus::Uncommitted,
             WorktreeStatus::Unpushed,
             WorktreeStatus::DetachedCommits,
@@ -408,19 +466,18 @@ mod tests {
             WorktreeStatus::OtherVolume,
             WorktreeStatus::LockedByGit { reason: None },
             WorktreeStatus::NotChecked { reason: "x".into() },
+            WorktreeStatus::UsedRecently { days: 3 },
             WorktreeStatus::Merged,
-            WorktreeStatus::LastChange { days: 3 },
+            WorktreeStatus::LastChange { days: 30 },
         ];
         let open: Vec<_> = all.iter().filter(|s| !s.is_locked()).collect();
         assert_eq!(
             open,
             [
                 &WorktreeStatus::Merged,
-                &WorktreeStatus::LastChange { days: 3 }
+                &WorktreeStatus::LastChange { days: 30 }
             ]
         );
-        let ticked: Vec<_> = all.iter().filter(|s| s.ticked_by_default()).collect();
-        assert_eq!(ticked, [&WorktreeStatus::Merged]);
     }
 
     #[test]

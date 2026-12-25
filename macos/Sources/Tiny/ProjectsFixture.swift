@@ -101,11 +101,32 @@ enum ProjectsFixture {
                 days: (index * 37) % 900, outputs: [out("node_modules", 0.2 + Double((index * 7919) % 1000) / 400)])
     }
 
+    /// Clean History's runs: two worktrees a minute ago, the Clean before them, and earlier ones; nothing on this Mac.
+    static func history(now: Date) -> [FfiCleanRun] {
+        func moved(_ name: String, _ gb: Double, _ head: String, ignored: [String] = []) -> FfiMovedWorktree {
+            FfiMovedWorktree(path: home("~/Code/winch/.claude/worktrees/\(name)"), repo: "winch", branch: "fix/\(name)", head: head,
+                             bytes: UInt64(gb * 1e9), ignored: FfiIgnored(names: ignored, more: 0, unread: nil),
+                             trashPath: "/Users/fixture/.Trash/\(name)")
+        }
+        let at = Int64(now.timeIntervalSince1970)
+        let builds = (1...11).map { index in
+            FfiCleanRun(at: at - Int64(index) * 86_400, what: .buildOutput(folders: UInt64(index * 3), projects: UInt64(index), bytes: UInt64(index) * 410_000_000))
+        }
+        return [
+            FfiCleanRun(at: at - 60, what: .worktrees(worktrees: [
+                moved("tray-icon", 1.1, "91c04de1aa0b1c2d3e4f5061728394a5b6c7d8e9", ignored: [".env", ".env.local"]),
+                moved("menu-order", 0.7, "4be17aa0c1d2e3f405162738495a6b7c8d9e0f1a")])),
+            FfiCleanRun(at: at - 120, what: .buildOutput(folders: 17, projects: 6, bytes: 2_500_000_000)),
+        ] + builds
+    }
+
     static let board: [Project] = [
         Project(id: "ios", name: "ios-app", path: "~/Code/ios-app", days: 150, outputs: [out("DerivedData", 3.1), out("Pods", 1.5)]),
         Project(id: "tiny", name: "tinysift-core", path: "~/Code/tinysift-core", days: 0, outputs: [out("target", 2.0)], worktrees: [
             wt("b1", "fix-scan-ring", "~/Code/tinysift-core/.claude/worktrees/fix-scan-ring", 1.2, .merged, tool: .claudeCode),
-            wt("b2", "~/.codex/worktrees/board-tiles", "~/.codex/worktrees/board-tiles", 0.9, .managed(by: .codex))]),
+            wt("b2", "~/.codex/worktrees/board-tiles", "~/.codex/worktrees/board-tiles", 0.9, .managed(by: .codex)),
+            wt("b3", "board-layout", "~/Code/tinysift-core/.claude/worktrees/board-layout", 3.4, .appOpen(name: "TinySift RC3"), tool: .claudeCode),
+            wt("b4", "disk-figures", "~/Code/tinysift-core/.claude/worktrees/disk-figures", 0.6, .usedRecently(days: 0), tool: .claudeCode)]),
         Project(id: "mlp", name: "ml-playground", path: "~/Code/ml-playground", days: 120, outputs: [out(".venv", 2.84), out("__pycache__", 0.06)]),
         Project(id: "land", name: "landing-2024", path: "~/Code/landing-2024", days: 365, outputs: [out("node_modules", 1.45), out(".next", 0.35)]),
         Project(id: "blg", name: "blog", path: "~/Code/blog", days: 2, outputs: [out("node_modules", 1.4)]),
@@ -266,6 +287,14 @@ struct DisplayProjectsEngine: CleanEngine, WorktreeEngine {
     }
 
     func worktreeSizes() async -> [FfiWorktreeSize] { [] }
+
+    func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] {
+        paths.map { FfiWorktreeIgnored(path: $0, ignored: FfiIgnored(names: [".env", ".env.local"], more: 0, unread: nil)) }
+    }
+
+    func cleanHistory() async throws -> [FfiCleanRun] { ProjectsFixture.history(now: Date()) }
+
+    func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {}
 
     func worktreeMove(_ items: [FfiWorktreeMoveItem], sessions: [FfiAgentProcess], token: CancellationToken,
                       progress: any ProgressListener) async throws -> FfiWorktreeMoveReport {

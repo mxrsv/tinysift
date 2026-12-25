@@ -60,6 +60,28 @@ pub fn all_working_directories() -> Vec<std::path::PathBuf> {
     folders
 }
 
+/// The program file of every process this user may ask about, each once: a
+/// floor, as [`all_working_directories`] is.
+#[cfg(target_os = "macos")]
+pub fn all_program_files() -> Vec<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let mut files = Vec::new();
+    for pid in all_pids() {
+        let Ok(pid) = libc::c_int::try_from(pid) else {
+            continue;
+        };
+        // SAFETY: `buf` has the size `proc_pidpath` asks for.
+        let len = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+        if let Some(len) = usize::try_from(len).ok().filter(|len| *len > 0) {
+            files.push(std::ffi::OsString::from_vec(buf[..len].to_vec()).into());
+        }
+    }
+    files.sort();
+    files.dedup();
+    files
+}
+
 /// Every PID on the machine, read with room for the processes that start
 /// while it is read.
 #[cfg(target_os = "macos")]
@@ -105,6 +127,11 @@ pub fn all_working_directories() -> Vec<std::path::PathBuf> {
 }
 
 #[cfg(not(target_os = "macos"))]
+pub fn all_program_files() -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn is_running(_pid: u32) -> bool {
     false
 }
@@ -134,6 +161,12 @@ mod tests {
         assert_eq!(all.iter().filter(|f| **f == folder).count(), 1);
         assert!(running);
         assert!(!is_running(u32::MAX));
+    }
+
+    #[test]
+    fn a_running_program_is_listed_by_its_file() {
+        let own = std::env::current_exe().unwrap().canonicalize().unwrap();
+        assert!(super::all_program_files().contains(&own));
     }
 
     #[test]

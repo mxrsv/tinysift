@@ -606,6 +606,8 @@ final class AppState {
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
+        nameTrashedWorktrees(in: clean)
+        for state in pageCleanStates { nameTrashedWorktrees(in: state) }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.

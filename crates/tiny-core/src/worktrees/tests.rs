@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use super::status::RECENT_DAYS;
 use super::*;
 use crate::processes::working_dir::all_working_directories;
 use crate::runner::test_support::MockRunner;
@@ -62,6 +63,12 @@ pub(super) fn now() -> i64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64
+}
+
+/// When the fixtures are listed: late enough that worktrees made now are not
+/// locked as used recently.
+pub(super) fn later() -> i64 {
+    now() + RECENT_DAYS as i64 * DAY + 60
 }
 
 pub(super) struct Fixture {
@@ -131,8 +138,22 @@ impl Fixture {
             memory: &self.memory,
             home,
             working_directories: cwds,
+            running_programs: &[],
             sessions,
-            now: now(),
+            now: later(),
+        })
+    }
+
+    /// The listing `at`, with these program files running.
+    fn list_at(&self, at: i64, programs: &[PathBuf]) -> Listing {
+        list(&ListInputs {
+            runner: &RealRunner,
+            memory: &self.memory,
+            home: &self.root,
+            working_directories: &[],
+            running_programs: programs,
+            sessions: &[],
+            now: at,
         })
     }
 
@@ -168,16 +189,14 @@ fn status_of(rows: &[(String, WorktreeStatus)], name: &str) -> WorktreeStatus {
         .clone()
 }
 
-/// Sets the worktree's `HEAD` and index file times `days` back.
+/// Sets the times of the worktree's `HEAD`, index and top-level entries `days`
+/// back.
 fn age(worktree: &Path, days: u64) {
     let admin = repo::pointed_git_dir(worktree).unwrap();
     let then = SystemTime::now() - Duration::from_secs(days * DAY as u64);
-    for file in ["HEAD", "index"] {
-        let file = fs::File::options()
-            .write(true)
-            .open(admin.join(file))
-            .unwrap();
-        file.set_modified(then).unwrap();
+    let inside = fs::read_dir(worktree).unwrap().map(|e| e.unwrap().path());
+    for path in inside.chain([admin.join("HEAD"), admin.join("index")]) {
+        fs::File::open(path).unwrap().set_modified(then).unwrap();
     }
 }
 
@@ -212,6 +231,7 @@ fn a_repository_is_remembered_for_thirty_days_across_a_relaunch() {
         memory: &relaunched,
         home: &f.root,
         working_directories: &[],
+        running_programs: &[],
         sessions: &[],
         now: now(),
     });
@@ -308,14 +328,6 @@ fn every_row_of_the_status_table() {
             claude.to_str().unwrap(),
         ],
     );
-    // Ten days since its last commit and index change; the commit is also on
-    // another branch, so nothing is lost and it is not Unpushed.
-    let old = f.branch("old", "old");
-    fs::write(old.join("old.txt"), "old").unwrap();
-    git(&old, &["add", "--", "old.txt"]);
-    git_at(&old, &["commit", "-qm", "old"], Some(now() - 10 * DAY - 60));
-    git(&f.repo, &["branch", "old-copy", "old"]);
-    age(&old, 10);
     let busy = f.branch("busy", "busy");
     fs::create_dir(busy.join("deep")).unwrap();
 
@@ -331,10 +343,10 @@ fn every_row_of_the_status_table() {
     let rows = rows(&listing);
 
     assert_eq!(status_of(&rows, "merged"), WorktreeStatus::Merged);
-    assert!(matches!(
+    assert_eq!(
         status_of(&rows, "no-own-commits"),
-        WorktreeStatus::LastChange { .. }
-    ));
+        WorktreeStatus::LastChange { days: RECENT_DAYS }
+    );
     assert_eq!(status_of(&rows, "unpushed"), WorktreeStatus::Unpushed);
     assert_eq!(
         status_of(&rows, "detached"),
@@ -351,19 +363,74 @@ fn every_row_of_the_status_table() {
         status_of(&rows, "agent-1"),
         WorktreeStatus::Managed(ManagedBy::ClaudeCode)
     );
-    assert_eq!(
-        status_of(&rows, "old"),
-        WorktreeStatus::LastChange { days: 10 }
-    );
     assert_eq!(status_of(&rows, "busy"), WorktreeStatus::ActiveSession);
 
-    // Merged rows start ticked, nothing else does.
-    let ticked: Vec<_> = rows
+    let open: Vec<_> = rows
         .iter()
-        .filter(|(_, s)| s.ticked_by_default())
+        .filter(|(_, s)| !s.is_locked())
         .map(|(n, _)| n.as_str())
         .collect();
-    assert_eq!(ticked, ["merged"]);
+    assert_eq!(open, ["merged", "no-own-commits"]);
+}
+
+#[test]
+fn a_worktree_used_in_the_last_week_is_locked_merged_or_not() {
+    let f = Fixture::new("main");
+    let merged = f.branch("merged", "merged");
+    commit(&merged, "work");
+    git(&f.repo, &["merge", "-q", "--ff-only", "merged"]);
+    // Ten days since its commit; the commit is also on another branch, so
+    // nothing is lost and it is not Unpushed.
+    let old = f.branch("old", "old");
+    fs::write(old.join("old.txt"), "old").unwrap();
+    git(&old, &["add", "--", "old.txt"]);
+    git_at(&old, &["commit", "-qm", "old"], Some(now() - 10 * DAY - 60));
+    git(&f.repo, &["branch", "old-copy", "old"]);
+    age(&old, 10);
+
+    let today = rows(&f.list_at(now(), &[]));
+    let recent = WorktreeStatus::UsedRecently { days: 0 };
+    assert_eq!(status_of(&today, "merged"), recent);
+    assert_eq!(
+        status_of(&today, "old"),
+        WorktreeStatus::LastChange { days: 10 }
+    );
+    let last_day = rows(&f.list_at(now() + 6 * DAY + 60, &[]));
+    assert_eq!(
+        status_of(&last_day, "merged"),
+        WorktreeStatus::UsedRecently { days: 6 }
+    );
+
+    // Finder looked at it: not a use. An ignored build folder: a use.
+    fs::write(f.repo.join(".git/info/exclude"), ".DS_Store\nbuild\n").unwrap();
+    fs::write(old.join(".DS_Store"), "x").unwrap();
+    let looked_at = rows(&f.list_at(now(), &[]));
+    assert_eq!(
+        status_of(&looked_at, "old"),
+        WorktreeStatus::LastChange { days: 10 }
+    );
+    fs::create_dir(old.join("build")).unwrap();
+    assert_eq!(status_of(&rows(&f.list_at(now(), &[])), "old"), recent);
+}
+
+#[test]
+fn a_program_running_from_inside_locks_the_row_under_its_apps_name() {
+    let f = Fixture::new("main");
+    let app = f.branch("app", "app");
+    let tool = f.branch("tool", "tool");
+    f.branch("quiet", "quiet");
+    fs::write(f.repo.join(".git/info/exclude"), "build\n").unwrap();
+    let helper = "build/Dev.app/Contents/Frameworks/Help.app/Contents/MacOS/help";
+    let programs = [app.join(helper), tool.join("build/server")];
+    for program in &programs {
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(program, "x").unwrap();
+    }
+    let rows = rows(&f.list_at(later(), &programs));
+    let open = |name: &str| WorktreeStatus::AppOpen { name: name.into() };
+    assert_eq!(status_of(&rows, "app"), open("Dev"));
+    assert_eq!(status_of(&rows, "tool"), open("server"));
+    assert!(!status_of(&rows, "quiet").is_locked());
 }
 
 #[test]
@@ -496,6 +563,7 @@ fn without_the_command_line_tools_git_is_never_started() {
         memory: &f.memory,
         home: &f.root,
         working_directories: &[],
+        running_programs: &[],
         sessions: &[],
         now: now(),
     });

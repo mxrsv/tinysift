@@ -605,6 +605,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -723,6 +724,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \

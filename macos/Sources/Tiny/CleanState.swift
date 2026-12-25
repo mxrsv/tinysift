@@ -354,6 +354,9 @@ final class CleanState {
     /// Another feature's running scan, in the words a held-up control shows ("Storage is scanning"); nil when none. A Clean, a
     /// Keep and a remove-Kept are writes, and core refuses a write while any scan runs (PR10). Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The worktrees TinySift moved that are still in the Trash, read when an Empty Trash is about to ask. Set by `AppState` while agent
+    /// worktrees are on; nil asks nothing. It answers nil when Clean History could not be read.
+    @ObservationIgnored var trashedWorktrees: (@MainActor () async -> [TrashedWorktree]?)?
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
     var scanBlocked: Bool { isBusy || writeElsewhere() }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this

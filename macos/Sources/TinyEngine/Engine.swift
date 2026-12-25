@@ -349,6 +349,25 @@ public actor Engine {
         return await Self.onQueue(Self.ioQueue) { session.worktreeSizes() }
     }
 
+    /// What git ignores in each of these listed worktrees and no build brings back, asked before a move is confirmed. Runs inspect-only
+    /// git. Read-only and ungated.
+    public nonisolated func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.worktreeIgnored(paths: paths) }
+    }
+
+    /// The last 20 runs of the Projects sheet, newest first. Reads one small file. Ungated.
+    public nonisolated func cleanHistory() async throws -> [FfiCleanRun] {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanHistory() }
+    }
+
+    /// Writes down a run that cleaned build output; worktrees are written by core as they move. Ungated; a failed write loses the line only.
+    public nonisolated func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {
+        let session = self.session
+        _ = await Self.onQueue(Self.ioQueue) { try? session.cleanHistoryAddBuildOutput(folders: folders, projects: projects, bytes: bytes) }
+    }
+
     /// Read-only scan of the installed browsers and their profiles: names, accounts, privacy counts and extensions. Core reads the
     /// cookie and history databases from copies, so a running browser is scanned too. It holds core's Browsers scan slot (`busy` beside
     /// a write or another Browsers scan); off this actor so sampling continues. A cancelled scan throws `cancelled` and changes nothing.
