@@ -227,6 +227,26 @@ impl FreedBytes {
         self.total = self.total.saturating_add(freed);
     }
 
+    /// Adds what another walk of the same item counted, as if its files were
+    /// walked here. The two must have seen different directory entries.
+    pub(crate) fn merge(&mut self, mut other: FreedBytes) {
+        self.total = self.total.saturating_add(other.total);
+        self.upper_bound |= other.upper_bound;
+        // The smaller map moves, so joining a deep tree stays cheap.
+        if other.linked.len() > self.linked.len() {
+            std::mem::swap(&mut self.linked, &mut other.linked);
+        }
+        for (key, (seen, file)) in other.linked {
+            self.linked.entry(key).or_insert((0, file)).0 += seen;
+        }
+        if other.families.len() > self.families.len() {
+            std::mem::swap(&mut self.families, &mut other.families);
+        }
+        for (key, family) in other.families {
+            self.families.entry(key).or_default().merge(&family);
+        }
+    }
+
     /// Adds another item's shared blocks, as if its files were walked here.
     fn absorb(&mut self, shared: &SharedBlocks) {
         for (key, (seen, file)) in &shared.links {
