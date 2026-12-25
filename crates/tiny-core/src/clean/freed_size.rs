@@ -90,9 +90,16 @@ impl SharedBlocks {
         self.links.is_empty() && self.families.is_empty()
     }
 
-    /// The inodes and clone families the item holds part of.
-    pub(crate) fn keys(&self) -> impl Iterator<Item = (bool, (u64, u64))> + '_ {
-        let links = self.links.iter().map(|(key, _)| (false, *key));
+    /// The blocks the item holds part of, each named once: by its clone
+    /// family (`true`), or by its inode when the file is no clone.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = (bool, Key)> + '_ {
+        let links = self
+            .links
+            .iter()
+            .map(|(key, (_, file))| match file.sharing {
+                Sharing::Clone { id, .. } => (true, (file.dev, id)),
+                _ => (false, *key),
+            });
         links.chain(self.families.iter().map(|(key, _)| (true, *key)))
     }
 

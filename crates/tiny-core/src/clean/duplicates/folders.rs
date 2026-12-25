@@ -132,10 +132,11 @@ impl FolderGroup {
         let held = self.completes(&everything);
         let freeable: HashSet<_> = held.iter().flat_map(SharedBlocks::keys).collect();
         let usual_has_its_own = self.members[order[0]].size.bytes > 0;
-        order[1..]
-            .iter()
-            .copied()
-            .find(|&i| allowed(i) && (usual_has_its_own || held[i].keys().count() < freeable.len()))
+        order[1..].iter().copied().find(|&i| {
+            allowed(i)
+                && (usual_has_its_own
+                    || held[i].keys().collect::<HashSet<_>>().len() < freeable.len())
+        })
     }
 
     /// The same file as `path` in the folder at `other`, when `path` lies in
@@ -603,5 +604,39 @@ mod tests {
         assert!(all.members.iter().all(|m| m.lock.is_none()));
         assert_eq!(all.frees.bytes, 4096);
         assert_eq!(group.evaluate(3, &[0, 1]).frees.bytes, 0);
+    }
+
+    /// Three folders hold one clone family between them, two by links of one
+    /// inode: only the folder outside the family can stay and free it.
+    #[test]
+    fn the_other_keeper_is_one_that_frees_something() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |ino, nlink, sharing| FileFacts {
+            dev: 1,
+            ino,
+            nlink,
+            allocated: 4096,
+            sharing,
+        };
+        let clone = Sharing::Clone { id: 9, members: 2 };
+        let group = FolderGroup {
+            files: 2,
+            bytes: 8192,
+            members: vec![
+                member(dir.path(), &[file(1, 2, clone)]),
+                member(dir.path(), &[file(1, 2, clone)]),
+                member(dir.path(), &[file(2, 1, clone)]),
+                member(dir.path(), &[file(3, 2, Sharing::Unshared)]),
+            ],
+            keeper: 0,
+            keep_reason: KeepReason::FirstByPath,
+        };
+        let frees = |keeper| {
+            let copies = group.all_copies(keeper);
+            group.evaluate(keeper, &copies).frees.bytes
+        };
+        assert_eq!([0, 1, 2, 3].map(frees), [0, 0, 0, 4096]);
+        assert_eq!(group.other_keeper(&[0, 1, 2, 3], |_| true), Some(3));
+        assert_eq!(group.other_keeper(&[0, 1, 2, 3], |i| i != 3), None);
     }
 }
