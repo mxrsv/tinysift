@@ -287,20 +287,15 @@ import TinyEngine
         try check(before == after, "and no scan started")
     }
 
-    /// The Trash row's run on the shared state (Smart Clean, the Large Files sheet) ends Browsers' Undo; another run does not.
+    /// The Trash row's run on the shared state (Smart Clean, the Large Files sheet) ends Browsers' Undo.
     private static func aRunElsewhereThatEmptiedTheTrashEndsUndo() async throws {
         let (state, _, cleanup) = await make()
         defer { cleanup() }
         untickSpace(state)
         state.toggle(.privacy, of: work)
         try await clean(state)
-        var other = FakeCleanEngine.everyOutcome(stopped: nil)
-        other.results = other.results.filter { if case .trashEmptied = $0.outcome { false } else { true } }
-        state.trashEmptied(by: other)
-        try check(state.offersUndo, "a run that emptied no Trash leaves Undo")
-        state.trashEmptied(by: nil)
-        try check(state.offersUndo, "so does no report")
-        state.trashEmptied(by: FakeCleanEngine.everyOutcome(stopped: nil))
+        try check(state.offersUndo, "Undo stands until the Trash is emptied")
+        state.trashEmptied()
         let after = try unwrap(BoardBrowsersSheet.Result.of(state, finderOff: false), "the line after")
         try check(!state.offersUndo && after.dismissable && after.actions.isEmpty, "an emptied Trash ends Undo and the line gets its ×")
     }

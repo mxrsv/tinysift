@@ -37,14 +37,25 @@ extension AppState {
                                       // Core keeps a privacy clean's backup in the Trash: only an emptied Trash ends Browsers' Undo.
                                       self.browsers.trashEmptied()
                                       finished()
-                                      if let place, self.boardSheet?.kind == place, let report = self.clean.report {
-                                          self.emptiedTrash = EmptiedTrash(place: place, freed: report.bytesFreed,
-                                                                           upperBound: report.bytesFreedIsUpperBound,
-                                                                           startedAt: self.clean.runRecorder.current?.startedAt)
-                                      }
+                                      guard let place, let report = self.clean.report else { return }
+                                      let record = self.clean.runRecorder.current
+                                      let emptied = EmptiedTrash(place: place, freed: report.bytesFreed, upperBound: report.bytesFreedIsUpperBound,
+                                                                 startedAt: record?.startedAt)
+                                      guard self.boardSheet?.kind != place else { self.emptiedTrash = emptied; return }
+                                      // The sheet went while Finder worked: the result is still said once.
+                                      let freed = TrashFreed.make(emptied, record: record)
+                                      let said = [freed.title, freed.detail].compactMap { $0 }.joined(separator: ". ")
+                                      self.actions.post(ActionNotice(tone: .success, text: said))
                                   case .notEmptied:
                                       // The sheet's line and its Empty Trash stay as they were, so why it is still there is said beside them.
-                                      guard place != nil, ran, let report = self.clean.report else { return }
+                                      guard place != nil else { return }
+                                      guard ran, let report = self.clean.report else {
+                                          // The press's other refusals have a toast of their own (`CleanCardsOperations`).
+                                          if let error = self.clean.error, error.needsRescan {
+                                              self.actions.post(ActionNotice(tone: .warning, text: error.message))
+                                          }
+                                          return
+                                      }
                                       let rows = CleanCopy.trashRows(self.clean.categories)
                                       let why = CleanFailureGroup.groups(report, trashRows: rows).first?.sentence
                                       let said = [BoardResult.notEmptiedTitle + ".", why].compactMap { $0 }.joined(separator: " ")
@@ -55,9 +66,9 @@ extension AppState {
 }
 
 extension AppState {
-    /// What the sheet `place` shows of the Trash it emptied; nil when it did not, or its line was closed.
+    /// What the sheet `place` shows of the Trash it emptied; nil when it did not, its line was closed, or a write runs, which ends it.
     func trashFreed(on place: BoardSheet.Kind) -> TrashFreed? {
-        guard let emptied = emptiedTrash, emptied.place == place else { return nil }
+        guard let emptied = emptiedTrash, emptied.place == place, !actions.isRunning else { return nil }
         return TrashFreed.make(emptied, record: clean.runRecorder.current)
     }
 

@@ -452,9 +452,21 @@ final class LargeFilesState {
     func trashEmptied() {
         guard let move = lastMove else { return }
         // An Undo's own line (`2 files put back`) already says what happened; only the move's line promises space.
-        if notice == LargeFilesCopy.moved(move) { notice = LargeFilesCopy.emptied(move) }
+        if notice == LargeFilesCopy.moved(move) {
+            notice = LargeFilesCopy.emptied(move)
+            if move.stayed == 0 { settledNotice = notice }
+        }
         lastMove = nil
         emptyTrashRefused = false
+    }
+
+    /// The notice of a move that left nothing behind, once its Trash was emptied.
+    @ObservationIgnored private var settledNotice: String?
+
+    /// Empty Trash on the sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a move's line ends unless
+    /// it says what stayed.
+    func trashEmptiedHere() {
+        guard EmptyTrashSwitch.isOn, notice != settledNotice else { return dismissMove() }
     }
 
     /// Empty Trash ended on macOS refusing Finder Automation (R4): the move's notice stays, and says why.

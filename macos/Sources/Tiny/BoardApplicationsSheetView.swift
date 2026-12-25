@@ -54,7 +54,7 @@ struct BoardApplicationsSheetView: View {
                             offersScan: false, scanAgain: {}, stop: {}, close: close, trail: trail, trailBack: trailBack) {
                 LookMenuButton(items: menu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             }
-            if let freed { freed.until(sheet.line, scanning: false) }
+            if let freed { freed }
             if let line = sheet.line { resultLine(line) }
             segments
             content(rows)
@@ -73,7 +73,7 @@ struct BoardApplicationsSheetView: View {
             BoardToolHeader(title: BoardApplicationsSheet.title, caption: LeftoversCopy.caption, scanning: leftovers.isScanning,
                             scanHeld: leftovers.scanHeld, scanAgain: { leftovers.scan() }, stop: { leftovers.stop() }, close: close,
                             trail: trail, trailBack: trailBack) { EmptyView() }
-            if let freed { freed.until(sheet.line, scanning: false) }
+            if let freed { freed }
             if let line = sheet.line { resultLine(line) }
             segments
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
@@ -516,6 +516,7 @@ struct BoardApplicationsSheetHost: View {
                                            freed: state.trashFreedLine(on: .applications))
             }
         }
+        .scanEndsTrashFreed(state, scanning: state.leftovers.isScanning)
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
         .task { cask.loadOutdatedIfNeeded() }
         // The Finder probe runs when a result with Empty Trash appears, so a switched-off Finder shows before it is pressed.

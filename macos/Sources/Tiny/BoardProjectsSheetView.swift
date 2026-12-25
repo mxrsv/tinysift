@@ -52,7 +52,7 @@ struct BoardProjectsSheetView: View {
                             offersScan: projects.phase != .idle, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
-            if let freed { freed.until(result, scanning: projects.isScanning) }
+            if let freed { freed }
             if let result { resultLine(result) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -352,6 +352,7 @@ struct BoardProjectsSheetHost: View {
                                        freed: state.trashFreedLine(on: .projects), actions: actions)
             }
         }
+        .scanEndsTrashFreed(state, scanning: state.projects.isScanning)
         .onAppear { _ = state.projects.openSheet() }
         // R9: the Finder probe runs when a Clean moved something to the Trash, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: state.projects.cleanedToTrash) { if state.projects.cleanedToTrash > 0 { _ = permissions?.refresh([.finderAutomation]) } }

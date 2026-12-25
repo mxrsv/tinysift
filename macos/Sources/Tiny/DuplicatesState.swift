@@ -778,9 +778,19 @@ final class DuplicatesState {
         guard let run = lastRun else { return }
         if notice == DuplicatesCopy.moved(figure: run.freed.text, copies: run.movedCopies, groups: run.movedGroups) {
             notice = DuplicatesCopy.emptied(copies: run.movedCopies, groups: run.movedGroups)
+            if problem == nil { settledNotice = notice }
         }
         lastRun = nil
         emptyTrashRefused = false
+    }
+
+    /// The notice of a run that left nothing behind, once its Trash was emptied.
+    @ObservationIgnored private var settledNotice: String?
+
+    /// Empty Trash on the sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a run's line ends unless
+    /// it says what stayed or that the run was stopped.
+    func trashEmptiedHere() {
+        guard EmptyTrashSwitch.isOn, problem != nil || notice != settledNotice else { return dismissNotice() }
     }
 
     /// Dismisses the run's notice; Undo goes with it.

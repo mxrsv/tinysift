@@ -138,7 +138,7 @@ struct BoardBrowsersSheetView: View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
-        if let freed { freed.until(result, scanning: browsers.isScanning) }
+        if let freed { freed }
         if let result { resultLine(result) }
         if case .failed(let message) = browsers.phase {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}

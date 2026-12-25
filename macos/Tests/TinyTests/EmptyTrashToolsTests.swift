@@ -4,7 +4,11 @@ import TinyEngine
 /// Empty Trash on the tools' sheets (spec 2026-12-24-empty-trash-step, step 2). Every engine is a fake: no Trash is emptied.
 @MainActor enum EmptyTrashToolsTests {
     static func run() async throws {
-        defer { EmptyTrashSwitch.override = nil }
+        defer {
+            EmptyTrashSwitch.override = nil
+            NamedLeftoversSwitch.override = nil
+        }
+        NamedLeftoversSwitch.override = false
         EmptyTrashSwitch.override = true
         try theFreedLineSaysOnlyItsOwnRun()
         try theConfirmationSaysUndoEnds()
@@ -72,9 +76,16 @@ import TinyEngine
         try await Step.until { state.emptiedTrash != nil }
         try check(ended == 1 && state.trashFreed(on: .largeFiles)?.title == "\(CleanCopy.bytes(7 * gb)) freed", "the sheet says core's figure")
         try check(state.trashFreed(on: .duplicates) == nil, "and no other sheet does")
-                state.emptiedTrash = EmptiedTrash(place: .largeFiles, freed: gb, upperBound: false, startedAt: nil)
+        try check(state.trashFreed(on: .largeFiles) != nil, "it stands until something ends it")
+        state.actions.onTrackedEnd()
+        try check(state.emptiedTrash == nil, "a later write ends it")
+        state.emptiedTrash = EmptiedTrash(place: .largeFiles, freed: gb, upperBound: false, startedAt: nil)
         state.boardSheet = nil
         try check(state.emptiedTrash == nil, "so does closing the sheet")
+        // Closed while Finder works: said once in a toast.
+        state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        try await Step.until { state.actions.notice?.text.hasPrefix("\(CleanCopy.bytes(7 * gb)) freed") == true }
+        try check(state.emptiedTrash == nil, "with no sheet there is no line")
     }
 
     private static func aFailedEmptyIsNeverFreed() async throws {
@@ -101,7 +112,7 @@ import TinyEngine
         state.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in asked += 1; decide(true) }) {}
         try await Step.until { state.actions.notice?.text == CleanCopy.trashAlreadyEmpty }
         try check(asked == 0 && state.projects.trashFollowUp == .emptied && state.uninstall.payoffTrash == .emptied && state.emptiedTrash == nil,
-                  "nothing asks, and no tool offers Empty Trash any more")
+                  "nothing asks, and Projects and Applications offer Empty Trash no more")
     }
 
     // MARK: Applications
@@ -111,7 +122,8 @@ import TinyEngine
         defer { cleanup() }
         try check(sheet.line?.trash == .empty && sheet.line?.action == .showDetails, "Empty Trash beside Show Details: \(String(describing: sheet.line))")
         sheet.finder = { .blocked("off") }
-        try check(sheet.line?.trash == .openAutomation && sheet.line?.mark == .symbol("trash"), "Finder off: System Settings before a press")
+        try check(sheet.line?.trash == .openAutomation && sheet.line?.mark == .symbol("trash")
+                    && sheet.line?.detail?.contains(PermissionCopy.finderTurnedOff) == true, "Finder off: System Settings before a press")
         sheet.finder = { .checking }
         sheet.uninstall.noteEmptyTrashRefused()
         try check(sheet.line?.trash == .openAutomation && sheet.line?.mark == .warning && sheet.line?.detail?.contains(PermissionCopy.trashNotEmptied) == true,

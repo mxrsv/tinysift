@@ -548,14 +548,18 @@ final class AppState {
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
-        actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        actions.onTrackedEnd = { [weak self] in
+            self?.storage.refreshCapacity()
+            // Whatever changed since, what an earlier Empty Trash freed is old news (its own run ends before it is said).
+            self?.emptiedTrash = nil
+        }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
         clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
-        clean.trashFoundEmpty = { [weak self] in self?.trashIsEmpty() }
+        clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         clean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
@@ -643,15 +647,15 @@ final class AppState {
     /// ends, Browsers', Large Files' and Duplicates' (the last two on the home's list and a folder's). Any other report changes nothing.
     func trashEmptied(by report: FfiRemovalReport) {
         guard report.results.contains(where: { $0.outcome == .trashEmptied }) else { return }
-        trashIsEmpty()
-    }
-
-    /// Nothing is left in the Trash, by a run's report or because Empty Trash read it and found it empty: nothing to put back or to empty.
-    func trashIsEmpty() {
         browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
-        guard EmptyTrashSwitch.isOn else { return }
+        if EmptyTrashSwitch.isOn { noTrashToEmpty() }
+    }
+
+    /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:
+    /// the scan reads the home's Trash, and a file from iCloud Drive or another disk goes to its own.
+    func noTrashToEmpty() {
         projects.noteTrashEmptied()
         uninstall.noteTrashEmptied()
     }

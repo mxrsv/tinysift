@@ -784,11 +784,12 @@ struct BoardTrashFreedLine: View {
         BoardToolResult(mark: .symbol("checkmark"), title: freed.title, detail: freed.detail, titleIsCleanable: true,
                         markFollowsTitle: true, dismiss: dismiss)
     }
+}
 
-    /// The line until the tool has something newer to say: a result line of its own, or a scan.
-    func until<Own: Equatable>(_ own: Own?, scanning: Bool) -> some View {
-        onChange(of: own) { _, now in if now != nil { dismiss() } }
-            .onChange(of: scanning) { _, now in if now { dismiss() } }
+extension View {
+    /// On a tool sheet's host, which stays while its faces change: a scan started there ends the freed line, as it ends the tool's own.
+    func scanEndsTrashFreed(_ state: AppState, scanning: Bool) -> some View {
+        onChange(of: scanning) { _, now in if now { state.emptiedTrash = nil } }
     }
 }
 

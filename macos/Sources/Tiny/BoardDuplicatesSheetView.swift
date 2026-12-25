@@ -64,7 +64,7 @@ struct BoardDuplicatesSheetView: View {
                 }
             }
             let result = BoardDuplicatesSheet.Result.of(page, finder: finder)
-            if let freed { freed.until(result, scanning: page.isScanning) }
+            if let freed { freed }
             if let result { resultLine(result) }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
@@ -405,6 +405,7 @@ struct BoardDuplicatesSheetHost: View {
                     .id(ObjectIdentifier(page))
             }
         }
+        .scanEndsTrashFreed(state, scanning: page.isScanning)
         // The Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: page.lastRun?.moveID) { if page.lastRun != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }
@@ -419,7 +420,9 @@ struct BoardDuplicatesSheetHost: View {
             wholeHome: { state.leaveDuplicatesFolder() },
             move: { DuplicatesPageActions.requestMove(page) },
             // Once the Trash is emptied there is nothing left to put back: the line and its Undo end.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .duplicates, refused: { page.noteEmptyTrashRefused() }) { page.dismissNotice() } },
+            emptyTrash: {
+                state.emptyTrashAfterLargeFilesMove(on: .duplicates, refused: { page.noteEmptyTrashRefused() }) { page.trashEmptiedHere() }
+            },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 page.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

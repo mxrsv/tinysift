@@ -106,7 +106,7 @@ enum EmptyTrashConfirmation {
         return copy
     }
 
-    static let undoEnds = "Undo ends too: what it would put back is in the Trash."
+    static let undoEnds = "Any Undo still offered ends too."
 
     /// What was there before the clean; nil when every item is known to be the clean's or newer. Items nobody can date are said to be
     /// unknown, never left out: silence would read as "only this clean's".

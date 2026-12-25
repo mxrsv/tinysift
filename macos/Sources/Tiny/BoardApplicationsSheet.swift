@@ -342,11 +342,12 @@ final class BoardApplicationsSheet {
             if let figures = payoff.figures, payoff.report != nil {
                 let trash = trashAction(figures)
                 let refused = trash == .openAutomation && uninstall.payoffTrash == .refused
+                let why = refused ? PermissionCopy.trashNotEmptied : trash == .openAutomation ? PermissionCopy.finderTurnedOff : nil
                 let emptied = EmptyTrashSwitch.isOn && uninstall.payoffTrash == .emptied
                 let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied)
                 return Line(mark: figures.notMoved.count > 0 || refused ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
-                            detail: refused ? "\(detail)\n\(PermissionCopy.trashNotEmptied)" : detail, action: .showDetails, dismiss: .payoff,
+                            detail: [detail, why].compactMap { $0 }.joined(separator: "\n"), action: .showDetails, dismiss: .payoff,
                             trash: trash)
             }
             return Line(mark: .warning, title: UninstallCopy.payoffCaption(payoff.appName, figures: nil), detail: payoff.unknownDetail,
