@@ -268,7 +268,7 @@ fn try_take(
         ObjectId::BuildCache => {
             if hides_context(inventory.buildx_dir.as_deref(), engine.builder()) {
                 return Err(format!(
-                    "a builder is also named {}, and Docker would clean that one",
+                    "a builder may also be named {}, and Docker would clean that one",
                     engine.builder()
                 ));
             }

@@ -300,11 +300,13 @@ import TinyEngine
         let before = docker.ticks
         docker.toggleOldImages()
         try check(docker.ticks == before.union(["i:sha256:dev", "i:sha256:python"]), "Select All takes those and nothing else: \(docker.ticks)")
-        try check(try images().old?.button == "Deselect All", "and turns into its opposite")
+        let all = try images()
+        try check(all.old?.button == "Deselect All", "and turns into its opposite")
         docker.toggleOldImages()
         try check(docker.ticks == before, "which gives the ticks back")
         await docker.remove(docker.picked, generation: 1)?.value
-        try check(try images().old?.button == nil, "a locked list offers neither")
+        let locked = try images()
+        try check(locked.old?.button == nil, "a locked list offers neither")
     }
 
     private static func oneUndatedImage() async throws -> String {

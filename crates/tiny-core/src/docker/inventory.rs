@@ -157,8 +157,6 @@ pub struct Inventory {
     pub cache: BuildCache,
     /// The other builders on this engine whose cache could be read.
     pub builders: Vec<Builder>,
-    /// Whether `builders` is every builder saved on this Mac.
-    pub all_builders: bool,
     pub sizes: DockerSizes,
     /// buildx's folder, read again before a builder is pruned.
     pub(super) buildx_dir: Option<PathBuf>,
@@ -248,6 +246,8 @@ struct DfVolume {
 #[serde(rename_all = "PascalCase")]
 struct DfCache {
     size: String,
+    #[serde(default)]
+    cache_type: String,
     in_use: String,
     #[serde(default)]
     shared: String,
@@ -420,7 +420,6 @@ fn read_all(
         containers,
         volumes,
         cache: bucket(df.build_cache.unwrap_or_default(), now),
-        all_builders: builders.is_all(),
         builders: builders.read,
         sizes,
         buildx_dir: buildx_dir.map(Path::to_path_buf),
@@ -534,7 +533,8 @@ fn label(labels: &str, key: &str) -> Option<String> {
         .map(|(_, value)| value.to_string())
 }
 
-/// A record in use, or whose last use cannot be read, counts as recent.
+/// A record in use, one whose last use cannot be read, and one a prune keeps
+/// whatever its age all count as recent.
 fn bucket(records: Vec<DfCache>, now: SystemTime) -> BuildCache {
     let mut cache = BuildCache::default();
     for record in records {
@@ -542,12 +542,17 @@ fn bucket(records: Vec<DfCache>, now: SystemTime) -> BuildCache {
             true => &record.created_at,
             false => &record.last_used_at,
         };
-        cache.add(
-            record.own_bytes(),
-            record.in_use != "true" && is_stale(at, now),
-        );
+        let goes =
+            record.in_use != "true" && record.shared != "true" && !is_kept_type(&record.cache_type);
+        cache.add(record.own_bytes(), goes && is_stale(at, now));
     }
     cache
+}
+
+/// The record types a prune without `--all` leaves; it leaves what an image
+/// shares too.
+pub(super) fn is_kept_type(kind: &str) -> bool {
+    matches!(kind, "frontend" | "internal")
 }
 
 /// Whether `at`, one of Docker's build cache times, is 7 days back or more.

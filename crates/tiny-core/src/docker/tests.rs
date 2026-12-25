@@ -169,7 +169,8 @@ fn lists_every_object_with_every_tag() {
 #[test]
 fn build_cache_is_split_at_seven_days_and_in_use_never_counts_as_old() {
     let old = ready(&engine_runner()).cache;
-    assert_eq!((old.stale_records, old.recent_records), (10, 0));
+    // The six an image shares stay, as a prune keeps them.
+    assert_eq!((old.stale_records, old.recent_records), (4, 6));
 
     let fresh = inventory(
         &engine_runner(),
@@ -728,7 +729,6 @@ fn a_builders_own_cache_counts_as_build_cache() {
     assert_eq!(found.builders[0].name, "mine");
     assert_eq!((cache.stale_records, cache.stale_bytes), (1, 20_000_000));
     assert_eq!((cache.recent_records, cache.recent_bytes), (3, 9_000_000));
-    assert!(found.all_builders);
     assert_eq!(
         role(&found, "buildx_buildkit_mine0_state"),
         VolumeRole::ListedCache
@@ -816,7 +816,7 @@ fn a_builder_with_a_node_elsewhere_is_never_asked() {
     );
     let dir = saved_builders(&[("mine", "mine0", "ssh://build.example")]);
     let found = ready_with(&runner, dir.path());
-    assert!(found.builders.is_empty() && !found.all_builders);
+    assert!(found.builders.is_empty());
     assert!(!ran(&runner).iter().any(|c| c.contains("buildx du")));
 }
 
@@ -886,9 +886,30 @@ fn every_runtime_with_a_disk_is_found() {
 #[test]
 fn a_builder_named_as_the_context_keeps_the_engines_cache() {
     let runner = engine_runner();
-    let dir = saved_builders(&[("orbstack", "far0", "ssh://build.example")]);
-    let found = ready_with(&runner, dir.path());
-    let report = run(&runner, &found, &[ObjectId::BuildCache]).unwrap();
-    assert!(matches!(report.results[0].1, Outcome::Failed(_)));
+    // buildx reads a builder's name in lower case.
+    let named = saved_builders(&[("OrbStack", "far0", "ssh://build.example")]);
+    let unreadable = saved_builders(&[]);
+    std::fs::write(unreadable.path().join("instances/orbstack"), "{").unwrap();
+    for dir in [named, unreadable] {
+        let found = ready_with(&runner, dir.path());
+        let report = run(&runner, &found, &[ObjectId::BuildCache]).unwrap();
+        assert!(matches!(report.results[0].1, Outcome::Failed(_)));
+    }
     assert!(writes(&runner).is_empty(), "{:?}", ran(&runner));
+}
+
+#[test]
+fn build_cache_a_prune_keeps_never_counts_as_old() {
+    let mut df: serde_json::Value = serde_json::from_str(DF_V).unwrap();
+    for record in df["BuildCache"].as_array_mut().unwrap() {
+        record["Shared"] = "false".into();
+        record["CacheType"] = "frontend".into();
+    }
+    let runner = answer(
+        engine_runner(),
+        &["system", "df", "-v", "--format", "json"],
+        &df.to_string(),
+    );
+    let cache = ready(&runner).cache;
+    assert_eq!((cache.stale_records, cache.recent_records), (0, 10));
 }

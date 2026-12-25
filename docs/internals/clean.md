@@ -1088,7 +1088,7 @@ A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the wri
   with `buildx du`, starts ticked like the engine's own old cache, and is pruned with `buildx prune --filter until=168h` after its
   saved nodes are read again. A stopped builder's volume is named as cache and waits for its container; the volume of a builder
   that is gone is offered, unticked. When the folder is missing or any file in it cannot be read, or the volume has a label or another
-  container, it stays an ordinary volume. The engine's own cache is left alone when a saved builder has the context's name,
+  container, it stays an ordinary volume. The engine's own cache is left alone when a saved builder has, or may have, the context's name,
   because buildx would prune that builder instead.
 - Picks a run did not reach are ticked again after the next scan only for the same daemon and the same objects
   ([`carriedRows`](../../macos/Sources/Tiny/DockerState.swift)).

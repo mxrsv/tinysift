@@ -144,7 +144,7 @@ enum DockerModel {
         var objects: [FfiDockerObject] = report.cache.staleRecords > 0 ? [.buildCache] : []
         objects += report.builders.filter { $0.cache.staleRecords > 0 }.map { .builder(name: $0.name) }
         if !objects.isEmpty {
-            let words = report.builders.isEmpty ? "No build used it this week" : report.allBuilders ? "All builders on this Mac" : "Of \(cacheOwners(report))"
+            let words = report.builders.isEmpty ? "No build used it this week" : cacheOwners(report)
             rows.append(Row(id: "cache", kind: .cache, name: "Unused for 7+ days", detail: "· \(caches.reduce(0) { $0 + $1.staleRecords })",
                             status: words, bytes: caches.reduce(0) { $0 + $1.staleBytes }, objects: objects))
         }

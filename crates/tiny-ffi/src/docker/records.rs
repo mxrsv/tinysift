@@ -63,8 +63,6 @@ pub struct FfiDockerReport {
     /// The engine's own build cache, then that of each other builder on it.
     pub cache: FfiDockerBuildCache,
     pub builders: Vec<FfiDockerBuilder>,
-    /// Whether `builders` is every builder saved on this Mac.
-    pub all_builders: bool,
     /// Docker's own totals, with the volumes that are a builder's cache under
     /// build cache. Adding image rows up does not give them.
     pub images_bytes: u64,
@@ -314,7 +312,6 @@ impl FfiDockerReport {
                     cache: (&builder.cache).into(),
                 })
                 .collect(),
-            all_builders: inventory.all_builders,
             images_bytes: inventory.sizes.images,
             containers_bytes: inventory.sizes.containers,
             volumes_bytes: inventory.sizes.volumes,

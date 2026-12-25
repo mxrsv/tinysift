@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 
-use super::inventory::{is_stale, lines, own_bytes, BuildCache, Container};
+use super::inventory::{is_kept_type, is_stale, lines, own_bytes, BuildCache, Container};
 use super::Engine;
 use crate::runner::CommandRunner;
 
@@ -116,13 +116,6 @@ impl Builders {
         Self { saved, read }
     }
 
-    /// Whether `read` leaves out no saved builder.
-    pub(super) fn is_all(&self) -> bool {
-        self.saved
-            .as_ref()
-            .is_some_and(|saved| saved.len() == self.read.len())
-    }
-
     /// `labels` and `users` are the volume's own labels as JSON and the names
     /// of the containers that mount it.
     pub(super) fn role(&self, volume: &str, labels: &str, users: &[&str]) -> VolumeRole {
@@ -165,11 +158,17 @@ fn container_name(node: &str) -> String {
     format!("{PREFIX}{node}")
 }
 
-/// Whether a saved builder has this context's name. buildx would then take
-/// the name for that builder, wherever its nodes are.
+/// Whether a saved builder may have this context's name. buildx, which reads
+/// builder names in lower case, would then take the name for that builder,
+/// wherever its nodes are. A folder that cannot be read may hold one.
 pub(super) fn hides_context(dir: Option<&Path>, context: &str) -> bool {
-    dir.and_then(saved)
-        .is_some_and(|saved| saved.iter().any(|builder| builder.name == context))
+    dir.filter(|dir| dir.exists()).is_some_and(|dir| {
+        saved(dir).is_none_or(|saved| {
+            saved
+                .iter()
+                .any(|builder| builder.name.eq_ignore_ascii_case(context))
+        })
+    })
 }
 
 /// The builders saved in `dir`, buildx's own folder. `None` when it is not
@@ -229,8 +228,7 @@ fn cache(
             "" => is_stale(&record.created_at, now),
             words => is_week_old(words),
         };
-        // A prune keeps these two without `--all`.
-        let kept = matches!(record.r#type.as_str(), "frontend" | "internal");
+        let kept = is_kept_type(&record.r#type);
         let bytes = own_bytes(&record.size, false);
         cache.add(bytes, record.reclaimable && !kept && old);
     }

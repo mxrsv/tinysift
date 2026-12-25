@@ -33,7 +33,7 @@ final class DockerFixture: DockerEngine {
                                         others: [FfiDockerDisk(runtime: runtime == .orbStack ? .dockerDesktop : .orbStack, bytes: 14_000_000_000, running: false)]) }
         guard empty else { return .ready(report: Self.report(many: many)) }
         return .ready(report: FfiDockerReport(generation: 1, engine: "fixture", runtime: .orbStack, images: [], containers: [], volumes: [],
-                                              cache: FfiDockerBuildCache(staleRecords: 0, staleBytes: 0, recentRecords: 0, recentBytes: 0), builders: [], allBuilders: true,
+                                              cache: FfiDockerBuildCache(staleRecords: 0, staleBytes: 0, recentRecords: 0, recentBytes: 0), builders: [],
                                               imagesBytes: 0, containersBytes: 0, volumesBytes: 0, buildCacheBytes: 0, diskBytes: nil))
     }
 
@@ -85,7 +85,6 @@ final class DockerFixture: DockerEngine {
             ],
             cache: FfiDockerBuildCache(staleRecords: 412, staleBytes: 9_600_000_000, recentRecords: 38, recentBytes: 2_100_000_000),
             builders: [FfiDockerBuilder(name: "multi", cache: FfiDockerBuildCache(staleRecords: 51, staleBytes: 3_600_000_000, recentRecords: 4, recentBytes: 300_000_000))],
-            allBuilders: true,
             imagesBytes: 17_150_000_000 + UInt64(many) * 40_000_000, containersBytes: 360_000_000, volumesBytes: 6_700_000_000, buildCacheBytes: 19_700_000_000,
             diskBytes: 64_000_000_000)
     }
