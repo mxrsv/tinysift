@@ -460,7 +460,7 @@ by hand. `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm
 Finder-launched app has a minimal `PATH`. `pip-cache` names its `pip3` by absolute path instead
 (Homebrew's, then the Command Line Tools'), never the `/usr/bin` shim. Every tool runs with `COREPACK_ENABLE_NETWORK=0` and
 `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` so a Corepack shim never downloads a package manager or waits
-for an answer ([`runner.rs`](../../crates/tiny-core/src/runner.rs)).
+for an answer, and pnpm runs in the account's home, ignoring a pnpm version pinned there ([`runner.rs`](../../crates/tiny-core/src/runner.rs)).
 
 **The Trash row** lists `~/.Trash` as one `Destructive` item. Its fingerprint also holds the
 directory's mtime (`PathFingerprint::of_listing`), so a Trash that changed since discovery is
