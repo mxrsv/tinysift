@@ -22,8 +22,6 @@ extension AppState {
                                       finished()
                                   case .notEmptied: break
                                   }
-                                  // The sidebar's disk reading and dot follow what was just freed.
-                                  _ = self.storage.refreshCapacity()
                               })
     }
 }

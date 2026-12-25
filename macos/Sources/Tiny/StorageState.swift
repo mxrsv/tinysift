@@ -90,6 +90,8 @@ final class StorageState {
     @ObservationIgnored var onScanSettled: () -> Void = {}
     /// A held Scan says why in its tooltip (SR6).
     var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
+    /// Told of every capacity read, nil when it failed: the menu bar's record takes each good one. Set by `AppState`.
+    @ObservationIgnored var onCapacity: (FfiDiskCapacity?) -> Void = { _ in }
     @ObservationIgnored private var capacityGeneration = 0
     @ObservationIgnored private let engine: any StorageEngine
 
@@ -355,6 +357,7 @@ final class StorageState {
             guard capacityGeneration == id else { return }
             capacity = disk.map(Capacity.available) ?? .unavailable
             updateVolumeComparison()
+            onCapacity(disk)
         }
     }
 

@@ -20,13 +20,15 @@ import TinyEngine
         try await scanAgainAfterCancel()
         try await scansWaitForTheOtherScreen()
         try await capacityWatchRefreshesAndStops()
+        try await everyWriteReadsTheDiskForTheMenuBarToo()
+        try await theMenuBarKeepsTheNewestDiskReading()
         try diskFiguresNeverInventZero()
         try heroFiguresSplitTheDisk()
         try await volumeComparisonRequiresNativeEvidence()
         try dialKeepsFinishOrder()
         try dialTicksAndNames()
         try await dialBelongsToOneScan()
-        print("PASS: 21 storage checks (no scan on init, loaded report, late completion, cancel, engine cancel, errors/busy, drill-down, kept folders open at once, opening keeps the list, unavailable capacity, capacity independence, root and crumbs, ancestor rescan, scan again, scans wait for the other screen, capacity watch, disk figures, hero figures and copy, dial finish order, dial ticks and names, dial per scan and failed stop point)")
+        print("PASS: 23 storage checks (no scan on init, loaded report, late completion, cancel, engine cancel, errors/busy, drill-down, kept folders open at once, opening keeps the list, unavailable capacity, capacity independence, root and crumbs, ancestor rescan, scan again, scans wait for the other screen, capacity watch, a write's end reads the disk for the window and the menu bar, the menu bar keeps the newest disk reading, disk figures, hero figures and copy, dial finish order, dial ticks and names, dial per scan and failed stop point)")
     }
 
     private static func noScanOnInit() async throws {
@@ -296,6 +298,69 @@ import TinyEngine
         await held.release("/a")
         await running?.value
         try check(state.clean.scanElsewhere() == nil, "Clean's writes are free again once the Storage scan finishes")
+    }
+
+    /// A machine whose disk read can be overtaken: `whileReading` runs before the read returns.
+    private struct StillMachine: MachineEngine {
+        var capacity: FfiDiskCapacity?
+        var whileReading: @MainActor @Sendable () -> Void = {}
+        func machineUsage() async -> FfiSystemUsage {
+            FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil, memoryAppsBytes: nil, memoryWiredBytes: nil,
+                           memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil,
+                           swapTotalBytes: nil, memoryPressure: nil)
+        }
+        func diskCapacity() async -> FfiDiskCapacity? {
+            await whileReading()
+            return capacity
+        }
+    }
+
+    @MainActor private final class RecorderBox { var recorder: MachineRecorder? }
+
+    private static func theMenuBarKeepsTheNewestDiskReading() async throws {
+        @Sendable func disk(free: UInt64) -> FfiDiskCapacity { FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: free) }
+        let box = RecorderBox()
+        let recorder = MachineRecorder(engine: StillMachine(capacity: disk(free: 100), whileReading: { box.recorder?.adopt(disk: disk(free: 300)) }),
+                                       battery: { .absent }, regions: [])
+        await recorder.sampleOnce()
+        try check(recorder.disk?.availableBytes == 100, "the recorder's own read shows when nothing newer came")
+        recorder.adopt(disk: nil)
+        try check(recorder.disk?.availableBytes == 100, "a failed read elsewhere keeps the last figure")
+        let overtaken = MachineRecorder(engine: StillMachine(capacity: disk(free: 100), whileReading: { box.recorder?.adopt(disk: disk(free: 300)) }),
+                                        battery: { .absent }, regions: [])
+        box.recorder = overtaken
+        await overtaken.sampleOnce()
+        try check(overtaken.disk?.availableBytes == 300, "a read begun before a clean ended never replaces the one made after it")
+    }
+
+    /// A tracked write that ends, whichever feature ran it and whatever its result, reads the disk at once, and the menu bar's record takes
+    /// the same reading instead of waiting up to a minute for its own tick.
+    private static func everyWriteReadsTheDiskForTheMenuBarToo() async throws {
+        @Sendable func disk(free: UInt64) -> FfiDiskCapacity { FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: free) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = FakeStorageEngine()
+        await engine.use(capacity: disk(free: 100))
+        let state = AppState(storageEngine: engine, markerDirectory: directory)
+        let recorder = MachineRecorder(engine: StillMachine(), battery: { .absent }, regions: [])
+        state.machine = recorder
+        await state.storage.refreshCapacity().value
+        try check(state.storage.diskCapacity?.availableBytes == 100 && recorder.disk?.availableBytes == 100, "the window's own read reaches the menu bar")
+
+        let write = UUID()
+        try check(state.actions.beginTracked(write, summary: "Clean Docker"), "the write starts")
+        await engine.use(capacity: disk(free: 300))
+        let running = await engine.capacityReads
+        try check(running == 1, "nothing is read while it runs")
+        state.actions.endTracked(write)
+        for _ in 0..<400 where recorder.disk?.availableBytes != 300 { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.storage.diskCapacity?.availableBytes == 300 && recorder.disk?.availableBytes == 300, "both show what the write freed")
+        let ended = await engine.capacityReads
+        try check(ended == 2, "one read serves both")
+        state.actions.endTracked(write)
+        await Task.yield()
+        let later = await engine.capacityReads
+        try check(later == 2, "a write that already ended reads nothing")
     }
 
     private static func capacityWatchRefreshesAndStops() async throws {
