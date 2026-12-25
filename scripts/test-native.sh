@@ -619,6 +619,7 @@ SOURCES=(
   # Duplicates: the switch, the kinds, the figures and words, the page's state
   "$ROOT/macos/Sources/Tiny/DuplicatesModel.swift"
   "$ROOT/macos/Sources/Tiny/DuplicatesState.swift"
+  "$ROOT/macos/Sources/Tiny/DuplicatesShare.swift"
   # End of Duplicates
   # Scan-prep heroes: what each hub draws before and during a scan, the hero's ring and Browsers' hub
   "$ROOT/macos/Sources/Tiny/ScanHeroModel.swift"
@@ -730,6 +731,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DuplicatesShareTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDockerSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardBrowsersSheetTests.swift" \

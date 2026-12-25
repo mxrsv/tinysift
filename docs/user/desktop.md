@@ -226,6 +226,12 @@ their size and last change ([rules](../internals/clean.md#the-desktops-checked-u
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
 
+In development and canary builds only, Duplicates also has **Share Space** beside **Move to Trash**
+([switch](../../macos/Sources/Tiny/DuplicatesShare.swift)). Every file stays in its folder and opens as before, and identical files use
+the space of one; an edit to one does not change the others. TinySift compares each file again right before it changes it and skips one
+that differs, is open, is locked, has hard links or is synced by a cloud service, iCloud's Desktop and Documents included. The line
+after it shows the space that came back, measured: Time Machine snapshots can hold the rest until macOS removes them. It cannot be
+undone ([rules](../internals/clean.md#share-space)).
 
 ## Permissions
 

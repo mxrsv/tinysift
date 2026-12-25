@@ -10,6 +10,11 @@ protocol DuplicatesEngine: Sendable {
     func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview
     func duplicatesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesMoveReport
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport
+    /// Share Space's preview and run (`ShareSpaceSwitch`): every copy keeps its place as a clone of the file it equals.
+    func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview
+    func duplicatesShare(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesShareReport
+    /// Files a stopped Share Space run left beside the user's own.
+    func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare]
     /// Forgets the folder scan's list, preview and Undo in core; the home's stay.
     func duplicatesDiscardFolder() async
 }
@@ -41,6 +46,16 @@ struct FolderDuplicatesEngine: DuplicatesEngine {
     }
 
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport { try await base.duplicatesUndo(moveId) }
+
+    func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview {
+        try await base.duplicatesSharePreview(selections)
+    }
+
+    func duplicatesShare(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
+        try await base.duplicatesShare(previewId, token: token, progress: progress)
+    }
+
+    func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare] { try await base.duplicatesInterruptedShares() }
 
     func duplicatesDiscardFolder() async { await base.duplicatesDiscardFolder() }
 }
@@ -177,6 +192,8 @@ final class DuplicatesState {
         /// The move's confirmation is open.
         case confirming
         case moving
+        /// Share Space replaces the ticked copies with clones; the list comes back under review when it ends.
+        case sharing
         /// A move finished: the list is read-only until the next scan or Undo, except where `editsAfterMove` answers true (the board's sheet).
         case done
         case failed(message: String)
@@ -219,6 +236,14 @@ final class DuplicatesState {
     private(set) var scannedAt: Date?
     /// macOS refused TinySift's control of Finder when Empty Trash ran from the board's result line.
     private(set) var emptyTrashRefused = false
+    /// The segment picked on the sheet; `action` is what holds.
+    private(set) var chosenAction: DuplicatesAction = .moveToTrash
+    /// The Share Space run in flight; nil otherwise.
+    private(set) var sharing: DuplicatesShareRun?
+    /// The latest Share Space run, or why it did not start, until Done, the next run or the next scan.
+    private(set) var shareResult: DuplicatesShareResult?
+    /// Files an earlier Share Space run left beside the user's own and that are still there.
+    private(set) var interruptedShares: [FfiInterruptedShare] = []
 
     /// The list stays editable after a move, and Undo keeps to the last move that left something in the Trash (widget-board D110). Set by
     /// `AppState` to the board's switch; off, the page's list is read-only after a move as before.
@@ -243,6 +268,8 @@ final class DuplicatesState {
     @ObservationIgnored private var movedOut: Set<String> = []
     /// The preview whose confirmation is open: only it can run, and only once.
     @ObservationIgnored private var previewed: FfiDuplicatesPreview?
+    /// The same for Share Space's confirmation; at most one of the two is set.
+    @ObservationIgnored private var previewedShare: FfiDuplicatesSharePreview?
 
     init(engine: any DuplicatesEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -254,7 +281,7 @@ final class DuplicatesState {
     var isBusy: Bool { isScanning || isWorking }
     var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
-    var holdsFolderPage: Bool { isWorking || previewed != nil }
+    var holdsFolderPage: Bool { isWorking || previewed != nil || previewedShare != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
     var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking }
 
@@ -269,7 +296,7 @@ final class DuplicatesState {
     /// An explicit scan of `folder` (nil: the whole home). The list on screen stays until the scan answers, so Stop keeps it.
     @discardableResult
     func scan(in folder: String?) -> Task<Void, Never>? {
-        guard !scanBlocked, phase != .confirming, phase != .moving else { return nil }
+        guard !scanBlocked, phase != .confirming, phase != .moving, phase != .sharing else { return nil }
         root = folder == NSHomeDirectory() ? nil : folder
         supersede()
         let id = generation
@@ -329,6 +356,7 @@ final class DuplicatesState {
         notice = nil
         detailsGroup = nil
         emptyTrashRefused = false
+        shareResult = nil
         scannedAt = now()
         freeSpace = readFreeSpace()
         phase = groups.isEmpty ? .empty : .results
@@ -457,7 +485,7 @@ final class DuplicatesState {
 
     /// › or Return on a row: the modal shows the group's copies. It opens on a finished run's read-only list too.
     func openDetails(_ id: String) {
-        guard groups.contains(where: { $0.id == id }), phase != .scanning, phase != .moving else { return }
+        guard groups.contains(where: { $0.id == id }), phase != .scanning, phase != .moving, phase != .sharing else { return }
         detailsGroup = id
     }
 
@@ -578,6 +606,7 @@ final class DuplicatesState {
         isWorking = true
         holdsActionGuard = true
         phase = .moving
+        shareResult = nil
         moved = (0, copies)
         notice = nil
         problem = nil
@@ -678,6 +707,168 @@ final class DuplicatesState {
             ? DuplicatesCopy.moved(figure: summary.freed.text, copies: movedCopies, groups: gone.count) : DuplicatesCopy.nothingMoved
         if summary.stopped { notice = DuplicatesCopy.stoppedRun(moved: movedCopies, of: moved.total) }
         problem = skipped.isEmpty ? nil : skipped.map(\.line).joined(separator: "\n")
+    }
+
+    // MARK: Share Space
+
+    /// What the sheet's button does with the ticks; always Move to Trash while the switch is off.
+    var action: DuplicatesAction { ShareSpaceSwitch.isOn ? chosenAction : .moveToTrash }
+    /// The segments wait while a scan, a run or a confirmation is up.
+    var canChoose: Bool { !isBusy && phase != .confirming }
+
+    /// Picks what the button does. The ticks stay: both actions take the same copies.
+    func choose(_ action: DuplicatesAction) {
+        guard canChoose else { return }
+        chosenAction = action
+    }
+
+    /// Share Space…: a fresh preview of exactly the ticked copies, then `present` gets its confirmation. A copy a saved rule holds, or
+    /// one with another hard link, leaves the ticks and the confirmation.
+    @discardableResult
+    func requestShare(present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
+        guard action == .shareSpace, canMove else { return nil }
+        let selections = tickedGroups.map(\.selection)
+        shareResult = nil
+        isWorking = true
+        let engine = engine
+        return Task {
+            defer { isWorking = false }
+            do {
+                let preview = try await engine.duplicatesSharePreview(selections)
+                let out = Set(preview.heldIds).union(preview.hardLinkedIds)
+                for index in groups.indices { groups[index].picked.subtract(out) }
+                guard !preview.items.isEmpty else {
+                    shareResult = .refused(preview.hardLinkedIds.isEmpty ? LargeFilesCopy.held : DuplicatesShareCopy.hardLinked)
+                    return
+                }
+                previewedShare = preview
+                phase = .confirming
+                present(.shareSpace(preview), preview.previewId)
+            } catch {
+                refuseShare(error)
+            }
+        }
+    }
+
+    /// Maps the confirmation once. A confirmed preview shares exactly its copies; a cancelled one is dropped unspent.
+    @discardableResult
+    func finishShareConfirmation(_ confirmed: Bool, previewId: String) -> Task<Void, Never>? {
+        guard let preview = previewedShare, preview.previewId == previewId else { return nil }
+        previewedShare = nil
+        phase = .results
+        guard confirmed else { return nil }
+        if let scan = scanElsewhere() { shareResult = .refused(ActionCopy.waitsForScan(scan)); return nil }
+        let summary = DuplicatesShareCopy.summary(preview.items.count)
+        let marker = UUID()
+        guard actions.beginTracked(marker, summary: summary) else {
+            shareResult = .refused(actions.notice?.text ?? ActionCopy.busy.text)
+            return nil
+        }
+        let engine = engine
+        let token = CancellationToken()
+        self.token = token
+        isWorking = true
+        holdsActionGuard = true
+        phase = .sharing
+        sharing = DuplicatesShareRun(items: preview.items.map { item in
+            DuplicatesShareRun.Item(groupID: item.groupId, bytes: group(item.groupId)?.figures.share(item.memberId) ?? 0)
+        })
+        let relay = ProgressRelay { update in
+            Task { @MainActor [weak self] in
+                guard let self, phase == .sharing, update.operation == "share", let run = sharing else { return }
+                sharing?.done = min(run.items.count, max(run.done, Int(clamping: update.completed)))
+            }
+        }
+        return Task {
+            defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false; stopping = false; sharing = nil }
+            do {
+                apply(try await engine.duplicatesShare(preview.previewId, token: token, progress: relay))
+            } catch let error as FfiError {
+                phase = .results
+                refuseShare(error)
+            } catch {
+                phase = .results
+                actions.post(ActionCopy.unknownOutcome(summary))
+                shareResult = .refused(DuplicatesShareCopy.unknownOutcome)
+            }
+            await readInterruptedShares()
+        }
+    }
+
+    /// Stop while sharing: core gives up the copy being compared, or ends the one being replaced, and starts no other.
+    func stopShare() {
+        guard phase == .sharing, holdsActionGuard, !stopping else { return }
+        stopping = true
+        token?.cancel()
+    }
+
+    /// A shared copy leaves the list: it frees nothing any more. The rest stays with the ticks off.
+    private func apply(_ report: FfiDuplicatesShareReport) {
+        let result = DuplicatesShareResult(report: report) { id in self.group(id)?.name ?? "" }
+        var shared: [String: Set<String>] = [:]
+        for copy in report.results where copy.replaced { shared[copy.groupId, default: []].insert(copy.memberId) }
+        groups = groups.compactMap { group in
+            var group = group
+            group.picked = []
+            guard let out = shared[group.id] else { return group }
+            group.figures = group.figures.without(out)
+            group.members.removeAll { out.contains($0.id) }
+            return group.members.count > 1 ? group : nil
+        }
+        forgetShared(shared)
+        shareResult = result
+        skippedNow = []
+        skippedGroups = Set(result.unshared.map(\.groupID))
+        groups.sort { a, b in
+            let sa = skippedGroups.contains(a.id), sb = skippedGroups.contains(b.id)
+            return sa != sb ? sa : Self.largestFirst(a, b)
+        }
+        if let open = detailsGroup, !groups.contains(where: { $0.id == open }) { detailsGroup = nil }
+        freeSpace = readFreeSpace()
+        phase = groups.isEmpty ? .empty : .results
+    }
+
+    /// An earlier move's Undo lists its groups as they were before it, so the copies shared since leave that list too. A group whose
+    /// file to keep was shared since is not listed again; its files still come back from the Trash.
+    private func forgetShared(_ shared: [String: Set<String>]) {
+        beforeMove = beforeMove.compactMap { before in
+            guard let out = shared[before.id] else { return before }
+            guard !out.contains(before.keeper) else { return nil }
+            var group = before
+            group.figures = before.figures.without(out)
+            group.members.removeAll { out.contains($0.id) }
+            return group.members.count > 1 ? group : nil
+        }
+    }
+
+    /// Why this group's copies stayed in the latest run, for its row; nil when they did not.
+    func stayedLine(_ id: String) -> String? {
+        guard skippedGroups.contains(id) else { return nil }
+        return skippedNow.first { $0.groupID == id }?.line ?? shareResult?.unshared.first { $0.groupID == id }?.line
+    }
+
+    /// Done on Share Space's result line, its only way out. An earlier move's line and Undo stay.
+    func dismissShare() {
+        guard !isWorking else { return }
+        shareResult = nil
+        if skippedNow.isEmpty { skippedGroups = [] }
+    }
+
+    /// Reads which files a stopped run left; an answer that does not come leaves the notice as it was.
+    func readInterruptedShares() async {
+        guard ShareSpaceSwitch.isOn, let left = try? await engine.duplicatesInterruptedShares() else { return }
+        interruptedShares = left
+    }
+
+    private func refuseShare(_ error: any Error) {
+        if case .PreviewInvalid = error as? FfiError {
+            outOfDate()
+            shareResult = .refused(DuplicatesShareCopy.outOfDate)
+        } else if case .ProtectionChanged = error as? FfiError {
+            shareResult = .refused("The list of kept paths changed. Nothing was changed; scan again to review it.")
+        } else {
+            shareResult = .refused("\(DuplicatesShareCopy.nothingChanged) \(ActionCopy.describe(error))")
+        }
     }
 
     // MARK: Undo (R9)

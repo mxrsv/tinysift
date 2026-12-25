@@ -91,6 +91,7 @@ extension Main {
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardDuplicatesShare = "board-duplicates-share", boardDuplicatesSharing = "board-duplicates-sharing", boardDuplicatesShared = "board-duplicates-shared",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",

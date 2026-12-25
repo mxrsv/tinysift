@@ -491,6 +491,27 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesUndo(moveId: moveId) }
     }
 
+    /// A single-use preview of the picked copies for Share Space, never for a move; replaces any earlier one. Ungated.
+    public nonisolated func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesSharePreview(selections: selections) }
+    }
+
+    /// Replaces a confirmed preview's copies with clones of their keepers, once, each compared in full first. Takes the gate.
+    public nonisolated func duplicatesShare(_ previewId: String, token: CancellationToken,
+                                            progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.duplicatesShare(previewId: previewId, token: token, progress: progress)
+        }
+    }
+
+    /// Files a stopped Share Space run left beside the user's own, while they are there. Reads only; ungated.
+    public nonisolated func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare] {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesInterruptedShares() }
+    }
+
     /// Forgets the folder scan's list, preview and Undo; the home's stay. Ungated.
     public nonisolated func duplicatesDiscardFolder() async {
         let session = self.session

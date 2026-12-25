@@ -3,11 +3,12 @@ import TinyEngine
 
 // What the board's Duplicates sheet says (spec 2026-12-13-widget-board, track B; D90 to D95, D104 to D113; render "TinySift — Duplicates
 // Sheet"), from `DuplicatesState` and its own words. Logic only: every figure is the state's, every sentence `DuplicatesCopy`'s. The sheet
-// moves copies only through `DuplicatesState.requestMove`.
+// moves copies only through `DuplicatesState.requestMove`, and shares their space only through `requestShare`.
 //
 // Public API
 //   BoardDuplicatesSheet.make(page:folder:now:saved:held:)   the header's caption, the card, the chips and the footer
 //   BoardDuplicatesSheet.Result                              the result line: the move with Stop, its sentence with Undo and Empty Trash
+//   BoardDuplicatesSheet.Result.share(_:)                    Share Space's own line: the run with Stop, then what it did with Done
 //   BoardDuplicatesSheet.Message                             the body of a sheet with no list
 //   BoardDuplicatesSheet.Open                                an open group: its facts and one line per copy
 
@@ -27,6 +28,9 @@ import TinyEngine
     let moveTitle: String
     let moveHelp: String
     let moveHeld: String?
+    /// The sheet draws `Move to Trash | Share Space` under the header (`ShareSpaceSwitch`), and what Share Space does while it is picked.
+    let offersShare: Bool
+    let shareLine: String?
 
     static let counts = "in extra copies"
     static let nothingSelected = "Nothing selected"
@@ -45,11 +49,13 @@ import TinyEngine
     static let copyLimit = 10
     /// The result line names three groups whose copies stayed, then counts the rest, as the page does.
     static let skippedLimit = 3
+    /// Share Space's line also says when space comes back and what a Stop left, before the files it names.
+    static let shareLimit = 5
 
     /// The list is what the sheet draws: a scan's groups, under review, confirming, moving or after a move.
     static func lists(_ page: DuplicatesState) -> Bool {
         switch page.phase {
-        case .results, .confirming, .moving, .done: !page.groups.isEmpty
+        case .results, .confirming, .moving, .sharing, .done: !page.groups.isEmpty
         case .notScanned, .scanning, .empty, .failed: false
         }
     }
@@ -63,8 +69,10 @@ import TinyEngine
         let selected = page.tickedFigure
         let whole = page.groups.reduce(UInt64(0)) { $0 &+ ($1.isTicked ? $1.frees : $1.extra) }
         let moving = page.phase == .moving
+        let shares = page.action == .shareSpace
+        let running = moving || page.phase == .sharing
         var waiting: String?
-        if !page.isWorking, !moving, page.phase != .confirming {
+        if !page.isWorking, !running, page.phase != .confirming {
             if let scan = page.scanElsewhere() {
                 waiting = ActionCopy.waitsForScan(scan)
             } else if page.scanBlocked {
@@ -75,21 +83,34 @@ import TinyEngine
         // A hold comes before the selection: the header's Scan Again waits on it too and says why only here (D152).
         if let waiting {
             words = waiting
+        } else if shares {
+            // The approved mock's footer: Share Space is a ceiling, so its size stands beside its count.
+            words = ticked.isEmpty ? DuplicatesShareCopy.nothingSelected : DuplicatesShareCopy.footer(selected.bytes, groups: ticked.count)
         } else if !ticked.isEmpty {
             words = "\(DuplicatesCopy.count(ticked.count)) of \(DuplicatesCopy.count(page.groups.count)) selected"
         } else {
             words = DuplicatesCopy.heroLine(ticked: 0, groups: page.groups.count, extra: found.text, left: page.phase == .done || page.lastRun != nil)
         }
         let scope = folder ?? LookLargeFilesHubModel.homeScope
+        let title: String, help: String
+        if let run = page.sharing {
+            title = DuplicatesShareCopy.sharingButton(run)
+            help = DuplicatesShareCopy.sharingStatus
+        } else if shares {
+            title = DuplicatesShareCopy.button
+            help = waiting ?? (ticked.isEmpty ? DuplicatesShareCopy.help : DuplicatesShareCopy.review)
+        } else {
+            title = moving ? DuplicatesCopy.movingButton(page.moved.done, of: page.moved.total) : page.moveLabel
+            help = moving ? DuplicatesCopy.movingStatus : waiting ?? (ticked.isEmpty ? DuplicatesCopy.moveHelp : review)
+        }
         return BoardDuplicatesSheet(
             caption: [scope, age(page, now: now, saved: folder == nil ? saved : nil)].joined(separator: " · "),
             figureLead: parts.lead, figure: parts.number + "\u{00A0}" + parts.unit + parts.trail,
             legend: ticked.isEmpty ? nothingSelected : "\(selected.text) selected",
             share: whole == 0 || ticked.isEmpty ? 0 : min(Double(selected.bytes) / Double(whole), 1),
             chips: chips(page), footerWords: words,
-            moveTitle: moving ? DuplicatesCopy.movingButton(page.moved.done, of: page.moved.total) : page.moveLabel,
-            moveHelp: moving ? DuplicatesCopy.movingStatus : waiting ?? (ticked.isEmpty ? DuplicatesCopy.moveHelp : review),
-            moveHeld: waiting)
+            moveTitle: title, moveHelp: help, moveHeld: waiting,
+            offersShare: ShareSpaceSwitch.isOn && lists(page), shareLine: shares ? DuplicatesShareCopy.line : nil)
     }
 
     /// `scanned 2 days ago`, or what the state says before a list: the page's own status words in lower case.
@@ -97,6 +118,7 @@ import TinyEngine
         switch page.phase {
         case .notScanned: saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning: "scanning…"
+        case .sharing: DuplicatesShareCopy.sharingAge
         case .failed(let message): message == DuplicatesCopy.busyMessage ? "another operation is running" : "scan failed"
         case .empty, .results, .confirming, .moving, .done:
             page.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
@@ -136,8 +158,12 @@ import TinyEngine
     }
 
     static func row(_ group: DuplicatesGroup, page: DuplicatesState, home: String = NSHomeDirectory()) -> Row {
-        let skipped = page.skippedGroups.contains(group.id) ? page.skippedNow.first { $0.groupID == group.id }?.line : nil
-        return Row(keeps: DuplicatesCopy.keeps(DuplicatesPaths.folder(group.keeperMember?.path ?? "", home: home)), reason: " · \(group.reason)",
+        let skipped = page.stayedLine(group.id)
+        // Share Space keeps every file, so the row says where they are instead of which one stays.
+        let shares = page.action == .shareSpace
+        return Row(keeps: shares ? DuplicatesShareCopy.places(group.members.map(\.path), home: home)
+                       : DuplicatesCopy.keeps(DuplicatesPaths.folder(group.keeperMember?.path ?? "", home: home)),
+                   reason: shares ? "" : " · \(group.reason)",
                    files: DuplicatesCopy.files(group.members.count),
                    size: LargeFilesFigure(bytes: group.isTicked ? group.frees : group.extra, isExact: group.isExact).text,
                    selected: group.isTicked, warning: skipped)
@@ -196,11 +222,12 @@ import TinyEngine
         } else if let shared {
             subtitle = "\(DuplicatesCopy.files(group.members.count)) · all under \(shared)"
         }
-        var facts = [DuplicatesCopy.keepFact(group.reason), DuplicatesCopy.keepFact]
+        let shares = page.action == .shareSpace
+        var facts = [DuplicatesCopy.keepFact(group.reason), shares ? DuplicatesShareCopy.fact : DuplicatesCopy.keepFact]
         if !group.figures.together.isEmpty {
             facts.append(DuplicatesCopy.cloneFact(outside: true, count: group.figures.together.count))
         } else if group.members.contains(where: { $0.id != group.keeper && group.figures.copies[$0.id]?.lock == .sharesBlocksWithKept }) {
-            facts.append(DuplicatesCopy.cloneFact(outside: false, count: 1))
+            facts.append(shares ? DuplicatesShareCopy.cloneFact : DuplicatesCopy.cloneFact(outside: false, count: 1))
         }
         let keeperChanged = page.skippedNow.contains { $0.groupID == group.id && $0.reason == .keeperChanged }
         let copies = shown.map { member -> Copy in
@@ -270,7 +297,7 @@ import TinyEngine
                            sentences: [DuplicatesCopy.emptyLine(checked: page.filesChecked, folder: page.root, unreadFolders: page.unreadableFolders.count,
                                                                 unreadFiles: page.unreadFiles.count, shared: page.sharedGroups)],
                            button: .scanAgain)
-        case .empty, .results, .confirming, .moving, .done:
+        case .empty, .results, .confirming, .moving, .sharing, .done:
             // Every group the scan listed has been moved (the line may be gone after Empty Trash): this only says nothing is left.
             return Message(title: DuplicatesCopy.emptyTitle, button: .scanAgain)
         }
@@ -291,13 +318,26 @@ import TinyEngine
     /// The result line (D92, D95, D104, D110): the move with Stop while it runs, then what the page's notice says with Undo and Empty
     /// Trash, the groups that stayed under it with their reasons; a refusal with no move is a warning line. A × only without Undo.
     struct Result: Equatable {
-        enum Action: Equatable { case stop(enabled: Bool), undo(enabled: Bool), emptyTrash(enabled: Bool), openAutomation }
+        enum Action: Equatable { case stop(enabled: Bool), undo(enabled: Bool), emptyTrash(enabled: Bool), openAutomation, done }
 
         let mark: BoardToolMark
         let title: String
         var detail: String?
         let actions: [Action]
         let dismissable: Bool
+
+        /// Share Space's own line, over an earlier move's line, whose Undo stands: the run with Stop, then what it did with Done.
+        @MainActor static func share(_ page: DuplicatesState) -> Result? {
+            if page.isScanning { return nil }
+            if let run = page.sharing {
+                return Result(mark: .running, title: DuplicatesShareCopy.sharing(run), actions: [.stop(enabled: !page.stopping)], dismissable: false)
+            }
+            guard let result = page.shareResult else { return nil }
+            let limit = BoardDuplicatesSheet.shareLimit
+            let lines = result.lines.count > limit ? Array(result.lines.prefix(limit)) + [DuplicatesCopy.andMore(result.lines.count - limit)] : result.lines
+            return Result(mark: result.warns ? .warning : .symbol("checkmark"), title: result.title,
+                          detail: lines.isEmpty ? nil : lines.joined(separator: "\n"), actions: [.done], dismissable: false)
+        }
 
         @MainActor static func of(_ page: DuplicatesState, finder: PermissionObservation) -> Result? {
             // A new scan ends the last move's line; Stop brings both back.

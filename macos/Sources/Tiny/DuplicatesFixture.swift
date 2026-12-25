@@ -190,14 +190,18 @@ actor DisplayDuplicatesEngine: DuplicatesEngine {
     private let groups: [DuplicatesFixture.Group]
     private let stallsScan: Bool
     private let stallsMove: Bool
+    private let stallsShare: Bool
     private let keeperChanges: String?
     private var previews: [String: FfiDuplicatesPreview] = [:]
+    private var sharePreviews: [String: FfiDuplicatesSharePreview] = [:]
 
-    init(scan: FfiDuplicatesScan, groups: [DuplicatesFixture.Group], stallsScan: Bool = false, stallsMove: Bool = false, keeperChanges: String? = nil) {
+    init(scan: FfiDuplicatesScan, groups: [DuplicatesFixture.Group], stallsScan: Bool = false, stallsMove: Bool = false, stallsShare: Bool = false,
+         keeperChanges: String? = nil) {
         self.scan = scan
         self.groups = groups
         self.stallsScan = stallsScan
         self.stallsMove = stallsMove
+        self.stallsShare = stallsShare
         self.keeperChanges = keeperChanges
     }
 
@@ -283,6 +287,34 @@ actor DisplayDuplicatesEngine: DuplicatesEngine {
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport {
         FfiDuplicatesUndoReport(results: [], restoredCount: 0)
     }
+
+    func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview {
+        let move = try await duplicatesPreview(selections)
+        let preview = FfiDuplicatesSharePreview(previewId: move.previewId, items: move.items, keepers: move.keepers, heldIds: [], hardLinkedIds: [],
+                                                sharesBytes: move.freesBytes, sharesIsExact: true, expiresInSeconds: 900)
+        sharePreviews[preview.previewId] = preview
+        return preview
+    }
+
+    /// Every copy shares its space but those of `keeperChanges`; half the space comes back at once, as with a snapshot on the Mac.
+    func duplicatesShare(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
+        guard let preview = sharePreviews.removeValue(forKey: previewId) else { throw FfiError.PreviewInvalid(detail: "spent") }
+        if stallsShare {
+            report(progress, "share", 1, UInt64(preview.items.count))
+            while !token.isCancelled() { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        let results = preview.items.map { item in
+            let stays = item.groupId == keeperChanges
+            return FfiDuplicateShareResult(groupId: item.groupId, memberId: item.memberId, path: item.path,
+                                           outcome: stays ? .skipped(reason: .check(reason: .changed, detail: nil)) : .shared, replaced: !stays,
+                                           bytesShared: stays ? 0 : group(item.groupId).map(DuplicatesFixture.bytes) ?? 0)
+        }
+        let shared = UInt64(results.filter(\.replaced).count), bytes = results.reduce(UInt64(0)) { $0 + $1.bytesShared }
+        return FfiDuplicatesShareReport(results: results, bytesShared: bytes, bytesFreedNow: bytes / 2, sharedCount: shared, failedCount: 0,
+                                        skippedCount: UInt64(results.count) - shared, notAttemptedCount: 0, stopped: nil)
+    }
+
+    func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare] { [] }
 
     func duplicatesDiscardFolder() async {}
 }

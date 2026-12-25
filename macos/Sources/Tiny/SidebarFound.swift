@@ -51,7 +51,7 @@ extension AppState {
             case .scanning: return .scanning
             case .failed: return .lost
             case .empty: return .found(nil)
-            case .results, .confirming, .moving, .done: return .found(Self.total(duplicates.foundFigure))
+            case .results, .confirming, .moving, .sharing, .done: return .found(Self.total(duplicates.foundFigure))
             }
         case .projects:
             switch projects.phase {
