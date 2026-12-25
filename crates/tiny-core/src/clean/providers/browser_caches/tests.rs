@@ -376,6 +376,33 @@ fn a_running_safari_keeps_its_caches() {
     cleanup(&home);
 }
 
+/// Without Full Disk Access macOS refuses Safari's folders: the scan says so
+/// instead of reading as a Safari with no cache.
+#[test]
+fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture_home("safari-refused");
+    let m = MockChecker::none();
+    let noted = || {
+        let ctx = ScanContext::new(None, &m);
+        BrowserCaches::new().discover_in(&ctx, &home);
+        let found = ctx.take_findings();
+        found.unreadable.into_keys().collect::<Vec<_>>()
+    };
+    assert!(noted().is_empty());
+
+    let container = home.join(SAFARI_CONTAINER_CACHES);
+    let mode = |bits| fs::set_permissions(&container, fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o000);
+    let refused = noted();
+    mode(0o755);
+    assert_eq!(refused, [container.clone()]);
+
+    fs::remove_dir_all(home.join("Library/Containers")).unwrap();
+    assert!(noted().is_empty());
+    cleanup(&home);
+}
+
 #[test]
 fn a_symlinked_safari_cache_is_not_followed() {
     let home = fixture_home("safari-link");

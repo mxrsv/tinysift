@@ -1,6 +1,7 @@
 use super::home;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use crate::browsers::{discover, Browser, BrowserFamily, BrowserKind, BrowserProfile};
 use crate::error::Result;
@@ -88,6 +89,22 @@ fn safari_caches(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Records each of [`SAFARI_CACHE_ROOTS`] macOS refuses to look into, which
+/// is Safari's without Full Disk Access. [`safari_caches`] sees only folders
+/// it can check, so a refused one would otherwise read as no cache at all.
+fn note_refused_safari(ctx: &ScanContext<'_>, home: &Path) {
+    for root in SAFARI_CACHE_ROOTS {
+        let root = home.join(root);
+        let refused = SAFARI_NETWORK_CACHES
+            .iter()
+            .filter_map(|cache| fs::symlink_metadata(root.join(cache)).err())
+            .find(|error| error.kind() == io::ErrorKind::PermissionDenied);
+        if let Some(error) = refused {
+            ctx.note_unreadable(&root, &error);
+        }
+    }
+}
+
 /// The browser whose folders hold `path`, by its data root or cache root.
 pub(super) fn browser_of(home: &Path, path: &Path) -> Option<BrowserKind> {
     BrowserKind::ALL.into_iter().find(|&kind| {
@@ -113,7 +130,8 @@ pub(super) fn gate_apps(path: &Path) -> Vec<String> {
 
 /// Every folder `browser-caches` offers under `home`, a running browser's
 /// too. `user-caches` offers what is left of `~/Library/Caches` around
-/// them, so one byte is never offered by both and none is left to neither.
+/// them, so one byte is never offered by both and none is left to neither, but
+/// for what sits beside Safari's network cache: no category offers that.
 pub(super) fn claimed_folders(ctx: &ScanContext<'_>, home: &Path) -> Vec<PathBuf> {
     cache_folders(ctx, home)
         .into_iter()
@@ -332,6 +350,7 @@ impl BrowserCaches {
     }
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+        note_refused_safari(ctx, home);
         offer(ctx, cache_folders(ctx, home), ID, LABEL)
     }
 }

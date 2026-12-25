@@ -262,7 +262,10 @@ struct BoardBrowsersSheetView: View {
                 Spacer(minLength: Theme.Space.s3)
                 Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption)
                     .lineLimit(1).fixedSize()
+                // Opening Chrome during a Clean would hold back the caches that Clean is taking.
                 BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
+                    .disabled(browsers.isWorking).opacity(browsers.isWorking ? Theme.Look.Board.dimmed : 1)
+                    .help(browsers.isWorking ? BoardBrowsersSheet.waitForClean : BrowsersCopy.aiModelAction)
             }
             caption(BrowsersCopy.aiModelDetail)
         }
