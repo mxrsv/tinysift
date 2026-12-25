@@ -167,7 +167,10 @@ mod tests {
         let ctx = ScanContext::new(None, &idle);
         let notion = support.join("Notion/Service Worker/CacheStorage");
         let data = AppOfflineData::new(Arc::new(HeldPaths::default()));
-        assert_eq!(paths(&data.discover_in(&ctx, h)), [notion.clone()]);
+        assert_eq!(
+            paths(&data.discover_in(&ctx, h)),
+            std::slice::from_ref(&notion)
+        );
         assert_eq!(data.check_in(h, &notion), Ok(()));
         let blind = AppOfflineData::new(Arc::new(
             HeldPaths::default().with_executables_unread("no process list"),
