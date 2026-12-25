@@ -178,6 +178,13 @@ impl Found {
         }
     }
 
+    fn in_icloud_drive(&self, member: usize) -> bool {
+        match self {
+            Self::Files(group) => group.members[member].in_icloud_drive,
+            Self::Folders(group) => group.members[member].in_icloud_drive,
+        }
+    }
+
     /// The moves that take `member` while `keeper` stays, one per link.
     /// `twin` is where a file keeper's bytes stay when its own folder goes.
     fn plan(
@@ -631,7 +638,9 @@ impl TinySession {
         let roots: Vec<PathBuf> = std::iter::once(start.to_path_buf())
             .chain(icloud.clone())
             .collect();
-        let ignore = IgnoreRules::load(&roots, Some(home));
+        // Not iCloud Drive's own: reading a file there may download it. The
+        // home's rules hold there too.
+        let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let found = scan_duplicates(
             &DuplicatesWalk {
@@ -666,7 +675,7 @@ impl TinySession {
             let member_ids: Vec<String> = (0..group.len())
                 .map(|m| format!("{group_id}-{m}"))
                 .collect();
-            records.push(group_record(&group_id, &member_ids, &group, home));
+            records.push(group_record(&group_id, &member_ids, &group));
             groups.insert(
                 group_id,
                 StoredGroup {
@@ -976,9 +985,8 @@ impl TinySession {
     }
 }
 
-fn group_record(id: &str, member_ids: &[String], group: &Found, home: &Path) -> FfiDuplicateGroup {
+fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateGroup {
     let evaluation = group.suggested();
-    let drive = icloud_drive(home);
     let member = |i: usize, created: Option<SystemTime>, modified: Option<SystemTime>| {
         let figure = &evaluation.members[i];
         FfiDuplicateMember {
@@ -993,7 +1001,7 @@ fn group_record(id: &str, member_ids: &[String], group: &Found, home: &Path) -> 
             modified: modified.map(unix_seconds),
             frees_bytes: figure.frees,
             lock: figure.lock.map(Into::into),
-            in_icloud_drive: group.path(i).starts_with(&drive),
+            in_icloud_drive: group.in_icloud_drive(i),
         }
     };
     let (bytes, kind, files, keep_reason) = match group {

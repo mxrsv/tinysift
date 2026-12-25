@@ -24,6 +24,7 @@ use crate::clean::failure_cause::{skip_failure, trash_failure, Failure};
 use crate::clean::finder_trash::{Trash, TrashError};
 use crate::clean::folder_listing::FolderListing;
 use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::no_download::NoDownloads;
 use crate::clean::open_files::OpenFiles;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::protection_store::StoreLease;
@@ -137,6 +138,9 @@ impl MoveReport {
 /// remaining paths are reported as not attempted. Every other refusal stays
 /// with its own item.
 pub fn move_to_trash(plan: &[PlannedMove], ctx: &MoveContext<'_>) -> MoveReport {
+    // Measuring lists a folder, and moving what iCloud took off this Mac
+    // since the scan would first download it.
+    let _no_downloads = NoDownloads::on_this_thread();
     let total = plan.len() as u64;
     let mut stopped = None;
     let mut results = Vec::with_capacity(plan.len());
@@ -192,7 +196,9 @@ fn move_one(
         failure: skip_failure(&reason),
         ..untouched(planned, MoveOutcome::Skipped(reason))
     };
-    if let Err(reason) = check(planned, ctx) {
+    // A folder is listed before it is measured, too: measuring walks into
+    // whatever it holds now.
+    if let Err(reason) = check(planned, ctx).and_then(|()| check_folder(planned, ctx)) {
         return skip(reason);
     }
     let measured = private_allocated_bytes(path);
@@ -288,11 +294,12 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     if meta.file_type().is_symlink() {
         return Err(SkipReason::Symlink);
     }
-    if PathFingerprint::of(&meta) != planned.fingerprint {
+    // An iCloud eviction leaves the fingerprint as it was, so the bytes being
+    // on this Mac are checked apart, here and for the keeper. Without them
+    // the move frees nothing.
+    if PathFingerprint::of(&meta) != planned.fingerprint || is_dataless(&meta) {
         return Err(SkipReason::Changed);
     }
-    // An iCloud eviction leaves the fingerprint as it was, so the keeper's
-    // bytes being on this Mac is checked apart.
     if let Some((keeper, fingerprint)) = &planned.must_remain {
         match fs::symlink_metadata(keeper) {
             Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint && !is_dataless(&m) => {

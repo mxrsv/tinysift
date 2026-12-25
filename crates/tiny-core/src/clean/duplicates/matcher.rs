@@ -15,16 +15,17 @@ use std::sync::Mutex;
 
 use rayon::prelude::*;
 
+use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::freed_size::sharing_of;
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
-use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
+use crate::clean::large_files::discovery::{is_dataless, walk_home_files, HomeWalker};
 use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
 use super::folders::{cover_files, find, Hashed};
 use super::keeper::{suggest, suggest_shared_outside, KeepReason};
-use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member};
+use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member, Synced};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
 pub const MIN_FILE_BYTES: u64 = 1_000_000;
@@ -121,14 +122,28 @@ pub(super) fn scan_duplicates_on(
     let mut scan = DuplicateScan::default();
     // Not even a listing may download.
     let no_downloads = NoDownloads::on_this_thread();
-    if no_downloads.is_none() && walk.icloud.is_some() {
-        // Without the policy iCloud Drive is not opened at all.
-        scan.unreadable.extend(walk.icloud.map(Path::to_path_buf));
-    }
-    for start in walk
-        .roots()
-        .filter(|root| no_downloads.is_some() || Some(*root) != walk.icloud)
-    {
+    let synced = walk
+        .icloud
+        .map_or_else(Synced::none, |_| Synced::of(walk.home));
+    for start in walk.roots() {
+        if Some(start) == walk.icloud {
+            match std::fs::symlink_metadata(start) {
+                // Without the policy iCloud Drive is not opened at all, nor
+                // is anything but the folder macOS made for it.
+                Ok(meta)
+                    if no_downloads.is_some()
+                        && meta.is_dir()
+                        && meta.dev() == device
+                        && !is_dataless(&meta)
+                        && ancestors_are_real_dirs(start) => {}
+                // iCloud Drive is off.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                _ => {
+                    scan.unreadable.push(start.to_path_buf());
+                    continue;
+                }
+            }
+        }
         let mut on_file = |path: &Path, meta: &Metadata| {
             if walk.lists(path, meta.len()) {
                 if walk.folders {
@@ -162,7 +177,7 @@ pub(super) fn scan_duplicates_on(
     // Buckets of two or more inodes; links of one inode are one member.
     let mut buckets: Vec<Vec<Member>> = by_size
         .into_values()
-        .map(fold_links)
+        .map(|seen| fold_links(seen, &synced))
         .filter(|members| members.len() > 1)
         .collect();
     buckets.sort_by_key(|members| std::cmp::Reverse(members[0].length));
@@ -208,6 +223,7 @@ pub(super) fn scan_duplicates_on(
         let hashed = Hashed {
             groups: &full,
             listed: &listed,
+            synced: &synced,
         };
         let step = |done, of| report(progress, "folders", done, Some(of), "Comparing folders");
         scan.folder_groups =
@@ -255,14 +271,19 @@ pub(super) fn scan_duplicates_on(
 }
 
 /// One member per inode, links in path order.
-fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
+fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
     seen.sort_by(|a, b| a.path.cmp(&b.path));
     let mut by_inode: HashMap<(u64, u64), usize> = HashMap::new();
     let mut members: Vec<Member> = Vec::new();
     for file in seen {
         let key = (file.meta.dev(), file.meta.ino());
         if let Some(&at) = by_inode.get(&key) {
-            members[at].other_links.push(file.path);
+            let member = &mut members[at];
+            member.in_icloud_drive |= synced.holds(&file.path);
+            // More ways to it than it has links: a folder reached twice.
+            if 1 + (member.other_links.len() as u64) < member.nlink {
+                member.other_links.push(file.path);
+            }
             continue;
         }
         by_inode.insert(key, members.len());
@@ -275,6 +296,7 @@ fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
             device: file.meta.dev(),
             length: file.meta.len(),
             sharing: crate::clean::freed_size::Sharing::Unknown,
+            in_icloud_drive: synced.holds(&file.path),
             path: file.path,
             other_links: Vec::new(),
             in_folder_group: false,

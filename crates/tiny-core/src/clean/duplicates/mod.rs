@@ -31,6 +31,40 @@ pub fn icloud_drive(home: &Path) -> PathBuf {
     home.join("Library/Mobile Documents/com~apple~CloudDocs")
 }
 
+/// The folders whose files are in iCloud Drive.
+pub(crate) struct Synced(Vec<PathBuf>);
+
+impl Synced {
+    /// Its own folder, and the home's Desktop and Documents when iCloud
+    /// Drive syncs them: it then holds a way to each.
+    fn of(home: &Path) -> Self {
+        let drive = icloud_drive(home);
+        let identity = |path: PathBuf| {
+            let meta = std::fs::metadata(path).ok()?;
+            Some(PathFingerprint::of(&meta).identity())
+        };
+        let mut folders: Vec<PathBuf> = ["Desktop", "Documents"]
+            .into_iter()
+            .filter(|name| {
+                let synced = identity(drive.join(name));
+                synced.is_some() && synced == identity(home.join(name))
+            })
+            .map(|name| home.join(name))
+            .collect();
+        folders.push(drive);
+        Self(folders)
+    }
+
+    /// None, for a scan that was not asked about iCloud Drive.
+    fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    fn holds(&self, path: &Path) -> bool {
+        self.0.iter().any(|folder| path.starts_with(folder))
+    }
+}
+
 /// What one scan found.
 #[derive(Debug, Clone, Default)]
 pub struct DuplicateScan {
@@ -86,6 +120,8 @@ pub struct Member {
     pub allocated: u64,
     /// It lies in a folder group, so it goes only with its folder.
     pub in_folder_group: bool,
+    /// A link of it is in iCloud Drive. Told only by a scan that looked there.
+    pub in_icloud_drive: bool,
     pub(crate) sharing: Sharing,
     pub(crate) device: u64,
     /// Its length in bytes, the same for every member of a group.

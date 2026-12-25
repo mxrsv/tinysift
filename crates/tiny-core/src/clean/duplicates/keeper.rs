@@ -67,6 +67,7 @@ pub(super) struct Place<'a> {
     pub path: &'a Path,
     pub created: Option<SystemTime>,
     pub is_folder: bool,
+    pub in_icloud_drive: bool,
 }
 
 impl Place<'_> {
@@ -87,13 +88,13 @@ fn places(members: &[Member]) -> Vec<Place<'_>> {
             path: &m.path,
             created: m.created,
             is_folder: false,
+            in_icloud_drive: m.in_icloud_drive,
         })
         .collect()
 }
 
 /// Every copy's rank, in `places` order.
 fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
-    let icloud = icloud_drive(home);
     // Whether every member of a name lies in a low place: a copy ranks below
     // its original, unless the original itself is only in a worse place.
     let mut names: HashMap<String, bool> = HashMap::new();
@@ -115,7 +116,7 @@ fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
                 low,
                 is_copy,
                 (place.created.is_none(), place.created),
-                !place.path.starts_with(&icloud),
+                !place.in_icloud_drive,
                 place.path.as_os_str().len(),
                 place.path,
             )

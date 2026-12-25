@@ -25,7 +25,7 @@ use crate::clean::private_size::PrivateSize;
 use super::figures::{Evaluation, Lock, MemberFigure};
 use super::keeper::{order, suggest_places, suggest_unlocked, KeepReason, Place};
 use super::matcher::{full_hash, DuplicatesWalk, Target};
-use super::{icloud_drive, DuplicateGroup, Member};
+use super::{icloud_drive, DuplicateGroup, Member, Synced};
 
 /// A folder of one file is that file's row, not a folder's.
 const MIN_FILES: u64 = 2;
@@ -65,6 +65,8 @@ pub struct FolderMember {
     pub fingerprint: PathFingerprint,
     pub created: Option<SystemTime>,
     pub modified: Option<SystemTime>,
+    /// As for a file's [`Member`].
+    pub in_icloud_drive: bool,
     /// Everything in it: a move lists it again and takes the folder only
     /// when nothing changed.
     pub listing: FolderListing,
@@ -175,6 +177,7 @@ pub(super) struct Hashed<'a> {
     pub groups: &'a [Vec<Member>],
     /// Every path the walk listed, matched or not.
     pub listed: &'a [PathBuf],
+    pub synced: &'a Synced,
 }
 
 /// The folder groups, widest first. `None` when cancelled.
@@ -229,7 +232,7 @@ pub(super) fn find(
                     .push((folder, listing));
             }
             for folders in by_contents.into_values() {
-                if let Some(group) = group_of(folders, walk.home) {
+                if let Some(group) = group_of(folders, walk.home, hashed.synced) {
                     taken.add(&group);
                     found.push(group);
                 }
@@ -406,10 +409,17 @@ fn contents(
 
 /// The group of `folders`, which hold the same; `None` when moving copies
 /// would free nothing whichever well-placed one stays.
-fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<FolderGroup> {
+fn group_of(
+    mut folders: Vec<(PathBuf, FolderListing)>,
+    home: &Path,
+    synced: &Synced,
+) -> Option<FolderGroup> {
     folders.sort_by(|a, b| a.0.cmp(&b.0));
+    // One folder reached by two ways is no copy of itself.
+    let mut met = HashSet::new();
     let members: Vec<FolderMember> = folders
         .into_iter()
+        .filter(|(_, listing)| met.insert(listing.entries()[0].fingerprint.identity()))
         .filter_map(|(path, listing)| {
             let meta = std::fs::symlink_metadata(&path).ok()?;
             let (size, shared) = listing.measure(&path).ok()?;
@@ -417,6 +427,7 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
                 fingerprint: listing.entries()[0].fingerprint.clone(),
                 created: meta.created().ok(),
                 modified: meta.modified().ok(),
+                in_icloud_drive: synced.holds(&path),
                 path,
                 listing,
                 size,
@@ -424,9 +435,7 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
             })
         })
         .collect();
-    // One folder reached by two ways is no copy of itself.
-    let same: HashSet<_> = members.iter().map(|m| m.fingerprint.identity()).collect();
-    if members.len() < 2 || same.len() < members.len() {
+    if members.len() < 2 {
         return None;
     }
     let places: Vec<Place<'_>> = members
@@ -435,6 +444,7 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
             path: &m.path,
             created: m.created,
             is_folder: true,
+            in_icloud_drive: m.in_icloud_drive,
         })
         .collect();
     let (keeper, keep_reason) = suggest_places(&places, home);
@@ -557,6 +567,7 @@ mod tests {
             fingerprint: PathFingerprint::of(&meta),
             created: None,
             modified: None,
+            in_icloud_drive: false,
             listing: FolderListing::read(
                 folder,
                 Path::new("/"),

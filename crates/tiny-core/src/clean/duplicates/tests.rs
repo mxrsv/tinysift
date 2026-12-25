@@ -1023,4 +1023,41 @@ mod folder_groups {
         assert_eq!(group.members[group.keeper].path, kept);
         assert_eq!(group.keep_reason, KeepReason::NotInDownloadsOrBackup);
     }
+
+    #[test]
+    fn a_synced_documents_folder_is_in_icloud_drive() {
+        let home = Home::new();
+        home.file("Documents/a.pdf", 64 * KB, 1);
+        home.file("Music/a.pdf", 64 * KB, 1);
+        let drive = icloud_drive(&home.root);
+        fs::create_dir_all(&drive).unwrap();
+        let marks = || -> Vec<bool> {
+            let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+            let members = scan.groups[0].members.iter();
+            members.map(|m| m.in_icloud_drive).collect()
+        };
+        assert_eq!(marks(), [false, false]);
+        std::os::unix::fs::symlink(home.root.join("Documents"), drive.join("Documents")).unwrap();
+        assert_eq!(marks(), [true, false]);
+        // A scan that was not asked says nothing and suggests as before.
+        let plain = home.scan_folders();
+        assert!(plain.groups[0].members.iter().all(|m| !m.in_icloud_drive));
+    }
+
+    #[test]
+    fn an_icloud_drive_that_is_a_symlink_or_absent_is_not_followed() {
+        let home = Home::new();
+        home.file("Documents/a.pdf", 64 * KB, 1);
+        let drive = icloud_drive(&home.root);
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert!(scan.unreadable.is_empty());
+        let outside = home._dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::copy(home.root.join("Documents/a.pdf"), outside.join("a.pdf")).unwrap();
+        fs::create_dir_all(drive.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside, &drive).unwrap();
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert!(scan.groups.is_empty());
+        assert_eq!(scan.unreadable, vec![drive]);
+    }
 }

@@ -76,8 +76,9 @@ pub struct FfiDuplicateMember {
     pub frees_bytes: u64,
     /// With the suggested keeper: why it cannot be picked.
     pub lock: Option<FfiDuplicateLock>,
-    /// It is in iCloud Drive: moving it takes it off the user's other
-    /// devices too.
+    /// It is in iCloud Drive, or in a Desktop or Documents folder it syncs:
+    /// moving it takes it off the user's other devices too. Set only by a
+    /// scan with `icloud_drive`.
     #[uniffi(default = false)]
     pub in_icloud_drive: bool,
 }
