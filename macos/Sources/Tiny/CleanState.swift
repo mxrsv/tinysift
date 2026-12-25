@@ -230,8 +230,8 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
-    /// Folders the person had unticked when an app came to hold them: once it is gone they are listed again, still unticked.
-    @ObservationIgnored private var clearedThenHeld: Set<String> = []
+    /// Paths the person unticked and did not tick again (`clearedBeforeHeld`). What a run or a rescan left unticked is not among them.
+    @ObservationIgnored var personCleared: Set<String> = []
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let defaults: UserDefaults
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
@@ -423,7 +423,7 @@ final class CleanState {
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
     /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
-    /// the person had unticked it before the app held it (`clearedThenHeld`); every other tick stays.
+    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -440,12 +440,12 @@ final class CleanState {
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
         let released = Set(categories.flatMap(\.held).map(\.path))
-        let unticked = HeldCachesSwitch.isOn ? untickedPaths(besides: carried) : []
+        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
             discovery = nil
-            clearedThenHeld = []
+            personCleared = []
             safeSelection = []
             selection = []
             selectionVersion += 1
@@ -488,8 +488,8 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released, cleared: clearedThenHeld)
-                clearedThenHeld = clearedThenHeld.union(unticked).intersection(found.categories.flatMap(\.held).map(\.path))
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -581,7 +581,9 @@ final class CleanState {
         guard phase == .ready, !protection.isWriting, let category = categories.first(where: { $0.id == id }),
               Self.isSelectable(category), !blockedByScope(category), rowOutcome(for: id)?.isComplete != true else { return }
         let ids = Set(category.candidates.map(\.id))
+        let before = selection
         if !ids.isDisjoint(with: selection) { selection.subtract(ids) } else { selection.formUnion(clickAdds(category)) }
+        notePersonTicks(from: before, to: selection)
         touchedAt = now()
         selectionChanged()
     }
@@ -599,10 +601,12 @@ final class CleanState {
     func toggle(candidate id: String) {
         guard phase == .ready, !protection.isWriting,
               categories.contains(where: { Self.isSelectable($0) && !blockedByScope($0) && $0.candidates.contains { $0.id == id } }) else { return }
+        let before = selection
         if selection.remove(id) == nil {
             guard !protection.isHeld(id), !cleanedIDs.contains(id) else { return }
             selection.insert(id)
         }
+        notePersonTicks(from: before, to: selection)
         touchedAt = now()
         selectionChanged()
     }
@@ -621,8 +625,11 @@ final class CleanState {
         let blocked = protection.heldIDs.union(cleanedIDs)
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
+        if byPerson {
+            notePersonTicks(from: selection, to: next)
+            touchedAt = now()
+        }
         selection = next
-        if byPerson { touchedAt = now() }
         selectionChanged()
     }
 

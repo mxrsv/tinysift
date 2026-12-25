@@ -139,7 +139,8 @@ import TinyEngine
                   "the words a running app had before stay")
     }
 
-    /// A folder unticked while listed, then held by its app, comes back unticked; so does nothing else.
+    /// A folder unticked while listed, then held by its app, comes back unticked; so does one in a category skipped whole. One that
+    /// was only never ticked, since a rescan ticks nothing new, is ticked once its app lets go.
     private static func aTickClearedBeforeTheAppOpenedStaysCleared() async throws {
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
@@ -151,7 +152,30 @@ import TinyEngine
         for _ in 0..<2 { await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value }
         await engine.useCategories(after())
         await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value
-        try check(ticked(clean) == ["/c/uc-1", "/c/uc-2", "/l/lg-1"], "\(ticked(clean))")
+        try check(ticked(clean) == ["/c/uc-1", "/c/uc-2", "/l/lg-1"], "cleared by hand: \(ticked(clean))")
+
+        var skipped = after()
+        skipped[1] = T.category("browser-caches", status: .appRunning(app: "Google Chrome"))
+        for categories in [skipped, after()] {
+            await engine.useCategories(categories)
+            await clean.scan(categoryIDs: ["browser-caches"])?.value
+        }
+        try check(!ticked(clean).contains(chrome), "cleared, then its whole category skipped: \(ticked(clean))")
+
+        let (fresh, other, _, end) = T.make()
+        defer { end() }
+        var without = after()
+        without[0].candidates.removeAll { $0.path == "/c/Google" }
+        await other.useCategories(without)
+        await fresh.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        await other.useCategories(after())
+        await fresh.scan(categoryIDs: ["user-caches"])?.value
+        try check(!ticked(fresh).contains("/c/Google"), "a rescan ticks nothing new")
+        for categories in [before(), after()] {
+            await other.useCategories(categories)
+            await fresh.scan(categoryIDs: ["user-caches"])?.value
+        }
+        try check(ticked(fresh).contains("/c/Google"), "nobody cleared it, so it is ticked once Chrome is gone: \(ticked(fresh))")
     }
 
     private static func aKeptFolderIsNotOffered() throws {

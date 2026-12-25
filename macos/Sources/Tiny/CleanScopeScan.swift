@@ -132,13 +132,20 @@ extension CleanState {
         return carried
     }
 
-    /// The listed items no tick of `carried` holds, by path, without what a run removed: that was ticked.
-    func untickedPaths(besides carried: [String: [String: FfiCleanCandidate]]) -> Set<String> {
-        let gone = goneIDs
-        return Set(categories.flatMap { category -> [String] in
-            guard let ticked = carried[category.id] else { return [] }
-            return category.candidates.filter { ticked[$0.path] == nil && !gone.contains($0.id) }.map(\.path)
-        })
+    /// The ticks went from `old` to `new` by the person's hand: remembers what they cleared, by path, until they tick it again.
+    func notePersonTicks(from old: Set<String>, to new: Set<String>) {
+        let changed = old.symmetricDifference(new)
+        guard HeldCachesSwitch.isOn, !changed.isEmpty else { return }
+        for candidate in categories.lazy.flatMap(\.candidates) where changed.contains(candidate.id) {
+            if new.contains(candidate.id) { personCleared.remove(candidate.path) } else { personCleared.insert(candidate.path) }
+        }
+    }
+
+    /// What an app held at the last scan (a folder, or a whole category in `skipped`) and the person had unticked before: listed again, it
+    /// stays unticked. Every other category without a result starts as in a first scan.
+    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, skipped: Set<String>) -> Set<String> {
+        guard !personCleared.isEmpty else { return [] }
+        return personCleared.intersection(released.union(found.filter { skipped.contains($0.id) }.flatMap(\.candidates).map(\.path)))
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
