@@ -11,6 +11,8 @@ final class AgentWorktreesState {
     private(set) var model = AgentWorktreesModel.waiting
     /// Another feature's running scan, in its own words ("Clean is scanning"); core refuses a write while one runs. Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// Told the worktrees each move sent to the Trash, so no list still offers what was in them. Set by `AppState`.
+    @ObservationIgnored var movedPaths: @MainActor ([String]) -> Void = { _ in }
     /// Called after each list or size read lands (the Projects page drops ticks the new list no longer allows).
     @ObservationIgnored var listed: @MainActor () -> Void = {}
     @ObservationIgnored private let engine: any WorktreeEngine
@@ -148,6 +150,7 @@ final class AgentWorktreesState {
                 let report = try await engine.worktreeMove(items, sessions: processes, token: token, progress: relay)
                 moved = Set(report.results.filter { $0.outcome == .moved }.map(\.path))
                 model.remove(moved)
+                movedPaths(Array(moved))
                 line = AgentWorktreesMoveCopy.line(report, titles: titles)
             } catch let error as FfiError {
                 line = AgentWorktreesMoveCopy.refusal(error)

@@ -11,6 +11,6 @@ accepted = [
     "Zlib",
     "Unlicense",
 ]
-targets = ["aarch64-apple-darwin"]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 ignore-dev-dependencies = true
 ignore-build-dependencies = true

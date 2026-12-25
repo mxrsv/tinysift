@@ -171,13 +171,16 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    /// `released` folders were held by an app at the earlier scan, so they start as in a first scan, unless they are in `cleared`: listed
-    /// and unticked before the app held them.
+    /// `released` folders were held by an app at the earlier scan, so they start as in a first scan. Build output does too when the scan
+    /// asked for the work-stopped rule (`buildOutputStartsAgain`), since time alone makes it Safe. Neither ticks a path in `cleared`, whose
+    /// tick the user took.
     static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
-                            released: Set<String> = [], cleared: Set<String> = []) -> Set<String>
+                            released: Set<String> = [], buildOutputStartsAgain: Bool = false, cleared: Set<String> = []) -> Set<String>
     {
-        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category in
-            category.candidates.filter { (carried[category.id] == nil || released.contains($0.path)) && !cleared.contains($0.path) }.map(\.id)
+        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category -> [String] in
+            let startsAgain = carried[category.id] == nil
+                || (buildOutputStartsAgain && scanned.contains(category.id) && SmartCleanBuildOutputSwitch.covers(category.id))
+            return category.candidates.filter { (startsAgain || released.contains($0.path)) && !cleared.contains($0.path) }.map(\.id)
         })
         var kept = Set<String>()
         for category in found.categories {

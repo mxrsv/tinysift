@@ -2,7 +2,7 @@
 
 ## User guides
 
-- [Desktop app](user/desktop.md) — screens, Smart Clean, Large Files, Storage Explorer, Apps, Settings and permissions.
+- [Desktop app](user/desktop.md) — the board, Smart Clean, Large Files, Disk, Applications, Settings and permissions.
 - [Getting started (CLI)](user/getting-started.md) — installation, `sift sys` and `sift focus`.
 - [Full-screen view](user/tui.md) — what bare `sift` opens: tabs, keys and icons.
 - [Clean](user/clean.md) — preview, consent and cleanup categories.

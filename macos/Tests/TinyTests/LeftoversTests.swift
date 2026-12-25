@@ -25,11 +25,14 @@ import TinyEngine
         print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
     }
 
-    private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
+    private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", name: nil, paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
                                         lastChangedAt: 1_773_446_400, heldBy: nil)
 
-    private static let kept = FfiGoneApp(appId: "g1-1", bundleId: "org.held.Draw", paths: ["/Users/a/Library/Containers/org.held.Draw"], sizeBytes: 5,
+    private static let kept = FfiGoneApp(appId: "g1-1", bundleId: "org.held.Draw", name: nil, paths: ["/Users/a/Library/Containers/org.held.Draw"], sizeBytes: 5,
                                          lastChangedAt: 1_773_446_400, heldBy: .kept(ruleId: "r1", rulePath: "/Users/a/Library/Containers/org.held.Draw"))
+
+    private static let shown = FfiUnsureLeftovers(name: "Draw", bundleId: "com.acme.Draw", paths: ["/Users/a/Library/Caches/com.acme.Draw"], sizeBytes: 7,
+                                                  lastChangedAt: 1_773_446_400, why: .vendorPresent(vendor: "acme"))
 
     /// A state with a guard of its own, whose marker folder is made only by a move.
     private static func made(_ engine: FakeLeftoversEngine, actions: ActionState? = nil, now: @escaping () -> Date = Date.init) -> LeftoversState {
@@ -245,7 +248,7 @@ import TinyEngine
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
-        let leftovers = made(FakeLeftoversEngine(.success([app])))
+        let leftovers = made(FakeLeftoversEngine(.success([app]), unsure: [shown]))
         let sheet = BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                            cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                            leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })
@@ -256,7 +259,7 @@ import TinyEngine
         try check(sheet.shownLeftovers === leftovers && sheet.count(.leftovers) == nil && sheet.count(.installed) == nil, "no count before a list")
         await leftovers.scan()?.value
         await sheet.uninstall.list()?.value
-        try check(sheet.count(.leftovers) == 1 && sheet.count(.installed) == 2, "each segment counts its own list")
+        try check(sheet.count(.leftovers) == 2 && sheet.count(.installed) == 2, "each segment counts its own list, what is only shown too")
     }
 
     private static func aRunningScanHoldsWritesElsewhere() async throws {
@@ -276,6 +279,17 @@ import TinyEngine
         var two = app
         two.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
         try check(LeftoversCopy.reason(two).hasPrefix("2 items · "), "a preference file is an item, not a folder")
+        try check(LeftoversCopy.title(app) == "com.acme.Paint", "an app nothing names goes by its identifier, said once")
+        two.name = "Paint"
+        try check(LeftoversCopy.title(two) == "Paint" && LeftoversCopy.reason(two).hasPrefix("com.acme.Paint · 2 items · "), "a named one says both")
+        try check(LeftoversCopy.confirmation([two]).title.contains("“Paint”") && LeftoversCopy.summary([two]).contains("Paint left"),
+                  "and is asked about by its name")
+        var other = shown
+        try check(LeftoversCopy.reason(other) == "com.acme.Draw · other Acme apps are installed", "what is only shown says why")
+        other.name = "com.acme.Draw"
+        try check(LeftoversCopy.reason(other) == "Other Acme apps are installed", "its identifier is said once")
+        other.why = .nameOnly
+        try check(LeftoversCopy.reason(other).hasPrefix("Matches by name only · last changed "), "a folder with no app says so")
         try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” could not") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
                   "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")
@@ -289,8 +303,10 @@ private actor FakeLeftoversEngine: LeftoversEngine {
     private(set) var moves: [[String]] = []
     private let answer: Answer
     private let move: Result<Void, any Error>
+    private let unsure: [FfiUnsureLeftovers]
 
-    init(_ answer: Answer, move: Result<Void, any Error> = .success(())) {
+    init(_ answer: Answer, move: Result<Void, any Error> = .success(()), unsure: [FfiUnsureLeftovers] = []) {
+        self.unsure = unsure
         self.answer = answer
         self.move = move
     }
@@ -307,7 +323,7 @@ private actor FakeLeftoversEngine: LeftoversEngine {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
         asked.append(withContainers)
         switch answer {
-        case .success(let apps): return FfiGoneApps(listingId: "g1", apps: apps, unreadPlaces: [], unidentifiedApps: [], movable: withContainers,
+        case .success(let apps): return FfiGoneApps(listingId: "g1", apps: apps, unsure: unsure, unreadPlaces: [], unidentifiedApps: [], movable: withContainers,
                                                        expiresInSeconds: 900)
         case .failure(let error): throw error
         case .waitsForStop:

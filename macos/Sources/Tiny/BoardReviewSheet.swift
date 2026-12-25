@@ -20,6 +20,7 @@ struct BoardReviewSheetView: View {
         var tickAll: () -> Void = {}
         /// One item's tick inside an open group (D80), as the Review panel's.
         var tickItem: (BoardReviewItems.Item) -> Void = { _ in }
+        var tickPart: (BoardReviewItems.Part) -> Void = { _ in }
         var clean: () -> Void = {}
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
@@ -307,7 +308,7 @@ struct BoardReviewSheetView: View {
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
-                                             places: places, motion: motion,
+                                             tickPart: actions.tickPart, places: places, motion: motion,
                                              showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
                     }
                 }
@@ -751,6 +752,7 @@ struct BoardReviewSheetHost: View {
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
+            tickPart: { BoardReviewItems.toggle($0, in: clean) },
             clean: { state.boardRequestClean() },
             manual: { line in
                 switch line.action {
