@@ -42,14 +42,14 @@ struct BoardCleanHistorySheetView: View {
 
     private func list(_ sections: [CleanHistory.Section]) -> some View {
         let ids = sections.flatMap { $0.rows.map(\.id) }
-        return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, openRow: .some(opened)) {
+        return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, openRow: .some(opened), content: {
             ForEach(sections) { section in
                 Text(section.title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
                     .padding(.horizontal, BoardLayout.sheetRowInset).padding(.top, Theme.Space.s2)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(section.rows) { row in runRow(row).id(row.id) }
             }
-        }
+        })
     }
 
     private func runRow(_ row: CleanHistory.Row) -> some View {
