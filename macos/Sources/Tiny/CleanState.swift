@@ -301,6 +301,7 @@ final class CleanState {
         deferredStart = nil
         selection = []
         safeSelection = []
+        clearedBuildOutput = []
         selectionVersion += 1
         runMeter = nil
         invalidatePreview()
@@ -392,8 +393,9 @@ final class CleanState {
         movable = (discoveryVersion, held, mode, figures)
         return figures
     }
-    /// Build output the user has left unticked, by path (`settledBuildOutput`).
-    @ObservationIgnored private var clearedBuildOutput: Set<String> = []
+    /// Safe build output whose tick the user took, by path, so no rescan ticks it again (`scopedStart`). A tick a run or a rule took
+    /// is not their answer.
+    @ObservationIgnored private(set) var clearedBuildOutput: Set<String> = []
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
     /// Why Rust left an item out. A blocked item whose inner items cannot be
     /// selected (report-only, failed, destructive) can only be kept.
@@ -429,14 +431,13 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
-        let (settled, cleared) = settledBuildOutput(in: Set(request), carried: carried, cleared: clearedBuildOutput)
-        clearedBuildOutput = scoped ? cleared : []
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
             discovery = nil
             safeSelection = []
             selection = []
+            clearedBuildOutput = []
             selectionVersion += 1
             runOutcomes = nil
             scannedIdleDays = [:]
@@ -478,7 +479,8 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, settled: settled)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced,
+                                       cleared: options.quietWorktrees ? clearedBuildOutput : nil)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -570,9 +572,21 @@ final class CleanState {
         guard phase == .ready, !protection.isWriting, let category = categories.first(where: { $0.id == id }),
               Self.isSelectable(category), !blockedByScope(category), rowOutcome(for: id)?.isComplete != true else { return }
         let ids = Set(category.candidates.map(\.id))
+        let before = selection
         if !ids.isDisjoint(with: selection) { selection.subtract(ids) } else { selection.formUnion(clickAdds(category)) }
-        touchedAt = now()
+        touchedByPerson(since: before)
         selectionChanged()
+    }
+
+    /// The user's own click changed the ticks from `before`. Only a click on a Safe folder answers for a scan's tick: one in use is never
+    /// ticked by a scan, so a click on it, or on its whole group and back, says nothing about later.
+    private func touchedByPerson(since before: Set<String>) {
+        touchedAt = now()
+        let changed = before.symmetricDifference(selection)
+        let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        for folder in folders where folder.risk == .safe && changed.contains(folder.id) {
+            if selection.contains(folder.id) { clearedBuildOutput.remove(folder.path) } else { clearedBuildOutput.insert(folder.path) }
+        }
     }
 
     /// What a click on an unticked row adds: a Safe row only what a scan ticks for it (`safeSelection`), a Review row (build output too, so
@@ -588,11 +602,12 @@ final class CleanState {
     func toggle(candidate id: String) {
         guard phase == .ready, !protection.isWriting,
               categories.contains(where: { Self.isSelectable($0) && !blockedByScope($0) && $0.candidates.contains { $0.id == id } }) else { return }
+        let before = selection
         if selection.remove(id) == nil {
             guard !protection.isHeld(id), !cleanedIDs.contains(id) else { return }
             selection.insert(id)
         }
-        touchedAt = now()
+        touchedByPerson(since: before)
         selectionChanged()
     }
 
@@ -610,8 +625,9 @@ final class CleanState {
         let blocked = protection.heldIDs.union(cleanedIDs)
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
+        let before = selection
         selection = next
-        if byPerson { touchedAt = now() }
+        if byPerson { touchedByPerson(since: before) }
         selectionChanged()
     }
 

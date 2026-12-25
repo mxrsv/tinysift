@@ -132,22 +132,6 @@ extension CleanState {
         return carried
     }
 
-    /// The build output a scan of `ids` would tick only by finding it Safe again, by path: a rescan leaves its ticks as the user left them.
-    /// Time alone makes the rest Safe (`SmartCleanBuildOutputSwitch`), so what was in use or not there yet is ticked as a first scan would.
-    /// `cleared` are the paths the user has left unticked while Safe, `carried` the ticks the scan keeps: a folder that is in use for a
-    /// while and Safe again still counts as cleared, so `cleared` in the answer goes to the next scan.
-    func settledBuildOutput(in ids: Set<String>, carried: [String: [String: FfiCleanCandidate]], cleared: Set<String>)
-        -> (settled: Set<String>, cleared: Set<String>)
-    {
-        let gone = goneIDs
-        // A category that starts again (`carriedTicks`) has nothing the user cleared.
-        let covered = categories.filter { ids.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) && carried[$0.id] != nil }
-        let safe = Set(covered.flatMap(\.candidates).filter { $0.risk == .safe && !gone.contains($0.id) }.map(\.path))
-        let ticked = Set(covered.flatMap { carried[$0.id]?.keys.map(\.self) ?? [] })
-        let left = cleared.union(safe).subtracting(ticked)
-        return (safe.union(left), left)
-    }
-
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
     /// private-looking, newly held by a running process, newly left to the person (`staysUnticked`), or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
     /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
@@ -171,14 +155,15 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    /// Build output is the exception: what became Safe since the earlier scan, so is not in `settled`, starts ticked.
+    /// Build output is the exception when the scan asked for the work-stopped rule (`quietWorktrees`), which passes `cleared`: time alone
+    /// makes it Safe, so a rescan ticks it as a first scan would, except those paths, whose tick the user took.
     static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
-                            settled: Set<String> = []) -> Set<String>
+                            cleared: Set<String>? = nil) -> Set<String>
     {
         let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category -> [String] in
-            guard carried[category.id] != nil else { return category.candidates.map(\.id) }
-            guard scanned.contains(category.id), SmartCleanBuildOutputSwitch.covers(category.id) else { return [] }
-            return category.candidates.filter { !settled.contains($0.path) }.map(\.id)
+            let startsAgain = cleared != nil && scanned.contains(category.id) && SmartCleanBuildOutputSwitch.covers(category.id)
+            guard startsAgain || carried[category.id] == nil else { return [] }
+            return category.candidates.filter { cleared?.contains($0.path) != true }.map(\.id)
         })
         var kept = Set<String>()
         for category in found.categories {

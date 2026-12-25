@@ -410,16 +410,27 @@ fn a_main_checkout_is_in_use_while_a_worktree_runs_on_its_output() {
     quiet();
     touch(&python, LONG_AGO);
     used(&inside, HOUR);
+    // Its own folder, and a file: neither is output of the main checkout.
+    fs::create_dir(inside.join("own")).unwrap();
+    std::os::unix::fs::symlink(inside.join("own"), inside.join("linked")).unwrap();
+    std::os::unix::fs::symlink(main.join("app.js"), inside.join("settings")).unwrap();
     let project = Project::of_manifest(&python).unwrap();
     let ctx = ScanContext::unchecked();
     let (python_risk, _) = judge(&RealRunner, project, DAYS, &ctx).unwrap();
     assert_eq!(python_risk, RiskLevel::Safe, "only node does");
+    for link in ["linked", "settings"] {
+        fs::remove_file(inside.join(link)).unwrap();
+    }
+    fs::remove_dir(inside.join("own")).unwrap();
 
     quiet();
     std::os::unix::fs::symlink(main.join("node_modules"), beside.join("node_modules")).unwrap();
     assert_eq!(risk(&main), RiskLevel::Safe, "linked, and quiet as well");
     used(&beside, HOUR);
     assert_eq!(risk(&main), RiskLevel::Review, "linked, and in use");
+    let holding = Project::holding(&main);
+    let (cache, _) = judge(&RealRunner, holding, DAYS, &ScanContext::unchecked()).unwrap();
+    assert_eq!(cache, RiskLevel::Safe, "Python writes a __pycache__ again");
     used(&beside, LONG_AGO);
     WORKING_DIRECTORIES.set(Some(vec![beside.clone()]));
     let (busy, evidence) = judged(&main);
@@ -428,6 +439,109 @@ fn a_main_checkout_is_in_use_while_a_worktree_runs_on_its_output() {
     WORKING_DIRECTORIES.set(Some(elsewhere()));
     fs::remove_dir_all(&beside).unwrap();
     assert_eq!(risk(&main), RiskLevel::Safe, "a worktree that is gone");
+}
+
+/// Another checkout reaches a workspace's package through the root's
+/// `node_modules`, not through the package's own folder.
+#[test]
+fn a_package_is_in_use_while_another_checkout_runs_on_its_workspace() {
+    let repo = Repo::new();
+    let main = repo.main();
+    fs::create_dir_all(main.join("packages/a")).unwrap();
+    commit_file(&main, "packages/a/package.json");
+    let lender = repo.branch("lender");
+    let package = lender.join("packages/a");
+    fs::create_dir(lender.join("node_modules")).unwrap();
+    let inside = lender.join(".claude/worktrees/inside");
+    git(
+        &lender,
+        &["worktree", "add", "-q", inside.to_str().unwrap()],
+    );
+    let beside = repo.worktree("beside");
+    std::os::unix::fs::symlink(lender.join("node_modules"), beside.join("node_modules")).unwrap();
+    let quiet = || {
+        rest(&lender);
+        rest(&inside);
+        rest(&beside);
+        touch(&package.join("package.json"), LONG_AGO);
+    };
+    quiet();
+    assert_eq!(risk(&package), RiskLevel::Safe);
+    used(&beside, HOUR);
+    assert_eq!(risk(&package), RiskLevel::Review, "linked");
+    quiet();
+    used(&inside, HOUR);
+    assert_eq!(risk(&package), RiskLevel::Review, "inside");
+    fs::remove_dir(lender.join("node_modules")).unwrap();
+    assert_eq!(
+        risk(&package),
+        RiskLevel::Safe,
+        "with nothing to find there"
+    );
+
+    // Through a folder between the package and the root.
+    fs::remove_file(beside.join("node_modules")).unwrap();
+    quiet();
+    used(&beside, HOUR);
+    assert_eq!(risk(&package), RiskLevel::Safe, "it runs on its own");
+    std::os::unix::fs::symlink(&package, beside.join("packages/linked")).unwrap();
+    assert_eq!(risk(&package), RiskLevel::Review, "linked between them");
+    // One that cannot be listed may hold such a link.
+    let packages = beside.join("packages");
+    fs::remove_dir_all(&packages).unwrap();
+    quiet();
+    assert_eq!(risk(&package), RiskLevel::Safe);
+    std::os::unix::fs::symlink(&packages, &packages).unwrap();
+    assert_eq!(risk(&package), RiskLevel::Review, "unreadable");
+}
+
+/// What git skips or would prune holds nothing back, what cannot be read does.
+#[test]
+fn only_checkouts_that_are_there_run_on_output() {
+    let repo = Repo::new();
+    let tree = repo.branch("tree");
+    let entries = repo.main().join(".git/worktrees");
+    fs::write(entries.join(".DS_Store"), "x").unwrap();
+    fs::create_dir(entries.join("half")).unwrap();
+    let left = tree.join("left");
+    git(&tree, &["worktree", "add", "-q", left.to_str().unwrap()]);
+    // A server that still ran wrote its output again.
+    fs::remove_dir_all(&left).unwrap();
+    fs::create_dir_all(left.join("node_modules")).unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+
+    // The folder around a bare repository is no checkout.
+    let project = repo.root().join("project");
+    fs::create_dir(&project).unwrap();
+    let store = project.join(".git");
+    let from = repo.main();
+    git(
+        &project,
+        &[
+            "clone",
+            "-q",
+            "--bare",
+            from.to_str().unwrap(),
+            store.to_str().unwrap(),
+        ],
+    );
+    let feature = project.join("feature");
+    git(
+        &project,
+        &["worktree", "add", "-q", "-b", "feature", "feature"],
+    );
+    std::os::unix::fs::symlink(&feature, project.join("current")).unwrap();
+    rest(&feature);
+    assert_eq!(risk(&feature), RiskLevel::Safe, "beside a bare repository");
+
+    assert_eq!(links_into(&project, &feature, &project), Some(true));
+    assert_eq!(
+        links_into(&repo.root().join("nowhere"), &feature, &project),
+        Some(false)
+    );
+    let endless = repo.root().join("endless");
+    std::os::unix::fs::symlink(&endless, &endless).unwrap();
+    assert_eq!(links_into(&endless, &feature, &project), None, "unreadable");
 }
 
 /// Every checkout is a linked worktree beside a bare repository, and an
@@ -495,6 +609,29 @@ fn a_repository_inside_a_work_tree_counts_as_work_there() {
     assert_eq!(risk(&tree), RiskLevel::Review, "in the index");
     touch(&nested.join("lib.js"), 4 * DAY);
     assert_eq!(risk(&tree), RiskLevel::Safe);
+    // Another repository's worktree is not one `borrowers` knows of.
+    let linked = tree.join("linked");
+    git(
+        &nested,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            linked.to_str().unwrap(),
+        ],
+    );
+    let admin = admin_dir(&linked).unwrap();
+    for path in [
+        admin.join("HEAD"),
+        admin.join("index"),
+        linked.join("lib.js"),
+    ] {
+        touch(&path, LONG_AGO);
+    }
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    fs::write(linked.join("lib.js"), "edited\n").unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Review, "edited in its worktree");
 }
 
 #[test]
@@ -589,9 +726,24 @@ fn merged_means_the_default_branch_has_the_work() {
     commit_file(&repo.main(), "later.js");
     git(&idle, &["merge", "-q", "--ff-only", "main"]);
     assert!(!merged_now(&idle), "pulled along, still none of its own");
+    commit_file(&repo.main(), "even-later.js");
+    git(&idle, &["rebase", "-q", "main"]);
+    assert!(!merged_now(&idle), "rebased, still none of its own");
     commit_file(&idle, "thrown-away.js");
     git(&idle, &["reset", "-q", "--hard", "main"]);
     assert!(!merged_now(&idle), "its own work was dropped, not merged");
+
+    // Its last commit is a merge of the base, made on it all the same.
+    let updated = repo.worktree("updated");
+    commit_file(&updated, "updated.js");
+    commit_file(&repo.main(), "before-updated.js");
+    git(&updated, &["merge", "-q", "main"]);
+    assert!(!merged_now(&updated), "updated, not merged yet");
+    repo.merge("updated");
+    assert!(merged_now(&updated), "updated");
+    // The next branch in the same worktree has done nothing yet.
+    git(&updated, &["switch", "-q", "-c", "next"]);
+    assert!(!merged_now(&updated), "a new branch on merged work");
 
     let squashed = repo.worktree("squashed");
     fs::write(squashed.join("app.js"), "squashed\n").unwrap();
@@ -678,7 +830,11 @@ fn a_path_on_the_base_is_never_an_argument_of_git() {
 fn few_of_the_commits_alike_are_compared() {
     let repo = Repo::new();
     let main = repo.main();
-    let tree = repo.branch("one-file");
+    fs::write(main.join("app.js"), "start\none\n").unwrap();
+    commit(&main, "two lines");
+    let tree = repo.worktree("one-file");
+    fs::write(tree.join("app.js"), "start\nmine\n").unwrap();
+    commit(&tree, "work");
     let tip = git(&main, &["rev-parse", "main"]);
     let mut history = String::new();
     for n in 0..3 * MOST_ALIKE {
@@ -687,7 +843,7 @@ fn few_of_the_commits_alike_are_compared() {
         if n == 0 {
             history += &format!("from {tip}");
         }
-        history += &format!("M 100644 inline app.js\ndata <<END\nversion {n}\nEND\n\n");
+        history += &format!("M 100644 inline app.js\ndata <<END\nversion {n}\none\nEND\n\n");
     }
     let stream = repo.root().join("history");
     fs::write(&stream, history).unwrap();
@@ -699,12 +855,19 @@ fn few_of_the_commits_alike_are_compared() {
         .status()
         .unwrap();
     assert!(imported.success());
+    rest(&tree);
     used(&tree, 5 * HOUR);
     let runner = Counting::default();
     let (risk, _) = judge_tree(&runner, &tree, DAYS, &ScanContext::unchecked());
     assert_eq!(risk, RiskLevel::Review);
     let asked = runner.0.load(Ordering::Relaxed);
     assert!((MOST_ALIKE..MOST_ALIKE + 20).contains(&asked), "{asked}");
+    // The newest are the ones compared.
+    git(&main, &["reset", "-q", "--hard"]);
+    let last = format!("version {}\nmine\n", 3 * MOST_ALIKE - 1);
+    fs::write(main.join("app.js"), last).unwrap();
+    commit(&main, "the squash");
+    assert_eq!(self::risk(&tree), RiskLevel::Safe);
 }
 
 #[test]
@@ -907,6 +1070,14 @@ fn a_virtualenv_is_judged_again_as_the_scan_judged_it() {
     let [inside, loose] = ask();
     assert_eq!(inside.risk, RiskLevel::Safe);
     assert_eq!(again(&inside), Ok(()));
+    // Nobody works there by the new rule, but the older one asks for a clean
+    // work tree, and no build brings a virtualenv back.
+    fs::write(main.join("app.js"), "edited\n").unwrap();
+    touch(&main.join("app.js"), LONG_AGO);
+    assert_eq!(risk(&main), RiskLevel::Safe);
+    assert_eq!(again(&inside), used_since);
+    git(&main, &["checkout", "-q", "--", "app.js"]);
+    rest(&main);
     // Ticked by hand, like other output that is not Safe.
     assert_eq!(loose.risk, RiskLevel::Review);
     assert_eq!(again(&loose), Ok(()));

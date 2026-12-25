@@ -50,12 +50,12 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | Last activity is the newest of: the last commit, the worktree's `HEAD` and index times, the manifest's time, and the time of every file `git status` lists as changed or untracked. A listed file that is gone counts by its folder's time. A time that cannot be read, or git without an answer, means in use. | Agent's choice: when in doubt, not ticked |
 | A project is in use when a process works in its work tree, whatever its age. The scan reads every process's working directory, as the worktree list does (`BusyFolders` in [`status.rs`](../../crates/tiny-core/src/worktrees/status.rs)); today's `held_at_scan` sees only a process that holds the output folder itself. | Code read, 2026-12-24 |
 | Merged counts a squash merge: after some commit of the base every file the branch changed read as on the branch, or one commit of the base changed exactly those files by the same lines. What became of the files later does not count. The base is the remote's default branch as last fetched, since a local one is often behind; TinySift never fetches. Checked on 2026-12-25 against this repository: all 57 squash merges since #222 read as merged and none of the 10 open pull requests did, where comparing with the base's newest state alone found 5. | Agent's choice |
-| A branch resting on the base counts as merged only when its last commit was made on it: one that was only fast-forwarded or reset, and a detached worktree, wait the day. A branch started from another one that was squash-merged counts as merged with it, since nothing in it is missing on the base. | Agent's choice, from D2's reason (no needless rebuilds) |
+| A branch resting on the base counts as merged only when its last commit was made on that branch, a merge of the base included: one that was only fast-forwarded or reset, and a detached worktree, wait the day, and so does one whose last commit a rebase made, when it was then merged with that commit as it is. A branch started from another one that was squash-merged counts as merged with it, since nothing in it is missing on the base. | Agent's choice, from D2's reason (no needless rebuilds) |
 | At most 50 commits of the base, the newest first, are compared line by line with a branch, so a file the base changes all the time cannot hold up a scan. | Review, 2026-12-25 |
-| A checkout is in use while another one of its repository runs on its output: one inside a Node project's folder, where `node` looks for packages upwards, or one whose own folder holds a link into it. The other one's own time is a day, or the chosen days for a main checkout, merged or not. | Review, 2026-12-25 |
-| A submodule is in use while a process works in the checkout around it. An edit in a submodule, or in another repository inside a project, counts as work in that project. | Review, 2026-12-25 |
+| A checkout is in use while another one of its repository runs on its output: one inside a Node project's folder, where `node` looks for packages upwards, or one whose own folder holds a link to a folder in it. The folders above count as well, since a workspace's packages are reached through its root. A worktree git would prune is none, and one that cannot be read counts as in use. The other one's own time is a day, or the chosen days for a main checkout, merged or not. | Review, 2026-12-25 |
+| A submodule is in use while a process works in the checkout around it. An edit in a submodule, or in another repository or its worktree inside a project, counts as work in that project. | Review, 2026-12-25 |
 | When the running processes cannot be listed, every project is in use. | Agent's choice: when in doubt, not ticked |
-| A rescan ticks the folders that became Safe since the last scan, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared, also after the folder was in use for a while. | Review, 2026-12-25 |
+| A rescan ticks every Safe folder, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared, also after the folder was in use for a while. A folder a run skipped is not one the person cleared. | Review, 2026-12-25 |
 | No confirmation that takes a virtualenv says that apps and tools make its items again. | Review, 2026-12-25 |
 | The squash test is a function of its own and never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses a worktree, here it costs a rebuild. | Agent's choice |
 | The squash test only reads: no `git commit-tree` and no `git merge-tree --write-tree`, which write objects into the repository, and only the inspect-only options of [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs). | Follows the existing rule for git calls |
@@ -133,13 +133,10 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 ## Status
 
-- Measured on the owner's Mac (2026-12-25, read-only, at `8e890ad`, three runs each way): Smart Clean ticks 9.4 GB with build output and
-  3.9 GB without. The 5.5 GB between them is all in merged worktrees; 16.0 GB more is in use and 0.7 GB outside git. A scan takes 27 s
-  instead of 16 s (medians), `node_modules` alone 9 s of it. Before the squash test above nothing was ticked.
+- Measured on the owner's Mac (2026-12-25, read-only, at `ff55519`, two runs each way): Smart Clean ticks 10.9 GB with build output and
+  4.7 GB without. Of the 6.2 GB between them 4.4 GB is in idle worktrees and 1.8 GB in merged ones; 14.8 GB more is in use and 0.7 GB
+  outside git. A scan takes 29 s instead of 16 s, `node_modules` alone 11 s of it. Before the squash test above nothing was ticked.
 - Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
-- The High review took its three rounds and left three important findings open; pull request 276 lists them. The owner decides whether to
-  go on.
-- Next: those findings, then the native checks when the owner asks for a run (AC5 to AC8).
-- Blockers: the owner's answer on the open findings. The owner approved the picture on 2026-12-24.
-
-/goal AC1 to AC9 pass, and the owner accepts Smart Clean with build output in the real window
+- The High review took four rounds, the last on the owner's word; pull request 276 records them and what is left for later.
+- Next: the native checks when the owner asks for a run (AC5 to AC8), then the running app.
+- Blockers: none. The owner approved the picture on 2026-12-24.

@@ -170,8 +170,8 @@ the newest of the commit, the checkout, the manifest and every uncommitted file,
 project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review, and so does a
 checkout at work on another one's output (`borrowers`). Repositories inside the project, submodules too, are asked themselves. Its test for
 a squash merge never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses work, here
-it costs a rebuild. What git answers never becomes an argument of the next call unless it is an object's name: a path on the base can
-read `--output=<file>`, which empties that file. No build brings a virtualenv back, so one is Safe only when both rules say so; a
+it costs a rebuild. A path git lists never becomes an argument of a later call, except the folder after `-C`, and a commit only when it is
+an object's name: a path on the base can read `--output=<file>`, which empties that file. No build brings a virtualenv back, so one is Safe only when both rules say so; a
 `__pycache__` follows this one.
 
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
