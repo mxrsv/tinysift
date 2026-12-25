@@ -302,7 +302,7 @@ struct BoardReviewSheetView: View {
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
                 BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, faded: fading == row.id, places: places,
-                                   tick: { if !row.opensToTick { actions.tick(row.id) } else if open != row.id { disclose(row.id) } },
+                                   tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
@@ -538,7 +538,7 @@ private struct BoardReviewRowView<Items: View>: View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil,
-                                      hint: row.opensToTick ? Self.discloseLabel(open: false, name: row.name) : "", action: tick)
+                                      hint: row.opensToTick ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)

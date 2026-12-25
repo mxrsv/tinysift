@@ -47,7 +47,7 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
-        /// All it holds asks for a tick of its own (`Not in git` alone), so its box opens the row on it and ticks nothing.
+        /// All it holds asks for a tick of its own (`Not in git` alone), so its box opens and closes the row and ticks nothing.
         var opensToTick = false
 
         /// Nothing of it is ticked: its figure is gray.
@@ -134,8 +134,9 @@ struct BoardReview: Equatable {
     var unread: [String] = []
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
-    /// Select all's box: on when every group is, off when none has anything ticked, mixed otherwise (`SmartCleanRefreshResults.allCheck`);
-    /// nil when there is nothing to tick (a kept scan, no groups, only projects in use). Locked by `locked`, as the rows' ticks are.
+    /// Select all's box: on when all it takes is ticked, off when no group has anything ticked, mixed otherwise
+    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `Not in git`).
+    /// Locked by `locked`, as the rows' ticks are.
     var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.
     var scanning = false

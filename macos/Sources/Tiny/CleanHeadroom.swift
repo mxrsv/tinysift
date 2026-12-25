@@ -11,7 +11,8 @@ import TinyEngine
 //   struct CleanBytesSplit                        bytes deleted for good vs moved to the Trash
 //   struct CleanRemoval                           what one control's Clean removes: IDs, unique-path totals, split, per screen
 //   CleanState.ownClean(in: Set<String>)          a row, group, tile or category list: every item but the ones the app never chooses
-//   CleanHeadroomBasis.ownClean(in:part:) / members(of:part:)   a Smart Clean card's click and every item it holds (HC29)
+//   CleanHeadroomBasis.ownClean(in:part:) / members(of:part:)   a Smart Clean card's figure and every item it holds (HC29)
+//   CleanHeadroomBasis.cardClick(in:part:)       that card's click: its figure, less build output outside git
 //   CleanState.roundButton(screens:)              the round button's scope (CS1 categories with results, as IDs and bytes)
 //   CleanHeadroomBasis.roundButton(screens:within:) / roundBytesByGroup(screens:)   the part of the round button in some categories, per group (a tile's bar)
 //   CleanState.headroom(screens:capacity:freeBytes:)   the reading for one screen (CR1) or all three (SM3)
@@ -180,7 +181,7 @@ struct CleanRemoval: Equatable {
 
     /// A row's, group's, tile's or category list's Clean (CS2): every item of its categories except those the app never chooses
     /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`;
-    /// Project Output's click takes it while `SmartCleanBuildOutputSwitch` is on), private-looking items,
+    /// while `SmartCleanBuildOutputSwitch` is on Project Output's figure counts it and `cardClick` leaves it out), private-looking items,
     /// items a running process holds (`isHeldByProcess`), Kept paths, and report-only categories.
     /// Review risk alone does not exclude (App Caches is Review and is in CS1); your files and the Trash are included.
     /// `part: .recent` is Recent Projects' click: the build output of projects in use, which no other Clean takes (HC29).

@@ -108,7 +108,7 @@ import TinyEngine
     /// One category, one list: no section header (RP5).
     let showsSectionHeaders: Bool
     let trash: TrashContents?
-    /// The IDs a click on the card takes.
+    /// The IDs the card's figure counts (`ownClean`). Its click takes the same, less build output outside git (`cardClick`).
     let tickAll: Set<String>
     /// Every item the card holds.
     let members: Set<String>
