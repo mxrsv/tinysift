@@ -196,8 +196,8 @@ fn move_one(
         return skip(reason);
     }
     let measured = private_allocated_bytes(path);
-    // Last of the slow steps: measuring a folder reads all of it, and a file
-    // saved into it meanwhile must not go along.
+    // After measuring, which reads the whole folder: a file saved into it
+    // meanwhile must not go along.
     if let Err(reason) = check_folder(planned, ctx) {
         return skip(reason);
     }
@@ -245,7 +245,8 @@ fn is_cancelled(ctx: &MoveContext<'_>) -> bool {
 }
 
 /// A planned folder still holds exactly what the scan compared, and so does
-/// the identical one that stays.
+/// the identical one that stays. The folder that goes is listed last, so only
+/// a change in the moment between its listing and the move goes unseen.
 fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
     let Some(folder) = &planned.folder else {
         return Ok(());
@@ -254,14 +255,14 @@ fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), Skip
     let still = |path: &Path, listing: &FolderListing| {
         FolderListing::read(path, ctx.home, device, None).as_ref() == Some(listing)
     };
-    if !still(&planned.path, &folder.listing) {
-        return Err(SkipReason::Changed);
-    }
     if folder.keeper.starts_with(&planned.path)
         || !ancestors_are_real_dirs(&folder.keeper)
         || !still(&folder.keeper, &folder.keeper_listing)
     {
         return Err(SkipReason::KeeperChanged);
+    }
+    if !still(&planned.path, &folder.listing) {
+        return Err(SkipReason::Changed);
     }
     Ok(())
 }

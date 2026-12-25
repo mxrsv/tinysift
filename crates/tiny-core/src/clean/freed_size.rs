@@ -90,6 +90,12 @@ impl SharedBlocks {
         self.links.is_empty() && self.families.is_empty()
     }
 
+    /// The inodes and clone families the item holds part of.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = (bool, (u64, u64))> + '_ {
+        let links = self.links.iter().map(|(key, _)| (false, *key));
+        links.chain(self.families.iter().map(|(key, _)| (true, *key)))
+    }
+
     /// Keeps only what some of `items` together could free: an inode or a
     /// family whose every link or member lies in them. The rest can never be
     /// completed by a selection of these items, so it need not be kept.

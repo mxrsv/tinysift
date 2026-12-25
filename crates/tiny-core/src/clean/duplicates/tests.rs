@@ -857,4 +857,111 @@ mod folder_groups {
         fs::rename(a.join("tmp"), a.join("one.jpg")).unwrap();
         assert_ne!(home.listing(&a).as_ref(), Some(&before));
     }
+
+    /// A folder's own name counts, as it does for each file in it.
+    #[test]
+    fn a_folder_named_as_a_backup_is_not_the_one_kept() {
+        for (backup, real) in [
+            ("Documents/Work backup", "Documents/Work"),
+            ("Documents/Old", "Documents/Taxes 2024"),
+            ("Backup", "Documents/Projects"),
+        ] {
+            let home = Home::new();
+            home.album(backup);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let real = home.album(real);
+            let scan = home.scan_folders();
+            let group = &scan.folder_groups[0];
+            assert_eq!(group.members[group.keeper].path, real, "{backup}");
+            assert_eq!(group.keep_reason, KeepReason::NotInDownloadsOrBackup);
+        }
+    }
+
+    /// Old fonts and documents keep everything in the resource fork: two of
+    /// them are empty files with the same name and different contents.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_with_a_resource_fork_keeps_its_folder_out() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        let b = home.album("Desktop/Hue copy");
+        for (folder, fork) in [(&a, "one"), (&b, "two")] {
+            fs::write(folder.join("Garamond"), b"").unwrap();
+            fs::write(folder.join("Garamond/..namedfork/rsrc"), fork).unwrap();
+        }
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 2);
+    }
+
+    #[test]
+    fn the_file_kept_for_a_loose_copy_is_named_by_its_link_in_the_kept_folder() {
+        let home = Home::new();
+        let kept = home.album("Pictures/Hue");
+        let copy = home.album("Desktop/Hue");
+        fs::remove_file(copy.join("one.jpg")).unwrap();
+        fs::hard_link(kept.join("one.jpg"), copy.join("one.jpg")).unwrap();
+        home.file("Downloads/x.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        let group = &scan.groups[0];
+        let keeper = &group.members[group.keeper];
+        assert_eq!(keeper.path, kept.join("one.jpg"));
+        assert_eq!(keeper.other_links, vec![copy.join("one.jpg")]);
+    }
+
+    /// Every copy's blocks are held by a link outside the scan, except one's:
+    /// that one goes and another stays.
+    #[test]
+    fn a_folder_whose_blocks_stay_anyway_is_kept_when_only_that_frees() {
+        let home = Home::new();
+        let usual = home.album("Documents/Hue");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let linked = home.album("Pictures/Hue");
+        let outside = home._dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        for (n, file) in ["one.jpg", "sub/two.jpg", "notes.txt"].iter().enumerate() {
+            fs::hard_link(linked.join(file), outside.join(n.to_string())).unwrap();
+        }
+        let scan = home.scan_folders();
+        let group = &scan.folder_groups[0];
+        assert_eq!(group.members[group.keeper].path, linked);
+        assert_eq!(group.keep_reason, KeepReason::SharesSpaceOutside);
+        let other = group.evaluate(0, &[1]);
+        assert_eq!(group.members[0].path, usual);
+        assert_eq!(other.members[1].lock, Some(Lock::SharesBlocksOutside));
+        assert_eq!(other.frees.bytes, 0);
+    }
+
+    #[test]
+    fn folders_linked_to_each_other_free_nothing_and_are_not_offered() {
+        let home = Home::new();
+        let a = home.album("Documents/Hue");
+        for copy in ["Pictures/Hue", "Music/Hue"] {
+            let copy = home.root.join(copy);
+            fs::create_dir_all(copy.join("sub")).unwrap();
+            for file in ["one.jpg", "sub/two.jpg", "notes.txt"] {
+                fs::hard_link(a.join(file), copy.join(file)).unwrap();
+            }
+        }
+        // So that the linked files are in groups at all.
+        home.file("Documents/loose 1.jpg", 64 * KB, 1);
+        home.file("Documents/loose 2.jpg", 32 * KB, 2);
+        assert!(home.scan_folders().folder_groups.is_empty());
+    }
+
+    /// Many folders that share one file and nothing else took minutes when
+    /// each was compared with every other.
+    #[test]
+    fn many_folders_sharing_one_file_are_compared_in_one_pass() {
+        let home = Home::new();
+        for i in 0..2_000 {
+            home.write(&format!("Documents/{i}/logo.png"), &[7; FLOOR]);
+            home.write(&format!("Documents/{i}/page {i}.txt"), b"x");
+        }
+        let started = std::time::Instant::now();
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
 }

@@ -6,7 +6,7 @@
 //! and only their small files are still to be read.
 //!
 //! A folder group takes the place of the file groups inside it: the widest
-//! match wins, no folder lies in two groups, and [`cover_files`] leaves no
+//! match goes first, no folder lies in two groups, and [`cover_files`] leaves no
 //! file to be picked both by itself and with its folder.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -17,13 +17,13 @@ use std::time::SystemTime;
 
 use rayon::prelude::*;
 
-use crate::clean::folder_listing::FolderListing;
+use crate::clean::folder_listing::{feed_path, FolderListing};
 use crate::clean::freed_size::{union_bytes, SharedBlocks};
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 use crate::clean::private_size::PrivateSize;
 
 use super::figures::{Evaluation, Lock, MemberFigure};
-use super::keeper::{in_low_place, order, suggest_places, suggest_unlocked, KeepReason, Place};
+use super::keeper::{order, suggest_places, suggest_unlocked, KeepReason, Place};
 use super::matcher::{full_hash, DuplicatesWalk, Target};
 use super::{DuplicateGroup, Member};
 
@@ -79,17 +79,14 @@ impl FolderGroup {
     pub fn evaluate(&self, keeper: usize, picked: &[usize]) -> Evaluation {
         let copies = self.all_copies(keeper);
         let everything: Vec<usize> = (0..self.members.len()).collect();
-        // What `i` adds to moving all of `among`.
-        let adds = |i: usize, among: &[usize]| {
-            let without: Vec<usize> = among.iter().copied().filter(|&m| m != i).collect();
-            self.freed(among).bytes > self.freed(&without).bytes
-        };
+        let with_copies = self.completes(&copies);
+        let with_all = self.completes(&everything);
         let members: Vec<MemberFigure> = (0..self.members.len())
             .map(|i| {
                 let frees = self.members[i].size.bytes;
-                let lock = if i == keeper || frees > 0 || adds(i, &copies) {
+                let lock = if i == keeper || frees > 0 || !with_copies[i].is_empty() {
                     None
-                } else if adds(i, &everything) {
+                } else if !with_all[i].is_empty() {
                     Some(Lock::SharesBlocksWithKept)
                 } else {
                     Some(Lock::SharesBlocksOutside)
@@ -113,6 +110,46 @@ impl FolderGroup {
     /// Every folder but the keeper, the whole group's pick.
     pub fn all_copies(&self, keeper: usize) -> Vec<usize> {
         (0..self.members.len()).filter(|&i| i != keeper).collect()
+    }
+
+    /// Per member, the shared blocks it holds that moving all of `which`
+    /// frees; nothing for a member not in `which`.
+    fn completes(&self, which: &[usize]) -> Vec<SharedBlocks> {
+        let mut shared = vec![SharedBlocks::default(); self.members.len()];
+        for &i in which {
+            shared[i] = self.members[i].shared.clone();
+        }
+        SharedBlocks::retain_completable(&mut shared.iter_mut().collect::<Vec<_>>());
+        shared
+    }
+
+    /// Whether the usual keeper of `order` frees nothing but another would:
+    /// the first such one that `allowed` accepts. Every block the group could
+    /// free is then partly the usual keeper's, so one that does not hold them
+    /// all does it.
+    fn other_keeper(&self, order: &[usize], allowed: impl Fn(usize) -> bool) -> Option<usize> {
+        let everything: Vec<usize> = (0..self.members.len()).collect();
+        let held = self.completes(&everything);
+        let freeable: HashSet<_> = held.iter().flat_map(SharedBlocks::keys).collect();
+        let usual_has_its_own = self.members[order[0]].size.bytes > 0;
+        order[1..]
+            .iter()
+            .copied()
+            .find(|&i| allowed(i) && (usual_has_its_own || held[i].keys().count() < freeable.len()))
+    }
+
+    /// The same file as `path` in the folder at `other`, when `path` lies in
+    /// the folder at `member`.
+    pub fn twin(
+        &self,
+        member: usize,
+        other: usize,
+        path: &Path,
+    ) -> Option<(PathBuf, PathFingerprint)> {
+        let relative = path.strip_prefix(&self.members[member].path).ok()?;
+        let other = &self.members[other];
+        let fingerprint = other.listing.fingerprint_of(relative)?;
+        Some((other.path.join(relative), fingerprint.clone()))
     }
 
     /// What moving the folders at `which` together frees.
@@ -229,9 +266,9 @@ fn candidates(
             }
         }
     }
-    // `known` is in path order, so two folders with the same files feed
-    // their hashers in the same order.
-    let mut hashers: HashMap<PathBuf, (u64, blake3::Hasher)> = HashMap::new();
+    // Per folder its matched files, and the sum of a hash of each: enough to
+    // pick candidates, which are then compared for certain.
+    let mut sums: HashMap<PathBuf, (u64, u128)> = HashMap::new();
     for (path, (group, _)) in known {
         for folder in folders_above(path) {
             if unmatched.contains(&folder) {
@@ -244,20 +281,23 @@ fn candidates(
             let Ok(relative) = path.strip_prefix(&folder) else {
                 continue;
             };
-            let (files, hasher) = hashers.entry(folder.clone()).or_default();
-            *files += 1;
-            feed_path(hasher, relative);
+            let mut hasher = blake3::Hasher::new();
+            feed_path(&mut hasher, relative);
             hasher.update(&(*group as u64).to_le_bytes());
+            let mut hash = [0u8; 16];
+            hasher.finalize_xof().fill(&mut hash);
+            let (files, sum) = sums.entry(folder).or_default();
+            *files += 1;
+            *sum = sum.wrapping_add(u128::from_le_bytes(hash));
         }
     }
-    let mut sets: HashMap<[u8; 32], (u64, Vec<PathBuf>)> = HashMap::new();
-    for (folder, (files, hasher)) in hashers {
-        let set = sets.entry(*hasher.finalize().as_bytes()).or_default();
-        set.0 = files;
-        set.1.push(folder);
+    let mut sets: HashMap<(u64, u128), Vec<PathBuf>> = HashMap::new();
+    for (folder, sum) in sums {
+        sets.entry(sum).or_default().push(folder);
     }
     let mut sets: Vec<(u64, Vec<PathBuf>)> = sets
-        .into_values()
+        .into_iter()
+        .map(|((files, _), folders)| (files, folders))
         .filter(|(_, folders)| folders.len() > 1)
         .collect();
     for (_, folders) in &mut sets {
@@ -282,23 +322,13 @@ fn is_home_folder(folder: &Path, home: &Path) -> bool {
         })
 }
 
-fn feed_path(hasher: &mut blake3::Hasher, relative: &Path) {
-    let bytes = relative.as_os_str().as_encoded_bytes();
-    hasher.update(&(bytes.len() as u64).to_le_bytes());
-    hasher.update(bytes);
-}
-
 /// Sets of two or more with the same names, kinds and lengths.
 fn same_shape(listed: Vec<(PathBuf, FolderListing)>) -> Vec<Vec<(PathBuf, FolderListing)>> {
-    let mut sets: Vec<Vec<(PathBuf, FolderListing)>> = Vec::new();
+    let mut sets: BTreeMap<[u8; 32], Vec<(PathBuf, FolderListing)>> = BTreeMap::new();
     for item in listed {
-        match sets.iter_mut().find(|set| set[0].1.same_shape(&item.1)) {
-            Some(set) => set.push(item),
-            None => sets.push(vec![item]),
-        }
+        sets.entry(item.1.shape()).or_default().push(item);
     }
-    sets.retain(|set| set.len() > 1);
-    sets
+    sets.into_values().filter(|set| set.len() > 1).collect()
 }
 
 /// Files under the scan's floor, each read once: when a pair of folders is
@@ -400,10 +430,12 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
         .map(|m| Place {
             path: &m.path,
             created: m.created,
+            is_folder: true,
         })
         .collect();
     let (keeper, keep_reason) = suggest_places(&places, home);
     let order = order(&places, home);
+    let low: Vec<bool> = places.iter().map(|place| place.is_low(home)).collect();
     let mut group = FolderGroup {
         files: members[0].listing.file_count(),
         bytes: members[0].listing.bytes(),
@@ -420,10 +452,10 @@ fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<F
     if frees(&group, keeper) == 0 {
         // As for a file group: keep one whose blocks stay anyway, never one
         // in a worse place than the usual keeper.
-        let low = |i: usize| in_low_place(&group.members[i].path, home);
-        let other = order
-            .into_iter()
-            .find(|&i| (low(keeper) || !low(i)) && frees(&group, i) > 0)?;
+        let other = group.other_keeper(&order, |i| low[keeper] || !low[i])?;
+        if frees(&group, other) == 0 {
+            return None;
+        }
         group.keeper = other;
         group.keep_reason = KeepReason::SharesSpaceOutside;
     }
@@ -474,20 +506,29 @@ pub(super) fn cover_files(groups: &mut Vec<DuplicateGroup>, folders: &[FolderGro
         return;
     }
     let inside = |m: &Member| m.links().any(|link| taken.holding(link).is_some());
-    let stays = |m: &Member| m.links().any(|link| taken.holding(link) == Some(true));
+    // The link in the folder that stays names the file.
+    let standing_in = |m: &Member| {
+        let links: Vec<&PathBuf> = m.links().collect();
+        let at = links
+            .iter()
+            .position(|link| taken.holding(link) == Some(true))?;
+        let mut member = m.clone();
+        member.path = links[at].clone();
+        member.other_links = links.iter().map(|&link| link.clone()).collect();
+        member.other_links.remove(at);
+        member.in_folder_group = true;
+        Some(member)
+    };
     groups.retain_mut(|group| {
         if !group.members.iter().any(inside) {
             return true;
         }
-        let representative = group.members.iter().find(|m| stays(m)).cloned();
+        let representative = group.members.iter().find_map(standing_in);
         group.members.retain(|m| !inside(m));
         if group.members.is_empty() {
             return false;
         }
-        if let Some(mut member) = representative {
-            member.in_folder_group = true;
-            group.members.push(member);
-        }
+        group.members.extend(representative);
         if group.members.len() < 2 {
             return false;
         }

@@ -54,6 +54,18 @@ type Rank<'a> = (bool, bool, (bool, Option<SystemTime>), usize, &'a Path);
 pub(super) struct Place<'a> {
     pub path: &'a Path,
     pub created: Option<SystemTime>,
+    pub is_folder: bool,
+}
+
+impl Place<'_> {
+    /// `in_low_place`; a folder is what its own name says too, as each file
+    /// in it would be.
+    pub(super) fn is_low(&self, home: &Path) -> bool {
+        match self.is_folder {
+            true => in_low_place(&self.path.join("file"), home),
+            false => in_low_place(self.path, home),
+        }
+    }
 }
 
 fn places(members: &[Member]) -> Vec<Place<'_>> {
@@ -62,6 +74,7 @@ fn places(members: &[Member]) -> Vec<Place<'_>> {
         .map(|m| Place {
             path: &m.path,
             created: m.created,
+            is_folder: false,
         })
         .collect()
 }
@@ -72,7 +85,7 @@ fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
     // its original, unless the original itself is only in a worse place.
     let mut names: HashMap<String, bool> = HashMap::new();
     for place in places {
-        let low = in_low_place(place.path, home);
+        let low = place.is_low(home);
         names
             .entry(name_of(place.path))
             .and_modify(|all| *all &= low)
@@ -81,7 +94,7 @@ fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
     places
         .iter()
         .map(|place| {
-            let low = in_low_place(place.path, home);
+            let low = place.is_low(home);
             let is_copy = original_name(&name_of(place.path))
                 .and_then(|name| names.get(&name))
                 .is_some_and(|&original_is_low| low || !original_is_low);
@@ -208,7 +221,7 @@ pub(super) fn suggest_unlocked(group: &mut DuplicateGroup, home: &Path) -> bool 
 
 /// True inside `~/Downloads`, `~/Desktop`, or under a folder named like a
 /// copy (`Old`, or a name holding `copy` or `backup`).
-pub(crate) fn in_low_place(path: &Path, home: &Path) -> bool {
+fn in_low_place(path: &Path, home: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(home) else {
         return false;
     };

@@ -3,7 +3,7 @@
 //! before it takes one. A folder that holds anything the Duplicates walk
 //! passes over has no listing: a symlink, a hidden item, a package, build
 //! output, a virtual machine, another volume, a file whose bytes are in
-//! iCloud, or an item that cannot be read. So a listed folder holds nothing
+//! iCloud or that has a resource fork, or an item that cannot be read. So a listed folder holds nothing
 //! nobody looked at. The one exception is `.DS_Store`, which Finder writes
 //! in any folder it shows: it is left out, never compared.
 
@@ -18,6 +18,9 @@ use super::fs_safe::PathFingerprint;
 use super::large_files::discovery::{enters_folder, is_dataless};
 use super::private_size::PrivateSize;
 
+/// `XATTR_RESOURCEFORK_NAME`, missing from the libc crate.
+#[cfg(target_os = "macos")]
+const RESOURCE_FORK: &std::ffi::CStr = c"com.apple.ResourceFork";
 /// Finder's view settings for the folder it lies in.
 const FINDER_SETTINGS: &str = ".DS_Store";
 
@@ -80,7 +83,10 @@ impl FolderListing {
                         return None;
                     }
                     pending.push(relative.clone());
-                } else if !meta.is_file() || name_text.to_lowercase().ends_with(".vbox") {
+                } else if !meta.is_file()
+                    || name_text.to_lowercase().ends_with(".vbox")
+                    || may_have_resource_fork(&entry.path())
+                {
                     return None;
                 }
                 entries.push(ListedEntry {
@@ -111,16 +117,25 @@ impl FolderListing {
             .fold(0, u64::saturating_add)
     }
 
-    /// True when both hold the same names at the same places, each a folder
-    /// in both or a file of the same length in both. Says nothing about what
+    /// A hash of every name, whether it is a folder, and each file's length:
+    /// equal for two folders that may hold the same. Says nothing about what
     /// the files hold.
-    pub(crate) fn same_shape(&self, other: &Self) -> bool {
-        self.entries.len() == other.entries.len()
-            && self
-                .entries
-                .iter()
-                .zip(&other.entries)
-                .all(|(a, b)| a.relative == b.relative && a.length == b.length)
+    pub(crate) fn shape(&self) -> [u8; 32] {
+        let mut hasher = blake3::Hasher::new();
+        for entry in &self.entries {
+            feed_path(&mut hasher, &entry.relative);
+            hasher.update(&[u8::from(entry.length.is_some())]);
+            hasher.update(&entry.length.unwrap_or(0).to_le_bytes());
+        }
+        *hasher.finalize().as_bytes()
+    }
+
+    /// The fingerprint of the entry at `relative`.
+    pub fn fingerprint_of(&self, relative: &Path) -> Option<&PathFingerprint> {
+        self.entries
+            .binary_search_by(|e| e.relative.as_path().cmp(relative))
+            .ok()
+            .map(|at| &self.entries[at].fingerprint)
     }
 
     /// What removing the listed files of `folder` frees, with the blocks
@@ -140,4 +155,50 @@ impl FolderListing {
             shared,
         ))
     }
+}
+
+/// Feeds a path so that no two lists of paths feed the same bytes.
+pub(crate) fn feed_path(hasher: &mut blake3::Hasher, relative: &Path) {
+    let bytes = relative.as_os_str().as_encoded_bytes();
+    hasher.update(&(bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
+}
+
+/// True when the file has a resource fork, or when that cannot be told. An
+/// old font or document keeps its content there, with no bytes in the file
+/// itself, so its length and hash say nothing about it. A file macOS
+/// compressed also uses one, which this call does not report.
+#[cfg(target_os = "macos")]
+fn may_have_resource_fork(path: &Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return true;
+    };
+    // SAFETY: both strings are NUL-terminated and outlive the call; a null
+    // buffer of size 0 asks only for the attribute's length.
+    let length = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            RESOURCE_FORK.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            0,
+            libc::XATTR_NOFOLLOW,
+        )
+    };
+    match length {
+        0 => false,
+        1.. => true,
+        _ => {
+            let code = io::Error::last_os_error().raw_os_error();
+            // A volume without attributes has no fork either.
+            code != Some(libc::ENOATTR) && code != Some(libc::ENOTSUP)
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn may_have_resource_fork(_: &Path) -> bool {
+    false
 }

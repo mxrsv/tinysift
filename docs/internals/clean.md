@@ -990,20 +990,25 @@ files the scan already hashed; a folder with a listed file that has no copy is o
 ([`folder_listing.rs`](../../crates/tiny-core/src/clean/folder_listing.rs)) and its files under the size floor are read.
 
 - **Never offered:** a folder holding anything the walk passes over (a symlink, a hidden item, a package, build output, a virtual
-  machine, another volume, an iCloud placeholder, an unreadable item, a file `.tinyignore` names), the home's own folders
+  machine, another volume, an iCloud placeholder, a file with a resource fork, which its bytes do not show, an unreadable item, a file
+  `.tinyignore` names), the home's own folders
   (`~/Documents`, `~/Pictures` and the like), the folder the scan started at, and a folder of one file, which stays a file
   group. `.DS_Store` alone is allowed and not compared, since Finder writes it in any folder it shows.
-- **One group per file.** The widest folders win and no folder lies in two groups. A file group wholly inside folder groups is
-  dropped. One with a copy elsewhere keeps that copy and the file in the suggested keeper folder, which is locked
-  (`InFolderGroup`): it goes only with its folder. A copy in two sets of folders shows in one of them until the next scan.
+  A folder whose listed file is only a hard link of the other folder's, with no third copy, has no match either.
+- **Keeper.** Rule K1, with the folder's own name judged too: `Work backup` loses to `Work`.
+- **One group per file.** Folders with more matched files are compared first, and no folder lies in two groups. A file group
+  wholly inside folder groups is dropped. One with a copy elsewhere keeps that copy and the file in the suggested keeper folder,
+  which is locked (`InFolderGroup`): it goes only with its folder. When the only copy elsewhere is in a better place than
+  those folders, the group is dropped as well. What is dropped, copies inside one folder included, shows after the next scan.
 - **Records.** A folder group is an `FfiDuplicateGroup` with `kind` `folder` and `files_in_each`, and is evaluated, previewed, moved and
   undone by the same calls. Its figure counts hard links and clone families over the whole folder
   ([`freed_size.rs`](../../crates/tiny-core/src/clean/freed_size.rs)); a copy Finder made on APFS is all clones, frees nothing and
   is not listed.
 - **Before a folder moves**, the file checks run, then, after its size is measured, both it and the keeper folder are listed
-  again (`FolderCopy` in [`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)). One new, missing, replaced or edited
+  again, the one that goes last (`FolderCopy` in [`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)). One new, missing, replaced or edited
   entry in it skips it as `Changed`, in the keeper as `KeeperChanged`. A saved "always keep" rule on anything inside holds the
-  folder. A preview moves picked files before picked folders, since a file may stand on one in a folder that goes too.
+  folder. A picked file whose keeper lies in a folder that goes too, or went earlier, stands on the same file in the folder that
+  stays, and the preview names that one. Undo puts back a folder as it is in the Trash, even if something in it was removed there.
 
 ## Browsers
 

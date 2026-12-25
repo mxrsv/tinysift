@@ -659,6 +659,11 @@ mod folder_groups {
             .session
             .duplicates_preview(vec![other_folder, all_copies(file)])
             .unwrap();
+        // Named where the bytes stay, not in the folder that goes.
+        assert_eq!(
+            preview.keepers[1].path,
+            desktop.join("one.jpg").to_str().unwrap()
+        );
         let report = world.run(&preview.preview_id).unwrap();
         assert_eq!(report.moved_count, 2, "{:?}", report.results);
         assert!(!pictures.exists() && !loose.exists());
@@ -700,5 +705,62 @@ mod folder_groups {
         assert_eq!(scan.groups.len(), 3);
         assert!(scan.groups.iter().all(|g| g.kind != "folder"));
         assert!(scan.groups.iter().all(|g| g.files_in_each == 1));
+    }
+
+    /// The file a loose copy stands on went with its folder in an earlier
+    /// run; the same file in the folder that stayed takes its place.
+    #[test]
+    fn a_loose_copy_can_still_go_after_its_keeper_s_folder_went() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        let loose = world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let first = world
+            .session
+            .duplicates_preview(vec![FfiDuplicatesSelection {
+                group_id: folder.id.clone(),
+                keeper_id: member(folder, &desktop).id.clone(),
+                member_ids: vec![member(folder, &pictures).id.clone()],
+            }])
+            .unwrap();
+        assert_eq!(world.run(&first.preview_id).unwrap().moved_count, 1);
+        let second = world.preview(file);
+        assert_eq!(
+            second.keepers[0].path,
+            desktop.join("one.jpg").to_str().unwrap()
+        );
+        assert_eq!(world.run(&second.preview_id).unwrap().moved_count, 1);
+        assert!(!loose.exists() && desktop.join("one.jpg").exists());
+    }
+
+    /// The keeper folder is held by a saved rule, so it stays, and so does
+    /// the file a loose copy stands on.
+    #[test]
+    fn a_held_folder_still_stands_for_its_file() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        world.file("Downloads/one.jpg", 1);
+        world.keep(&pictures.join("sub/two.jpg"));
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let other_folder = FfiDuplicatesSelection {
+            group_id: folder.id.clone(),
+            keeper_id: member(folder, &desktop).id.clone(),
+            member_ids: vec![member(folder, &pictures).id.clone()],
+        };
+        let preview = world
+            .session
+            .duplicates_preview(vec![other_folder, all_copies(file)])
+            .unwrap();
+        assert_eq!(preview.held_ids.len(), 1);
+        assert_eq!(
+            preview.keepers[0].path,
+            pictures.join("one.jpg").to_str().unwrap()
+        );
     }
 }
