@@ -5,8 +5,9 @@ use crate::error::Result;
 
 use super::project_activity::{
     assess, assess_build_output, refuse_if_used_since, refuse_tracked, repository_root,
-    tracked_pycache_dirs,
+    tracked_pycache_dirs, SafeRule,
 };
+use super::project_quiet::{judge, refuse_if_in_use, Project};
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::size_all_checked;
@@ -28,6 +29,9 @@ pub struct PythonCaches {
     /// ones: Safe once a project in git is idle for `safe_days`, Review otherwise.
     pub all_projects: bool,
     pub safe_days: u64,
+    /// Judge a `__pycache__` by `project_quiet`, a main checkout Safe after
+    /// `safe_days`; off, every one is Review.
+    pub quiet: bool,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
 }
@@ -42,6 +46,7 @@ impl PythonCaches {
             idle_days,
             all_projects: false,
             safe_days: super::project_activity::BUILD_OUTPUT_SAFE_DAYS,
+            quiet: false,
             search_roots: dev_search_roots(),
             runner,
         }
@@ -54,6 +59,7 @@ impl PythonCaches {
             idle_days: opts.idle_days,
             all_projects: opts.all_build_output,
             safe_days: opts.build_output_safe_days,
+            quiet: opts.quiet_worktrees && opts.all_build_output,
             search_roots: search_roots(opts),
             runner,
         }
@@ -73,7 +79,7 @@ impl CleanProvider for PythonCaches {
     }
     fn inclusion_reason(&self) -> String {
         if self.all_projects {
-            return format!("__pycache__ folders and virtualenvs in your projects; Python writes them again. Safe once a project in git has no edits, commits or uncommitted changes for {} days", self.safe_days);
+            return format!("__pycache__ folders and virtualenvs in your projects; Python writes them again. {}", self.safe().sentence());
         }
         format!(
             "__pycache__ folders, and virtualenvs in projects with no edits, commits or uncommitted changes for {} days",
@@ -83,14 +89,19 @@ impl CleanProvider for PythonCaches {
     fn risk(&self) -> RiskLevel {
         RiskLevel::Review
     }
-    /// A virtualenv was offered because its project was idle.
+    /// A virtualenv was offered because its project was idle, and a Safe
+    /// `__pycache__` because nobody worked in its project.
     fn recheck_idle(
         &self,
         item: &CleanItem,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
         if !item.evidence.contains(&Evidence::VenvMarker) {
-            return Ok(());
+            let Some(folder) = item.path.parent().filter(|_| item.risk == RiskLevel::Safe) else {
+                return Ok(());
+            };
+            let project = Project::holding(folder);
+            return refuse_if_in_use(&*self.runner, project, self.safe_days, run);
         }
         let manifest = item
             .path
@@ -120,7 +131,17 @@ impl CleanProvider for PythonCaches {
                 if self.all_projects && self.pycache_is_tracked(&found, ctx, &mut tracked_pyc)? {
                     continue;
                 }
-                candidates.push((found, RiskLevel::Review, Vec::new()));
+                if ctx.is_cancelled() {
+                    return Ok(Vec::new());
+                }
+                let (risk, evidence) = match found.parent().filter(|_| self.quiet) {
+                    Some(folder) => {
+                        let project = Project::holding(folder);
+                        judge(&*self.runner, project, self.safe_days, ctx)?
+                    }
+                    None => (RiskLevel::Review, Vec::new()),
+                };
+                candidates.push((found, risk, evidence));
             }
             let venvs = if self.all_projects {
                 find_venvs(ctx, root)
@@ -135,14 +156,7 @@ impl CleanProvider for PythonCaches {
                     continue;
                 };
                 let offered = if self.all_projects {
-                    assess_build_output(
-                        &*self.runner,
-                        &found,
-                        &manifest,
-                        None,
-                        self.safe_days,
-                        ctx,
-                    )?
+                    assess_build_output(&*self.runner, &found, &manifest, None, self.safe(), ctx)?
                 } else {
                     assess(&*self.runner, &manifest, self.idle_days, ctx)?
                         .map(|evidence| (RiskLevel::Review, evidence))
@@ -178,6 +192,14 @@ impl CleanProvider for PythonCaches {
 }
 
 impl PythonCaches {
+    /// A build does not bring a virtualenv back, so it never takes the
+    /// hours of `SafeRule::Quiet`.
+    fn safe(&self) -> SafeRule {
+        SafeRule::Untouched {
+            days: self.safe_days,
+        }
+    }
+
     /// Whether git tracks the `__pycache__` folder `found`, from one listing
     /// per repository. A repository git cannot list counts as tracking it.
     fn pycache_is_tracked(

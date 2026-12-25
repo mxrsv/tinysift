@@ -1,0 +1,633 @@
+use std::cell::RefCell;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use super::*;
+use crate::clean::providers::node_modules::NodeModules;
+use crate::clean::providers::project_activity::GIT;
+use crate::clean::providers::python_caches::PythonCaches;
+use crate::clean::providers::CleanProvider;
+use crate::options::CleanOptions;
+use crate::runner::{CommandError, CommandOutcome, CommandOutput, RealRunner};
+
+thread_local! {
+    /// Stands in for the machine's processes; `None` reads the real ones.
+    pub(super) static WORKING_DIRECTORIES: RefCell<Option<Vec<PathBuf>>> =
+        const { RefCell::new(None) };
+}
+
+const HOUR: u64 = 3_600;
+const DAY: u64 = 24 * HOUR;
+const DAYS: u64 = 7;
+/// Longer ago than any line of the rule.
+const LONG_AGO: u64 = 60 * DAY;
+
+/// A repository on `main`, with one commit and a manifest, all made long ago.
+struct Repo {
+    dir: tempfile::TempDir,
+}
+
+impl Repo {
+    fn new() -> Self {
+        let repo = Self {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        let main = repo.main();
+        fs::create_dir(&main).unwrap();
+        git(&main, &["init", "-q", "-b", "main"]);
+        fs::write(main.join("package.json"), "{}").unwrap();
+        fs::write(main.join(".gitignore"), "node_modules\n.venv\n").unwrap();
+        fs::write(main.join("app.js"), "one\n").unwrap();
+        commit(&main, "start");
+        rest(&main);
+        repo
+    }
+
+    /// Canonical: a temporary folder sits behind a symlink on macOS.
+    fn root(&self) -> PathBuf {
+        self.dir.path().canonicalize().unwrap()
+    }
+
+    fn main(&self) -> PathBuf {
+        self.root().join("main")
+    }
+
+    /// A linked worktree on a new branch, resting.
+    fn worktree(&self, name: &str) -> PathBuf {
+        let path = self.root().join(name);
+        git(
+            &self.main(),
+            &["worktree", "add", "-q", "-b", name, path.to_str().unwrap()],
+        );
+        rest(&path);
+        path
+    }
+
+    /// `worktree` with one commit of its own.
+    fn branch(&self, name: &str) -> PathBuf {
+        let path = self.worktree(name);
+        fs::write(path.join("app.js"), name).unwrap();
+        commit(&path, "change");
+        rest(&path);
+        path
+    }
+
+    fn merge(&self, name: &str) {
+        git(&self.main(), &["merge", "-q", "--no-ff", "--no-edit", name]);
+    }
+
+    fn squash(&self, name: &str) {
+        git(&self.main(), &["merge", "-q", "--squash", name]);
+        commit(&self.main(), "squashed");
+    }
+}
+
+/// git as the fixtures need it, never reading the machine's own config.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let long_ago = format!("@{} +0000", now_secs() - LONG_AGO as i64);
+    let out = Command::new(GIT)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "protocol.file.allow=always"])
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .env("GIT_AUTHOR_DATE", &long_ago)
+        .env("GIT_COMMITTER_DATE", &long_ago)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn commit(dir: &Path, message: &str) {
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", message]);
+}
+
+/// Sets a path's modification time to `ago` seconds before now.
+fn touch(path: &Path, ago: u64) {
+    fs::File::open(path)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(ago))
+        .unwrap();
+}
+
+/// Nothing in the checkout was touched for a long time.
+fn rest(tree: &Path) {
+    let admin = admin_dir(tree).unwrap();
+    for file in [
+        admin.join("HEAD"),
+        admin.join("index"),
+        tree.join("package.json"),
+    ] {
+        touch(&file, LONG_AGO);
+    }
+}
+
+/// The checkout was last touched `ago` seconds before now.
+fn used(tree: &Path, ago: u64) {
+    touch(&admin_dir(tree).unwrap().join("HEAD"), ago);
+}
+
+fn judged(tree: &Path) -> (RiskLevel, Vec<Evidence>) {
+    judged_after(tree, DAYS)
+}
+
+fn judged_after(tree: &Path, days: u64) -> (RiskLevel, Vec<Evidence>) {
+    judge_tree(&RealRunner, tree, days, &ScanContext::unchecked())
+}
+
+fn judge_tree(
+    runner: &dyn CommandRunner,
+    tree: &Path,
+    days: u64,
+    ctx: &ScanContext<'_>,
+) -> (RiskLevel, Vec<Evidence>) {
+    let manifest = tree.join("package.json");
+    judge(runner, Project::of_manifest(&manifest).unwrap(), days, ctx).unwrap()
+}
+
+fn risk(tree: &Path) -> RiskLevel {
+    judged(tree).0
+}
+
+/// Counts git's calls.
+#[derive(Default)]
+struct Counting(AtomicUsize);
+
+impl CommandRunner for Counting {
+    fn which(&self, tool: &str) -> bool {
+        RealRunner.which(tool)
+    }
+    fn run(&self, tool: &str, args: &[&str]) -> CommandOutput {
+        RealRunner.run(tool, args)
+    }
+    fn output(
+        &self,
+        tool: &str,
+        args: &[&str],
+        timeout: Duration,
+    ) -> std::result::Result<CommandOutcome, CommandError> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        RealRunner.output(tool, args, timeout)
+    }
+}
+
+#[test]
+fn each_line_of_the_rule_holds_on_both_sides_of_its_time() {
+    use RiskLevel::{Review, Safe};
+    let repo = Repo::new();
+    let open = repo.branch("open");
+    let merged = repo.branch("merged");
+    repo.squash("merged");
+    let main = repo.main();
+    rest(&main);
+    // (checkout, quiet for, days chosen, risk)
+    let cases = [
+        (&merged, 4 * HOUR - 60, 7, Review),
+        (&merged, 4 * HOUR + 60, 7, Safe),
+        (&open, 4 * HOUR + 60, 7, Review),
+        (&open, DAY - 60, 7, Review),
+        (&open, DAY + 60, 7, Safe),
+        (&open, DAY + 60, 30, Safe),
+        (&main, DAY + 60, 7, Review),
+        (&main, 7 * DAY - 60, 7, Review),
+        (&main, 7 * DAY + 60, 7, Safe),
+        (&main, 7 * DAY + 60, 14, Review),
+        (&main, 14 * DAY + 60, 14, Safe),
+    ];
+    for (tree, ago, days, expected) in cases {
+        used(tree, ago);
+        let name = tree.file_name().unwrap();
+        assert_eq!(
+            judged_after(tree, days).0,
+            expected,
+            "{name:?} quiet for {ago}s with {days} days chosen"
+        );
+    }
+}
+
+#[test]
+fn a_repository_with_its_git_directory_elsewhere_is_a_main_checkout() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let tree = root.join("tree");
+    fs::create_dir(&tree).unwrap();
+    git(
+        &root,
+        &["init", "-q", "--separate-git-dir", "store", "tree"],
+    );
+    fs::write(tree.join("package.json"), "{}").unwrap();
+    commit(&tree, "start");
+    rest(&tree);
+    used(&tree, 2 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Review);
+    used(&tree, 8 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+}
+
+#[test]
+fn every_trace_of_work_keeps_a_worktree_in_use() {
+    let repo = Repo::new();
+    let tree = repo.branch("traces");
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    let admin = admin_dir(&tree).unwrap();
+    for file in [
+        admin.join("HEAD"),
+        admin.join("index"),
+        tree.join("package.json"),
+    ] {
+        touch(&file, HOUR);
+        assert_eq!(risk(&tree), RiskLevel::Review, "{file:?}");
+        touch(&file, LONG_AGO);
+    }
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    // A commit whose files and checkout look old.
+    let now = format!("@{} +0000", now_secs() - 60);
+    let out = Command::new(GIT)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .arg("-C")
+        .arg(&tree)
+        .args(["commit", "-q", "--allow-empty", "--amend", "-m", "now"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_COMMITTER_DATE", now)
+        .status()
+        .unwrap();
+    assert!(out.success());
+    rest(&tree);
+    assert_eq!(risk(&tree), RiskLevel::Review, "a commit a minute ago");
+}
+
+#[test]
+fn uncommitted_files_count_by_when_they_were_edited() {
+    let repo = Repo::new();
+    let tree = repo.branch("dirty");
+    fs::write(tree.join("app.js"), "three\n").unwrap();
+    fs::create_dir_all(tree.join("new/deep")).unwrap();
+    fs::write(tree.join("new/deep/file name.js"), "x\n").unwrap();
+    let old = |ago| {
+        for path in ["app.js", "new/deep/file name.js", "new/deep", "new"] {
+            touch(&tree.join(path), ago);
+        }
+    };
+    old(2 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Safe, "edited two days ago");
+    touch(&tree.join("app.js"), HOUR);
+    assert_eq!(risk(&tree), RiskLevel::Review, "a tracked file");
+    old(2 * DAY);
+    // Editing a file in place leaves its new folder's own time alone.
+    touch(&tree.join("new/deep/file name.js"), HOUR);
+    assert_eq!(risk(&tree), RiskLevel::Review, "inside a new folder");
+    // The user's config hides new files; the rule still reads them.
+    git(&tree, &["config", "status.showUntrackedFiles", "no"]);
+    rest(&tree);
+    assert_eq!(risk(&tree), RiskLevel::Review, "hidden by the config");
+}
+
+#[test]
+fn a_deleted_file_counts_by_the_nearest_folder_left() {
+    let repo = Repo::new();
+    let main = repo.main();
+    fs::create_dir_all(main.join("src/part")).unwrap();
+    fs::write(main.join("src/part/a.js"), "a\n").unwrap();
+    commit(&main, "more");
+    let tree = repo.worktree("deleted");
+    fs::remove_dir_all(tree.join("src/part")).unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Review, "removed just now");
+    touch(&tree.join("src"), 2 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Safe, "removed two days ago");
+}
+
+#[test]
+fn what_cannot_be_read_or_asked_is_in_use() {
+    let repo = Repo::new();
+    let tree = repo.branch("unread");
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    // git status would run this repository's own program.
+    git(&tree, &["config", "filter.x.clean", "/bin/false"]);
+    assert_eq!(risk(&tree), RiskLevel::Review, "a filter of its own");
+    git(&tree, &["config", "--unset", "filter.x.clean"]);
+    // git could fetch what it lacks.
+    git(&tree, &["config", "remote.origin.promisor", "true"]);
+    assert_eq!(risk(&tree), RiskLevel::Review, "a promisor remote");
+    git(&tree, &["config", "--unset", "remote.origin.promisor"]);
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    fs::remove_file(admin_dir(&tree).unwrap().join("index")).unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Review, "no index");
+    fs::remove_file(tree.join(".git")).unwrap();
+    fs::write(tree.join(".git"), "gitdir: /nowhere\n").unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Review, "a broken pointer");
+}
+
+#[test]
+fn a_process_working_inside_keeps_a_project_in_use_and_costs_no_git() {
+    let repo = Repo::new();
+    let tree = repo.branch("busy");
+    fs::create_dir_all(tree.join("packages/ui")).unwrap();
+    let outside = repo.root().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("package.json"), "{}").unwrap();
+    let inside = vec![tree.join("packages/ui"), outside.clone()];
+    WORKING_DIRECTORIES.set(Some(inside));
+    let runner = Counting::default();
+    for project in [&tree, &outside] {
+        let (risk, evidence) = judge_tree(&runner, project, DAYS, &ScanContext::unchecked());
+        assert_eq!(risk, RiskLevel::Review);
+        // Never `NotGitRepo`: the app files that under Project Output.
+        assert!(matches!(
+            evidence.as_slice(),
+            [Evidence::ManifestModified { .. }, Evidence::WorkedIn]
+        ));
+    }
+    assert_eq!(runner.0.load(Ordering::Relaxed), 0);
+    // A process beside a worktree says nothing about it.
+    WORKING_DIRECTORIES.set(Some(vec![repo.root()]));
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    let (outside_risk, evidence) = judged(&outside);
+    assert_eq!(outside_risk, RiskLevel::Review);
+    assert_eq!(evidence.last(), Some(&Evidence::NotGitRepo));
+}
+
+#[test]
+fn merged_means_the_default_branch_has_the_work() {
+    let merged_now = |tree: &Path| {
+        rest(tree);
+        used(tree, 5 * HOUR);
+        let (risk, evidence) = judged(tree);
+        let merged = evidence.contains(&Evidence::MergedBranch);
+        assert_eq!(risk == RiskLevel::Safe, merged);
+        merged
+    };
+    let repo = Repo::new();
+    let with_merge = repo.branch("with-merge");
+    assert!(!merged_now(&with_merge), "not merged yet");
+    repo.merge("with-merge");
+    assert!(merged_now(&with_merge), "a merge commit");
+
+    let idle = repo.worktree("no-commits");
+    assert!(!merged_now(&idle), "no commits of its own");
+
+    let squashed = repo.worktree("squashed");
+    fs::write(squashed.join("app.js"), "squashed\n").unwrap();
+    fs::write(squashed.join("new.js"), "new\n").unwrap();
+    commit(&squashed, "work");
+    repo.squash("squashed");
+    fs::write(repo.main().join("other.js"), "other\n").unwrap();
+    commit(&repo.main(), "later work elsewhere");
+    assert!(merged_now(&squashed), "a squash merge");
+    // Never the status that ticks a whole worktree for the Trash.
+    assert!(!merged_with_own_commits(
+        &RealRunner,
+        squashed.to_str().unwrap(),
+        "squashed",
+        "refs/heads/main"
+    ));
+    fs::write(repo.main().join("app.js"), "edited again\n").unwrap();
+    commit(&repo.main(), "the same file");
+    assert!(!merged_now(&squashed), "the base moved on");
+
+    let detached = repo.root().join("detached");
+    git(
+        &repo.main(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            detached.to_str().unwrap(),
+        ],
+    );
+    assert!(!merged_now(&detached), "detached, no work");
+}
+
+#[test]
+fn the_base_is_the_remotes_default_branch_as_last_fetched() {
+    let merged_now = |tree: &Path| {
+        rest(tree);
+        used(tree, 5 * HOUR);
+        risk(tree) == RiskLevel::Safe
+    };
+    let repo = Repo::new();
+    let remote = repo.root().join("remote.git");
+    let remote_arg = remote.to_str().unwrap().to_string();
+    let main = repo.main();
+    git(
+        &repo.root(),
+        &["init", "-q", "--bare", "-b", "main", "remote.git"],
+    );
+    git(&main, &["remote", "add", "origin", &remote_arg]);
+    git(&main, &["push", "-q", "origin", "main"]);
+    let tree = repo.branch("work");
+    repo.squash("work");
+    git(&main, &["push", "-q", "origin", "main"]);
+    // The local branch falls behind, as it does when merges happen on GitHub.
+    git(&main, &["reset", "-q", "--hard", "HEAD~1"]);
+    assert!(merged_now(&tree), "origin/main has it");
+    git(&main, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    assert!(!merged_now(&tree), "the stale local branch does not");
+    // Another default branch, named by origin/HEAD.
+    git(&main, &["push", "-q", "origin", "work:trunk"]);
+    git(&main, &["remote", "set-head", "origin", "trunk"]);
+    assert!(merged_now(&tree), "origin/HEAD names it");
+    git(&main, &["worktree", "add", "-q", "-b", "trunk", "../trunk"]);
+    assert!(!merged_now(&repo.root().join("trunk")), "the base itself");
+    // No base at all.
+    git(&main, &["remote", "set-head", "origin", "-d"]);
+    git(&main, &["update-ref", "-d", "refs/remotes/origin/trunk"]);
+    git(&main, &["branch", "-q", "-m", "main", "develop"]);
+    assert!(!merged_now(&tree), "no base");
+}
+
+/// AC3: nothing here writes an object, a ref or an index.
+#[test]
+fn judging_writes_nothing_into_the_repository() {
+    let repo = Repo::new();
+    let tree = repo.branch("read-only");
+    repo.squash("read-only");
+    fs::write(tree.join("untracked.js"), "x\n").unwrap();
+    touch(&tree.join("untracked.js"), 5 * HOUR);
+    let index = admin_dir(&tree).unwrap().join("index");
+    // Stat data git would refresh when it writes the index.
+    touch(&tree.join("app.js"), 5 * HOUR);
+    let state = || {
+        (
+            git(&tree, &["count-objects", "-v"]),
+            git(&tree, &["for-each-ref"]),
+            fs::read(&index).unwrap(),
+            fs::metadata(&index).unwrap().modified().unwrap(),
+        )
+    };
+    let before = state();
+    let (risk, evidence) = judged(&tree);
+    assert_eq!(risk, RiskLevel::Safe);
+    assert!(evidence.contains(&Evidence::MergedBranch));
+    assert_eq!(state(), before);
+}
+
+#[test]
+fn a_repository_is_asked_once_per_scan() {
+    let repo = Repo::new();
+    let tree = repo.branch("once");
+    repo.squash("once");
+    used(&tree, 5 * HOUR);
+    let runner = Counting::default();
+    let ctx = ScanContext::unchecked();
+    let ask = |ctx: &ScanContext<'_>| {
+        let (risk, _) = judge_tree(&runner, &tree, DAYS, ctx);
+        assert_eq!(risk, RiskLevel::Safe);
+        runner.0.load(Ordering::Relaxed)
+    };
+    let first = ask(&ctx);
+    assert_eq!(ask(&ctx), first, "the second folder asks no git");
+    assert_eq!(ask(&ScanContext::unchecked()), 2 * first);
+    // A checkout in use costs none.
+    used(&tree, HOUR);
+    let ctx = ScanContext::unchecked();
+    judge_tree(&runner, &tree, DAYS, &ctx);
+    assert_eq!(runner.0.load(Ordering::Relaxed), 2 * first);
+}
+
+/// AC4: what came back into use since the scan stays, and is still there.
+#[test]
+fn a_project_used_since_the_scan_is_skipped() {
+    let repo = Repo::new();
+    let tree = repo.branch("since");
+    fs::create_dir(tree.join("node_modules")).unwrap();
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    let provider = NodeModules::with_options(&options(&repo.root()), Arc::new(RealRunner));
+    let found = provider.discover(&ScanContext::unchecked()).unwrap();
+    let item = found
+        .iter()
+        .find(|item| item.path.starts_with(&tree))
+        .unwrap();
+    assert_eq!(item.risk, RiskLevel::Safe);
+    let run = ScanContext::unchecked();
+    assert_eq!(provider.recheck_idle(item, &run), Ok(()));
+    // The same run: a process that started after its first folder went.
+    WORKING_DIRECTORIES.set(Some(vec![tree.clone()]));
+    assert_eq!(
+        provider.recheck_idle(item, &run),
+        Err(USED_SINCE.to_string())
+    );
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    fs::write(tree.join("app.js"), "edited\n").unwrap();
+    assert_eq!(
+        provider.recheck_idle(item, &ScanContext::unchecked()),
+        Err(USED_SINCE.to_string())
+    );
+    assert!(item.path.is_dir());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_real_process_is_seen_working() {
+    let repo = Repo::new();
+    let tree = repo.branch("process");
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    let mut child = Command::new("/bin/sleep")
+        .arg("30")
+        .current_dir(&tree)
+        .spawn()
+        .unwrap();
+    let (risk, evidence) = judged(&tree);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(risk, RiskLevel::Review);
+    assert!(evidence.contains(&Evidence::WorkedIn));
+}
+
+/// A build does not bring a virtualenv back, so it waits the chosen days
+/// with a clean work tree even in a worktree; `node_modules` beside it goes.
+#[test]
+fn a_virtualenv_keeps_the_other_rule() {
+    let repo = Repo::new();
+    let tree = repo.branch("venv");
+    fs::write(tree.join("pyproject.toml"), "").unwrap();
+    commit(&tree, "python");
+    rest(&tree);
+    touch(&tree.join("pyproject.toml"), 2 * DAY);
+    fs::create_dir(tree.join("node_modules")).unwrap();
+    fs::create_dir(tree.join(".venv")).unwrap();
+    fs::write(tree.join(".venv/pyvenv.cfg"), "home = x").unwrap();
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    let options = options(&tree);
+    let runner: Arc<dyn CommandRunner> = Arc::new(RealRunner);
+    let providers: [Box<dyn CleanProvider>; 2] = [
+        Box::new(NodeModules::with_options(&options, runner.clone())),
+        Box::new(PythonCaches::with_options(&options, runner)),
+    ];
+    let risks: Vec<_> = providers
+        .iter()
+        .flat_map(|provider| provider.discover(&ScanContext::unchecked()).unwrap())
+        .map(|item| (item.path.file_name().unwrap().to_owned(), item.risk))
+        .collect();
+    assert_eq!(
+        risks,
+        [
+            ("node_modules".into(), RiskLevel::Safe),
+            (".venv".into(), RiskLevel::Review)
+        ]
+    );
+}
+
+/// A `__pycache__` follows the rule with no manifest beside it, and stays
+/// when its project came back into use.
+#[test]
+fn a_pycache_follows_the_rule_without_a_manifest() {
+    let repo = Repo::new();
+    let tree = repo.branch("pycache");
+    let outside = repo.root().join("outside");
+    for folder in [&tree, &outside] {
+        fs::create_dir_all(folder.join("src/__pycache__")).unwrap();
+    }
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    let ask = |options: &CleanOptions| {
+        let provider = PythonCaches::with_options(options, Arc::new(RealRunner));
+        let mut found = provider.discover(&ScanContext::unchecked()).unwrap();
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        (provider, found)
+    };
+    let options = options(&repo.root());
+    let (provider, found) = ask(&options);
+    let [loose, item] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    assert_eq!(loose.risk, RiskLevel::Review);
+    assert_eq!(loose.evidence, [Evidence::NotGitRepo]);
+    assert_eq!(item.risk, RiskLevel::Safe);
+    let run = ScanContext::unchecked();
+    assert_eq!(provider.recheck_idle(item, &run), Ok(()));
+    assert_eq!(provider.recheck_idle(loose, &run), Ok(()));
+    used(&tree, HOUR);
+    assert_eq!(
+        provider.recheck_idle(item, &ScanContext::unchecked()),
+        Err(USED_SINCE.to_string())
+    );
+    // Off, every one waits for its owner, as before.
+    let (_, found) = ask(&CleanOptions {
+        quiet_worktrees: false,
+        ..options
+    });
+    assert!(found
+        .iter()
+        .all(|item| item.risk == RiskLevel::Review && item.evidence.is_empty()));
+}
+
+/// The app's options for one folder, with the rule on.
+fn options(root: &Path) -> CleanOptions {
+    CleanOptions {
+        include_review: true,
+        all_build_output: true,
+        quiet_worktrees: true,
+        root: Some(root.to_path_buf()),
+        ..CleanOptions::default()
+    }
+}

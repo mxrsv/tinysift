@@ -111,7 +111,7 @@ impl BusyFolders {
         Self { ids }
     }
 
-    fn contains(&self, path: &Path) -> bool {
+    pub(crate) fn contains(&self, path: &Path) -> bool {
         fs::metadata(path).is_ok_and(|meta| self.ids.contains(&(meta.dev(), meta.ino())))
     }
 }
@@ -188,7 +188,7 @@ pub(crate) fn judge(context: &Context<'_>, entry: &Entry, base: Option<&str>) ->
         return WorktreeStatus::LockedByGit { reason };
     }
     if let (Some(branch), Some(base)) = (entry.branch.as_deref(), base) {
-        if merged(runner, dir, branch, base) {
+        if merged_with_own_commits(runner, dir, branch, base) {
             return WorktreeStatus::Merged;
         }
     }
@@ -324,7 +324,12 @@ fn on_volume_of(path: &Path, home: &Path) -> bool {
 /// `branch` has commits of its own (it moved since its reflog began) and its
 /// tip is on `base`. A branch that is the base, or whose reflog git cannot
 /// read, is not Merged.
-fn merged(runner: &dyn CommandRunner, dir: &str, branch: &str, base: &str) -> bool {
+pub(crate) fn merged_with_own_commits(
+    runner: &dyn CommandRunner,
+    dir: &str,
+    branch: &str,
+    base: &str,
+) -> bool {
     let reference = format!("{BRANCH_PREFIX}{branch}");
     if reference == base {
         return false;
