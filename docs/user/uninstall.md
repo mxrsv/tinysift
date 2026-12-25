@@ -78,8 +78,9 @@ deletes the app and the `cache` entries permanently with no confirmation at all*
 
 - Apple's own apps, recognised by a `com.apple.` bundle identifier, or by name when the
   identifier cannot be read.
-- Homebrew casks, recognised only when `/opt/homebrew/Caskroom/<app name>` exists, with the
-  name in lower case and spaces as hyphens. Use `brew uninstall --cask <name>`, or pass
+- Homebrew casks, recognised only when `/opt/homebrew/Caskroom/<app name>` exists, or
+  `/usr/local/Caskroom/<app name>` beside a `/usr/local/bin/brew` (Homebrew's place on Intel), with
+  the name in lower case and spaces as hyphens. Use `brew uninstall --cask <name>`, or pass
   `--force` to remove them with `sift` anyway. A cask installed under another prefix or
   another name is not recognised and is removed like any other app.
 
