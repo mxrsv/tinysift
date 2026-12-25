@@ -393,7 +393,7 @@ final class CleanState {
         movable = (discoveryVersion, held, mode, figures)
         return figures
     }
-    /// Safe build output whose tick the user took, by path, so no rescan ticks it again (`settledBuildOutput`). A tick a run or a rule took
+    /// Safe build output whose tick the user took, by path, so no rescan ticks it again (`scopedStart`). A tick a run or a rule took
     /// is not their answer.
     @ObservationIgnored private(set) var clearedBuildOutput: Set<String> = []
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
@@ -431,7 +431,6 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
-        let settled = settledBuildOutput(in: Set(request))
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -480,7 +479,8 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, settled: settled)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced,
+                                       cleared: options.quietWorktrees ? clearedBuildOutput : nil)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []

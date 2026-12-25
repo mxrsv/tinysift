@@ -85,6 +85,10 @@ import TinyEngine
             await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
             let pageSent = await engine.requestedOptions.last?.quietWorktrees
             try check(pageSent == false, "switch \(on): Projects' scan keeps its own rule")
+            // The page sets its own ticks after a scan; one that ends before that must leave none of these.
+            page.setTicks(of: page.selection, to: [], byPerson: false)
+            await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
+            try check(page.selection.isEmpty, "switch \(on): and its rescan adds no tick: \(page.selection.sorted())")
         }
     }
 
@@ -210,7 +214,7 @@ import TinyEngine
         try check(clean.selection.contains("nm-idle"), "ticked again by the user: \(clean.selection.sorted())")
     }
 
-    /// A run takes the ticks of what it skipped too. That is not the user's answer: once its project was in use and is quiet again, it is ticked.
+    /// A run takes the ticks of what it skipped too. That is not the user's answer: a scan that finds it quiet ticks it, right away or later.
     private static func whatARunSkippedIsNotCleared() async throws {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
@@ -228,10 +232,10 @@ import TinyEngine
         try check(clean.selection.isEmpty && clean.clearedBuildOutput.isEmpty, "the run took the ticks: \(clean.selection.sorted())")
         var inUse = universe()
         inUse[0].candidates[0].risk = .review
-        for (found, ticked) in [(inUse, false), (universe(), true)] {
+        for (found, ticked) in [(universe(), true), (inUse, false), (universe(), true)] {
             await engine.useCategories(found)
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-            try check(clean.selection.contains("nm-idle") == ticked, "in use, then quiet again: \(clean.selection.sorted())")
+            try check(clean.selection.contains("nm-idle") == ticked, "quiet, in use, quiet again: \(clean.selection.sorted())")
         }
     }
 

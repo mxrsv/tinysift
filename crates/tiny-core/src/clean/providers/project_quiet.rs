@@ -77,10 +77,10 @@ const PATCH: [&str; 9] = [
     "--no-ext-diff",
     "--no-textconv",
 ];
-/// How a reflog names the moves that make a commit. A pull, a fast-forward, a
-/// reset or a rebase's end may only bring in the base's.
-const COMMITTING: [&str; 5] = ["commit", "cherry-pick", "revert", "am", "rebase (pick)"];
-/// The end of that name when the commit is a merge made there.
+/// How a branch's reflog names the moves that add a commit to it. A pull, a
+/// fast-forward, a reset or a rebase may only bring in the base's.
+const COMMITTING: [&str; 4] = ["commit", "cherry-pick", "revert", "am"];
+/// In that name when the commit is a merge made there.
 const MERGING: &str = ": Merge made by";
 /// How many of the base's commits, the newest first, are compared line by
 /// line with a branch that changed the same files: each costs a git.
@@ -570,13 +570,15 @@ fn is_merged(runner: &dyn CommandRunner, root: &Path, ctx: &ScanContext<'_>) -> 
     };
     let (head, fork) = (head.trim(), fork.trim());
     if head == fork {
-        // Everything here is on the base. Unless its last commit was made here
-        // it was never merged: it started there, was pulled along or was reset.
+        // Everything here is on the base. Unless its last commit was made on
+        // this branch it was never merged: it started there, was pulled along
+        // or was reset. `HEAD`'s reflog would answer for the worktree's other
+        // branches as well.
         let Some(branch) = branch else {
             return Ok(false);
         };
         let reference = format!("refs/heads/{branch}");
-        let moves = ask(&["log", "-g", "--format=%H %gs", &reference, "HEAD", "--"])?;
+        let moves = ask(&["log", "-g", "--format=%H %gs", &reference, "--"])?;
         return Ok(moves.is_some_and(|moves| {
             moves
                 .lines()

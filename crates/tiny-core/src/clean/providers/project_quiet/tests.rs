@@ -477,6 +477,21 @@ fn a_package_is_in_use_while_another_checkout_runs_on_its_workspace() {
         RiskLevel::Safe,
         "with nothing to find there"
     );
+
+    // Through a folder between the package and the root.
+    fs::remove_file(beside.join("node_modules")).unwrap();
+    quiet();
+    used(&beside, HOUR);
+    assert_eq!(risk(&package), RiskLevel::Safe, "it runs on its own");
+    std::os::unix::fs::symlink(&package, beside.join("packages/linked")).unwrap();
+    assert_eq!(risk(&package), RiskLevel::Review, "linked between them");
+    // One that cannot be listed may hold such a link.
+    let packages = beside.join("packages");
+    fs::remove_dir_all(&packages).unwrap();
+    quiet();
+    assert_eq!(risk(&package), RiskLevel::Safe);
+    std::os::unix::fs::symlink(&packages, &packages).unwrap();
+    assert_eq!(risk(&package), RiskLevel::Review, "unreadable");
 }
 
 /// What git skips or would prune holds nothing back, what cannot be read does.
@@ -714,19 +729,17 @@ fn merged_means_the_default_branch_has_the_work() {
     git(&idle, &["reset", "-q", "--hard", "main"]);
     assert!(!merged_now(&idle), "its own work was dropped, not merged");
 
-    // Its last commit was made here all the same, by a rebase or a merge.
-    for (name, update) in [
-        ("rebased", ["rebase", "-q", "main"]),
-        ("updated", ["merge", "-q", "main"]),
-    ] {
-        let tree = repo.worktree(name);
-        commit_file(&tree, &format!("{name}.js"));
-        commit_file(&repo.main(), &format!("before-{name}.js"));
-        git(&tree, &update);
-        assert!(!merged_now(&tree), "{name}, not merged yet");
-        repo.merge(name);
-        assert!(merged_now(&tree), "{name}");
-    }
+    // Its last commit is a merge of the base, made on it all the same.
+    let updated = repo.worktree("updated");
+    commit_file(&updated, "updated.js");
+    commit_file(&repo.main(), "before-updated.js");
+    git(&updated, &["merge", "-q", "main"]);
+    assert!(!merged_now(&updated), "updated, not merged yet");
+    repo.merge("updated");
+    assert!(merged_now(&updated), "updated");
+    // The next branch in the same worktree has done nothing yet.
+    git(&updated, &["switch", "-q", "-c", "next"]);
+    assert!(!merged_now(&updated), "a new branch on merged work");
 
     let squashed = repo.worktree("squashed");
     fs::write(squashed.join("app.js"), "squashed\n").unwrap();
