@@ -138,8 +138,9 @@ enum SmartCleanHeldCaches {
             }
             guard !order.isEmpty else { continue }
             let held = order.map { process -> Held in
-                let own = folders[process] ?? []
-                return Held(process: process, app: name(process, appName: appName), bytes: own.isEmpty ? nil : bytes(own))
+                // A scan that did not measure says 0, never a size: a measured folder has bytes.
+                let size = bytes(folders[process] ?? [])
+                return Held(process: process, app: name(process, appName: appName), bytes: size == 0 ? nil : size)
             }
             cards[entry.card.id] = held.enumerated()
                 .sorted { ($0.element.bytes ?? 0, $1.offset) > ($1.element.bytes ?? 0, $0.offset) }.map(\.element)

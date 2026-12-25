@@ -129,8 +129,14 @@ import TinyEngine
     private static func theSwitchOffChangesNothing() async throws {
         HeldCachesSwitch.override = false
         defer { HeldCachesSwitch.override = true }
-        let (clean, _, cleanup) = await scanned()
+        let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
+        let measured = await engine.requestedOptions.map(\.measureHeld)
+        try check(!measured.isEmpty && !measured.contains(true), "nothing is measured that nothing shows: \(measured)")
+        // A scan that ran while the switch was off sent no size: the line shows none, never "Zero KB".
+        let unmeasured = [held(T.category("user-caches"), [("/c/Google", "Google Chrome", 0)])]
+        let lines = Held.byCard(categories: unmeasured, entries: clean.smartCards, appName: OpenAppName { _ in nil })
+        try check(lines.values.flatMap { $0 }.map(\.bytes) == [nil], "an unmeasured folder has no size: \(lines)")
         let sheet = review(clean)
         try check(sheet.rows.map(\.id) == ["logs", "user-caches"] && sheet.rows.allSatisfy(\.held.isEmpty) && sheet.summary?.more == nil, "no line")
         let electron = Held.withoutHeld([held(T.category("electron-app-caches"), [("/s/Linear/Cache", "Linear", 5), ("/s/Linear/GPUCache", "Linear", 5)]),

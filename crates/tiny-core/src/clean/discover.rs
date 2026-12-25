@@ -79,7 +79,9 @@ pub enum CategoryOutcome {
         /// discovery only, `trash_plan::protected_reason`), or a safety
         /// check could not answer (`ScanContext::note_refused`).
         refused: Vec<(PathBuf, String)>,
-        /// Folders left out because their app runs, without the empty ones.
+        /// Folders left out because their app runs, without the empty ones: a
+        /// measured scan leaves out those with no bytes, an unmeasured one
+        /// those that list nothing.
         held: Vec<HeldCache>,
     },
     /// The owning app is running, so the category was not scanned.
@@ -386,6 +388,17 @@ pub fn discover_checked_counting(
         });
         let mut discovery = discover_each(providers, ctx, progress, counts, &held);
         drop(held);
+        if discovery.sizing && !discovery.cancelled {
+            // Every category is read; the wait is for the held folders alone.
+            let total = providers.len() as u64;
+            discovery.so_far.report(
+                progress,
+                total.saturating_sub(1),
+                total,
+                MEASURING_HELD,
+                None,
+            );
+        }
         let sized = match sizing.map(|thread| thread.join()) {
             Some(Ok(sized)) => sized,
             Some(Err(panic)) => std::panic::resume_unwind(panic),
@@ -411,6 +424,9 @@ pub fn discover_checked_counting(
     })
 }
 
+/// The progress message while only the held folders are left to measure.
+const MEASURING_HELD: &str = "Measuring caches held by open apps";
+
 /// The held folders of one category, each with the process that holds it.
 type HeldFolders = BTreeMap<PathBuf, String>;
 
@@ -418,6 +434,8 @@ type HeldFolders = BTreeMap<PathBuf, String>;
 struct Discovering {
     categories: Vec<CheckedCategory>,
     so_far: FoundSoFar,
+    /// Some held folders were sent to be measured.
+    sizing: bool,
     cancelled: bool,
 }
 
@@ -434,11 +452,13 @@ fn discover_each(
     let total = providers.len() as u64;
     let mut categories = Vec::new();
     let mut so_far = FoundSoFar::default();
+    let mut sent = false;
     for (index, provider) in providers.iter().enumerate() {
         if ctx.is_cancelled() {
             return Discovering {
                 categories,
                 so_far,
+                sizing: sent,
                 cancelled: true,
             };
         }
@@ -456,6 +476,7 @@ fn discover_each(
             return Discovering {
                 categories,
                 so_far,
+                sizing: sent,
                 cancelled: true,
             };
         }
@@ -469,7 +490,8 @@ fn discover_each(
                 folders.retain(|path, _| protected(path).is_none());
                 let held = if ctx.measures_held() {
                     if !folders.is_empty() {
-                        // Its receiver lives until this function returns.
+                        sent = true;
+                        // The sizing thread listens until the sender drops.
                         let _ = sizing.send((categories.len(), folders));
                     }
                     Vec::new()
@@ -494,6 +516,7 @@ fn discover_each(
     Discovering {
         categories,
         so_far,
+        sizing: sent,
         cancelled: false,
     }
 }

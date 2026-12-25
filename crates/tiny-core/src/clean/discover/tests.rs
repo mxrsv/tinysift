@@ -604,6 +604,46 @@ mod checked {
         assert!((8192..1 << 20).contains(&held[2][0].size));
     }
 
+    /// The categories after a held folder do not wait for its size: only the
+    /// end of the scan does, and it says so, never past a finished count.
+    #[test]
+    fn every_category_is_read_before_the_scan_waits_for_held_sizes() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("cache");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("f"), vec![1u8; 8192]).unwrap();
+        let steps = |ctx: &ScanContext<'_>| {
+            let providers: Vec<Box<dyn CleanProvider>> = vec![
+                Box::new(Holding(vec![(folder.clone(), "Google Chrome")])),
+                Box::new(Holding(Vec::new())),
+            ];
+            let seen = std::sync::Mutex::new(Vec::new());
+            let progress = |p: crate::progress::Progress| {
+                seen.lock().unwrap().push((p.completed, p.message));
+            };
+            discover_checked(&providers, ctx, Some(&progress));
+            seen.into_inner().unwrap()
+        };
+        let step = |done: u64, message: &str| (done, message.to_string());
+        assert_eq!(
+            steps(&ScanContext::unchecked().measuring_held(true)),
+            [
+                step(0, "holding"),
+                step(1, "holding"),
+                step(1, MEASURING_HELD),
+                step(2, "Discovery complete"),
+            ]
+        );
+        assert_eq!(
+            steps(&ScanContext::unchecked()),
+            [
+                step(0, "holding"),
+                step(1, "holding"),
+                step(2, "Discovery complete"),
+            ]
+        );
+    }
+
     /// Without `measure_held` nothing is walked: the folder and its app are
     /// named with no size, and an empty folder is still left out.
     #[test]
