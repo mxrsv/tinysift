@@ -31,7 +31,8 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
    merge or bisect under way and a populated submodule: git keeps those in the folder the prune deletes. The checks
    run for the list and again right before the move ([`status.rs`](../../crates/tiny-core/src/worktrees/status.rs)).
 3. **Two actions, two buttons, two confirmations.** Clean takes build output and never a ticked worktree. `Move 2 Worktrees…` takes ticked
-   worktrees and never build output. Neither starts the other.
+   worktrees and never build output. Neither starts the other. After a Clean a project with no folder left keeps its row while a worktree
+   under it can be ticked, so a ticked one can still move.
 4. **The move's confirmation names every folder**, with its branch (or commit when on none), its size and the files in it that git ignores
    and no build brings back, such as `.env` ([`ignored.rs`](../../crates/tiny-core/src/worktrees/ignored.rs)). When git cannot say, the
    dialog says it could not check.
@@ -64,6 +65,7 @@ Out of scope: putting a worktree back from the Trash as a working worktree, the 
 - A folder of build output that git ignores whole (`dist/`, `out/`) is taken for rebuildable, whatever was put in it by hand.
 - A tracked file hidden from git with `skip-worktree` or `assume-unchanged` is not seen as changed.
 - Commits left behind on a worktree with no branch are found only in its own reflog, which the prune deletes, as `git worktree remove` does.
+- Projects are found by their build output, so a new scan does not list the worktrees of a project that has none left.
 - A repository made with `git init` inside a folder the worktree tracks is not found, so its history is not named. One git takes as a
   submodule, or as untracked, is.
 - An editor that only has the folder open is not seen as using it; the 7 days cover most of that.

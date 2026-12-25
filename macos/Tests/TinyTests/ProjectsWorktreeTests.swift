@@ -267,6 +267,9 @@ import TinyEngine
         try check(dialogs == 1 && runs == 1, "one dialog, one run: \(dialogs) \(runs)")
         try check(fixture.worktrees.moves.isEmpty && state.tickedWorktrees == ["/wt/s-merged"] && state.movedWorktrees == 0,
                   "no worktree moved, and its tick stays: \(fixture.worktrees.moves)")
+        let left = state.rows.first { $0.name == "sleeper" }
+        try check(left?.tick == .disabled && left?.mark == .sleeping && left?.detail.hasSuffix("No build folders left") == true && state.moveHeld == nil,
+                  "its project stays with no folder, and the worktree can move next: \(String(describing: left)) \(state.moveHeld ?? "nil")")
         let written = fixture.worktrees.buildOutputs
         try check(written.count == 1 && written[0].folders == 2 && written[0].projects == 1 && written[0].bytes == 1000 * mb,
                   "one line in the history, two folders in one project: \(fixture.worktrees.buildOutputs)")

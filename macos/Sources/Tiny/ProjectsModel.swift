@@ -170,7 +170,7 @@ enum ProjectsModel {
     // MARK: Ticks and figures
 
     static func mark(_ project: FfiProject) -> Mark {
-        if cleanable(project).isEmpty { return .kept }
+        if cleanable(project).isEmpty, !project.outputs.isEmpty { return .kept }
         if project.activitySource == .uncommitted || !project.activityProven { return .unproven }
         return project.sleeping ? .sleeping : .active
     }
@@ -184,13 +184,17 @@ enum ProjectsModel {
         return on == folders.count ? .on : on == 0 ? .off : .mixed
     }
 
-    /// `projects` without the outputs whose candidates are `gone`; a project left with no output goes too.
-    static func without(_ gone: Set<String>, in projects: [FfiProject]) -> [FfiProject] {
+    /// `projects` without the outputs whose candidates are `gone`; a project left with no output goes too, unless one of `groups` has a
+    /// worktree under it that can be ticked: a Clean never takes a ticked worktree's row away.
+    static func without(_ gone: Set<String>, in projects: [FfiProject], worktrees groups: [AgentWorktreeGroup] = []) -> [FfiProject] {
         guard !gone.isEmpty else { return projects }
         return projects.compactMap { project in
             let left = project.outputs.filter { $0.candidateId.map { !gone.contains($0) } ?? true }
             guard left.count != project.outputs.count else { return project }
-            guard !left.isEmpty else { return nil }
+            if left.isEmpty {
+                let attached = attach(groups, to: [project])[project.root] ?? []
+                guard !unlocked(attached).isEmpty else { return nil }
+            }
             var kept = project
             kept.outputs = left
             kept.totalBytes = left.filter { $0.candidateId != nil }.reduce(UInt64(0)) { $0 + $1.sizeBytes }
@@ -385,6 +389,7 @@ enum ProjectsModel {
     static func detail(_ project: FfiProject, home: String) -> String {
         let path = abbreviate(project.root, home: home)
         let outputs = cleanable(project)
+        if project.outputs.isEmpty { return "\(path) · No build folders left" }
         if outputs.isEmpty, let reason = project.outputs.compactMap(\.keptReason).first { return "\(path) · Kept: \(reason)" }
         let kept = project.outputs.contains { $0.keptReason != nil } ? " · Some output is kept" : ""
         let git = !project.activityProven && project.activitySource == .manifest ? " · not in git" : ""

@@ -34,8 +34,9 @@ final class ProjectsState {
     /// The last grouping, as core returned it.
     private var grouped: [FfiProject] = []
     /// The last grouping without the folders gone since: this page's own Clean took them (its report says so) or another state's run
-    /// removed them (IS1). Rows and totals never count what is gone, and no scan is needed to drop it.
-    var projects: [FfiProject] { ProjectsModel.without(clean.goneIDs, in: grouped) }
+    /// removed them (IS1). Rows and totals never count what is gone, and no scan is needed to drop it. A project with worktrees to tick
+    /// stays with no folder left.
+    var projects: [FfiProject] { ProjectsModel.without(clean.goneIDs, in: grouped, worktrees: listedWorktrees) }
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
@@ -97,6 +98,11 @@ final class ProjectsState {
     var currentDate: Date { now() }
 
     // MARK: Model
+
+    private var listedWorktrees: [AgentWorktreeGroup] {
+        guard let worktrees, readsWorktrees(), worktrees.model.phase == .listed else { return [] }
+        return worktrees.model.groups
+    }
 
     /// The listed worktrees under the project at their repo's root, by project root.
     var attached: [String: [ProjectsModel.Attached]] {
