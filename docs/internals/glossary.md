@@ -178,6 +178,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
   keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
+- **Share Space** (`duplicates_share`, `ShareSpaceSwitch`) — The other thing to do with picked copies: each stays where it is and becomes
+  an APFS clone of the keeper, so they use the space of one. Not a **shared group**, which already does.
+  Rules: [Share Space](clean.md#share-space).
 - **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
   counted, never listed.
 

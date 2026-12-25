@@ -6,11 +6,14 @@
 //! each copy guarded by its group's keeper. The figure a group shows is what
 //! emptying the Trash would free: an APFS clone or a hard link that keeps
 //! the blocks elsewhere frees nothing, and is never counted as a copy.
+//! [`share`] is the other way to free the same bytes: every file stays, and
+//! each picked copy becomes an APFS clone of its keeper.
 
 mod figures;
 mod keeper;
 mod kind;
 mod matcher;
+pub mod share;
 
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -84,6 +87,16 @@ impl Member {
     /// Every link of the member, its own path first.
     pub fn links(&self) -> impl Iterator<Item = &PathBuf> {
         std::iter::once(&self.path).chain(&self.other_links)
+    }
+}
+
+impl DuplicateGroup {
+    /// Reads again how `member` shares its blocks: replacing a copy with a
+    /// clone of it changes that, and a later figure must know.
+    pub fn refresh_sharing(&mut self, member: usize) {
+        if let Some(member) = self.members.get_mut(member) {
+            member.sharing = super::freed_size::sharing_of(&member.path);
+        }
     }
 }
 

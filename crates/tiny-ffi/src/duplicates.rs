@@ -1,7 +1,9 @@
 //! Duplicates for the native app: a read-only scan, figures for any pick, a
-//! trusted preview, a checked move to the Trash and an Undo. The session
+//! trusted preview, a checked move to the Trash and an Undo, or Share Space
+//! ([`share`]) in place of the move. The session
 //! keeps what the scan found; Swift names group and member IDs, then a
-//! preview ID, never a path to act on. Nothing here deletes for good.
+//! preview ID, never a path to act on. Only Share Space deletes anything for good: the old
+//! inode of a copy whose clone, equal byte for byte, took its place.
 //!
 //! The consent contract is Large Files': a preview is built from the current
 //! scan's IDs only, expires, is spent before the first move, is refused when
@@ -38,6 +40,7 @@ use crate::session::{CancellationToken, ScanSlot};
 use crate::{folder_in_home, unix_seconds, FfiError, ProgressListener, TinySession};
 
 mod records;
+mod share;
 #[cfg(test)]
 mod tests;
 
@@ -131,9 +134,31 @@ struct StoredPreview {
     items: Vec<PlannedLink>,
     expires_at: Instant,
     expires_at_wall: SystemTime,
+    /// What the user was asked. A preview runs only as that.
+    action: Action,
     /// Kept after use so a replay reports "already used", not "unknown".
     consumed: bool,
     policy: PolicySnapshot,
+}
+
+/// The two ways a picked copy frees its space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    MoveToTrash,
+    /// Every file stays; each copy becomes an APFS clone of its keeper.
+    ShareSpace,
+}
+
+/// A preview as built, before it becomes the action's own record.
+struct Previewed {
+    id: String,
+    items: Vec<FfiDuplicatePreviewItem>,
+    keepers: Vec<FfiDuplicateKeeper>,
+    held: Vec<String>,
+    /// Copies with another hard link, which Share Space leaves out.
+    hard_linked: Vec<String>,
+    frees: PrivateSize,
+    expires_in_seconds: u64,
 }
 
 #[derive(Clone)]
@@ -262,7 +287,16 @@ impl TinySession {
         &self,
         selections: Vec<FfiDuplicatesSelection>,
     ) -> Result<FfiDuplicatesPreview, FfiError> {
-        self.preview_duplicates(&selections)
+        self.preview_duplicates(&selections, Action::MoveToTrash)
+            .map(|p| FfiDuplicatesPreview {
+                preview_id: p.id,
+                items: p.items,
+                keepers: p.keepers,
+                held_ids: p.held,
+                frees_bytes: p.frees.bytes,
+                frees_is_exact: p.frees.exact,
+                expires_in_seconds: p.expires_in_seconds,
+            })
     }
 
     /// Moves the preview's copies to the Trash through `NSFileManager`, every
@@ -511,10 +545,11 @@ impl TinySession {
         })
     }
 
-    pub(crate) fn preview_duplicates(
+    fn preview_duplicates(
         &self,
         selections: &[FfiDuplicatesSelection],
-    ) -> Result<FfiDuplicatesPreview, FfiError> {
+        action: Action,
+    ) -> Result<Previewed, FfiError> {
         if selections.iter().all(|s| s.member_ids.is_empty()) {
             return Err(FfiError::InvalidInput {
                 detail: "nothing is picked".into(),
@@ -530,6 +565,7 @@ impl TinySession {
         let mut items = Vec::new();
         let mut keepers = Vec::new();
         let mut held = Vec::new();
+        let mut hard_linked = Vec::new();
         let mut plan = Vec::new();
         let mut frees = PrivateSize {
             bytes: 0,
@@ -550,7 +586,7 @@ impl TinySession {
             for &i in &picked.copies {
                 if figures.members[i].lock.is_some() {
                     return Err(FfiError::InvalidInput {
-                        detail: "that copy shares its blocks with what stays, so moving it frees nothing"
+                        detail: "that copy shares its blocks with what stays, so it frees nothing"
                             .into(),
                     });
                 }
@@ -560,6 +596,10 @@ impl TinySession {
                     .any(|link| !policy.evaluate(&matcher, link).allows_move())
                 {
                     held.push(stored.member_ids[i].clone());
+                    continue;
+                }
+                if action == Action::ShareSpace && member.nlink > 1 {
+                    hard_linked.push(stored.member_ids[i].clone());
                     continue;
                 }
                 moving.push(i);
@@ -609,16 +649,17 @@ impl TinySession {
             items: plan,
             expires_at: Instant::now() + ttl,
             expires_at_wall: SystemTime::now() + ttl,
+            action,
             consumed: false,
             policy,
         });
-        Ok(FfiDuplicatesPreview {
-            preview_id,
+        Ok(Previewed {
+            id: preview_id,
             items,
             keepers,
-            held_ids: held,
-            frees_bytes: frees.bytes,
-            frees_is_exact: frees.exact,
+            held,
+            hard_linked,
+            frees,
             expires_in_seconds: ttl.as_secs(),
         })
     }
@@ -643,8 +684,12 @@ impl TinySession {
         let scope = self
             .duplicates_state()
             .scope_where(|slot| slot.preview.as_ref().is_some_and(|p| p.id == preview_id));
-        let (items, scan_id, roots) =
-            self.consume_duplicates_preview(scope, preview_id, policy.snapshot())?;
+        let (items, scan_id, roots) = self.consume_duplicates_preview(
+            scope,
+            preview_id,
+            Action::MoveToTrash,
+            policy.snapshot(),
+        )?;
         let plan: Vec<PlannedMove> = items.iter().map(|l| l.plan.clone()).collect();
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = MoveContext {
@@ -665,6 +710,7 @@ impl TinySession {
         &self,
         scope: Scope,
         preview_id: &str,
+        action: Action,
         policy: &PolicySnapshot,
     ) -> Result<(Vec<PlannedLink>, u64, Vec<PathBuf>), FfiError> {
         let invalid = |detail: &str| FfiError::PreviewInvalid {
@@ -678,6 +724,10 @@ impl TinySession {
             .as_mut()
             .filter(|p| p.id == preview_id)
             .ok_or_else(|| invalid("unknown or replaced preview"))?;
+        // What the user agreed to is one action, never the other.
+        if preview.action != action {
+            return Err(invalid("that preview is for another action"));
+        }
         if preview.consumed {
             return Err(invalid("preview already used"));
         }

@@ -176,7 +176,13 @@ fn move_one(
     if let Err(reason) = policy_unchanged(ctx.policy) {
         return stop(reason, stopped);
     }
-    if let Err(reason) = check(planned, ctx) {
+    let checks = MoveChecks {
+        home: ctx.home,
+        roots: ctx.roots,
+        open_files: ctx.open_files,
+        policy: ctx.policy,
+    };
+    if let Err(reason) = check(planned, &checks) {
         let failure = skip_failure(&reason);
         return MoveResult {
             failure,
@@ -227,8 +233,17 @@ fn is_cancelled(ctx: &MoveContext<'_>) -> bool {
     ctx.cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
 }
 
-/// The per-item validator, run immediately before each move.
-fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+/// What the per-item validator reads.
+pub(crate) struct MoveChecks<'a> {
+    pub home: &'a Path,
+    pub roots: &'a [PathBuf],
+    pub open_files: &'a dyn OpenFiles,
+    pub policy: &'a StoreLease<'a>,
+}
+
+/// The per-item validator, run immediately before each move, and before
+/// Duplicates' Share Space replaces a copy.
+pub(crate) fn check(planned: &PlannedMove, ctx: &MoveChecks<'_>) -> Result<(), SkipReason> {
     let path = planned.path.as_path();
     if inside_system(path) {
         return Err(SkipReason::ProtectedPath(

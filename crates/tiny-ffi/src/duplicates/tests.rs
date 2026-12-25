@@ -486,3 +486,107 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
         }
     }
 }
+
+// ---------- Share Space ----------
+
+fn share_with(
+    world: &World,
+    preview_id: &str,
+    free_bytes: &dyn Fn() -> Option<u64>,
+) -> Result<FfiDuplicatesShareReport, FfiError> {
+    world.session.share_duplicates_holding(
+        preview_id,
+        &tiny_core::clean::duplicates::share::SystemVolume,
+        &NoOpenFiles,
+        free_bytes,
+        &CancellationToken::default(),
+        &Listener::default(),
+    )
+}
+
+/// What the user agreed to is one action: neither preview runs the other,
+/// and the refusal spends nothing.
+#[test]
+fn a_preview_runs_only_the_action_it_was_built_for() {
+    let world = World::new();
+    let (_, copy, _) = three_copies(&world);
+    let group = world.scan().groups.remove(0);
+    let sharing = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert_eq!(sharing.items.len(), 2);
+    assert!(matches!(
+        world.run(&sharing.preview_id),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    let moving = world
+        .session
+        .duplicates_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert!(matches!(
+        share_with(&world, &moving.preview_id, &|| None),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    assert!(copy.exists());
+    assert_eq!(world.run(&moving.preview_id).unwrap().moved_count, 2);
+}
+
+#[test]
+fn a_share_preview_leaves_out_kept_and_hard_linked_copies() {
+    let world = World::new();
+    let (_, linked, kept) = three_copies(&world);
+    fs::hard_link(&linked, world.home.join("Downloads/link.pdf")).unwrap();
+    world.keep(&kept);
+    let group = world.scan().groups.remove(0);
+    let preview = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert!(preview.items.is_empty() && preview.keepers.is_empty());
+    assert_eq!(preview.shares_bytes, 0);
+    assert_eq!(preview.held_ids, vec![member(&group, &kept).id.clone()]);
+    let id = group
+        .members
+        .iter()
+        .find(|m| !m.other_links.is_empty())
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(preview.hard_linked_ids, vec![id]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn shared_copies_stay_in_place_and_leave_the_list() {
+    let world = World::new();
+    let (keeper, copy, second) = three_copies(&world);
+    let before = fs::read(&copy).unwrap();
+    let group = world.scan().groups.remove(0);
+    let preview = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    // A snapshot keeps the blocks: free space does not move.
+    let report = share_with(&world, &preview.preview_id, &|| Some(5)).unwrap();
+    assert_eq!(report.shared_count, 2, "{report:?}");
+    assert_eq!(report.bytes_shared, preview.shares_bytes);
+    assert_eq!(report.bytes_freed_now, Some(0));
+    for path in [&keeper, &copy, &second] {
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+    assert!(world
+        .session
+        .duplicates_interrupted_shares()
+        .unwrap()
+        .is_empty());
+    // Spent, and its copies can be picked no more.
+    assert!(share_with(&world, &preview.preview_id, &|| None).is_err());
+    assert!(world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .is_err());
+    // A new scan finds a group that frees nothing.
+    let again = world.scan();
+    assert_eq!((again.groups.len(), again.shared_group_count), (0, 1));
+}
