@@ -397,7 +397,7 @@ fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
     mode(0o000);
     let refused = noted();
     mode(0o755);
-    assert_eq!(refused, [container.clone()]);
+    assert_eq!(refused, std::slice::from_ref(&container));
 
     fs::remove_dir_all(home.join("Library/Containers")).unwrap();
     assert!(noted().is_empty());
