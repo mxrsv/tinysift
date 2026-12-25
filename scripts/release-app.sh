@@ -23,7 +23,8 @@ NOTARY_PROFILE="${TINY_NOTARY_PROFILE:-tinysift-notary}"
 SPARKLE_ACCOUNT=tinysift
 KEYCHAIN_SERVICE=tinysift-release
 DISCORD_ACCOUNT=discord-webhook
-WORK_ROOT="$HOME/Library/Caches/tinysift-release"
+# Not in ~/Library/Caches: Smart Clean offers what is there, ticked, and a Clean during a release would take the build.
+WORK_ROOT="$HOME/.tinysift-release"
 # Feed, update key and core path come from the release worktree itself, never from a shell left over from testing.
 SHELL_OVERRIDES=(TINY_UPDATE_FEED_URL TINY_UPDATE_PUBLIC_KEY TINY_CORE_PATH)
 

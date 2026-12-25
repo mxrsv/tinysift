@@ -32,9 +32,12 @@ with `TINY_SITE_PATH` pointing to the private website checkout (default `../tiny
 ```bash
 scripts/release-app.sh doctor
 scripts/release-app.sh ship <version>
-# Review the dry-run diff and finish notes in ~/Library/Caches/tinysift-release/<version>/notes.md
+# Review the dry-run diff and finish notes in ~/.tinysift-release/<version>/notes.md
 scripts/release-app.sh publish <version>
 ```
+
+The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean ticks: a Clean during a release would
+take the build. Releases up to 0.17.0 used `~/Library/Caches/tinysift-release`; nothing reads it now.
 
 Before running `prepare`, agents must check [native test permissions](../../AGENTS.md#ci).
 Missing CI coverage or `--full` can trigger a local run that needs separate approval.
