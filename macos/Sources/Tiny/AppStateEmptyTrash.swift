@@ -25,6 +25,12 @@ extension AppState {
         let earlier = clean.reportRun
         let place = EmptyTrashSwitch.isOn ? place : nil
         LargeFilesTrash.empty(clean: clean, navigation: cleanNavigation, ask: place == nil ? CleanAsk() : boardCleanAsk(), confirm: present,
+                              unasked: {
+                                  // No confirmation came up: the sheet has no other place that says why.
+                                  guard place != nil else { return }
+                                  let why = self.clean.error?.message ?? self.clean.scanFailure ?? self.clean.protection.blockedReason
+                                  self.actions.post(ActionNotice(tone: .warning, text: why ?? CleanCopy.trashNotEmptiedHere))
+                              },
                               finished: {
                                   // Only a Trash that was emptied ends the move's line and its Undo; a run that never started, threw or
                                   // failed leaves them standing.
@@ -33,6 +39,10 @@ extension AppState {
                                   case .refused:
                                       self.permissions.noteAutomationDenied()
                                       refused()
+                                      // Browsers' line has no words for it, and a sheet that closed has no line.
+                                      if let place, place == .browsers || self.boardSheet?.kind != place {
+                                          self.actions.post(ActionNotice(tone: .warning, text: PermissionCopy.trashNotEmptied))
+                                      }
                                   case .emptied:
                                       // Core keeps a privacy clean's backup in the Trash: only an emptied Trash ends Browsers' Undo.
                                       self.browsers.trashEmptied()

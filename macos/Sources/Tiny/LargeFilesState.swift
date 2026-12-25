@@ -497,10 +497,10 @@ extension LargeFilesMoveSummary {
 /// Empty Trash after a Large Files move: the Trash row's own scan, preview and red confirmation, the way Smart Clean's done view
 /// does it (FG3).
 @MainActor enum LargeFilesTrash {
-    /// `confirm` replaces the app's own dialog; checks pass theirs.
+    /// `confirm` replaces the app's own dialog; checks pass theirs. `unasked` runs when the press ended with no confirmation shown.
     static func empty(clean: CleanState, navigation: CleanCardsNavigation, ask: CleanAsk = CleanAsk(),
                       confirm: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
-                      finished: @escaping @MainActor () -> Void) {
+                      unasked: @escaping @MainActor () -> Void = {}, finished: @escaping @MainActor () -> Void) {
         var operations = CleanCardsOperations(
             clean: clean, navigation: navigation, screen: .filesTrash,
             hooks: CleanRowsHooks(cleanConfirmed: { confirmed in
@@ -508,7 +508,7 @@ extension LargeFilesMoveSummary {
                     await confirmed.run?.value
                     finished()
                 }
-            }))
+            }, noConfirmation: unasked, trashNotRead: { if clean.scanFailed { unasked() } }))
         if let confirm { operations.showConfirmation = confirm }
         operations.ask = ask
         operations.emptyTrash()

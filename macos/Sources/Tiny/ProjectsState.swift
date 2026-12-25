@@ -190,10 +190,10 @@ final class ProjectsState {
     func noteTrashEmptied() { trashFollowUp = .emptied }
     func noteEmptyTrashRefused() { trashFollowUp = .refused }
     /// Empty Trash on this sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a Clean that left nothing
-    /// to explain ends its own line; one with a problem keeps it.
+    /// to explain ends its own line; one with a problem, or that also removed something for good, keeps it.
     func trashEmptiedHere() {
         noteTrashEmptied()
-        if EmptyTrashSwitch.isOn, problem == nil { dismissNotice() }
+        if EmptyTrashSwitch.isOn, problem == nil, (cleanedBytes ?? 0) <= cleanedToTrash { dismissNotice() }
     }
 
     /// The result line's ×: the ended Clean's line and its problem go together. Nothing runs, and nothing while a Clean does.

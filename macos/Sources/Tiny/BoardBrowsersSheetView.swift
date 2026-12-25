@@ -55,12 +55,13 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         freed: BoardTrashFreedLine? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.freed = freed
         self.actions = actions
         _segment = State(initialValue: segment)
     }

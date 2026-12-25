@@ -111,6 +111,14 @@ import TinyEngine
         refused.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in decide(true) }) { ended += 1 }
         try await Step.until { refused.actions.notice?.text.hasPrefix("This review is no longer valid") == true }
         try check(ended == 0 && refused.emptiedTrash == nil, "with the reason, and nothing reads as freed")
+        // So is one that never got to its confirmation.
+        let (unread, unreadEngine, unreadCleanup) = await open(.projects, emptied)
+        defer { unreadCleanup() }
+        await unreadEngine.failPreview(with: .Io(detail: "disk went away"))
+        var asked = 0
+        unread.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, _ in asked += 1 }) { ended += 1 }
+        try await Step.until { unread.actions.notice?.text.contains("disk went away") == true }
+        try check(asked == 0 && ended == 0 && unread.emptiedTrash == nil, "no confirmation, and the reason is said")
     }
 
     private static func anEmptyTrashEndsWhatTheToolsOffer() async throws {
