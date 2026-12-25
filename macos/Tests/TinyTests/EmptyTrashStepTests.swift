@@ -12,10 +12,11 @@ import TinyEngine
         try await theStepShowsOnlyWhenSomethingMoved()
         try await anEmptiedTrashHasItsOwnResult()
         try await aTrashEmptiedElsewhereEndsTheStep()
+        try await aFailedEmptyKeepsTheStep()
         EmptyTrashSwitch.override = false
         try await offDrawsWhatItDid()
-        print("PASS: 7 Empty Trash step checks (the confirmation counts and names what goes, says what was there before the clean and only as a floor "
-              + "when it cannot know, the row only after a move to the Trash, the emptied result, a Trash found empty, and the switch off)")
+        print("PASS: 8 Empty Trash step checks (the confirmation counts and names what goes, says what was there "
+              + "before the clean and only as a floor when it cannot know, the row only after a move to the Trash, the emptied result, a Trash found empty, a failed one that keeps the step, and the switch off)")
     }
 
     private typealias T = CleanTests
@@ -54,16 +55,21 @@ import TinyEngine
     private static func whatWasThereBeforeIsNeverOverstated() throws {
         let gb: UInt64 = 1_000_000_000
         let old = entry("old.mov", 2 * gb, 1_797_999_000), new = entry("new", 5 * gb, 1_798_000_001)
-        let size = CleanCopy.bytes(2 * gb).replacingOccurrences(of: " ", with: "\u{00A0}")
         let known = confirm([new, old]).message
-        try check(known.contains(". \(size) of it was there before this clean."), "every item dated: the exact figure: \(known)")
+        try check(known.contains(". 1 item was there before this clean."), "every item dated: the exact count: \(known)")
+        try check(confirm([old, old]).message.contains("All of it was there before this clean."), "nothing of it is the clean's")
         for unsure in [[new, old, .trashRest(count: 1, bytes: 1)], [new, old, entry("undated", 1, nil)]] {
             let message = confirm(unsure).message
-            try check(message.contains("At least \(size) of it was there before"), "an item it cannot date makes it a floor: \(message)")
+            try check(message.contains("At least 1 item was there before"), "an item it cannot date makes it a floor: \(message)")
         }
         // Core dates in whole seconds: an item moved in the second the clean began is the clean's.
-        for evidence in [[new], [entry("same-second", gb, 1_798_000_000)], [entry("undated", gb, nil)]] {
-            try check(!confirm(evidence).message.contains("before this clean"), "nothing known to be older: nothing is said: \(confirm(evidence).message)")
+        for evidence in [[new], [entry("same-second", gb, 1_798_000_000)]] {
+            try check(!confirm(evidence).message.contains("before this clean"), "every item is the clean's: nothing is said: \(confirm(evidence).message)")
+        }
+        // The names are the clean's, the older items are among those core did not name: silence would hide them.
+        for evidence in [[new, .trashRest(count: 48, bytes: 90)], [entry("undated", gb, nil)]] {
+            try check(confirm(evidence).message.contains("Some of it may have been there before this clean."),
+                      "an item it cannot date is never passed over: \(confirm(evidence).message)")
         }
         try check(!confirm([new, old], cleanStartedAt: nil).message.contains("before this clean"), "no clean to compare with: nothing is said")
     }
@@ -178,12 +184,37 @@ import TinyEngine
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         _ = try await clean(state, engine, moved)
+        // As core reports it: the Trash folder is still a row, with no item in it.
+        await engine.useCategories(caches + [trash([], size: 0)])
         var asked = 0
         state.boardEmptyTrash(present: { _, _, _, decide in asked += 1; decide(true) })
         try await until { state.actions.notice?.text == CleanCopy.trashAlreadyEmpty }
         let result = state.boardResult(now: Date())
         try check(asked == 0 && result != nil && result?.trashStep == nil && result?.emptiesTrash == false, "nothing asks and the step goes")
         try check(result?.figures.map(\.kind) == [.moved], "what the run did is still said")
+    }
+
+    /// Finder refused or gave up: the sheet never says the Trash was emptied, and the step stays with what is still there.
+    private static func aFailedEmptyKeepsTheStep() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        _ = try await clean(state, engine, moved)
+        await engine.useCategories(caches + [trash([entry("uc-1", 300, 1)], size: 300)])
+        let failed = FfiRemovalResult(candidateId: "tr-1", categoryId: "trash", path: "/u/.Trash", sizeBytes: 300,
+                                      outcome: .failed(reason: .automationDenied, detail: "denied", sourceStillPresent: true),
+                                      extent: .notRemoved, bytesFreed: 0, bytesLeft: 300, cause: .automationDenied)
+        await engine.answerRemoval(with: FfiRemovalReport(
+            results: [failed], bytesSelected: 300, bytesFreed: 0, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0, deletedCount: 0, movedCount: 0,
+            failedCount: 1, skippedCount: 0, notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await until { state.boardSheet == .result && state.boardResult(now: Date())?.title == BoardResult.notEmptiedTitle }
+        let result = state.boardResult(now: Date())
+        try check(result?.trashStep == BoardResult.stepText(CleanCopy.bytes(300)) && result?.stayed.isEmpty == false,
+                  "the step stays, with why: \(String(describing: result?.trashStep))")
+        var asked: ConfirmationCopy?
+        state.boardEmptyTrash(present: { _, copy, _, decide in asked = copy; decide(false) })
+        try await until { asked != nil }
+        try check(asked?.message.contains("before this clean") == false, "a failed Empty Trash is no clean to compare with")
     }
 
     /// AC1: a release draws the gray button, today's title and today's dialog.

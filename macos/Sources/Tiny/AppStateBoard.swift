@@ -521,7 +521,7 @@ extension AppState {
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
                                 unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
-                                emptiedTrash: clean.report.map(BoardResult.onlyEmptiedTrash) ?? false,
+                                trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
                                 trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun)
     }
 
@@ -533,7 +533,10 @@ extension AppState {
                                                                   started: { [weak self] in self?.boardCleanStarted($0) })
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
-        operations.cleanStartedAt = clean.runRecorder.current?.startedAt
+        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. An Empty Trash that failed is
+        // no clean to compare with.
+        let source = boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean
+        if let report = source.report, BoardResult.trashRun(report) == nil { operations.cleanStartedAt = source.runRecorder.current?.startedAt }
         operations.emptyTrash()
     }
 

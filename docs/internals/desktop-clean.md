@@ -129,9 +129,11 @@ answered with "could not empty the Trash from here", never claimed empty. Both r
 `error`, which a scan waiting behind it may already have cleared.
 
 The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
-the count of everything at the top of the Trash, the five largest names, and what was there before the clean whose result it was pressed
-on. That last figure comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
-been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`.
+the count of everything at the top of the Trash, the five largest names, and how many items were there before the clean whose result it was
+pressed on. That count comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
+been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`, or
+`Some of it may have been there`. It is a count because core measures an entry's blocks and the row's freed bytes by different rules.
+Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
 
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;

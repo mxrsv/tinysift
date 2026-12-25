@@ -7,6 +7,7 @@ import TinyEngine
 // Public API
 //   EmptyTrashSwitch.isOn                                         whether this build and the Develop menu show the step
 //   TrashHoldings.make(categories:ids:)                           what the scanned Trash row holds; nil when the scan read no contents
+//   TrashHoldings.readEmpty(_:)                                   the scan read the whole Trash and it holds nothing
 //   EmptyTrashConfirmation.copy(_:scope:categories:cleanStartedAt:)   the confirmation's words and its list of names
 
 /// On in development and canary builds only until the maintainer turns it on for release; there the Develop menu turns it off and on
@@ -53,12 +54,22 @@ struct TrashHoldings: Equatable {
     /// The items core did not name.
     var unnamed: UInt64 { count - UInt64(named.count) }
 
-    /// What the named entries that arrived before `start` hold. An entry with no date is not counted, so with one, or with unnamed
-    /// items, this is a floor.
-    func bytes(before start: Date) -> (bytes: UInt64, isFloor: Bool) {
+    /// How many named entries arrived before `start`. An entry with no date is not counted, so with one, or with unnamed items, this is
+    /// a floor. A count and not a size: core measures an entry's blocks and the row's freed bytes by different rules.
+    func items(before start: Date) -> (count: UInt64, isFloor: Bool) {
         let second = Int64(start.timeIntervalSince1970.rounded(.down))
         let older = named.filter { $0.added.map { $0 < second } == true }
-        return (older.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }, unnamed > 0 || named.contains { $0.added == nil })
+        return (UInt64(older.count), unnamed > 0 || named.contains { $0.added == nil })
+    }
+
+    /// Core lists the Trash folder itself even when nothing is in it: a row read in full that names and counts no item is an empty Trash.
+    /// A row with anything unread is not known to be empty.
+    static func readEmpty(_ categories: [FfiCleanCategory]) -> Bool {
+        let rows = categories.filter { $0.id == "trash" }
+        return !rows.isEmpty && rows.allSatisfy { row in
+            row.status == .found && row.unreadable.isEmpty && !row.candidates.isEmpty && row.candidates.allSatisfy { $0.unreadableEntries == 0 }
+                && make(categories: [row], ids: Set(row.candidates.map(\.id))) == nil
+        }
     }
 }
 
@@ -83,10 +94,8 @@ enum EmptyTrashConfirmation {
         let amount = unbroken(CleanFigure.amount(scope.bytes, mark: scope.mark))
         var lines = ["\(items(holdings.count)) · \(amount). Everything in the Trash is deleted for good and can’t be put back."]
         if let cleanStartedAt {
-            let older = holdings.bytes(before: cleanStartedAt)
-            if older.bytes > 0 {
-                lines.append("\(older.isFloor ? "At least " : "")\(unbroken(CleanCopy.bytes(older.bytes))) of it was there before this clean.")
-            }
+            let older = holdings.items(before: cleanStartedAt)
+            if let line = before(older.count, of: holdings.count, isFloor: older.isFloor) { lines.append(line) }
         }
         lines.append(CleanCopy.emptyTrashReach)
         copy = ConfirmationCopy(title: base.title, message: lines.joined(separator: " "), confirmLabel: base.confirmLabel,
@@ -96,6 +105,14 @@ enum EmptyTrashConfirmation {
         let more = holdings.count - UInt64(copy.paths.count)
         copy.pathsMore = more > 0 ? (copy.paths.isEmpty ? items(more) : "and \(more) more") : nil
         return copy
+    }
+
+    /// What was there before the clean; nil when every item is known to be the clean's or newer. Items nobody can date are said to be
+    /// unknown, never left out: silence would read as "only this clean's".
+    static func before(_ older: UInt64, of count: UInt64, isFloor: Bool) -> String? {
+        if older == 0 { return isFloor ? "Some of it may have been there before this clean." : nil }
+        if older == count { return "All of it was there before this clean." }
+        return "\(isFloor ? "At least " : "")\(items(older)) \(older == 1 ? "was" : "were") there before this clean."
     }
 
     static func inTheTrash(_ count: UInt64) -> String { "This also deletes the \(items(count)) in the Trash." }

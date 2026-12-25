@@ -90,6 +90,8 @@ struct BoardResult: Equatable {
     static let stoppedTitle = "Cleanup stopped"
     /// A run that only emptied the Trash (`EmptyTrashSwitch`).
     static let emptiedTitle = "Trash emptied"
+    /// A run that was only to empty the Trash and did not, or not all of it (`EmptyTrashSwitch`).
+    static let notEmptiedTitle = "Trash not emptied"
     /// The row a run's moves to the Trash leave (`EmptyTrashSwitch`): its title, and what it says of `size`.
     static let stepTitle = "One step left"
     static func stepText(_ size: String) -> String { "\(size) still takes up space until the Trash is emptied" }
@@ -121,7 +123,7 @@ struct BoardResult: Equatable {
     let leadIsCleanable: Bool
     /// The run moved something to the Trash: its figure carries Empty Trash (FG3).
     let emptiesTrash: Bool
-    /// The row that offers Empty Trash in place of the moved figure's button; nil when nothing moved, when the Trash was found empty since,
+    /// The row that offers Empty Trash in place of the moved figure's button, also after an Empty Trash that failed; nil when nothing moved, when the Trash was found empty since,
     /// or with `EmptyTrashSwitch` off.
     var trashStep: String?
     /// `Free now 86.6 GB · was 69.5 GB`; nil without both readings.
@@ -145,9 +147,9 @@ struct BoardResult: Equatable {
     /// The sheet for a run's report. `freeSpace`: the reading before the run and the disk now. `left`: the groups the scan still lists.
     /// `finishedAt`: when the report arrived (`CleanRunReport.finishedAt`).
     /// `home` abbreviates a Stayed path's folder to `~` (scenes pass the fixture's).
-    /// `emptiedTrash`: the run did nothing but empty the Trash. `trashGone`: Empty Trash was pressed since and found nothing in it.
+    /// `trashRun`, `trashLeft`: what the run did about the Trash row (`trashRun(_:)`, `trashLeft(_:)`). `trashGone`: Empty Trash was pressed since and found nothing in it.
     static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, unread: [String] = [], finishedAt: Date?,
-                     now: Date, home: String = NSHomeDirectory(), emptiedTrash: Bool = false, trashGone: Bool = false) -> BoardResult {
+                     now: Date, home: String = NSHomeDirectory(), trashRun: TrashRun? = nil, trashLeft: UInt64 = 0, trashGone: Bool = false) -> BoardResult {
         let steps = EmptyTrashSwitch.isOn
         let summary = done.summary
         let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
@@ -169,18 +171,33 @@ struct BoardResult: Equatable {
                      summary?.holdsSpaceLine.map { Note(text: $0, warns: false) }].compactMap { $0 }
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
         let offersTrash = trashBytes > 0 && !(steps && trashGone)
-        return BoardResult(title: done.stopped ? stoppedTitle : steps && emptiedTrash ? emptiedTitle : completeTitle,
+        // What the run moved there, and what a failed Empty Trash left there.
+        let stillThere = steps && !trashGone ? trashBytes.saturatingAdd(trashLeft) : 0
+        let title = switch steps ? trashRun : nil {
+        case .emptied: emptiedTitle
+        case .notEmptied: notEmptiedTitle
+        case nil: done.stopped ? stoppedTitle : completeTitle
+        }
+        return BoardResult(title: title,
                            subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
                            figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: offersTrash,
-                           trashStep: steps && offersTrash ? stepText(CleanCopy.bytes(trashBytes)) : nil,
+                           trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil,
                            freeLine: freeSpace?.line, notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
                            left: left, unread: unread)
     }
 
-    /// The run emptied the Trash and did nothing else, to its end.
-    static func onlyEmptiedTrash(_ report: FfiRemovalReport) -> Bool {
-        report.stopped == nil && !report.results.isEmpty && report.results.allSatisfy { $0.outcome == .trashEmptied }
+    enum TrashRun: Equatable { case emptied, notEmptied }
+
+    /// How a run that had nothing but the Trash row to do ended; nil for any other run.
+    static func trashRun(_ report: FfiRemovalReport) -> TrashRun? {
+        guard !report.results.isEmpty, report.results.allSatisfy({ $0.categoryId == "trash" }) else { return nil }
+        return report.stopped == nil && report.results.allSatisfy { $0.outcome == .trashEmptied } ? .emptied : .notEmptied
+    }
+
+    /// What the Trash still holds after a run that was to empty it and did not.
+    static func trashLeft(_ report: FfiRemovalReport) -> UInt64 {
+        report.results.filter { $0.categoryId == "trash" && $0.outcome != .trashEmptied }.reduce(0) { $0.saturatingAdd($1.bytesLeft) }
     }
 
     /// What the scan still lists after the run, as the Review sheet counts it (its groups and the found figure of its header); nil when

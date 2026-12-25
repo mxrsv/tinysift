@@ -218,7 +218,8 @@ struct CleanConfirmed {
             // Core may leave an item out or count shared blocks: the headline says what this preview takes, as its sentences do.
             let taken = clean.preview.map { scope.taking(items: $0.items.count, split: clean.selectionSplit) } ?? scope
             var named = CleanCardsConfirmation.copy(copy, scope: taken)
-            if EmptyTrashSwitch.isOn {
+            // Core may have left the Trash row out of this preview: then nothing is said of it.
+            if EmptyTrashSwitch.isOn, clean.previewEmptiesTrash {
                 named = EmptyTrashConfirmation.copy(named, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt)
             }
             showConfirmation(clean, named, previewId, decide)
@@ -248,13 +249,14 @@ struct CleanConfirmed {
             // The sheet it was pressed on went while the row was scanned: nothing asks and nothing is said.
             guard !ask.isDropped else { return }
             let removal = clean.headroomBasis.ownClean(in: [Self.trashID])
-            guard !removal.isEmpty else {
+            let readEmpty = EmptyTrashSwitch.isOn && TrashHoldings.readEmpty(clean.categories)
+            guard !removal.isEmpty, !readEmpty else {
                 ask.end()
                 // Nothing to take: the press is answered, not swallowed, and only from this scan's own outcome (`lastScanRead`; `error`
                 // may already be gone, cleared by a scan that waited behind this one). A scan that could not start waits its turn, and
                 // one that failed has its own line.
                 guard let step, clean.lastScanRead == step else { return }
-                switch clean.reading(of: Self.trashID) {
+                switch readEmpty ? .nothingFound : clean.reading(of: Self.trashID) {
                 case .nothingFound:
                     // Read, and nothing in it (emptied in Finder since the run).
                     clean.trashFoundEmptyAfter = clean.reportRun

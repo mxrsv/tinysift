@@ -49,7 +49,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | One sentence, `2.2 GB of it was there before this clean`, in place of the picture's two rows, and a list of the five largest names with `and 48 more`. | The run's own moved bytes cannot prove what is in the Trash now (it may have been emptied and filled again); the dates APFS records can. Names were added after more than 50 worktrees were lost to a dialog that listed none (2026-12-25). |
+| A1 | One sentence, `At least 2 items were there before this clean`, in place of the picture's two rows, and a list of the five largest names with `and 48 more`. | The run's own moved bytes cannot prove what is in the Trash now (it may have been emptied and filled again); the dates APFS records can. A count, because core sizes one entry and the whole Trash by different rules. Names were added after more than 50 worktrees were lost to a dialog that listed none (2026-12-25). |
 | A2 | The Disk tile shows the whole Trash (`7.4 GB in Trash`), not only what TinySift moved. | It is what emptying takes, and it stays true when the person restores or adds a file. |
 | A3 | The switch is a new `DevFlag` case, `emptyTrashStep`. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 
@@ -61,7 +61,8 @@ and then reads how much the disk gained. Today the control exists but is easy to
 2. **Confirmation.** The same dialog, scan and preview as today
    ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
    says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name.
-   From the Result sheet it also says how much was there before the clean, `At least` when core did not name or date every item. With the
+   From the Result sheet it also says how many items were there before the clean: `At least` when core did not name or date every item, and
+   `Some of it may have been there before this clean` when none it can date is older. With the
    Trash ticked beside other groups, the confirmation gains one sentence with the count.
 3. **After emptying.** The place it was pressed on says `<size> freed` and `Free now <x> · was <y>`. Freed is core's measured figure; both
    disk readings come from the run's record, and the line follows its second reading. On the Result sheet the title is `Trash emptied`.
@@ -75,7 +76,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 - The Trash's contents could not be read: the dialog keeps today's words and lists nothing.
 - Finder Automation refused: nothing is said to be freed; the place offers Open Automation Settings, as today.
-- Finder timed out or stopped part way: the row stays, with core's reason; it never says `Trash emptied`.
+- Finder timed out or stopped part way: the title is `Trash not emptied`, and the row stays with what is still there and the reason.
 - The Trash was emptied in Finder meanwhile: the press says it is already empty, the row and the caption go.
 - Undo (Large Files, Duplicates, Browsers) still stands until the Trash is emptied; the confirmation says when emptying ends one.
 - Another scan or a write runs: the button is off with its reason.
