@@ -364,8 +364,11 @@ fn the_category_list_reaches_core_options() {
         build_output_safe_days: 7,
         include_trash: true,
         tool_commands: true,
+        measure_held: true,
     };
-    assert_eq!(CleanOptions::from(options).category, ["a"]);
+    let options = CleanOptions::from(options);
+    assert_eq!(options.category, ["a"]);
+    assert!(options.measure_held);
 }
 
 /// `logs` and `targets` each hold an `own` file and one link of `linked`.

@@ -243,6 +243,18 @@ public actor Engine {
         return await Self.onQueue(Self.ioQueue) { session.cleanPlaces(options: options) }
     }
 
+    /// Whether the background tool behind `process` can be stopped now. Read-only and ungated.
+    public nonisolated func cleanToolState(_ process: String) async -> FfiToolState {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.cleanToolState(process: process) }
+    }
+
+    /// Stops that tool with its own command, unless a build uses it. Takes the write gate; cleans nothing.
+    public nonisolated func cleanStopTool(_ process: String) async throws -> FfiToolStop {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanStopTool(process: process) }
+    }
+
     /// Builds the trusted preview from discovered candidate IDs. `mode` decides whether Rebuilt automatically and Project
     /// build output are deleted for good or moved to the Trash; Rust freezes it in the preview. No gate.
     public nonisolated func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview {

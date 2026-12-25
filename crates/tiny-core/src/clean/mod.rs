@@ -1,3 +1,4 @@
+pub mod background_tool;
 pub mod checked_execute;
 pub mod discover;
 pub mod duplicates;

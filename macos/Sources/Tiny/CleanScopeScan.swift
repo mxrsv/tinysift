@@ -132,6 +132,22 @@ extension CleanState {
         return carried
     }
 
+    /// The ticks went from `old` to `new` by the person's hand: remembers what they cleared, by path, until they tick it again.
+    func notePersonTicks(from old: Set<String>, to new: Set<String>) {
+        let changed = old.symmetricDifference(new)
+        guard HeldCachesSwitch.isOn, !changed.isEmpty else { return }
+        for candidate in categories.lazy.flatMap(\.candidates) where changed.contains(candidate.id) {
+            if new.contains(candidate.id) { personCleared.remove(candidate.path) } else { personCleared.insert(candidate.path) }
+        }
+    }
+
+    /// What an app held at the last scan (a folder, or a whole category in `skipped`) and the person had unticked before: listed again, it
+    /// stays unticked. Every other category without a result starts as in a first scan.
+    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, skipped: Set<String>) -> Set<String> {
+        guard !personCleared.isEmpty else { return [] }
+        return personCleared.intersection(released.union(found.filter { skipped.contains($0.id) }.flatMap(\.candidates).map(\.path)))
+    }
+
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
     /// private-looking, newly held by a running process, or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
     /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
@@ -155,11 +171,14 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>)
-        -> Set<String>
+    /// `released` folders were held by an app at the earlier scan, so they start as in a first scan, unless they are in `cleared`: listed
+    /// and unticked before the app held them.
+    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
+                            released: Set<String> = [], cleared: Set<String> = []) -> Set<String>
     {
-        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) && carried[$0.id] == nil }
-            .flatMap { $0.candidates.map(\.id) })
+        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category in
+            category.candidates.filter { (carried[category.id] == nil || released.contains($0.path)) && !cleared.contains($0.path) }.map(\.id)
+        })
         var kept = Set<String>()
         for category in found.categories {
             guard let ticked = carried[category.id], isSelectable(category) else { continue }

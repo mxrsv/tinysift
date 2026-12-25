@@ -82,7 +82,9 @@ impl ElectronAppCaches {
                 continue;
             }
             if let Some(name) = app_name(&app).filter(|name| ctx.known_running(name)) {
-                ctx.note_refused(&app, format!("{name} is running"));
+                for cache in &caches {
+                    ctx.note_held(cache, name);
+                }
                 continue;
             }
             if let Some(why) = self.in_use(&app) {
@@ -391,11 +393,13 @@ mod tests {
             std::slice::from_ref(&stale),
             "only the app whose lock's process ended"
         );
-        let refused = ctx.take_findings().refused;
+        let findings = ctx.take_findings();
+        let refused = findings.refused;
         assert!(refused[&locked].contains(&format!("pid {me}")));
         assert!(refused[&elsewhere].contains("Other-Mac.local"));
         assert!(refused[&held].contains("Cursor Helper"));
-        assert!(refused[&named].contains("Linear is running"));
+        assert!(!refused.contains_key(&named));
+        assert_eq!(findings.held[&named.join("GPUCache")], "Linear");
         // The same answers right before the removal.
         assert!(p.check_in(h, &locked.join("GPUCache")).is_err());
         assert!(p.check_in(h, &held.join("GPUCache")).is_err());
