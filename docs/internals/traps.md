@@ -123,8 +123,9 @@ Things that are not obvious from reading one file.
   `getattrlistbulk` read a `node_modules` of 153,400 files in 0.80 s against 2.46 s on one thread, and
   227,000 files of `~/Library/Caches` in 3.3 s against 4.7 s. The size walks list a folder with it
   ([`list_folder.rs`](../../crates/tiny-core/src/clean/list_folder.rs)) and read the whole folder
-  the old way when any entry of it fails, so the same failures are recorded. At a mount point the
-  listing shows the folder underneath, so that entry takes an `lstat`.
+  the old way when any entry of it fails. Only APFS is asked: elsewhere the kernel may emulate the call
+  and leave out entries it cannot read without a word. At a mount point the listing shows the folder
+  underneath, so that entry takes an `lstat`.
 
 ## Administrator deletion
 

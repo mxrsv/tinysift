@@ -33,11 +33,10 @@ fn without_sharing(entries: &[(PathBuf, Entry)]) -> Vec<(PathBuf, Entry)> {
         .collect()
 }
 
-/// More entries than one call returns, of every kind a cache holds.
-#[test]
-fn a_listing_tells_what_lstat_tells() {
-    let dir = tempfile::tempdir().unwrap();
-    let at = |name: &str| dir.path().join(name);
+/// Fills `dir` with more entries than one call returns, of every kind a cache
+/// holds, and returns how many.
+fn fill(dir: &Path) -> usize {
+    let at = |name: &str| dir.join(name);
     for i in 0..3000 {
         fs::write(at(&format!("file-{i}")), vec![1u8; i % 9000]).unwrap();
     }
@@ -48,13 +47,19 @@ fn a_listing_tells_what_lstat_tells() {
     fs::write(at(".hidden"), b"").unwrap();
     std::os::unix::fs::symlink(at("folder"), at("to-folder")).unwrap();
     std::os::unix::fs::symlink(at("missing"), at("to-nothing")).unwrap();
-    let _socket = std::os::unix::net::UnixListener::bind(at("socket")).unwrap();
+    std::os::unix::net::UnixListener::bind(at("socket")).unwrap();
     let sparse = fs::File::create(at("sparse")).unwrap();
     sparse.set_len(64 * 1024 * 1024).unwrap();
+    3009
+}
 
+#[test]
+fn a_listing_tells_what_lstat_tells() {
+    let dir = tempfile::tempdir().unwrap();
+    let count = fill(dir.path());
     let ctx = ScanContext::unchecked();
     let entries = listed(dir.path(), &ctx);
-    assert_eq!(entries.len(), 3009);
+    assert_eq!(entries.len(), count);
     assert_eq!(without_sharing(&entries), one_by_one(dir.path(), &ctx));
     assert_eq!(ctx.take_findings(), Default::default());
 }
@@ -102,8 +107,56 @@ mod bulk_read {
         unsafe { libc::clonefile(from.as_ptr(), to.as_ptr(), 0) == 0 }
     }
 
-    /// The listing itself answers here: a silent fall back to the slow way
-    /// would pass every other test.
+    fn on_apfs(dir: &Path) -> bool {
+        let mut volume: libc::statfs = unsafe { std::mem::zeroed() };
+        let path = CString::new(dir.as_os_str().as_bytes()).unwrap();
+        // SAFETY: a NUL-terminated path and a struct that outlive the call.
+        assert_eq!(unsafe { libc::statfs(path.as_ptr(), &mut volume) }, 0);
+        let apfs = volume
+            .f_fstypename
+            .map(|byte| byte as u8)
+            .starts_with(b"apfs\0");
+        if !apfs {
+            eprintln!("skipped: the temp dir is not on APFS");
+        }
+        apfs
+    }
+
+    /// The bulk listing itself answers here, never the slow way behind it. The
+    /// resource fork and the compressed file keep blocks outside their data.
+    #[test]
+    fn the_bulk_listing_tells_what_lstat_tells() {
+        let dir = tempfile::tempdir().unwrap();
+        if !on_apfs(dir.path()) {
+            return;
+        }
+        let at = |name: &str| dir.path().join(name);
+        let mut count = fill(dir.path());
+        fs::write(at("forked"), vec![7; 5000]).unwrap();
+        fs::write(at("forked/..namedfork/rsrc"), vec![7; 300_000]).unwrap();
+        fs::write(at("text"), "compress me ".repeat(100_000)).unwrap();
+        let packed = std::process::Command::new("/usr/bin/ditto")
+            .arg("--hfsCompression")
+            .args([at("text"), at("packed")])
+            .status()
+            .unwrap();
+        assert!(packed.success());
+        // Blocks are given out when the data is written back.
+        // SAFETY: takes nothing and returns nothing.
+        unsafe { libc::sync() };
+        count += 3;
+
+        let device = fs::symlink_metadata(dir.path()).unwrap().dev();
+        let mut entries = bulk::list(dir.path(), device, &mut Buffer::default()).unwrap();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(entries.len(), count);
+        let ctx = ScanContext::unchecked();
+        assert_eq!(without_sharing(&entries), one_by_one(dir.path(), &ctx));
+        let size = |name: &str| fs::symlink_metadata(at(name)).unwrap().blocks() * 512;
+        assert!(size("forked") >= 300_000, "the fork takes blocks");
+        assert!(size("packed") < size("text"), "the copy is compressed");
+    }
+
     #[test]
     fn a_listing_knows_clones_as_the_query_for_one_file_does() {
         let dir = tempfile::tempdir().unwrap();
@@ -162,12 +215,57 @@ mod bulk_read {
         assert_eq!(*entry, Entry::Folder { dev: mounted });
     }
 
-    /// A record cut short is refused, never read past its end.
+    /// A record for a file, laid out as the kernel's but with no spare bytes.
+    fn file_record() -> Vec<u8> {
+        let common = libc::ATTR_CMN_RETURNED_ATTRS
+            | libc::ATTR_CMN_NAME
+            | libc::ATTR_CMN_DEVID
+            | libc::ATTR_CMN_OBJTYPE
+            | libc::ATTR_CMN_MODTIME
+            | libc::ATTR_CMN_FILEID;
+        let file = libc::ATTR_FILE_LINKCOUNT | libc::ATTR_FILE_ALLOCSIZE;
+        let values: [&[u8]; 14] = [
+            &common.to_ne_bytes(),
+            &0u32.to_ne_bytes(),
+            &0u32.to_ne_bytes(),
+            &file.to_ne_bytes(),
+            &0u32.to_ne_bytes(),
+            // The name: 52 bytes on from here, 5 long with its NUL.
+            &52i32.to_ne_bytes(),
+            &5u32.to_ne_bytes(),
+            &7i32.to_ne_bytes(),
+            &1u32.to_ne_bytes(),
+            &1_700_000_000i64.to_ne_bytes(),
+            &0i64.to_ne_bytes(),
+            &42u64.to_ne_bytes(),
+            &2u32.to_ne_bytes(),
+            &8192i64.to_ne_bytes(),
+        ];
+        let mut record = (4 + values.iter().map(|v| v.len()).sum::<usize>() as u32 + 5)
+            .to_ne_bytes()
+            .to_vec();
+        values.iter().for_each(|v| record.extend_from_slice(v));
+        record.extend_from_slice(b"name\0");
+        record
+    }
+
+    /// A record cut short anywhere is refused, never read past its end.
     #[test]
     fn a_short_record_is_refused() {
-        for length in 0..64 {
-            assert!(bulk::parse(&vec![0xFF; length]).is_none(), "{length}");
-            assert!(bulk::parse(&vec![0; length]).is_none(), "{length}");
+        let record = file_record();
+        let parsed = bulk::parse(&record).unwrap();
+        assert_eq!(parsed.name, "name");
+        let file = SeenFile {
+            dev: 7,
+            ino: 42,
+            nlink: 2,
+            allocated: 8192,
+            mtime: 1_700_000_000,
+            sharing: None,
+        };
+        assert_eq!(parsed.entry, Some(Entry::File(file)));
+        for length in 0..record.len() {
+            assert!(bulk::parse(&record[..length]).is_none(), "{length}");
         }
     }
 }

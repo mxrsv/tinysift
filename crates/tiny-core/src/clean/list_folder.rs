@@ -70,10 +70,14 @@ impl From<&fs::Metadata> for Entry {
 pub(crate) struct Buffer {
     #[cfg(target_os = "macos")]
     words: Vec<u64>,
+    /// The last device asked about, and whether it holds APFS.
+    #[cfg(target_os = "macos")]
+    apfs: Option<(u64, bool)>,
 }
 
-/// Lists `dir`, a folder on `device`, never following a symlink. Read failures
-/// are recorded in `ctx` under `walk_root`, as `read_entries` records them.
+/// Lists `dir`, a folder on `device`. An entry that is a symlink is never
+/// followed. Read failures are recorded in `ctx` under `walk_root`, as
+/// `read_entries` records them.
 pub(crate) fn list_folder(
     walk_root: &Path,
     dir: &Path,
@@ -101,6 +105,7 @@ mod bulk {
     use std::fs::{self, File};
     use std::io::{self, ErrorKind};
     use std::os::fd::AsRawFd;
+    use std::os::macos::fs::MetadataExt as _;
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::path::{Path, PathBuf};
@@ -110,6 +115,7 @@ mod bulk {
 
     // Missing from the libc crate; values from <sys/attr.h> and <sys/vnode.h>.
     const ATTR_CMN_ERROR: u32 = 0x2000_0000;
+    const SF_DATALESS: u32 = 0x4000_0000;
     const VREG: u32 = 1;
     const VDIR: u32 = 2;
 
@@ -127,11 +133,24 @@ mod bulk {
         device: u64,
         buffer: &mut Buffer,
     ) -> io::Result<Vec<(PathBuf, Entry)>> {
+        if buffer.apfs == Some((device, false)) {
+            return Err(unusable());
+        }
         let folder = fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
             .open(dir)?;
-        if folder.metadata()?.dev() != device {
+        let meta = folder.metadata()?;
+        // A dataless folder's entries are still in the cloud.
+        if meta.dev() != device || meta.st_flags() & SF_DATALESS != 0 {
+            return Err(unusable());
+        }
+        let on_apfs = match buffer.apfs {
+            Some((known, answer)) if known == device => answer,
+            _ => is_apfs(&folder)?,
+        };
+        buffer.apfs = Some((device, on_apfs));
+        if !on_apfs {
             return Err(unusable());
         }
         buffer.words.resize(BUFFER_BYTES / 8, 0);
@@ -147,10 +166,24 @@ mod bulk {
             };
             for _ in 0..count {
                 let (record, after) = split_record(rest).ok_or_else(unusable)?;
-                entries.push(entry(dir, record)?);
+                entries.push(entry(dir, device, record)?);
                 rest = after;
             }
         }
+    }
+
+    /// Only APFS is asked: for a volume without a bulk listing of its own the
+    /// kernel makes one up, which leaves out entries it cannot read and says
+    /// nothing.
+    fn is_apfs(folder: &File) -> io::Result<bool> {
+        // SAFETY: an all-zero `statfs` is valid, and the call only fills it.
+        let mut volume: libc::statfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `folder` is open and `volume` outlives the call.
+        if unsafe { libc::fstatfs(folder.as_raw_fd(), &mut volume) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let name = volume.f_fstypename.map(|byte| byte as u8);
+        Ok(name.starts_with(b"apfs\0"))
     }
 
     fn unusable() -> io::Error {
@@ -230,10 +263,15 @@ mod bulk {
         }
     }
 
-    fn entry(dir: &Path, record: &[u8]) -> io::Result<(PathBuf, Entry)> {
+    fn entry(dir: &Path, device: u64, record: &[u8]) -> io::Result<(PathBuf, Entry)> {
         let parsed = parse(record).ok_or_else(unusable)?;
         let path = dir.join(parsed.name);
         let entry = match parsed.entry {
+            // A folder of another device is passed over, so `lstat` confirms it.
+            Some(Entry::Folder { dev }) if dev != device => None,
+            told => told,
+        };
+        let entry = match entry {
             Some(entry) => entry,
             None => Entry::from(&fs::symlink_metadata(&path)?),
         };
