@@ -39,7 +39,7 @@ import TinyEngine
         try check(state.clean.phase == .scanning, "closing the sheet does not stop the scan")
         await scan?.value
         let log = await engine.callLog
-        try check(log.allSatisfy { $0 == "discover" }, "nothing but a scan ran: \(log)")
+        try check(log.first == "discover" && Set(log).isSubset(of: ["discover", "protection"]), "nothing but a scan and its read of the Kept rules ran: \(log)")
     }
 
     private static func theCardsGoThroughOnce() async throws {
