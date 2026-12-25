@@ -13,7 +13,7 @@ use std::time::Duration;
 use crate::login_items::deny::CODESIGN;
 use crate::login_items::launch_plist;
 use crate::login_items::launchd::{Override, LAUNCHCTL};
-use crate::login_items::{Env, MemoryList, RecordStore, Roots};
+use crate::login_items::{Env, GuardedFolders, MemoryList, RecordStore, Roots};
 use crate::runner::{CommandError, CommandOutcome, CommandOutput, CommandRunner};
 
 pub const UID: u32 = 501;
@@ -29,6 +29,10 @@ pub struct State {
     pub failing: HashSet<&'static str>,
     pub apple_signed: HashSet<PathBuf>,
     pub teams: HashMap<PathBuf, String>,
+    /// `codesign` never answers about these, as while macOS asks.
+    pub unanswered: HashSet<PathBuf>,
+    /// `codesign` answers the Apple test about these, then hangs on the team.
+    pub teamless: HashSet<PathBuf>,
     next_pid: u32,
 }
 
@@ -164,6 +168,16 @@ impl FakeMac {
 
     fn codesign(&self, args: &[&str]) -> Result<CommandOutcome, CommandError> {
         let state = self.state.lock().unwrap();
+        let hangs = args.last().is_some_and(|path| {
+            state.unanswered.contains(Path::new(path))
+                || (args[0] == "-dv" && state.teamless.contains(Path::new(path)))
+        });
+        if hangs {
+            return Err(CommandError::Timeout {
+                bin: CODESIGN.into(),
+                timeout_ms: 15_000,
+            });
+        }
         match args {
             ["--verify", "-R=anchor apple", "--", path] => {
                 if state.apple_signed.contains(Path::new(path)) {
@@ -292,6 +306,7 @@ impl Fixture {
             runner,
             list,
             store: self.store.clone(),
+            guarded: GuardedFolders::none(),
         }
     }
 }

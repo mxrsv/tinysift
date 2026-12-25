@@ -21,7 +21,8 @@ sift login-items --json    # the same list as JSON
 
 Apple's own items are left out: anything whose program lives under `/System`, `/usr/libexec` or
 `/usr/sbin` or is signed by Apple. An item named `com.apple.…` whose program Apple did not sign is
-listed, marked `not signed by Apple`. An agent run by a shell, Python, Node, Ruby, Perl or
+listed, marked `not signed by Apple`. An item whose signature could not be read, because macOS keeps the
+terminal out of its folder or the check took too long, is marked `not checked`. An agent run by a shell, Python, Node, Ruby, Perl or
 `osascript` is judged by the script it runs, not by the interpreter.
 
 It does not run `sfltool`, which can ask for an administrator password, so what System Settings'
@@ -67,7 +68,7 @@ keys ([`LoginItem`](../../crates/tiny-core/src/login_items/mod.rs)). Per item:
 | `control` | `switchable`, `admin`, `systemSettings`, `unreadable` |
 | `unreadable` | Why the plist could not be read, or `null` |
 | `notAppleSigned` | A `com.apple.…` label whose program Apple did not sign |
-| `signatureChecked` | The signature check ran for it |
+| `signatureChecked` | The signature check judged it; `false` when macOS kept its file closed or the check did not finish |
 | `runsAppExecutable` | Its program is its app's own executable: turning it off leaves it running until you quit the app |
 | `turnedOffByTinysift`, `turnedBackOn` | The desktop app turned it off and it is still off; or something turned it on again since |
 | `isTinysift` | One of TinySift's own items |

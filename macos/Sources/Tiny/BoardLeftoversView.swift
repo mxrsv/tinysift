@@ -49,11 +49,11 @@ struct BoardLeftoversView: View {
                 message(LeftoversCopy.noneTitle)
             } else {
                 BoardToolList(ids: found.apps.map(\.appId), rows: found.apps.count, lazy: true, focus: $focus,
-                              path: { id in found.apps.first { $0.appId == id }?.paths.first }) {
+                              path: { id in found.apps.first { $0.appId == id }?.paths.first }, content: {
                     ForEach(found.apps, id: \.appId) { app in
                         BoardLeftoversRow(leftovers: leftovers, app: app, movable: found.movable, focus: $focus).id(app.appId)
                     }
-                }
+                })
                 if found.movable { footer(count: found.apps.count) }
             }
         }
@@ -129,7 +129,7 @@ struct BoardLeftoversRunView: View {
     @ViewBuilder private func finished(_ report: FfiUninstallReport?) -> some View {
         BoardApplicationsFaceHeader(title: LeftoversCopy.reportTitle(report), text: report.map(UninstallCopy.payoffRecovery) ?? UninstallCopy.unknownDetail,
                                     back: { leftovers.done() }, close: close)
-        BoardToolList(ids: [], rows: report?.results.count ?? 0, focus: $focus, path: { _ in nil }) {
+        BoardToolList(ids: [], rows: report?.results.count ?? 0, focus: $focus, path: { _ in nil }, content: {
             if let report {
                 if let stopped = LeftoversCopy.stopped(report.stopped) {
                     BoardApplicationsBanner(text: stopped) {
@@ -138,7 +138,7 @@ struct BoardLeftoversRunView: View {
                 }
                 ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result, words: LeftoversCopy.outcome) }
             }
-        }
+        })
         HStack(spacing: Theme.Space.s4) {
             Text("Nothing is retried automatically.").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
             Spacer(minLength: Theme.Space.s2)

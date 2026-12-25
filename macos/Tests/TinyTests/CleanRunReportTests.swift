@@ -87,6 +87,9 @@ import TinyEngine
         guard let store = clean.runRecorder.store else { throw CheckFailure(message: "no store") }
         try check(store.directory.path.hasPrefix(FileManager.default.temporaryDirectory.path) && store != CleanRunReportStore.standard(),
                   "checks write into their own temporary folder, never Application Support")
+        // A process with no bundle ID, as these checks are, has no app folder: it once wrote its disk samples into the release app's.
+        try check(CleanRunReportStore.standard(bundleID: nil) == nil && CleanRunReportStore.standard(bundleID: "com.example.app") != nil,
+                  "no bundle ID, no store")
         try check(store.names() == [CleanRunReportStore.name(for: start)], "one file per run, named by its start time: \(store.names())")
         let written = try store.read(store.names()[0])
         try check(written.confirmedFreeBytes == preview.bytesToFree && written.confirmedTrashBytes == preview.bytesToTrash

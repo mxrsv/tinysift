@@ -86,6 +86,10 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   `MachineRecorder.readUsageNow` (core's `machine_usage`, no per-process walk) while one of them is shown in a number style. Never
   add a second sampler or a per-process read for the bar: the app's own CPU with two readings at 1 s is gated by
   [`measure-menu-bar-cpu.sh`](../../scripts/measure-menu-bar-cpu.sh).
+- **Track a write that frees or fills the disk.** The end of a tracked action
+  ([`ActionState.endTracked`](../../macos/Sources/Tiny/ProcessActions.swift)) reads the disk once, for the board's Disk tile and the menu
+  bar alike ([`StorageState.onCapacity`](../../macos/Sources/Tiny/StorageState.swift)). A write outside `beginTracked` leaves both on the
+  old figure for up to a minute.
 - **The item's window can hear every pointer move on screen.** AppKit sometimes leaves the status item's window listening for
   moves in the background, after an enter without its exit (seen 2026-11-27 with two displays, each with a menu bar). Each move
   then resets the cursor, which costs ~15 ms with an Accessibility pointer colour or size. [`BackgroundMouseMoves`](../../macos/Sources/Tiny/BackgroundMouseMoves.swift)
