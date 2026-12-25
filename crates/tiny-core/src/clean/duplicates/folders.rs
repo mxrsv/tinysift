@@ -1,0 +1,497 @@
+//! Identical folders, built from the file groups a scan just found. Two
+//! folders match when they hold the same names at the same places and every
+//! file has the same bytes, at any depth; a folder holding anything the walk
+//! passes over is never offered ([`FolderListing`]). A cheap test on the
+//! files already hashed picks the candidates; only those are listed whole,
+//! and only their small files are still to be read.
+//!
+//! A folder group takes the place of the file groups inside it: the widest
+//! match wins, no folder lies in two groups, and [`cover_files`] leaves no
+//! file to be picked both by itself and with its folder.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::SystemTime;
+
+use rayon::prelude::*;
+
+use crate::clean::folder_listing::FolderListing;
+use crate::clean::freed_size::{union_bytes, SharedBlocks};
+use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
+use crate::clean::private_size::PrivateSize;
+
+use super::figures::{Evaluation, Lock, MemberFigure};
+use super::keeper::{in_low_place, order, suggest_places, suggest_unlocked, KeepReason, Place};
+use super::matcher::{full_hash, DuplicatesWalk, Target};
+use super::{DuplicateGroup, Member};
+
+/// A folder of one file is that file's row, not a folder's.
+const MIN_FILES: u64 = 2;
+
+/// The home's own folders: never a copy of another folder to be moved, only
+/// what is in them.
+const HOME_FOLDERS: &[&str] = &[
+    "Applications",
+    "Desktop",
+    "Documents",
+    "Downloads",
+    "Library",
+    "Movies",
+    "Music",
+    "Pictures",
+    "Public",
+];
+
+/// Folders with the same contents. Exactly one member is the keeper.
+#[derive(Debug, Clone)]
+pub struct FolderGroup {
+    /// Files in each folder, at any depth.
+    pub files: u64,
+    /// Each folder's files' lengths together.
+    pub bytes: u64,
+    /// In path order.
+    pub members: Vec<FolderMember>,
+    /// The suggested keeper, an index into `members`.
+    pub keeper: usize,
+    pub keep_reason: KeepReason,
+}
+
+#[derive(Debug, Clone)]
+pub struct FolderMember {
+    pub path: PathBuf,
+    /// The folder as the scan saw it.
+    pub fingerprint: PathFingerprint,
+    pub created: Option<SystemTime>,
+    pub modified: Option<SystemTime>,
+    /// Everything in it: a move lists it again and takes the folder only
+    /// when nothing changed.
+    pub listing: FolderListing,
+    /// What moving it alone frees.
+    size: PrivateSize,
+    shared: SharedBlocks,
+}
+
+impl FolderGroup {
+    /// The figures with `keeper` staying and the copies at `picked` moving,
+    /// as for a file group. The keeper and locked copies count nothing.
+    pub fn evaluate(&self, keeper: usize, picked: &[usize]) -> Evaluation {
+        let copies = self.all_copies(keeper);
+        let everything: Vec<usize> = (0..self.members.len()).collect();
+        // What `i` adds to moving all of `among`.
+        let adds = |i: usize, among: &[usize]| {
+            let without: Vec<usize> = among.iter().copied().filter(|&m| m != i).collect();
+            self.freed(among).bytes > self.freed(&without).bytes
+        };
+        let members: Vec<MemberFigure> = (0..self.members.len())
+            .map(|i| {
+                let frees = self.members[i].size.bytes;
+                let lock = if i == keeper || frees > 0 || adds(i, &copies) {
+                    None
+                } else if adds(i, &everything) {
+                    Some(Lock::SharesBlocksWithKept)
+                } else {
+                    Some(Lock::SharesBlocksOutside)
+                };
+                MemberFigure {
+                    frees: if i == keeper { 0 } else { frees },
+                    lock,
+                }
+            })
+            .collect();
+        let counted: Vec<usize> = copies
+            .into_iter()
+            .filter(|i| picked.contains(i) && members[*i].lock.is_none())
+            .collect();
+        Evaluation {
+            frees: self.freed(&counted),
+            members,
+        }
+    }
+
+    /// Every folder but the keeper, the whole group's pick.
+    pub fn all_copies(&self, keeper: usize) -> Vec<usize> {
+        (0..self.members.len()).filter(|&i| i != keeper).collect()
+    }
+
+    /// What moving the folders at `which` together frees.
+    fn freed(&self, which: &[usize]) -> PrivateSize {
+        let (shared, upper_bound) = union_bytes(which.iter().map(|&i| &self.members[i].shared));
+        which.iter().fold(
+            PrivateSize {
+                bytes: shared,
+                exact: !upper_bound,
+            },
+            |sum, &i| PrivateSize {
+                bytes: sum.bytes.saturating_add(self.members[i].size.bytes),
+                exact: sum.exact && self.members[i].size.exact,
+            },
+        )
+    }
+}
+
+/// What the scan knows once every listed file is hashed.
+pub(super) struct Hashed<'a> {
+    /// Per set of identical files, its members.
+    pub groups: &'a [Vec<Member>],
+    /// Every path the walk listed, matched or not.
+    pub listed: &'a [PathBuf],
+}
+
+/// The folder groups, widest first. `None` when cancelled.
+pub(super) fn find(
+    walk: &DuplicatesWalk<'_>,
+    device: u64,
+    hashed: &Hashed<'_>,
+    cancel: Option<&AtomicBool>,
+    read: &AtomicU64,
+    progress: &(dyn Fn(u64, u64) + Sync),
+) -> Option<Vec<FolderGroup>> {
+    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
+    let known: BTreeMap<&Path, (usize, &Member)> = hashed
+        .groups
+        .iter()
+        .enumerate()
+        .flat_map(|(at, members)| {
+            members
+                .iter()
+                .flat_map(move |m| m.links().map(move |link| (link.as_path(), (at, m))))
+        })
+        .collect();
+    let candidates = candidates(walk, hashed.listed, &known);
+    let small = SmallFiles::default();
+    let mut taken = Taken::default();
+    let mut found = Vec::new();
+    let total = candidates.len() as u64;
+    for (done, folders) in candidates.into_iter().enumerate() {
+        progress(done as u64, total);
+        let listed: Vec<(PathBuf, FolderListing)> = folders
+            .into_par_iter()
+            .filter(|folder| !taken.overlaps(folder))
+            .filter_map(|folder| {
+                let listing = FolderListing::read(&folder, walk.home, device, cancel)?;
+                (listing.file_count() >= MIN_FILES).then_some((folder, listing))
+            })
+            .collect();
+        for folders in same_shape(listed) {
+            let mut by_contents: BTreeMap<[u8; 32], Vec<(PathBuf, FolderListing)>> =
+                BTreeMap::new();
+            let digests: Vec<_> = folders
+                .into_par_iter()
+                .filter_map(|(folder, listing)| {
+                    let digest = contents(&folder, &listing, walk, &known, &small, cancel, read)?;
+                    Some((digest, folder, listing))
+                })
+                .collect();
+            for (digest, folder, listing) in digests {
+                by_contents
+                    .entry(digest)
+                    .or_default()
+                    .push((folder, listing));
+            }
+            for folders in by_contents.into_values() {
+                if let Some(group) = group_of(folders, walk.home) {
+                    taken.add(&group);
+                    found.push(group);
+                }
+            }
+        }
+        if cancelled() {
+            return None;
+        }
+    }
+    progress(total, total);
+    Some(found)
+}
+
+/// Folders that may match: sets of two or more whose hashed files are the
+/// same at the same places. A folder holding a listed file that has no copy
+/// cannot match another. Sets with more files first, so a folder is looked
+/// at before the ones inside it.
+fn candidates(
+    walk: &DuplicatesWalk<'_>,
+    listed: &[PathBuf],
+    known: &BTreeMap<&Path, (usize, &Member)>,
+) -> Vec<Vec<PathBuf>> {
+    let folders_above = |path: &Path| -> Vec<PathBuf> {
+        path.ancestors()
+            .skip(1)
+            .take_while(|folder| *folder != walk.start && folder.starts_with(walk.start))
+            .map(Path::to_path_buf)
+            .collect()
+    };
+    let mut unmatched: HashSet<PathBuf> = HashSet::new();
+    for path in listed.iter().filter(|p| !known.contains_key(p.as_path())) {
+        for folder in folders_above(path) {
+            if !unmatched.insert(folder) {
+                break;
+            }
+        }
+    }
+    // `known` is in path order, so two folders with the same files feed
+    // their hashers in the same order.
+    let mut hashers: HashMap<PathBuf, (u64, blake3::Hasher)> = HashMap::new();
+    for (path, (group, _)) in known {
+        for folder in folders_above(path) {
+            if unmatched.contains(&folder) {
+                // So is every folder above it.
+                break;
+            }
+            if is_home_folder(&folder, walk.home) {
+                continue;
+            }
+            let Ok(relative) = path.strip_prefix(&folder) else {
+                continue;
+            };
+            let (files, hasher) = hashers.entry(folder.clone()).or_default();
+            *files += 1;
+            feed_path(hasher, relative);
+            hasher.update(&(*group as u64).to_le_bytes());
+        }
+    }
+    let mut sets: HashMap<[u8; 32], (u64, Vec<PathBuf>)> = HashMap::new();
+    for (folder, (files, hasher)) in hashers {
+        let set = sets.entry(*hasher.finalize().as_bytes()).or_default();
+        set.0 = files;
+        set.1.push(folder);
+    }
+    let mut sets: Vec<(u64, Vec<PathBuf>)> = sets
+        .into_values()
+        .filter(|(_, folders)| folders.len() > 1)
+        .collect();
+    for (_, folders) in &mut sets {
+        folders.sort_by_cached_key(|f| (f.components().count(), f.clone()));
+    }
+    sets.sort_by_cached_key(|(files, folders)| {
+        (
+            std::cmp::Reverse(*files),
+            folders[0].components().count(),
+            folders[0].clone(),
+        )
+    });
+    sets.into_iter().map(|(_, folders)| folders).collect()
+}
+
+fn is_home_folder(folder: &Path, home: &Path) -> bool {
+    folder.parent() == Some(home)
+        && folder.file_name().is_some_and(|name| {
+            HOME_FOLDERS
+                .iter()
+                .any(|own| name.eq_ignore_ascii_case(own))
+        })
+}
+
+fn feed_path(hasher: &mut blake3::Hasher, relative: &Path) {
+    let bytes = relative.as_os_str().as_encoded_bytes();
+    hasher.update(&(bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
+}
+
+/// Sets of two or more with the same names, kinds and lengths.
+fn same_shape(listed: Vec<(PathBuf, FolderListing)>) -> Vec<Vec<(PathBuf, FolderListing)>> {
+    let mut sets: Vec<Vec<(PathBuf, FolderListing)>> = Vec::new();
+    for item in listed {
+        match sets.iter_mut().find(|set| set[0].1.same_shape(&item.1)) {
+            Some(set) => set.push(item),
+            None => sets.push(vec![item]),
+        }
+    }
+    sets.retain(|set| set.len() > 1);
+    sets
+}
+
+/// Files under the scan's floor, each read once: when a pair of folders is
+/// no group, the folders inside it are compared next.
+#[derive(Default)]
+struct SmallFiles(Mutex<HashMap<FileIdentity, (PathFingerprint, [u8; 32])>>);
+
+impl SmallFiles {
+    fn hash(
+        &self,
+        path: &Path,
+        fingerprint: &PathFingerprint,
+        length: u64,
+        cancel: Option<&AtomicBool>,
+        read: &AtomicU64,
+    ) -> Option<[u8; 32]> {
+        let identity = fingerprint.identity();
+        let known = || self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((seen, digest)) = known().get(&identity) {
+            if seen == fingerprint {
+                return Some(*digest);
+            }
+        }
+        let target = Target {
+            path,
+            identity,
+            length,
+        };
+        let digest = full_hash(&target, cancel, read, &|_| {}).ok()??;
+        known().insert(identity, (fingerprint.clone(), digest));
+        Some(digest)
+    }
+}
+
+/// A hash of every name and every file's bytes in the folder. A file the
+/// scan hashed stands for its group, as long as it is still that file; any
+/// other is read now. `None` when one cannot be vouched for.
+fn contents(
+    folder: &Path,
+    listing: &FolderListing,
+    walk: &DuplicatesWalk<'_>,
+    known: &BTreeMap<&Path, (usize, &Member)>,
+    small: &SmallFiles,
+    cancel: Option<&AtomicBool>,
+    read: &AtomicU64,
+) -> Option<[u8; 32]> {
+    let mut hasher = blake3::Hasher::new();
+    for entry in listing.entries() {
+        feed_path(&mut hasher, &entry.relative);
+        let Some(length) = entry.length else {
+            hasher.update(b"d");
+            continue;
+        };
+        let path = folder.join(&entry.relative);
+        if let Some((group, member)) = known.get(path.as_path()) {
+            if member.fingerprint != entry.fingerprint {
+                return None;
+            }
+            hasher.update(b"g");
+            hasher.update(&(*group as u64).to_le_bytes());
+        } else if walk.lists(&path, length) || walk.ignores(&path, folder) {
+            // New since the walk, unreadable then, or left alone by the
+            // user's `.tinyignore`.
+            return None;
+        } else {
+            let digest = small.hash(&path, &entry.fingerprint, length, cancel, read)?;
+            hasher.update(b"f");
+            hasher.update(&digest);
+        }
+    }
+    Some(*hasher.finalize().as_bytes())
+}
+
+/// The group of `folders`, which hold the same; `None` when moving copies
+/// would free nothing whichever well-placed one stays.
+fn group_of(mut folders: Vec<(PathBuf, FolderListing)>, home: &Path) -> Option<FolderGroup> {
+    folders.sort_by(|a, b| a.0.cmp(&b.0));
+    let members: Vec<FolderMember> = folders
+        .into_iter()
+        .filter_map(|(path, listing)| {
+            let meta = std::fs::symlink_metadata(&path).ok()?;
+            let (size, shared) = listing.measure(&path).ok()?;
+            Some(FolderMember {
+                fingerprint: listing.entries()[0].fingerprint.clone(),
+                created: meta.created().ok(),
+                modified: meta.modified().ok(),
+                path,
+                listing,
+                size,
+                shared,
+            })
+        })
+        .collect();
+    if members.len() < 2 {
+        return None;
+    }
+    let places: Vec<Place<'_>> = members
+        .iter()
+        .map(|m| Place {
+            path: &m.path,
+            created: m.created,
+        })
+        .collect();
+    let (keeper, keep_reason) = suggest_places(&places, home);
+    let order = order(&places, home);
+    let mut group = FolderGroup {
+        files: members[0].listing.file_count(),
+        bytes: members[0].listing.bytes(),
+        members,
+        keeper,
+        keep_reason,
+    };
+    let frees = |group: &FolderGroup, keeper| {
+        group
+            .evaluate(keeper, &group.all_copies(keeper))
+            .frees
+            .bytes
+    };
+    if frees(&group, keeper) == 0 {
+        // As for a file group: keep one whose blocks stay anyway, never one
+        // in a worse place than the usual keeper.
+        let low = |i: usize| in_low_place(&group.members[i].path, home);
+        let other = order
+            .into_iter()
+            .find(|&i| (low(keeper) || !low(i)) && frees(&group, i) > 0)?;
+        group.keeper = other;
+        group.keep_reason = KeepReason::SharesSpaceOutside;
+    }
+    Some(group)
+}
+
+/// The folders of the groups found so far.
+#[derive(Default)]
+struct Taken {
+    /// Each folder, and whether it is its group's suggested keeper.
+    folders: HashMap<PathBuf, bool>,
+    /// Every folder that holds one.
+    above: HashSet<PathBuf>,
+}
+
+impl Taken {
+    fn add(&mut self, group: &FolderGroup) {
+        for (i, member) in group.members.iter().enumerate() {
+            self.folders.insert(member.path.clone(), i == group.keeper);
+            self.above
+                .extend(member.path.ancestors().skip(1).map(Path::to_path_buf));
+        }
+    }
+
+    /// True for a folder in a group, inside one or around one.
+    fn overlaps(&self, folder: &Path) -> bool {
+        self.above.contains(folder) || self.holding(folder).is_some()
+    }
+
+    /// Whether the taken folder at or above `path` is a suggested keeper;
+    /// `None` when there is no such folder.
+    fn holding(&self, path: &Path) -> Option<bool> {
+        path.ancestors()
+            .find_map(|folder| self.folders.get(folder).copied())
+    }
+}
+
+/// Takes the files of `folders` out of the file groups. A group wholly
+/// inside them goes; one with copies elsewhere keeps those and one member
+/// inside a suggested keeper folder, locked: the copies elsewhere can go
+/// because it stays, and it goes only with its folder.
+pub(super) fn cover_files(groups: &mut Vec<DuplicateGroup>, folders: &[FolderGroup], home: &Path) {
+    let mut taken = Taken::default();
+    for group in folders {
+        taken.add(group);
+    }
+    if taken.folders.is_empty() {
+        return;
+    }
+    let inside = |m: &Member| m.links().any(|link| taken.holding(link).is_some());
+    let stays = |m: &Member| m.links().any(|link| taken.holding(link) == Some(true));
+    groups.retain_mut(|group| {
+        if !group.members.iter().any(inside) {
+            return true;
+        }
+        let representative = group.members.iter().find(|m| stays(m)).cloned();
+        group.members.retain(|m| !inside(m));
+        if group.members.is_empty() {
+            return false;
+        }
+        if let Some(mut member) = representative {
+            member.in_folder_group = true;
+            group.members.push(member);
+        }
+        if group.members.len() < 2 {
+            return false;
+        }
+        group.members.sort_by(|a, b| a.path.cmp(&b.path));
+        suggest_unlocked(group, home)
+    });
+}
