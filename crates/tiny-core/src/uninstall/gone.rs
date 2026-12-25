@@ -242,7 +242,13 @@ pub fn present_apps(
         path.starts_with(&library) && !((full_access || !is_contained(path)) && is_bundle(path))
     };
     let mut programs = spotlight.paths;
-    programs.retain(|path| !is_data(path));
+    // One with an identifier is a real application: it is not opened to tell.
+    let data: HashSet<&PathBuf> = spotlight
+        .unidentified
+        .iter()
+        .filter(|path| is_data(path))
+        .collect();
+    programs.retain(|path| !data.contains(path));
     let mut names: HashSet<String> = programs.iter().filter_map(|app| plain_name(app)).collect();
     if full_access {
         // Those outside the app folders; macOS's own are in their folders.
@@ -1895,6 +1901,9 @@ mod tests {
              {}   kMDItemCFBundleIdentifier = (null)\n",
             home.path("WebKit/com.acme.app").display(),
             nameless.display()
+        ) + &format!(
+            "{}   kMDItemCFBundleIdentifier = org.x.y\n",
+            home.path("Containers/org.vm.Host/Data/Paint.app").display()
         );
         let runner = MockRunner::new().with_exit(
             "mdfind",
@@ -1910,5 +1919,8 @@ mod tests {
         // The data folder is no program, or it would keep itself off the list.
         assert!(!present.runs_from(&home.path("WebKit/com.acme.app")));
         assert!(present.runs_from(Path::new("/Tools")));
+        // One with an identifier counts wherever it is, by its name too.
+        assert!(present.uses_name("Paint"));
+        assert!(present.runs_from(&home.path("Containers/org.vm.Host")));
     }
 }
