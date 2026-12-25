@@ -1,6 +1,7 @@
 //! Records and enums the cleanup API exposes to Swift, mirroring core data.
 
 use crate::lossy;
+use tiny_core::clean::background_tool::{ToolState, ToolStop};
 use tiny_core::clean::checked_execute::{ItemOutcome, SkipReason, StopReason};
 use tiny_core::clean::finder_trash::TrashError;
 use tiny_core::clean::providers::{ReportOnly, Section};
@@ -294,6 +295,78 @@ pub struct FfiCleanCategory {
     /// far less, and is never part of a sure figure.
     #[uniffi(default = false)]
     pub prunes: bool,
+    /// Folders left out because their app runs. None is a candidate and no
+    /// total counts one: only a scan after the app quits offers it.
+    #[uniffi(default = [])]
+    pub held: Vec<FfiHeldCache>,
+}
+
+/// A cache folder left out of a scan because `process` was running.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiHeldCache {
+    pub path: String,
+    /// The process name found running, as in `FfiCategoryStatus::AppRunning`.
+    pub process: String,
+    /// What the folder held at the scan; the app may still be writing to it.
+    pub size_bytes: u64,
+}
+
+/// What can be done about a background tool that holds a cache.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiToolState {
+    /// It runs, and no build that may use it does.
+    Stoppable,
+    /// A build that may use it runs: stopping the tool could fail it.
+    InUse {
+        by: String,
+    },
+    NotRunning,
+    /// Not a tool TinySift stops, or its command was not found.
+    Unsupported,
+    /// A process check gave no answer, so nothing may be stopped.
+    Unknown {
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiToolStop {
+    /// No process of that name is left.
+    Stopped,
+    /// Nothing was run, and why.
+    Refused {
+        state: FfiToolState,
+    },
+    /// The command ran and the tool is still there.
+    StillRunning,
+    Failed {
+        detail: String,
+    },
+}
+
+impl From<ToolState> for FfiToolState {
+    fn from(state: ToolState) -> Self {
+        match state {
+            ToolState::Stoppable => Self::Stoppable,
+            ToolState::InUse { by } => Self::InUse { by },
+            ToolState::NotRunning => Self::NotRunning,
+            ToolState::Unsupported => Self::Unsupported,
+            ToolState::Unknown { detail } => Self::Unknown { detail },
+        }
+    }
+}
+
+impl From<ToolStop> for FfiToolStop {
+    fn from(stop: ToolStop) -> Self {
+        match stop {
+            ToolStop::Stopped => Self::Stopped,
+            ToolStop::Refused(state) => Self::Refused {
+                state: state.into(),
+            },
+            ToolStop::StillRunning => Self::StillRunning,
+            ToolStop::Failed { detail } => Self::Failed { detail },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

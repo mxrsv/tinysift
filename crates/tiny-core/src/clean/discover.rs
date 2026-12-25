@@ -8,11 +8,13 @@
 //!   `--include-destructive` adds Destructive.
 
 use crate::error::Result;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use super::freed_size::SharedBlocks;
+use super::fs_safe::size_all_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, CleanProvider};
@@ -53,6 +55,17 @@ pub struct CheckedItem {
     pub shared: SharedBlocks,
 }
 
+/// A cache folder left out because its app runs. It is never a candidate:
+/// only a scan after the app quits can offer it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldCache {
+    pub path: PathBuf,
+    /// The process name found running.
+    pub process: String,
+    /// What the folder held at the scan. The app may still be writing to it.
+    pub size: u64,
+}
+
 #[derive(Debug, Clone)]
 pub enum CategoryOutcome {
     Found {
@@ -65,6 +78,8 @@ pub enum CategoryOutcome {
         /// discovery only, `trash_plan::protected_reason`), or a safety
         /// check could not answer (`ScanContext::note_refused`).
         refused: Vec<(PathBuf, String)>,
+        /// Folders left out because their app runs, without the empty ones.
+        held: Vec<HeldCache>,
     },
     /// The owning app is running, so the category was not scanned.
     AppRunning { app: String },
@@ -228,8 +243,14 @@ fn cli_discovery(
                 unreadable,
                 refused,
                 items,
+                held,
                 ..
             } => {
+                let running: std::collections::BTreeSet<&str> =
+                    held.iter().map(|folder| folder.process.as_str()).collect();
+                for app in running {
+                    note(false, format!("left out while {app} is running"));
+                }
                 let partial = unreadable.len()
                     + items
                         .iter()
@@ -367,7 +388,11 @@ pub fn discover_checked_counting(
             Some(provider.id()),
         );
         let outcome = discover_one(provider.as_ref(), ctx);
-        let findings = ctx.take_findings();
+        let mut findings = ctx.take_findings();
+        let held = match &outcome {
+            Some(Ok(_)) => sized_held(std::mem::take(&mut findings.held), ctx),
+            _ => Vec::new(),
+        };
         if ctx.is_cancelled() {
             // The provider's walk stopped early; its result is partial.
             return CheckedDiscovery {
@@ -376,7 +401,7 @@ pub fn discover_checked_counting(
             };
         }
         let outcome = match outcome {
-            Some(Ok(items)) => found(items, findings, |path| {
+            Some(Ok(items)) => found(items, findings, held, |path| {
                 let home = ctx.protected_home()?;
                 protected_reason(path, Some(home), provider.roots_from_tool_output())
             }),
@@ -477,12 +502,14 @@ fn discover_one(
 fn found(
     items: Vec<CleanItem>,
     findings: super::scan_context::ScanFindings,
+    mut held: Vec<HeldCache>,
     protected: impl Fn(&std::path::Path) -> Option<String>,
 ) -> CategoryOutcome {
     let mut unreadable = findings.unreadable;
     let mut shared = findings.shared;
     let mut refused: Vec<(PathBuf, String)> = findings.refused.into_iter().collect();
     let mut kept = Vec::new();
+    held.retain(|folder| protected(&folder.path).is_none());
     for item in items {
         match protected(&item.path) {
             Some(reason) => refused.push((item.path, reason)),
@@ -499,7 +526,31 @@ fn found(
         unreadable: unreadable.into_iter().collect(),
         roots: findings.roots.into_iter().collect(),
         refused,
+        held,
     }
+}
+
+/// The held folders with their sizes. A context of its own reads them, so
+/// what one could not read never marks the category as partly read. Empty
+/// folders and a cancelled scan's are left out.
+fn sized_held(held: BTreeMap<PathBuf, String>, ctx: &ScanContext<'_>) -> Vec<HeldCache> {
+    if held.is_empty() || ctx.is_cancelled() {
+        return Vec::new();
+    }
+    let paths: Vec<&Path> = held.keys().map(PathBuf::as_path).collect();
+    let sizes = size_all_checked(&paths, &ScanContext::worker(ctx.cancel_flag()));
+    if ctx.is_cancelled() {
+        return Vec::new();
+    }
+    held.iter()
+        .zip(sizes)
+        .filter(|(_, size)| *size > 0)
+        .map(|((path, process), size)| HeldCache {
+            path: path.clone(),
+            process: process.clone(),
+            size,
+        })
+        .collect()
 }
 
 #[cfg(test)]

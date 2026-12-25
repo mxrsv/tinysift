@@ -43,6 +43,10 @@ pub struct ScanFindings {
     /// Paths found but never offered because a safety check could not
     /// answer, with why.
     pub refused: BTreeMap<PathBuf, String>,
+    /// Cache folders left out only because their app runs, with the process
+    /// name that was found running. Unlike `refused`, a scan after that app
+    /// quits offers them.
+    pub held: BTreeMap<PathBuf, String>,
 }
 
 impl ScanFindings {
@@ -60,6 +64,7 @@ impl ScanFindings {
         self.size_upper_bound.extend(other.size_upper_bound);
         self.shared.extend(other.shared);
         self.refused.extend(other.refused);
+        self.held.extend(other.held);
     }
 }
 
@@ -227,6 +232,21 @@ impl<'a> ScanContext<'a> {
             .borrow_mut()
             .refused
             .insert(path.to_path_buf(), reason);
+    }
+
+    /// The first of `apps` known to be running, which holds a path back
+    /// during discovery ([`Self::known_running`]).
+    pub fn first_running<'n>(&self, apps: &[&'n str]) -> Option<&'n str> {
+        apps.iter().copied().find(|app| self.known_running(app))
+    }
+
+    /// Records a folder the provider would offer if `process` did not run.
+    /// Its size is read once the provider is done (`discover::sized_held`).
+    pub fn note_held(&self, path: &Path, process: &str) {
+        self.findings
+            .borrow_mut()
+            .held
+            .insert(path.to_path_buf(), process.to_string());
     }
 
     pub fn note_size_upper_bound(&self, item: &Path) {

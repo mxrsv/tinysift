@@ -415,11 +415,9 @@ impl UserCaches {
         self.resolve(&ids);
         let mut candidates = Vec::new();
         for (path, name) in paths {
-            if self
-                .path_gate_apps(home, &name, &path)
-                .iter()
-                .any(|a| ctx.known_running(a))
-            {
+            let apps = self.path_gate_apps(home, &name, &path);
+            if let Some(app) = apps.iter().find(|app| ctx.known_running(app)) {
+                ctx.note_held(&path, app);
                 continue;
             }
             let owner = match known_tool(&name) {
@@ -740,6 +738,10 @@ mod tests {
         let items = caches.list_caches(&ctx, &root).unwrap();
         assert_eq!(names(&items), vec!["BraveSoftware"], "Chrome is running");
         assert_eq!(
+            ctx.take_findings().held[&root.join("Google")],
+            "Google Chrome"
+        );
+        assert_eq!(
             items[0].evidence,
             vec![Evidence::OwningApp {
                 name: "Brave Browser".into()
@@ -756,6 +758,22 @@ mod tests {
             }]
         );
         assert_eq!(caches.item_apps(&google.path), vec!["Google Chrome"]);
+        cleanup(&root);
+    }
+
+    #[test]
+    fn a_running_sccache_server_holds_its_cache() {
+        let root = fixture("sccache", &["Mozilla.sccache"]);
+        let running = MockChecker::with_running(["sccache"]);
+        let ctx = ScanContext::new(None, &running);
+        let items = provider(MockRunner::new())
+            .list_caches(&ctx, &root)
+            .unwrap();
+        assert!(items.is_empty());
+        assert_eq!(
+            ctx.take_findings().held[&root.join("Mozilla.sccache")],
+            "sccache"
+        );
         cleanup(&root);
     }
 

@@ -317,6 +317,7 @@ mod checked {
                         unreadable: Vec::new(),
                         roots: Vec::new(),
                         refused: Vec::new(),
+                        held: Vec::new(),
                     },
                 ),
                 category(
@@ -326,6 +327,7 @@ mod checked {
                         unreadable: vec![(PathBuf::from("/m"), note)],
                         roots: Vec::new(),
                         refused: Vec::new(),
+                        held: Vec::new(),
                     },
                 ),
                 category(
@@ -503,6 +505,67 @@ mod checked {
         );
     }
 
+    /// Offers `/free` and holds what its fixture says.
+    struct Holding(Vec<(PathBuf, &'static str)>);
+
+    impl CleanProvider for Holding {
+        fn id(&self) -> &'static str {
+            "holding"
+        }
+        fn label(&self) -> &'static str {
+            "holding"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Safe
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+            for (path, app) in &self.0 {
+                ctx.note_held(path, app);
+            }
+            Ok(Vec::new())
+        }
+        fn execute(&self, _: &[CleanItem], _: ExecAction) -> Result<ExecReport> {
+            unreachable!("discovery tests never execute")
+        }
+    }
+
+    #[test]
+    fn a_held_folder_has_its_size_and_app_and_is_no_item() {
+        let home = tempfile::tempdir().unwrap();
+        let full = home.path().join("full");
+        let empty = home.path().join("empty");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(full.join("f"), vec![1u8; 8192]).unwrap();
+        // The home itself is protected, held or not.
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Holding(vec![
+            (full.clone(), "Google Chrome"),
+            (empty, "Slack"),
+            (home.path().to_path_buf(), "Arc"),
+        ]))];
+        let ctx = ScanContext::unchecked().refusing_protected_paths(home.path().to_path_buf());
+        let report = discover_checked(&providers, &ctx, None);
+        match outcome(&report, "holding") {
+            CategoryOutcome::Found {
+                items,
+                held,
+                refused,
+                unreadable,
+                ..
+            } => {
+                assert!(items.is_empty() && refused.is_empty() && unreadable.is_empty());
+                assert_eq!(held.len(), 1);
+                assert_eq!(held[0].path, full);
+                assert_eq!(held[0].process, "Google Chrome");
+                assert!(held[0].size >= 8192);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
     /// Gated on two apps through `quit_apps`, like the simulator categories.
     struct TwoApps;
 
@@ -581,7 +644,12 @@ mod checked {
         };
         let mut findings = crate::clean::scan_context::ScanFindings::default();
         findings.size_upper_bound.insert(PathBuf::from("/x/hfs"));
-        match found(vec![item("/x/hfs"), item("/x/apfs")], findings, |_| None) {
+        match found(
+            vec![item("/x/hfs"), item("/x/apfs")],
+            findings,
+            Vec::new(),
+            |_| None,
+        ) {
             CategoryOutcome::Found { items, .. } => {
                 let flags: Vec<bool> = items.iter().map(|i| i.size_is_upper_bound).collect();
                 assert_eq!(flags, vec![true, false]);
@@ -700,6 +768,7 @@ fn cli_adapter_refuses_both_category_and_candidate_unreadable_results() {
             },
             roots: vec![PathBuf::from("/fixture")],
             refused: Vec::new(),
+            held: Vec::new(),
         };
         let result = cli_discovery(
             CheckedDiscovery {
