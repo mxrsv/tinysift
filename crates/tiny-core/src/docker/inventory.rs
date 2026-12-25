@@ -3,18 +3,31 @@
 //! and volumes from `container inspect`.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
+use super::builders::{Builder, Builders, VolumeRole};
 use super::{is_unreachable, parse_human_size, Engine, EngineState, SCAN_TIMEOUT};
 use crate::runner::CommandRunner;
 
 /// `volume inspect` of what tells one volume from another.
 pub(super) const VOLUME_IDENTITY: &str = "{{.Name}}\t{{.CreatedAt}}\t{{json .Labels}}";
 
+/// `image inspect` of when an image got its last tag on this Mac.
+pub(super) const LAST_TAGGED: &str =
+    "{{.Id}}\t{{json .Metadata.LastTagTime}}\t{{len .RepoDigests}}";
+
+/// `info` of where the engine keeps its images.
+pub(super) const IMAGE_STORE: &str = "{{json .DriverStatus}}";
+
 /// Build cache unused this long is what a removal takes.
 pub(super) const CACHE_AGE: Duration = Duration::from_secs(168 * 60 * 60);
+
+/// An image no container uses is old this many days after its last pull or
+/// build here.
+const OLD_IMAGE_DAYS: u64 = 30;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
@@ -31,8 +44,23 @@ pub struct Image {
     pub shared_bytes: u64,
     /// Docker's words for its age (`2 months ago`).
     pub created: String,
+    /// Whole days since it was last pulled or built on this Mac, or given
+    /// another tag. `created` is its publisher's date and says nothing of
+    /// that. `docker run` leaves this alone, so an old image can still be one
+    /// in use. `None` where the engine does not say ([`last_tagged`]).
+    pub tagged_days: Option<u64>,
     /// Ids of the containers made from it.
     pub containers: Vec<String>,
+}
+
+impl Image {
+    /// Tagged, in no container, and not pulled or built for 30 days. Only a
+    /// suggestion: nothing says the image will not be run again.
+    pub fn is_old_and_unused(&self) -> bool {
+        !self.tags.is_empty()
+            && self.containers.is_empty()
+            && self.tagged_days.is_some_and(|days| days >= OLD_IMAGE_DAYS)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +101,7 @@ pub struct Volume {
     pub identity: String,
     /// Ids of the containers that mount it.
     pub containers: Vec<String>,
+    pub role: VolumeRole,
 }
 
 /// Records, in two buckets: what a removal takes and what it keeps. Bytes a
@@ -86,9 +115,23 @@ pub struct BuildCache {
     pub recent_bytes: u64,
 }
 
+impl BuildCache {
+    pub(super) fn add(&mut self, bytes: u64, stale: bool) {
+        if stale {
+            self.stale_records += 1;
+            self.stale_bytes += bytes;
+        } else {
+            self.recent_records += 1;
+            self.recent_bytes += bytes;
+        }
+    }
+}
+
 /// Docker's own totals (`system df`). Adding rows up does not give them:
 /// images share layers. `build_cache` leaves out what the images already
 /// count, so a layer that only moves from an image to the cache frees nothing.
+/// In an [`Inventory`] it also holds the volumes that are a builder's cache,
+/// which `volumes` then leaves out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DockerSizes {
     pub images: u64,
@@ -110,8 +153,13 @@ pub struct Inventory {
     pub images: Vec<Image>,
     pub containers: Vec<Container>,
     pub volumes: Vec<Volume>,
+    /// The cache of the engine's own builder.
     pub cache: BuildCache,
+    /// The other builders on this engine whose cache could be read.
+    pub builders: Vec<Builder>,
     pub sizes: DockerSizes,
+    /// buildx's folder, read again before a builder is pruned.
+    pub(super) buildx_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,8 +168,14 @@ pub enum Scan {
     Unavailable(EngineState),
 }
 
-/// Lists everything the engine on this Mac holds. Reads only.
-pub fn inventory(runner: &dyn CommandRunner, docker_host: Option<&str>, now: SystemTime) -> Scan {
+/// Lists everything the engine on this Mac holds. Reads only. `buildx_dir` is
+/// buildx's own folder; without it every builder's cache is a plain volume.
+pub fn inventory(
+    runner: &dyn CommandRunner,
+    docker_host: Option<&str>,
+    buildx_dir: Option<&Path>,
+    now: SystemTime,
+) -> Scan {
     if !runner.which("docker") {
         return Scan::Unavailable(EngineState::NotInstalled);
     }
@@ -132,7 +186,7 @@ pub fn inventory(runner: &dyn CommandRunner, docker_host: Option<&str>, now: Sys
     let read = engine.daemon_id(runner).and_then(|daemon| {
         let mut engine = engine.clone();
         engine.daemon = daemon;
-        read_all(runner, engine, now)
+        read_all(runner, engine, buildx_dir, now)
     });
     match read {
         Ok(inventory) => Scan::Ready(Box::new(inventory)),
@@ -192,6 +246,8 @@ struct DfVolume {
 #[serde(rename_all = "PascalCase")]
 struct DfCache {
     size: String,
+    #[serde(default)]
+    cache_type: String,
     in_use: String,
     #[serde(default)]
     shared: String,
@@ -204,10 +260,14 @@ struct DfCache {
 impl DfCache {
     /// Its bytes, or 0 when an image has them too and counts them.
     fn own_bytes(&self) -> u64 {
-        match self.shared.as_str() {
-            "true" => 0,
-            _ => parse_human_size(&self.size).unwrap_or(0),
-        }
+        own_bytes(&self.size, self.shared == "true")
+    }
+}
+
+pub(super) fn own_bytes(size: &str, shared: bool) -> u64 {
+    match shared {
+        true => 0,
+        false => parse_human_size(size).unwrap_or(0),
     }
 }
 
@@ -230,10 +290,11 @@ struct TypeTotal {
 fn read_all(
     runner: &dyn CommandRunner,
     engine: Engine,
+    buildx_dir: Option<&Path>,
     now: SystemTime,
 ) -> Result<Inventory, String> {
     let docker = |args: &[&str]| engine.docker(runner, args, SCAN_TIMEOUT);
-    let (sizes, df) = read_sizes(runner, &engine)?;
+    let (mut sizes, df) = read_sizes(runner, &engine)?;
     let refs: Vec<ImageRef> = lines(&docker(&[
         "images",
         "-a",
@@ -274,9 +335,9 @@ fn read_all(
         })
         .collect();
 
-    let images = df
-        .images
-        .unwrap_or_default()
+    let listed = df.images.unwrap_or_default();
+    let tagged = last_tagged(runner, &engine, &listed);
+    let images = listed
         .into_iter()
         .map(|image| {
             let mut tags: Vec<String> = refs
@@ -299,6 +360,10 @@ fn read_all(
                 unique_bytes: parse_human_size(&image.unique_size).unwrap_or(0),
                 shared_bytes: parse_human_size(&image.shared_size).unwrap_or(0),
                 created: image.created_since,
+                tagged_days: tagged
+                    .get(&image.id)
+                    .and_then(|at| u64::try_from(unix_now(now) - at).ok())
+                    .map(|seconds| seconds / 86_400),
                 id: image.id,
                 tags,
             }
@@ -318,31 +383,82 @@ fn read_all(
             .map(|(name, identity)| (name.to_string(), identity.to_string()))
             .collect::<HashMap<_, _>>()
     };
-    let volumes = listed
+    let builders = Builders::read(runner, &engine, buildx_dir, &containers, now);
+    let volumes: Vec<Volume> = listed
         .into_iter()
         // One that is gone by now answered no inspect.
-        .filter(|v| created.contains_key(&v.name))
-        .map(|v| Volume {
-            bytes: parse_human_size(&v.size),
-            anonymous: label(&v.labels, "com.docker.volume.anonymous").is_some(),
-            identity: created.get(&v.name).cloned().unwrap_or_default(),
-            containers: containers
+        .filter_map(|v| {
+            let identity = created.get(&v.name)?.clone();
+            let users: Vec<&Container> = containers
                 .iter()
                 .filter(|c| c.volumes.contains(&v.name))
-                .map(|c| c.id.clone())
-                .collect(),
-            name: v.name,
+                .collect();
+            let names: Vec<&str> = users.iter().map(|c| c.name.as_str()).collect();
+            let labels = identity.split_once('\t').map_or("", |(_, labels)| labels);
+            Some(Volume {
+                bytes: parse_human_size(&v.size),
+                anonymous: label(&v.labels, "com.docker.volume.anonymous").is_some(),
+                role: builders.role(&v.name, labels, &names),
+                containers: users.iter().map(|c| c.id.clone()).collect(),
+                identity,
+                name: v.name,
+            })
         })
         .collect();
+    let moved: u64 = volumes
+        .iter()
+        .filter(|v| v.role != VolumeRole::Data)
+        .filter_map(|v| v.bytes)
+        .sum();
+    // Docker rounds its total, so the parts can add up to a little more.
+    let moved = moved.min(sizes.volumes);
+    sizes.volumes -= moved;
+    sizes.build_cache += moved;
 
     Ok(Inventory {
         images,
         containers,
         volumes,
         cache: bucket(df.build_cache.unwrap_or_default(), now),
+        builders: builders.read,
         sizes,
+        buildx_dir: buildx_dir.map(Path::to_path_buf),
         engine,
     })
+}
+
+/// When each image was last pulled, built or tagged here, as Unix seconds.
+/// One the engine keeps no time for is left out, and so are all of them when
+/// it does not answer: the list stands without this.
+///
+/// Docker's older image store does not note a pull: a pulled image has no
+/// time, or that of a tag added to it since. There only an image that came
+/// from no registry is dated.
+fn last_tagged(
+    runner: &dyn CommandRunner,
+    engine: &Engine,
+    images: &[DfImage],
+) -> HashMap<String, i64> {
+    if images.is_empty() {
+        return HashMap::new();
+    }
+    let notes_pulls = engine
+        .docker(runner, &["info", "--format", IMAGE_STORE], SCAN_TIMEOUT)
+        .is_ok_and(|status| status.contains("io.containerd.snapshotter"));
+    let mut args = vec!["image", "inspect", "--format", LAST_TAGGED];
+    args.extend(images.iter().map(|image| image.id.as_str()));
+    engine
+        .inspect(runner, &args)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\t');
+            let (id, at, digests) = (parts.next()?, parts.next()?, parts.next()?);
+            let at = rfc3339_seconds(at.trim_matches('"'))?;
+            // The engine's zero time is the year 1.
+            (at > 0 && (notes_pulls || digests == "0")).then(|| (id.to_string(), at))
+        })
+        .collect()
 }
 
 /// The totals, and the `-v` listing they are read with: only that one tells
@@ -382,7 +498,7 @@ fn unreadable(error: serde_json::Error) -> String {
 }
 
 /// One JSON object per line.
-fn lines<T: for<'de> Deserialize<'de>>(text: &str) -> Result<Vec<T>, String> {
+pub(super) fn lines<T: for<'de> Deserialize<'de>>(text: &str) -> Result<Vec<T>, String> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| serde_json::from_str(line).map_err(unreadable))
@@ -417,43 +533,68 @@ fn label(labels: &str, key: &str) -> Option<String> {
         .map(|(_, value)| value.to_string())
 }
 
-/// A record in use, or whose last use cannot be read, counts as recent.
+/// A record in use, one whose last use cannot be read, and one a prune keeps
+/// whatever its age all count as recent.
 fn bucket(records: Vec<DfCache>, now: SystemTime) -> BuildCache {
-    let now = now
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64);
     let mut cache = BuildCache::default();
     for record in records {
-        let bytes = record.own_bytes();
         let at = match record.last_used_at.is_empty() {
             true => &record.created_at,
             false => &record.last_used_at,
         };
-        let stale = record.in_use != "true"
-            && unix_seconds(at).is_some_and(|at| now - at >= CACHE_AGE.as_secs() as i64);
-        if stale {
-            cache.stale_records += 1;
-            cache.stale_bytes += bytes;
-        } else {
-            cache.recent_records += 1;
-            cache.recent_bytes += bytes;
-        }
+        let goes =
+            record.in_use != "true" && record.shared != "true" && !is_kept_type(&record.cache_type);
+        cache.add(record.own_bytes(), goes && is_stale(at, now));
     }
     cache
+}
+
+/// The record types a prune without `--all` leaves; it leaves what an image
+/// shares too.
+pub(super) fn is_kept_type(kind: &str) -> bool {
+    matches!(kind, "frontend" | "internal")
+}
+
+/// Whether `at`, one of Docker's build cache times, is 7 days back or more.
+pub(super) fn is_stale(at: &str, now: SystemTime) -> bool {
+    unix_seconds(at).is_some_and(|at| unix_now(now) - at >= CACHE_AGE.as_secs() as i64)
+}
+
+fn unix_now(now: SystemTime) -> i64 {
+    now.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
 }
 
 /// `2026-12-11 12:30:33.140925148 +0000 UTC` as Unix seconds. Docker prints
 /// build cache times in UTC; any other offset is not read.
 fn unix_seconds(text: &str) -> Option<i64> {
     let mut parts = text.split(' ');
-    let mut date = parts.next()?.split('-').map(|p| p.parse::<i64>().ok());
-    let mut time = parts
-        .next()?
+    let (date, time) = (parts.next()?, parts.next()?);
+    (parts.next()? == "+0000").then(|| civil_seconds(date, time))?
+}
+
+/// `2026-12-11T19:30:35.140925148+07:00`, or with a `Z`, as Unix seconds.
+fn rfc3339_seconds(text: &str) -> Option<i64> {
+    let (date, rest) = text.split_once('T')?;
+    if let Some(time) = rest.strip_suffix('Z') {
+        return civil_seconds(date, time);
+    }
+    let (time, offset) = rest.split_at_checked(rest.find(['+', '-'])?)?;
+    let (hours, minutes) = offset.get(1..)?.split_once(':')?;
+    let ahead = hours.parse::<i64>().ok()? * 3_600 + minutes.parse::<i64>().ok()? * 60;
+    let local = civil_seconds(date, time)?;
+    Some(match offset.starts_with('+') {
+        true => local - ahead,
+        false => local + ahead,
+    })
+}
+
+/// `2026-12-11` and `12:30:33.140925148`, both UTC, as Unix seconds.
+fn civil_seconds(date: &str, time: &str) -> Option<i64> {
+    let mut date = date.split('-').map(|p| p.parse::<i64>().ok());
+    let mut time = time
         .split(':')
         .map(|p| p.split('.').next().and_then(|p| p.parse::<i64>().ok()));
-    if parts.next()? != "+0000" {
-        return None;
-    }
     let (year, month, day) = (date.next()??, date.next()??, date.next()??);
     let (hour, minute, second) = (time.next()??, time.next()??, time.next()??);
     // Days from 1970-01-01 in the proleptic Gregorian calendar.

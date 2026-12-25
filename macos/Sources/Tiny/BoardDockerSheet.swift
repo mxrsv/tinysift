@@ -45,7 +45,7 @@ import TinyEngine
             return "\(runtime) · scanned \(CleanLastScan.age(of: at, at: now))"
         case .unavailable(let scan):
             // The body's title says what is wrong; the caption names the runtime alone where there is one (D119).
-            if case .notRunning(let runtime, _) = scan { return DockerModel.runtimeName(runtime) }
+            if case .notRunning(let runtime, _, _) = scan { return DockerModel.runtimeName(runtime) }
             return ""
         }
     }
@@ -81,6 +81,23 @@ import TinyEngine
         var button: Button?
         /// The runtime that is not running, for `Open <runtime>` (D119) and its icon.
         var runtime: FfiDockerRuntime?
+        /// What that runtime's disk takes on this Mac, read from its file while the engine is off.
+        var disk: Disk?
+        /// The other runtimes with a disk on this Mac.
+        var others: [Other] = []
+
+        struct Disk: Equatable {
+            let figure: String
+            let caption: String
+        }
+
+        struct Other: Equatable, Identifiable {
+            let id: Int
+            let name: String
+            let detail: String
+            let words: String
+            let size: String
+        }
 
         enum Button: Equatable { case scan, scanAgain }
     }
@@ -102,9 +119,12 @@ import TinyEngine
             case .notInstalled(let disk):
                 return Message(title: title, text: disk.map { "A Docker disk of \(CleanFigure.sizeText($0)) is still on this Mac." }
                                ?? "No docker command was found.", button: .scanAgain)
-            case .notRunning(let runtime, _):
-                return Message(title: title, text: "TinySift reads Docker through its engine. Start it, then scan again.", button: .scanAgain,
-                               runtime: runtime)
+            case .notRunning(let runtime, let disk, let others):
+                let start = openableBundleID(runtime) == nil ? "Start it" : "Open it"
+                return Message(title: title, text: disk == nil ? "TinySift reads Docker through its engine. Start it, then scan again."
+                               : "\(start) to see what can go.", button: .scanAgain, runtime: runtime,
+                               disk: disk.map { Message.Disk(figure: CleanFigure.sizeText($0), caption: "used by \(DockerModel.runtimeName(runtime)) on this Mac") },
+                               others: others.enumerated().map { other($0.offset, $0.element) })
             case .remote:
                 return Message(title: title, text: "Nothing was read or changed.", button: .scanAgain)
             case .error(let reason):
@@ -115,12 +135,19 @@ import TinyEngine
         }
     }
 
+    private static func other(_ index: Int, _ disk: FfiDockerDisk) -> Message.Other {
+        var detail = ""
+        if case .colima(let profile) = disk.runtime, profile != "default" { detail = profile }
+        return Message.Other(id: index, name: DockerModel.runtimeName(disk.runtime), detail: detail,
+                             words: "Also on this Mac · \(disk.running ? "running" : "not running")", size: CleanFigure.sizeText(disk.bytes))
+    }
+
     /// The page's title for a scan with no list (`LookDockerPage.title`, which is a view's and not compiled into the checks).
     static func words(of scan: FfiDockerScan) -> String {
         switch scan {
         case .ready: ""
         case .notInstalled: "Docker isn’t on this Mac"
-        case .notRunning(let runtime, _): "\(DockerModel.runtimeName(runtime)) isn’t running"
+        case .notRunning(let runtime, _, _): "\(DockerModel.runtimeName(runtime)) isn’t running"
         case .remote(let host): "Docker points at \(host), not this Mac"
         case .error: "Docker could not be read"
         }
@@ -164,9 +191,21 @@ import TinyEngine
         /// The kind's tick-all; nil where there is none (volumes, nothing tickable, a locked list).
         let tick: SmartCleanCard.Mark?
         let rows: [Row]
+        /// Images only: the heading over the ones no container uses and nothing pulled or built for 30 days; nil with none listed.
+        var old: Old?
         var id: Int { kind.rawValue }
         /// Volumes' line carries the white warning triangle (D118).
         var warns: Bool { kind == .volumes }
+    }
+
+    struct Old: Equatable {
+        static let title = "Old and unused"
+        /// The heading over the images that are left; `Other images` where the engine does not date one of them.
+        let rest: String
+        /// `2 · 3.9 GB`.
+        let note: String
+        /// `Select All`, or `Deselect All` once all are ticked; nil on a locked list.
+        let button: String?
     }
 
     struct Row: Equatable, Identifiable {
@@ -187,8 +226,11 @@ import TinyEngine
         let ticked: Bool
         let control: Control
         /// One of the engine's images, containers or volumes, which `Show N more` counts; an aggregate row (untagged images, shared
-        /// layers, the two cache rows) always shows.
+        /// layers, build cache) always shows.
         let counted: Bool
+        let old: Bool
+        /// `Can’t undo`, on a volume that can be ticked.
+        let badge: String?
     }
 
     static func list(_ docker: DockerState, report: FfiDockerReport) -> List {
@@ -200,18 +242,28 @@ import TinyEngine
         let groups = DockerModel.Kind.allCases.compactMap { kind -> Group? in
             // Untagged images lead the sheet's Images (D200); the page keeps its own order.
             let ofKind = listed.filter { $0.kind == kind }
-            let own = ofKind.filter { $0.id == DockerModel.untaggedID } + ofKind.filter { $0.id != DockerModel.untaggedID }
+            let own = ofKind.filter { $0.id == DockerModel.untaggedID } + ofKind.filter(\.old)
+                + ofKind.filter { $0.id != DockerModel.untaggedID && !$0.old }
             guard !own.isEmpty else { return nil }
             let open = own.filter { $0.lock == nil }
             let ticked = open.filter { docker.ticks.contains($0.id) }.count
             let tick: SmartCleanCard.Mark? = kind == .volumes || open.isEmpty || docker.frozen ? nil
                 : ticked == 0 ? .off : ticked == open.count ? .on : .mixed
-            let count = kind == .cache ? nil : "\(DockerModel.count(kind, in: report, removed: docker.done == nil ? [] : removed))"
+            // The cache's records are not things a person knows; its rows are.
+            let count = kind == .cache ? "\(own.count)" : "\(DockerModel.count(kind, in: report, removed: docker.done == nil ? [] : removed))"
             return Group(kind: kind, count: count, figure: CleanFigure.sizeText(DockerModel.bytes(own)), tick: tick,
-                         rows: own.map { row($0, docker: docker) })
+                         rows: own.map { row($0, docker: docker) }, old: old(own, docker: docker))
         }
         return List(summary: summary(docker, report: report, listed: listed, picked: picked), result: result(docker, rows: rows, picked: picked),
                     problem: docker.problem, groups: groups, footer: footer(docker, rows: rows, picked: picked))
+    }
+
+    private static func old(_ images: [DockerModel.Row], docker: DockerState) -> Old? {
+        let rows = images.filter(\.old)
+        guard !rows.isEmpty else { return nil }
+        let dated = images.filter { $0.id.hasPrefix("i:") && !$0.old }.allSatisfy(\.recent)
+        let all = rows.allSatisfy { docker.ticks.contains($0.id) }
+        return Old(rest: dated ? "Recent or in use" : "Other images", note: "\(rows.count) · \(CleanFigure.sizeText(DockerModel.bytes(rows)))", button: docker.frozen ? nil : all ? "Deselect All" : "Select All")
     }
 
     private static func row(_ row: DockerModel.Row, docker: DockerState) -> Row {
@@ -232,7 +284,8 @@ import TinyEngine
         }
         return Row(id: row.id, name: row.name, detail: row.detail, words: DockerModel.words(row, mark: mark), size: DockerModel.size(row),
                    bytes: row.bytes, sized: row.sized, ticked: ticked && row.lock == nil, control: control,
-                   counted: ["i:", "c:", "v:"].contains { row.id.hasPrefix($0) })
+                   counted: ["i:", "c:", "v:"].contains { row.id.hasPrefix($0) }, old: row.old,
+                   badge: row.kind == .volumes && row.lock == nil ? "Can’t undo" : nil)
     }
 
     private static func summary(_ docker: DockerState, report: FfiDockerReport, listed: [DockerModel.Row], picked: [DockerModel.Row]) -> Summary {
@@ -321,7 +374,7 @@ import TinyEngine
     nonisolated static func runtime(of phase: DockerState.Phase) -> FfiDockerRuntime? {
         switch phase {
         case .ready(let report): report.runtime
-        case .unavailable(.notRunning(let runtime, _)): runtime
+        case .unavailable(.notRunning(let runtime, _, _)): runtime
         default: nil
         }
     }

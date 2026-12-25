@@ -1,13 +1,14 @@
 //! Removes what the caller picked from one [`Inventory`]: containers, then
-//! images, then volumes, then the old build cache, one object at a time.
+//! images, then volumes, then the old build cache of each builder, one object at a time.
 //! Right before an image or a volume goes, Docker is asked whether the name
 //! still means what the scan listed.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use super::builders::hides_context;
 use super::inventory::{read_sizes, VOLUME_IDENTITY};
-use super::{is_unreachable, Image, Inventory, SCAN_TIMEOUT};
+use super::{is_unreachable, Builder, Image, Inventory, SCAN_TIMEOUT};
 use crate::clean::providers::tool_command::TOOL_COMMAND_TIMEOUT;
 use crate::runner::CommandRunner;
 
@@ -16,8 +17,10 @@ pub enum ObjectId {
     Container(String),
     Image(String),
     Volume(String),
-    /// The build cache unused for 7 days or more.
+    /// The engine's own build cache unused for 7 days or more.
     BuildCache,
+    /// The same of a builder that runs in its own container, by its name.
+    Builder(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,13 +143,18 @@ fn ordered(inventory: &Inventory, selected: &[ObjectId]) -> Result<Vec<ObjectId>
                     return Err(RemoveError::NotListed);
                 }
             }
+            ObjectId::Builder(name) => {
+                if find_builder(inventory, name).is_none_or(|b| b.cache.stale_records == 0) {
+                    return Err(RemoveError::NotListed);
+                }
+            }
         }
     }
     let rank = |id: &ObjectId| match id {
         ObjectId::Container(_) => 0,
         ObjectId::Image(_) => 1,
         ObjectId::Volume(_) => 2,
-        ObjectId::BuildCache => 3,
+        ObjectId::BuildCache | ObjectId::Builder(_) => 3,
     };
     let mut order: Vec<ObjectId> = Vec::new();
     for id in selected {
@@ -167,7 +175,7 @@ fn users<'a>(inventory: &'a Inventory, id: &ObjectId) -> &'a [String] {
             .iter()
             .find(|v| &v.name == name)
             .map_or(&[], |v| &v.containers),
-        ObjectId::Container(_) | ObjectId::BuildCache => &[],
+        ObjectId::Container(_) | ObjectId::BuildCache | ObjectId::Builder(_) => &[],
     }
 }
 
@@ -194,6 +202,10 @@ fn has_container(
 
 fn find_image<'a>(inventory: &'a Inventory, id: &str) -> Option<&'a Image> {
     inventory.images.iter().find(|image| image.id == id)
+}
+
+fn find_builder<'a>(inventory: &'a Inventory, name: &str) -> Option<&'a Builder> {
+    inventory.builders.iter().find(|b| b.name == name)
 }
 
 fn take(runner: &dyn CommandRunner, inventory: &Inventory, id: &ObjectId) -> Outcome {
@@ -254,6 +266,12 @@ fn try_take(
         }
         // `-f` here only skips the prompt.
         ObjectId::BuildCache => {
+            if hides_context(inventory.buildx_dir.as_deref(), engine.builder()) {
+                return Err(format!(
+                    "a builder may also be named {}, and Docker would clean that one",
+                    engine.builder()
+                ));
+            }
             let prune = [
                 "builder",
                 "prune",
@@ -271,6 +289,21 @@ fn try_take(
                 }
                 other => other?,
             }
+        }
+        ObjectId::Builder(name) => {
+            let dir = inventory.buildx_dir.as_deref();
+            if find_builder(inventory, name).is_none_or(|b| !b.is_unchanged(dir)) {
+                return Ok(Outcome::Changed);
+            }
+            act(&[
+                "buildx",
+                "prune",
+                "--builder",
+                name,
+                "-f",
+                "--filter",
+                "until=168h",
+            ])?;
         }
     }
     Ok(Outcome::Removed)
