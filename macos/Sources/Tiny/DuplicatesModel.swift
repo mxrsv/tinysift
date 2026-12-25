@@ -47,6 +47,7 @@ enum DuplicatesKeepReason {
         case "not_in_downloads_or_backup": "not in Downloads, Desktop or a backup folder"
         case "oldest_copy": "oldest copy"
         case "shortest_path": "shortest path"
+        case "shares_space_outside": "shares its space with a file elsewhere"
         default: "first by path"
         }
     }

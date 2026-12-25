@@ -21,7 +21,7 @@ use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::keeper::suggest;
+use super::keeper::{suggest, suggest_that_frees, KeepReason};
 use super::{DuplicateGroup, DuplicateScan, Kind, Member};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
@@ -156,7 +156,7 @@ pub(super) fn scan_duplicates_on(
             member.sharing = sharing_of(&member.path);
         }
         let (keeper, keep_reason) = suggest(&members, walk.home);
-        let group = DuplicateGroup {
+        let mut group = DuplicateGroup {
             bytes: members[0].length,
             kind: Kind::of_path(&members[0].path),
             members,
@@ -165,10 +165,14 @@ pub(super) fn scan_duplicates_on(
         };
         let frees = group.evaluate(keeper, &group.all_copies(keeper)).frees;
         if frees.bytes == 0 {
-            scan.shared_groups += 1;
-        } else {
-            scan.groups.push(group);
+            let Some(other) = suggest_that_frees(&group, walk.home) else {
+                scan.shared_groups += 1;
+                continue;
+            };
+            group.keeper = other;
+            group.keep_reason = KeepReason::SharesSpaceOutside;
         }
+        scan.groups.push(group);
     }
     scan.groups.sort_by_cached_key(|g| {
         (

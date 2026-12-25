@@ -965,12 +965,14 @@ previous list.
 **Figures** ([`figures.rs`](../../crates/tiny-core/src/clean/duplicates/figures.rs)). A copy counts its private bytes. A
 full APFS clone of the keeper, and a copy whose hard link or clone lies outside the group, free nothing and are locked
 (`FfiDuplicateLock`). Clones of one another, with the keeper outside their family, free one copy's blocks only when every
-member of the family goes. A group that frees nothing with its suggested keeper is not listed; it is counted in
+member of the family goes. A group that frees nothing whichever copy stays is not listed; it is counted in
 `shared_group_count`.
 
 **Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
 keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
-`backup`); the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided.
+`backup`); the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
+keeper frees nothing because every other copy's blocks are also held outside the scan, the first copy in the same order
+whose stay frees something is suggested instead (`shares_space_outside`).
 
 **Before each link moves**, Large Files' checks run, and the keeper must still be the file the scan saw with its bytes on
 this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is

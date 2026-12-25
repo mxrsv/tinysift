@@ -172,6 +172,43 @@ fn a_hard_link_outside_the_scan_locks_its_member() {
 }
 
 #[test]
+fn a_copy_with_a_link_outside_is_kept_when_only_that_frees_something() {
+    let home = Home::new();
+    let shared = home.file("Downloads/a.bin", 64 * KB, 1);
+    // `.hidden` is never walked: its link keeps the blocks of `shared`.
+    fs::create_dir_all(home.root.join(".hidden")).unwrap();
+    fs::hard_link(&shared, home.root.join(".hidden/a.bin")).unwrap();
+    // K1 alone keeps this one, and moving `shared` frees nothing.
+    let own = home.file("Documents/a.bin", 64 * KB, 1);
+    let scan = home.scan();
+    assert_eq!(scan.shared_groups, 0);
+    assert_eq!(scan.groups.len(), 1, "the group frees one copy");
+    let group = &scan.groups[0];
+    assert_eq!(group.members[group.keeper].path, shared);
+    assert_eq!(group.keep_reason.id(), "shares_space_outside");
+    let copies = group.all_copies(group.keeper);
+    let moved = &group.members[copies[0]];
+    assert_eq!(moved.path, own);
+    assert_eq!(
+        group.evaluate(group.keeper, &copies).frees.bytes,
+        moved.allocated
+    );
+}
+
+#[test]
+fn copies_that_all_have_a_link_outside_are_counted_and_not_listed() {
+    let home = Home::new();
+    fs::create_dir_all(home.root.join(".hidden")).unwrap();
+    for name in ["a.bin", "b.bin"] {
+        let file = home.file(&format!("Documents/{name}"), 64 * KB, 1);
+        fs::hard_link(&file, home.root.join(".hidden").join(name)).unwrap();
+    }
+    let scan = home.scan();
+    assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+    assert_eq!(scan.shared_groups, 1);
+}
+
+#[test]
 fn an_apfs_clone_pair_frees_nothing_and_is_not_listed() {
     let home = Home::new();
     let a = home.file("Documents/a.bin", 256 * KB, 1);

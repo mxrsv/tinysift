@@ -29,9 +29,9 @@ pub struct DuplicateScan {
     /// Groups whose copies free something with the suggested keeper,
     /// largest figure first.
     pub groups: Vec<DuplicateGroup>,
-    /// Groups of identical files that free nothing (every copy shares its
-    /// blocks with what stays, or with a file outside the scan): counted,
-    /// never listed.
+    /// Groups of identical files that free nothing whichever copy stays
+    /// (every copy shares its blocks with another, or with a file outside
+    /// the scan): counted, never listed.
     pub shared_groups: u64,
     /// Folders that exist but could not be listed.
     pub unreadable: Vec<PathBuf>,
