@@ -655,8 +655,8 @@ struct BoardReviewSheetHost: View {
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
     @State private var stopGuard = StopClickGuard()
-    /// The held line at work (`SmartCleanHeldCaches`).
-    @State private var heldFlow = SmartCleanHeldFlow()
+    /// The held line at work (`SmartCleanHeldCaches`): it goes on, and shows again, when the sheet is closed and opened.
+    private var heldFlow: SmartCleanHeldFlow { state.heldFlow }
 
     var body: some View {
         let folder = state.smartCleanFolder
@@ -664,7 +664,7 @@ struct BoardReviewSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
-                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: heldFlow.adding)
+                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil)
             let heldTools = review.rows.flatMap(\.held).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
@@ -685,12 +685,10 @@ struct BoardReviewSheetHost: View {
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
             }
             .protectionPanels(clean: activeClean, panel: $protectionPanel, focus: $protectionFocus)
-            // A build starts and ends while the sheet is open, so a tool's line is read again; one TinySift cannot stop is read once.
+            // A build starts and ends while the sheet is open, and an app may close by itself, so each line is read again.
             .task(id: heldTools) {
-                var left = heldTools
-                while !left.isEmpty, !Task.isCancelled {
-                    await heldFlow.readTools(left) { await activeClean.toolState($0) }
-                    left.removeAll { heldFlow.tools[$0] == .unsupported }
+                while !heldTools.isEmpty, !Task.isCancelled {
+                    await heldFlow.readTools(heldTools) { await activeClean.toolState($0) }
                     try? await Task.sleep(for: .seconds(10))
                 }
             }
@@ -716,7 +714,7 @@ struct BoardReviewSheetHost: View {
             heldFlow.cancel(stopScan: { SmartCleanRefreshPageRules.stop(clean) })
             return
         }
-        let names = SmartCleanHeldCaches.byCard(categories: clean.categories, entries: clean.smartCards, appName: .system)
+        let names = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: .system)
             .filter { $0.value.contains { $0.process == line.held.process } }.keys
         let groups = clean.smartCards.filter { names.contains($0.card.id) }.map { CleanCatalog.cardNames[$0.card.id] ?? $0.card.title }
         let actions = state.actions, running = state.groups
@@ -724,9 +722,9 @@ struct BoardReviewSheetHost: View {
             if action == .stop { return await AppQuitControl.stop(tool: line.held.process, actions: actions) }
             guard let apps = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running) else { return false }
             return await AppQuitControl.quit(apps, actions: actions).allSatisfy(\.appIsGone)
-        }, scan: { ids, paths in
-            // Queued behind another scan it would lose the released folders' ticks: the line offers Scan again instead.
-            guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids, releasing: paths) else { return false }
+        }, scan: { ids in
+            // Queued behind another scan its end would not be known here: the line offers Scan again instead.
+            guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids) else { return false }
             await task.value
             return !clean.scanCancelled && !clean.scanFailed
         })

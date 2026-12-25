@@ -177,7 +177,8 @@ struct BoardReview: Equatable {
     /// The footer's words under D254: a held control's reason first (D152), then how many groups are ticked.
     var countWords: String {
         guard body == .groups, cleanHeld == nil, locked == nil else { return footerWords }
-        return BoardReviewSummary.count(rows.filter { !$0.quiet }.count, of: rows.count, partly: rows.filter { $0.check == .mixed }.count,
+        // A group open apps hold whole cannot be ticked, so it is not one of those to select.
+        return BoardReviewSummary.count(rows.filter { !$0.quiet }.count, of: rows.filter { !$0.heldOnly }.count, partly: rows.filter { $0.check == .mixed }.count,
                                         cleans: canClean)
     }
 
@@ -224,7 +225,7 @@ struct BoardReview: Equatable {
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
                                 adding: String? = nil) -> BoardReview {
         let held = HeldCachesSwitch.isOn
-            ? SmartCleanHeldCaches.byCard(categories: clean.categories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
+            ? SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
         var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held)
         if let adding, review.body == .groups {
             review.adding = adding
@@ -278,7 +279,7 @@ struct BoardReview: Equatable {
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
-            if HeldCachesSwitch.isOn { review.place(held, categories: clean.categories, entries: clean.smartCards) }
+            if HeldCachesSwitch.isOn { review.place(held, categories: clean.heldCategories, entries: clean.smartCards) }
             return review
         }
     }
@@ -323,7 +324,7 @@ struct BoardReview: Equatable {
         gap = BoardReviewGap(gaps, heldLine: results.heldLine)
         var missed = Set(gaps.map(\.id))
         if HeldCachesSwitch.isOn {
-            missed.formUnion(SmartCleanHeldCaches.byCard(categories: clean.categories, entries: clean.smartCards, appName: appName).keys)
+            missed.formUnion(SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).keys)
         }
         emptySections = BoardReviewEmptySection.make(results.layout.empty.compactMap { card in
             let reason: BoardReviewEmptySection.Reason? = switch card.reason {

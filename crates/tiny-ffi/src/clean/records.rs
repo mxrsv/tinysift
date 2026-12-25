@@ -321,7 +321,7 @@ pub enum FfiToolState {
         by: String,
     },
     NotRunning,
-    /// Not a tool TinySift stops, or its command was not found.
+    /// It runs, and it is no tool TinySift stops or its command was not found.
     Unsupported,
     /// A process check gave no answer, so nothing may be stopped.
     Unknown {

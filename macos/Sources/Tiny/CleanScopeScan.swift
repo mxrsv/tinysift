@@ -132,6 +132,15 @@ extension CleanState {
         return carried
     }
 
+    /// The listed items no tick of `carried` holds, by path, without what a run removed: that was ticked.
+    func untickedPaths(besides carried: [String: [String: FfiCleanCandidate]]) -> Set<String> {
+        let gone = goneIDs
+        return Set(categories.flatMap { category -> [String] in
+            guard let ticked = carried[category.id] else { return [] }
+            return category.candidates.filter { ticked[$0.path] == nil && !gone.contains($0.id) }.map(\.path)
+        })
+    }
+
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
     /// private-looking, newly held by a running process, or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
     /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
@@ -155,12 +164,13 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    /// `released` folders were held by an app at the earlier scan and never listed, so nobody cleared them: they start as in a first scan.
+    /// `released` folders were held by an app at the earlier scan, so they start as in a first scan, unless they are in `cleared`: listed
+    /// and unticked before the app held them.
     static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
-                            released: Set<String> = []) -> Set<String>
+                            released: Set<String> = [], cleared: Set<String> = []) -> Set<String>
     {
         let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category in
-            category.candidates.filter { carried[category.id] == nil || released.contains($0.path) }.map(\.id)
+            category.candidates.filter { (carried[category.id] == nil || released.contains($0.path)) && !cleared.contains($0.path) }.map(\.id)
         })
         var kept = Set<String>()
         for category in found.categories {

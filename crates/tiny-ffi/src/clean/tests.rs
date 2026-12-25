@@ -399,7 +399,11 @@ fn a_held_folder_is_no_candidate_and_no_preview_takes_it() {
     assert_ne!(category.candidates[0].path, path);
     assert_eq!(category.total_bytes, category.candidates[0].size_bytes);
     assert!(category.refused.is_empty());
-    assert!(session.clean_preview(vec![path]).is_err());
+    let preview = session
+        .clean_preview(category.candidates.iter().map(|c| c.id.clone()).collect())
+        .unwrap();
+    assert_eq!(preview.items.len(), 1);
+    assert_ne!(preview.items[0].path, path);
     remove(&dir);
 }
 

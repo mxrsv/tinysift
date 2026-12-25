@@ -353,7 +353,7 @@ impl TinySession {
     }
 
     /// Whether the background tool behind `process` (`FfiHeldCache::process`)
-    /// can be stopped now. Read-only, and takes no part of the gate.
+    /// can be stopped now, or whether another process still runs. Read-only, and takes no part of the gate.
     pub fn clean_tool_state(&self, process: String) -> FfiToolState {
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());

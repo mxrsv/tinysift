@@ -360,6 +360,8 @@ final class AppState {
     }
     let actions: ActionState
     let clean: CleanState
+    /// The Quit or Stop at work on Smart Clean's sheet for a cache an open app holds.
+    let heldFlow = SmartCleanHeldFlow()
     /// Read-only folder sizes and the startup-disk capacity; nothing scans until the user asks.
     let storage: StorageState
     /// Why the disk is full: Storage Explorer's first level in look v2.

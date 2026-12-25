@@ -3,7 +3,7 @@ import Observation
 import TinyEngine
 
 // The caches an open app holds back (spec 2026-12-25-held-app-caches): a line in the group they belong to, with the app, its size and the
-// way to get it. Logic only; `SmartCleanHeldCachesView` draws it and `BoardReviewSheetHost` owns the flow.
+// way to get it. Logic only; `SmartCleanHeldCachesView` draws it and `AppState` keeps the flow, so it outlives the sheet.
 //
 // Public API
 //   HeldCachesSwitch            on in development and canary builds only
@@ -19,6 +19,37 @@ enum HeldCachesSwitch {
 }
 
 enum SmartCleanHeldCaches {
+    /// The two categories that called a running app's folder refused before core reported it as held.
+    private static let toldAsRefused: Set<String> = ["electron-app-caches", "dev-tool-caches"]
+
+    /// `categories` while the switch is off: no held folder, and the words those two had before (`Linear is running`), one per app.
+    static func withoutHeld(_ categories: [FfiCleanCategory]) -> [FfiCleanCategory] {
+        categories.map { category in
+            guard !category.held.isEmpty else { return category }
+            var category = category
+            if toldAsRefused.contains(category.id) {
+                var seen: Set<String> = []
+                category.refused += category.held.filter { seen.insert($0.process).inserted }
+                    .map { FfiRefusedPath(path: $0.path, reason: "\($0.process) is running") }
+            }
+            category.held = []
+            return category
+        }
+    }
+
+    /// `categories` without the held folders a Kept rule covers or lies inside: closing the app would free none of them.
+    static func withoutKept(_ categories: [FfiCleanCategory], rules: [FfiProtectionRule]) -> [FfiCleanCategory] {
+        guard !rules.isEmpty else { return categories }
+        return categories.map { category in
+            guard !category.held.isEmpty else { return category }
+            var category = category
+            category.held.removeAll { folder in
+                rules.contains { CleanState.contains($0.path, folder.path) || CleanState.contains(folder.path, $0.path) }
+            }
+            return category
+        }
+    }
+
     /// One app or background tool holding part of one group.
     struct Held: Equatable, Identifiable {
         /// Core's process name.
@@ -151,28 +182,23 @@ enum SmartCleanHeldCaches {
     }
 
     /// What a held process can be asked now. `running`: the app groups of the last process sample; empty before the first one.
-    /// `tool`: core's word on a background tool; nil until it answered. `gone`: it quit after the scan.
+    /// `tool`: core's word on the process; nil until it answered. `gone`: it quit after the scan, before core answered again.
     static func action(_ process: String, running: [AppGroup], tool: FfiToolState?, gone: Bool) -> Action {
         if SmartCleanHeldQuitRules.groups(named: [process], in: running) != nil { return .quit }
         switch tool {
         case .stoppable?: return .stop
         case .inUse?: return .inUse
         case .notRunning?: return .scan
-        case .unsupported?, .unknown?, nil: return gone ? .scan : .none
+        case .unsupported?: return .none
+        case .unknown?, nil: return gone ? .scan : .none
         }
     }
 
-    /// The categories `process` held part of, and the folders, for the scan once it is gone.
-    static func scope(of process: String, in categories: [FfiCleanCategory]) -> (categoryIDs: [String], paths: Set<String>) {
-        var ids: [String] = [], paths: Set<String> = []
-        for category in categories {
-            let folders = category.held.filter { $0.process == process }
-            let skipped = if case .appRunning(let app) = category.status { app == process } else { false }
-            guard skipped || !folders.isEmpty else { continue }
-            ids.append(category.id)
-            paths.formUnion(folders.map(\.path))
-        }
-        return (ids, paths)
+    /// The categories `process` held part of, for the scan once it is gone.
+    static func scope(of process: String, in categories: [FfiCleanCategory]) -> [String] {
+        categories.filter { category in
+            category.status == .appRunning(app: process) || category.held.contains { $0.process == process }
+        }.map(\.id)
     }
 }
 
@@ -202,7 +228,7 @@ final class SmartCleanHeldFlow {
                                   working: work?.process == held.process ? work?.stage : nil)
     }
 
-    /// Reads what can be done about each held process that is no running app.
+    /// Reads what can be done about each held process that is no running app, or that it is gone.
     func readTools(_ processes: [String], state: (String) async -> FfiToolState) async {
         for process in processes {
             let now = await state(process)
@@ -211,12 +237,12 @@ final class SmartCleanHeldFlow {
         }
     }
 
-    /// The line's button. `close` asks and ends the app or tool, and answers whether it is gone; `scan` scans the given categories and
-    /// ticks what comes back at the given paths by a first scan's rule, and answers whether a scan finished.
+    /// The line's button. `close` asks and ends the app or tool, and answers whether it is gone; `scan` scans the given categories, and
+    /// answers whether a scan finished.
     @discardableResult
     func start(_ line: SmartCleanHeldCaches.Line, groups: String, categories: @escaping @MainActor () -> [FfiCleanCategory],
                close: @escaping @MainActor (SmartCleanHeldCaches.Action) async -> Bool,
-               scan: @escaping @MainActor ([String], Set<String>) async -> Bool) -> Task<Void, Never>? {
+               scan: @escaping @MainActor ([String]) async -> Bool) -> Task<Void, Never>? {
         guard work == nil else { return nil }
         let process = line.held.process
         let stage: SmartCleanHeldCaches.Line.Work
@@ -240,8 +266,8 @@ final class SmartCleanHeldFlow {
             work?.stage = .scanning
             // Read now: another scan may have replaced the results while the app was closing.
             let scope = SmartCleanHeldCaches.scope(of: process, in: categories())
-            guard !scope.categoryIDs.isEmpty else { gone.remove(process); return }
-            if await scan(scope.categoryIDs, scope.paths) {
+            guard !scope.isEmpty else { gone.remove(process); return }
+            if await scan(scope) {
                 gone.remove(process)
                 tools[process] = nil
             }

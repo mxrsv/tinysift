@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// What an open app holds back on the Smart Clean sheet (spec 2026-12-25-held-app-caches, AC4 to AC8). Fakes only: no app is asked to quit,
+/// What an open app holds back on the Smart Clean sheet (spec 2026-12-25-held-app-caches, AC4 to AC7). Fakes only: no app is asked to quit,
 /// no tool is stopped and nothing is cleaned.
 @MainActor enum SmartCleanHeldCachesTests {
     static func run() async throws {
@@ -16,12 +16,14 @@ import TinyEngine
         try await aHeldGroupIsListedAndNeverCounted()
         try await theSwitchOffChangesNothing()
         try await aGoneAppScansItsCategoriesAndTicksWhatItHeld()
+        try await aTickClearedBeforeTheAppOpenedStaysCleared()
+        try aKeptFolderIsNotOffered()
         try await nothingScansUnlessTheAppIsGone()
         try await cancelLeavesTheRestToScan()
         try await aToolIsStoppedOnlyThroughItsConfirmation()
-        print("PASS: 8 held cache checks (the line's words and button for each state, nested folders once, a held group listed with its box off "
+        print("PASS: 10 held cache checks (the line's words and button for each state, nested folders once, a held group listed with its box off "
               + "and outside the total, off as before, only the held categories scanned with the freed folders ticked and every other tick kept, "
-              + "no scan after a refusal, Cancel starts no scan and offers one, Stop asks first)")
+              + "a tick cleared before the app opened still cleared, a Kept folder never offered, no scan after a refusal, Cancel starts no scan and offers one, Stop asks first)")
     }
 
     private typealias T = CleanTests
@@ -83,7 +85,9 @@ import TinyEngine
         try check(action("sccache", nil) == .none && action("sccache", .stoppable) == .stop && action("sccache", .inUse(by: "cargo")) == .inUse,
                   "a tool waits for core's word, then stops unless a build uses it")
         try check(action("sccache", .unknown(detail: "x")) == .none && action("helper", .unsupported) == .none, "no answer, no button")
-        try check(action("sccache", .notRunning) == .scan && action("Slack", .unsupported, gone: true) == .scan, "gone since the scan: Scan")
+        try check(action("sccache", .notRunning) == .scan && action("Slack", .notRunning) == .scan
+                  && action("Slack", nil, gone: true) == .scan, "gone since the scan: Scan, whoever closed it")
+        try check(action("helper", .unsupported, gone: true) == .none, "it runs again: no Scan")
         func line(_ name: String, _ action: Held.Action, _ work: Held.Line.Work? = nil) -> [String?] {
             let line = Held.Line(held: .init(process: name, app: name, bytes: 1), action: action, working: work)
             return [line.text, line.button]
@@ -117,6 +121,7 @@ import TinyEngine
                   && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "said once, in the group")
         try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches"], "nothing held is in the total")
         try check(sheet.summary?.more == "\(CleanCopy.bytes(8_000)) more if you close 2 apps", sheet.summary?.more ?? "nil")
+        try check(sheet.countWords.contains("2 of 2"), "a group with its box off is none to select: \(sheet.countWords)")
         try check(sheet.canClean && sheet.cleanHeld == nil, "Clean works without quitting")
         try check(Held.name("sccache", appName: OpenAppName { _ in nil }) == "sccache", "a command keeps its own name")
     }
@@ -128,6 +133,34 @@ import TinyEngine
         defer { cleanup() }
         let sheet = review(clean)
         try check(sheet.rows.map(\.id) == ["logs", "user-caches"] && sheet.rows.allSatisfy(\.held.isEmpty) && sheet.summary?.more == nil, "no line")
+        let electron = Held.withoutHeld([held(T.category("electron-app-caches"), [("/s/Linear/Cache", "Linear", 5), ("/s/Linear/GPUCache", "Linear", 5)]),
+                                         held(T.category("browser-caches"), [(chrome, "Google Chrome", 5)])])
+        try check(electron[0].refused.map(\.reason) == ["Linear is running"] && electron[1].refused.isEmpty && electron.allSatisfy(\.held.isEmpty),
+                  "the words a running app had before stay")
+    }
+
+    /// A folder unticked while listed, then held by its app, comes back unticked; so does nothing else.
+    private static func aTickClearedBeforeTheAppOpenedStaysCleared() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(after())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        clean.toggle(candidate: "uc-5")
+        clean.toggle(candidate: "bc-1")
+        await engine.useCategories(before())
+        for _ in 0..<2 { await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value }
+        await engine.useCategories(after())
+        await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value
+        try check(ticked(clean) == ["/c/uc-1", "/c/uc-2", "/l/lg-1"], "\(ticked(clean))")
+    }
+
+    private static func aKeptFolderIsNotOffered() throws {
+        func rule(_ path: String) -> FfiProtectionRule { FfiProtectionRule(id: path, path: path, scope: .directory, pathExists: true) }
+        for path in ["/c/Google", "/c", "/c/Google/Chrome"] {
+            let left = Held.withoutKept(before(), rules: [rule(path)])[0].held.map(\.process)
+            try check(left == (path == "/c" ? [] : ["sccache"]), "\(path): \(left)")
+        }
+        try check(Held.withoutKept(before(), rules: [rule("/c/Goo")])[0].held.count == 2, "a rule beside it keeps nothing")
     }
 
     private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {
@@ -135,9 +168,9 @@ import TinyEngine
         return line
     }
 
-    private static func scan(_ clean: CleanState) -> @MainActor ([String], Set<String>) async -> Bool {
-        { ids, paths in
-            guard let task = clean.scan(categoryIDs: ids, releasing: paths) else { return false }
+    private static func scan(_ clean: CleanState) -> @MainActor ([String]) async -> Bool {
+        { ids in
+            guard let task = clean.scan(categoryIDs: ids) else { return false }
             await task.value
             return !clean.scanCancelled && !clean.scanFailed
         }

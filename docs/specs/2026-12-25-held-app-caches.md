@@ -53,9 +53,11 @@ it. Today the group is only smaller, and nothing says so.
 4. **Wait.** The line reads `Quitting Google Chrome…` with `Cancel`. The footer reads `Adding Browser Caches` and Clean is held, with a spinner
    before the words.
 5. **Cancel.** It stops the wait and the scan, not a quit already sent. The line returns if the app is still open; if it is gone, the
-   line offers `Scan` instead of `Quit…`.
+   line offers `Scan` instead of `Quit…`. So does the line of an app that closed by itself or after the time limit: core says whether the
+   process still runs.
 6. **Gone.** Only the categories that app held part of are scanned again, in every group, so no other line about it goes stale. Other groups keep their results and ticks. The new items follow the tick
-   rule of a first scan ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift)).
+   rule of a first scan ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift)), whichever scan finds them. An item
+   the person had unticked before the app held it comes back unticked.
 7. **Still open** after the quit's time limit: the shared notice says so and the line returns.
 8. **Reopened** before Clean: core checks the app again right before each item and leaves it, as today
    ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). The result says why it stayed.
@@ -72,6 +74,8 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 - A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no compiler or build
   tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, the line reads
   `sccache is in use by a build`, with no button.
+- Each compile that goes through the server is a second process named `sccache`, so more than one counts as in use too, whatever the
+  compiler is called.
 - The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the line then
   stays, with `sccache is still running`.
 
@@ -82,6 +86,8 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A1 | The line replaces the one above the groups while the switch is on. | The same app would be named twice. |
 | A2 | A new `DevFlag` case, `heldCaches`, covers the app's part. Core's new field is filled in either way. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
+| A5 | A folder a Kept rule covers, or that holds a kept path, gets no line. | Closing the app would free nothing. |
+| A6 | With the switch off, the two providers that said `Linear is running` still do. | A release says no less than before. |
 | A4 | A helper or tool with no app to quit and no stop command shows its line and size, with no button. | Saying nothing is today's problem. |
 
 ## Build
@@ -105,7 +111,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
    tick is unchanged.
 6. App logic test: a declined, refused or timed-out quit, and Cancel, start no scan and leave the total as it was.
 7. Core test: the stop command does not run while a compiler or `cargo` runs, or when a probe fails; a server still running is a failure.
-8. App logic test: Scheduled Clean calls neither Quit nor Stop.
+8. Scheduled Clean calls neither Quit nor Stop: only the sheet's line starts `SmartCleanHeldFlow` (read in review, no test).
 9. Scenes for the four states of the picture, a group with two held apps and `sccache is in use by a build`; then the owner's eye on the
    running app.
 

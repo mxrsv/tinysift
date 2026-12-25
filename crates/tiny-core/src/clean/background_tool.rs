@@ -8,12 +8,28 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::process::AppProbe;
+use super::process::{running_count, AppProbe};
 use crate::runner::CommandRunner;
 
-/// Any of these may be compiling through the server.
+/// Any of these may be compiling through the server. A compiler of another
+/// name (`gcc-14`) shows as a second process of the tool (`tool_state`).
 const BUILDERS: &[&str] = &[
-    "cargo", "rustc", "clang", "clang++", "gcc", "g++", "cc", "c++", "ninja", "make",
+    "cargo",
+    "rustc",
+    "clang",
+    "clang++",
+    "gcc",
+    "g++",
+    "cc",
+    "c++",
+    "ninja",
+    "make",
+    "gmake",
+    "cmake",
+    "bazel",
+    "xcodebuild",
+    "swift-build",
+    "swift-frontend",
 ];
 
 /// The server waits up to 10 s for its last requests before it exits.
@@ -41,7 +57,7 @@ pub enum ToolState {
         by: String,
     },
     NotRunning,
-    /// Not a tool TinySift stops, or its command was not found.
+    /// It runs, and it is no tool TinySift stops or its command was not found.
     Unsupported,
     /// A process check gave no answer.
     Unknown {
@@ -67,16 +83,17 @@ fn tool(process: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|tool| tool.process == process)
 }
 
-/// Whether the tool behind `process` can be stopped now. Read-only.
+/// Whether the tool behind `process` can be stopped now, or, for any other
+/// process, whether it still runs. Read-only.
 pub fn tool_state(process: &str, runner: &dyn CommandRunner, probe: &dyn AppProbe) -> ToolState {
-    let Some(tool) = tool(process) else {
-        return ToolState::Unsupported;
-    };
-    match probe.probe(tool.process) {
+    match probe.probe(process) {
         Ok(true) => {}
         Ok(false) => return ToolState::NotRunning,
         Err(detail) => return ToolState::Unknown { detail },
     }
+    let Some(tool) = tool(process) else {
+        return ToolState::Unsupported;
+    };
     for builder in BUILDERS {
         match probe.probe(builder) {
             Ok(false) => {}
@@ -87,6 +104,16 @@ pub fn tool_state(process: &str, runner: &dyn CommandRunner, probe: &dyn AppProb
             }
             Err(detail) => return ToolState::Unknown { detail },
         }
+    }
+    // Each compile that goes through the server is a process of the same name.
+    match running_count(runner, tool.process) {
+        Ok(0 | 1) => {}
+        Ok(_) => {
+            return ToolState::InUse {
+                by: tool.process.to_string(),
+            }
+        }
+        Err(detail) => return ToolState::Unknown { detail },
     }
     if !runner.which(tool.process) {
         return ToolState::Unsupported;
@@ -106,17 +133,21 @@ fn stop_within(
     probe: &dyn AppProbe,
     wait: Duration,
 ) -> ToolStop {
-    let state = tool_state(process, runner, probe);
-    let (Some(tool), ToolState::Stoppable) = (tool(process), &state) else {
-        return match state {
-            ToolState::NotRunning => ToolStop::Stopped,
-            state => ToolStop::Refused(state),
-        };
+    let Some(tool) = tool(process) else {
+        return ToolStop::Refused(ToolState::Unsupported);
     };
-    // The exit code decides nothing: only a server that is gone counts.
+    match tool_state(process, runner, probe) {
+        ToolState::Stoppable => {}
+        ToolState::NotRunning => return ToolStop::Stopped,
+        state => return ToolStop::Refused(state),
+    }
+    // What the command says decides nothing: only a server that is gone counts.
     if let Err(error) = runner.output(tool.process, tool.stop, STOP_TIMEOUT) {
-        return ToolStop::Failed {
-            detail: error.to_string(),
+        return match probe.probe(tool.process) {
+            Ok(false) => ToolStop::Stopped,
+            _ => ToolStop::Failed {
+                detail: error.to_string(),
+            },
         };
     }
     let deadline = Instant::now() + wait;
@@ -133,7 +164,9 @@ fn stop_within(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::process::PGREP;
     use crate::runner::test_support::MockRunner;
+    use crate::runner::CommandError;
     use std::collections::HashSet;
 
     const STOP: &str = "sccache --stop-server";
@@ -166,9 +199,12 @@ mod tests {
             .any(|c| c == STOP)
     }
 
+    const COUNT: &[&str] = &["-a", "-x", "--", "sccache"];
+
     fn runner(status: i32) -> MockRunner {
         MockRunner::new()
             .with_which("sccache")
+            .with_exit(PGREP, COUNT, 0, "501\n")
             .with_exit("sccache", &["--stop-server"], status, "")
     }
 
@@ -221,6 +257,52 @@ mod tests {
     }
 
     #[test]
+    fn a_compile_under_any_name_keeps_the_server() {
+        // `sccache gcc-14 -c a.c` beside the server.
+        for (status, output, busy) in [(0, "501\n733\n", true), (2, "", false)] {
+            let runner = MockRunner::new()
+                .with_which("sccache")
+                .with_exit(PGREP, COUNT, status, output);
+            let stopped = stop("sccache", &runner, &probe(&runner, &["sccache"]));
+            let ToolStop::Refused(state) = stopped else {
+                panic!("{stopped:?}");
+            };
+            assert_eq!(matches!(state, ToolState::InUse { .. }), busy);
+            assert_eq!(matches!(state, ToolState::Unknown { .. }), !busy);
+            assert!(!ran(&runner));
+        }
+    }
+
+    #[test]
+    fn a_command_that_times_out_is_judged_by_the_process_too() {
+        for stays in [false, true] {
+            let runner = MockRunner::new()
+                .with_which("sccache")
+                .with_exit(PGREP, COUNT, 0, "501\n")
+                .with_output(
+                    "sccache",
+                    &["--stop-server"],
+                    Err(CommandError::Timeout {
+                        bin: "sccache".into(),
+                        timeout_ms: 15_000,
+                    }),
+                );
+            let mut probe = probe(&runner, &["sccache"]);
+            probe.stays = stays;
+            let stopped = stop("sccache", &runner, &probe);
+            assert_eq!(stopped == ToolStop::Stopped, !stays, "{stopped:?}");
+        }
+    }
+
+    #[test]
+    fn any_other_process_reads_as_gone_or_running() {
+        let runner = MockRunner::new();
+        let slack = probe(&runner, &["Slack"]);
+        assert_eq!(tool_state("Slack", &runner, &slack), ToolState::Unsupported);
+        assert_eq!(tool_state("Linear", &runner, &slack), ToolState::NotRunning);
+    }
+
+    #[test]
     fn a_server_that_stays_is_a_failure_whatever_the_command_said() {
         for status in [0, 2] {
             let runner = runner(status);
@@ -239,7 +321,11 @@ mod tests {
             ToolStop::Refused(ToolState::Unsupported)
         );
         assert_eq!(
-            stop("sccache", &MockRunner::new(), &chrome),
+            stop(
+                "sccache",
+                &MockRunner::new().with_exit(PGREP, COUNT, 0, "501\n"),
+                &chrome
+            ),
             ToolStop::Refused(ToolState::Unsupported)
         );
         assert_eq!(

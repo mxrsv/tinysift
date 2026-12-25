@@ -230,6 +230,8 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
+    /// Folders the person had unticked when an app came to hold them: once it is gone they are listed again, still unticked.
+    @ObservationIgnored private var clearedThenHeld: Set<String> = []
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let defaults: UserDefaults
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
@@ -337,6 +339,8 @@ final class CleanState {
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
+    /// `categories` with only the held folders that closing their app would add.
+    var heldCategories: [FfiCleanCategory] { SmartCleanHeldCaches.withoutKept(categories, rules: protection.rules) }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
         let holding = (preview?.excluded ?? []).flatMap { left -> [String] in
@@ -418,11 +422,10 @@ final class CleanState {
     /// The scan a queued press starts the moment the running operation ends keeps that operation's report, result line and error
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
-    /// `releasing`: folders an app held at the last scan and holds no more. They are new to the person, so they are ticked as a first scan
-    /// would, though their category had a result; every other tick stays.
+    /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
+    /// the person had unticked it before the app held it (`clearedThenHeld`); every other tick stays.
     @discardableResult
-    func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true,
-                   releasing: Set<String> = []) -> Task<Void, Never>? {
+    func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
         // CA2: a scheduled scan's held start that nobody has seen counts as ticked for the ticks this scan keeps, as a first open would
         // have shown it. Without it the next scan, scheduled or a page's own (Browsers), reads its categories as cleared by the user.
@@ -436,10 +439,13 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
+        let released = Set(categories.flatMap(\.held).map(\.path))
+        let unticked = HeldCachesSwitch.isOn ? untickedPaths(besides: carried) : []
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
             discovery = nil
+            clearedThenHeld = []
             safeSelection = []
             selection = []
             selectionVersion += 1
@@ -462,7 +468,8 @@ final class CleanState {
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
         return Task { [options] in
             do {
-                let found = try await engine.cleanDiscover(options, token: token, progress: relay)
+                var found = try await engine.cleanDiscover(options, token: token, progress: relay)
+                if !HeldCachesSwitch.isOn { found.categories = SmartCleanHeldCaches.withoutHeld(found.categories) }
                 guard operation == id else { return }
                 // Still scanning: Move stays unavailable until Rust has said what the saved rules hold.
                 let request = protection.begin(.loading)
@@ -481,7 +488,8 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: releasing)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released, cleared: clearedThenHeld)
+                clearedThenHeld = clearedThenHeld.union(unticked).intersection(found.categories.flatMap(\.held).map(\.path))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []

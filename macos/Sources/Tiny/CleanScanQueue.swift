@@ -12,14 +12,14 @@ extension CleanState {
     /// `keepingFeedback`: the last run's report and result line stay through this scan, for a scan that is one step of an action on
     /// that run's own page (Done's Empty Trash) and not the person's rescan.
     @discardableResult
-    func scan(categoryIDs: [String], selecting: Bool = true, keepingFeedback: Bool = false, releasing: Set<String> = []) -> Task<Void, Never>? {
+    func scan(categoryIDs: [String], selecting: Bool = true, keepingFeedback: Bool = false) -> Task<Void, Never>? {
         guard let ids = Self.validatedScanIDs(categoryIDs) else { return nil }
         if phase == .scanning || phase == .executing {
             if phase == .scanning, let stepScan, stepScan == operation { queuedBehindStep = true }
             scopeLedger.enqueue(ids)
             return nil
         }
-        let task = startScan(request: ids, keepingFeedback: keepingFeedback, selecting: selecting, releasing: releasing)
+        let task = startScan(request: ids, keepingFeedback: keepingFeedback, selecting: selecting)
         stepScan = keepingFeedback && task != nil ? operation : nil
         return task
     }
