@@ -186,6 +186,13 @@ fn build_cache_is_split_at_seven_days_and_in_use_never_counts_as_old() {
 }
 
 #[test]
+fn build_cache_shared_with_images_is_counted_with_the_images_only() {
+    let found = ready(&engine_runner());
+    assert_eq!(found.cache.stale_bytes, 104_904_100);
+    assert_eq!(found.sizes.build_cache, 104_900_000);
+}
+
+#[test]
 fn engine_states_are_told_apart() {
     let none = inventory(&MockRunner::new(), None, later());
     assert_eq!(none, Scan::Unavailable(EngineState::NotInstalled));

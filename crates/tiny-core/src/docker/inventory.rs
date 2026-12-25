@@ -75,7 +75,8 @@ pub struct Volume {
     pub containers: Vec<String>,
 }
 
-/// Records, in two buckets: what a removal takes and what it keeps.
+/// Records, in two buckets: what a removal takes and what it keeps. Bytes a
+/// record shares with an image are the image's, so neither bucket counts them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuildCache {
     /// Unused for 7 days or more. The bytes are a ceiling.
@@ -86,7 +87,8 @@ pub struct BuildCache {
 }
 
 /// Docker's own totals (`system df`). Adding rows up does not give them:
-/// images share layers.
+/// images share layers. `build_cache` leaves out what the images already
+/// count, so a layer that only moves from an image to the cache frees nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DockerSizes {
     pub images: u64,
@@ -192,6 +194,8 @@ struct DfCache {
     size: String,
     in_use: String,
     #[serde(default)]
+    shared: String,
+    #[serde(default)]
     created_at: String,
     #[serde(default)]
     last_used_at: String,
@@ -211,6 +215,7 @@ struct ImageRef {
 struct TypeTotal {
     r#type: String,
     size: String,
+    reclaimable: String,
 }
 
 fn read_all(
@@ -219,9 +224,14 @@ fn read_all(
     now: SystemTime,
 ) -> Result<Inventory, String> {
     let docker = |args: &[&str]| engine.docker(runner, args, SCAN_TIMEOUT);
-    let sizes = read_sizes(runner, &engine)?;
-    let df: Df = serde_json::from_str(docker(&["system", "df", "-v", "--format", "json"])?.trim())
-        .map_err(unreadable)?;
+    // Each walks every volume; asked together, the engine walks them once.
+    let (sizes, df) = std::thread::scope(|scope| {
+        let sizes = scope.spawn(|| read_sizes(runner, &engine));
+        let df = docker(&["system", "df", "-v", "--format", "json"]);
+        (sizes.join(), df)
+    });
+    let sizes = sizes.map_err(|_| "docker system df could not be read".to_string())??;
+    let df: Df = serde_json::from_str(df?.trim()).map_err(unreadable)?;
     let refs: Vec<ImageRef> = lines(&docker(&[
         "images",
         "-a",
@@ -344,7 +354,13 @@ pub(super) fn read_sizes(
     )?;
     let mut sizes = DockerSizes::default();
     for total in lines::<TypeTotal>(&out)? {
-        let bytes = parse_human_size(&total.size).unwrap_or(0);
+        // The cache's Size counts the layers it shares with images again; its
+        // Reclaimable is the rest.
+        let figure = match total.r#type.as_str() {
+            "Build Cache" => total.reclaimable.split(" (").next().unwrap_or(""),
+            _ => &total.size,
+        };
+        let bytes = parse_human_size(figure).unwrap_or(0);
         match total.r#type.as_str() {
             "Images" => sizes.images = bytes,
             "Containers" => sizes.containers = bytes,
@@ -403,7 +419,10 @@ fn bucket(records: Vec<DfCache>, now: SystemTime) -> BuildCache {
         .map_or(0, |since| since.as_secs() as i64);
     let mut cache = BuildCache::default();
     for record in records {
-        let bytes = parse_human_size(&record.size).unwrap_or(0);
+        let bytes = match record.shared.as_str() {
+            "true" => 0,
+            _ => parse_human_size(&record.size).unwrap_or(0),
+        };
         let at = match record.last_used_at.is_empty() {
             true => &record.created_at,
             false => &record.last_used_at,

@@ -1079,6 +1079,9 @@ A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the wri
   and no container may have been made from a tagged image, or the row ends `Changed`.
 - No `rm` is forced and `container rm` keeps anonymous volumes. The build cache goes through
   `builder prune --filter until=168h` only.
+- Build cache is counted without the layers it shares with images
+  ([`read_sizes`](../../crates/tiny-core/src/docker/inventory.rs)): Docker's `Size` for it counts them a second
+  time, and removing an image would then read as freed while the cache still holds its layers.
 
 ## Desktop persistent protection
 
