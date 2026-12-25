@@ -314,11 +314,13 @@ cmd_publish() {
 
   # Update feed, signed with the keychain's Sparkle key; built before anything is published.
   feed_dir="$dir/feed"; rm -rf "$feed_dir"; mkdir -p "$feed_dir"; cp "$dmg" "$feed_dir/"
+  # generate_appcast pairs notes with an archive by file name. The update window shows them; the source link and hash stay on GitHub.
+  cp "$dir/notes.md" "$feed_dir/TinySift-$version.md"
   "$(sparkle_bin "$src")/generate_appcast" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$url" \
-    --phased-rollout-interval "$(release_policy rollout-interval)" \
+    --phased-rollout-interval "$(release_policy rollout-interval)" --embed-release-notes \
     -o "$feed_dir/appcast.xml" "$feed_dir" >/dev/null
   DMG_BYTES="$(wc -c < "$dmg" | tr -d ' ')"
-  DMG_SIG="$(release_policy verify-feed "$feed_dir/appcast.xml" "$version" "$DMG_BUILD" "${url}TinySift-${version}.dmg" "$DMG_BYTES")"
+  DMG_SIG="$(release_policy verify-feed "$feed_dir/appcast.xml" "$version" "$DMG_BUILD" "${url}TinySift-${version}.dmg" "$DMG_BYTES" "$dir/notes.md")"
 
   cask="$(gh api "repos/$TAP_REPO/contents/$CASK_PATH" --jq .content | base64 -d)"
   cask_sha="$(gh api "repos/$TAP_REPO/contents/$CASK_PATH" --jq .sha)"

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = 'a' * 64
@@ -146,7 +147,13 @@ elif name=='curl':
 elif name=='generate_appcast':
  # Publisher must ask for the policy's phased rollout, or a new build reaches every Mac at once.
  if '--phased-rollout-interval' not in a or a[a.index('--phased-rollout-interval')+1]!='86400':fail()
- pathlib.Path(a[a.index('-o')+1]).write_text((s/'candidate.xml').read_text())
+ xml=(s/'candidate.xml').read_text()
+ # Like the real tool: notes named after the archive, embedded only when asked.
+ notes=pathlib.Path(a[-1],'TinySift-0.1.4.md')
+ if '--embed-release-notes' in a and notes.is_file():
+  text=state.get('feed_notes',notes.read_text())
+  xml=xml.replace('<enclosure','<description'+state.get('notes_format',' sparkle:format="markdown"')+'><![CDATA['+text+']]></description><enclosure')
+ pathlib.Path(a[a.index('-o')+1]).write_text(xml)
 elif name=='swift':fail()
 else:fail()
 '''
@@ -308,6 +315,29 @@ cmd_{command} 0.1.4 {args}
         result = self.run_shell()
         self.assert_blocked(result)
         self.assertIn('excludes Intel Macs', result.stderr)
+
+    def test_the_feed_carries_the_notes_for_the_update_window(self):
+        notes = 'TinySift 0.1.4 for Mac.\n\n- Faster scans & fewer prompts\n'
+        (self.work / 'notes.md').write_text(notes)
+        preview = self.run_shell(args='--dry-run')
+        self.assertIn('- Faster scans & fewer prompts', preview.stdout.split('== Feed change')[1].split('== Cask change')[0])
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        published = ET.parse(self.work / 'feed/appcast.xml').find('./channel/item/description')
+        # The notes as written: the source link and the hash belong to the GitHub release only.
+        self.assertEqual(published.text, notes)
+
+    def test_a_feed_without_the_exact_markdown_notes_is_rejected(self):
+        for broken in [{'feed_notes': ''}, {'feed_notes': 'Notes of another release'}, {'notes_format': ''}]:
+            with self.subTest(broken=broken):
+                self.state = {**self.state, 'feed_notes': 'Release notes', 'notes_format': ' sparkle:format="markdown"', **broken}
+                result = self.run_shell()
+                self.assert_blocked(result)
+                self.assertIn('release notes', result.stderr)
+        (self.work / 'notes.md').write_text('\n')
+        result = self.run_shell()
+        self.assert_blocked(result)
+        self.assertIn('Release notes are empty', result.stderr)
 
     def test_the_cask_stops_refusing_intel(self):
         self.state['cask_extra'] = '  depends_on arch: :arm64\n  depends_on macos: ">= :sonoma"\n'
