@@ -108,6 +108,8 @@ export_commit() {
   [ -x "$(sparkle_bin "$src")/generate_appcast" ] || swift package --package-path "$src/macos" resolve >/dev/null
 }
 
+rust_builds_for_intel() { [ -d "$(rustc --print sysroot 2>/dev/null)/lib/rustlib/x86_64-apple-darwin" ]; }
+
 # doctor: every check runs, so one pass names everything the maintainer has to set up.
 preflight() {
   local version="${1:-}" src="${2:-}" commit="${3:-}" missing=0
@@ -125,6 +127,8 @@ preflight() {
   fi
   if command -v cargo-about >/dev/null; then ok "cargo-about installed (for DMG third-party notices)"
   else gap "cargo-about is missing: cargo install cargo-about --locked"; fi
+  if rust_builds_for_intel; then ok "Rust can build for Intel"
+  else gap "Rust cannot build for Intel: rustup target add x86_64-apple-darwin"; fi
   if security find-identity -v -p codesigning | grep -q '"Developer ID Application:'; then ok "Developer ID identity"
   else gap "no Developer ID Application identity in the keychain"; fi
   if xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then ok "notary profile $NOTARY_PROFILE"
@@ -154,7 +158,7 @@ preflight() {
 }
 
 prepare_on_mac() {
-  local version="$1" build="$2" src="$3" dir="$4" commit="$5" full="$6" identity covered checks=(scripts/test-native.sh)
+  local version="$1" build="$2" src="$3" dir="$4" commit="$5" full="$6" identity covered checks=(scripts/test-native.sh) intel_smoke=(true)
   if [ "$full" = --skip-checks ]; then
     checks=(true); say "Skipping the native checks: --skip-checks (the maintainer's call). The smoke test still runs."
   elif [ "$full" != --full ] && covered="$(app_ci_covering "$commit")"; then
@@ -165,7 +169,11 @@ prepare_on_mac() {
   worktree_clean_at "$src" "$commit" || die "release worktree $src is not clean at ${commit:0:7}"
   identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)"
   [ -n "$identity" ] || die "no Developer ID Application identity"
+  rust_builds_for_intel || die "Rust cannot build for Intel; run: rustup target add x86_64-apple-darwin"
   xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 || die "no notary profile $NOTARY_PROFILE; see: $0 doctor"
+  # The Intel half starts under Rosetta, where this Mac has it. That is not a check on an Intel Mac.
+  if arch -x86_64 /usr/bin/true 2>/dev/null; then intel_smoke=(arch -x86_64 macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test)
+  else say "NOT CHECKED: this Mac has no Rosetta, so the app's Intel half was built but never started."; fi
   # Chained with &&: set -e does not apply inside a subshell whose status is tested.
   (
     cd "$src" &&
@@ -176,6 +184,7 @@ prepare_on_mac() {
     scripts/build-native-app.sh --distribution &&
     # The shipped bundle runs under hardened runtime and library validation, unlike the checked dev bundle.
     macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test &&
+    "${intel_smoke[@]}" &&
     scripts/package-dmg.sh
   ) > "$dir/build.log" 2>&1 || die "the Mac build failed; see $dir/build.log"
   worktree_clean_at "$src" "$commit" || die "release worktree $src became dirty during the build"
@@ -185,7 +194,7 @@ prepare_on_mac() {
 notes_template() {
   printf '%s\n' "<One sentence naming the release, e.g. TinySift <version> for Mac.>" "" \
     "- <User-visible change>" "" \
-    "Requirements: macOS 14 or newer, Apple Silicon only. Signed with a Developer ID certificate and notarized by Apple." "" \
+    "Requirements: macOS 14 or newer, Apple silicon or Intel. Signed with a Developer ID certificate and notarized by Apple." "" \
     "<Optional: **What the app sends:** paragraph whenever network behaviour changes.>"
 }
 
@@ -245,6 +254,7 @@ verify_dmg() {
   ACTIVE_MOUNT="$mount"
   hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg" >/dev/null
   plist="$mount/TinySift.app/Contents/Info.plist"
+  lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 x86_64 || die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
   DMG_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
   DMG_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
   DMG_COMMIT="$(cat "$mount/TinySift.app/Contents/Resources/core-revision")"
@@ -312,7 +322,7 @@ cmd_publish() {
 
   cask="$(gh api "repos/$TAP_REPO/contents/$CASK_PATH" --jq .content | base64 -d)"
   cask_sha="$(gh api "repos/$TAP_REPO/contents/$CASK_PATH" --jq .sha)"
-  new_cask="$(printf '%s\n' "$cask" | sed -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$DMG_SHA\"/")"
+  new_cask="$(printf '%s\n' "$cask" | sed -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$DMG_SHA\"/; /^  depends_on arch: :arm64$/d")"
 
   if [ "$dry" = --dry-run ]; then
     say "== Release notes ($RELEASES_REPO app-v$version, target $DMG_COMMIT)"; cat "$notes"

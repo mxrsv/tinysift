@@ -23,6 +23,10 @@ case "$CONFIG" in
   debug) [ "$DISTRIBUTION$CANARY" = 00 ] || { printf 'TINY_BUILD_CONFIG=debug is for development builds only.\n' >&2; exit 2; } ;;
   *) printf 'TINY_BUILD_CONFIG must be release or debug.\n' >&2; exit 2 ;;
 esac
+# A distribution app is universal: Apple silicon and Intel in one bundle. Other builds are for this Mac alone, which halves the wait;
+# TINY_UNIVERSAL=1 makes one universal too, as CI does where the build itself could have changed (ci.yml).
+if [ "$DISTRIBUTION" -eq 1 ]; then TINY_UNIVERSAL=1; fi
+export TINY_UNIVERSAL="${TINY_UNIVERSAL:-0}"
 BUILD_FLAGS=(-Xswiftc -DTINY_SNAPSHOTS)
 if [ "$DISTRIBUTION" -eq 1 ]; then BUILD_FLAGS=(); fi
 if [ "$CANARY" -eq 1 ]; then
@@ -79,8 +83,24 @@ if os.environ["TINY_DISTRIBUTION"] == "1":
         fail("TINY_SIGN_IDENTITY must name a Developer ID Application certificate")
 PY
 "$ROOT/scripts/build-tiny-ffi.sh"
-swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}
-BIN="$(swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --show-bin-path)"
+build_swift() { # [swift build options]
+  swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
+}
+EXECUTABLES="$(mktemp -d)"
+trap 'rm -rf "$EXECUTABLES"' EXIT
+if [ "$TINY_UNIVERSAL" = 1 ]; then
+  # One processor at a time, each copied away before the next: both builds may use the same products folder.
+  for ARCH in x86_64 arm64; do
+    build_swift --arch "$ARCH"
+    cp "$(build_swift --arch "$ARCH" --show-bin-path)/Tiny" "$EXECUTABLES/$ARCH"
+  done
+  lipo -create "$EXECUTABLES/arm64" "$EXECUTABLES/x86_64" -output "$EXECUTABLES/Tiny"
+  lipo "$EXECUTABLES/Tiny" -verify_arch arm64 x86_64
+else
+  build_swift
+  cp "$(build_swift --show-bin-path)/Tiny" "$EXECUTABLES/Tiny"
+fi
+BIN="$EXECUTABLES"
 APP="$ROOT/macos/.build/TinySift Dev.app"
 if [ "$DISTRIBUTION" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift.app"; fi
 if [ "$CANARY" -eq 1 ]; then APP="$ROOT/macos/.build/TinySift Canary.app"; fi

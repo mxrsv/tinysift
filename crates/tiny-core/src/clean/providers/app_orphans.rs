@@ -133,6 +133,9 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
     let mut apps = SpotlightApps::default();
     for line in out.stdout.lines() {
         let (path, id) = line.rsplit_once(ATTR_SEPARATOR).unwrap_or((line, ""));
+        if !path.trim().is_empty() {
+            apps.paths.push(path.trim().into());
+        }
         match id.trim() {
             "" | ATTR_NULL if path.trim().is_empty() => {}
             "" | ATTR_NULL => apps.unidentified.push(path.trim().into()),
@@ -146,6 +149,8 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
 #[derive(Debug, Default)]
 pub(crate) struct SpotlightApps {
     pub ids: Vec<String>,
+    /// Where each is.
+    pub paths: Vec<std::path::PathBuf>,
     /// The applications it has no identifier for.
     pub unidentified: Vec<std::path::PathBuf>,
 }
@@ -159,7 +164,7 @@ struct Installed {
 }
 
 /// `Visual Studio Code`, `visual-studio_code` → `visualstudiocode`.
-fn normalise(name: &str) -> String {
+pub(crate) fn normalise(name: &str) -> String {
     name.chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
@@ -169,7 +174,7 @@ fn normalise(name: &str) -> String {
 /// The names an app bundle goes by, normalised: its file name without
 /// `.app` and each entry of `Contents/MacOS` (`Code` for Visual Studio
 /// Code). An unreadable bundle gives its file name only.
-fn app_names(app: &std::path::Path) -> Vec<String> {
+pub(crate) fn app_names(app: &std::path::Path) -> Vec<String> {
     let stem = app.file_stem().and_then(|s| s.to_str()).map(normalise);
     let executables = std::fs::read_dir(app.join("Contents/MacOS"))
         .into_iter()

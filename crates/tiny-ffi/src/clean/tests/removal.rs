@@ -140,6 +140,7 @@ fn old_callers_keep_the_trash_only_flow() {
         idle_days: 30,
         all_build_output: true,
         build_output_safe_days: 7,
+        quiet_worktrees: false,
         include_trash,
         tool_commands: false,
     };
