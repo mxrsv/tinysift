@@ -253,6 +253,8 @@ final class DuplicatesState {
     @ObservationIgnored var writeElsewhere: () -> Bool = { false }
     /// Another feature's running scan, in the words the Move button shows; nil when none. Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The copies a Share Space run turned into clones, for the list of the other scope (`forget(sharedElsewhere:)`). Set by `AppState`.
+    @ObservationIgnored var sharedPaths: (Set<String>) -> Void = { _ in }
     /// One read of the free space; scenes and checks set their own.
     @ObservationIgnored var readFreeSpace: () -> Int64? = { CleanDiskReading.startupVolume()?.free }
     @ObservationIgnored private var generation = 0
@@ -741,6 +743,8 @@ final class DuplicatesState {
                     shareResult = .refused(preview.hardLinkedIds.isEmpty ? LargeFilesCopy.held : DuplicatesShareCopy.hardLinked)
                     return
                 }
+                // A clone family that one held or linked member keeps from going whole frees nothing.
+                guard preview.sharesBytes > 0 else { shareResult = .refused(DuplicatesShareCopy.freesNothing); return }
                 previewedShare = preview
                 phase = .confirming
                 present(.shareSpace(preview), preview.previewId)
@@ -783,11 +787,14 @@ final class DuplicatesState {
             defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false; stopping = false; sharing = nil }
             do {
                 apply(try await engine.duplicatesShare(preview.previewId, token: token, progress: relay))
+                sharing = nil
             } catch let error as FfiError {
                 phase = .results
+                sharing = nil
                 refuseShare(error)
             } catch {
                 phase = .results
+                sharing = nil
                 actions.post(ActionCopy.unknownOutcome(summary))
                 shareResult = .refused(DuplicatesShareCopy.unknownOutcome)
             }
@@ -816,6 +823,7 @@ final class DuplicatesState {
             return group.members.count > 1 ? group : nil
         }
         forgetShared(shared)
+        sharedPaths(Set(report.results.filter(\.replaced).map(\.path)))
         shareResult = result
         skippedNow = []
         skippedGroups = Set(result.unshared.map(\.groupID))
@@ -828,11 +836,26 @@ final class DuplicatesState {
         phase = groups.isEmpty ? .empty : .results
     }
 
-    /// An earlier move's Undo lists its groups as they were before it, so the copies shared since leave that list too. A group whose
-    /// file to keep was shared since is not listed again; its files still come back from the Trash.
+    /// The list of another scope (the home's beside a folder's) was scanned before `paths` became clones: its groups that hold one count
+    /// space that is shared now, so they leave until the next scan.
+    func forget(sharedElsewhere paths: Set<String>) {
+        func holds(_ group: DuplicatesGroup) -> Bool { group.members.contains { paths.contains($0.path) } }
+        beforeMove.removeAll(where: holds)
+        beforeScan?.groups.removeAll(where: holds)
+        guard groups.contains(where: holds) else { return }
+        groups.removeAll(where: holds)
+        if let open = detailsGroup, !groups.contains(where: { $0.id == open }) { detailsGroup = nil }
+        if groups.isEmpty, phase == .results || phase == .done { phase = .empty }
+    }
+
+    /// An earlier move's Undo lists its groups as they were before it, so the copies shared since leave that list too. A group the move
+    /// took nothing from stays as it is listed now. One it did, whose file to keep was shared since, is not listed again; its files still
+    /// come back from the Trash.
     private func forgetShared(_ shared: [String: Set<String>]) {
+        let touched = Set(movedOut.map { String($0.prefix(while: { $0 != "/" })) })
         beforeMove = beforeMove.compactMap { before in
             guard let out = shared[before.id] else { return before }
+            guard touched.contains(before.id) else { return group(before.id) }
             guard !out.contains(before.keeper) else { return nil }
             var group = before
             group.figures = before.figures.without(out)
@@ -854,9 +877,10 @@ final class DuplicatesState {
         if skippedNow.isEmpty { skippedGroups = [] }
     }
 
-    /// Reads which files a stopped run left; an answer that does not come leaves the notice as it was.
+    /// Reads which files a stopped run left; an answer that does not come leaves the notice as it was. Not while a run is on in either
+    /// scope: the file it is working on is not left behind.
     func readInterruptedShares() async {
-        guard ShareSpaceSwitch.isOn, let left = try? await engine.duplicatesInterruptedShares() else { return }
+        guard ShareSpaceSwitch.isOn, sharing == nil, !writeElsewhere(), let left = try? await engine.duplicatesInterruptedShares() else { return }
         interruptedShares = left
     }
 

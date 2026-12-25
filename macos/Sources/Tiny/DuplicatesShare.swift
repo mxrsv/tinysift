@@ -74,7 +74,7 @@ struct DuplicatesShareResult: Equatable, Sendable {
     /// `name` is the group's file name.
     init(report: FfiDuplicatesShareReport, name: (String) -> String) {
         let run = DuplicatesShareCopy.outcome(shared: report.bytesShared, freed: report.bytesFreedNow,
-                                              copies: report.results.filter(\.replaced).count)
+                                              copies: report.results.filter(\.countsAsShared).count)
         var lines = run.detail.map { [$0] } ?? []
         if report.notAttemptedCount > 0 { lines.append(DuplicatesShareCopy.notReached(Int(clamping: report.notAttemptedCount))) }
         var order: [String] = []
@@ -84,12 +84,12 @@ struct DuplicatesShareResult: Equatable, Sendable {
             let why: String
             switch result.outcome {
             case .shared, .notAttempted: continue
-            case .skipped(let reason): why = DuplicatesShareCopy.why(reason)
-            case .failed(_, let leftPath):
-                if let leftPath { left.append(DuplicatesShareCopy.leftBeside(leftPath)) }
+            case .skipped(let reason, let keeper): why = DuplicatesShareCopy.why(reason, keeper: keeper)
+            case .failed(_, let second):
+                if let second { left.append(DuplicatesShareCopy.leftBeside(second)) }
                 // The copy shares its space already; only a file beside it could not be taken away.
-                if result.replaced { continue }
-                why = DuplicatesShareCopy.stepFailed
+                if result.countsAsShared { continue }
+                why = second?.safeToDelete == false ? DuplicatesShareCopy.changedMeanwhile : DuplicatesShareCopy.stepFailed
             }
             if stayed[result.groupId] == nil { order.append(result.groupId) }
             stayed[result.groupId, default: []].append((why, (result.path as NSString).lastPathComponent))
@@ -116,6 +116,15 @@ struct DuplicatesShareResult: Equatable, Sendable {
     }
 }
 
+extension FfiDuplicateShareResult {
+    /// The path holds the clone, and nothing newer went to a second file beside it.
+    var countsAsShared: Bool {
+        guard replaced else { return false }
+        if case .failed(_, let left) = outcome { return left?.safeToDelete != false }
+        return true
+    }
+}
+
 enum DuplicatesShareCopy {
     static let sections = "What to do with the copies"
     static let line = "Every file stays where it is. Identical files use the space of one."
@@ -133,7 +142,10 @@ enum DuplicatesShareCopy {
     static let nothingChanged = "Nothing was changed."
     static let outOfDate = "The list is out of date. Nothing was changed; scan again."
     static let unknownOutcome = "TinySift could not confirm which files share their space. Scan again to see them as they are now."
+    static let nothingShared = "No file was shared."
     static let stepFailed = "a step failed, so it was left as it was"
+    static let changedMeanwhile = "something changed it at that moment"
+    static let freesNothing = "Nothing would come back from the selected copies, so nothing was changed."
     static let hardLinked = "The selected copies have hard links that would keep their space, so sharing would free nothing."
 
     /// `2.8 GB`, never with a mark of its own: every sentence here says `up to` itself.
@@ -186,7 +198,7 @@ enum DuplicatesShareCopy {
     /// The figure is the measured one: what the volume's free space rose by. The rest is said to come later only as something that can
     /// be, since nothing here reads which snapshot holds a block.
     static func outcome(shared: UInt64, freed: UInt64?, copies: Int) -> (title: String, detail: String?, warns: Bool) {
-        guard copies > 0 else { return (nothingChanged, nil, true) }
+        guard copies > 0 else { return (nothingShared, nil, true) }
         let still = "every file is still there"
         guard shared > 0 else { return ("The files share their space · \(still)", nil, false) }
         guard let freed else {
@@ -212,8 +224,17 @@ enum DuplicatesShareCopy {
     }
 
     /// The reason in words that read after one name and after a count.
-    static func why(_ reason: FfiShareSkip) -> String {
-        switch reason {
+    static func why(_ reason: FfiShareSkip, keeper: Bool) -> String {
+        if keeper {
+            // Another copy marked Keep may do, so the sentence says which file is in the way.
+            return switch reason {
+            case .locked: "the copy marked Keep is locked"
+            case .cloud: "a cloud service syncs the copy marked Keep"
+            case .specialStorage: "macOS stores the copy marked Keep compressed or with extra data"
+            default: "the copy marked Keep cannot share its space"
+            }
+        }
+        return switch reason {
         case .check(.keeperChanged, _): "the file to share with changed after the scan"
         case .check(let reason, _): DuplicatesCopy.why(reason) == DuplicatesCopy.why(nil) ? "a safety check did not pass" : DuplicatesCopy.why(reason)
         case .differs: "the contents are no longer the same"
@@ -223,21 +244,28 @@ enum DuplicatesShareCopy {
         case .cloud: "a cloud service syncs it"
         case .specialStorage: "macOS stores it compressed or with extra data"
         case .notSupported: "this disk cannot share space between files"
-        case .metadataNotKept: "its dates, tags or permissions could not be kept"
+        case .metadataNotKept: "its dates, tags, permissions or saved versions could not be kept"
         }
     }
 
-    /// A run could not take its second file away.
-    static func leftBeside(_ path: String) -> String {
-        "A second file with the same contents is still beside it: \(DuplicatesPaths.display(path)). You can delete it."
+    /// A run could not take its second file away. It is called safe to delete only when core knows that nothing newer is in it.
+    static func leftBeside(_ left: FfiShareLeft) -> String {
+        let path = DuplicatesPaths.display(left.path)
+        return left.safeToDelete ? "A second file that Share Space made is still there: \(path). You can delete it."
+            : "A second file is beside it: \(path). It may hold your latest edit, so open both before you delete either."
     }
+
+    /// The file the notice names and shows first: one that may hold an edit before any other.
+    static func shownFirst(_ left: [FfiInterruptedShare]) -> FfiInterruptedShare? { left.first { !$0.safeToDelete } ?? left.first }
 
     /// The notice for files an earlier run left (a crash, a power cut): nothing deletes them for the user.
     static func interrupted(_ left: [FfiInterruptedShare]) -> String {
-        let name = left.first.map { ($0.path as NSString).lastPathComponent } ?? ""
-        let what = left.count == 1 ? "Share Space stopped beside \(name) and left a second file with the same contents."
-            : "Share Space stopped and left \(DuplicatesCopy.files(left.count)) with the same contents beside yours, the first beside \(name)."
-        return "\(what) Your \(left.count == 1 ? "file is" : "files are") whole. Finder shows the hidden \(left.count == 1 ? "one" : "ones") with ⇧⌘."
+        let name = shownFirst(left).map { ($0.path as NSString).lastPathComponent } ?? ""
+        let what = left.count == 1 ? "Share Space stopped and left a second file beside \(name)."
+            : "Share Space stopped and left \(DuplicatesCopy.files(left.count)) beside yours, the first beside \(name)."
+        let advice = left.allSatisfy(\.safeToDelete) ? "You can delete \(left.count == 1 ? "it" : "them")."
+            : "\(left.count == 1 ? "It" : "One") may hold your latest edit, so open both files before you delete either."
+        return "\(what) \(advice) Finder shows hidden files with ⇧⌘."
     }
 }
 

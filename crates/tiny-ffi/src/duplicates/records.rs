@@ -209,13 +209,14 @@ pub enum FfiShareSkip {
     /// Locked in Finder, by an access rule or by a system flag.
     Locked,
     NotOwned,
-    /// iCloud Drive or another cloud service syncs it.
+    /// iCloud Drive, or a cloud service that macOS runs as a File Provider,
+    /// syncs it.
     Cloud,
     /// Compressed by the file system or with a resource fork.
     SpecialStorage,
     /// The volume cannot clone or swap files.
     NotSupported,
-    /// Its dates, tags or permissions could not be kept.
+    /// Its dates, tags, permissions or saved versions could not be kept.
     MetadataNotKept {
         detail: String,
     },
@@ -224,16 +225,25 @@ pub enum FfiShareSkip {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FfiShareOutcome {
     Shared,
+    /// `keeper`: the reason is about the file to share with, not the copy.
     Skipped {
         reason: FfiShareSkip,
+        keeper: bool,
     },
-    /// `left_path` is a second file with the same contents that the run could
-    /// not take away, beside the copy.
     Failed {
         detail: String,
-        left_path: Option<String>,
+        left: Option<FfiShareLeft>,
     },
     NotAttempted,
+}
+
+/// A second file the run could not take away, beside the copy.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiShareLeft {
+    pub path: String,
+    /// False when it may hold the only copy of an edit made around the
+    /// replacement: never tell the user to delete it then.
+    pub safe_to_delete: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -243,7 +253,7 @@ pub struct FfiDuplicateShareResult {
     pub path: String,
     pub outcome: FfiShareOutcome,
     /// The path holds the clone now, so the copy is no longer listed. Also
-    /// true for a failure after the replacement.
+    /// true for a failure that left the clone there.
     pub replaced: bool,
     pub bytes_shared: u64,
 }
@@ -266,13 +276,14 @@ pub struct FfiDuplicatesShareReport {
 }
 
 /// A Share Space run that stopped short (a crash, a power cut) or could not
-/// take a file away. Both files hold the same contents.
+/// take a file away.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiInterruptedShare {
-    /// The user's file, whole.
     pub path: String,
     /// The second file, beside it under a hidden temporary name.
     pub left_path: String,
+    /// As `FfiShareLeft.safe_to_delete`.
+    pub safe_to_delete: bool,
 }
 
 impl From<Lock> for FfiDuplicateLock {

@@ -66,7 +66,7 @@ struct BoardDuplicatesSheetView: View {
             if let result = BoardDuplicatesSheet.Result.of(page, finder: finder) { resultLine(result) }
             if !page.interruptedShares.isEmpty {
                 BoardToolNotice(text: DuplicatesShareCopy.interrupted(page.interruptedShares)) {
-                    if let left = page.interruptedShares.first { BoardSheetButton(title: DuplicatesShareCopy.reveal) { Finder.reveal(left.leftPath) } }
+                    if let left = DuplicatesShareCopy.shownFirst(page.interruptedShares) { BoardSheetButton(title: DuplicatesShareCopy.reveal) { Finder.reveal(left.leftPath) } }
                 }
             }
             if let unread = BoardDuplicatesSheet.unread(page) {

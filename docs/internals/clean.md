@@ -992,21 +992,24 @@ Each picked copy keeps its path, name and metadata and becomes an APFS clone of 
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `duplicates_share_preview(selections)` | none | `duplicates_preview` with the same refusals, for sharing only: a preview runs the action it was built for and refuses the other without being spent. A copy with another hard link goes to `hard_linked_ids`, since the link would keep the old blocks. |
-| `duplicates_share(preview_id, token, progress)` | takes it | Spends the preview, then replaces each copy. One result per copy, progress `share` (copies done of all). Replaced copies leave the scan's list; there is no Undo. |
-| `duplicates_interrupted_shares()` | none | Files a stopped run left beside the user's own, while they are there. Reads only: nothing is replayed or deleted at launch. |
+| `duplicates_share(preview_id, token, progress)` | takes it | Spends the preview, then replaces each copy. One result per copy, progress `share` (copies done of all). Replaced copies leave the scan's list, and the other scope's list reads their groups' sharing again; there is no Undo. |
+| `duplicates_interrupted_shares()` | none | Files a stopped run left beside the user's own, while they are there, each with `safe_to_delete`. Reads only: nothing is replayed or deleted at launch. |
 
-**One copy, in order.** Large Files' checks, then the refusals of `ShareSkip`; clone the keeper from its open descriptor to a hidden
+**One copy, in order.** Large Files' checks, then the refusals of `ShareSkip`; write the clone's name to the
+[journal](../../crates/tiny-core/src/clean/duplicates/share/journal.rs); clone the keeper from its open descriptor to that hidden
 name in the copy's folder; read the clone and the copy to the end and compare every byte (the scan's hash is never trusted); give the
-clone the copy's metadata and read it back; check that the copy is still the same inode, length and times and that no process holds
-it; write both names to the [journal](../../crates/tiny-core/src/clean/duplicates/share/journal.rs); swap the names in one step
-(`RENAME_SWAP`); check the old file again under the temporary name, and swap back if it changed or is held; delete it, pinned to its
-inode ([`remove_file_at`](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs)). The path is never without a file. A failure
+clone the copy's metadata and read it back; check that the copy is still the same inode, length and times in the folder its path names
+and that no process holds it; write both files' marks to the journal and look once more; swap the names in one step (`RENAME_SWAP`);
+check the old file again under the temporary name, and swap back if its contents, metadata or folder changed or it is held; delete it,
+pinned to its inode ([`remove_file_at`](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs)). The path is never without a file. A failure
 before the swap deletes the clone and leaves the copy as it was. If both files changed around the swap, both stay and the report names
-the second one.
+the second one with `safe_to_delete` false: it may hold the only copy of an edit, so the app never says that it can go.
 
-**Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one a cloud service syncs
-(iCloud's Desktop and Documents included), one stored compressed or with a resource fork, a volume that cannot clone or swap, and a
-file whose dates, tags or permissions could not be kept.
+**Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one that iCloud
+Drive (its Desktop and Documents included) or a File Provider service syncs, one stored compressed or with a resource fork, a volume
+that cannot clone or swap, a document with saved versions (`UF_TRACKED`: its ID cannot be given to another file), and a file whose
+dates, tags or permissions could not be kept. The keeper is held to the same rules but the versions, and the reason then says that it
+is the keeper's. A sync client that is not a File Provider, such as Syncthing, is not recognized.
 
 **The figure is measured.** `bytes_shared` is what the replaced files held alone. `bytes_freed_now` is what the startup volume's free
 space rose by, at most `bytes_shared`; a Time Machine local snapshot can hold the rest, and other writes move the number too. The app

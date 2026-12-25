@@ -5,13 +5,14 @@
 //! has no Undo, and needs none for its contents: they were compared first.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tiny_core::clean::duplicates::share::{
     share_space, startup_free_bytes, PlannedShare, ShareContext, ShareJournal, ShareOutcome,
     ShareReport, ShareSkip, ShareVolume, SystemVolume,
 };
+use tiny_core::clean::duplicates::Member;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 
 use super::records::*;
@@ -75,6 +76,7 @@ impl TinySession {
             .map(|left| FfiInterruptedShare {
                 path: lossy(&left.path),
                 left_path: lossy(&left.temporary),
+                safe_to_delete: left.safe_to_delete,
             })
             .collect())
     }
@@ -159,26 +161,38 @@ impl TinySession {
         report: ShareReport,
     ) -> FfiDuplicatesShareReport {
         let mut state = self.duplicates_state();
+        let replaced: HashSet<&PathBuf> = items
+            .iter()
+            .zip(&report.results)
+            .filter(|(_, result)| result.replaced)
+            .flat_map(|(link, _)| {
+                let keeper = link.plan.must_remain.as_ref().map(|(path, _)| path);
+                std::iter::once(&link.plan.path).chain(keeper)
+            })
+            .collect();
         let scan = state.slot_mut(scope).scan.as_mut();
         if let Some(scan) = scan.filter(|s| s.id == scan_id) {
-            let mut groups = HashSet::new();
             for (link, result) in items.iter().zip(&report.results) {
-                if !result.replaced {
-                    continue;
-                }
                 if let Some(stored) = scan.groups.get_mut(&link.group_id) {
-                    stored.gone[link.member] = true;
-                    groups.insert(&link.group_id);
+                    stored.gone[link.member] |= result.replaced;
                 }
             }
-            // The kept file shares its blocks now: moving it later would free
-            // nothing, and its figure must say so.
-            for id in groups {
-                if let Some(stored) = scan.groups.get_mut(id) {
-                    for member in 0..stored.group.members.len() {
-                        if !stored.gone[member] {
-                            stored.group.refresh_sharing(member);
-                        }
+        }
+        // The kept file shares its blocks now: moving it later would free
+        // nothing, and its figure must say so, in the home's list and in a
+        // folder's, whichever of the two ran.
+        for scope in [Scope::Home, Scope::Folder] {
+            let Some(scan) = state.slot_mut(scope).scan.as_mut() else {
+                continue;
+            };
+            for stored in scan.groups.values_mut() {
+                let touched = |m: &Member| m.links().any(|link| replaced.contains(link));
+                if !stored.group.members.iter().any(touched) {
+                    continue;
+                }
+                for member in 0..stored.group.members.len() {
+                    if !stored.gone[member] {
+                        stored.group.refresh_sharing(member);
                     }
                 }
             }
@@ -216,11 +230,15 @@ impl From<ShareOutcome> for FfiShareOutcome {
         match outcome {
             ShareOutcome::Shared => Self::Shared,
             ShareOutcome::Skipped(reason) => Self::Skipped {
+                keeper: matches!(reason, ShareSkip::Keeper(_)),
                 reason: reason.into(),
             },
             ShareOutcome::Failed { error, left } => Self::Failed {
                 detail: error,
-                left_path: left.as_deref().map(lossy),
+                left: left.map(|left| FfiShareLeft {
+                    path: lossy(&left.path),
+                    safe_to_delete: left.safe_to_delete,
+                }),
             },
             ShareOutcome::NotAttempted => Self::NotAttempted,
         }
@@ -242,6 +260,7 @@ impl From<ShareSkip> for FfiShareSkip {
             ShareSkip::SpecialStorage => Self::SpecialStorage,
             ShareSkip::NotSupported => Self::NotSupported,
             ShareSkip::MetadataNotKept(detail) => Self::MetadataNotKept { detail },
+            ShareSkip::Keeper(reason) => (*reason).into(),
         }
     }
 }

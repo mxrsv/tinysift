@@ -563,6 +563,16 @@ fn shared_copies_stay_in_place_and_leave_the_list() {
     let (keeper, copy, second) = three_copies(&world);
     let before = fs::read(&copy).unwrap();
     let group = world.scan().groups.remove(0);
+    let downloads = copy.parent().unwrap().to_string_lossy().into_owned();
+    let folder = world
+        .session
+        .duplicates_scan_in(
+            downloads,
+            CancellationToken::new(),
+            Arc::new(Listener::default()),
+        )
+        .unwrap();
+    let folder_pick = all_copies(&folder.groups[0]);
     let preview = world
         .session
         .duplicates_share_preview(vec![all_copies(&group)])
@@ -586,6 +596,11 @@ fn shared_copies_stay_in_place_and_leave_the_list() {
         .session
         .duplicates_share_preview(vec![all_copies(&group)])
         .is_err());
+    // A folder's list scanned before the run knows of it too.
+    assert!(matches!(
+        world.session.duplicates_preview(vec![folder_pick]),
+        Err(FfiError::InvalidInput { .. })
+    ));
     // A new scan finds a group that frees nothing.
     let again = world.scan();
     assert_eq!((again.groups.len(), again.shared_group_count), (0, 1));

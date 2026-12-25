@@ -306,7 +306,7 @@ actor DisplayDuplicatesEngine: DuplicatesEngine {
         let results = preview.items.map { item in
             let stays = item.groupId == keeperChanges
             return FfiDuplicateShareResult(groupId: item.groupId, memberId: item.memberId, path: item.path,
-                                           outcome: stays ? .skipped(reason: .check(reason: .changed, detail: nil)) : .shared, replaced: !stays,
+                                           outcome: stays ? .skipped(reason: .check(reason: .changed, detail: nil), keeper: false) : .shared, replaced: !stays,
                                            bytesShared: stays ? 0 : group(item.groupId).map(DuplicatesFixture.bytes) ?? 0)
         }
         let shared = UInt64(results.filter(\.replaced).count), bytes = results.reduce(UInt64(0)) { $0 + $1.bytesShared }

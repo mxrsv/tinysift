@@ -26,10 +26,10 @@ mod other {
     use std::os::fd::BorrowedFd;
     use std::path::Path;
 
-    use super::super::{ShareSkip, ShareVolume};
+    use super::super::{Role, ShareSkip, ShareVolume};
 
     impl ShareVolume for super::SystemVolume {
-        fn refuses(&self, _: &Path, _: &File, _: &Metadata) -> Option<ShareSkip> {
+        fn refuses(&self, _: Role, _: &Path, _: &File, _: &Metadata) -> Option<ShareSkip> {
             Some(ShareSkip::NotSupported)
         }
 
@@ -38,6 +38,10 @@ mod other {
         }
 
         fn copy_metadata(&self, _: &File, _: &File) -> io::Result<()> {
+            Err(io::Error::from_raw_os_error(libc::ENOTSUP))
+        }
+
+        fn same_metadata(&self, _: &File, _: &File) -> io::Result<()> {
             Err(io::Error::from_raw_os_error(libc::ENOTSUP))
         }
 
@@ -57,7 +61,7 @@ mod apple {
     use std::os::macos::fs::MetadataExt;
     use std::path::Path;
 
-    use super::super::{ShareSkip, ShareVolume};
+    use super::super::{Role, ShareSkip, ShareVolume};
     use crate::clean::large_files::discovery::is_dataless;
 
     /// Attributes macOS writes and guards itself: which app made a file, and
@@ -69,10 +73,9 @@ mod apple {
     /// How a synced file's attributes start (iCloud Drive and other cloud
     /// services, on the file or on a folder above it).
     const CLOUD_ATTRIBUTES: &[&[u8]] = &[b"com.apple.fileprovider", b"com.apple.file-provider"];
-    /// Flags a clone can carry and the swap does not mind.
+    /// Flags a clone can carry and the swap does not mind. `UF_TRACKED`, set
+    /// by macOS on a file with a document ID, is refused apart.
     const PLAIN_FLAGS: u32 = libc::UF_NODUMP | libc::UF_HIDDEN | libc::UF_TRACKED;
-    /// Set by macOS on a file with a document ID; a program cannot copy it.
-    const UNKEPT_FLAGS: u32 = libc::UF_TRACKED;
 
     // <sys/acl.h>, missing from the libc crate.
     const ACL_TYPE_EXTENDED: libc::c_int = 0x0000_0100;
@@ -83,7 +86,13 @@ mod apple {
     }
 
     impl ShareVolume for super::SystemVolume {
-        fn refuses(&self, path: &Path, file: &File, meta: &Metadata) -> Option<ShareSkip> {
+        fn refuses(
+            &self,
+            role: Role,
+            path: &Path,
+            file: &File,
+            meta: &Metadata,
+        ) -> Option<ShareSkip> {
             let flags = meta.st_flags();
             if is_dataless(meta) || is_synced(path) {
                 return Some(ShareSkip::Cloud);
@@ -93,6 +102,11 @@ mod apple {
             }
             if flags & !PLAIN_FLAGS != 0 {
                 return Some(ShareSkip::Locked);
+            }
+            // The ID ties a document to the versions macOS saved of it. No
+            // program can give it to another file, so they would be lost.
+            if role == Role::Copy && flags & libc::UF_TRACKED != 0 {
+                return Some(ShareSkip::MetadataNotKept("saved versions".into()));
             }
             let unread = |e: io::Error| Some(ShareSkip::MetadataNotKept(e.to_string()));
             match attribute_names(file) {
@@ -145,6 +159,10 @@ mod apple {
             verify(from, &meta, to)
         }
 
+        fn same_metadata(&self, from: &File, to: &File) -> io::Result<()> {
+            verify(from, &from.metadata()?, to)
+        }
+
         fn swap(&self, dir: BorrowedFd<'_>, a: &CStr, b: &CStr) -> io::Result<()> {
             let dir = dir.as_raw_fd();
             // SAFETY: `dir` is live and both names are NUL-terminated.
@@ -172,7 +190,7 @@ mod apple {
         if clone.st_mode() != copy.st_mode() {
             return lost("the permissions");
         }
-        if (clone.st_flags() ^ copy.st_flags()) & !UNKEPT_FLAGS != 0 {
+        if clone.st_flags() != copy.st_flags() {
             return lost("the file flags");
         }
         if (clone.st_mtime(), clone.st_mtime_nsec()) != (copy.st_mtime(), copy.st_mtime_nsec()) {

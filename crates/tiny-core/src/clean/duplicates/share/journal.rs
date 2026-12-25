@@ -1,10 +1,11 @@
-//! What a Share Space run was doing when it stopped short: one line per
-//! swap, written and synced before the swap and taken off once no temporary
-//! file is left. A line found later names a file TinySift made or set aside
-//! under a temporary name; both files hold the same contents, so nothing is
-//! replayed and nothing is deleted from it. The app only names the file.
+//! What a Share Space run was doing when it stopped short. A line goes in
+//! before the clone is made and again before the names are swapped, each
+//! synced, and both come off once no temporary file is left. A line found
+//! later names a file under a temporary name beside the user's own. Nothing
+//! is replayed and nothing is deleted from it: the app only names the file,
+//! and says whether it can hold anything the user wrote.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -12,39 +13,64 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::clean::fs_safe::FileIdentity;
-
 const FILE_NAME: &str = "share-space.jsonl";
 /// Longer than any run leaves; past it the file is not this journal.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// One swap that may not have finished.
+/// A temporary file a run left, still there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interrupted {
-    /// The user's file. It is whole, whichever side of the swap this is.
+    /// The user's file.
     pub path: PathBuf,
     /// The second file, beside it.
     pub temporary: PathBuf,
-    pub old: FileIdentity,
-    pub clone: FileIdentity,
+    /// The second file is the clone TinySift made or the old copy, as it was
+    /// compared: the user loses nothing with it. False when it changed since,
+    /// so it may hold the only copy of an edit.
+    pub safe_to_delete: bool,
+}
+
+/// One file at one moment, by what a rename leaves alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Mark {
+    device: u64,
+    inode: u64,
+    length: u64,
+    seconds: i64,
+    nanoseconds: i64,
+}
+
+impl Mark {
+    pub(super) fn of(meta: &Metadata) -> Self {
+        Self {
+            device: meta.dev(),
+            inode: meta.ino(),
+            length: meta.len(),
+            seconds: meta.mtime(),
+            nanoseconds: meta.mtime_nsec(),
+        }
+    }
 }
 
 /// Paths as bytes: a file name need not be UTF-8.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Line {
     path: Vec<u8>,
     temporary: Vec<u8>,
-    device: u64,
-    old: u64,
-    clone: u64,
+    /// The old copy and the clone, once they may trade names. Until then the
+    /// temporary file is the clone alone, which no one else knows of.
+    swapping: Option<[Mark; 2]>,
 }
 
 pub struct ShareJournal {
     file: PathBuf,
 }
 
-/// A written line, by where it starts.
-pub(super) struct Entry(u64);
+/// A run's lines for one copy, by where they start.
+pub(super) struct Entry {
+    start: u64,
+    line: Line,
+}
 
 impl ShareJournal {
     /// The journal in `dir`, the app's own support folder.
@@ -54,8 +80,9 @@ impl ShareJournal {
         }
     }
 
-    /// Writes `what` and syncs it. The caller must not act on an error.
-    pub(super) fn begin(&self, what: &Interrupted) -> io::Result<Entry> {
+    /// Records that a clone is about to be made at `temporary`. The caller
+    /// must not make it on an error.
+    pub(super) fn begin(&self, path: &Path, temporary: &Path) -> io::Result<Entry> {
         if let Some(dir) = self.file.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -68,38 +95,49 @@ impl ShareJournal {
                 .truncate(false)
                 .mode(0o600),
         )?;
-        // Lines whose file is gone need no naming any more.
-        if file.metadata()?.len() > 0 && self.interrupted()?.is_empty() {
+        // Lines whose file is gone need no naming any more. One that cannot
+        // be read now, such as in a folder macOS closed, stays.
+        let gone = |line: &Line| {
+            matches!(std::fs::symlink_metadata(path_of(&line.temporary)),
+                Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory))
+        };
+        if file.metadata()?.len() > 0 && self.lines()?.iter().all(gone) {
             file.set_len(0)?;
         }
-        let start = file.seek(SeekFrom::End(0))?;
-        let line = Line {
-            path: what.path.as_os_str().as_bytes().to_vec(),
-            temporary: what.temporary.as_os_str().as_bytes().to_vec(),
-            device: what.old.device,
-            old: what.old.inode,
-            clone: what.clone.inode,
+        let entry = Entry {
+            start: file.seek(SeekFrom::End(0))?,
+            line: Line {
+                path: path.as_os_str().as_bytes().to_vec(),
+                temporary: temporary.as_os_str().as_bytes().to_vec(),
+                swapping: None,
+            },
         };
-        // A torn earlier line must not swallow this one.
-        let mut bytes = b"\n".to_vec();
-        serde_json::to_writer(&mut bytes, &line)?;
-        bytes.push(b'\n');
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        Ok(Entry(start))
+        append(&mut file, &entry.line)?;
+        Ok(entry)
     }
 
-    /// Takes the line off. One that stays only names a file that is gone,
+    /// Records that `old` and `clone` are about to trade names. The caller
+    /// must not swap them on an error.
+    pub(super) fn swapping(&self, entry: &Entry, old: Mark, clone: Mark) -> io::Result<()> {
+        let mut file = open(&self.file, OpenOptions::new().write(true))?;
+        file.seek(SeekFrom::End(0))?;
+        let line = Line {
+            swapping: Some([old, clone]),
+            ..entry.line.clone()
+        };
+        append(&mut file, &line)
+    }
+
+    /// Takes the lines off. Ones that stay only name a file that is gone,
     /// which `interrupted` leaves out.
     pub(super) fn end(&self, entry: Entry) {
         if let Ok(file) = open(&self.file, OpenOptions::new().write(true)) {
-            let _ = file.set_len(entry.0);
+            let _ = file.set_len(entry.start);
         }
     }
 
-    /// The swaps whose temporary file is still there, as one of the two
-    /// files the line named. Reads only.
-    pub fn interrupted(&self) -> io::Result<Vec<Interrupted>> {
+    /// The last line of each temporary file.
+    fn lines(&self) -> io::Result<Vec<Line>> {
         let file = match open(&self.file, OpenOptions::new().read(true)) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -107,36 +145,51 @@ impl ShareJournal {
         };
         let mut bytes = Vec::new();
         file.take(MAX_BYTES).read_to_end(&mut bytes)?;
-        Ok(bytes
-            .split(|&b| b == b'\n')
-            .filter_map(|line| serde_json::from_slice::<Line>(line).ok())
-            .map(|line| Interrupted {
-                path: path_of(line.path),
-                temporary: path_of(line.temporary),
-                old: FileIdentity {
-                    device: line.device,
-                    inode: line.old,
-                },
-                clone: FileIdentity {
-                    device: line.device,
-                    inode: line.clone,
-                },
-            })
-            .filter(|entry| {
-                std::fs::symlink_metadata(&entry.temporary).is_ok_and(|meta| {
-                    let now = FileIdentity {
-                        device: meta.dev(),
-                        inode: meta.ino(),
-                    };
-                    meta.is_file() && (now == entry.old || now == entry.clone)
+        let mut lines: Vec<Line> = Vec::new();
+        for line in bytes.split(|&b| b == b'\n') {
+            let Ok(line) = serde_json::from_slice::<Line>(line) else {
+                continue;
+            };
+            lines.retain(|earlier| earlier.temporary != line.temporary);
+            lines.push(line);
+        }
+        Ok(lines)
+    }
+
+    /// The temporary files that are still there, whatever is in them. Reads
+    /// only.
+    pub fn interrupted(&self) -> io::Result<Vec<Interrupted>> {
+        Ok(self
+            .lines()?
+            .into_iter()
+            .filter_map(|line| {
+                let temporary = path_of(&line.temporary);
+                let meta = std::fs::symlink_metadata(&temporary).ok()?;
+                let known = line
+                    .swapping
+                    .is_none_or(|marks| marks.contains(&Mark::of(&meta)));
+                meta.is_file().then(|| Interrupted {
+                    path: path_of(&line.path),
+                    temporary,
+                    safe_to_delete: known,
                 })
             })
             .collect())
     }
 }
 
-fn path_of(bytes: Vec<u8>) -> PathBuf {
-    std::ffi::OsString::from_vec(bytes).into()
+/// Writes one line and syncs it.
+fn append(file: &mut File, line: &Line) -> io::Result<()> {
+    // A torn earlier line must not swallow this one.
+    let mut bytes = b"\n".to_vec();
+    serde_json::to_writer(&mut bytes, line)?;
+    bytes.push(b'\n');
+    file.write_all(&bytes)?;
+    file.sync_all()
+}
+
+fn path_of(bytes: &[u8]) -> PathBuf {
+    std::ffi::OsString::from_vec(bytes.to_vec()).into()
 }
 
 fn open(path: &Path, options: &mut OpenOptions) -> io::Result<File> {

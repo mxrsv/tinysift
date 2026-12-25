@@ -140,7 +140,7 @@ type Hook<'a> = Box<dyn Fn(Step) -> io::Result<()> + 'a>;
 struct FakeVolume<'a> {
     before: Hook<'a>,
     after: Hook<'a>,
-    refuse: Option<ShareSkip>,
+    refuse: Option<(Role, ShareSkip)>,
     swaps: Cell<u32>,
 }
 
@@ -176,8 +176,9 @@ impl<'a> FakeVolume<'a> {
 }
 
 impl ShareVolume for FakeVolume<'_> {
-    fn refuses(&self, _: &Path, _: &File, _: &Metadata) -> Option<ShareSkip> {
-        self.refuse.clone()
+    fn refuses(&self, role: Role, _: &Path, _: &File, _: &Metadata) -> Option<ShareSkip> {
+        let (refused, reason) = self.refuse.as_ref()?;
+        (*refused == role).then(|| reason.clone())
     }
 
     fn clone_file(&self, keeper: &File, dir: BorrowedFd<'_>, name: &CStr) -> io::Result<()> {
@@ -200,6 +201,13 @@ impl ShareVolume for FakeVolume<'_> {
             to.set_permissions(meta.permissions())?;
             to.set_modified(meta.modified()?)
         })
+    }
+
+    fn same_metadata(&self, from: &File, to: &File) -> io::Result<()> {
+        match from.metadata()?.mode() == to.metadata()?.mode() {
+            true => Ok(()),
+            false => Err(io::Error::other("the permissions")),
+        }
     }
 
     fn swap(&self, dir: BorrowedFd<'_>, a: &CStr, b: &CStr) -> io::Result<()> {
@@ -414,12 +422,16 @@ fn when_both_files_changed_around_the_swap_both_stay_and_are_named() {
     else {
         panic!("{report:?}");
     };
-    assert!(report.results[0].replaced);
+    assert!(!report.results[0].replaced);
     assert_eq!(fs::read(&copy).unwrap(), b"after");
-    assert_eq!(fs::read(left).unwrap(), b"before");
-    let named = fixture.journal.interrupted().unwrap();
-    assert_eq!(named.len(), 1);
-    assert_eq!((&named[0].path, &named[0].temporary), (&copy, left));
+    assert_eq!(fs::read(&left.path).unwrap(), b"before");
+    assert!(!left.safe_to_delete);
+    let named = Interrupted {
+        path: copy.clone(),
+        temporary: left.path.clone(),
+        safe_to_delete: false,
+    };
+    assert_eq!(fixture.journal.interrupted().unwrap(), [named]);
 }
 
 #[test]
@@ -441,10 +453,13 @@ fn a_swap_back_that_fails_names_the_file_it_left() {
     else {
         panic!("{report:?}");
     };
-    assert_eq!(fs::read(left).unwrap(), b"edited");
-    assert_eq!(fixture.journal.interrupted().unwrap().len(), 1);
+    assert_eq!(fs::read(&left.path).unwrap(), b"edited");
+    assert!(!left.safe_to_delete);
+    let named = fixture.journal.interrupted().unwrap();
+    assert_eq!(named.len(), 1);
+    assert!(!named[0].safe_to_delete);
     // Taken away by hand, it needs no naming, and a later run starts clean.
-    fs::remove_file(left).unwrap();
+    fs::remove_file(&left.path).unwrap();
     assert!(fixture.journal.interrupted().unwrap().is_empty());
 }
 
@@ -505,13 +520,19 @@ fn what_the_checks_or_the_volume_refuse_is_never_cloned() {
     let (keeper, copy) = fixture.pair();
     let was = inode(&copy);
 
-    let volume = FakeVolume {
-        refuse: Some(ShareSkip::Locked),
-        ..FakeVolume::before(Step::Clone, cloned)
-    };
-    let report = fixture.run(&[planned(&keeper, &copy)], &volume);
-    assert_eq!(*outcome(&report), ShareOutcome::Skipped(ShareSkip::Locked));
-    assert_untouched(&fixture, &copy, was);
+    // The reason names the file it is about.
+    for (role, said) in [
+        (Role::Copy, ShareSkip::Locked),
+        (Role::Keeper, ShareSkip::Keeper(Box::new(ShareSkip::Locked))),
+    ] {
+        let volume = FakeVolume {
+            refuse: Some((role, ShareSkip::Locked)),
+            ..FakeVolume::before(Step::Clone, cloned)
+        };
+        let report = fixture.run(&[planned(&keeper, &copy)], &volume);
+        assert_eq!(*outcome(&report), ShareOutcome::Skipped(said));
+        assert_untouched(&fixture, &copy, was);
+    }
 
     let volume = FakeVolume::before(Step::Clone, cloned);
     let stale = planned(&keeper, &copy);
@@ -593,6 +614,101 @@ fn a_change_that_cannot_be_recorded_is_not_made() {
     assert_untouched(&fixture, &copy, was);
 }
 
+/// A tag, a mode or an access rule set right before the swap: the contents
+/// and their times say nothing of it.
+#[test]
+fn a_change_to_the_metadata_alone_right_before_the_swap_is_put_back() {
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let was = inode(&copy);
+    let volume = FakeVolume::before(Step::Swap, || {
+        fs::set_permissions(&copy, fs::Permissions::from_mode(0o600))
+    });
+    let report = fixture.run(&[planned(&keeper, &copy)], &volume);
+    assert_eq!(
+        *outcome(&report),
+        ShareOutcome::Skipped(ShareSkip::Check(SkipReason::Changed))
+    );
+    assert_eq!(volume.swaps.get(), 2);
+    assert_eq!(inode(&copy), was);
+    assert_eq!(fs::metadata(&copy).unwrap().mode() & 0o777, 0o600);
+    assert_eq!(fixture.temporaries(), Vec::<PathBuf>::new());
+}
+
+/// Holders are listed by path: in a folder renamed meanwhile an app that has
+/// the file open would not be seen.
+#[test]
+fn a_folder_renamed_during_the_run_keeps_its_file() {
+    for (step, swaps) in [(Step::Metadata, 0), (Step::Swap, 2)] {
+        let fixture = Fixture::new();
+        let (keeper, copy) = fixture.pair();
+        let was = inode(&copy);
+        let (from, to) = (
+            fixture.home.join("Downloads"),
+            fixture.home.join("Downloads 2"),
+        );
+        let volume = FakeVolume::before(step, || fs::rename(&from, &to));
+        let report = fixture.run(&[planned(&keeper, &copy)], &volume);
+        assert_eq!(
+            *outcome(&report),
+            ShareOutcome::Skipped(ShareSkip::Check(SkipReason::Changed)),
+            "{step:?}"
+        );
+        assert_eq!(volume.swaps.get(), swaps);
+        fs::rename(&to, &from).unwrap();
+        assert_untouched(&fixture, &copy, was);
+    }
+}
+
+/// What a crash leaves at each step, and what the journal says of it then.
+#[test]
+fn the_journal_names_the_clone_from_before_it_is_made() {
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let seen = RefCell::new(Vec::new());
+    let look = || {
+        seen.borrow_mut().extend(fixture.journal.interrupted()?);
+        Ok(())
+    };
+    let volume = FakeVolume::after(Step::Clone, look);
+    fixture.run(&[planned(&keeper, &copy)], &volume);
+    let seen = seen.borrow();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].path, copy);
+    assert!(seen[0].safe_to_delete);
+}
+
+/// A crash after an app saved over the path right before the swap: the file
+/// under the temporary name is neither the old one nor the clone, and holds
+/// the save.
+#[test]
+fn a_file_the_journal_never_saw_is_named_and_not_called_safe() {
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let saved = fixture.home.join("Movies/save");
+    let seen = RefCell::new(Vec::new());
+    let volume = FakeVolume {
+        before: Box::new(|step| match step {
+            Step::Swap => {
+                fs::write(&saved, b"saved")?;
+                fs::rename(&saved, &copy)
+            }
+            _ => Ok(()),
+        }),
+        after: Box::new(|step| {
+            if step == Step::Swap {
+                *seen.borrow_mut() = fixture.journal.interrupted()?;
+            }
+            Ok(())
+        }),
+        ..FakeVolume::new()
+    };
+    fixture.run(&[planned(&keeper, &copy)], &volume);
+    let seen = seen.borrow();
+    assert_eq!(seen.len(), 1);
+    assert!(!seen[0].safe_to_delete);
+}
+
 /// A crash between the swap and the deletion: what the journal says then.
 #[test]
 fn the_journal_names_the_second_file_while_the_names_are_swapped() {
@@ -608,8 +724,9 @@ fn the_journal_names_the_second_file_while_the_names_are_swapped() {
     assert_eq!(*outcome(&report), ShareOutcome::Shared);
     let seen = seen.borrow();
     assert_eq!(seen.len(), 1);
-    assert_eq!((&seen[0].path, seen[0].old.inode), (&copy, was));
-    assert_eq!(seen[0].clone.inode, inode(&copy));
+    assert_eq!(seen[0].path, copy);
+    assert!(seen[0].safe_to_delete);
+    assert_ne!(inode(&copy), was);
 }
 
 #[test]
@@ -735,7 +852,7 @@ mod apfs {
         );
         assert_eq!(
             refused(&|keeper, _| tool("/usr/bin/chflags", &["uchg"], keeper)),
-            locked
+            ShareOutcome::Skipped(ShareSkip::Keeper(Box::new(ShareSkip::Locked)))
         );
         assert_eq!(
             refused(&|_, copy| tool("/bin/chmod", &["+a", "everyone deny delete"], copy)),

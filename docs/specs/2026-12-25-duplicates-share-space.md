@@ -23,7 +23,9 @@ Identical files keep their places and names but use the disk space of one: each 
   hidden folders, which Move to Trash must not, is a separate decision.
 - "Freed" is the measured change of free space and can be 0 while a Time Machine local snapshot holds the old blocks. The mock's note
   "space is free at once" is not always true, so the line says what came back and what can hold the rest.
-- Files a cloud service syncs are refused, iCloud's Desktop and Documents included: replacing one can make the service upload it again.
+- Files that iCloud Drive or a File Provider service syncs are refused, iCloud's Desktop and Documents included: replacing one can make
+  the service upload it again. A client that is not a File Provider is not recognized.
+- A document with saved versions is refused: they are tied to an ID that no program can give to the new file.
 - A hard-linked copy is left out before the confirmation, which says so.
 - The segments use the app's own control and keep the summary card and the chips; the mock shows only the rows.
 - A Time Machine snapshot, a crash and a second file that could not be taken away are said in words; nothing is cleaned at launch.
@@ -42,7 +44,7 @@ Order matters: the original is never without a name at its path.
 8. Swap the two names atomically (`renameatx_np` with `RENAME_SWAP`). If the volume cannot swap, skip the file; never fall back to delete then rename.
 9. The old file now has the temporary name. Check its inode, compare its ctime-independent state once more, and swap back if it changed. Then delete it.
 
-Step 9 deletes a user's file under a temporary name. Its route is `remove_file_at` in `fs_safe/remove_tree.rs`, which reuses the pinned deletion there, so `scripts/deletion-call-sites.txt` has no new line. A journal entry is written before step 8, so that a crash leaves a file the sheet can name to the user. Nothing is replayed at launch.
+Step 9 deletes a user's file under a temporary name. Its route is `remove_file_at` in `fs_safe/remove_tree.rs`, which reuses the pinned deletion there, so `scripts/deletion-call-sites.txt` has no new line. A journal line is written before step 4 and another before step 8, so that a crash leaves a file the sheet can name to the user, with whether it may hold an edit. Nothing is replayed at launch.
 
 ## Known limits to say or handle
 

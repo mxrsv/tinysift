@@ -22,11 +22,14 @@ import TinyEngine
         try await aFileNotSharedIsNamedWithItsReason()
         try await stopLeavesTheRestAsItWas()
         try await aSecondFileLeftBehindIsNamed()
+        try await aSecondFileThatMayHoldAnEditIsNeverCalledSafe()
+        try await aSnapshotsHoldReachesTheLine()
+        try await theOtherScopesListForgetsWhatWasShared()
         try await hardLinksAreLeftOutAndSaid()
         try await aRefusalSaysNothingChanged()
         try await anEarlierMovesUndoStandsAndNeverListsASharedCopy()
         try theProgressCountsTheFilesThatStay()
-        print("PASS: 12 Share Space checks (off the sheet is unchanged, Move to Trash is the default with nothing ticked, the confirmation counts every file and a cancel runs nothing, a run shares once and its copies leave the list, the figure is the measured one with what can hold the rest, a file not shared is named with its reason, Stop leaves the rest as it was, a second file left behind is named, hard links are left out and said, a refusal says nothing changed, an earlier move's Undo stands and never lists a shared copy, the progress counts the files that stay)")
+        print("PASS: 15 Share Space checks (off the sheet is unchanged, Move to Trash is the default with nothing ticked, the confirmation counts every file and a cancel runs nothing, a run shares once and its copies leave the list, the figure is the measured one with what can hold the rest, a file not shared is named with its reason, Stop leaves the rest as it was, a second file left behind is named and one that may hold an edit is never called safe to delete, a held snapshot reaches the line, the other scope's list forgets what was shared, hard links are left out and said, a refusal says nothing changed, an earlier move's Undo stands and never lists a shared copy, the progress counts the files that stay)")
     }
 
     private static func group(_ id: String, _ megabytes: UInt64, copies: Int = 2) -> Spec {
@@ -67,7 +70,7 @@ import TinyEngine
         let rig = await make([group("a", 900)])
         defer { rig.cleanup() }
         let state = rig.state
-        await rig.engine.leave([FfiInterruptedShare(path: "\(home)/a.mov", leftPath: "\(home)/.tinysift-share-1")])
+        await rig.engine.leave([FfiInterruptedShare(path: "\(home)/a.mov", leftPath: "\(home)/.tinysift-share-1", safeToDelete: true)])
         await state.readInterruptedShares()
         state.choose(.shareSpace)
         state.toggleGroup("a")
@@ -146,19 +149,19 @@ import TinyEngine
         try check(none.title.hasPrefix("No space freed yet") && none.detail?.contains("Time Machine") == true, "nothing yet is not called freed: \(none)")
         let unknown = DuplicatesShareCopy.outcome(shared: 2 * gigabyte, freed: nil, copies: 1)
         try check(!unknown.title.contains("freed") && unknown.detail != nil, "an unread volume claims nothing freed: \(unknown)")
-        try check(DuplicatesShareCopy.outcome(shared: 0, freed: 0, copies: 0).title == "Nothing was changed.", "no copy shared")
+        try check(DuplicatesShareCopy.outcome(shared: 0, freed: 0, copies: 0).title == "No file was shared.", "no copy shared")
     }
 
     private static func aFileNotSharedIsNamedWithItsReason() async throws {
         let rig = await make([group("a", 1_400, copies: 3), group("b", 4), group("c", 900)])
         defer { rig.cleanup() }
         let state = rig.state
-        await rig.engine.answerShare("b/b-m1", .skipped(reason: .check(reason: .changed, detail: nil)))
-        await rig.engine.answerShare("a/a-m1", .skipped(reason: .cloud))
-        await rig.engine.answerShare("a/a-m2", .skipped(reason: .cloud))
+        await rig.engine.answerShare("b/b-m1", .skipped(reason: .check(reason: .changed, detail: nil), keeper: false))
+        await rig.engine.answerShare("a/a-m1", .skipped(reason: .cloud, keeper: true))
+        await rig.engine.answerShare("a/a-m2", .skipped(reason: .cloud, keeper: true))
         try await share(state)
         let result = try unwrap(state.shareResult, "a result")
-        try check(result.warns && result.lines == ["2 copies of a.mov were skipped, because a cloud service syncs it.",
+        try check(result.warns && result.lines == ["2 copies of a.mov were skipped, because a cloud service syncs the copy marked Keep.",
                                                    "b.mov was skipped, because it changed after the scan."], "each file with its reason: \(result.lines)")
         try check(state.groups.map(\.id) == ["a", "b"], "what stayed is listed, what shared is not: \(state.groups.map(\.id))")
         let b = try unwrap(state.group("b"), "group b")
@@ -193,14 +196,53 @@ import TinyEngine
     private static func aSecondFileLeftBehindIsNamed() async throws {
         let rig = await make([group("a", 900)])
         defer { rig.cleanup() }
-        let left = FfiInterruptedShare(path: "\(home)/Desktop/Copy 1/a.mov", leftPath: "\(home)/Desktop/Copy 1/.tinysift-share-1")
-        await rig.engine.answerShare("a/a-m1", .failed(detail: "denied", leftPath: left.leftPath), replaced: true)
+        let left = FfiInterruptedShare(path: "\(home)/Desktop/Copy 1/a.mov", leftPath: "\(home)/Desktop/Copy 1/.tinysift-share-1", safeToDelete: true)
+        await rig.engine.answerShare("a/a-m1", .failed(detail: "denied", left: FfiShareLeft(path: left.leftPath, safeToDelete: true)), replaced: true)
         await rig.engine.leave([left])
         try await share(rig.state)
         let result = try unwrap(rig.state.shareResult, "a result")
         try check(result.warns && result.lines.count == 1 && result.lines[0].contains(".tinysift-share-1") && result.unshared.isEmpty, "the file left is named: \(result.lines)")
         try check(rig.state.groups.isEmpty && rig.state.interruptedShares == [left], "the copy shares its space, and the notice offers the file")
         try check(DuplicatesShareCopy.interrupted([left]).contains("a.mov"), "the notice names the file it is beside")
+        try check(result.lines[0].contains("You can delete it") && DuplicatesShareCopy.interrupted([left]).contains("You can delete it"), "a clone can go")
+    }
+
+    /// Something wrote the copy around the replacement, so the second file may hold the only copy of an edit.
+    private static func aSecondFileThatMayHoldAnEditIsNeverCalledSafe() async throws {
+        for replaced in [false, true] {
+            let rig = await make([group("a", 900)])
+            defer { rig.cleanup() }
+            let left = FfiShareLeft(path: "\(home)/Desktop/Copy 1/.tinysift-share-1", safeToDelete: false)
+            await rig.engine.answerShare("a/a-m1", .failed(detail: "changed", left: left), replaced: replaced)
+            try await share(rig.state)
+            let result = try unwrap(rig.state.shareResult, "a result")
+            try check(result.title == "No file was shared." && result.warns && result.unshared.count == 1, "it is not called shared: \(result)")
+            let said = result.lines.joined(separator: " ")
+            try check(said.contains(".tinysift-share-1") && said.contains("may hold your latest edit") && !said.contains("You can delete"), "the edit is protected: \(said)")
+        }
+        let safe = FfiInterruptedShare(path: "\(home)/b.mov", leftPath: "\(home)/.tinysift-share-2", safeToDelete: true)
+        let edited = FfiInterruptedShare(path: "\(home)/a.mov", leftPath: "\(home)/.tinysift-share-1", safeToDelete: false)
+        let notice = DuplicatesShareCopy.interrupted([safe, edited])
+        try check(!notice.contains("You can delete") && notice.contains("a.mov") && DuplicatesShareCopy.shownFirst([safe, edited]) == edited, "one that may hold an edit leads: \(notice)")
+    }
+
+    /// The measured figure goes from core's report to the line, not the shared one.
+    private static func aSnapshotsHoldReachesTheLine() async throws {
+        let rig = await make([group("a", 2_000)])
+        defer { rig.cleanup() }
+        await rig.engine.measureFreed { _ in 0 }
+        try await share(rig.state)
+        let result = try unwrap(rig.state.shareResult, "a result")
+        try check(result.title.hasPrefix("No space freed yet") && result.lines.count == 1 && result.lines[0].contains("Time Machine"), "nothing measured, nothing claimed: \(result)")
+    }
+
+    /// The home's list and a folder's are two states over the same files.
+    private static func theOtherScopesListForgetsWhatWasShared() async throws {
+        let home = await make([group("a", 900), group("b", 300)]), folder = await make([group("a", 900)])
+        defer { home.cleanup(); folder.cleanup() }
+        folder.state.sharedPaths = { home.state.forget(sharedElsewhere: $0) }
+        try await share(folder.state)
+        try check(home.state.groups.map(\.id) == ["b"], "a group whose space is shared now leaves the other list: \(home.state.groups.map(\.id))")
     }
 
     private static func hardLinksAreLeftOutAndSaid() async throws {
