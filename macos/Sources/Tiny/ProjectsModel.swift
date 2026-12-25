@@ -365,16 +365,23 @@ enum ProjectsModel {
 
     /// What a project with nothing to list says, on the page's hub and the board's sheet.
     enum Hub {
-        static let idleTitle = "Find your projects' build output and agent worktrees"
-        static let idleText = "Checks your project folders for node_modules, target, .next, Pods, build folders, virtualenvs and agent worktrees. Nothing is removed until you clean."
+        /// Agent worktrees are named only while the sheet lists them (`AgentWorktreesSwitch`): a release build does not.
+        static var idleTitle: String { "Find your projects' build output" + (AgentWorktreesSwitch.isOn ? " and agent worktrees" : "") }
+        static var idleText: String { "Checks your project folders for \(places("and")). Nothing is removed until you clean." }
         static let scanningTitle = "Scanning your projects…"
         static let failedTitle = "Could not read your projects"
         static let emptyTitle = "No projects found"
-        static let emptyText = "Nothing in node_modules, target, .next, Pods, build folders, virtualenvs or agent worktrees was found."
+        static var emptyText: String { "Nothing in \(places("or")) was found." }
         static let startScan = "Scan"
         static let scanAgain = "Scan Again"
         static let noneSleeping = "No sleeping projects"
         static let filterNote = "Sleeping: untouched for 90 days or more"
+
+        /// What a scan looks at, the last place after `joiner`.
+        private static func places(_ joiner: String) -> String {
+            let names = ["node_modules", "target", ".next", "Pods", "build folders", "virtualenvs"] + (AgentWorktreesSwitch.isOn ? ["agent worktrees"] : [])
+            return "\(names.dropLast().joined(separator: ", ")) \(joiner) \(names[names.count - 1])"
+        }
     }
 
     /// What a project's detail says about its activity.
