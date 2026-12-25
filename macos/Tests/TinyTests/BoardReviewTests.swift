@@ -488,7 +488,7 @@ extension BoardReviewTests {
     /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,
     /// names the folder in confirmation, never changes the Smart Clean tile's figures, and Find Large Files Here follows the disk sheet.
     fileprivate static func folderSmartCleanOpensFromDiskAndKeepsTile() async throws {
-        let suite = "BoardReviewTests.folder.\(UUID().uuidString)"
+        let suite = "tinysift-board-review-folder-\(UUID().uuidString)"
         let store = UserDefaults(suiteName: suite)!
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {

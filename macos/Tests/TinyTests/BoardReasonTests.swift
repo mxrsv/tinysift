@@ -66,7 +66,7 @@ import TinyEngine
 
     private static func make(largeFiles: FakeLargeFilesEngine = FakeLargeFilesEngine(), clean: FakeCleanEngine = FakeCleanEngine(),
                              uninstall: FakeUninstallEngine? = nil, loginItems: FakeLoginItemsEngine? = nil) -> (AppState, () -> Void) {
-        let suite = "tiny-board-reason-\(UUID().uuidString)"
+        let suite = "tinysift-board-reason-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         let permissions = PermissionsState(

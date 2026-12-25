@@ -66,6 +66,10 @@ They are renders of fixture data; label them as renders, never as the running ap
 [`scenes.sh`](../../scripts/scenes.sh), or [`check-scene-list.py`](../../scripts/check-scene-list.py) (`--quick`) fails: an unlisted
 scene is never rendered, checked or uploaded.
 
+A `UserDefaults` suite opened by a check or a scene is named `tinysift-…` (`tinysift-snapshot-…` in a scene): macOS keeps an empty file
+in `~/Library/Preferences` for each, and [`sweep-test-preferences.sh`](../../scripts/sweep-test-preferences.sh) removes the ones the
+run made, by that name. CI fails when a run leaves one. Files from before that script are not touched.
+
 #### What a branch run reuses
 
 A run on `main` builds and reads everything from scratch, because a release relies on it. A branch run saves the work its change

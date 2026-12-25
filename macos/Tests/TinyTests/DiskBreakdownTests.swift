@@ -67,7 +67,7 @@ import TinyEngine
         let engine = FakeDiskEngine()
         let state = DiskBreakdownState(engine: engine)
         try check(state.phase == .idle && state.result == nil && state.showsDisk, "a new state shows the disk's level and has measured nothing")
-        let suite = "DiskBreakdownTests.\(UUID().uuidString)"
+        let suite = "tinysift-disk-breakdown-\(UUID().uuidString)"
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
             try? FileManager.default.removeItem(at: markers)
@@ -326,7 +326,7 @@ import TinyEngine
         let engine = FakeDiskEngine()
         await engine.use(report())
         await engine.hold()
-        let suite = "DiskBreakdownTests.\(UUID().uuidString)"
+        let suite = "tinysift-disk-breakdown-\(UUID().uuidString)"
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
             try? FileManager.default.removeItem(at: markers)
