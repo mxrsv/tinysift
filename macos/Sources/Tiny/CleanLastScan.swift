@@ -14,7 +14,7 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// existed (they decode as the figure alone) and in the sidebar's per-page totals.
     var cards: [Card]? = nil
 
-    /// One Smart Clean card at the last scan: `found` is what a click on it selects (`SmartCleanCard.availableBytes`), `ticked` its part
+    /// One Smart Clean card at the last scan: `found` is its part of the found figure (`SmartCleanCard.foundBytes`), `ticked` its part
     /// of the round button's figure, from the same pass as `bytes`.
     struct Card: Codable, Equatable, Sendable {
         let id: String
@@ -113,9 +113,12 @@ extension CleanState {
         let basis = basis ?? headroomBasis
         let pass = roundButtonPass(by: ticked, basis: basis)
         let figure = SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
-        let cards = SmartCleanCards.make(clean: self, basis: basis).cards.map { card in
-            CleanLastScan.Card(id: card.id, found: card.availableBytes, ticked: pass.byGroup[card.id].map { CleanCardsAdapter.amount($0).0 } ?? 0,
-                               foundMark: card.available.mark == .exact ? nil : card.available.mark)
+        let cards = SmartCleanCards.make(clean: self, basis: basis).cards.compactMap { card -> CleanLastScan.Card? in
+            let (tickedBytes, tickedMark) = pass.byGroup[card.id].map { CleanCardsAdapter.amount($0) } ?? (0, .exact)
+            // A group in use is kept for what `ticked` takes of it, which may not be the selection its card was drawn with.
+            let (found, mark) = card.isInUse ? (tickedBytes, tickedMark) : (card.availableBytes, card.available.mark)
+            guard found > 0 else { return nil }
+            return CleanLastScan.Card(id: card.id, found: found, ticked: tickedBytes, foundMark: mark == .exact ? nil : mark)
         }
         return CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: finishedAt,
                              isUpperBound: figure.mark == .upTo ? true : nil, cards: cards)

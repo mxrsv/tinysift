@@ -228,25 +228,29 @@ final class CleanState {
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
     @ObservationIgnored let recordsLastScan: Bool
+    /// A page's own state (Projects, Browsers), not Smart Clean's whole home or folder.
+    @ObservationIgnored private let isPage: Bool
 
     /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
-    /// whole home's state drops those cards; a folder's state keeps them, since build output is what a folder scan looks for.
+    /// whole home's state drops those cards, until `SmartCleanBuildOutputSwitch` brings them back; a folder's state keeps them, since build
+    /// output is what a folder scan looks for.
     var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
     /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
     var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
     var smartScanSet: Set<String> { Set(smartScanIDs) }
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
     /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
-    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.categoryIDs) : [] }
+    var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.ownedIDs) : [] }
 
     /// Checks and fixtures pass their own defaults; the app reads and writes the standard ones.
     init(engine: any CleanEngine, actions: ActionState, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
-         recordsLastScan: Bool = true) {
+         recordsLastScan: Bool = true, isPage: Bool = false) {
         self.engine = engine
         self.actions = actions
         self.defaults = defaults
         self.now = now
         self.recordsLastScan = recordsLastScan
+        self.isPage = isPage
         trashesRebuilt = defaults.bool(forKey: Self.trashesRebuiltKey)
         lastScan = recordsLastScan ? CleanLastScan.load(from: defaults) : nil
     }
@@ -297,6 +301,7 @@ final class CleanState {
         deferredStart = nil
         selection = []
         safeSelection = []
+        clearedBuildOutput = []
         selectionVersion += 1
         runMeter = nil
         invalidatePreview()
@@ -388,6 +393,9 @@ final class CleanState {
         movable = (discoveryVersion, held, mode, figures)
         return figures
     }
+    /// Safe build output whose tick the user took, by path, so no rescan ticks it again (`scopedStart`). A tick a run or a rule took
+    /// is not their answer.
+    @ObservationIgnored private(set) var clearedBuildOutput: Set<String> = []
     @ObservationIgnored private var movable: (discovery: Int, held: Set<String>, mode: FfiDeleteMode, figures: HeroFigures.CleanMovable)?
     /// Why Rust left an item out. A blocked item whose inner items cannot be
     /// selected (report-only, failed, destructive) can only be kept.
@@ -429,6 +437,7 @@ final class CleanState {
             discovery = nil
             safeSelection = []
             selection = []
+            clearedBuildOutput = []
             selectionVersion += 1
             runOutcomes = nil
             scannedIdleDays = [:]
@@ -447,6 +456,8 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
+        // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
+        options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
             do {
                 let found = try await engine.cleanDiscover(options, token: token, progress: relay)
@@ -468,7 +479,8 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced,
+                                       cleared: options.quietWorktrees ? clearedBuildOutput : nil)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -560,9 +572,21 @@ final class CleanState {
         guard phase == .ready, !protection.isWriting, let category = categories.first(where: { $0.id == id }),
               Self.isSelectable(category), !blockedByScope(category), rowOutcome(for: id)?.isComplete != true else { return }
         let ids = Set(category.candidates.map(\.id))
+        let before = selection
         if !ids.isDisjoint(with: selection) { selection.subtract(ids) } else { selection.formUnion(clickAdds(category)) }
-        touchedAt = now()
+        touchedByPerson(since: before)
         selectionChanged()
+    }
+
+    /// The user's own click changed the ticks from `before`. Only a click on a Safe folder answers for a scan's tick: one in use is never
+    /// ticked by a scan, so a click on it, or on its whole group and back, says nothing about later.
+    private func touchedByPerson(since before: Set<String>) {
+        touchedAt = now()
+        let changed = before.symmetricDifference(selection)
+        let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        for folder in folders where folder.risk == .safe && changed.contains(folder.id) {
+            if selection.contains(folder.id) { clearedBuildOutput.remove(folder.path) } else { clearedBuildOutput.insert(folder.path) }
+        }
     }
 
     /// What a click on an unticked row adds: a Safe row only what a scan ticks for it (`safeSelection`), a Review row (build output too, so
@@ -578,11 +602,12 @@ final class CleanState {
     func toggle(candidate id: String) {
         guard phase == .ready, !protection.isWriting,
               categories.contains(where: { Self.isSelectable($0) && !blockedByScope($0) && $0.candidates.contains { $0.id == id } }) else { return }
+        let before = selection
         if selection.remove(id) == nil {
             guard !protection.isHeld(id), !cleanedIDs.contains(id) else { return }
             selection.insert(id)
         }
-        touchedAt = now()
+        touchedByPerson(since: before)
         selectionChanged()
     }
 
@@ -600,8 +625,9 @@ final class CleanState {
         let blocked = protection.heldIDs.union(cleanedIDs)
         let next = selection.subtracting(items.subtracting(wanted)).union(items.intersection(wanted).subtracting(blocked))
         guard next != selection else { return }
+        let before = selection
         selection = next
-        if byPerson { touchedAt = now() }
+        if byPerson { touchedByPerson(since: before) }
         selectionChanged()
     }
 
@@ -719,14 +745,14 @@ final class CleanState {
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims or a virtualenv, nor an item that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
-        let unclaimed = Set(categories.flatMap(\.candidates).filter(Self.isUnclaimed).map(\.id))
+        let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !unclaimed.contains(item.candidateId) && !item.covers.contains { unclaimed.contains($0.candidateId) }
+                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
     }
 

@@ -7,6 +7,6 @@ BoardReviewSheet.swift board-review 21  # one row per Smart Clean group found on
 BoardDiskSheet.swift board-disk-group 9  # Developer's items on the Startup disk sheet; a level lists at most ten items and `N smaller items` (LookDiskItems.shown), so 60 cannot happen
 BoardResultSheet.swift board-result-stayed-open 14  # four Stayed rows and the opened cause's ten largest paths; a cause shows ten before `Show N more` (D156), so 60 cannot happen
 BoardToolSheet.swift board-large-files-more 15  # the Large Files sheet lists ten rows a group and `Show N more` (D108), five groups at most, so 60 cannot happen
-BoardToolSheet.swift board-docker-more 23  # the Docker sheet's four kinds: ten objects a kind and `Show N more` (D108), 19 rows and 4 kind headers, so 60 cannot happen
+BoardToolSheet.swift board-docker-more 26  # the Docker sheet's four kinds: ten objects a kind and `Show N more` (D108), 20 rows, 4 kind headers and Images' 2 headings, so 60 cannot happen
 BoardToolSheet.swift board-applications-many  # the Applications sheet's 60 apps, the first board list with no row limit and no `Show N more` (D215)
 BoardToolSheet.swift board-processes  # the Processes sheet's table lists every process the fixture Mac runs (81 rows by CPU, background processes folded by name), taller than its sheet

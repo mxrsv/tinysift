@@ -8,7 +8,7 @@
 //! before the first command leaves it usable. The scan holds its own gate
 //! slot and the removal the write gate.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime};
 
@@ -57,13 +57,14 @@ impl TinySession {
         self.scan_docker(
             runner.as_ref(),
             docker_host().as_deref(),
+            buildx_dir(home.as_deref()).as_deref(),
             home.as_deref(),
             SystemTime::now(),
         )
     }
 
     /// Removes `objects` from the engine the scan `generation` read, one at a
-    /// time: containers, images, volumes, then the old build cache. Raising
+    /// time: containers, images, volumes, then the old build caches. Raising
     /// `token` lets the current command finish and leaves the rest.
     /// `PreviewInvalid` when the scan was replaced, spent or older than
     /// `PREVIEW_TTL`, or Docker now leads to another engine; `InvalidInput`
@@ -93,6 +94,18 @@ fn docker_host() -> Option<String> {
     std::env::var("DOCKER_HOST").ok()
 }
 
+/// buildx's own folder, found as buildx finds it.
+fn buildx_dir(home: Option<&Path>) -> Option<PathBuf> {
+    let set = |name: &str| {
+        std::env::var_os(name)
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+    };
+    set("BUILDX_CONFIG")
+        .or_else(|| set("DOCKER_CONFIG").map(|dir| dir.join("buildx")))
+        .or_else(|| home.map(|home| home.join(".docker/buildx")))
+}
+
 impl TinySession {
     fn docker_state(&self) -> MutexGuard<'_, DockerState> {
         self.docker.lock().unwrap_or_else(PoisonError::into_inner)
@@ -104,11 +117,12 @@ impl TinySession {
         &self,
         runner: &dyn CommandRunner,
         docker_host: Option<&str>,
+        buildx_dir: Option<&Path>,
         home: Option<&Path>,
         now: SystemTime,
     ) -> Result<FfiDockerScan, FfiError> {
         let _gate = self.begin_scan(ScanSlot::Docker)?;
-        let scan = docker::inventory(runner, docker_host, now);
+        let scan = docker::inventory(runner, docker_host, buildx_dir, now);
         let mut state = self.docker_state();
         state.scan = None;
         Ok(match scan {
