@@ -302,7 +302,7 @@ private struct BoardUninstallItemRow: View {
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
                 if item.kind == .appBundle, item.selectable { note("Always included") }
                 if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
-                if let words = UninstallCopy.note(for: item, app: uninstall.app?.name) { note(words) }
+                if let words = UninstallCopy.note(for: item, app: uninstall.app?.name, identifier: uninstall.app?.bundleId) { note(words) }
             }
             Spacer(minLength: Theme.Space.s2)
             if let held = item.heldBy {

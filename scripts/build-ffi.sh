@@ -10,6 +10,9 @@ RUSTC_VERSION="$(rustc -vV)"
 NATIVE_TARGET="$(printf '%s\n' "$RUSTC_VERSION" | sed -n 's/^host: //p')"
 cd "$ROOT"
 mkdir -p "$GENERATED"
+# The C code inside the archive (SQLite, BLAKE3) otherwise targets the build Mac's own macOS, newer than the oldest one the app supports
+# (`platforms` in macos/Package.swift).
+export MACOSX_DEPLOYMENT_TARGET=14.0
 cargo build -p tiny-ffi --release --locked --target-dir "$ROOT/target" --target "$NATIVE_TARGET"
 # Keep bindgen and test-hooks out of the archive consumed by a native client.
 cp "$ROOT/target/$NATIVE_TARGET/release/libtiny_ffi.a" "$GENERATED/libtiny_ffi.a"
@@ -46,4 +49,19 @@ else
   "$ROOT/target/$NATIVE_TARGET/debug/uniffi-bindgen" "${GENERATE[@]}"
 fi
 cp "$GENERATED/tiny_ffiFFI.modulemap" "$GENERATED/module.modulemap"
+# TINY_UNIVERSAL=1 adds the other processor's code, so one app runs on Apple silicon and Intel. After the bindings, which are the same
+# for both and are read from an archive of one.
+if [ "${TINY_UNIVERSAL:-0}" = 1 ]; then
+  case "$NATIVE_TARGET" in
+    aarch64-apple-darwin) OTHER_TARGET=x86_64-apple-darwin ;;
+    x86_64-apple-darwin) OTHER_TARGET=aarch64-apple-darwin ;;
+    *) printf 'TINY_UNIVERSAL needs a Mac, not %s.\n' "$NATIVE_TARGET" >&2; exit 1 ;;
+  esac
+  cargo build -p tiny-ffi --release --locked --target-dir "$ROOT/target" --target "$OTHER_TARGET" || {
+    printf 'If the %s standard library is missing: rustup target add %s\n' "$OTHER_TARGET" "$OTHER_TARGET" >&2
+    exit 1
+  }
+  lipo -create "$ROOT/target/$NATIVE_TARGET/release/libtiny_ffi.a" "$ROOT/target/$OTHER_TARGET/release/libtiny_ffi.a" \
+    -output "$GENERATED/libtiny_ffi.a"
+fi
 printf 'Generated core bridge: %s\n' "$GENERATED"

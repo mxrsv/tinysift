@@ -549,6 +549,9 @@ final class AppState {
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
+        // The end of a tracked write reads the disk once, for the window and the menu bar alike.
+        actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
@@ -601,6 +604,11 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
+        // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
+        worktrees.movedPaths = { [weak self] paths in
+            guard SmartCleanBuildOutputSwitch.isOn else { return }
+            for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
+        }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }

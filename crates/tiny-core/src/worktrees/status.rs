@@ -111,7 +111,7 @@ impl BusyFolders {
         Self { ids }
     }
 
-    fn contains(&self, path: &Path) -> bool {
+    pub(crate) fn contains(&self, path: &Path) -> bool {
         fs::metadata(path).is_ok_and(|meta| self.ids.contains(&(meta.dev(), meta.ino())))
     }
 }
@@ -268,7 +268,7 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
 }
 
 /// `(commit, path)` of each submodule in `ls-files --stage -z` output.
-fn gitlinks(staged: &str) -> Vec<(&str, &str)> {
+pub(crate) fn gitlinks(staged: &str) -> Vec<(&str, &str)> {
     staged
         .split('\0')
         .filter_map(|line| {
@@ -324,7 +324,7 @@ fn on_volume_of(path: &Path, home: &Path) -> bool {
 /// `branch` has commits of its own (it moved since its reflog began) and its
 /// tip is on `base`. A branch that is the base, or whose reflog git cannot
 /// read, is not Merged.
-fn merged(runner: &dyn CommandRunner, dir: &str, branch: &str, base: &str) -> bool {
+pub(crate) fn merged(runner: &dyn CommandRunner, dir: &str, branch: &str, base: &str) -> bool {
     let reference = format!("{BRANCH_PREFIX}{branch}");
     if reference == base {
         return false;

@@ -155,11 +155,16 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>)
-        -> Set<String>
+    /// Build output is the exception when the scan asked for the work-stopped rule (`quietWorktrees`), which passes `cleared`: time alone
+    /// makes it Safe, so a rescan ticks it as a first scan would, except those paths, whose tick the user took.
+    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
+                            cleared: Set<String>? = nil) -> Set<String>
     {
-        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) && carried[$0.id] == nil }
-            .flatMap { $0.candidates.map(\.id) })
+        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category -> [String] in
+            let startsAgain = cleared != nil && scanned.contains(category.id) && SmartCleanBuildOutputSwitch.covers(category.id)
+            guard startsAgain || carried[category.id] == nil else { return [] }
+            return category.candidates.filter { cleared?.contains($0.path) != true }.map(\.id)
+        })
         var kept = Set<String>()
         for category in found.categories {
             guard let ticked = carried[category.id], isSelectable(category) else { continue }

@@ -10,8 +10,8 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 
 use tiny_core::clean::trash_plan::trusted_account_home;
 use tiny_core::login_items::{
-    self, ChangeOutcome, ChangeReport, Control, Domain, Env, ItemCheck, ItemKind, Location,
-    LoginItem, LoginItemError, LoginItemsReport, Owner, OwnerState, Refusal, SessionList,
+    self, ChangeOutcome, ChangeReport, Control, Domain, Env, GuardedFolders, ItemCheck, ItemKind,
+    Location, LoginItem, LoginItemError, LoginItemsReport, Owner, OwnerState, Refusal, SessionList,
     SignatureCache, StartKind,
 };
 use tiny_core::runner::RealRunner;
@@ -131,18 +131,26 @@ pub struct FfiLoginItemsReport {
     /// section's switches are locked.
     pub open_at_login_available: bool,
     pub warnings: Vec<String>,
+    /// The items whose files lie in a folder macOS asks about and were not
+    /// opened, by id: they stay unchecked until `login_item_signatures(false)`.
+    pub deferred: Vec<String>,
 }
 
 /// The signature step's verdict on one row.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiLoginItemCheck {
     pub id: String,
+    /// False when macOS kept the signature from being judged: unchecked.
+    pub checked: bool,
     /// Signed by Apple: drop the row.
     pub apple: bool,
     pub not_apple_signed: bool,
     pub team_id: Option<String>,
-    /// A better owner, found through the team id.
+    /// A better owner, found through the team id or inside an app the first
+    /// paint did not open.
     pub owner: Option<FfiLoginItemOwner>,
+    /// The process of such an app, when it runs.
+    pub pid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -196,12 +204,16 @@ pub struct FfiLoginItemChange {
 impl TinySession {
     /// The first paint: everything that starts on its own, without
     /// signature checks (a few tens of ms). Takes the Login Items scan slot.
+    /// Opens no file in a folder macOS asks about, so it raises no question
+    /// and never waits for one with the slot held.
     pub fn login_items(&self) -> Result<FfiLoginItemsReport, FfiError> {
         let _gate = self.begin_scan(ScanSlot::LoginItems)?;
         let home = home()?;
         let runner = RealRunner;
         let list = SessionList;
-        let report = login_items::discover(&Env::for_home(&home, &runner, &list));
+        let mut env = Env::for_home(&home, &runner, &list);
+        env.guarded = GuardedFolders::for_home(&home);
+        let report = login_items::discover(&env);
         let out = report_record(&report);
         self.login_items_state().last = Some(report);
         Ok(out)
@@ -209,15 +221,20 @@ impl TinySession {
 
     /// The slow step over the last `login_items` read: `codesign` in
     /// parallel, cached across calls. Read-only and outside the gate.
-    /// Empty before any `login_items`.
-    pub fn login_item_signatures(&self) -> Vec<FfiLoginItemCheck> {
+    /// Empty before any `login_items`. A `background` step, which nobody asked
+    /// for, leaves the `deferred` items unchecked; otherwise it opens them, and
+    /// macOS may ask the person for their folder.
+    pub fn login_item_signatures(&self, background: bool) -> Vec<FfiLoginItemCheck> {
         let (report, cache) = {
             let state = self.login_items_state();
             (state.last.clone(), Arc::clone(&state.signatures))
         };
-        let Some(report) = report else {
+        let Some(mut report) = report else {
             return Vec::new();
         };
+        if !background {
+            login_items::open_deferred(&mut report);
+        }
         let checks = login_items::check_signatures(&report, &RealRunner, &cache);
         checks.iter().map(check_record).collect()
     }
@@ -386,16 +403,24 @@ fn report_record(report: &LoginItemsReport) -> FfiLoginItemsReport {
         items: report.items.iter().map(item_record).collect(),
         open_at_login_available: report.open_at_login_available,
         warnings: report.warnings.clone(),
+        deferred: report
+            .items
+            .iter()
+            .filter(|item| item.deferred)
+            .map(|item| item.id.clone())
+            .collect(),
     }
 }
 
 fn check_record(check: &ItemCheck) -> FfiLoginItemCheck {
     FfiLoginItemCheck {
         id: check.id.clone(),
+        checked: check.checked,
         apple: check.apple,
         not_apple_signed: check.not_apple_signed,
         team_id: check.team_id.clone(),
         owner: check.owner.as_ref().map(owner_record),
+        pid: check.pid,
     }
 }
 
@@ -442,6 +467,6 @@ mod tests {
 
     #[test]
     fn the_signature_step_is_empty_before_a_read() {
-        assert!(TinySession::new().login_item_signatures().is_empty());
+        assert!(TinySession::new().login_item_signatures(false).is_empty());
     }
 }

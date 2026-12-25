@@ -3,7 +3,8 @@ import SwiftUI
 import TinyEngine
 
 // The Applications sheet's Leftovers list (`LeftoversState`): one row per app no longer on this Mac, with what it left, a tick and Show in
-// Finder; the footer moves the ticked apps' files to the Trash after a confirmation. Every step is `LeftoversState`'s.
+// Finder, then what may still be in use, only shown; the footer moves the ticked apps' files to the Trash after a confirmation. Every
+// step is `LeftoversState`'s.
 //
 // Public API
 //   BoardLeftoversView(leftovers:...)     the list or the message in its place, under the sheet's header and segments
@@ -45,18 +46,35 @@ struct BoardLeftoversView: View {
             if !found.apps.isEmpty, !found.unidentifiedApps.isEmpty {
                 BoardToolNotice(text: LeftoversCopy.unidentified(found.unidentifiedApps)) { EmptyView() }
             }
-            if found.apps.isEmpty {
+            if found.apps.isEmpty, found.unsure.isEmpty {
                 message(LeftoversCopy.noneTitle)
             } else {
-                BoardToolList(ids: found.apps.map(\.appId), rows: found.apps.count, lazy: true, focus: $focus,
-                              path: { id in found.apps.first { $0.appId == id }?.paths.first }) {
+                BoardToolList(ids: found.apps.map(\.appId) + found.unsure.map(\.rowID), rows: found.apps.count + found.unsure.count, lazy: true,
+                              focus: $focus, path: { id in path(id, in: found) }, content: {
                     ForEach(found.apps, id: \.appId) { app in
                         BoardLeftoversRow(leftovers: leftovers, app: app, movable: found.movable, focus: $focus).id(app.appId)
                     }
-                }
-                if found.movable { footer(count: found.apps.count) }
+                    if !found.unsure.isEmpty {
+                        unsureHeader.padding(.top, found.apps.isEmpty ? 0 : Theme.Space.s4)
+                        ForEach(found.unsure, id: \.rowID) { shown in BoardUnsureLeftoversRow(shown: shown, focus: $focus).id(shown.rowID) }
+                    }
+                })
+                if found.movable, !found.apps.isEmpty { footer(count: found.apps.count) }
             }
         }
+    }
+
+    private func path(_ id: String, in found: FfiGoneApps) -> String? {
+        found.apps.first { $0.appId == id }?.paths.first ?? found.unsure.first { $0.rowID == id }?.paths.first
+    }
+
+    private var unsureHeader: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+            Text(LeftoversCopy.unsureTitle).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            Text(LeftoversCopy.unsureCaption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.bottom, Theme.Space.s1)
     }
 
     private func footer(count: Int) -> some View {
@@ -129,7 +147,7 @@ struct BoardLeftoversRunView: View {
     @ViewBuilder private func finished(_ report: FfiUninstallReport?) -> some View {
         BoardApplicationsFaceHeader(title: LeftoversCopy.reportTitle(report), text: report.map(UninstallCopy.payoffRecovery) ?? UninstallCopy.unknownDetail,
                                     back: { leftovers.done() }, close: close)
-        BoardToolList(ids: [], rows: report?.results.count ?? 0, focus: $focus, path: { _ in nil }) {
+        BoardToolList(ids: [], rows: report?.results.count ?? 0, focus: $focus, path: { _ in nil }, content: {
             if let report {
                 if let stopped = LeftoversCopy.stopped(report.stopped) {
                     BoardApplicationsBanner(text: stopped) {
@@ -138,7 +156,7 @@ struct BoardLeftoversRunView: View {
                 }
                 ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result, words: LeftoversCopy.outcome) }
             }
-        }
+        })
         HStack(spacing: Theme.Space.s4) {
             Text("Nothing is retried automatically.").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
             Spacer(minLength: Theme.Space.s2)
@@ -150,51 +168,24 @@ struct BoardLeftoversRunView: View {
     }
 }
 
-/// One app that is gone: its tick, a placeholder for the icon that went with it, its name (`FfiGoneApp.bundleId`), what it left and when
-/// that last changed, the size, and Show in Finder. The button opens the largest item; the context menu names every one. An app a kept
+/// One app that is gone: its tick, a placeholder for the icon that went with it, what it was called (`LeftoversCopy.title`), what it left
+/// and when that last changed, the size, and Show in Finder. The button opens the largest item; the context menu names every one. An app a kept
 /// path holds has no tick and says so; a list that is only for looking has none at all.
 private struct BoardLeftoversRow: View {
     let leftovers: LeftoversState
     let app: FfiGoneApp
     let movable: Bool
     var focus: FocusState<String?>.Binding
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
             if movable { tick.frame(width: LookTickBox.side) }
-            HStack(spacing: Theme.Space.s3) {
-                Image(systemName: "app.dashed").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
-                    .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-                VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                    Text(verbatim: app.bundleId).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                        .lineLimit(1).truncationMode(.middle).mayCutOff()
-                    Text(verbatim: LeftoversCopy.reason(app)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .numerals().lineLimit(1).mayCutOff()
-                }
-                Spacer(minLength: Theme.Space.s2)
-                if let held = app.heldBy {
-                    Text(CleanCopy.protectionPill(held)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
-                        .lineLimit(1).fixedSize().help(CleanCopy.protection(held))
-                }
-                Text(verbatim: CleanCopy.bytes(app.sizeBytes)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .numerals().lineLimit(1).fixedSize()
-            }
+            BoardLeftoversLine(title: LeftoversCopy.title(app), reason: LeftoversCopy.reason(app), bytes: app.sizeBytes, heldBy: app.heldBy)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeftoversCopy.spoken(app))
-            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: app.appId, action: reveal)
+            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: app.appId) { revealFirst(app.paths) }
         }
-        .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetRow)
-        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Section("Show in Finder") {
-                ForEach(app.paths, id: \.self) { path in Button(LeftoversCopy.place(path)) { Finder.reveal(path) } }
-            }
-            Divider()
-            Button("Copy Name") { Finder.copy(app.bundleId) }
-        }
+        .modifier(BoardLeftoversRowFrame(paths: app.paths, name: app.bundleId))
     }
 
     @ViewBuilder private var tick: some View {
@@ -205,6 +196,79 @@ private struct BoardLeftoversRow: View {
             Color.clear.frame(height: 1).accessibilityHidden(true)
         }
     }
+}
 
-    private func reveal() { if let path = app.paths.lazy.compactMap({ Finder.existing($0) }).first { Finder.reveal(path) } }
+/// Something that may still be in use: why, its size and Show in Finder, with no tick (core gives it no ID to move it by).
+private struct BoardUnsureLeftoversRow: View {
+    let shown: FfiUnsureLeftovers
+    var focus: FocusState<String?>.Binding
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            BoardLeftoversLine(title: shown.name, reason: LeftoversCopy.reason(shown), bytes: shown.sizeBytes)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(LeftoversCopy.spoken(shown))
+            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: shown.rowID) { revealFirst(shown.paths) }
+        }
+        .modifier(BoardLeftoversRowFrame(paths: shown.paths, name: shown.bundleId ?? shown.name))
+    }
+}
+
+/// The picture, title, reason and size both kinds of row show.
+private struct BoardLeftoversLine: View {
+    let title: String
+    let reason: String
+    let bytes: UInt64
+    var heldBy: FfiProtectionGuard?
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: "app.dashed").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
+                .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                Text(verbatim: title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff()
+                Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    .numerals().lineLimit(1).mayCutOff()
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let heldBy {
+                Text(CleanCopy.protectionPill(heldBy)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
+                    .lineLimit(1).fixedSize().help(CleanCopy.protection(heldBy))
+            }
+            Text(verbatim: CleanCopy.bytes(bytes)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+                .numerals().lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// A row's fill, hover and context menu, which shows each item in Finder and copies the identifier.
+private struct BoardLeftoversRowFrame: ViewModifier {
+    let paths: [String]
+    let name: String
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, BoardLayout.sheetRowInset)
+            .frame(minHeight: BoardLayout.sheetRow)
+            .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+            .onHover { hovering = $0 }
+            .contextMenu {
+                Section("Show in Finder") {
+                    ForEach(paths, id: \.self) { path in Button(LeftoversCopy.place(path)) { Finder.reveal(path) } }
+                }
+                Divider()
+                Button("Copy Name") { Finder.copy(name) }
+            }
+    }
+}
+
+@MainActor private func revealFirst(_ paths: [String]) {
+    if let path = paths.lazy.compactMap({ Finder.existing($0) }).first { Finder.reveal(path) }
+}
+
+extension FfiUnsureLeftovers {
+    /// Its place on screen: core gives it no ID.
+    fileprivate var rowID: String { "unsure:\(paths.first ?? name)" }
 }

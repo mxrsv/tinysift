@@ -209,7 +209,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
   background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs (a
   background item's label, or its program or plist file where the label is already its name), and has a switch that acts at once. A turned-off item gets **Undo**
-  on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. A lock marks an item TinySift cannot switch: its switch says why, and for an
+  on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. An item in Documents, Desktop, Downloads, a cloud folder or another volume is
+  opened only once this sheet is, so macOS may ask for that folder then, and it says *Not checked* until its signature is read. A lock marks an item TinySift cannot switch: its switch says why, and for an
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
@@ -221,7 +222,9 @@ process list open as sheets over the board; so does Docker, in development and c
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
 In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
-their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Tick an app and **Move to Trash…** moves everything it left,
+their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
+be in use, with the reason: other apps of the same maker are installed, or only a folder's name is known. Those can be opened in Finder,
+never moved. Tick an app and **Move to Trash…** moves everything it left,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
 

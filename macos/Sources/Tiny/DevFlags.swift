@@ -22,6 +22,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case scanInSheet = "TinyDevScanInSheet"
     /// The onboarding cards (`GuidedCleanSwitch`).
     case guidedClean = "TinyDevGuidedClean"
+    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
+    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
     var id: String { rawValue }
 
@@ -36,6 +38,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .leftovers: "Leftovers of Removed Apps"
         case .scanInSheet: "Scan in the Sheet"
         case .guidedClean: "Onboarding Cards"
+        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }
 }

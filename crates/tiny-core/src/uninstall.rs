@@ -1,4 +1,5 @@
 mod checked;
+mod family;
 mod gone;
 mod named;
 mod ownership;
@@ -8,8 +9,11 @@ pub use checked::{
     CheckedLeftovers, CheckedPlan, ItemResult, LeftoversContext, StillGone, StopReason,
     UninstallContext, UninstallRefusal, UninstallReport,
 };
-pub use gone::{find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, IDLE_DAYS};
-pub use named::{name_claimant, NAMED_KEPT_REASON};
+pub use gone::{
+    find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, UnsureLeftovers,
+    UnsureWhy, IDLE_DAYS,
+};
+pub use named::{LeftoverClaims, NAMED_KEPT_REASON};
 pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Ownership};
 
 use crate::engine_error;
@@ -601,9 +605,14 @@ pub fn build_plan_in(
 }
 
 fn is_brew_cask(name: &str) -> bool {
-    let lower = name.to_lowercase().replace(' ', "-");
-    let path = PathBuf::from("/opt/homebrew/Caskroom").join(&lower);
-    path.is_dir()
+    is_cask_in(Path::new("/opt/homebrew"), Path::new("/usr/local"), name)
+}
+
+/// Whether Homebrew's prefix for Apple silicon, or the one for Intel, records the cask. The Intel prefix counts only with its `brew`:
+/// records left there by a move from an Intel Mac have no Homebrew to remove the app with.
+fn is_cask_in(silicon: &Path, intel: &Path, name: &str) -> bool {
+    let cask = Path::new("Caskroom").join(name.to_lowercase().replace(' ', "-"));
+    silicon.join(&cask).is_dir() || (intel.join(&cask).is_dir() && intel.join("bin/brew").exists())
 }
 
 // ---------- Execution ----------
@@ -711,6 +720,20 @@ mod tests {
             let app = apps.iter().find(|app| app.name == name).unwrap();
             assert_eq!(app.bundle_id.as_deref(), Some(id));
         }
+    }
+
+    #[test]
+    fn a_cask_is_found_in_either_homebrew_prefix() {
+        let (silicon, intel) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let found = |name| is_cask_in(silicon.path(), intel.path(), name);
+        fs::create_dir_all(silicon.path().join("Caskroom/zed")).unwrap();
+        fs::create_dir_all(intel.path().join("Caskroom/visual-studio-code")).unwrap();
+        assert!(found("Zed"));
+        assert!(!found("Visual Studio Code"), "no brew in that prefix");
+        fs::create_dir(intel.path().join("bin")).unwrap();
+        fs::write(intel.path().join("bin/brew"), "").unwrap();
+        assert!(found("Visual Studio Code"));
+        assert!(!found("Notes"));
     }
 
     #[test]
