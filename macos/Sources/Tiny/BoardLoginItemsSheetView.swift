@@ -252,7 +252,7 @@ private struct BoardLoginItemRow: View {
 }
 
 /// The sheet on the window's state. Opening it reads nothing new (D94): the board read the list when it showed, and reads it once here
-/// too if it never has.
+/// too if it never has. It does check the items the launch left unchecked, in folders macOS asks about (D268).
 struct BoardLoginItemsSheetHost: View {
     let state: AppState
 
@@ -263,7 +263,7 @@ struct BoardLoginItemsSheetHost: View {
                                          actions: BoardLoginItemsSheetView.Actions(close: close, trailBack: { state.boardBack(steps: $0) }))
             }
         }
-        .onAppear { state.loginItems.readIfNeeded() }
+        .onAppear { state.loginItems.sheetOpened() }
     }
 
     private func close() { state.boardSheet = nil }
