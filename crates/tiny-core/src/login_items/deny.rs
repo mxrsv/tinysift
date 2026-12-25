@@ -254,39 +254,77 @@ impl SignatureCache {
     }
 }
 
-/// Checks one file, through the cache.
+/// Checks one file, through the cache. A check that did not finish reads as
+/// unsigned here, and is not remembered.
 pub fn check(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Signature {
+    verdict(path, runner, cache).unwrap_or(Signature {
+        apple: false,
+        team_id: None,
+    })
+}
+
+/// `None` when nothing was judged: `codesign` did not finish, as while macOS
+/// waits for the person to answer its question about the file's folder, or
+/// they answered Don't Allow.
+fn verdict(path: &Path, runner: &dyn CommandRunner, cache: &SignatureCache) -> Option<Signature> {
     if let Some(found) = cache.get(path) {
-        return found;
+        return Some(found);
     }
     let path_text = path.to_string_lossy();
-    let apple = runner
+    let verified = runner
         .output(
             CODESIGN,
             &["--verify", "-R=anchor apple", "--", &path_text],
             CODESIGN_TIMEOUT,
         )
-        .is_ok_and(|outcome| outcome.success());
+        .ok()?;
+    if !verified.success() && refused(path) {
+        return None;
+    }
+    let apple = verified.success();
     let team_id = if apple {
         None
     } else {
-        runner
-            .output(
-                CODESIGN,
-                &["-dv", "--verbose=2", "--", &path_text],
-                CODESIGN_TIMEOUT,
-            )
-            .ok()
-            .and_then(|outcome| parse_team_id(&outcome.stderr).or(parse_team_id(&outcome.stdout)))
+        let Ok(outcome) = runner.output(
+            CODESIGN,
+            &["-dv", "--verbose=2", "--", &path_text],
+            CODESIGN_TIMEOUT,
+        ) else {
+            // Not Apple's is known; whose it is can be asked again.
+            return Some(Signature {
+                apple: false,
+                team_id: None,
+            });
+        };
+        parse_team_id(&outcome.stderr).or(parse_team_id(&outcome.stdout))
     };
     let signature = Signature { apple, team_id };
     cache.put(path, signature.clone());
-    signature
+    Some(signature)
+}
+
+/// Whether macOS keeps this process out of `path`: `EPERM`, where a file mode
+/// gives `EACCES`. Asked of the file, never read from `codesign`'s words, which
+/// repeat a path the item's author chose.
+/// Waits for as long as macOS asks the person about the folder.
+pub(super) fn refused(path: &Path) -> bool {
+    let opened = std::fs::metadata(path).and_then(|found| {
+        if found.is_dir() {
+            std::fs::read_dir(path).map(|_| ())
+        } else if found.is_file() {
+            std::fs::File::open(path).map(|_| ())
+        } else {
+            // A pipe would never answer.
+            Ok(())
+        }
+    });
+    opened.is_err_and(|e| e.raw_os_error() == Some(libc::EPERM))
 }
 
 /// Checks every path, `CHECK_THREADS` at a time, on a pool of its own so
 /// nothing queues behind or ahead of Rayon's global pool. Paths already in
-/// `cache` are answered without spawning any threads.
+/// `cache` are answered without spawning any threads; one that could not be
+/// judged is left out.
 pub fn check_all(
     paths: &[PathBuf],
     runner: &dyn CommandRunner,
@@ -314,12 +352,12 @@ pub fn check_all(
         Ok(pool) => pool.install(|| {
             uncached
                 .par_iter()
-                .map(|path| ((*path).clone(), check(path, runner, cache)))
+                .filter_map(|path| Some(((*path).clone(), verdict(path, runner, cache)?)))
                 .collect()
         }),
         Err(_) => uncached
             .iter()
-            .map(|path| ((*path).clone(), check(path, runner, cache)))
+            .filter_map(|path| Some(((*path).clone(), verdict(path, runner, cache)?)))
             .collect(),
     };
     results.extend(fresh);

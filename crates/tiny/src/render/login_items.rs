@@ -108,6 +108,8 @@ fn switch_cell(item: &LoginItem) -> String {
     };
     if item.not_apple_signed {
         format!("{control}, not signed by Apple")
+    } else if !item.signature_checked {
+        format!("{control}, not checked")
     } else {
         control.to_string()
     }

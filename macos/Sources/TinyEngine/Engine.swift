@@ -395,9 +395,10 @@ public actor Engine {
 
     /// The signature step over the last `loginItems` read (`codesign`, seconds for many items, cached by core). Read-only and
     /// ungated, so it never holds up Refresh or a switch.
-    public nonisolated func loginItemSignatures() async -> [FfiLoginItemCheck] {
+    /// `background` is a step nobody asked for: it opens nothing in a folder macOS asks about.
+    public nonisolated func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck] {
         let session = self.session
-        return await Self.onQueue(Self.ioQueue) { session.loginItemSignatures() }
+        return await Self.onQueue(Self.ioQueue) { session.loginItemSignatures(background: background) }
     }
 
     /// Turns one switchable item off (`launchctl disable`, then `bootout` when it should stop now, or out of the Open at Login
@@ -531,11 +532,27 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallAppDetails(appId: appId) }
     }
 
+    /// What apps no longer on this Mac left in `~/Library`. Read-only; it holds a scan slot of its own. `withContainers` only with Full Disk
+    /// Access, or macOS asks the person.
+    public nonisolated func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallGoneApps(withContainers: withContainers, token: token) }
+    }
+
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
     /// folders the app keeps under its own name.
     public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         let session = self.session
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
+    }
+
+    /// Moves what the chosen apps of a listing left to the Trash. Core scans again first and spends the listing.
+    public nonisolated func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
+                                                   progress: any ProgressListener) async throws -> FfiUninstallReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.uninstallMoveLeftovers(listingId: listingId, appIds: appIds, token: token, progress: progress)
+        }
     }
 
     /// Moves the confirmed preview items to the Trash through Finder. Takes the gate; the preview is spent once.

@@ -707,6 +707,34 @@ program starts using it after that. A command-line tool that uses the same name 
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 
+**Leftovers of apps that are gone.** [`uninstall_gone_apps`](../../crates/tiny-ffi/src/uninstall/gone.rs) lists what apps no longer on
+this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
+([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
+macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
+unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
+whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
+after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
+indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
+fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
+whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
+left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
+on: without it macOS would ask. The list exists only while
+[`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
+it was for the CLI.
+
+The list is also the preview of a move: it is stored, frozen by core, under a single-use listing ID that expires like an uninstall
+preview, and nothing in it starts ticked. `uninstall_move_leftovers(listing_id, app_ids, token, progress)` refuses with `InvalidInput`,
+spending nothing, for an unknown, held or empty selection and for a list only for looking (`movable` false: containers were not read, a
+place could not be listed, or an app on the Mac could not be identified); a changed rule set drops the listing (`ProtectionChanged`). Under
+the gate and the rules lease it then spends the listing and scans again. A new scan that cannot tell enough refuses the whole run
+(`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it ended longer ago than
+`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway keeps the rest
+([`execute_checked_leftovers`](../../crates/tiny-core/src/uninstall/checked/leftovers.rs)); every item then passes the uninstall's own
+rule, identity, folder and volume checks right before Finder moves it to the Trash. There is no permanent route. The reply is the
+uninstall's per-item report.
+
 List, preview and execute share the session gate with Clean and Storage: the list holds the
 Apps scan slot, so it runs beside another feature's scan, and preview and execute are writes,
 refused while anything else holds the gate. Process reads and
@@ -1140,9 +1168,9 @@ Every desktop cleanup run holds the lease: `ExecContext.policy` is required, and
 until the report is built, so a rule write, a reload or another session's run meets `Busy`
 meanwhile. Lock order is the session gate, the store lock, then the clean-state lock. A new
 desktop path that moves files must go through a checked executor with a lease, or it bypasses
-the rules. There are two: `execute_checked`, and
+the rules. There are three: `execute_checked`, `execute_checked_leftovers` (above), and
 [`execute_checked_uninstall`](../../crates/tiny-core/src/uninstall/checked.rs) for an app and its
-leftovers. The second takes a plan frozen at discovery (fingerprint, ownership and expected
+leftovers. The last takes a plan frozen at discovery (fingerprint, ownership and expected
 container per item) plus a set of item indexes, never a path. Report-only and uncertain items
 refuse the whole run; the app must not be running: no process with its `CFBundleExecutable` name and none whose
 executable lies inside the bundle, a helper of another name included, as the Installed list's Running pill counts

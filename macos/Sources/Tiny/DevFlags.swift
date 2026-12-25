@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
+    case leftovers = "TinyDevLeftovers"
 
     var id: String { rawValue }
 
@@ -27,6 +29,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
+        case .leftovers: "Leftovers of Removed Apps"
         }
     }
 }

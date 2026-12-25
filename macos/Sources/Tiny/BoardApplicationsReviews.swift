@@ -14,7 +14,7 @@ import TinyEngine
 
 /// The header of what took the list's place: Back, the app's icon when there is one, the title over one sentence, and Close. Esc is Back
 /// (⌘[ too); with no way back (a move under way) neither shows and Close waits.
-private struct BoardApplicationsFaceHeader: View {
+struct BoardApplicationsFaceHeader: View {
     var appPath: String?
     let title: String
     let text: String
@@ -91,7 +91,7 @@ extension View {
 
 /// A warning with its step (a running app, an expired review, a refusal): the orange triangle, the sentence, the buttons, in the face of
 /// a tool sheet's warning line.
-private struct BoardApplicationsBanner<Actions: View>: View {
+struct BoardApplicationsBanner<Actions: View>: View {
     let text: String
     var symbol = Severity.warning.symbol
     @ViewBuilder var actions: Actions
@@ -470,7 +470,7 @@ struct BoardUninstallReport: View {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
                 }
-                ForEach(report.results, id: \.itemId) { result in row(result) }
+                ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
                 if !payoff.left.isEmpty {
                     BoardApplicationsGroupTitle(title: UninstallCopy.leftTitle, text: UninstallCopy.leftText)
                     ForEach(payoff.left) { left in row(left) }
@@ -508,8 +508,14 @@ struct BoardUninstallReport: View {
         .boardApplicationsRow()
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func row(_ result: FfiUninstallItemResult) -> some View {
+/// One item of a run and what happened to it: the uninstall report's row, and the Leftovers report's.
+struct BoardMoveResultRow: View {
+    let result: FfiUninstallItemResult
+    var words: (FfiItemOutcome) -> String = UninstallCopy.outcome
+
+    var body: some View {
         let outcome: ReportOutcome = switch result.outcome {
         case .movedToTrash: .moved
         case .failed: .failed
@@ -526,7 +532,7 @@ struct BoardUninstallReport: View {
                 Text(verbatim: CleanReviewPresentation.abbreviate(result.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(result.path)
                 if outcome != .moved {
-                    Text(UninstallCopy.outcome(result.outcome)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    Text(words(result.outcome)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

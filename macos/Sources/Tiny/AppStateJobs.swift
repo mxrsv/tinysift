@@ -38,7 +38,7 @@ extension AppState {
             // A names-first list reads on after its names are in, until every size is.
             if uninstall.isReplacingListing || uninstall.sizing != nil { jobs.append(.reading) }
             if cask.isLoadingLists { jobs.append(.reading) }
-            if uninstall.phase == .executing { jobs.append(.writing) }
+            if uninstall.phase == .executing || leftovers.isMoving { jobs.append(.writing) }
             if cask.isExecuting { jobs.append(.writing) }
         }
         return jobs
@@ -132,7 +132,7 @@ extension AppState {
     /// Files preview or a Kept rule does not take the guard, and a Quit beside it keeps its line.
     var cleanFeatureWrites: Bool {
         // Login Items draws its own pending toast at the page's foot.
-        clean.phase == .executing || pageCleanStates.contains { $0.phase == .executing } || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || cask.isExecuting || loginItems.isChanging
+        clean.phase == .executing || pageCleanStates.contains { $0.phase == .executing } || largeFiles.holdsActionGuard || duplicates.holdsActionGuard || uninstall.phase == .executing || leftovers.isMoving || cask.isExecuting || loginItems.isChanging
     }
 
     /// The window draws the action toast (`ActionToast`): a notice to read, or a running action no CLEAN feature's write owns. A page

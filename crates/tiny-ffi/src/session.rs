@@ -47,6 +47,8 @@ pub(crate) enum ScanSlot {
     Duplicates,
     /// `docker_scan`.
     Docker,
+    /// `uninstall_gone_apps`.
+    GoneApps,
 }
 
 impl ScanSlot {
@@ -63,6 +65,7 @@ impl ScanSlot {
             Self::CleanProjects => 1 << 8,
             Self::CleanBrowsers => 1 << 9,
             Self::Docker => 1 << 10,
+            Self::GoneApps => 1 << 11,
         }
     }
 }
@@ -243,7 +246,7 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 11] = [
+    const SLOTS: [ScanSlot; 12] = [
         ScanSlot::Clean,
         ScanSlot::CleanProjects,
         ScanSlot::CleanBrowsers,
@@ -255,6 +258,7 @@ mod tests {
         ScanSlot::LoginItems,
         ScanSlot::Duplicates,
         ScanSlot::Docker,
+        ScanSlot::GoneApps,
     ];
 
     #[test]

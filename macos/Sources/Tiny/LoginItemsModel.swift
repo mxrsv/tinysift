@@ -29,7 +29,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
 
     let id: String
     let section: Section
-    let name: String
+    var name: String
     /// What the second line names: an Open at Login app's path; a background item's label, or its program or plist path where the label
     /// only repeats the name.
     let detail: String
@@ -47,6 +47,10 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     var running: Bool
     let lock: Lock?
     var notAppleSigned: Bool
+    /// Its signature was not judged: its file lies in a folder macOS asks about, or the check did not finish. Never a warning (D268).
+    var unchecked = false
+    /// A check has judged it: a slower, older one that could not does not undo that.
+    private var judged = false
     let turnedBackOn: Bool
     /// TinySift's own item.
     var isTinySift: Bool
@@ -56,10 +60,16 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     /// Folds the slow signature check's verdict into this row, including a developer-team owner when found.
     mutating func apply(_ check: FfiLoginItemCheck) {
         notAppleSigned = notAppleSigned || check.notAppleSigned
+        judged = judged || check.checked
+        unchecked = !judged
+        // An app turned off since the check started keeps what core read back.
+        if on, check.pid != nil { running = true }
         guard let found = check.owner else { return }
         let name = found.state == .unknown ? nil : found.name
         ownerName = name
         ownerState = found.state
+        // An Open at Login app is its own owner, and may have been listed by its file name until it was opened.
+        if section == .openAtLogin, let name { self.name = name }
         ownerKey = Self.ownerKey(state: found.state, bundleID: found.bundleId, name: name)
         if let path = found.appPath { iconPath = path }
         if let bundleID = found.bundleId, Self.tinySiftBundleIDs.contains(bundleID) { isTinySift = true }
@@ -92,7 +102,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         running = item.pid != nil
         notAppleSigned = item.notAppleSigned
         turnedBackOn = item.turnedBackOn
-        isTinySift = item.isTinysift
+        // Core knows it by its bundle id, which it does not read while the app lies in a folder macOS asks about (D268).
+        isTinySift = item.isTinysift || (item.appPath != nil && item.appPath == Bundle.main.bundlePath)
         switch item.control {
         case .switchable: lock = section == .openAtLogin && !listAvailable && item.location == .loginItemsList ? .listUnavailable : nil
         case .admin: lock = .admin

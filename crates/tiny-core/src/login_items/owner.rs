@@ -40,6 +40,29 @@ impl Owner {
         }
     }
 
+    /// An app the index does not hold, named from its own files.
+    pub(super) fn opened(app: &Path) -> Self {
+        Self {
+            state: OwnerState::Installed,
+            name: Some(app_name(app)),
+            bundle_id: crate::plist::read_string(
+                &app.join("Contents/Info.plist"),
+                "CFBundleIdentifier",
+            ),
+            app_path: Some(app.to_path_buf()),
+        }
+    }
+
+    /// The same app without opening it: its file name, and no bundle id.
+    pub(super) fn unopened(app: &Path) -> Self {
+        Self {
+            state: OwnerState::Installed,
+            name: Some(file_name(app)),
+            bundle_id: None,
+            app_path: Some(app.to_path_buf()),
+        }
+    }
+
     pub fn installed(app: &InstalledApp) -> Self {
         Self {
             state: OwnerState::Installed,
@@ -223,6 +246,27 @@ pub fn resolve(
     associated: &[String],
     bundled_in: Option<&Path>,
 ) -> Owner {
+    resolve_with(index, program, associated, bundled_in, true)
+}
+
+/// [`resolve`] without opening the app `program` lies in: an app the index
+/// does not hold goes by its file name, with no bundle id.
+pub(super) fn resolve_unopened(
+    index: &AppIndex,
+    program: Option<&Path>,
+    associated: &[String],
+    bundled_in: Option<&Path>,
+) -> Owner {
+    resolve_with(index, program, associated, bundled_in, false)
+}
+
+fn resolve_with(
+    index: &AppIndex,
+    program: Option<&Path>,
+    associated: &[String],
+    bundled_in: Option<&Path>,
+    opens: bool,
+) -> Owner {
     if let Some(app) = bundled_in {
         return match index.by_path(app) {
             Some(app) => Owner::installed(app),
@@ -241,14 +285,10 @@ pub fn resolve(
         }
         if is_plain_dir(&app) {
             // Installed somewhere the index does not look.
-            return Owner {
-                state: OwnerState::Installed,
-                name: Some(app_name(&app)),
-                bundle_id: crate::plist::read_string(
-                    &app.join("Contents/Info.plist"),
-                    "CFBundleIdentifier",
-                ),
-                app_path: Some(app),
+            return if opens {
+                Owner::opened(&app)
+            } else {
+                Owner::unopened(&app)
             };
         }
         if let Some(moved) = index.by_name(&file_name(&app)) {
