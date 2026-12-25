@@ -115,6 +115,8 @@ import TinyEngine
         try check(kept.control == .mark(.warning) && kept.words == "Not removed: volume is in use", "a refused object says why: \(kept.words)")
         let result = try unwrap(found.result, "the result line")
         let expected = "\(CleanFigure.sizeText(8_100_000_000)) freed inside Docker · 1 not removed · disk on this Mac \(CleanFigure.sizeText(64_000_000_000)) → \(CleanFigure.sizeText(56_000_000_000)), it can shrink late"
+        let left = DockerModel.total(try unwrap(docker.report, "the report")) - 8_100_000_000
+        try check(found.summary.figure == CleanFigure.sizeText(left), "the card is the total less what was freed: \(found.summary.figure)")
         try check(result.title == expected && result.mark == .warning && result.stopping == nil, "the result line holds freed, kept and the disk: \(result.title)")
         try check(!found.summary.showsBar && found.summary.disk == nil, "the bar and the disk line go")
         let left = docker.rows.filter { !DockerModel.isGone($0, removed: docker.removed) }

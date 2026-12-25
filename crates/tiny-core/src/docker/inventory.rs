@@ -144,7 +144,7 @@ pub fn inventory(runner: &dyn CommandRunner, docker_host: Option<&str>, now: Sys
 }
 
 #[derive(Deserialize)]
-struct Df {
+pub(super) struct Df {
     #[serde(rename = "Images", default)]
     images: Option<Vec<DfImage>>,
     #[serde(rename = "Containers", default)]
@@ -201,6 +201,16 @@ struct DfCache {
     last_used_at: String,
 }
 
+impl DfCache {
+    /// Its bytes, or 0 when an image has them too and counts them.
+    fn own_bytes(&self) -> u64 {
+        match self.shared.as_str() {
+            "true" => 0,
+            _ => parse_human_size(&self.size).unwrap_or(0),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct ImageRef {
@@ -215,7 +225,6 @@ struct ImageRef {
 struct TypeTotal {
     r#type: String,
     size: String,
-    reclaimable: String,
 }
 
 fn read_all(
@@ -224,14 +233,7 @@ fn read_all(
     now: SystemTime,
 ) -> Result<Inventory, String> {
     let docker = |args: &[&str]| engine.docker(runner, args, SCAN_TIMEOUT);
-    // Each walks every volume; asked together, the engine walks them once.
-    let (sizes, df) = std::thread::scope(|scope| {
-        let sizes = scope.spawn(|| read_sizes(runner, &engine));
-        let df = docker(&["system", "df", "-v", "--format", "json"]);
-        (sizes.join(), df)
-    });
-    let sizes = sizes.map_err(|_| "docker system df could not be read".to_string())??;
-    let df: Df = serde_json::from_str(df?.trim()).map_err(unreadable)?;
+    let (sizes, df) = read_sizes(runner, &engine)?;
     let refs: Vec<ImageRef> = lines(&docker(&[
         "images",
         "-a",
@@ -343,33 +345,36 @@ fn read_all(
     })
 }
 
+/// The totals, and the `-v` listing they are read with: only that one tells
+/// which build cache an image shares.
 pub(super) fn read_sizes(
     runner: &dyn CommandRunner,
     engine: &Engine,
-) -> Result<DockerSizes, String> {
-    let out = engine.docker(
-        runner,
-        &["system", "df", "--format", "{{json .}}"],
-        SCAN_TIMEOUT,
-    )?;
-    let mut sizes = DockerSizes::default();
-    for total in lines::<TypeTotal>(&out)? {
-        // The cache's Size counts the layers it shares with images again; its
-        // Reclaimable is the rest.
-        let figure = match total.r#type.as_str() {
-            "Build Cache" => total.reclaimable.split(" (").next().unwrap_or(""),
-            _ => &total.size,
-        };
-        let bytes = parse_human_size(figure).unwrap_or(0);
+) -> Result<(DockerSizes, Df), String> {
+    let docker = |args: &[&str]| engine.docker(runner, args, SCAN_TIMEOUT);
+    // One after the other: Engine 20.10 refuses a second read while one runs.
+    let totals = docker(&["system", "df", "--format", "{{json .}}"])?;
+    let listed = docker(&["system", "df", "-v", "--format", "json"])?;
+    let df: Df = serde_json::from_str(listed.trim()).map_err(unreadable)?;
+    let mut sizes = DockerSizes {
+        build_cache: df
+            .build_cache
+            .iter()
+            .flatten()
+            .map(DfCache::own_bytes)
+            .sum(),
+        ..DockerSizes::default()
+    };
+    for total in lines::<TypeTotal>(&totals)? {
+        let bytes = parse_human_size(&total.size).unwrap_or(0);
         match total.r#type.as_str() {
             "Images" => sizes.images = bytes,
             "Containers" => sizes.containers = bytes,
             "Local Volumes" => sizes.volumes = bytes,
-            "Build Cache" => sizes.build_cache = bytes,
             _ => {}
         }
     }
-    Ok(sizes)
+    Ok((sizes, df))
 }
 
 fn unreadable(error: serde_json::Error) -> String {
@@ -419,10 +424,7 @@ fn bucket(records: Vec<DfCache>, now: SystemTime) -> BuildCache {
         .map_or(0, |since| since.as_secs() as i64);
     let mut cache = BuildCache::default();
     for record in records {
-        let bytes = match record.shared.as_str() {
-            "true" => 0,
-            _ => parse_human_size(&record.size).unwrap_or(0),
-        };
+        let bytes = record.own_bytes();
         let at = match record.last_used_at.is_empty() {
             true => &record.created_at,
             false => &record.last_used_at,

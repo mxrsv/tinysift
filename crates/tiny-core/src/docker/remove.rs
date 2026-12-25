@@ -91,7 +91,7 @@ pub fn remove(
     }
     let freed_bytes = before
         .zip(read_sizes(runner, engine).ok())
-        .map(|(before, after)| before.total().saturating_sub(after.total()));
+        .map(|((before, _), (after, _))| before.total().saturating_sub(after.total()));
     Ok(Report {
         results,
         freed_bytes,

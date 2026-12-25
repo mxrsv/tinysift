@@ -189,7 +189,23 @@ fn build_cache_is_split_at_seven_days_and_in_use_never_counts_as_old() {
 fn build_cache_shared_with_images_is_counted_with_the_images_only() {
     let found = ready(&engine_runner());
     assert_eq!(found.cache.stale_bytes, 104_904_100);
-    assert_eq!(found.sizes.build_cache, 104_900_000);
+    assert_eq!(found.sizes.build_cache, 104_904_100);
+}
+
+#[test]
+fn build_cache_in_use_stays_in_the_total() {
+    let mut df: serde_json::Value = serde_json::from_str(DF_V).unwrap();
+    for record in df["BuildCache"].as_array_mut().unwrap() {
+        record["InUse"] = "true".into();
+    }
+    let runner = answer(
+        engine_runner(),
+        &["system", "df", "-v", "--format", "json"],
+        &df.to_string(),
+    );
+    let found = ready(&runner);
+    assert_eq!(found.cache.recent_bytes, 104_904_100);
+    assert_eq!(found.sizes.build_cache, 104_904_100);
 }
 
 #[test]
