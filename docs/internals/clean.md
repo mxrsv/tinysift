@@ -706,7 +706,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 **Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
 name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of
 `~/Library/Application Support`, `Caches` or `Logs` whose whole name equals the bundle's
-`CFBundleDisplayName` or `CFBundleName`, letter case aside. No other variant is tried, and nothing is
+`CFBundleDisplayName` or `CFBundleName`, letter case aside, and the folders the app's own files name (`declared_folders`:
+Chromium's, JetBrains' and electron-updater's keys, one or two levels deep). No other variant is tried, and nothing is
 looked up by name without a valid bundle id. Such an item is `Ownership::Named`, which only
 `Consent::PerItem` (the desktop's review) may remove: `Consent::Explicit`, the CLI menu's one answer
 for everything, and `-y` never do. It becomes report-only when another app in the inventory claims
@@ -720,14 +721,28 @@ program starts using it after that. A command-line tool that uses the same name 
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 
+**The app's other entries and its parts.** With `by_name`, [`family.rs`](../../crates/tiny-core/src/uninstall/family.rs) also looks for the
+app's own identifier in the places the exact rule leaves out, which are its data like the rest, and for identifiers that extend it
+(`<id>.Share`). One of those is report-only when another installed app has it, itself or in a helper inside it (`OtherParts`), or when the next word names an
+edition; the app's when only its bundle holds a helper with it (or for `Caches/<id>.ShipIt`), which `sift` (`NameSearch::Narrow`) never concludes, since it sees only the top level of `/Applications`; and `Ownership::Named` otherwise. A launch agent under another name that runs a
+program inside the bundle is report-only. A run rechecks every selected leftover against a fresh inventory (`LeftoverClaims`) and refuses with
+`NameClaimed` when an app that has the identifier was installed since the preview. Each path is listed once, and an item inside another that can be
+removed is not listed beside it; one that holds a kept item is kept too (`settle_nested`).
+
 **Leftovers of apps that are gone.** [`uninstall_gone_apps`](../../crates/tiny-ffi/src/uninstall/gone.rs) lists what apps no longer on
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
+first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
-unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
-whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
+unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
+name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
+`notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
+running program, tool or launch job's program is inside it
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+`Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
+can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
@@ -743,7 +758,7 @@ spending nothing, for an unknown, held or empty selection and for a list only fo
 place could not be listed, or an app on the Mac could not be identified); a changed rule set drops the listing (`ProtectionChanged`). Under
 the gate and the rules lease it then spends the listing and scans again. A new scan that cannot tell enough refuses the whole run
 (`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it ended longer ago than
-`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway keeps the rest
+`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway, or whose plain folder something new goes by, keeps the rest
 ([`execute_checked_leftovers`](../../crates/tiny-core/src/uninstall/checked/leftovers.rs)); every item then passes the uninstall's own
 rule, identity, folder and volume checks right before Finder moves it to the Trash. There is no permanent route. The reply is the
 uninstall's per-item report.
