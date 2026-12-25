@@ -23,19 +23,47 @@ enum LeftoversCopy {
         return "\(shown) could not be read in full, so files still in use may be listed and nothing can be moved."
     }
 
-    /// `3 items · last changed 14/3/26`: items, since a preference file is no folder.
-    static func reason(_ app: FfiGoneApp) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(app.lastChangedAt))
-        let changed = date.formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits))
-        return "\(app.paths.count) \(app.paths.count == 1 ? "item" : "items") · last changed \(changed)"
+    /// A row's title: what the app was called, or its identifier when nothing it left says.
+    static func title(_ app: FfiGoneApp) -> String { app.name ?? app.bundleId }
+
+    private static func changed(_ seconds: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+        return "last changed \(date.formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits)))"
     }
 
-    static func spoken(_ app: FfiGoneApp) -> String { [app.bundleId, reason(app), CleanCopy.bytes(app.sizeBytes)].joined(separator: ", ") }
+    /// `com.acme.Paint · 3 items · last changed 14/3/26`, without the identifier where that is the title. Items, since a preference file
+    /// is no folder.
+    static func reason(_ app: FfiGoneApp) -> String {
+        [app.name == nil ? nil : app.bundleId, "\(app.paths.count) \(app.paths.count == 1 ? "item" : "items")", changed(app.lastChangedAt)]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    static func spoken(_ app: FfiGoneApp) -> String { [title(app), reason(app), CleanCopy.bytes(app.sizeBytes)].joined(separator: ", ") }
 
     /// A path in a row's menu: `Containers/com.acme.Paint`, without the `~/Library` they all share.
     static func place(_ path: String) -> String {
         let parts = path.split(separator: "/")
         return parts.suffix(2).joined(separator: "/")
+    }
+
+    // MARK: Only shown
+
+    static let unsureTitle = "Check these yourself"
+    static let unsureCaption = "They may still be in use. TinySift only shows them."
+
+    /// Why a row is only shown: `com.acme.draw · other Acme apps are installed`, `Matches by name only · last changed 27/9/26`.
+    static func reason(_ shown: FfiUnsureLeftovers) -> String {
+        switch shown.why {
+        case .vendorPresent(let vendor):
+            let others = "ther \(vendor.prefix(1).uppercased() + vendor.dropFirst()) apps are installed"
+            guard let id = shown.bundleId, id != shown.name else { return "O" + others }
+            return "\(id) · o\(others)"
+        case .nameOnly: return "Matches by name only · \(changed(shown.lastChangedAt))"
+        }
+    }
+
+    static func spoken(_ shown: FfiUnsureLeftovers) -> String {
+        [shown.name, reason(shown), CleanCopy.bytes(shown.sizeBytes)].joined(separator: ", ")
     }
 
     // MARK: Moving
@@ -54,10 +82,10 @@ enum LeftoversCopy {
         chosen.isEmpty ? "0 of \(count)" : "\(chosen.count) of \(count) · \(bytes(chosen))"
     }
 
-    /// `com.acme.Paint` or `com.acme.Paint and 2 more`.
+    /// `Paint` or `Paint and 2 more`.
     private static func names(_ apps: [FfiGoneApp]) -> String {
         guard let first = apps.first else { return "" }
-        return apps.count == 1 ? first.bundleId : "\(first.bundleId) and \(apps.count - 1) more"
+        return apps.count == 1 ? title(first) : "\(title(first)) and \(apps.count - 1) more"
     }
 
     /// What the in-flight marker records and the relaunch notice prints.
@@ -70,7 +98,7 @@ enum LeftoversCopy {
     static func confirmation(_ chosen: [FfiGoneApp]) -> ConfirmationCopy {
         let paths = chosen.flatMap(\.paths), count = paths.count
         var copy = ConfirmationCopy(
-            title: chosen.count == 1 ? "Move what “\(chosen[0].bundleId)” left to the Trash?" : "Move what \(chosen.count) apps left to the Trash?",
+            title: chosen.count == 1 ? "Move what “\(title(chosen[0]))” left to the Trash?" : "Move what \(chosen.count) apps left to the Trash?",
             message: "\(CleanCopy.items(count)), \(bytes(chosen)), including settings and data. \(count == 1 ? "It stays" : "They stay") in the Trash until you empty it.",
             confirmLabel: "Move to Trash", isDestructive: false)
         copy.paths = Array(paths.prefix(confirmedPaths))
