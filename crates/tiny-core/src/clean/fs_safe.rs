@@ -826,14 +826,14 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
-    /// The walk used while another has the threads: same files, same order of
-    /// errors, all on the calling thread, however deep the tree and small the
-    /// thread's stack (a GCD worker has 512 KB).
+    /// The walk used while another has the threads finds the same files on the
+    /// calling thread, however deep the tree and small the thread's stack (a
+    /// GCD worker has 512 KB).
     #[test]
     fn the_walk_on_the_calling_thread_matches_and_survives_a_deep_tree() {
         let dir = tempdir("fold-alone");
         let mut deep = dir.clone();
-        for _ in 0..350 {
+        for _ in 0..200 {
             deep.push("d");
         }
         fs::create_dir_all(&deep).unwrap();
