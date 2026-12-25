@@ -398,7 +398,7 @@ const HELPER_DEPTH: usize = 6;
 
 /// The identifiers of an app and of the apps, extensions and services inside
 /// it, and whether all of them could be read. Links are not followed.
-fn bundle_ids_inside(app: &Path) -> (Vec<String>, bool) {
+pub(super) fn bundle_ids_inside(app: &Path) -> (Vec<String>, bool) {
     let mut complete = true;
     let mut ids: Vec<String> = bundle_id(app).into_iter().collect();
     let mut folders = vec![(app.to_path_buf(), 0)];
@@ -755,7 +755,7 @@ fn entries_of_gone(
 }
 
 /// macOS's own names, `com.apple.` also behind a prefix (`group.com.apple.`).
-fn is_macos_own(id: &str) -> bool {
+pub(super) fn is_macos_own(id: &str) -> bool {
     format!(".{}.", id.to_ascii_lowercase()).contains(".com.apple.")
 }
 
@@ -767,7 +767,7 @@ const SHARED_SECOND_LABELS: [&str; 10] = [
 
 /// How many labels name an app: `com.acme.Paint`. What follows names a part or
 /// an edition of it.
-fn app_labels(id: &str) -> usize {
+pub(super) fn app_labels(id: &str) -> usize {
     match id.split('.').nth(1) {
         Some(second) if SHARED_SECOND_LABELS.contains(&second) => 4,
         _ => 3,

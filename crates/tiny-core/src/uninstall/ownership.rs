@@ -137,6 +137,7 @@ pub(super) fn same_entry(a: &Path, b: &Path) -> bool {
         || same(fs::metadata(a), fs::metadata(b))
 }
 
+#[derive(Clone)]
 pub(super) enum Match {
     Exact(LeftoverClass),
     Boundary(&'static str),
@@ -194,9 +195,10 @@ pub(super) fn matching_entries(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<P
 
 /// Lists the leftovers of the app, each tagged with its ownership. Nothing is
 /// listed without a valid bundle id (O1); shared roots, dot folders and
-/// system `/Library` are never candidates (O4). With `by_name` the folders
-/// [`named`](super::named) finds under the app's declared name are listed too;
-/// no other path built from a name is a candidate.
+/// system `/Library` are never candidates (O4). With `by_name` what
+/// [`family`](super::family) finds under the identifiers of the app and its
+/// parts and [`named`](super::named) under the names the app declares is listed
+/// too; no other path built from a name is a candidate.
 pub(crate) fn find_leftovers(
     home: &Path,
     bundle_id: Option<&str>,
@@ -216,6 +218,9 @@ pub(crate) fn find_leftovers(
         .filter_map(|(path, m)| leftover_item(home, &library, path, m, doubt))
         .collect();
     if by_name != NameSearch::Off {
+        items.extend(super::family::find_family(
+            home, &library, id, app_path, inventory, doubt, by_name,
+        ));
         items.extend(super::named::find_named(
             home, &library, id, app_path, inventory, doubt, by_name,
         ));

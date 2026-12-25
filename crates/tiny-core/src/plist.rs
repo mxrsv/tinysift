@@ -105,6 +105,71 @@ pub(crate) fn fold_name(name: &str) -> String {
         .to_lowercase()
 }
 
+/// What a launch job runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LaunchProgram {
+    /// `Program`, or the first of `ProgramArguments`.
+    Runs(std::path::PathBuf),
+    /// The file could not be read, or names none.
+    Unknown,
+}
+
+/// Reads what the launch job in `plist_path` runs. Never follows a symlink there.
+#[cfg(target_os = "macos")]
+pub(crate) fn read_launch_program(plist_path: &Path) -> LaunchProgram {
+    use objc2_foundation::{NSArray, NSString};
+
+    with_dictionary(plist_path, |dict| {
+        let text = |value: objc2::rc::Retained<objc2::runtime::AnyObject>| {
+            Some(value.downcast::<NSString>().ok()?.to_string())
+        };
+        let program = dict
+            .objectForKey(&NSString::from_str("Program"))
+            .and_then(text);
+        program.or_else(|| {
+            let arguments = dict.objectForKey(&NSString::from_str("ProgramArguments"))?;
+            text(arguments.downcast::<NSArray>().ok()?.firstObject()?)
+        })
+    })
+    .filter(|program| !program.is_empty())
+    .map_or(LaunchProgram::Unknown, |program| {
+        LaunchProgram::Runs(program.into())
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_launch_program(_plist_path: &Path) -> LaunchProgram {
+    LaunchProgram::Unknown
+}
+
+/// The path of the app a sandbox container was made for, from the container's
+/// own record (`.com.apple.containermanagerd.metadata.plist`).
+#[cfg(target_os = "macos")]
+pub(crate) fn read_container_app(record: &Path) -> Option<std::path::PathBuf> {
+    use objc2::rc::Retained;
+    use objc2_foundation::{NSDictionary, NSString};
+
+    with_dictionary(record, |dict| {
+        let mut value = dict.objectForKey(&NSString::from_str("MCMMetadataInfo"))?;
+        for key in [
+            "SandboxProfileDataValidationInfo",
+            "Parameters",
+            "application_bundle",
+        ] {
+            let inner = value.downcast::<NSDictionary>().ok()?;
+            // SAFETY: a property list's dictionaries have string keys.
+            let inner: Retained<PlistDictionary> = unsafe { Retained::cast_unchecked(inner) };
+            value = inner.objectForKey(&NSString::from_str(key))?;
+        }
+        Some(value.downcast::<NSString>().ok()?.to_string().into())
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_container_app(_record: &Path) -> Option<std::path::PathBuf> {
+    None
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn fold_name(name: &str) -> String {
     name.to_lowercase()
