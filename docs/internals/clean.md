@@ -482,7 +482,10 @@ modification time of the files its size walk counted (`size_all_newest_checked`)
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins
 that no cookie, login, preference, history, extension or site-storage file lies at or under an offered path.
 `Service Worker/CacheStorage` is its own category, Review and `TrashOnly`, because it can hold what a user saved
-for offline reading; the app leaves it out of its ticked-ahead set. A Chromium browser or Firefox whose profile list
+for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
+(`SAFARI_NETWORK_CACHES`) in its container and in the older `~/Library/Caches/com.apple.Safari`, never the folder around it:
+WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`
+([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted

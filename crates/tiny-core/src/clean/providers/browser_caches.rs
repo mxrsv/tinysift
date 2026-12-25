@@ -27,7 +27,22 @@ const LABEL: &str = "Browser caches";
 const CHROMIUM_CACHE_FOLDERS: &[&str] = &["Cache", "Code Cache", "Storage"];
 /// Inside a Chromium profile's data folder (`Application Support`).
 const CHROMIUM_DATA_FOLDERS: &[&str] = &["Cache", "Code Cache", "GPUCache"];
-const SAFARI_CACHE: &str = "Library/Caches/com.apple.Safari";
+/// Safari's cache folders. Safari is sandboxed, so its own are in its
+/// container; the one outside is what older versions left.
+const SAFARI_CACHE_ROOTS: &[&str] = &[
+    "Library/Containers/com.apple.Safari/Data/Library/Caches",
+    "Library/Caches/com.apple.Safari",
+];
+/// The network cache inside [`SAFARI_CACHE_ROOTS`], under each name Safari
+/// and WebKit give it. Named one by one, never the folder around them:
+/// WebKit's defaults put `ServiceWorkers`, `CacheStorage` (offline copies
+/// of sites) and `HSTS` beside `NetworkCache`, and those are not cache.
+const SAFARI_NETWORK_CACHES: &[&str] = &[
+    "com.apple.Safari/WebKitCache",
+    "com.apple.Safari/WebKit/NetworkCache",
+    "WebKit/NetworkCache",
+    "WebKitCache",
+];
 /// Firefox keeps its disk cache at `<profile>/cache2`, the profile under
 /// either root (`Caches` on current versions).
 const FIREFOX_CACHE: &str = "cache2";
@@ -49,22 +64,37 @@ pub(super) struct ProfileFolder {
 
 /// Where `kind` keeps its disk caches, relative to the home folder: its
 /// data root moved from `Application Support` to `Caches` (Chromium and
-/// Firefox), or Safari's `com.apple.Safari`.
-fn cache_root(kind: BrowserKind) -> String {
+/// Firefox), or [`SAFARI_CACHE_ROOTS`].
+fn cache_roots(kind: BrowserKind) -> Vec<String> {
     match kind.family() {
-        BrowserFamily::WebKit => SAFARI_CACHE.to_string(),
-        _ => match kind.data_root().strip_prefix(APPLICATION_SUPPORT) {
+        BrowserFamily::WebKit => SAFARI_CACHE_ROOTS.iter().map(|r| r.to_string()).collect(),
+        _ => vec![match kind.data_root().strip_prefix(APPLICATION_SUPPORT) {
             Some(rest) => format!("{CACHES}{rest}"),
             None => kind.data_root().to_string(),
-        },
+        }],
     }
+}
+
+/// Safari's network cache folders that exist under `home`.
+fn safari_caches(home: &Path) -> Vec<PathBuf> {
+    SAFARI_CACHE_ROOTS
+        .iter()
+        .flat_map(|root| {
+            SAFARI_NETWORK_CACHES
+                .iter()
+                .map(move |cache| format!("{root}/{cache}"))
+        })
+        .filter_map(|relative| real_folder(home, &relative))
+        .collect()
 }
 
 /// The browser whose folders hold `path`, by its data root or cache root.
 pub(super) fn browser_of(home: &Path, path: &Path) -> Option<BrowserKind> {
     BrowserKind::ALL.into_iter().find(|&kind| {
         path.starts_with(home.join(kind.data_root()))
-            || path.starts_with(home.join(cache_root(kind)))
+            || cache_roots(kind)
+                .iter()
+                .any(|root| path.starts_with(home.join(root)))
     })
 }
 
@@ -138,7 +168,7 @@ pub(super) fn real_folder(base: &Path, relative: &str) -> Option<PathBuf> {
 /// splits it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpacePart {
-    /// Chromium's `Cache`, Safari's cache, Firefox's `cache2`.
+    /// Chromium's `Cache`, Safari's network cache, Firefox's `cache2`.
     Cache,
     /// Chromium's `Code Cache`.
     CodeCache,
@@ -199,7 +229,11 @@ pub fn profile_space_folders(
                 real_folder(&profile.data_dir, CACHE_STORAGE),
             );
         }
-        BrowserFamily::WebKit => push(SpacePart::Cache, real_folder(home, SAFARI_CACHE)),
+        BrowserFamily::WebKit => {
+            for cache in safari_caches(home) {
+                push(SpacePart::Cache, Some(cache));
+            }
+        }
         BrowserFamily::Gecko => {
             // `firefox_cache_dirs`' rule: `cache2` in a profile folder
             // that sits directly in one of the two roots.
@@ -254,12 +288,9 @@ pub(super) fn cache_folders(ctx: &ScanContext<'_>, home: &Path) -> Vec<ProfileFo
         }
     }
     let safari = BrowserKind::Safari;
-    push(
-        real_folder(home, SAFARI_CACHE),
-        safari,
-        "",
-        safari.display_name(),
-    );
+    for cache in safari_caches(home) {
+        push(Some(cache), safari, "", safari.display_name());
+    }
     let firefox = browsers.iter().any(|b| b.kind == BrowserKind::Firefox);
     for cache2 in FIREFOX_PROFILES_ROOTS
         .iter()
