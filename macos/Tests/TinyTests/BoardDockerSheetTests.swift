@@ -119,8 +119,6 @@ import TinyEngine
         try check(found.summary.figure == CleanFigure.sizeText(left), "the card is the total less what was freed: \(found.summary.figure)")
         try check(result.title == expected && result.mark == .warning && result.stopping == nil, "the result line holds freed, kept and the disk: \(result.title)")
         try check(!found.summary.showsBar && found.summary.disk == nil, "the bar and the disk line go")
-        let left = docker.rows.filter { !DockerModel.isGone($0, removed: docker.removed) }
-        try check(found.summary.figure == CleanFigure.sizeText(DockerModel.bytes(left)), "the card counts what is still listed: \(found.summary.figure)")
         try check(found.footer.scansAgain && found.footer.title == "Scan Again" && found.footer.enabled && found.footer.words == "Scan again to remove more", "the footer's one button is Scan Again: \(found.footer)")
         await docker.scan()?.value
         let again = try list(docker)
@@ -267,8 +265,7 @@ import TinyEngine
         state.docker.toggle("v:es-data")
         await state.docker.remove(state.docker.picked, generation: 1)?.value
         guard case .found(let after, _) = BoardDockerSheet.tile(state.docker) else { throw CheckFailure(message: "no tile figure") }
-        let left = state.docker.rows.filter { !DockerModel.isGone($0, removed: state.docker.removed) }
-        try check(after == DockerModel.bytes(left) && after < before, "after a removal the tile holds the remaining rows: \(after) of \(before)")
+        try check(after == before - 8_100_000_000, "after a removal the tile holds the total less what was freed: \(after) of \(before)")
         let card = try list(state.docker).summary.figure
         try check(card == CleanFigure.sizeText(after), "and it is the card's figure")
     }

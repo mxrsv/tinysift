@@ -239,7 +239,7 @@ import TinyEngine
         let selected = DockerModel.bytes(picked)
         let legend = picked.isEmpty ? nothingSelected : "\(DockerModel.mark(picked).write(CleanFigure.sizeText(selected))) selected"
         guard docker.done == nil else {
-            // The scan's total counts what is gone now: the card holds what the list still shows, with no bar and no disk line.
+            // The scan's total counts what is gone now: the card holds what is left (`held`), with no bar and no disk line.
             let floor = CleanSizeMark.floor(listed.contains { !$0.sized })
             return Summary(lead: "Docker holds", figure: floor.write(CleanFigure.sizeText(held(docker, report: report))), legend: legend,
                            share: 0, showsBar: false, disk: nil)
