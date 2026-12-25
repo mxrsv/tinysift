@@ -274,6 +274,7 @@ struct BoardReview: Equatable {
         for card in results.layout.empty {
             let cause: BoardReviewGap.Cause? = switch card.reason {
             case .unread: .unread
+            case .needsAccess: .needsAccess
             case .held(let process): .held(app: appName(process), process: process)
             case .failed: .failed
             case .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: nil
@@ -284,6 +285,12 @@ struct BoardReview: Equatable {
         for group in unread where !gaps.contains(where: { $0.id == group.id }) {
             gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: .partly))
         }
+        // A group with other items keeps its row and exact figure; this says why Safari is not in it.
+        let byID = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for entry in clean.smartCards where !gaps.contains(where: { $0.id == entry.card.id })
+            && SmartCleanCards.needsAccess(entry.card.categoryIDs.compactMap { byID[$0] }) {
+            gaps.append(BoardReviewGap.Group(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, cause: .needsAccess))
+        }
         gap = BoardReviewGap(gaps, heldLine: results.heldLine)
         let missed = Set(gaps.map(\.id))
         emptySections = BoardReviewEmptySection.make(results.layout.empty.compactMap { card in
@@ -291,7 +298,7 @@ struct BoardReview: Equatable {
             case .nothingFound, .nothingToClean: .nothing
             case .cleaned: .cleaned
             case .needsAdministrator: .administrator
-            case .unread, .held, .failed: nil
+            case .unread, .needsAccess, .held, .failed: nil
             }
             guard let reason, !missed.contains(card.id) else { return nil }
             return (id: card.id, name: card.name, reason: reason)

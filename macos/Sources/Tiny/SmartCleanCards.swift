@@ -118,6 +118,8 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case held(app: String)
         /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): the group is named in `BoardUnreadNotice` too.
         case unread
+        /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
+        case needsAccess
         /// The scan of one of its categories failed.
         case failed
 
@@ -130,9 +132,13 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
             case .needsAdministrator: "Needs an administrator"
             case .held(let app): "Quit \(appName(app)) to scan"
             case .unread: "Could not be read"
+            case .needsAccess: Self.needsAccessText
             case .failed: "Scan failed"
             }
         }
+
+        /// Safari's is the one folder core refuses for want of Full Disk Access (`FfiRefusedPath.needsAccess`).
+        static let needsAccessText = "Needs Full Disk Access to read Safari"
     }
 
     /// The catalogue group's ID.
@@ -244,7 +250,14 @@ enum SmartCleanCards {
             !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
         }
         if !left.isEmpty { return unread ? .unread : .nothingToClean }
-        return found.contains { !$0.candidates.isEmpty } ? .cleaned : .nothingFound
+        if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
+        return needsAccess(found) ? .needsAccess : .nothingFound
+    }
+
+    /// Core left a folder out because macOS keeps it private without Full Disk Access. It is refused, not unreadable, so what else the
+    /// categories found keeps its exact figure.
+    nonisolated static func needsAccess(_ categories: [FfiCleanCategory]) -> Bool {
+        categories.contains { $0.refused.contains(where: \.needsAccess) }
     }
 
     /// UR-M4: a card whose categories found nothing, and one of them lists paths it could not read. Rust has no `denied` status: a refused

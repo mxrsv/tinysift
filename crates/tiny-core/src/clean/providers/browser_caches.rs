@@ -89,7 +89,8 @@ fn safari_caches(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-const SAFARI_REFUSED: &str = "macOS keeps Safari's data private without Full Disk Access";
+pub(super) const SAFARI_REFUSED: &str =
+    "macOS keeps Safari's data private without Full Disk Access";
 
 /// Records each of [`SAFARI_CACHE_ROOTS`] macOS refuses to look into, which
 /// is Safari's without Full Disk Access. [`safari_caches`] sees only folders

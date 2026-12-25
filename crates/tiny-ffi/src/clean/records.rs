@@ -301,6 +301,10 @@ pub struct FfiRefusedPath {
     pub path: String,
     /// English diagnostic text.
     pub reason: String,
+    /// macOS keeps the path private, and Full Disk Access lifts that; false
+    /// when a safety check refused it.
+    #[uniffi(default = false)]
+    pub needs_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

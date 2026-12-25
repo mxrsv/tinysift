@@ -107,6 +107,16 @@ import TinyEngine
         try check(sheet.gap?.accessHelps == true, "two of them were not read")
         try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
 
+        let safari = FfiRefusedPath(path: "/c/safari", reason: "macOS keeps Safari's data private without Full Disk Access", needsAccess: true)
+        for items in [[], [T.candidate("br-1", size: 100, path: "/c/chrome")]] {
+            let (closed, _, done) = await scanned([T.category("browser-caches", candidates: items, refused: [safari])])
+            defer { done() }
+            let sheet = review(closed)
+            try check(sheet.gap?.groups == [.init(id: "browser-caches", name: "Browser Caches", cause: .needsAccess)] && sheet.gap?.accessHelps == true,
+                      "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
+            try check(sheet.emptySections.isEmpty && sheet.rows.count == items.count, "never as nothing to clean, and what was found keeps its row")
+        }
+
         let (read, _, end) = await scanned()
         defer { end() }
         try check(review(read).gap == nil, "a scan that read everything has no row")

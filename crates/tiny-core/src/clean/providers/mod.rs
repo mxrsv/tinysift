@@ -128,6 +128,12 @@ pub fn category_family(category_id: &str) -> Family {
     }
 }
 
+/// Whether a refusal's `reason` is one Full Disk Access lifts, so a client can
+/// offer it: macOS keeps that folder private, and no safety check refused it.
+pub fn refusal_needs_access(reason: &str) -> bool {
+    reason == browser_caches::SAFARI_REFUSED
+}
+
 /// How a category's items come back after a move to Trash. `None` for an
 /// id outside `known_category_ids()`. It decides the desktop section
 /// (`category_section`).
