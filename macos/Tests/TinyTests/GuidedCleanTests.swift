@@ -66,7 +66,7 @@ import TinyEngine
         try check(granted.guidedCard == nil, "and the third is the last")
         granted.guided.go(to: .access)
         granted.guidedAccessChanged()
-        try check(granted.guidedCard == nil, "access that comes while its card stands ends the flow")
+        try check(granted.guided.card == nil, "access that comes while its card stands ends the flow")
     }
 
     private static func whatIsOpenedEndsTheCards() throws {

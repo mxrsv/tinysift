@@ -192,7 +192,8 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            if let caption = alone ? (ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : review.releasedCaption) : summarized ? review.caption : review.releasedCaption {
+            let scanned = summarized ? review.caption : review.releasedCaption
+            if let caption = !alone ? scanned : ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : scanned {
                 Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         } buttons: {
