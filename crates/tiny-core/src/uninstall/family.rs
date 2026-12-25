@@ -7,9 +7,12 @@
 //! app's as surely as its own. One only a name in `~/Library` shows may be an
 //! older part, or another edition: it goes only when picked by itself.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use rayon::prelude::*;
 
 use super::gone::{app_labels, bundle_ids_inside, is_macos_own};
 use super::ownership::{
@@ -53,7 +56,7 @@ const UPDATER_PART: &str = "ShipIt";
 
 /// First words after an app's identifier that name another edition of it, an
 /// app of its own: `com.brave.Browser.nightly`.
-const EDITIONS: [&str; 15] = [
+pub(super) const EDITIONS: [&str; 15] = [
     "alpha",
     "beta",
     "canary",
@@ -90,38 +93,83 @@ fn part_in<'a>(name: &'a str, suffix: &str, id: &str) -> Option<&'a str> {
         .then_some(part)
 }
 
-/// The other installed app that `part`, an identifier that extends `id`,
-/// belongs to: one with that identifier, one it extends in turn, or one that
-/// extends it.
-fn part_claimant(part: &str, id: &str, app_path: &Path, inventory: &[AppEntry]) -> Option<String> {
-    inventory
-        .iter()
-        .find(|entry| {
-            entry.bundle_id.as_deref().is_some_and(|other| {
-                extends(other, id)
-                    && (other.eq_ignore_ascii_case(part)
-                        || extends(part, other)
-                        || extends(other, part))
-            }) && !same_entry(&entry.path, app_path)
-        })
-        .map(|entry| entry.name.clone())
+/// The identifiers under `id` that the other installed apps have, their own and
+/// those of the helpers and extensions inside them: two apps of one maker can
+/// carry the same helper.
+pub(super) struct OtherParts<'a> {
+    id: &'a str,
+    app_path: &'a Path,
+    inventory: &'a [AppEntry],
+    /// Each with its app's name. Read once, and only when something is asked:
+    /// it walks every installed app.
+    read: OnceCell<Vec<(String, String)>>,
 }
 
-/// The other installed app that a leftover found under a part's identifier
-/// belongs to now; `None` for a path named otherwise.
-pub(super) fn path_claimant(
-    path: &Path,
-    id: &str,
-    app_path: &Path,
-    inventory: &[AppEntry],
-) -> Option<String> {
-    let name = path.file_name()?.to_str()?;
-    let place = path.parent()?.file_name()?.to_str()?;
-    PLACES
-        .iter()
-        .filter(|(folder, _)| *folder == place)
-        .filter_map(|(_, suffix)| part_in(name, suffix, id))
-        .find_map(|part| part_claimant(part, id, app_path, inventory))
+impl<'a> OtherParts<'a> {
+    pub(super) fn new(id: &'a str, app_path: &'a Path, inventory: &'a [AppEntry]) -> Self {
+        Self {
+            id,
+            app_path,
+            inventory,
+            read: OnceCell::new(),
+        }
+    }
+
+    fn read(&self) -> &[(String, String)] {
+        self.read.get_or_init(|| {
+            self.inventory
+                .par_iter()
+                .filter(|entry| !same_entry(&entry.path, self.app_path))
+                // Apple's own hold only Apple's.
+                .filter(|entry| !entry.bundle_id.as_deref().is_some_and(is_macos_own))
+                .flat_map_iter(|entry| {
+                    let (mut ids, complete) = bundle_ids_inside(&entry.path);
+                    ids.extend(entry.bundle_id.clone());
+                    // One of the same maker that cannot be read in full may
+                    // hold any of them.
+                    if !complete && ids.iter().any(|other| same_maker(other, self.id)) {
+                        ids.push(self.id.to_string());
+                    }
+                    ids.into_iter()
+                        .filter(|other| {
+                            other.eq_ignore_ascii_case(self.id) || extends(other, self.id)
+                        })
+                        .map(|other| (other, entry.name.clone()))
+                })
+                .collect()
+        })
+    }
+
+    /// The other app that `part`, an identifier that extends `id`, belongs to:
+    /// one that has it, one it extends in turn, or one that extends it.
+    fn claimant(&self, part: &str) -> Option<String> {
+        self.read()
+            .iter()
+            .find(|(other, _)| {
+                other.eq_ignore_ascii_case(part) || extends(part, other) || extends(other, part)
+            })
+            .map(|(_, app)| app.clone())
+    }
+
+    /// The other app that a leftover found under a part's identifier belongs to
+    /// now; `None` for a path named otherwise.
+    pub(super) fn path_claimant(&self, path: &Path) -> Option<String> {
+        let name = path.file_name()?.to_str()?;
+        let place = path.parent()?.file_name()?.to_str()?;
+        PLACES
+            .iter()
+            .filter(|(folder, _)| *folder == place)
+            .filter_map(|(_, suffix)| part_in(name, suffix, self.id))
+            .find_map(|part| self.claimant(part))
+    }
+}
+
+/// Whether two identifiers start with the same two labels.
+fn same_maker(a: &str, b: &str) -> bool {
+    a.split('.')
+        .take(2)
+        .map(str::to_ascii_lowercase)
+        .eq(b.split('.').take(2).map(str::to_ascii_lowercase))
 }
 
 /// `<id>.<UUID or hardware address>.plist`: nothing but this Mac's own
@@ -200,6 +248,7 @@ pub(super) fn find_family(
         .collect();
     // `com.acme` alone names a vendor, whose every app extends it.
     let names_an_app = id.split('.').count() >= app_labels(id);
+    let others = OtherParts::new(id, app_path, inventory.unwrap_or_default());
     for (folder, suffix) in PLACES {
         let place = library.join(folder);
         for path in matching_entries(&place, |name| part_in(name, suffix, id).is_some()) {
@@ -214,18 +263,20 @@ pub(super) fn find_family(
                 "Caches" => LeftoverClass::Regenerable,
                 _ => LeftoverClass::DataRisk,
             };
-            let claimant = inventory.and_then(|apps| part_claimant(part, id, app_path, apps));
-            let found_as = if let Some(app) = claimant {
-                Match::Named(Some(format!("{app} uses this name too")))
-            } else if inside.contains(&part.to_ascii_lowercase())
-                || (folder == "Caches" && part[id.len() + 1..].eq_ignore_ascii_case(UPDATER_PART))
-            {
-                Match::Exact(class)
-            } else if !names_an_app {
+            let is_inside = inside.contains(&part.to_ascii_lowercase());
+            let is_updater =
+                folder == "Caches" && part[id.len() + 1..].eq_ignore_ascii_case(UPDATER_PART);
+            if !names_an_app && !is_inside && !is_updater {
                 continue;
+            }
+            let found_as = if let Some(app) = others.claimant(part) {
+                Match::Named(Some(format!("{app} uses this name too")))
+            } else if is_updater || (is_inside && names_an_app) {
+                Match::Exact(class)
             } else if EDITIONS
                 .iter()
                 .any(|edition| edition.eq_ignore_ascii_case(next))
+                && !is_inside
             {
                 Match::Named(Some(REASON_EDITION.into()))
             } else {

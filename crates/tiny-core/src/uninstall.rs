@@ -13,7 +13,7 @@ pub use gone::{
     find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, UnsureLeftovers,
     UnsureWhy, IDLE_DAYS,
 };
-pub use named::{leftover_claimant, NAMED_KEPT_REASON};
+pub use named::{LeftoverClaims, NAMED_KEPT_REASON};
 pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Ownership};
 
 use crate::engine_error;

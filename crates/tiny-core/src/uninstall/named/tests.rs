@@ -446,7 +446,8 @@ fn a_folder_a_browser_declares_below_its_vendors_is_found_and_the_vendors_is_not
         assert!(matches!(item.ownership, Ownership::ReportOnly { .. }));
     }
     let inventory = [app.clone(), fork];
-    let claimant = |by_name| leftover_claimant(&items[0].path, by_name, ID, &app.path, &inventory);
+    let claims = LeftoverClaims::new(ID, &app.path, &inventory);
+    let claimant = |by_name| claims.claimant(&items[0].path, by_name);
     assert_eq!(claimant(true).as_deref(), Some("Fork"));
     assert_eq!(claimant(false), None);
 }
@@ -514,4 +515,37 @@ fn an_electron_updaters_cache_is_found_by_the_name_its_file_gives() {
         );
         assert_eq!(names(&mac.scan_with(&app, &[])), ["Caches/fixture-updater"]);
     }
+}
+
+/// An app that keeps `Acme` and, below it, `Acme/Paint`: moving the first takes
+/// the second along, and whatever another app keeps there.
+#[test]
+fn a_folder_inside_another_is_not_listed_beside_it_and_keeps_it_when_kept() {
+    let mac = Mac::new();
+    let keys = [("CFBundleName", "Acme"), ("CrProductDirName", "Acme/Paint")];
+    let app = mac.app("X", Some(ID), &keys);
+    mac.folder("Application Support/Acme/Paint");
+    mac.folder("Application Support/Acme/Paint Beta");
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(names(&items), ["Application Support/Acme"]);
+    assert_eq!(items[0].ownership, Ownership::Named);
+    for product in ["Acme/Paint Beta", "Paint"] {
+        let other = mac.app("Beta", Some("org.b.App"), &[("CrProductDirName", product)]);
+        let items = mac.scan_with(&app, &[other]);
+        let outer = items.iter().find(|item| item.path.ends_with("Acme"));
+        assert!(
+            matches!(outer.unwrap().ownership, Ownership::ReportOnly { .. }),
+            "{product}"
+        );
+    }
+}
+
+#[test]
+fn a_declared_folder_the_identifier_finds_too_is_listed_once() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[("CrProductDirName", ID)]);
+    mac.folder(&format!("Caches/{ID}"));
+    let items = mac.scan_with(&app, &[]);
+    assert_eq!(items.len(), 1);
+    assert_ne!(items[0].ownership, Ownership::Named);
 }

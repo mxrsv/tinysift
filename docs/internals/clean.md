@@ -710,21 +710,23 @@ is on, so a release build does not look.
 
 **The app's other entries and its parts.** With `by_name`, [`family.rs`](../../crates/tiny-core/src/uninstall/family.rs) also looks for the
 app's own identifier in the places the exact rule leaves out, which are its data like the rest, and for identifiers that extend it
-(`<id>.Share`). One of those is the app's when the bundle holds a helper with it (or for `Caches/<id>.ShipIt`); report-only when another
-installed app has it or the next word names an edition; and `Ownership::Named` otherwise. A launch agent under another name that runs a
+(`<id>.Share`). One of those is report-only when another installed app has it, itself or in a helper inside it (`OtherParts`), or when the next word names an
+edition; the app's when only its bundle holds a helper with it (or for `Caches/<id>.ShipIt`); and `Ownership::Named` otherwise. A launch agent under another name that runs a
 program inside the bundle is report-only. A run rechecks every selected leftover against a fresh inventory (`leftover_claimant`) and refuses with
-`NameClaimed` when an app that has the identifier was installed since the preview.
+`NameClaimed` when an app that has the identifier was installed since the preview. Each path is listed once, and an item inside another that can be
+removed is not listed beside it; one that holds a kept item is kept too (`settle_nested`).
 
 **Leftovers of apps that are gone.** [`uninstall_gone_apps`](../../crates/tiny-ffi/src/uninstall/gone.rs) lists what apps no longer on
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive) shares its
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
 first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
-name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier has the name as a label (`Notion` and
-`notion.id`), when nothing on the Mac goes by it: no app, tool, running program, part of macOS or label of a present identifier
+name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
+`notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
+running program or launch job's program is inside it
 ([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four

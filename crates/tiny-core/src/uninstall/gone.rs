@@ -17,8 +17,9 @@
 //!   One that fails this keeps every app of its vendor off the list: the rest
 //!   may be its parts.
 //!
-//! A folder with a plain name joins the one listed app whose identifier has it as
-//! a label (`Notion` and `notion.id`), when nothing on this Mac goes by it.
+//! A folder with a plain name joins the one listed app whose identifier names the
+//! app so (`Notion` and `notion.id`), when nothing on this Mac goes by it and no
+//! program is inside it.
 //!
 //! What fails only the vendor test, and folders with a plain name that nothing
 //! explains, are told apart ([`UnsureLeftovers`]): they are for looking, and no
@@ -131,6 +132,9 @@ pub struct PresentApps {
     /// labels of every identifier and, from [`present_apps`], the names of apps,
     /// tools and parts of macOS.
     names: HashSet<String>,
+    /// Where apps, running programs and the programs of launch jobs are: a folder
+    /// that holds one is in use, whatever it is called.
+    programs: Vec<PathBuf>,
     /// Apps on this Mac whose identifier, or a helper's, could not be read:
     /// what they keep may be listed as a gone app's.
     pub unidentified: Vec<PathBuf>,
@@ -143,7 +147,7 @@ impl PresentApps {
             let id = id.as_ref();
             present.vendors.extend(vendor(id));
             present.apps.insert(app_key(id));
-            present.names.extend(id.split('.').skip(1).map(normalise));
+            present.names.extend(id.split('.').map(normalise));
         }
         present
     }
@@ -162,11 +166,19 @@ impl PresentApps {
         self.names.contains(&normalise(folder))
     }
 
+    /// Whether a program on this Mac is inside `folder`.
+    fn runs_from(&self, folder: &Path) -> bool {
+        self.programs.iter().any(|path| path.starts_with(folder))
+    }
+
     /// Whether `path` is a folder with a plain name that something on this Mac
-    /// goes by now.
+    /// goes by now, or that holds a program.
     pub(super) fn claims_folder(&self, path: &Path) -> bool {
         let name = path.file_name().and_then(OsStr::to_str);
-        path.is_dir() && name.is_some_and(|name| !valid_bundle_id(name) && self.uses_name(name))
+        is_dir_safe(path)
+            && name.is_some_and(|name| {
+                !valid_bundle_id(name) && (self.uses_name(name) || self.runs_from(path))
+            })
     }
 
     /// Whether something on this Mac has the vendor of `id`.
@@ -219,7 +231,15 @@ pub fn present_apps(
         ));
     }
     let mut ids = spotlight.ids;
-    let mut names: HashSet<String> = spotlight.names.into_iter().collect();
+    let mut programs = spotlight.paths;
+    let mut names: HashSet<String> = programs.iter().filter_map(|app| plain_name(app)).collect();
+    if full_access {
+        // Those outside the app folders; macOS's own are in their folders.
+        let elsewhere = programs.par_iter().filter(|app| {
+            !app.starts_with("/System") && !inventory.iter().any(|known| known.path == **app)
+        });
+        names.par_extend(elsewhere.flat_map_iter(|app| names_of(app, bundle_id(app))));
+    }
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
     // Spotlight takes a data folder named `com.acme.app` for an application.
     // Looking inside another app's container would make macOS ask.
@@ -253,6 +273,7 @@ pub fn present_apps(
         }
         ids.extend(id.clone());
         names.extend(names_of(&app, id.clone()));
+        programs.push(app.clone());
         // Apple's own hold only Apple's, and Xcode alone has thousands of folders.
         if !id.as_deref().is_some_and(is_macos_own) {
             let (inside, complete) = bundle_ids_inside(&app);
@@ -269,6 +290,7 @@ pub fn present_apps(
     names.extend(tool_and_system_names(home));
     let running = crate::processes::running_executables();
     names.extend(running.iter().filter_map(|exe| plain_name(exe)));
+    programs.extend(running.iter().cloned());
     let (running, unread) = running_bundle_ids(home, &running, full_access);
     ids.extend(running);
     unidentified.extend(unread);
@@ -277,27 +299,31 @@ pub fn present_apps(
         ids.extend(plug_ins);
         unidentified.extend(unread);
     }
-    for dir in SYSTEM_LAUNCH_DIRS.map(PathBuf::from) {
-        ids.extend(launch_labels(&dir)?);
+    let system_dirs = SYSTEM_LAUNCH_DIRS.map(PathBuf::from);
+    for dir in system_dirs.iter().chain([&home.join(USER_LAUNCH_DIR)]) {
+        for job in launch_jobs(dir)? {
+            ids.push(job.label);
+            programs.extend(job.program);
+        }
     }
-    ids.extend(launch_labels(&home.join(USER_LAUNCH_DIR))?);
     unidentified.sort();
     unidentified.dedup();
     let mut present = PresentApps::from_ids(ids);
     present.names.extend(names);
+    present.programs = programs;
     present.unidentified = unidentified;
     Ok(present)
 }
 
-/// Whether the program of the launch job at `path` is known to be gone: the job
-/// outlived its app. One on a disk that is not connected may come back.
-fn is_stale_job(path: &Path) -> bool {
-    let LaunchProgram::Runs(program) = read_launch_program(path) else {
-        return false;
-    };
+/// Whether the program of a launch job is known to be gone: the job outlived its
+/// app. One on a disk that is not connected may come back, and so may one that a
+/// link leads to.
+fn is_gone(program: &Path) -> bool {
+    let is_link = |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
     program.is_absolute()
+        && !program.ancestors().any(is_link)
         && !program.starts_with("/Volumes")
-        && fs::metadata(&program).is_err_and(|e| {
+        && fs::metadata(program).is_err_and(|e| {
             matches!(
                 e.kind(),
                 io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
@@ -305,26 +331,39 @@ fn is_stale_job(path: &Path) -> bool {
         })
 }
 
-/// The names of the launch jobs in `dir`, which are their identifiers by
-/// convention, without those whose program is gone. A missing folder has none.
-fn launch_labels(dir: &Path) -> Result<Vec<String>> {
+struct LaunchJob {
+    /// The name of its file, which is its identifier by convention.
+    label: String,
+    program: Option<PathBuf>,
+}
+
+/// The launch jobs in `dir` without those whose program is gone. A missing
+/// folder has none.
+fn launch_jobs(dir: &Path) -> Result<Vec<LaunchJob>> {
     let unread = |e: io::Error| engine_error!("cannot read {}: {e}", dir.display());
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(unread(e)),
     };
-    let mut labels = Vec::new();
+    let mut jobs = Vec::new();
     for entry in entries {
         let entry = entry.map_err(unread)?;
         let name = entry.file_name();
         if let Some(label) = name.to_str().and_then(|name| name.strip_suffix(".plist")) {
-            if !is_stale_job(&entry.path()) {
-                labels.push(label.to_string());
+            let program = match read_launch_program(&entry.path()) {
+                LaunchProgram::Runs(program) => Some(program),
+                _ => None,
+            };
+            if !program.as_deref().is_some_and(is_gone) {
+                jobs.push(LaunchJob {
+                    label: label.to_string(),
+                    program,
+                });
             }
         }
     }
-    Ok(labels)
+    Ok(jobs)
 }
 
 /// Folders of the home where tools keep whole apps that Spotlight leaves out.
@@ -1198,6 +1237,58 @@ mod tests {
         assert!(scan.apps.iter().all(|app| app.items.len() == 1));
     }
 
+    /// The label that names the app, or its maker where that says nothing.
+    #[test]
+    fn only_the_label_of_the_app_itself_names_its_folder() {
+        for (id, folder, joins) in [
+            ("notion.id", "Notion", true),
+            ("com.figma.Desktop", "Figma", true),
+            ("com.github.author.Paint", "Paint", true),
+            ("com.acme.Paint", "Acme", false),
+            ("com.acme.Paint.Backup", "Backup", false),
+            ("com.acme.Paint.Brushes", "Brushes", false),
+            ("com.github.Beta", "Beta", false),
+        ] {
+            let home = Home::new();
+            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+            home.file(&format!("Application Support/{folder}/a"), 10, OLD);
+            let scan = home.scan(&["net.other.App"]);
+            assert_eq!(scan.apps.len(), 1, "{id}");
+            assert_eq!(scan.apps[0].items.len() == 2, joins, "{id} and {folder}");
+        }
+        // The first label of what is here counts as a name too.
+        let home = Home::new();
+        home.file("Containers/net.syncthing.gui/Data/a", 10, OLD);
+        home.file("Application Support/Syncthing/a", 10, OLD);
+        assert_eq!(home.scan(&["net.other.App"]).apps[0].items.len(), 2);
+        assert_eq!(home.scan(&["syncthing.agent"]).apps[0].items.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_that_holds_a_program_or_games_joins_nothing() {
+        let home = Home::new();
+        home.file(
+            "Saved Application State/com.valve.steam.savedState/a",
+            10,
+            OLD,
+        );
+        home.file("Application Support/Steam/steamapps/common/G/data", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
+        home.file("Application Support/Paint/bin/tool", 10, OLD);
+        let mut present = PresentApps::from_ids(["net.other.App"]);
+        let scan = |present: &PresentApps| {
+            let apps = find_gone_apps(home.0.path(), present, true, NOW, None).apps;
+            apps.iter().map(|app| app.items.len()).sum::<usize>()
+        };
+        // Paint's folder and not Steam's.
+        assert_eq!(scan(&present), 3);
+        let folder = home.path("Application Support/Paint");
+        assert!(!present.claims_folder(&folder));
+        present.programs.push(folder.join("bin/tool"));
+        assert_eq!(scan(&present), 2);
+        assert!(present.claims_folder(&folder));
+    }
+
     #[test]
     fn a_large_idle_folder_nothing_explains_is_only_shown() {
         let home = Home::new();
@@ -1550,11 +1641,12 @@ mod tests {
         let home = Home::new();
         home.file("LaunchAgents/org.acme.Paint.agent.plist", 1, OLD);
         home.file("LaunchAgents/notes.txt", 1, OLD);
-        let labels = launch_labels(&home.path("LaunchAgents")).unwrap();
+        let jobs = launch_jobs(&home.path("LaunchAgents")).unwrap();
+        let labels: Vec<&str> = jobs.iter().map(|job| job.label.as_str()).collect();
         assert_eq!(labels, ["org.acme.Paint.agent"]);
-        assert!(launch_labels(&home.path("Missing")).unwrap().is_empty());
+        assert!(launch_jobs(&home.path("Missing")).unwrap().is_empty());
         home.file("NotAFolder", 1, OLD);
-        assert!(launch_labels(&home.path("NotAFolder")).is_err());
+        assert!(launch_jobs(&home.path("NotAFolder")).is_err());
     }
 
     /// Logi Tune's jobs outlived it, and hid everything it left.
@@ -1591,11 +1683,24 @@ mod tests {
             "org.kept.d.plist",
             "<key>Program</key><string>/Volumes/TinySiftTestAway/d</string>",
         );
-        let mut labels = launch_labels(&home.path("LaunchAgents")).unwrap();
+        let paint = home.path("Paint.app");
+        symlink("/Volumes/TinySiftTestAway/Paint.app", &paint).unwrap();
+        job(
+            "org.kept.e.plist",
+            &format!("<key>Program</key><string>{}/a</string>", paint.display()),
+        );
+        let jobs = launch_jobs(&home.path("LaunchAgents")).unwrap();
+        let mut labels: Vec<_> = jobs.into_iter().map(|job| job.label).collect();
         labels.sort();
         assert_eq!(
             labels,
-            ["org.kept.a", "org.kept.b", "org.kept.c", "org.kept.d"]
+            [
+                "org.kept.a",
+                "org.kept.b",
+                "org.kept.c",
+                "org.kept.d",
+                "org.kept.e"
+            ]
         );
     }
 

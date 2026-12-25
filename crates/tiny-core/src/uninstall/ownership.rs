@@ -225,6 +225,38 @@ pub(crate) fn find_leftovers(
             home, &library, id, app_path, inventory, doubt, by_name,
         ));
     }
+    settle_nested(items)
+}
+
+/// Lists each path once, as the first rule that found it says. An item that can
+/// be removed takes what is inside it along: one that holds an item kept for a
+/// reason is kept for the same, and what is inside one that can go is not listed
+/// beside it.
+fn settle_nested(found: Vec<RemovalItem>) -> Vec<RemovalItem> {
+    let mut items: Vec<RemovalItem> = Vec::new();
+    for item in found {
+        if !items.iter().any(|listed| listed.path == item.path) {
+            items.push(item);
+        }
+    }
+    let is_kept = |item: &RemovalItem| !item.ownership.allows(Consent::PerItem);
+    let is_inside = |inner: &Path, outer: &Path| inner != outer && inner.starts_with(outer);
+    let kept: Vec<(PathBuf, Ownership)> = items
+        .iter()
+        .filter(|item| is_kept(item))
+        .map(|item| (item.path.clone(), item.ownership.clone()))
+        .collect();
+    for item in items.iter_mut().filter(|item| !is_kept(item)) {
+        if let Some((_, why)) = kept.iter().find(|(inner, _)| is_inside(inner, &item.path)) {
+            item.ownership = why.clone();
+        }
+    }
+    let going: Vec<PathBuf> = items
+        .iter()
+        .filter(|item| !is_kept(item))
+        .map(|item| item.path.clone())
+        .collect();
+    items.retain(|item| !going.iter().any(|outer| is_inside(&item.path, outer)));
     items
 }
 
@@ -248,7 +280,12 @@ pub(super) fn leftover_item(
         return None;
     }
     let meta = fs::symlink_metadata(&path).ok()?;
-    let parent_ok = path.parent().is_some_and(is_real_dir) && is_real_dir(library);
+    let mut parents = path.ancestors().skip(1);
+    let parent_ok = parents
+        .by_ref()
+        .take_while(|parent| *parent != library)
+        .chain([library])
+        .all(is_real_dir);
     let ownership = if meta.file_type().is_symlink() {
         Ownership::Uncertain {
             reason: REASON_SYMLINK.into(),

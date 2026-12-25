@@ -133,9 +133,9 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
     let mut apps = SpotlightApps::default();
     for line in out.stdout.lines() {
         let (path, id) = line.rsplit_once(ATTR_SEPARATOR).unwrap_or((line, ""));
-        let file = std::path::Path::new(path.trim()).file_stem();
-        apps.names
-            .extend(file.and_then(|name| name.to_str()).map(normalise));
+        if !path.trim().is_empty() {
+            apps.paths.push(path.trim().into());
+        }
         match id.trim() {
             "" | ATTR_NULL if path.trim().is_empty() => {}
             "" | ATTR_NULL => apps.unidentified.push(path.trim().into()),
@@ -149,8 +149,8 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
 #[derive(Debug, Default)]
 pub(crate) struct SpotlightApps {
     pub ids: Vec<String>,
-    /// The file name of each, `normalise`d.
-    pub names: Vec<String>,
+    /// Where each is.
+    pub paths: Vec<std::path::PathBuf>,
     /// The applications it has no identifier for.
     pub unidentified: Vec<std::path::PathBuf>,
 }

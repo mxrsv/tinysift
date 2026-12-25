@@ -9,11 +9,12 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use super::{is_shared_label, Found, Group, PresentApps, Proof};
+use super::{app_key, is_shared_label, Found, Group, PresentApps, Proof};
 use crate::clean::providers::app_orphans::{app_names, normalise};
 use crate::clean::scan_context::ScanContext;
 use crate::plist::read_app_names;
-use crate::uninstall::named::{declared_folders, SHARED_NAMES};
+use crate::uninstall::family::EDITIONS;
+use crate::uninstall::named::{declared_folders, holds_games, SHARED_NAMES};
 use crate::uninstall::ownership::valid_bundle_id;
 use crate::uninstall::AppEntry;
 
@@ -21,9 +22,10 @@ use crate::uninstall::AppEntry;
 const MIN_NAME_CHARS: usize = 3;
 
 /// Labels of many identifiers that name a kind of app, not one.
-const GENERIC_LABELS: [&str; 18] = [
-    "agent", "app", "apps", "browser", "cache", "client", "data", "desktop", "electron", "helper",
-    "launcher", "mac", "macos", "main", "osx", "player", "server", "studio",
+const GENERIC_LABELS: [&str; 30] = [
+    "agent", "app", "apps", "backup", "biz", "browser", "cache", "client", "data", "desktop",
+    "editor", "electron", "gui", "helper", "info", "launcher", "mac", "macos", "main", "osx",
+    "player", "server", "share", "studio", "sync", "update", "updater", "viewer", "widget", "xyz",
 ];
 
 /// Every name the app at `path` may give a folder.
@@ -51,18 +53,35 @@ pub(super) fn plain_name(path: &Path) -> Option<String> {
 }
 
 /// Folders of command-line tools, which may keep a folder under their own name.
-const TOOL_DIRS: [&str; 3] = [
+const TOOL_DIRS: [&str; 6] = [
     "/opt/homebrew/bin",
     "/opt/homebrew/Cellar",
+    "/opt/homebrew/sbin",
+    "/opt/local/bin",
+    "/usr/local/Cellar",
     "/usr/local/bin",
 ];
-const HOME_TOOL_DIRS: [&str; 6] = [
+const HOME_TOOL_DIRS: [&str; 13] = [
+    ".asdf/shims",
     ".bun/bin",
     ".cargo/bin",
+    ".deno/bin",
     ".local/bin",
+    ".local/share/mise/shims",
+    ".nix-profile/bin",
+    ".npm-global/bin",
+    ".volta/bin",
+    ".yarn/bin",
     "Library/pnpm",
     "bin",
     "go/bin",
+];
+/// Folders of the home with one folder of tools for each version: its place, and
+/// the tools' in each version.
+const VERSIONED_TOOL_DIRS: [(&str, &str); 3] = [
+    (".local/share/fnm/node-versions", "installation/bin"),
+    (".nvm/versions/node", "bin"),
+    ("Library/Python", "bin"),
 ];
 /// Where macOS keeps the parts that write to `~/Library` under their own name.
 const SYSTEM_DIRS: [&str; 7] = [
@@ -78,11 +97,16 @@ const SYSTEM_DIRS: [&str; 7] = [
 /// The names of the tools installed and of the parts of macOS. A folder that
 /// cannot be read has none.
 pub(super) fn tool_and_system_names(home: &Path) -> HashSet<String> {
+    let versioned = VERSIONED_TOOL_DIRS.iter().flat_map(|(dir, tools)| {
+        let versions = fs::read_dir(home.join(dir)).into_iter().flatten().flatten();
+        versions.map(move |version| version.path().join(tools))
+    });
     TOOL_DIRS
         .iter()
         .chain(&SYSTEM_DIRS)
         .map(PathBuf::from)
         .chain(HOME_TOOL_DIRS.map(|dir| home.join(dir)))
+        .chain(versioned)
         .filter_map(|dir| fs::read_dir(dir).ok())
         .flat_map(|entries| entries.flatten())
         .filter_map(|entry| plain_name(&entry.path()))
@@ -138,6 +162,8 @@ pub(super) fn plain_folders(
                 || valid_bundle_id(shown)
                 || name.len() < MIN_NAME_CHARS
                 || present.uses_name(shown)
+                || present.runs_from(&entry.path())
+                || (index == 0 && holds_games("Application Support", shown))
             {
                 continue;
             }
@@ -160,21 +186,29 @@ pub(super) fn plain_folders(
     folders
 }
 
-/// The labels of a group's identifiers that can name its folder.
-fn labels(group: &Group) -> HashSet<String> {
-    group
-        .found
-        .iter()
-        .flat_map(|found| found.id.split('.').skip(1))
-        .filter(|label| !is_shared_label(label))
-        .map(normalise)
-        .filter(|label| label.len() >= MIN_NAME_CHARS && !GENERIC_LABELS.contains(&label.as_str()))
-        .collect()
+/// The one label that names a group's app: `Paint` in `com.acme.Paint.Share`,
+/// and the one before it where that says nothing: `figma` in
+/// `com.figma.Desktop`, `notion` in `notion.id`.
+fn app_label(group: &Group) -> Option<String> {
+    let key = app_key(&group.id);
+    let mut labels = key.rsplit('.').take(2).map(normalise);
+    labels.find(|label| {
+        label.len() >= MIN_NAME_CHARS
+            && !is_shared_label(label)
+            && !GENERIC_LABELS.contains(&label.as_str())
+            && !EDITIONS.contains(&label.as_str())
+    })
 }
 
-/// Gives each group the folders one of its labels names. A label of two groups
-/// names neither's: the folder may be their vendor's. Returns what no group's
-/// label names, `others` included.
+/// Every label of a group's identifiers.
+fn labels(group: &Group) -> HashSet<String> {
+    let ids = group.found.iter().map(|found| found.id.as_str());
+    ids.flat_map(|id| id.split('.')).map(normalise).collect()
+}
+
+/// Gives each group the folders the label of its app names, unless an identifier
+/// of another group, `others` included, has that label too: the folder may be
+/// that one's or their vendor's. Returns what no app's label names.
 pub(super) fn join_folders(
     groups: &mut [Group],
     others: &[Group],
@@ -182,15 +216,21 @@ pub(super) fn join_folders(
 ) -> Vec<PlainFolder> {
     let mut owners: HashMap<String, Option<usize>> = HashMap::new();
     for (index, group) in groups.iter().enumerate() {
-        for label in labels(group) {
+        if let Some(label) = app_label(group) {
             owners
                 .entry(label)
                 .and_modify(|owner| *owner = None)
                 .or_insert(Some(index));
         }
     }
-    for label in others.iter().flat_map(labels) {
-        owners.insert(label, None);
+    let all = groups.iter().map(labels).enumerate();
+    let others = others.iter().map(labels).map(|labels| (usize::MAX, labels));
+    for (index, labels) in all.chain(others) {
+        for label in labels {
+            if let Some(owner) = owners.get_mut(&label) {
+                owner.take_if(|owner| *owner != index);
+            }
+        }
     }
     let mut left = Vec::new();
     for folder in folders {

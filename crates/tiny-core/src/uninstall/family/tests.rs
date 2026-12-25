@@ -202,12 +202,14 @@ fn an_identifier_that_names_only_a_vendor_or_a_host_has_no_parts() {
         let app = mac.app("Fixture.app", id);
         mac.file(&format!("Caches/{id}.Other/f"));
         assert!(mac.listed(&app, &[]).is_empty(), "{id}");
-        // One the bundle holds is still its own.
+        // One the bundle holds may be, when it is picked by itself.
         mac.app(
             "Fixture.app/Contents/XPCServices/O.xpc",
             &format!("{id}.Other"),
         );
-        assert_eq!(mac.listed(&app, &[]).len(), 1, "{id}");
+        let listed = mac.listed(&app, &[]);
+        assert_eq!(listed.len(), 1, "{id}");
+        assert_eq!(listed[0].1, Ownership::Named, "{id}");
     }
 }
 
@@ -237,7 +239,8 @@ fn another_installed_app_keeps_what_is_under_its_identifier() {
         ]
     );
     let inventory = [app.clone(), sibling];
-    let claimant = |name: &str| path_claimant(&path(name), ID, &app.path, &inventory);
+    let others = OtherParts::new(ID, &app.path, &inventory);
+    let claimant = |name: &str| others.path_claimant(&path(name));
     assert_eq!(
         claimant("com.example.Fixture.origin").as_deref(),
         Some("Origin")
@@ -272,4 +275,63 @@ fn a_job_that_runs_a_program_inside_the_app_is_shown_and_kept() {
             held(REASON_JOB)
         )]
     );
+}
+
+/// Two apps of one maker carry the same helper: what it keeps is not one's own.
+#[test]
+fn a_part_another_app_carries_too_is_shown_and_kept() {
+    for id in [ID, "com.example"] {
+        let mac = Mac::new();
+        let app = mac.app("Fixture.app", id);
+        let studio = mac.app("Studio.app", "com.example.Studio");
+        let helper = format!("{id}.Sync");
+        mac.app("Fixture.app/Contents/Helpers/Sync.app", &helper);
+        mac.app("Studio.app/Contents/Helpers/Sync.app", &helper);
+        mac.file(&format!("Caches/{helper}/f"));
+        mac.file(&format!("Preferences/{helper}.plist"));
+        let listed = mac.listed(&app, std::slice::from_ref(&studio));
+        assert_eq!(listed.len(), 2);
+        assert!(listed
+            .iter()
+            .all(|(_, owned)| *owned == held("Studio uses this name too")));
+        let inventory = [app.clone(), studio];
+        let path = mac.home.join("Library/Caches").join(&helper);
+        assert_eq!(
+            OtherParts::new(id, &app.path, &inventory)
+                .path_claimant(&path)
+                .as_deref(),
+            Some("Studio")
+        );
+    }
+}
+
+/// An app of the same maker with a helper that cannot be identified.
+#[test]
+fn a_part_is_kept_when_an_app_of_the_maker_cannot_be_read_in_full() {
+    for (other, is_held) in [("com.example.Studio", true), ("org.other.App", false)] {
+        let mac = Mac::new();
+        let app = mac.app("Fixture.app", ID);
+        mac.app(
+            "Fixture.app/Contents/Helpers/Sync.app",
+            "com.example.Fixture.Sync",
+        );
+        let other = mac.app("Other.app", other);
+        fs::create_dir_all(other.path.join("Contents/Helpers/Odd.app")).unwrap();
+        mac.file("Caches/com.example.Fixture.Sync/f");
+        let listed = mac.listed(&app, &[other]);
+        assert_eq!(listed[0].1 != CACHE, is_held);
+    }
+}
+
+#[test]
+fn an_entry_below_a_link_is_not_the_apps_for_sure() {
+    let mac = Mac::new();
+    let app = mac.app("Fixture.app", ID);
+    mac.file(&format!("{RECENT_DOCUMENTS}/com.example.fixture.sfl3"));
+    let support = mac.home.join("Library/Application Support");
+    let elsewhere = mac.home.join("Elsewhere");
+    fs::rename(&support, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &support).unwrap();
+    let listed = mac.listed(&app, &[]);
+    assert!(matches!(listed[0].1, Ownership::Uncertain { .. }));
 }

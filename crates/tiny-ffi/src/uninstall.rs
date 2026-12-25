@@ -22,8 +22,8 @@ use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::options::{NameSearch, UninstallOptions};
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
-    leftover_claimant, valid_bundle_id, AppArch, AppEntry, CheckedItem, CheckedPlan, Consent,
-    ItemKind, Ownership, UninstallContext, UninstallReport,
+    valid_bundle_id, AppArch, AppEntry, CheckedItem, CheckedPlan, Consent, ItemKind,
+    LeftoverClaims, Ownership, UninstallContext, UninstallReport,
 };
 
 use crate::clean::{app_runner, guards, protection_error, FfiProtectionGuard, PREVIEW_TTL};
@@ -552,8 +552,9 @@ fn recheck_owners(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<()
     if leftovers.iter().any(|item| is_named(item)) && !catalog.claims_known(home) {
         return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
     }
+    let claims = LeftoverClaims::new(id, &run.app.path, &inventory);
     let claimed = leftovers.into_iter().find_map(|item| {
-        let app = leftover_claimant(item.path(), is_named(item), id, &run.app.path, &inventory)?;
+        let app = claims.claimant(item.path(), is_named(item))?;
         Some(FfiUninstallRefusal::NameClaimed {
             app,
             path: lossy(item.path()),

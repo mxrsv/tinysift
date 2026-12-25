@@ -11,9 +11,11 @@
 //! an app can use a folder called like its file, its executable or its
 //! identifier, so any of those in another app locks it.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use super::family::OtherParts;
 use super::ownership::{leftover_item, matching_entries, same_entry, Match};
 use super::{AppEntry, RemovalItem};
 use crate::options::NameSearch;
@@ -116,7 +118,10 @@ fn claims(entry: &AppEntry, folder: &str) -> bool {
         .any(|name| same_name(name, folder))
         || declared_folders(entry)
             .iter()
-            .any(|(_, below)| last_name(below).is_some_and(|name| same_name(name, folder)))
+            .flat_map(|(_, below)| below.iter())
+            .filter_map(OsStr::to_str)
+            // An app that keeps `Acme/Paint` uses `Acme` too.
+            .any(|name| same_name(name, folder))
 }
 
 fn last_name(path: &Path) -> Option<&str> {
@@ -183,20 +188,32 @@ pub(super) fn declared_folders(app: &AppEntry) -> Vec<(&'static str, PathBuf)> {
     found
 }
 
-/// The other installed app that a leftover of the app at `app_path` belongs to
-/// now: one whose identifier the entry is named with or, for an item found
-/// `by_name`, one that uses its name. Asked again right before a run.
-pub fn leftover_claimant(
-    path: &Path,
-    by_name: bool,
-    id: &str,
-    app_path: &Path,
-    inventory: &[AppEntry],
-) -> Option<String> {
-    super::family::path_claimant(path, id, app_path, inventory).or_else(|| {
-        let folder = path.file_name().filter(|_| by_name)?.to_str()?;
-        name_claimant(folder, app_path, inventory)
-    })
+/// The other installed apps that may own a leftover of the app `id` at
+/// `app_path`, asked again right before a run.
+pub struct LeftoverClaims<'a> {
+    parts: OtherParts<'a>,
+    app_path: &'a Path,
+    inventory: &'a [AppEntry],
+}
+
+impl<'a> LeftoverClaims<'a> {
+    pub fn new(id: &'a str, app_path: &'a Path, inventory: &'a [AppEntry]) -> Self {
+        Self {
+            parts: OtherParts::new(id, app_path, inventory),
+            app_path,
+            inventory,
+        }
+    }
+
+    /// The app that `path` belongs to now: one that has the identifier the
+    /// entry is named with or, for an item found `by_name`, one that uses its
+    /// name.
+    pub fn claimant(&self, path: &Path, by_name: bool) -> Option<String> {
+        self.parts.path_claimant(path).or_else(|| {
+            let folder = path.file_name().filter(|_| by_name)?.to_str()?;
+            name_claimant(folder, self.app_path, self.inventory)
+        })
+    }
 }
 
 /// The other installed app that claims a folder called `folder`, by its file
@@ -206,6 +223,12 @@ fn name_claimant(folder: &str, app_path: &Path, inventory: &[AppEntry]) -> Optio
         .iter()
         .find(|entry| claims(entry, folder) && !same_entry(&entry.path, app_path))
         .map(|entry| entry.name.clone())
+}
+
+/// Whether the folder called `folder` in `place` holds what Steam installed, and
+/// not only Steam's data.
+pub(super) fn holds_games(place: &str, folder: &str) -> bool {
+    place == "Application Support" && same_name("Steam", folder)
 }
 
 /// What holds back a folder called `folder`, if anything (D2). `siblings` are
@@ -220,7 +243,7 @@ fn hold(
     if SHARED_NAMES.iter().any(|shared| same_name(shared, folder)) {
         return Some(REASON_SHARED.into());
     }
-    if place == "Application Support" && same_name("Steam", folder) {
+    if holds_games(place, folder) {
         return Some(REASON_GAMES.into());
     }
     if siblings
