@@ -23,34 +23,41 @@ it. `--sort` orders the list: `last-used` (default, least recently used first), 
 The `.app` bundle, plus these exact entries for the app's bundle identifier, all under
 `~/Library`: `Application Support/<id>`, `Caches/<id>`, `Containers/<id>`, `HTTPStorages/<id>`,
 `WebKit/<id>`, `Preferences/<id>.plist`, `Saved Application State/<id>.savedState`,
-`HTTPStorages/<id>.binarycookies` and `LaunchAgents/<id>.plist`. Folders in `Application Support`,
-`Caches` and `Logs` that carry the app's own name are listed too, and never removed.
+`HTTPStorages/<id>.binarycookies`, `LaunchAgents/<id>.plist`, `Application Scripts/<id>`, `Logs/<id>`,
+`Cookies/<id>.binarycookies`, `Preferences/ByHost/<id>.<this Mac>.plist` and macOS's list of the app's recent documents. What the
+app's helpers and extensions keep under identifiers of their own, `<id>.<anything>`, is listed as well. Folders in `Application Support`,
+`Caches` and `Logs` that carry the app's own name, or that its files name, are listed too, and never removed.
 
 The report labels every line:
 
 - `app` — the `.app` bundle.
-- `cache` — `Caches/<id>`; the app rebuilds it.
-- `data` — every other exact entry above (settings, app data, cookies, saved state, LaunchAgents).
+- `cache` — `Caches/<id>`, the same for a helper or extension inside the app, and `Caches/<id>.ShipIt`, its updater's; the
+  app rebuilds them.
+- `data` — every other exact entry above (settings, app data, cookies, saved state, LaunchAgents), and those of a helper or
+  extension inside the app.
 - `name-match` — a folder directly inside `Application Support`, `Caches` or `Logs` whose whole name is
   the name the app declares for itself (letter case aside), such as `Application Support/Claude`.
-  Many apps keep most of their data there. It is **never removed** by `sift`, with or without `-y` or
+  Many apps keep most of their data there. So is a folder the app's own files name, such as `Google/Chrome` for Chrome, and an entry
+  named `<id>.<anything>` that no part of the app has. It is **never removed** by `sift`, with or without `-y` or
   `--hard`: a name proves less than an identifier, and the menu has one answer for everything. Look
   inside before you delete one yourself: a command-line tool can use the same name, and so can an app
   outside the top level of `/Applications`, which `sift` does not read.
 - `report-only` — shown with a reason but **never removed**: LaunchAgents named
   `<id>.<suffix>.plist`, Group Containers named `<id>`, `group.<id>`, `<anything>.<id>`,
-  `<id>.<anything>` or containing `.<id>.` (they are shared between apps), and every exact
+  `<id>.<anything>` or containing `.<id>.` (they are shared between apps), LaunchAgents that run a
+  program inside the app, and every exact
   entry when another installed app has the same bundle identifier or `/Applications` could not
   be listed. Names that merely start with or contain the identifier without a `.` boundary
   (`<id>Helper`) are not listed. A `name-match` folder becomes `report-only` when another installed
-  app at the top level of `/Applications` uses the name too, when macOS or several apps share it, when
+  app at the top level of `/Applications` uses the name or the identifier too, when the word after `<id>.` names another edition (`beta`, `nightly`), when macOS or several apps share it, when
   it also holds the games Steam installed, or when two folders differ only by case.
 - `uncertain` — shown with a reason but **never removed**: the entry, or its parent folder, is
   a symbolic link rather than a real file or folder.
 
 Other folders that only resemble the app's name, top-level dot folders and system `/Library` are
 never looked at. How a name is matched is in
-[`named.rs`](../../crates/tiny-core/src/uninstall/named.rs). The subtotal counts only what the run can remove: with `-y` it leaves out `data` entries.
+[`named.rs`](../../crates/tiny-core/src/uninstall/named.rs), and what belongs to the app's parts in
+[`family.rs`](../../crates/tiny-core/src/uninstall/family.rs). The subtotal counts only what the run can remove: with `-y` it leaves out `data` entries.
 
 If `sift` cannot read the app's bundle identifier, or it is not a valid reverse-DNS name
 (at least two dot-separated parts of letters, digits and `-`, with no `/` or `..`), it lists

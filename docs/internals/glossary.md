@@ -279,11 +279,14 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 - **Leftover** — A `~/Library` path keyed by the app's bundle identifier, or a named folder. Not: cache
   (a leftover may be preferences or containers).
-- **Named folder** (`Ownership::Named`) — A leftover known only by the name the app declares for itself
-  ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)). Never removed unless it was picked by itself.
-- **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier
-  ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
+- **Named folder** (`Ownership::Named`) — A leftover known only by a name the app declares or its files name
+  ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)), or by an identifier that extends the app's and that nothing in the
+  bundle has ([`family.rs`](../../crates/tiny-core/src/uninstall/family.rs)). Never removed unless it was picked by itself.
+- **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier and titled
+  with its name where something it left says it ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
   the CLI's `app-orphans` category, which guesses from folder names.
+- **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use: an app whose vendor is still on this Mac, or
+  a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
 - **Blocked** — A plan that must not run: a system app, or a Homebrew cask without `--force`.
   One blocked plan stops the whole invocation.
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by
