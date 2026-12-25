@@ -30,7 +30,7 @@
 //! file of a root into memory, stops at a depth of 12, aborts the whole walk
 //! on one unreadable folder and has no cancellation or progress.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
@@ -391,7 +391,7 @@ pub(super) fn scan_home_on(
         }
     }
     if let Some(repos) = walk.repos {
-        let (kept_out, unchecked) = in_projects.judge(repos, cancel);
+        let (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
         scan.files.retain(|f| !kept_out.contains(&f.path));
         scan.frees_nothing.retain(|f| !kept_out.contains(&f.path));
         videos.retain(|v| !kept_out.contains(&v.path));
@@ -475,6 +475,20 @@ struct FolderRead {
     /// The project's linked worktrees, to be searched as well.
     worktrees: Vec<PathBuf>,
     cancelled: bool,
+    /// Items an app owns whose folder macOS or its permissions keep closed.
+    closed: Vec<PathBuf>,
+}
+
+impl FolderRead {
+    /// An item nobody can look into has no size, and would go unsaid.
+    fn push_owned(&mut self, item: OwnedItem) {
+        match fs::read_dir(&item.path) {
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                self.closed.push(item.path);
+            }
+            _ => self.owned.push(item),
+        }
+    }
 }
 
 /// The read-only walk behind Large Files and Duplicates: every regular,
@@ -536,6 +550,7 @@ pub(crate) fn walk_home_files(
             if read.unreadable {
                 outcome.unreadable.push(dir.clone());
             }
+            outcome.unreadable.extend(read.closed);
             let reported = outcome.visited / PROGRESS_EVERY;
             outcome.visited += read.visited;
             if outcome.visited / PROGRESS_EVERY > reported {
@@ -603,18 +618,19 @@ fn read_folder(
             repo = Some(Arc::from(dir.as_path()));
             read.repo_root = fs::symlink_metadata(dir).ok().map(|m| (m.dev(), m.ino()));
             if !in_hidden {
-                read.worktrees = linked_worktrees(dir)
-                    .into_iter()
-                    .filter(|tree| may_enter_worktree(walker, tree))
-                    .collect();
+                read.worktrees = worktrees_to_enter(walker, &dir.join(".git"));
             }
         }
-        // A bare repository is git's store under another name than `.git`.
+        // A bare repository is git's store under another name than `.git`:
+        // only its worktrees, often kept inside it, hold files.
         if walker.wide
             && ["HEAD", "objects", "refs"]
                 .iter()
                 .all(|part| names.iter().any(|name| name == part))
         {
+            if !in_hidden {
+                read.worktrees = worktrees_to_enter(walker, dir);
+            }
             return read;
         }
         // A VirtualBox machine is one group 5 item, never its disk files.
@@ -672,14 +688,16 @@ fn read_folder(
             // No app-owned group 5 item from a hidden folder: an app's
             // bundle there is neither listed nor entered.
             if let Some(item) = owner_of_folder(&path) {
-                if !hidden {
-                    read.owned.push(item);
+                match hidden {
+                    true => {}
+                    false if walker.wide => read.push_owned(item),
+                    false => read.owned.push(item),
                 }
                 continue;
             }
             if walker.wide && !hidden {
                 if let Some(item) = media_library(&path, walker.home) {
-                    read.owned.push(item);
+                    read.push_owned(item);
                     continue;
                 }
             }
@@ -704,7 +722,9 @@ fn read_folder(
                     repo: repo.clone(),
                 }),
                 FolderKind::Package if !hidden && repo.is_none() => {
-                    read.owned.extend(unknown_package(&path));
+                    if let Some(item) = unknown_package(&path) {
+                        read.push_owned(item);
+                    }
                 }
                 FolderKind::Document | FolderKind::Package | FolderKind::Closed => {}
             }
@@ -720,6 +740,13 @@ fn read_folder(
         }
     }
     read
+}
+
+fn worktrees_to_enter(walker: &HomeWalker<'_>, git: &Path) -> Vec<PathBuf> {
+    linked_worktrees(git)
+        .into_iter()
+        .filter(|tree| may_enter_worktree(walker, tree))
+        .collect()
 }
 
 /// True for a linked worktree the walk may search although nothing led to it
@@ -985,7 +1012,7 @@ fn package_row(
     let min_bytes = walk.limits.only_copy_min_bytes;
     let package = match stamp(path, cancel) {
         Ok(package) if package.allocated >= min_bytes => package,
-        Ok(_) | Err(Unstamped::NotAllHere) => return Ok(None),
+        Ok(_) | Err(Unstamped::NotAllHere | Unstamped::HoldsProject) => return Ok(None),
         Err(error) => return Err(error),
     };
     let frees = private_allocated_bytes(path).map_err(|_| Unstamped::Unreadable)?;
@@ -1041,27 +1068,49 @@ impl InProjects {
     }
 
     /// The noted paths that may not be listed, because git tracks them or
-    /// could not say, and the projects it could not say it for.
+    /// could not say, and the projects it could not say it for. A project
+    /// inside another is asked for both: `git init` in a folder leaves its
+    /// files in the index of the project around it.
     fn judge(
         self,
         repos: &dyn RepoFiles,
+        home: &Path,
         cancel: Option<&AtomicBool>,
     ) -> (HashSet<PathBuf>, Vec<PathBuf>) {
         let mut kept_out = HashSet::new();
-        let mut unchecked = Vec::new();
+        let mut unchecked = BTreeSet::new();
         for (repo, paths) in self.paths {
-            let stopped = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
-            let untracked = (!stopped).then(|| repos.untracked(&repo, &paths)).flatten();
-            if untracked.is_none() {
-                unchecked.push(repo.to_path_buf());
-            }
+            let mut free = paths.clone();
             kept_out.extend(paths);
-            for path in untracked.unwrap_or_default() {
-                kept_out.remove(&path);
+            for project in projects_around(&repo, home) {
+                if free.is_empty() {
+                    break;
+                }
+                let stopped = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
+                let answer = (!stopped)
+                    .then(|| repos.untracked(project, &free, cancel))
+                    .flatten();
+                free = answer.unwrap_or_else(|| {
+                    unchecked.insert(project.to_path_buf());
+                    Vec::new()
+                });
+            }
+            for path in &free {
+                kept_out.remove(path);
             }
         }
-        (kept_out, unchecked)
+        (kept_out, unchecked.into_iter().collect())
     }
+}
+
+/// `repo` and the git projects it lies in, below the home.
+fn projects_around<'p>(repo: &'p Path, home: &'p Path) -> impl Iterator<Item = &'p Path> {
+    let around = repo
+        .ancestors()
+        .skip(1)
+        .take_while(move |folder| *folder != home && folder.starts_with(home))
+        .filter(|folder| fs::symlink_metadata(folder.join(".git")).is_ok());
+    std::iter::once(repo).chain(around)
 }
 
 fn candidate(

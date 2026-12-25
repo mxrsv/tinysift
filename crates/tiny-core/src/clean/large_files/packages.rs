@@ -28,7 +28,8 @@ const DOCUMENT_KINDS: &[(&str, &str)] = &[
 ];
 
 /// Entries only a bundle of code holds, or a download in progress; and a git
-/// project of its own, whose history a move would take along.
+/// project of its own, whose history a move would take along (`stamp`
+/// refuses one deeper inside).
 const NOT_A_DOCUMENT: &[&str] = &[
     "Contents/Info.plist",
     "Contents/MacOS",
@@ -71,6 +72,8 @@ pub enum Unstamped {
     Unreadable,
     /// Part of it is only in iCloud or lies on another volume.
     NotAllHere,
+    /// A git project lies inside.
+    HoldsProject,
     Cancelled,
 }
 
@@ -99,6 +102,9 @@ pub fn stamp(dir: &Path, cancel: Option<&AtomicBool>) -> Result<PackageStamp, Un
             let meta = entry.metadata().map_err(unreadable)?;
             if meta.dev() != device || is_dataless(&meta) {
                 return Err(Unstamped::NotAllHere);
+            }
+            if entry.file_name() == ".git" {
+                return Err(Unstamped::HoldsProject);
             }
             stamp.entries += 1;
             stamp.changed = stamp.changed.max(meta.modified().ok());

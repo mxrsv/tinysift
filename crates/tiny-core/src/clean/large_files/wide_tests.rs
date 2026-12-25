@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
@@ -30,7 +31,12 @@ struct Home {
 struct NoAnswer;
 
 impl RepoFiles for NoAnswer {
-    fn untracked(&self, _repo: &Path, _paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    fn untracked(
+        &self,
+        _repo: &Path,
+        _paths: &[PathBuf],
+        _cancel: Option<&AtomicBool>,
+    ) -> Option<Vec<PathBuf>> {
         None
     }
 }
@@ -185,17 +191,17 @@ fn a_tracked_file_is_no_copy_row_either() {
     let tracked = folder.join("clips/take.zip");
     let other = home.file("code/app/clips/other.zip", 5);
     assert_eq!(
-        repo.untracked(&folder, &[tracked.clone(), other.clone()]),
+        repo.untracked(&folder, &[tracked.clone(), other.clone()], None),
         Some(vec![other])
     );
     // A folder that holds a tracked file is tracked.
     assert_eq!(
-        repo.untracked(&folder, &[folder.join("clips")]),
+        repo.untracked(&folder, &[folder.join("clips")], None),
         Some(vec![])
     );
     // Git's spelling and the disk's may differ in case.
     assert_eq!(
-        repo.untracked(&folder, &[folder.join("clips/TAKE.zip")]),
+        repo.untracked(&folder, &[folder.join("clips/TAKE.zip")], None),
         Some(vec![])
     );
 }
@@ -415,7 +421,7 @@ fn an_accented_name_is_found_in_git_whatever_its_case_and_form() {
         // Composed on disk, asked for decomposed.
         let asked = repo.join("Ba\u{309}n du\u{31b}\u{323}ng [1].mov");
         let git = GitRepoFiles(&RealRunner);
-        assert_eq!(git.untracked(&repo, &[asked]), Some(vec![]));
+        assert_eq!(git.untracked(&repo, &[asked], None), Some(vec![]));
     }
 }
 
@@ -475,4 +481,89 @@ fn a_package_is_an_archives_copy_only_when_the_archive_holds_all_of_it() {
     assert!(holds_only(&package, &known));
     home.small("Music/Song.logicx/Media/new.txt");
     assert!(!holds_only(&package, &known));
+}
+
+/// The project around still tracks what `git init` later cut off from it.
+#[test]
+fn a_project_made_inside_another_is_asked_for_both() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.file("code/app/nest/raw.mov", 5);
+    home.git("code/app", &["add", "."]);
+    home.git("code/app", &["commit", "-qm", "x"]);
+    home.git("code/app/nest", &["init", "-q"]);
+    home.file("code/app/nest/new.mov", 5);
+    let scan = home.scan();
+    assert_eq!(home.paths(&scan), ["code/app/nest/new.mov"]);
+    assert!(scan.unchecked_projects.is_empty());
+}
+
+#[test]
+fn a_submodule_answers_for_its_own_files() {
+    let home = Home::new();
+    home.git("code/part", &["init", "-q"]);
+    home.file("code/part/kept.mov", 5);
+    home.git("code/part", &["add", "."]);
+    home.git("code/part", &["commit", "-qm", "x"]);
+    home.git("code/app", &["init", "-q"]);
+    let add = ["-c", "protocol.file.allow=always", "submodule", "add", "-q"];
+    home.git("code/app", &[&add[..], &["../part", "part"]].concat());
+    home.file("code/app/part/new.mov", 5);
+    assert_eq!(home.paths(&home.scan()), ["code/app/part/new.mov"]);
+}
+
+/// Both layouts people keep worktrees in: inside the bare repository, and
+/// beside a `.bare` folder that a `.git` file names.
+#[test]
+fn worktrees_of_a_bare_repository_are_searched() {
+    let home = Home::new();
+    home.git("src", &["init", "-q"]);
+    home.small("src/a.txt");
+    home.git("src", &["add", "."]);
+    home.git("src", &["commit", "-qm", "x"]);
+    let add = ["worktree", "add", "-q", "--detach"];
+    home.git(".", &["clone", "-q", "--bare", "src", "inside"]);
+    home.git("inside", &[&add[..], &["feature/one"]].concat());
+    home.file("inside/feature/one/raw.mov", 5);
+    home.git(".", &["clone", "-q", "--bare", "src", "beside/.bare"]);
+    fs::write(home.root.join("beside/.git"), "gitdir: ./.bare\n").unwrap();
+    home.git("beside", &[&add[..], &["main"]].concat());
+    home.git("beside", &[&add[..], &[".trees/two"]].concat());
+    home.file("beside/main/raw.mov", 5);
+    home.file("beside/.trees/two/raw.mov", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.paths(&scan),
+        [
+            "beside/.trees/two/raw.mov",
+            "beside/main/raw.mov",
+            "inside/feature/one/raw.mov"
+        ]
+    );
+    assert!(scan.unchecked_projects.is_empty());
+}
+
+#[test]
+fn a_library_that_cannot_be_read_is_reported() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new();
+    home.file("Pictures/T.photoslibrary/originals/a.heic", 5);
+    let library = home.root.join("Pictures/T.photoslibrary");
+    let mode = |bits| fs::set_permissions(&library, fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o000);
+    if fs::read_dir(&library).is_ok() {
+        return; // root reads everything
+    }
+    let scan = home.scan();
+    mode(0o755);
+    assert!(scan.owned.is_empty());
+    assert_eq!(scan.unreadable, [library]);
+}
+
+#[test]
+fn a_package_with_a_project_deep_inside_is_not_offered() {
+    let home = Home::new();
+    home.file("Music/Song.logicx/Media/take.wav", 5);
+    home.git("Music/Song.logicx/Media/notes", &["init", "-q"]);
+    assert_eq!(home.paths(&home.scan()), [""; 0]);
 }

@@ -666,7 +666,12 @@ mod home_walk {
     struct Untracked;
 
     impl RepoFiles for Untracked {
-        fn untracked(&self, repo: &Path, paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
+        fn untracked(
+            &self,
+            repo: &Path,
+            paths: &[PathBuf],
+            _cancel: Option<&std::sync::atomic::AtomicBool>,
+        ) -> Option<Vec<PathBuf>> {
             (!repo.ends_with("odd")).then(|| paths.to_vec())
         }
     }

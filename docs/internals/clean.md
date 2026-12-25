@@ -864,7 +864,8 @@ shares the walk and never sets `HomeWalker::wide`):
   `git ls-files` per project asks which large files its index holds, halving the group while any is tracked, so no answer
   is matched by name (git may spell a name with other case or Unicode form than the disk). The call has the options every
   inspected repository gets (`run_git`) and is not made when the config could fetch (`fetch_refusal`), when git answers for another folder than the project (a broken
-  `.git`, a `core.worktree`), or when commits exist but the index is gone. A name outside ASCII is compared composed and in
+  `.git`, a `core.worktree`), or when commits exist but the index is gone. A project inside
+  another is asked for both, since `git init` in a tracked folder leaves its files in the outer index. A name outside ASCII is compared composed and in
   lower case. A tracked file is
   in no group, as a copy either; any other reads `<Kind> in project <name> · git has no copy`, a claim about the index
   only, not about old commits. A project git cannot answer for lists nothing and is returned in `unchecked_projects`.
@@ -876,7 +877,7 @@ shares the walk and never sets `HomeWalker::wide`):
   row and the app filters by it. Old Downloads still keeps its own files.
 - **A document package is one row** ([`packages.rs`](../../crates/tiny-core/src/clean/large_files/packages.rs)): a known extension
   (`DOCUMENT_KINDS`: `logicx band key pages numbers ...`) with no code bundle marker and no `.git`. Any other package macOS
-  names is a group 5 item, since it may be a library its app is using. A package that cannot be read whole goes to
+  names is a group 5 item outside git projects, since it may be a library its app is using; inside one it is not listed. A package that cannot be read whole goes to
   `unreadable_folders`; one with an iCloud placeholder or another volume inside is not listed. A folder's fingerprint does not change
   with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
   again right before the move; any difference is a skip (`Changed`).
