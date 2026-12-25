@@ -1088,7 +1088,7 @@ impl InProjects {
                 }
                 let stopped = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
                 let answer = (!stopped)
-                    .then(|| repos.untracked(project, &free, cancel))
+                    .then(|| repos.untracked(project, &free, *project != *repo, cancel))
                     .flatten();
                 free = answer.unwrap_or_else(|| {
                     unchecked.insert(project.to_path_buf());
@@ -1103,12 +1103,12 @@ impl InProjects {
     }
 }
 
-/// `repo` and the git projects it lies in, below the home.
+/// `repo` and the git projects it lies in, the home among them.
 fn projects_around<'p>(repo: &'p Path, home: &'p Path) -> impl Iterator<Item = &'p Path> {
     let around = repo
         .ancestors()
         .skip(1)
-        .take_while(move |folder| *folder != home && folder.starts_with(home))
+        .take_while(move |folder| folder.starts_with(home))
         .filter(|folder| fs::symlink_metadata(folder.join(".git")).is_ok());
     std::iter::once(repo).chain(around)
 }

@@ -35,6 +35,7 @@ impl RepoFiles for NoAnswer {
         &self,
         _repo: &Path,
         _paths: &[PathBuf],
+        _around: bool,
         _cancel: Option<&AtomicBool>,
     ) -> Option<Vec<PathBuf>> {
         None
@@ -191,17 +192,17 @@ fn a_tracked_file_is_no_copy_row_either() {
     let tracked = folder.join("clips/take.zip");
     let other = home.file("code/app/clips/other.zip", 5);
     assert_eq!(
-        repo.untracked(&folder, &[tracked.clone(), other.clone()], None),
+        repo.untracked(&folder, &[tracked.clone(), other.clone()], false, None),
         Some(vec![other])
     );
     // A folder that holds a tracked file is tracked.
     assert_eq!(
-        repo.untracked(&folder, &[folder.join("clips")], None),
+        repo.untracked(&folder, &[folder.join("clips")], false, None),
         Some(vec![])
     );
     // Git's spelling and the disk's may differ in case.
     assert_eq!(
-        repo.untracked(&folder, &[folder.join("clips/TAKE.zip")], None),
+        repo.untracked(&folder, &[folder.join("clips/TAKE.zip")], false, None),
         Some(vec![])
     );
 }
@@ -421,7 +422,7 @@ fn an_accented_name_is_found_in_git_whatever_its_case_and_form() {
         // Composed on disk, asked for decomposed.
         let asked = repo.join("Ba\u{309}n du\u{31b}\u{323}ng [1].mov");
         let git = GitRepoFiles(&RealRunner);
-        assert_eq!(git.untracked(&repo, &[asked], None), Some(vec![]));
+        assert_eq!(git.untracked(&repo, &[asked], false, None), Some(vec![]));
     }
 }
 
@@ -481,6 +482,55 @@ fn a_package_is_an_archives_copy_only_when_the_archive_holds_all_of_it() {
     assert!(holds_only(&package, &known));
     home.small("Music/Song.logicx/Media/new.txt");
     assert!(!holds_only(&package, &known));
+}
+
+/// A bare store in `.git`, one with the index of its time as a normal clone,
+/// and a project whose `core.bare` is wrong keep no worktree out.
+#[test]
+fn a_worktree_is_searched_whatever_the_project_around_calls_itself() {
+    let home = Home::new();
+    for name in ["bare", "turned", "wrong"] {
+        home.git(name, &["init", "-q"]);
+        home.small(&format!("{name}/a.txt"));
+        home.file(&format!("{name}/kept.mov"), 5);
+        home.git(name, &["add", "."]);
+        home.git(name, &["commit", "-qm", "x"]);
+        home.git(name, &["worktree", "add", "-q", "--detach", "main"]);
+        home.git(name, &["config", "core.bare", "true"]);
+        home.file(&format!("{name}/main/raw.mov"), 5);
+    }
+    fs::remove_file(home.root.join("bare/.git/index")).unwrap();
+    fs::rename(
+        home.root.join("turned/.git"),
+        home.root.join("turned/.bare"),
+    )
+    .unwrap();
+    fs::write(home.root.join("turned/.git"), "gitdir: ./.bare\n").unwrap();
+    home.git("turned", &["worktree", "repair", "main"]);
+    home.file("wrong/new.mov", 5);
+    let scan = home.scan();
+    assert_eq!(
+        home.paths(&scan),
+        [
+            "bare/main/raw.mov",
+            "turned/main/raw.mov",
+            "wrong/main/raw.mov",
+            "wrong/new.mov"
+        ]
+    );
+    // Its commits hold `kept.mov`, and no index is left to say so.
+    assert_eq!(scan.unchecked_projects, [home.root.join("bare")]);
+}
+
+#[test]
+fn a_home_in_git_is_asked_about_the_projects_in_it() {
+    let home = Home::new();
+    home.git(".", &["init", "-q"]);
+    home.file("notes/raw.mov", 5);
+    home.git(".", &["add", "."]);
+    home.git("notes", &["init", "-q"]);
+    home.file("notes/new.mov", 5);
+    assert_eq!(home.paths(&home.scan()), ["notes/new.mov"]);
 }
 
 /// The project around still tracks what `git init` later cut off from it.

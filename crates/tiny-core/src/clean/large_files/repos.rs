@@ -21,11 +21,13 @@ pub trait RepoFiles {
     /// Those of `paths` (absolute, inside `repo`) git holds no copy of.
     /// `None` when git cannot say: nothing may then be claimed about them.
     /// A folder is untracked only when every file in it is.
+    /// `around`: the paths belong to another project, which lies in `repo`.
     /// `cancel` is read before every question.
     fn untracked(
         &self,
         repo: &Path,
         paths: &[PathBuf],
+        around: bool,
         cancel: Option<&AtomicBool>,
     ) -> Option<Vec<PathBuf>>;
 }
@@ -38,18 +40,14 @@ impl RepoFiles for GitRepoFiles<'_> {
         &self,
         repo: &Path,
         paths: &[PathBuf],
+        around: bool,
         cancel: Option<&AtomicBool>,
     ) -> Option<Vec<PathBuf>> {
         let folder = repo.to_str()?;
         if !matches!(fetch_refusal(self.0, folder), Ok(None)) {
             return None;
         }
-        if self.only_holds_worktrees(repo, folder) {
-            return Some(paths.to_vec());
-        }
-        if !self.speaks_for(repo, folder) {
-            return None;
-        }
+        let asking = self.asking(repo, folder, around)?;
         // Git matches letters outside ASCII byte by byte, so a name with
         // some is asked for on its own.
         let (plain, accented): (Vec<_>, Vec<_>) = paths
@@ -58,13 +56,13 @@ impl RepoFiles for GitRepoFiles<'_> {
             .partition(|path| path.to_str().is_some_and(str::is_ascii));
         let mut untracked = Vec::new();
         for chunk in plain.chunks(PATHS_PER_CALL) {
-            self.split(repo, folder, chunk, cancel, &mut untracked)?;
+            self.split(&asking, chunk, cancel, &mut untracked)?;
         }
         for path in accented {
             if stopped(cancel) {
                 return None;
             }
-            if !self.tracks_accented(repo, folder, &path)? {
+            if !self.tracks_accented(&asking, &path)? {
                 untracked.push(path);
             }
         }
@@ -72,52 +70,55 @@ impl RepoFiles for GitRepoFiles<'_> {
     }
 }
 
-impl GitRepoFiles<'_> {
-    /// True for the folder of the layout that keeps a bare repository in, say,
-    /// `.bare` and names it in a `.git` file: its worktrees lie inside, and
-    /// it tracks no file by itself. A bare repository has no index; one with
-    /// an index is a project whose `core.bare` is wrong.
-    fn only_holds_worktrees(&self, repo: &Path, folder: &str) -> bool {
-        let answer = |args: &[&str]| {
-            run_git(self.0, folder, args)
-                .ok()
-                .filter(|outcome| outcome.success())
-                .map(|outcome| outcome.stdout.trim_end_matches('\n').to_string())
-        };
-        // With a broken `.git` folder git would answer for a project above.
-        fs::symlink_metadata(repo.join(".git")).is_ok_and(|m| m.is_file())
-            && answer(&["rev-parse", "--is-bare-repository"]).as_deref() == Some("true")
-            && answer(&["rev-parse", "--git-path", "index"]).is_some_and(|index| {
-                fs::symlink_metadata(repo.join(index))
-                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-            })
-    }
+/// A project git can be asked about.
+struct Asking<'a> {
+    repo: &'a Path,
+    folder: &'a str,
+    /// Its config says it has no files.
+    bare: bool,
+}
 
-    /// True when git, asked in `repo`, answers for `repo` and knows what it
-    /// tracks. A broken `.git` makes git answer for a project further up, a
-    /// `core.worktree` for another folder; a lost index makes it answer that
-    /// nothing is tracked, which is true only before the first commit.
-    fn speaks_for(&self, repo: &Path, folder: &str) -> bool {
+impl GitRepoFiles<'_> {
+    /// How to ask git what `repo` tracks; `None` when its answer would not be
+    /// about `repo` or git no longer knows. A broken `.git` makes git answer
+    /// for a project further up, a `core.worktree` for another folder; a lost
+    /// index makes it answer that nothing is tracked, which is true only
+    /// before the first commit, and in a bare repository `around` a file's
+    /// own project: that one keeps worktrees and never had an index.
+    fn asking<'a>(&self, repo: &'a Path, folder: &'a str, around: bool) -> Option<Asking<'a>> {
         let line = |args: &[&str]| {
             run_git(self.0, folder, args)
                 .ok()
                 .filter(|outcome| outcome.success())
                 .map(|outcome| PathBuf::from(outcome.stdout.trim_end_matches('\n')))
         };
-        let same = line(&["rev-parse", "--show-toplevel"]).is_some_and(|top| {
+        let same = |a: &Path, b: &Path| {
             let identity = |path: &Path| fs::metadata(path).map(|m| (m.dev(), m.ino())).ok();
-            identity(repo).is_some_and(|here| identity(&top) == Some(here))
-        });
-        if !same {
-            return false;
+            identity(a).is_some_and(|known| identity(b) == Some(known))
+        };
+        let top = line(&["rev-parse", "--show-toplevel"]);
+        // Bare, or a project whose `core.bare` is wrong: git reads its index
+        // only when told where the files are.
+        let bare = top.is_none()
+            && line(&["rev-parse", "--is-bare-repository"]).as_deref() == Some(Path::new("true"));
+        let ours = match top {
+            Some(top) => same(repo, &top),
+            None if !bare => false,
+            None => line(&["rev-parse", "--absolute-git-dir"])
+                .is_some_and(|store| same(&store_of(&repo.join(".git")), &store)),
+        };
+        if !ours {
+            return None;
         }
-        let index = line(&["rev-parse", "--git-path", "index"]);
-        if index.is_some_and(|index| fs::metadata(repo.join(index)).is_ok_and(|m| m.is_file())) {
-            return true;
+        let asking = Asking { repo, folder, bare };
+        let index = line(&["rev-parse", "--git-path", "index"])?;
+        if fs::metadata(repo.join(index)).is_ok_and(|m| m.is_file()) || (bare && around) {
+            return Some(asking);
         }
         // No commit yet: `--verify` ends with status 1 and says nothing.
         run_git(self.0, folder, &["rev-parse", "--verify", "-q", "HEAD"])
             .is_ok_and(|outcome| outcome.status == Some(1))
+            .then_some(asking)
     }
 
     /// Adds the untracked ones of `paths`, all ASCII: a group git lists
@@ -126,8 +127,7 @@ impl GitRepoFiles<'_> {
     /// in another letter case than the disk does.
     fn split(
         &self,
-        repo: &Path,
-        folder: &str,
+        asking: &Asking<'_>,
         paths: &[PathBuf],
         cancel: Option<&AtomicBool>,
         untracked: &mut Vec<PathBuf>,
@@ -140,14 +140,19 @@ impl GitRepoFiles<'_> {
         }
         let specs = paths
             .iter()
-            .map(|path| Some(format!(":(top,literal,icase){}", inside(repo, path)?)))
+            .map(|path| {
+                Some(format!(
+                    ":(top,literal,icase){}",
+                    inside(asking.repo, path)?
+                ))
+            })
             .collect::<Option<Vec<_>>>()?;
-        if self.listed(folder, &specs)?.is_empty() {
+        if self.listed(asking, &specs)?.is_empty() {
             untracked.extend_from_slice(paths);
         } else if paths.len() > 1 {
             let (left, right) = paths.split_at(paths.len() / 2);
-            self.split(repo, folder, left, cancel, untracked)?;
-            self.split(repo, folder, right, cancel, untracked)?;
+            self.split(asking, left, cancel, untracked)?;
+            self.split(asking, right, cancel, untracked)?;
         }
         Some(())
     }
@@ -155,15 +160,15 @@ impl GitRepoFiles<'_> {
     /// Whether git tracks `path` or a file under it, whatever Unicode form
     /// and letter case the index holds: git lists every name that agrees in
     /// its ASCII part, and those are compared composed and in lower case.
-    fn tracks_accented(&self, repo: &Path, folder: &str, path: &Path) -> Option<bool> {
-        let name = inside(repo, path)?;
+    fn tracks_accented(&self, asking: &Asking<'_>, path: &Path) -> Option<bool> {
+        let name = inside(asking.repo, path)?;
         let pattern = ascii_pattern(name);
         let specs = [
             format!(":(top,glob,icase){pattern}"),
             format!(":(top,glob,icase){pattern}/**"),
         ];
         let wanted = composed(name).to_lowercase();
-        Some(self.listed(folder, &specs)?.split('\0').any(|listed| {
+        Some(self.listed(asking, &specs)?.split('\0').any(|listed| {
             composed(listed)
                 .to_lowercase()
                 .strip_prefix(&wanted)
@@ -171,10 +176,14 @@ impl GitRepoFiles<'_> {
         }))
     }
 
-    fn listed(&self, folder: &str, specs: &[String]) -> Option<String> {
-        let mut args = vec!["ls-files", "-z", "--"];
+    fn listed(&self, asking: &Asking<'_>, specs: &[String]) -> Option<String> {
+        let mut args = Vec::new();
+        if asking.bare {
+            args.extend(["--git-dir=.git", "--work-tree=."]);
+        }
+        args.extend(["ls-files", "-z", "--"]);
         args.extend(specs.iter().map(String::as_str));
-        let outcome = run_git(self.0, folder, &args).ok()?;
+        let outcome = run_git(self.0, asking.folder, &args).ok()?;
         outcome.success().then_some(outcome.stdout)
     }
 }

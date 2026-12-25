@@ -865,7 +865,8 @@ shares the walk and never sets `HomeWalker::wide`):
   is matched by name (git may spell a name with other case or Unicode form than the disk). The call has the options every
   inspected repository gets (`run_git`) and is not made when the config could fetch (`fetch_refusal`), when git answers for another folder than the project (a broken
   `.git`, a `core.worktree`), or when commits exist but the index is gone. A project inside
-  another is asked for both, since `git init` in a tracked folder leaves its files in the outer index. A name outside ASCII is compared composed and in
+  another is asked for both, since `git init` in a tracked folder leaves its files in the outer index;
+  a home that is a git project itself counts here, though its loose files are listed as in any home. A name outside ASCII is compared composed and in
   lower case. A tracked file is
   in no group, as a copy either; any other reads `<Kind> in project <name> · git has no copy`, a claim about the index
   only, not about old commits. A project git cannot answer for lists nothing and is returned in `unchecked_projects`.

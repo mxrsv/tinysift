@@ -670,6 +670,7 @@ mod home_walk {
             &self,
             repo: &Path,
             paths: &[PathBuf],
+            _around: bool,
             _cancel: Option<&std::sync::atomic::AtomicBool>,
         ) -> Option<Vec<PathBuf>> {
             (!repo.ends_with("odd")).then(|| paths.to_vec())
