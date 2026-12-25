@@ -179,10 +179,13 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             dropCleansOfClosedSheets()
+            if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()
         }
     }
+    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
+    var emptiedTrash: EmptiedTrash?
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []
@@ -552,6 +555,8 @@ final class AppState {
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
         clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        clean.trashFoundEmpty = { [weak self] in self?.trashIsEmpty() }
+        clean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
         storage.writeElsewhere = { [weak self] in self?.runningWrite(besides: .storage) != nil || self?.breakdown.holdsSlot == true }
@@ -638,9 +643,23 @@ final class AppState {
     /// ends, Browsers', Large Files' and Duplicates' (the last two on the home's list and a folder's). Any other report changes nothing.
     func trashEmptied(by report: FfiRemovalReport) {
         guard report.results.contains(where: { $0.outcome == .trashEmptied }) else { return }
-        browsers.trashEmptied(by: report)
+        trashIsEmpty()
+    }
+
+    /// Nothing is left in the Trash, by a run's report or because Empty Trash read it and found it empty: nothing to put back or to empty.
+    func trashIsEmpty() {
+        browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
+        guard EmptyTrashSwitch.isOn else { return }
+        projects.noteTrashEmptied()
+        uninstall.noteTrashEmptied()
+    }
+
+    /// An Undo that a tool still offers and that puts back from the Trash.
+    var trashHoldsUndo: Bool {
+        browsers.undoStands || [largeFiles, largeFilesFolder?.files].contains { $0?.lastMove?.moveID != nil }
+            || [duplicates, duplicatesFolder?.state].contains { $0?.lastRun?.moveID != nil }
     }
 
     /// Storage Explorer shows `Find large files` (LF4): the disk reading is not normal

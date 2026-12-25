@@ -8,6 +8,7 @@ import TinyEngine
 /// files, nothing is read or moved. Each is a render, not the running app.
 /// `board-large-files`: a scan from 2 days ago, three files ticked, the first Copies row open with its facts and buttons.
 /// `board-large-files-moved`: right after the move: the result line with Undo and Empty Trash, nothing ticked, no group of Copies left.
+/// `board-large-files-emptied`: after Empty Trash on that line: what it freed in the line's place.
 /// `board-large-files-never` (D94): the sheet before any scan, what it looks at and Scan. `board-large-files-scanning`: a scan with its
 /// count. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
@@ -15,7 +16,7 @@ import TinyEngine
 extension Main {
     static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning,
                                                             .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
-                                                            .boardLargeFilesFromDisk]
+                                                            .boardLargeFilesFromDisk, .boardLargeFilesEmptied]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning,
@@ -50,6 +51,8 @@ extension Main {
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+        let space = LookSmartCleanFreeSpace(before: 46_400_000_000, now: 53_800_000_000, capacity: nil)
+        let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.line)
         let modified = Date().addingTimeInterval(-90 * 86_400)
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
@@ -58,7 +61,8 @@ extension Main {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.
                         BoardLargeFilesSheetView(files: files, now: Date().addingTimeInterval(2 * 86_400 + 60), finder: .observed("read"),
-                                                 trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [])
+                                                 trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
+                                                 freed: scene == .boardLargeFilesEmptied ? BoardTrashFreedLine(freed: emptied) {} : nil)
                     }
                 }
                 .environment(\.fileModifiedAt, { _ in modified })

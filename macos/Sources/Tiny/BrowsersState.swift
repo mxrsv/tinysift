@@ -329,6 +329,12 @@ final class BrowsersState {
         notice = emptied
     }
 
+    /// Empty Trash on this sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a Clean that left nothing
+    /// to explain ends its own line; a warning keeps it.
+    func trashEmptiedHere() {
+        if EmptyTrashSwitch.isOn, let notice, notice.mark == .ok, !offersUndo { dismissNotice() }
+    }
+
     /// A finished run elsewhere (Smart Clean's Trash row, the Large Files sheet) emptied the Trash, as its report says: the same end.
     func trashEmptied(by report: FfiRemovalReport?) {
         guard let report, report.results.contains(where: { if case .trashEmptied = $0.outcome { true } else { false } }) else { return }

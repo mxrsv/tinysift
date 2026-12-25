@@ -32,6 +32,8 @@ struct BoardProjectsSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     var actions = Actions()
     /// `Show N more` was opened.
     @State private var expanded = false
@@ -49,7 +51,9 @@ struct BoardProjectsSheetView: View {
             BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
                             offersScan: projects.phase != .idle, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
-            if let result = BoardProjectsSheet.Result.of(projects, finder: finder) { resultLine(result) }
+            let result = BoardProjectsSheet.Result.of(projects, finder: finder)
+            if let freed { freed.until(result, scanning: projects.isScanning) }
+            if let result { resultLine(result) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
@@ -342,10 +346,10 @@ struct BoardProjectsSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardProjectsSheetView(projects: state.projects, now: context.date,
                                        finder: permissions?.observation(.finderAutomation) ?? .checking,
-                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: emptyTrashHeld,
+                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: state.emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
-                                       actions: actions)
+                                       freed: state.trashFreedLine(on: .projects), actions: actions)
             }
         }
         .onAppear { _ = state.projects.openSheet() }
@@ -354,12 +358,6 @@ struct BoardProjectsSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
-
-    private var emptyTrashHeld: String? {
-        if let scan = state.runningScans.first { return "\(scan.holdsUp). \(CleanCopy.waitForIt)" }
-        if let write = state.runningWrite(besides: .clean) { return RunningScan.waitFor(write) }
-        return state.clean.isBusy ? CleanCopy.waitForAction : nil
-    }
 
     private var actions: BoardProjectsSheetView.Actions {
         let projects = state.projects
@@ -372,7 +370,7 @@ struct BoardProjectsSheetHost: View {
                 }
             },
             emptyTrash: {
-                state.emptyTrashAfterLargeFilesMove(refused: { projects.noteEmptyTrashRefused() }) { projects.noteTrashEmptied() }
+                state.emptyTrashAfterLargeFilesMove(on: .projects, refused: { projects.noteEmptyTrashRefused() }) { projects.trashEmptiedHere() }
             },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) })
     }

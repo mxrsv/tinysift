@@ -37,6 +37,8 @@ struct BoardDuplicatesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     var actions = Actions()
     /// The groups whose `Show N more` was opened.
     @State private var expanded: Set<String> = []
@@ -61,7 +63,9 @@ struct BoardDuplicatesSheetView: View {
                         .disabled(page.holdsFolderPage).help(FolderScopeCopy.clearHelp)
                 }
             }
-            if let result = BoardDuplicatesSheet.Result.of(page, finder: finder) { resultLine(result) }
+            let result = BoardDuplicatesSheet.Result.of(page, finder: finder)
+            if let freed { freed.until(result, scanning: page.isScanning) }
+            if let result { resultLine(result) }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
                     if let review = actions.reviewPermissions { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: review) }
@@ -396,7 +400,7 @@ struct BoardDuplicatesSheetHost: View {
                                          heldBy: state.runningWrite(besides: .duplicates).map(RunningScan.waitFor),
                                          trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.duplicates.rawValue], now: context.date),
-                                         actions: actions(page))
+                                         freed: state.trashFreedLine(on: .duplicates), actions: actions(page))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(page))
             }
@@ -415,7 +419,7 @@ struct BoardDuplicatesSheetHost: View {
             wholeHome: { state.leaveDuplicatesFolder() },
             move: { DuplicatesPageActions.requestMove(page) },
             // Once the Trash is emptied there is nothing left to put back: the line and its Undo end.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { page.noteEmptyTrashRefused() }) { page.dismissNotice() } },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .duplicates, refused: { page.noteEmptyTrashRefused() }) { page.dismissNotice() } },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 page.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

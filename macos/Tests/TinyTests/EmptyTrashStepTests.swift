@@ -21,21 +21,21 @@ import TinyEngine
     }
 
     private typealias T = CleanTests
-    private static let start = Date(timeIntervalSince1970: 1_798_000_000.5)
+    static let start = Date(timeIntervalSince1970: 1_798_000_000.5)
     private static let reach = CleanCopy.emptyTrashReach
 
-    private static func trash(_ evidence: [FfiEvidence], size: UInt64 = 7_400_000_000) -> FfiCleanCategory {
+    static func trash(_ evidence: [FfiEvidence], size: UInt64 = 7_400_000_000) -> FfiCleanCategory {
         T.category("trash", risk: .destructive, desktop: .emptyTrash,
                    candidates: [T.candidate("tr-1", risk: .destructive, size: size, path: "/u/.Trash", evidence: evidence)], comesBack: .notRecoverable)
     }
 
-    private static func entry(_ name: String, _ bytes: UInt64, _ added: Int64?) -> FfiEvidence { .trashEntry(name: name, bytes: bytes, addedAt: added) }
+    static func entry(_ name: String, _ bytes: UInt64, _ added: Int64?) -> FfiEvidence { .trashEntry(name: name, bytes: bytes, addedAt: added) }
 
-    private static func confirm(_ evidence: [FfiEvidence], cleanStartedAt: Date? = start) -> ConfirmationCopy {
+    static func confirm(_ evidence: [FfiEvidence], cleanStartedAt: Date? = EmptyTrashStepTests.start, endsUndo: Bool = false) -> ConfirmationCopy {
         let scope = CleanControlScope(name: "the Trash", candidateIDs: ["tr-1"], categoryIDs: ["trash"],
                                       totals: CleanScopeTotals(count: 1, bytes: 7_400_000_000))
         let base = ConfirmationCopy(title: "Empty the Trash?", message: "base", confirmLabel: "Empty Trash", isDestructive: true)
-        return EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash(evidence)], cleanStartedAt: cleanStartedAt)
+        return EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash(evidence)], cleanStartedAt: cleanStartedAt, endsUndo: endsUndo)
     }
 
     /// The owner lost 50 worktrees to a dialog that named none of them: the count is every item's, the names the five largest.
@@ -89,7 +89,7 @@ import TinyEngine
 
     // MARK: On the board
 
-    private static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
+    static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
         let name = "tinysift-empty-trash-step-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -110,9 +110,9 @@ import TinyEngine
         })
     }
 
-    private static let caches = [T.category("user-caches", candidates: [T.candidate("uc-1", size: 200, path: "/c/uc-1")])]
+    static let caches = [T.category("user-caches", candidates: [T.candidate("uc-1", size: 200, path: "/c/uc-1")])]
 
-    private static func report(_ id: String, _ category: String, _ outcome: FfiRemovalOutcome, _ extent: FfiRemovalExtent, moved: UInt64 = 0,
+    static func report(_ id: String, _ category: String, _ outcome: FfiRemovalOutcome, _ extent: FfiRemovalExtent, moved: UInt64 = 0,
                                freed: UInt64 = 0) -> FfiRemovalReport {
         let result = FfiRemovalResult(candidateId: id, categoryId: category, path: "/x/\(id)", sizeBytes: moved + freed, outcome: outcome,
                                       extent: extent, bytesFreed: freed, bytesLeft: 0, cause: nil)
@@ -121,7 +121,7 @@ import TinyEngine
                                 skippedCount: 0, notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false)
     }
 
-    private static func until(_ condition: () async -> Bool) async throws {
+    static func until(_ condition: () async -> Bool) async throws {
         for _ in 0..<400 {
             if await condition() { return }
             try await Task.sleep(nanoseconds: 5_000_000)

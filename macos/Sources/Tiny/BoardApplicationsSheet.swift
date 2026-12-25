@@ -38,6 +38,10 @@ final class BoardApplicationsSheet {
         var action: Action?
         /// What the line's × clears; nil draws no ×.
         var dismiss: Dismiss?
+        /// The uninstall's way on to the freed space, after Show Details (`EmptyTrashSwitch`).
+        var trash: Trash?
+
+        enum Trash: Equatable { case empty, openAutomation }
 
         enum Dismiss: Equatable { case wait, quit, payoff }
     }
@@ -84,6 +88,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored var finishRun: () -> Task<Void, Never>? = { nil }
     /// A row's `Update` while a finished run's result still stands (`AppsFlows.updateAfterRun`). Set by the host.
     @ObservationIgnored var updateAfterRun: (String) -> Task<Void, Never>? = { _ in nil }
+    /// What the Finder Automation probe last read. Set by the host.
+    @ObservationIgnored var finder: @MainActor () -> PermissionObservation = { .checking }
     /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
@@ -334,14 +340,29 @@ final class BoardApplicationsSheet {
         }
         if let payoff = uninstall.payoff {
             if let figures = payoff.figures, payoff.report != nil {
-                return Line(mark: figures.notMoved.count > 0 ? .warning : .symbol("trash"),
+                let trash = trashAction(figures)
+                let refused = trash == .openAutomation && uninstall.payoffTrash == .refused
+                let emptied = EmptyTrashSwitch.isOn && uninstall.payoffTrash == .emptied
+                let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied)
+                return Line(mark: figures.notMoved.count > 0 || refused ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
-                            detail: UninstallCopy.movedLine(payoff, figures: figures), action: .showDetails, dismiss: .payoff)
+                            detail: refused ? "\(detail)\n\(PermissionCopy.trashNotEmptied)" : detail, action: .showDetails, dismiss: .payoff,
+                            trash: trash)
             }
             return Line(mark: .warning, title: UninstallCopy.payoffCaption(payoff.appName, figures: nil), detail: payoff.unknownDetail,
                         dismiss: .payoff)
         }
         return nil
+    }
+
+    /// Empty Trash beside an uninstall's result, as on the other tools' lines: System Settings instead while macOS keeps Finder from TinySift.
+    private func trashAction(_ figures: HeroFigures.Uninstall) -> Line.Trash? {
+        guard EmptyTrashSwitch.isOn, figures.movedBytes > 0, uninstall.payoffTrash != .emptied else { return nil }
+        return switch finder() {
+        case .blocked: .openAutomation
+        case .observed: .empty
+        default: uninstall.payoffTrash == .refused ? .openAutomation : .empty
+        }
     }
 
     func dismiss(_ what: Line.Dismiss) {

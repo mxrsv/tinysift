@@ -39,6 +39,8 @@ struct BoardLargeFilesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     var actions = Actions()
     /// The groups whose `Show N more` was opened.
     @State private var expanded: Set<LargeFilesGroup> = []
@@ -67,7 +69,9 @@ struct BoardLargeFilesSheetView: View {
                         .disabled(files.isWorking).help(FolderScopeCopy.clearHelp)
                 }
             }
-            if let result = BoardLargeFilesSheet.Result.of(files, finder: finder) { resultLine(result) }
+            let result = BoardLargeFilesSheet.Result.of(files, finder: finder)
+            if let freed { freed.until(result, scanning: files.isScanning) }
+            if let result { resultLine(result) }
             if listed, !files.unreadableFolders.isEmpty { unreadNotice }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -376,7 +380,7 @@ struct BoardLargeFilesSheetHost: View {
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
-                                         actions: actions(files))
+                                         freed: state.trashFreedLine(on: .largeFiles), actions: actions(files))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(files))
             }
@@ -394,7 +398,7 @@ struct BoardLargeFilesSheetHost: View {
             scanFolder: { state.pickFolder(for: .largeFiles) },
             wholeHome: { state.leaveLargeFilesFolder() },
             move: { LargeFilesPageActions.requestMove(files) },
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { files.noteEmptyTrashRefused() }) { files.dismissMove() } },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .largeFiles, refused: { files.noteEmptyTrashRefused() }) { files.dismissMove() } },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 files.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

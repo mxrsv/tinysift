@@ -220,7 +220,8 @@ struct CleanConfirmed {
             var named = CleanCardsConfirmation.copy(copy, scope: taken)
             // Core may have left the Trash row out of this preview: then nothing is said of it.
             if EmptyTrashSwitch.isOn, clean.previewEmptiesTrash {
-                named = EmptyTrashConfirmation.copy(named, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt)
+                named = EmptyTrashConfirmation.copy(named, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt,
+                                                    endsUndo: clean.trashHoldsUndo())
             }
             showConfirmation(clean, named, previewId, decide)
         }
@@ -260,6 +261,7 @@ struct CleanConfirmed {
                 case .nothingFound:
                     // Read, and nothing in it (emptied in Finder since the run).
                     clean.trashFoundEmptyAfter = clean.reportRun
+                    if EmptyTrashSwitch.isOn { clean.trashFoundEmpty() }
                     clean.actions.post(ActionNotice(tone: .info, text: CleanCopy.trashAlreadyEmpty))
                 case .scanning, .notScanned:
                     break

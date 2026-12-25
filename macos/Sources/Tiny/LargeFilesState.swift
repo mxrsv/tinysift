@@ -486,7 +486,7 @@ extension LargeFilesMoveSummary {
 /// does it (FG3).
 @MainActor enum LargeFilesTrash {
     /// `confirm` replaces the app's own dialog; checks pass theirs.
-    static func empty(clean: CleanState, navigation: CleanCardsNavigation,
+    static func empty(clean: CleanState, navigation: CleanCardsNavigation, ask: CleanAsk = CleanAsk(),
                       confirm: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
                       finished: @escaping @MainActor () -> Void) {
         var operations = CleanCardsOperations(
@@ -498,6 +498,7 @@ extension LargeFilesMoveSummary {
                 }
             }))
         if let confirm { operations.showConfirmation = confirm }
+        operations.ask = ask
         operations.emptyTrash()
     }
 

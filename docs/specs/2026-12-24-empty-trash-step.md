@@ -67,6 +67,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 3. **After emptying.** The place it was pressed on says `<size> freed` and `Free now <x> · was <y>`. Freed is core's measured figure; both
    disk readings come from the run's record, and the line follows its second reading. On the Result sheet the title is `Trash emptied`.
    If the free space rose by less than half, the existing line about snapshots and purgeable space shows.
+   On a tool's sheet that line takes the move's place, with a ×; a line that says what stayed stands under it.
 4. **Applications.** Its result line gets the same `Empty Trash…` beside Show Details.
 5. **Disk tile.** `of 494.4 GB · 7.4 GB in Trash`. The Trash is read when a TinySift move or an Empty Trash ends, never on a timer, and
    again when the window becomes active while the caption is shown. No caption under 1 GB, without permission to read the Trash,

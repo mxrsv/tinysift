@@ -135,6 +135,12 @@ been emptied and filled again since. Core names five entries, so with more in th
 `Some of it may have been there`. It is a count because core measures an entry's blocks and the row's freed bytes by different rules.
 Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
 
+**On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
+through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
+sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with
+its ×, the sheet, a scan, or a newer result. A run that did not empty the Trash leaves the tool's line as it was, and a toast says why.
+A Trash found empty ends every tool's Empty Trash and Undo, as an emptied one does. All of it is under `EmptyTrashSwitch`.
+
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
 Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that

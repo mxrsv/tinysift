@@ -38,6 +38,8 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     var actions = Actions()
     @State private var segment: BoardBrowsersSegment
     /// The lists whose `N more` was opened, by their id.
@@ -135,7 +137,9 @@ struct BoardBrowsersSheetView: View {
     @ViewBuilder private func cleanSegment(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
-        if let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff) { resultLine(result) }
+        let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
+        if let freed { freed.until(result, scanning: browsers.isScanning) }
+        if let result { resultLine(result) }
         if case .failed(let message) = browsers.phase {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
@@ -644,7 +648,8 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], actions: actions)
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], freed: state.trashFreedLine(on: .browsers),
+                                       actions: actions)
             }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
@@ -698,7 +703,7 @@ struct BoardBrowsersSheetHost: View {
                 }
             },
             // The Trash row's own preview and red confirmation (D28). The shared route ends Browsers' Undo when a run emptied the Trash.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove {} },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .browsers) { state.browsers.trashEmptiedHere() } },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewAccess: { permissions?.showGuide(.fullDiskAccess) },
             openSafari: { bundleID in

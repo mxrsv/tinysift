@@ -8,7 +8,8 @@ import TinyEngine
 //   EmptyTrashSwitch.isOn                                         whether this build and the Develop menu show the step
 //   TrashHoldings.make(categories:ids:)                           what the scanned Trash row holds; nil when the scan read no contents
 //   TrashHoldings.readEmpty(_:)                                   the scan read the whole Trash and it holds nothing
-//   EmptyTrashConfirmation.copy(_:scope:categories:cleanStartedAt:)   the confirmation's words and its list of names
+//   EmptyTrashConfirmation.copy(_:scope:categories:cleanStartedAt:endsUndo:)   the confirmation's words and its list of names
+//   TrashFreed.make(_:record:)                                    the line a tool's sheet shows once its Empty Trash emptied the Trash
 
 /// On in development and canary builds only until the maintainer turns it on for release; there the Develop menu turns it off and on
 /// again at once (`DevFlags`). Checks and scenes set `override`.
@@ -79,26 +80,24 @@ enum EmptyTrashConfirmation {
 
     /// `base` is the confirmation as `CleanCardsConfirmation` words it. The Trash alone: how many items go for good, what was there before
     /// the clean that began at `cleanStartedAt`, how far Finder reaches, and the largest names. The Trash among other groups: one sentence
-    /// more. Anything else, or a Trash whose contents the scan could not read, stays as it is.
-    static func copy(_ base: ConfirmationCopy, scope: CleanControlScope, categories: [FfiCleanCategory], cleanStartedAt: Date? = nil) -> ConfirmationCopy {
-        guard let holdings = TrashHoldings.make(categories: categories, ids: scope.candidateIDs) else { return base }
-        var copy = base
-        guard scope.emptiesTrash else {
-            copy = ConfirmationCopy(title: base.title, message: "\(base.message) \(inTheTrash(holdings.count))", confirmLabel: base.confirmLabel,
-                                    isDestructive: base.isDestructive, cancelLabel: base.cancelLabel, detail: base.detail)
-            copy.paths = base.paths
-            copy.pathsMore = base.pathsMore
-            copy.note = base.note
-            return copy
+    /// more. A Trash whose contents the scan could not read keeps today's words. `endsUndo`: a tool still offers an Undo that puts back
+    /// from the Trash, which every one of these ends.
+    static func copy(_ base: ConfirmationCopy, scope: CleanControlScope, categories: [FfiCleanCategory], cleanStartedAt: Date? = nil,
+                     endsUndo: Bool = false) -> ConfirmationCopy {
+        guard let holdings = TrashHoldings.make(categories: categories, ids: scope.candidateIDs) else {
+            return endsUndo ? base.saying("\(base.message) \(undoEnds)") : base
         }
+        let undo = endsUndo ? [undoEnds] : []
+        guard scope.emptiesTrash else { return base.saying(([base.message, inTheTrash(holdings.count)] + undo).joined(separator: " ")) }
         let amount = unbroken(CleanFigure.amount(scope.bytes, mark: scope.mark))
         var lines = ["\(items(holdings.count)) · \(amount). Everything in the Trash is deleted for good and can’t be put back."]
         if let cleanStartedAt {
             let older = holdings.items(before: cleanStartedAt)
             if let line = before(older.count, of: holdings.count, isFloor: older.isFloor) { lines.append(line) }
         }
+        lines += undo
         lines.append(CleanCopy.emptyTrashReach)
-        copy = ConfirmationCopy(title: base.title, message: lines.joined(separator: " "), confirmLabel: base.confirmLabel,
+        var copy = ConfirmationCopy(title: base.title, message: lines.joined(separator: " "), confirmLabel: base.confirmLabel,
                                 isDestructive: base.isDestructive, cancelLabel: base.cancelLabel, detail: base.detail)
         copy.paths = holdings.named.prefix(listed).map(\.path)
         copy.showsNames = true
@@ -106,6 +105,8 @@ enum EmptyTrashConfirmation {
         copy.pathsMore = more > 0 ? (copy.paths.isEmpty ? items(more) : "and \(more) more") : nil
         return copy
     }
+
+    static let undoEnds = "Undo ends too: what it would put back is in the Trash."
 
     /// What was there before the clean; nil when every item is known to be the clean's or newer. Items nobody can date are said to be
     /// unknown, never left out: silence would read as "only this clean's".
@@ -121,4 +122,41 @@ enum EmptyTrashConfirmation {
 
     /// An amount with no break inside it, so a dialog never wraps a number away from its unit.
     private static func unbroken(_ amount: String) -> String { amount.replacingOccurrences(of: " ", with: "\u{00A0}") }
+}
+
+private extension ConfirmationCopy {
+    /// The same confirmation with another message.
+    func saying(_ message: String) -> ConfirmationCopy {
+        var copy = ConfirmationCopy(title: title, message: message, confirmLabel: confirmLabel, isDestructive: isDestructive,
+                                    cancelLabel: cancelLabel, detail: detail)
+        copy.paths = paths
+        copy.pathsMore = pathsMore
+        copy.note = note
+        return copy
+    }
+}
+
+/// An Empty Trash pressed on a tool's sheet that emptied the Trash: what core measured as freed, and which run's disk readings go with it.
+struct EmptiedTrash: Equatable {
+    let place: BoardSheet.Kind
+    let freed: UInt64
+    let upperBound: Bool
+    let startedAt: Date?
+}
+
+/// The line that takes the move's place on that sheet: `7.4 GB freed` over `Free now 53.8 GB · was 46.4 GB`.
+struct TrashFreed: Equatable {
+    let title: String
+    let detail: String?
+
+    /// `record`: the recorder's latest run. The readings are said only while it is this run's own (`startedAt`), and follow its later one.
+    static func make(_ emptied: EmptiedTrash, record: CleanRunReport?) -> TrashFreed {
+        let title = emptied.freed > 0
+            ? "\(emptied.upperBound ? "up to " : "")\(CleanCopy.bytes(emptied.freed)) \(BoardResult.freedWord)" : BoardResult.emptiedTitle
+        guard let record, record.startedAt == emptied.startedAt, record.freeSpace.count > 1 else { return TrashFreed(title: title, detail: nil) }
+        let space = LookSmartCleanFreeSpace(before: record.freeSpace.first?.freeBytes, now: record.freeSpace.last?.freeBytes, capacity: nil)
+        let held = CleanDoneModel(freedBytes: emptied.freed, upperBound: emptied.upperBound, freeRise: record.freeRise).holdsSpaceLine
+        let lines = [space?.line, held].compactMap { $0 }
+        return TrashFreed(title: title, detail: lines.isEmpty ? nil : lines.joined(separator: "\n"))
+    }
 }
