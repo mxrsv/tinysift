@@ -120,6 +120,11 @@ extension Main {
              boardApplicationsUninstallNamed = "board-applications-uninstall-named",
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report",
              boardApplicationsLeftovers = "board-applications-leftovers"
+        // The onboarding cards over the board, and the Full Disk Access question in Smart Clean's sheet
+        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean",
+             onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
+             onboardingAccessNote = "onboarding-access-note"
+        case boardReviewAsk = "board-review-ask"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
@@ -179,6 +184,10 @@ extension Main {
         }
         if boardDiskScenes.contains(scene) {
             try await renderBoardDisk(scene, to: url)
+            return
+        }
+        if onboardingScenes.contains(scene) {
+            try await renderOnboarding(scene, to: url)
             return
         }
         if boardReviewScenes.contains(scene) {

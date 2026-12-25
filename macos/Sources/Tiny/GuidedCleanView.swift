@@ -55,7 +55,8 @@ struct GuidedCleanHost: View {
     }
 }
 
-private struct GuidedCardView: View {
+/// One card: the dim, the picture, the words and the buttons.
+struct GuidedCardView: View {
     let card: GuidedClean.Card
     let cards: [GuidedClean.Card]
     let relaunches: Bool
@@ -186,6 +187,7 @@ private struct GuidedDots: View {
 private struct GuidedScanDemo: View {
     @State private var done = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playsEntryMotion) private var playsMotion
 
     private static let places = 40
     private static let scale: CGFloat = 1.7
@@ -198,7 +200,7 @@ private struct GuidedScanDemo: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
             .task {
-                guard !reduceMotion else { return done = Self.places }
+                guard !reduceMotion, playsMotion else { return done = Self.places }
                 try? await Task.sleep(for: .milliseconds(500))
                 while done < Self.places, !Task.isCancelled {
                     done += 1
@@ -233,6 +235,7 @@ private struct GuidedChoiceDemo: View {
     @State private var pointer = Spot.rest
     @State private var keeps = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.playsEntryMotion) private var playsMotion
 
     private static let width: CGFloat = 440
 
@@ -271,7 +274,7 @@ private struct GuidedChoiceDemo: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
         .task {
-            guard !reduceMotion else {
+            guard !reduceMotion, playsMotion else {
                 keeps = true
                 return pointer = .clean
             }

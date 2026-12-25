@@ -129,14 +129,15 @@ The question in the sheet: Full Disk Access; Without it, some folders are left o
 1. Part A behind its switch: the question's body, then the ways in; amend D32 and D151. Its own pull request. Verify: AC1, AC2, AC7.
 2. The flow's rules as pure logic: fresh install, cards, exits, the second switch. Verify: AC4 to AC7.
 3. The cards and their pictures, with `Show Welcome`; amend D23, D27, D33 and D65. Verify: AC8 and AC9.
-4. The [desktop guide](../user/desktop.md) and [DESIGN.md](../../DESIGN.md), each in the commit that builds its part. AC3 lands with Part A's cut-over.
+4. [DESIGN.md](../../DESIGN.md) with the build; the [desktop guide](../user/desktop.md) and AC3 land with each part's cut-over.
 
 The parts are independent: the cards point at no control.
 
 ## Status
 
-- Next: the owner tries the build with the four cards (2026-12-24, asked for before 0.17.0 is out). Nothing merges before 0.17.0.
+- Next: the owner tries the build with the four cards, asked for on 2026-12-24 before 0.17.0; 0.17.0 went out on 2026-12-25.
 - Mock: approved by the owner on 2026-12-24; kept in the project's files, not in the repository.
 - Open: whether each part is on for release. Until the owner says yes it ships behind its switch.
-- Built, both switches: Part A, the four cards and `Show Welcome`. Not yet: scenes, the amended widget-board rows, the desktop guide and DESIGN.md.
-- Blockers: 0.17.0, for the merge only.
+- Built, both switches: Part A, the four cards, `Show Welcome`, their scenes, DESIGN.md and the amended widget-board rows. The
+  [desktop guide](../user/desktop.md) describes the released app, so it changes in the commit that turns a part on for release.
+- Blockers: none.
