@@ -20,7 +20,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 
 <a href="https://macbase.app/apps/tinysift?ref=badge"><img src="https://macbase.app/badge/featured-on-macbase-dark.svg" height="54" alt="TinySift is featured on MacBase"></a>
 
-<img src=".github/readme/app-overview.png" width="860" alt="Illustration of TinySift on sample data: CPU and memory, what is ready to clean, a disk map, what is deleted for good and what goes to the Trash, the startup disk and agent sessions">
+<img src=".github/readme/app-overview.png" width="860" alt="Illustration of the TinySift board on sample data: free disk space, Projects and Smart Clean on top, then large files, duplicates, browsers, applications and login items, then CPU, memory, agent limits and agent sessions">
 
 </div>
 
