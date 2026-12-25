@@ -427,6 +427,7 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
+        let settled = settledBuildOutput(in: Set(request))
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -474,7 +475,7 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, settled: settled)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -725,14 +726,14 @@ final class CleanState {
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims or a virtualenv, nor an item that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
-        let unclaimed = Set(categories.flatMap(\.candidates).filter(Self.isUnclaimed).map(\.id))
+        let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !unclaimed.contains(item.candidateId) && !item.covers.contains { unclaimed.contains($0.candidateId) }
+                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
     }
 

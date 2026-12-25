@@ -149,9 +149,11 @@ asks instead when the work on the project stopped
 [spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges
 included, after 4 hours, any other linked worktree after a day, a main checkout after `build_output_safe_days`. The last activity is
 the newest of the commit, the checkout, the manifest and every uncommitted file, so an old uncommitted change no longer keeps a
-project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review. Its test for
+project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review, and so does a
+linked worktree at work on a main checkout's output (`borrowers`). Its test for
 a squash merge never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses work, here
-it costs a rebuild. Virtualenvs keep the rule above, since no build brings one back; a `__pycache__` follows this one.
+it costs a rebuild. Virtualenvs keep the rule above, since no build brings one back, and are Review while a process works in their
+project; a `__pycache__` follows this one.
 
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked

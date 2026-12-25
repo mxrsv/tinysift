@@ -288,7 +288,7 @@ import TinyEngine
     }
 
     /// As a card's mark: nothing of it ticked is off; everything a click takes ticked is on; anything else is mixed.
-    static func mark(members: Set<String>, pool: Set<String>, ticked: Set<String>) -> ListCheck {
+    nonisolated static func mark(members: Set<String>, pool: Set<String>, ticked: Set<String>) -> ListCheck {
         let on = members.intersection(ticked)
         if on.isEmpty { return .off }
         return on.isSuperset(of: pool) ? .on : .mixed

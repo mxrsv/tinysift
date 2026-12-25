@@ -258,12 +258,12 @@ import TinyEngine
         return candidate.risk == .safe ? "" : "Review first"
     }
 
-    /// Smart Clean's build output: what core went by when it sorted the folder (`project_quiet`). Nil for a virtualenv, which keeps the
-    /// rule every other project folder has.
+    /// Smart Clean's build output: what core went by when it sorted the folder (`project_quiet`). Nil for a virtualenv no process works
+    /// beside, which keeps the rule every other project folder has.
     private static func projectFact(_ candidate: FfiCleanCandidate, now: Date) -> String? {
         let evidence = candidate.evidence
-        guard !evidence.contains(.venvMarker) else { return nil }
         if evidence.contains(.workedIn) { return "In use by a running program" }
+        guard !evidence.contains(.venvMarker) else { return nil }
         if evidence.contains(.notGitRepo) {
             let edited = lastActivity(evidence).map { "edited \(ago(daysSince($0, now)))" }
             return [SmartCleanBuildOutputCopy.notInGit, edited].compactMap { $0 }.joined(separator: " · ")

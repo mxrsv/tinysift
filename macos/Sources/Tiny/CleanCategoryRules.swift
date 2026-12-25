@@ -63,6 +63,12 @@ extension CleanState {
         candidate.evidence.contains(.owningAppUnknown)
     }
 
+    /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
+    /// confirmation holding one says so.
+    nonisolated static func isVirtualenv(_ candidate: FfiCleanCandidate) -> Bool {
+        SmartCleanBuildOutputSwitch.isOn && candidate.evidence.contains(.venvMarker)
+    }
+
     /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
     /// it, as it never ticks unknown-activity build output (Fable review 2026-11-10, SC24).
     nonisolated static func isIdleUnproven(_ candidate: FfiCleanCandidate) -> Bool {

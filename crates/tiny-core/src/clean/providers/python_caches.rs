@@ -7,7 +7,7 @@ use super::project_activity::{
     assess, assess_build_output, refuse_if_used_since, refuse_tracked, repository_root,
     tracked_pycache_dirs, SafeRule,
 };
-use super::project_quiet::{judge, refuse_if_in_use, Project};
+use super::project_quiet::{is_worked_in, judge, refuse_if_in_use, refuse_if_worked_in, Project};
 use super::project_walk::{project_walk, Walker};
 use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::fs_safe::size_all_checked;
@@ -30,7 +30,8 @@ pub struct PythonCaches {
     pub all_projects: bool,
     pub safe_days: u64,
     /// Judge a `__pycache__` by `project_quiet`, a main checkout Safe after
-    /// `safe_days`; off, every one is Review.
+    /// `safe_days`; off, every one is Review. A virtualenv keeps the days,
+    /// and is Review while a process works in its project.
     pub quiet: bool,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
@@ -108,7 +109,19 @@ impl CleanProvider for PythonCaches {
             .parent()
             .and_then(python_manifest)
             .ok_or("its project no longer has a Python manifest")?;
-        refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run)
+        if !self.quiet {
+            return refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run);
+        }
+        if let Some(project) = Project::of_manifest(&manifest) {
+            // One the person ticked while a process worked there may go.
+            if !item.evidence.contains(&Evidence::WorkedIn) {
+                refuse_if_worked_in(project)?;
+            }
+        }
+        match item.risk {
+            RiskLevel::Safe => refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run),
+            _ => Ok(()),
+        }
     }
     fn desktop_trash_paths(&self) -> bool {
         true
@@ -161,9 +174,16 @@ impl CleanProvider for PythonCaches {
                     assess(&*self.runner, &manifest, self.idle_days, ctx)?
                         .map(|evidence| (RiskLevel::Review, evidence))
                 };
-                let Some((risk, mut evidence)) = offered else {
+                let Some((mut risk, mut evidence)) = offered else {
                     continue;
                 };
+                let project = Project::of_manifest(&manifest).filter(|_| self.quiet);
+                if project.is_some_and(|project| is_worked_in(project, ctx)) {
+                    risk = RiskLevel::Review;
+                    // In use wins over outside git, as in `judge`.
+                    evidence.retain(|fact| *fact != Evidence::NotGitRepo);
+                    evidence.push(Evidence::WorkedIn);
+                }
                 evidence.push(Evidence::VenvMarker);
                 candidates.push((found, risk, evidence));
             }

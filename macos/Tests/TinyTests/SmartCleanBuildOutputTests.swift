@@ -18,11 +18,14 @@ import TinyEngine
         try await selectAllLeavesProjectsInUseOut()
         try await onlyProjectsInUseFindNothing()
         try await whatAnotherScreenTookLeavesTheGroups()
+        try await aRescanTicksWhatBecameQuiet()
+        try await noConfirmationSaysAVirtualenvComesBack()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 8 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
+        print("PASS: 10 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
               + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
               + "idle and Not in git tick apart and add up to the group; Select all leaves projects in use out; a scan that found only those "
-              + "found nothing; a folder another screen took is gone from the group and its figure; each row says what core went by)")
+              + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
+              + "cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
     }
 
     // MARK: Fixtures
@@ -74,11 +77,13 @@ import TinyEngine
             try check(cards.contains("out") == on && cards.contains("recent") == on, "switch \(on): both groups or neither: \(cards)")
             let (clean, engine, cleanup) = await scanned()
             defer { cleanup() }
-            try check(await engine.requestedOptions.last?.quietWorktrees == on, "switch \(on): the scan hands core the rule")
+            let sent = await engine.requestedOptions.last?.quietWorktrees
+            try check(sent == on, "switch \(on): the scan hands core the rule")
             let page = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-build-output-page")!,
                                   recordsLastScan: false, isPage: true)
             await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
-            try check(await engine.requestedOptions.last?.quietWorktrees == false, "switch \(on): Projects' scan keeps its own rule")
+            let pageSent = await engine.requestedOptions.last?.quietWorktrees
+            try check(pageSent == false, "switch \(on): Projects' scan keeps its own rule")
         }
     }
 
@@ -169,7 +174,36 @@ import TinyEngine
         clean.removedElsewhere(paths: ["/u/w/idle", "/u/w/busy"])
         try check(clean.selection == ["uc-1"], "a moved worktree takes its folders' ticks: \(clean.selection.sorted())")
         try check(review(clean).rows.map(\.id) == ["user-caches", "out"], "and its folders: \(review(clean).rows.map(\.id))")
-        try check(await engine.requestedOptions.count == scans, "with no scan")
+        let scansAfter = await engine.requestedOptions.count
+        try check(scansAfter == scans, "with no scan")
+    }
+
+    /// Time alone makes a folder Safe, so an app left open must tick it; a tick the user cleared stays cleared.
+    private static func aRescanTicksWhatBecameQuiet() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        clean.toggle(candidate: "nm-idle")
+        var later = universe()
+        later[0].candidates[1] = T.candidate("nm-busy", size: 20_000 * mb, path: "/u/w/busy/node_modules", evidence: [.lastActivity(at: 0)])
+        later[0].candidates.append(T.candidate("nm-new", size: 100 * mb, path: "/u/w/new/node_modules", evidence: [.lastActivity(at: 0)]))
+        await engine.useCategories(later)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(clean.selection == ["nm-busy", "nm-new", "pc-idle", "uc-1"], "what became quiet, not what was cleared: \(clean.selection.sorted())")
+        await engine.useCategories(universe())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(clean.selection == ["pc-idle", "uc-1"], "back in use, its tick goes: \(clean.selection.sorted())")
+    }
+
+    private static func noConfirmationSaysAVirtualenvComesBack() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let message = {
+            let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+            return SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean).message
+        }
+        try check(message().contains(CleanCopy.rebuildsAgain), "caches and packages do: \(message())")
+        clean.toggle(candidate: "pc-loose")
+        try check(!message().contains(CleanCopy.rebuildsAgain), "a virtualenv does not: \(message())")
     }
 
     private static func rowsSayWhatCoreWentBy() throws {
@@ -184,5 +218,7 @@ import TinyEngine
         try check(words(.review, [.workedIn]) == "In use by a running program", "one a process works in")
         try check(words(.review, [.manifestModified(file: "package.json", at: ago(48)), .notGitRepo]) == "Not in git · edited 2 days ago", "one outside git")
         try check(words(.review, []) == "Activity unknown", "one git said nothing about")
+        try check(words(.review, [.manifestModified(file: "pyproject.toml", at: ago(900)), .workedIn, .venvMarker]) == "In use by a running program",
+                  "a virtualenv a process works beside")
     }
 }

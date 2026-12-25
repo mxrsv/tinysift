@@ -49,11 +49,17 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | --- | --- |
 | Last activity is the newest of: the last commit, the worktree's `HEAD` and index times, the manifest's time, and the time of every file `git status` lists as changed or untracked. A listed file that is gone counts by its folder's time. A time that cannot be read, or git without an answer, means in use. | Agent's choice: when in doubt, not ticked |
 | A project is in use when a process works in its work tree, whatever its age. The scan reads every process's working directory, as the worktree list does (`BusyFolders` in [`status.rs`](../../crates/tiny-core/src/worktrees/status.rs)); today's `held_at_scan` sees only a process that holds the output folder itself. | Code read, 2026-12-24 |
-| Merged counts a squash merge: every file the branch changed since it left the base reads the same on the base. The base is the remote's default branch as last fetched, since a local one is often behind; TinySift never fetches. A file changed again on the base later makes the branch read as not merged, which only delays the tick to one day. | Agent's choice |
+| Merged counts a squash merge: after some commit of the base every file the branch changed read as on the branch, or one commit of the base changed exactly those files by the same lines. What became of the files later does not count. The base is the remote's default branch as last fetched, since a local one is often behind; TinySift never fetches. Checked on 2026-12-25 against this repository: all 57 squash merges since #222 read as merged and none of the 10 open pull requests did, where comparing with the base's newest state alone found 5. | Agent's choice |
+| A branch counts as merged only with a commit of its own: one that was only fast-forwarded, and a detached worktree resting on the base, wait the day. | Agent's choice, from D2's reason (no needless rebuilds) |
+| A main checkout is in use while a linked worktree runs on its output: one inside a Node project's folder, where `node` looks for packages upwards, or one whose own folder holds a link into the checkout. | Review, 2026-12-25 |
+| A submodule is in use while a process works in the checkout around it. A worktree with submodules waits the chosen days, since git is not asked about edits inside them. | Review, 2026-12-25 |
+| When the running processes cannot be listed, every project is in use. | Agent's choice: when in doubt, not ticked |
+| A rescan ticks the folders that became Safe since the last scan, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared. | Review, 2026-12-25 |
+| No confirmation that takes a virtualenv says that apps and tools make its items again. | Review, 2026-12-25 |
 | The squash test is a function of its own and never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses a worktree, here it costs a rebuild. | Agent's choice |
 | The squash test only reads: no `git commit-tree` and no `git merge-tree --write-tree`, which write objects into the repository, and only the inspect-only options of [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs). | Follows the existing rule for git calls |
 | Settings › Clean's `Build output is idle after` (7, 14 or 30 days) keeps deciding main checkouts. The 4 hours and the 1 day are fixed. | Agent's choice: no new setting |
-| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, and never ticked outside git. | Agent's choice |
+| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git, and in use while a process works in its project. | Agent's choice |
 | A folder's Smart Clean, which already has both groups, follows the same rule. | One rule in core |
 | Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
@@ -97,7 +103,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 1. Core tests over temporary repositories with set times, one per line of the rule's table, on both sides of 4 hours, 1 day and the
    chosen days; an uncommitted file edited an hour ago keeps a project in use, and one edited two days ago does not.
-2. Core tests for merged: a merge commit, a squash merge, a squash merge followed by a later edit of the same file on the base, a branch with no commits of its own, a
+2. Core tests for merged: a merge commit, a squash merge, a squash merge followed by a later edit of the same file on the base, one onto a base that had changed the same file, a branch with no commits of its own, a
    stale local base beside a newer remote one, and no base at all. A test pins that a squash-merged worktree is still not `WorktreeStatus::Merged`.
 3. A core test compares the repository's object count, refs and index before and after the scan: git wrote nothing.
 4. Core and FFI tests: a project used between scan and run, by a file edit or by a process starting in it, is skipped with its reason and
@@ -126,6 +132,9 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 ## Status
 
+- Measured on the owner's Mac (2026-12-25 03:35 UTC, read-only, before the squash test above): 19.4 GB of build output, none of it ticked,
+  because every worktree had been used within the day and merged ones were not recognised. The scan took 28 s with build output and 18 s
+  without, on a busy Mac.
 - Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
 - Next: the High review, then the native checks when the owner asks for a run (AC5 to AC8).
 - Blockers: none. The owner approved the picture on 2026-12-24.

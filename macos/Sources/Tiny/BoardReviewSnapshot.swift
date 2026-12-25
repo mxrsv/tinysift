@@ -41,7 +41,7 @@ extension Main {
         let opened: String? = switch scene {
         case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
         case .boardReviewItemsModels: "models"
-        case .boardReviewBuildOutput: SmartCleanCards.projectOutputID
+        case .boardReviewBuildOutput: CleanCatalog.projectOutputID
         default: nil
         }
         if kept { BoardFixture.lastScan(BoardFixture.cleanBytes, at: BoardFixture.twoDaysAgo).save(to: cleanDefaults) }

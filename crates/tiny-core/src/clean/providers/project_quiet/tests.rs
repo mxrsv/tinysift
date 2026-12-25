@@ -9,13 +9,20 @@ use crate::clean::providers::node_modules::NodeModules;
 use crate::clean::providers::project_activity::GIT;
 use crate::clean::providers::python_caches::PythonCaches;
 use crate::clean::providers::CleanProvider;
+use crate::clean::types::CleanItem;
 use crate::options::CleanOptions;
 use crate::runner::{CommandError, CommandOutcome, CommandOutput, RealRunner};
 
 thread_local! {
-    /// Stands in for the machine's processes; `None` reads the real ones.
+    /// Stands in for the machine's processes; `None` reads the real ones, whose
+    /// work a test cannot know.
     pub(super) static WORKING_DIRECTORIES: RefCell<Option<Vec<PathBuf>>> =
-        const { RefCell::new(None) };
+        RefCell::new(Some(elsewhere()));
+}
+
+/// Processes run, none in a project.
+fn elsewhere() -> Vec<PathBuf> {
+    vec![PathBuf::from("/")]
 }
 
 const HOUR: u64 = 3_600;
@@ -90,6 +97,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new(GIT)
         .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
         .args(["-c", "protocol.file.allow=always"])
+        // Its maintenance would go on working in the fixture after git ended.
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .arg("-C")
         .arg(dir)
         .args(args)
@@ -110,6 +119,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
 fn commit(dir: &Path, message: &str) {
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "-m", message]);
+}
+
+fn commit_file(dir: &Path, file: &str) {
+    fs::write(dir.join(file), "x\n").unwrap();
+    commit(dir, file);
 }
 
 /// Sets a path's modification time to `ago` seconds before now.
@@ -357,6 +371,137 @@ fn a_process_working_inside_keeps_a_project_in_use_and_costs_no_git() {
 }
 
 #[test]
+fn processes_that_cannot_be_listed_leave_every_project_in_use() {
+    let repo = Repo::new();
+    let tree = repo.branch("unlisted");
+    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    let (risk, evidence) = judged(&tree);
+    assert_eq!(risk, RiskLevel::Review);
+    assert!(!evidence.contains(&Evidence::WorkedIn), "nobody was seen");
+}
+
+/// A worktree may have no packages of its own: node finds the main checkout's
+/// in the folders above, and agents' tools link to them.
+#[test]
+fn a_main_checkout_is_in_use_while_a_worktree_runs_on_its_output() {
+    let repo = Repo::new();
+    let main = repo.main();
+    fs::create_dir(main.join("node_modules")).unwrap();
+    let inside = main.join(".claude/worktrees/inside");
+    git(&main, &["worktree", "add", "-q", inside.to_str().unwrap()]);
+    let beside = repo.worktree("beside");
+    let quiet = || {
+        rest(&main);
+        rest(&inside);
+        rest(&beside);
+    };
+    quiet();
+    used(&beside, HOUR);
+    assert_eq!(risk(&main), RiskLevel::Safe, "it has its own packages");
+    WORKING_DIRECTORIES.set(Some(vec![beside.clone()]));
+    assert_eq!(risk(&main), RiskLevel::Safe, "and a process of its own");
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
+
+    used(&inside, HOUR);
+    assert_eq!(risk(&main), RiskLevel::Review, "node looks upwards");
+    let python = main.join("pyproject.toml");
+    commit_file(&main, "pyproject.toml");
+    quiet();
+    touch(&python, LONG_AGO);
+    used(&inside, HOUR);
+    let project = Project::of_manifest(&python).unwrap();
+    let ctx = ScanContext::unchecked();
+    let (python_risk, _) = judge(&RealRunner, project, DAYS, &ctx).unwrap();
+    assert_eq!(python_risk, RiskLevel::Safe, "only node does");
+
+    quiet();
+    std::os::unix::fs::symlink(main.join("node_modules"), beside.join("node_modules")).unwrap();
+    assert_eq!(risk(&main), RiskLevel::Safe, "linked, and quiet as well");
+    used(&beside, HOUR);
+    assert_eq!(risk(&main), RiskLevel::Review, "linked, and in use");
+    used(&beside, LONG_AGO);
+    WORKING_DIRECTORIES.set(Some(vec![beside.clone()]));
+    let (busy, evidence) = judged(&main);
+    assert_eq!(busy, RiskLevel::Review);
+    assert_eq!(evidence.last(), Some(&Evidence::WorkedIn));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
+    fs::remove_dir_all(&beside).unwrap();
+    assert_eq!(risk(&main), RiskLevel::Safe, "a worktree that is gone");
+}
+
+#[test]
+fn a_repository_inside_a_work_tree_counts_as_work_there() {
+    let repo = Repo::new();
+    let tree = repo.branch("outer");
+    let nested = tree.join("vendor/nested");
+    fs::create_dir_all(&nested).unwrap();
+    git(&nested, &["init", "-q", "-b", "main"]);
+    commit_file(&nested, "lib.js");
+    let quiet = || {
+        for path in [nested.join("lib.js"), nested.clone(), tree.join("vendor")] {
+            touch(&path, LONG_AGO);
+        }
+        let admin = admin_dir(&nested).unwrap();
+        touch(&admin.join("HEAD"), LONG_AGO);
+        touch(&admin.join("index"), LONG_AGO);
+    };
+    quiet();
+    assert_eq!(risk(&tree), RiskLevel::Safe);
+    fs::write(nested.join("lib.js"), "edited\n").unwrap();
+    assert_eq!(risk(&tree), RiskLevel::Review, "edited inside it");
+}
+
+#[test]
+fn a_submodule_and_its_checkout_share_their_work() {
+    let repo = Repo::new();
+    let library = repo.root().join("library");
+    fs::create_dir(&library).unwrap();
+    git(&library, &["init", "-q", "-b", "main"]);
+    commit_file(&library, "package.json");
+    let main = repo.main();
+    git(
+        &main,
+        &[
+            "submodule",
+            "--quiet",
+            "add",
+            library.to_str().unwrap(),
+            "lib",
+        ],
+    );
+    commit(&main, "a submodule");
+    rest(&main);
+    let module = main.join("lib");
+    rest(&module);
+    assert_eq!(risk(&module), RiskLevel::Safe);
+    WORKING_DIRECTORIES.set(Some(vec![main.clone()]));
+    let (busy, evidence) = judged(&module);
+    assert_eq!(busy, RiskLevel::Review, "work around it");
+    assert_eq!(evidence.last(), Some(&Evidence::WorkedIn));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
+    // git leaves edits inside a submodule out, so hours are not enough.
+    let tree = repo.branch("with-submodule");
+    repo.merge("with-submodule");
+    used(&tree, 2 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Review, "merged, two days ago");
+    used(&tree, 8 * DAY);
+    assert_eq!(risk(&tree), RiskLevel::Safe, "the days of a main checkout");
+}
+
+#[test]
+fn an_answer_for_some_days_is_not_one_for_others() {
+    let repo = Repo::new();
+    let main = repo.main();
+    used(&main, 10 * DAY);
+    fs::write(main.join("app.js"), "edited\n").unwrap();
+    let ctx = ScanContext::unchecked();
+    for days in [30, 7] {
+        let (risk, _) = judge_tree(&RealRunner, &main, days, &ctx);
+        assert_eq!(risk, RiskLevel::Review, "{days} days");
+    }
+}
+
+#[test]
 fn merged_means_the_default_branch_has_the_work() {
     let merged_now = |tree: &Path| {
         rest(tree);
@@ -374,6 +519,9 @@ fn merged_means_the_default_branch_has_the_work() {
 
     let idle = repo.worktree("no-commits");
     assert!(!merged_now(&idle), "no commits of its own");
+    commit_file(&repo.main(), "later.js");
+    git(&idle, &["merge", "-q", "--ff-only", "main"]);
+    assert!(!merged_now(&idle), "pulled along, still none of its own");
 
     let squashed = repo.worktree("squashed");
     fs::write(squashed.join("app.js"), "squashed\n").unwrap();
@@ -384,7 +532,7 @@ fn merged_means_the_default_branch_has_the_work() {
     commit(&repo.main(), "later work elsewhere");
     assert!(merged_now(&squashed), "a squash merge");
     // Never the status that ticks a whole worktree for the Trash.
-    assert!(!merged_with_own_commits(
+    assert!(!crate::worktrees::status::merged(
         &RealRunner,
         squashed.to_str().unwrap(),
         "squashed",
@@ -392,7 +540,28 @@ fn merged_means_the_default_branch_has_the_work() {
     ));
     fs::write(repo.main().join("app.js"), "edited again\n").unwrap();
     commit(&repo.main(), "the same file");
-    assert!(!merged_now(&squashed), "the base moved on");
+    assert!(merged_now(&squashed), "whatever became of it later");
+
+    // The base had already changed the same file when the squash landed.
+    fs::write(repo.main().join("app.js"), "one\ntwo\nthree\nfour\n").unwrap();
+    commit(&repo.main(), "a longer file");
+    let behind = repo.worktree("behind");
+    let not_taken = repo.worktree("not-taken");
+    for tree in [&behind, &not_taken] {
+        fs::write(tree.join("app.js"), "one\ntwo\nthree\nFOUR\n").unwrap();
+        fs::write(tree.join("image"), [0, 1, 2]).unwrap();
+        commit(tree, "work");
+    }
+    fs::write(repo.main().join("app.js"), "ONE\ntwo\nthree\nfour\n").unwrap();
+    commit(&repo.main(), "its first line");
+    fs::write(not_taken.join("image"), [0, 9, 9]).unwrap();
+    commit(&not_taken, "another image");
+    assert!(!merged_now(&behind), "not merged yet");
+    fs::write(repo.main().join("app.js"), "ONE\ntwo\nthree\nFOUR\n").unwrap();
+    fs::write(repo.main().join("image"), [0, 1, 2]).unwrap();
+    commit(&repo.main(), "the squash");
+    assert!(merged_now(&behind), "the same lines on another base");
+    assert!(!merged_now(&not_taken), "the same files, another image");
 
     let detached = repo.root().join("detached");
     git(
@@ -501,7 +670,7 @@ fn a_project_used_since_the_scan_is_skipped() {
     let repo = Repo::new();
     let tree = repo.branch("since");
     fs::create_dir(tree.join("node_modules")).unwrap();
-    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
     let provider = NodeModules::with_options(&options(&repo.root()), Arc::new(RealRunner));
     let found = provider.discover(&ScanContext::unchecked()).unwrap();
     let item = found
@@ -517,7 +686,7 @@ fn a_project_used_since_the_scan_is_skipped() {
         provider.recheck_idle(item, &run),
         Err(USED_SINCE.to_string())
     );
-    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
     fs::write(tree.join("app.js"), "edited\n").unwrap();
     assert_eq!(
         provider.recheck_idle(item, &ScanContext::unchecked()),
@@ -531,7 +700,8 @@ fn a_project_used_since_the_scan_is_skipped() {
 fn a_real_process_is_seen_working() {
     let repo = Repo::new();
     let tree = repo.branch("process");
-    assert_eq!(risk(&tree), RiskLevel::Safe);
+    WORKING_DIRECTORIES.set(None);
+    assert_eq!(judged(&tree).0, RiskLevel::Safe, "{:?}", judged(&tree));
     let mut child = Command::new("/bin/sleep")
         .arg("30")
         .current_dir(&tree)
@@ -557,7 +727,7 @@ fn a_virtualenv_keeps_the_other_rule() {
     fs::create_dir(tree.join("node_modules")).unwrap();
     fs::create_dir(tree.join(".venv")).unwrap();
     fs::write(tree.join(".venv/pyvenv.cfg"), "home = x").unwrap();
-    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
     let options = options(&tree);
     let runner: Arc<dyn CommandRunner> = Arc::new(RealRunner);
     let providers: [Box<dyn CleanProvider>; 2] = [
@@ -578,6 +748,49 @@ fn a_virtualenv_keeps_the_other_rule() {
     );
 }
 
+/// What the scan ticks the run takes: a virtualenv is judged again by the days
+/// chosen, not the CLI's, and never goes while a process works in its project.
+#[test]
+fn a_virtualenv_is_judged_again_as_the_scan_judged_it() {
+    let repo = Repo::new();
+    let main = repo.main();
+    commit_file(&main, "pyproject.toml");
+    let outside = repo.root().join("outside");
+    for folder in [&main, &outside] {
+        fs::create_dir_all(folder.join(".venv")).unwrap();
+        fs::write(folder.join(".venv/pyvenv.cfg"), "home = x").unwrap();
+    }
+    fs::write(outside.join("pyproject.toml"), "").unwrap();
+    touch(&main.join("pyproject.toml"), 10 * DAY);
+    let options = options(&repo.root());
+    assert!(options.idle_days > 10 && options.build_output_safe_days < 10);
+    let provider = PythonCaches::with_options(&options, Arc::new(RealRunner));
+    let ask = || {
+        let mut found = provider.discover(&ScanContext::unchecked()).unwrap();
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        <[CleanItem; 2]>::try_from(found).unwrap()
+    };
+    let again = |item: &CleanItem| provider.recheck_idle(item, &ScanContext::unchecked());
+    let used_since = Err(USED_SINCE.to_string());
+
+    let [inside, loose] = ask();
+    assert_eq!(inside.risk, RiskLevel::Safe);
+    assert_eq!(again(&inside), Ok(()));
+    // Ticked by hand, like other output that is not Safe.
+    assert_eq!(loose.risk, RiskLevel::Review);
+    assert_eq!(again(&loose), Ok(()));
+
+    WORKING_DIRECTORIES.set(Some(vec![main.clone(), outside.clone()]));
+    assert_eq!(again(&inside), used_since);
+    assert_eq!(again(&loose), used_since);
+    for item in ask() {
+        assert_eq!(item.risk, RiskLevel::Review);
+        assert!(item.evidence.contains(&Evidence::WorkedIn));
+        assert!(!item.evidence.contains(&Evidence::NotGitRepo));
+        assert_eq!(again(&item), Ok(()), "ticked by hand all the same");
+    }
+}
+
 /// A `__pycache__` follows the rule with no manifest beside it, and stays
 /// when its project came back into use.
 #[test]
@@ -588,7 +801,7 @@ fn a_pycache_follows_the_rule_without_a_manifest() {
     for folder in [&tree, &outside] {
         fs::create_dir_all(folder.join("src/__pycache__")).unwrap();
     }
-    WORKING_DIRECTORIES.set(Some(Vec::new()));
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
     let ask = |options: &CleanOptions| {
         let provider = PythonCaches::with_options(options, Arc::new(RealRunner));
         let mut found = provider.discover(&ScanContext::unchecked()).unwrap();
