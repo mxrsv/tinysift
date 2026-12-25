@@ -133,19 +133,12 @@ extension CleanState {
     }
 
     /// The build output a scan of `ids` would tick only by finding it Safe again, by path: a rescan leaves its ticks as the user left them.
-    /// Time alone makes the rest Safe (`SmartCleanBuildOutputSwitch`), so what was in use or not there yet is ticked as a first scan would.
-    /// `cleared` are the paths the user has left unticked while Safe, `carried` the ticks the scan keeps: a folder that is in use for a
-    /// while and Safe again still counts as cleared, so `cleared` in the answer goes to the next scan.
-    func settledBuildOutput(in ids: Set<String>, carried: [String: [String: FfiCleanCandidate]], cleared: Set<String>)
-        -> (settled: Set<String>, cleared: Set<String>)
-    {
+    /// Time alone makes the rest Safe (`SmartCleanBuildOutputSwitch`), so what was in use or not there yet is ticked as a first scan would,
+    /// unless the user cleared it before it came back into use (`clearedBuildOutput`).
+    func settledBuildOutput(in ids: Set<String>) -> Set<String> {
         let gone = goneIDs
-        // A category that starts again (`carriedTicks`) has nothing the user cleared.
-        let covered = categories.filter { ids.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) && carried[$0.id] != nil }
-        let safe = Set(covered.flatMap(\.candidates).filter { $0.risk == .safe && !gone.contains($0.id) }.map(\.path))
-        let ticked = Set(covered.flatMap { carried[$0.id]?.keys.map(\.self) ?? [] })
-        let left = cleared.union(safe).subtracting(ticked)
-        return (safe.union(left), left)
+        return Set(categories.filter { ids.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) }
+            .flatMap(\.candidates).filter { $0.risk == .safe && !gone.contains($0.id) }.map(\.path)).union(clearedBuildOutput)
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly

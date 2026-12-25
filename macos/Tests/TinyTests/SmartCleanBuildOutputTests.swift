@@ -19,13 +19,14 @@ import TinyEngine
         try await onlyProjectsInUseFindNothing()
         try await whatAnotherScreenTookLeavesTheGroups()
         try await aRescanTicksWhatBecameQuiet()
+        try await whatARunSkippedIsNotCleared()
         try await noConfirmationSaysAVirtualenvComesBack()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 10 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
+        print("PASS: 11 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
               + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
               + "idle and Not in git tick apart and add up to the group; Select all leaves projects in use out; a scan that found only those "
               + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
-              + "cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
+              + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
     }
 
     // MARK: Fixtures
@@ -207,6 +208,31 @@ import TinyEngine
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         }
         try check(clean.selection.contains("nm-idle"), "ticked again by the user: \(clean.selection.sorted())")
+    }
+
+    /// A run takes the ticks of what it skipped too. That is not the user's answer: once its project was in use and is quiet again, it is ticked.
+    private static func whatARunSkippedIsNotCleared() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        await clean.requestPreview()?.value
+        guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
+        let used = FfiRemovalOutcome.skipped(reason: .providerGuard, detail: "its project was used since the scan; scan again")
+        var report = T.removal([used, .deleted, .deleted])
+        report.results = [
+            FfiRemovalResult(candidateId: "nm-idle", categoryId: "node-modules", path: "/u/w/idle/node_modules", sizeBytes: 3_000 * mb, outcome: used),
+            FfiRemovalResult(candidateId: "pc-idle", categoryId: "python-caches", path: "/u/w/idle/__pycache__", sizeBytes: 40 * mb, outcome: .deleted),
+            FfiRemovalResult(candidateId: "uc-1", categoryId: "user-caches", path: "/u/Library/Caches/uc-1", sizeBytes: 2_000 * mb, outcome: .deleted),
+        ]
+        await engine.answerRemoval(with: report)
+        await clean.finishConfirmation(true, previewId: preview.previewId)?.value
+        try check(clean.selection.isEmpty && clean.clearedBuildOutput.isEmpty, "the run took the ticks: \(clean.selection.sorted())")
+        var inUse = universe()
+        inUse[0].candidates[0].risk = .review
+        for (found, ticked) in [(inUse, false), (universe(), true)] {
+            await engine.useCategories(found)
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(clean.selection.contains("nm-idle") == ticked, "in use, then quiet again: \(clean.selection.sorted())")
+        }
     }
 
     private static func noConfirmationSaysAVirtualenvComesBack() async throws {

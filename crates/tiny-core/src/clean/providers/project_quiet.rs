@@ -77,9 +77,11 @@ const PATCH: [&str; 9] = [
     "--no-ext-diff",
     "--no-textconv",
 ];
-/// How a branch's reflog names the moves that add a commit to it. A pull, a
-/// fast-forward, a reset or a rebase may only bring in the base's.
-const COMMITTING: [&str; 4] = ["commit", "cherry-pick", "revert", "am"];
+/// How a reflog names the moves that make a commit. A pull, a fast-forward, a
+/// reset or a rebase's end may only bring in the base's.
+const COMMITTING: [&str; 5] = ["commit", "cherry-pick", "revert", "am", "rebase (pick)"];
+/// The end of that name when the commit is a merge made there.
+const MERGING: &str = ": Merge made by";
 /// How many of the base's commits, the newest first, are compared line by
 /// line with a branch that changed the same files: each costs a git.
 const MOST_ALIKE: usize = 50;
@@ -286,9 +288,10 @@ fn worked_in(busy: Option<&BusyFolders>, folder: &Path) -> bool {
 }
 
 /// The other checkouts that run on output beside `manifest` in the one at
-/// `root`: those inside its folder, when node finds its packages upwards, and
-/// those whose own copy of the folder holds a link into `root`. `None` when
-/// they cannot be read.
+/// `root`, by its folder or by one above it, since a workspace's packages are
+/// reached through its root: those inside such a folder, when node finds its
+/// packages upwards, and those whose own copy of it holds a link into `root`.
+/// `None` when they cannot be read.
 fn borrowers(root: &Path, manifest: &Path, ctx: &ScanContext<'_>) -> Option<Vec<PathBuf>> {
     let folder = fs::canonicalize(manifest.parent()?).ok()?;
     let root = fs::canonicalize(root).ok()?;
@@ -300,50 +303,75 @@ fn borrowers(root: &Path, manifest: &Path, ctx: &ScanContext<'_>) -> Option<Vec<
         .entry(repository)
         .or_insert_with_key(|repository| checkouts(repository))
         .as_ref()?;
-    let borrows = |checkout: &&PathBuf| {
-        **checkout != root
-            && ((node && checkout.starts_with(&folder))
-                || links_into(&checkout.join(within), &root, checkout))
-    };
-    Some(checkouts.iter().filter(borrows).cloned().collect())
+    let mut found = Vec::new();
+    for checkout in checkouts.iter().filter(|checkout| **checkout != root) {
+        for at in within.ancestors() {
+            let above = root.join(at);
+            let packages = || at == within || exists(&above.join("node_modules"));
+            if (node && checkout.starts_with(&above) && packages())
+                || links_into(&checkout.join(at), &root, checkout)?
+            {
+                found.push(checkout.clone());
+                break;
+            }
+        }
+    }
+    Some(found)
 }
 
 /// Every checkout of the repository at `git_dir`: the main one, where it is
-/// the folder around it, and the linked worktrees still there.
+/// the folder around it and not bare, and the linked worktrees still there.
+/// What git skips, or would prune, is none.
 fn checkouts(git_dir: &Path) -> Option<Vec<PathBuf>> {
     let mut found = Vec::new();
-    if git_dir.file_name().is_some_and(|name| name == ".git") {
+    let named = git_dir.file_name().is_some_and(|name| name == ".git");
+    if named && exists(&git_dir.join("index")) {
         found.push(fs::canonicalize(git_dir.parent()?).ok()?);
     }
     let entries = match fs::read_dir(git_dir.join("worktrees")) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Some(found),
+        Err(e) if is_gone(&e) => return Some(found),
         Err(_) => return None,
     };
     for entry in entries {
         let entry = entry.ok()?.path();
-        let pointer = fs::read_to_string(entry.join("gitdir")).ok()?;
-        match fs::canonicalize(entry.join(pointer.trim()).parent()?) {
-            Ok(worktree) => found.push(worktree),
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
+        // The worktree's own `.git`.
+        let pointer = fs::read_to_string(entry.join("gitdir"))
+            .and_then(|pointer| fs::canonicalize(entry.join(pointer.trim())));
+        match pointer {
+            Ok(dot_git) => found.push(dot_git.parent()?.to_path_buf()),
+            Err(e) if is_gone(&e) => {}
             Err(_) => return None,
         }
     }
     Some(found)
 }
 
-/// Whether `folder` directly holds a link that leads into `root` and not into
-/// `checkout`, a worktree that may be inside it.
-fn links_into(folder: &Path, root: &Path, checkout: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return false;
+/// Whether `folder` directly holds a link to a folder in `root` that is not in
+/// `checkout`, a worktree that may be inside it. `None` when it cannot be read.
+fn links_into(folder: &Path, root: &Path, checkout: &Path) -> Option<bool> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if is_gone(&e) => return Some(false),
+        Err(_) => return None,
     };
     let its_own = |target: &Path| checkout.starts_with(root) && target.starts_with(checkout);
-    entries
+    let linked = entries
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
         .filter_map(|entry| fs::canonicalize(entry.path()).ok())
-        .any(|target| target.starts_with(root) && !its_own(&target))
+        .filter(|target| target.starts_with(root) && !its_own(target))
+        // Output is a folder; a linked `.env` runs on none.
+        .any(|target| fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()));
+    Some(linked)
+}
+
+fn exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn is_gone(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
 }
 
 /// `least` is the shortest quiet the caller asks about, in seconds.
@@ -422,7 +450,7 @@ fn read_work_tree(
         let Some(path) = change.get(CODE_LEN..) else {
             return Ok(tree);
         };
-        if path.ends_with('/') && holds_repository(&root.join(path)) {
+        if path.ends_with('/') && exists(&root.join(path).join(".git")) {
             nested.push(root.join(path));
             continue;
         }
@@ -440,13 +468,15 @@ fn read_work_tree(
     };
     let submodules = gitlinks(&staged).into_iter();
     let submodules = submodules.map(|(_, path)| root.join(path));
-    nested.extend(submodules.filter(|path| holds_repository(path)));
+    nested.extend(submodules.filter(|path| exists(&path.join(".git"))));
+    let repository_of = |path: &Path| locate(path).map(|location| location.git_dir);
     let Ok(real_root) = fs::canonicalize(root) else {
         return Ok(tree);
     };
     for repository in nested {
-        // A worktree is a project of its own; `borrowers` asks where it is not.
-        if is_linked_worktree(&repository) {
+        // A worktree of the same repository is a project of its own;
+        // `borrowers` asks where it is not.
+        if is_linked_worktree(&repository) && repository_of(&repository) == repository_of(root) {
             continue;
         }
         // A link may lead back out, and round again.
@@ -468,10 +498,6 @@ fn read_work_tree(
     Ok(tree)
 }
 
-fn holds_repository(folder: &Path) -> bool {
-    fs::symlink_metadata(folder.join(".git")).is_ok()
-}
-
 /// The folder holding the work tree's own `HEAD` and index.
 fn admin_dir(root: &Path) -> Option<PathBuf> {
     let dot_git = root.join(".git");
@@ -488,7 +514,7 @@ fn changed_at(root: &Path, file: &str) -> Option<i64> {
     while path != root {
         match fs::symlink_metadata(&path) {
             Ok(_) => break,
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Err(e) if is_gone(&e) => {
                 path.pop();
             }
             Err(_) => return None,
@@ -544,19 +570,20 @@ fn is_merged(runner: &dyn CommandRunner, root: &Path, ctx: &ScanContext<'_>) -> 
     };
     let (head, fork) = (head.trim(), fork.trim());
     if head == fork {
-        // Everything here is on the base. Unless its last commit was made on
-        // this branch it was never merged: it started there, was pulled along
-        // or was reset.
+        // Everything here is on the base. Unless its last commit was made here
+        // it was never merged: it started there, was pulled along or was reset.
         let Some(branch) = branch else {
             return Ok(false);
         };
         let reference = format!("refs/heads/{branch}");
-        let moves = ask(&["log", "-g", "--format=%H %gs", &reference, "--"])?;
+        let moves = ask(&["log", "-g", "--format=%H %gs", &reference, "HEAD", "--"])?;
         return Ok(moves.is_some_and(|moves| {
             moves
                 .lines()
                 .filter_map(|line| line.strip_prefix(head)?.strip_prefix(' '))
-                .any(|how| COMMITTING.iter().any(|own| how.starts_with(own)))
+                .any(|how| {
+                    how.contains(MERGING) || COMMITTING.iter().any(|own| how.starts_with(own))
+                })
         }));
     }
     let own = ask(&[&["diff-tree", "-r"], &BLOBS[..], &[fork, head, "--"]].concat())?;
