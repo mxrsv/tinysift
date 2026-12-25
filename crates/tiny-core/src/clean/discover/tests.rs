@@ -12,6 +12,8 @@ fn opts() -> CleanOpts {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         root: None,
     }
 }

@@ -271,6 +271,7 @@ pub struct FocusOpts {
 
 impl From<&CleanOpts> for tiny_core::options::CleanOptions {
     fn from(value: &CleanOpts) -> Self {
+        let names = |ids: &[&str]| value.category.iter().any(|c| ids.contains(&c.as_str()));
         Self {
             category: value.category.clone(),
             include_review: value.include_review,
@@ -283,6 +284,10 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
             include_trash: false,
             tool_commands: false,
             measure_held: false,
+            // Naming one of them asks for it: its scan reads other apps'
+            // containers, which can make macOS ask for the terminal.
+            web_app_profiles: names(&["app-offline-data"]),
+            app_containers: names(&["sandbox-caches", "group-caches"]),
             // The CLI has no folder flag yet; it scans the home's project folders.
             root: None,
         }

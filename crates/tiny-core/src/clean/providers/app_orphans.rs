@@ -136,7 +136,10 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
         match id.trim() {
             "" | ATTR_NULL if path.trim().is_empty() => {}
             "" | ATTR_NULL => apps.unidentified.push(path.trim().into()),
-            id => apps.ids.push(id.to_string()),
+            id => {
+                apps.ids.push(id.to_string());
+                apps.found.push((path.trim().into(), id.to_string()));
+            }
         }
     }
     Ok(apps)
@@ -146,6 +149,8 @@ pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<Spotlig
 #[derive(Debug, Default)]
 pub(crate) struct SpotlightApps {
     pub ids: Vec<String>,
+    /// Each application's bundle with its identifier.
+    pub found: Vec<(std::path::PathBuf, String)>,
     /// The applications it has no identifier for.
     pub unidentified: Vec<std::path::PathBuf>,
 }

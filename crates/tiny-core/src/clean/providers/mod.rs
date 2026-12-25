@@ -15,6 +15,8 @@ pub mod agent_releases;
 pub mod agent_transcripts;
 pub mod ai_models;
 pub mod android_sdk;
+pub mod app_containers;
+pub mod app_offline_data;
 pub mod app_orphans;
 pub mod browser_caches;
 pub mod browser_offline_data;
@@ -60,6 +62,7 @@ pub mod trash;
 pub mod user_caches;
 pub mod user_logs;
 pub mod vscode;
+mod web_profiles;
 pub mod xcode;
 
 /// Top-level grouping for the hierarchical picker. Source of truth lives in
@@ -121,6 +124,8 @@ pub fn category_family(category_id: &str) -> Family {
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
         "electron-app-caches" => Family::System,
+        "sandbox-caches" | "group-caches" => Family::System,
+        "app-offline-data" => Family::UserStorage,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
         "macos-installers" => Family::System,
@@ -161,6 +166,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
             Some(ComesBack::AppRecreates)
         }
         "electron-app-caches" => Some(ComesBack::AppRecreates),
+        "sandbox-caches" | "group-caches" => Some(ComesBack::AppRecreates),
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
@@ -178,7 +184,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "app-orphans" => Some(ComesBack::TrashOnly),
         // Sites download their offline copies again, but files a user
         // saved for offline reading are gone: only the Trash restores them.
-        "browser-offline-data" => Some(ComesBack::TrashOnly),
+        "browser-offline-data" | "app-offline-data" => Some(ComesBack::TrashOnly),
         "time-machine-local" | "trash" | "docker-volumes" => Some(ComesBack::NotRecoverable),
         _ => None,
     }
@@ -251,6 +257,13 @@ pub trait CleanProvider {
     /// `None` means no app gating.
     fn requires_app_quit(&self) -> Option<&'static str> {
         None
+    }
+
+    /// False when a scan with `opts` must not run this category, named or
+    /// not: it reads what macOS asks the person about, or what a client has
+    /// not said it shows.
+    fn allowed_by(&self, _opts: &crate::options::CleanOptions) -> bool {
+        true
     }
 
     /// Every process name that must NOT be running before discover/execute:
@@ -426,11 +439,24 @@ pub fn all_providers_with(
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
     let pins = toolchains::PinWalk::new(dev_search_roots());
+    // One pass over the running processes for the categories of apps' own folders.
+    let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
+    // One question to Spotlight for the two categories of containers.
+    let installed = app_containers::InstalledApps::new(runner.clone());
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
         Box::new(user_caches::UserCaches::with_runner(runner.clone())),
-        Box::new(electron_app_caches::ElectronAppCaches::new()),
+        Box::new(electron_app_caches::ElectronAppCaches::with_options(
+            opts,
+            open_files.clone(),
+        )),
+        Box::new(app_offline_data::AppOfflineData::new(open_files.clone())),
+        Box::new(app_containers::SandboxCaches::new(
+            installed.clone(),
+            open_files.clone(),
+        )),
+        Box::new(app_containers::GroupCaches::new(installed, open_files)),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
@@ -566,6 +592,9 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-derived",
         "user-caches",
         "electron-app-caches",
+        "app-offline-data",
+        "sandbox-caches",
+        "group-caches",
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",

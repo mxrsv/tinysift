@@ -62,14 +62,20 @@ pub struct LiveBundles<'r> {
 
 impl RunningBundles for LiveBundles<'_> {
     fn bundle_ids(&self) -> Result<Vec<String>, String> {
-        let bundles = running_app_bundles();
-        let mut ids = Vec::new();
-        for bundle in bundles {
+        Ok(self.apps()?.into_iter().map(|(id, _)| id).collect())
+    }
+}
+
+impl LiveBundles<'_> {
+    /// The bundle id of each app that runs, with its bundle.
+    pub(crate) fn apps(&self) -> Result<Vec<(String, PathBuf)>, String> {
+        let mut apps = Vec::new();
+        for bundle in running_app_bundles() {
             if let Some(id) = self.bundle_id(&bundle)? {
-                ids.push(id);
+                apps.push((id, bundle));
             }
         }
-        Ok(ids)
+        Ok(apps)
     }
 }
 

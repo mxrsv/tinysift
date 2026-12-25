@@ -519,7 +519,19 @@ toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or vers
 and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
 (`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
 `SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
-`chat-caches`, `vscode` and `streaming-caches` list, are left to them.
+`chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
+profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
+and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
+`CacheStorage` of the same folders, Trash only.
+
+**App containers.** `sandbox-caches` and `group-caches`
+([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
+`~/Library/Group Containers`, where macOS asks the person about a program without Full Disk Access. They run only when the caller sets
+`CleanOptions::app_containers`, even when named (`CleanProvider::allowed_by`): the app sets it while it observes the access, `sift` when
+`--category` names one. A container is offered only for an installed app (one Spotlight query for both), entry by entry of its one
+`Library/Caches`; a group, only for an installed vendor. `KEPT_APPS` names the apps whose cache may be the only copy or whose loss locks the
+person out. An app of theirs that runs, or a file open inside, holds the entries at scan (`note_held`) and refuses them at
+removal; an unreadable process list refuses too.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or

@@ -48,6 +48,16 @@ pub struct FfiCleanOptions {
     /// so set it only where the size is shown.
     #[uniffi(default = false)]
     pub measure_held: bool,
+    /// Also look in the web profiles apps nest in their data folders
+    /// (`electron-app-caches`) and list their offline copies
+    /// (`app-offline-data`).
+    #[uniffi(default = false)]
+    pub web_app_profiles: bool,
+    /// Read other apps' containers (`sandbox-caches`, `group-caches`). Set it
+    /// only with Full Disk Access seen on: without it macOS asks the person.
+    /// Off, the two are not scanned even when named.
+    #[uniffi(default = false)]
+    pub app_containers: bool,
 }
 
 /// One category a scan with the same options can return, known before the
@@ -591,6 +601,8 @@ impl From<FfiCleanOptions> for CleanOptions {
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
             measure_held: options.measure_held,
+            web_app_profiles: options.web_app_profiles,
+            app_containers: options.app_containers,
             // Only `clean_discover_in` sets a folder, once it checked it.
             root: None,
         }

@@ -132,21 +132,20 @@ fn filter_providers(
     opts: &CleanOpts,
     all: Vec<Box<dyn CleanProvider>>,
 ) -> Vec<Box<dyn CleanProvider>> {
+    let all = all.into_iter().filter(|p| p.allowed_by(opts));
     if !opts.category.is_empty() {
         return all
-            .into_iter()
             .filter(|p| opts.category.iter().any(|c| c == p.id()))
             .collect();
     }
-    all.into_iter()
-        .filter(|p| match p.risk() {
-            RiskLevel::Safe => true,
-            RiskLevel::Review => opts.include_review,
-            RiskLevel::Destructive => {
-                opts.include_destructive || (opts.include_trash && p.desktop_empties_trash())
-            }
-        })
-        .collect()
+    all.filter(|p| match p.risk() {
+        RiskLevel::Safe => true,
+        RiskLevel::Review => opts.include_review,
+        RiskLevel::Destructive => {
+            opts.include_destructive || (opts.include_trash && p.desktop_empties_trash())
+        }
+    })
+    .collect()
 }
 
 pub fn validate_options(opts: &CleanOpts) -> Result<()> {

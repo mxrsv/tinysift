@@ -64,6 +64,20 @@ pub struct CleanOptions {
     #[serde(default)]
     pub measure_held: bool,
 
+    /// Also look for web caches in the profiles a Chromium-based app keeps
+    /// inside its data folder (`electron-app-caches`), and list such apps'
+    /// offline copies (`app-offline-data`). The CLI sets it only when the
+    /// second is named.
+    #[serde(default)]
+    pub web_app_profiles: bool,
+
+    /// Read other apps' containers (`sandbox-caches`, `group-caches`). macOS
+    /// asks the person when a program without Full Disk Access does that, so
+    /// the desktop sets it only with the access seen on, and the CLI only
+    /// when one of the two is named.
+    #[serde(default)]
+    pub app_containers: bool,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -121,6 +135,8 @@ impl Default for CleanOptions {
             include_trash: false,
             tool_commands: false,
             measure_held: false,
+            web_app_profiles: false,
+            app_containers: false,
             root: None,
         }
     }

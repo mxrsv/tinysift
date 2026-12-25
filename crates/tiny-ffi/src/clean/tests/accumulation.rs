@@ -365,6 +365,8 @@ fn the_category_list_reaches_core_options() {
         include_trash: true,
         tool_commands: true,
         measure_held: true,
+        web_app_profiles: false,
+        app_containers: false,
     };
     let options = CleanOptions::from(options);
     assert_eq!(options.category, ["a"]);
