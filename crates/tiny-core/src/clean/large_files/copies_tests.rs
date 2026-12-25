@@ -418,3 +418,22 @@ fn an_mp4_with_a_box_larger_than_the_file_has_no_facts() {
     bytes.splice(at + 8..at + 8, (1u64 << 48).to_be_bytes());
     assert!(read_video_facts(&home.put("big-box64.mp4", &bytes)).is_none());
 }
+
+/// A folder reached under two spellings shows one file twice.
+#[test]
+fn one_file_met_twice_is_no_copy_of_itself() {
+    let home = Home::new();
+    let first = home.mp4("Raw/talk.mp4", Clip::new(10_000));
+    let again = home.root.join("raw2/talk.mp4");
+    fs::create_dir_all(again.parent().unwrap()).unwrap();
+    fs::hard_link(&first, &again).unwrap();
+    let seen = [first, again].map(|path| {
+        let meta = fs::symlink_metadata(&path).unwrap();
+        super::copies::VideoEntry {
+            bytes: meta.len(),
+            fingerprint: PathFingerprint::of(&meta),
+            path,
+        }
+    });
+    assert!(super::copies::find_pairs(&seen).is_empty());
+}

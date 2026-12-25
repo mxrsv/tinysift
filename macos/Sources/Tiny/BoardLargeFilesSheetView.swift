@@ -335,7 +335,7 @@ struct BoardLargeFilesSheetView: View {
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
                         action: actions.move) {
             if sheet.hiddenPicks != nil {
-                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind and age, at a size that shows every selected file")
+                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind\(files.listedWider ? " and age" : ""), at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
                 BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)

@@ -100,14 +100,6 @@ pub(super) fn in_project_reason(kind: &str, repo: &Path) -> String {
     format!("{kind} in project {project} · git has no copy")
 }
 
-/// "SKETCHBOOK package", for a document package with no name of its own.
-pub(super) fn package_kind(extension: Option<&str>) -> String {
-    match extension {
-        Some(extension) => format!("{} package", extension.to_uppercase()),
-        None => "Package".to_string(),
-    }
-}
-
 /// Group 4's age in days and the verb that names its fact, `None` while the
 /// file is too recent. Spotlight's date wins only when it is newer, and
 /// then the sentence says "used", because that is the fact it checked.

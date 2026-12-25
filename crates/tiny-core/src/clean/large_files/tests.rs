@@ -410,7 +410,7 @@ fn a_package_moves_only_while_it_holds_what_the_scan_saw() {
     });
     let mut plan = run.plan(&[&packages[0], &packages[1]]);
     for planned in &mut plan {
-        planned.package = super::packages::stamp(&planned.path, None);
+        planned.package = super::packages::stamp(&planned.path, None).ok();
         assert!(planned.package.is_some());
     }
     fs::write(packages[1].join("Media/take.wav"), vec![7u8; MB]).unwrap();

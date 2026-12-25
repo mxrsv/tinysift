@@ -46,7 +46,8 @@ import TinyEngine
     private static func theSwitchDecidesWhatIsAskedAndSaid() async throws {
         let (off, offEngine) = await scanned(wider: false)
         var sheet = BoardLargeFilesSheet.make(files: off, folder: nil, now: now)
-        try check(await offEngine.scanWider == [false], "a release asks for the rules it had")
+        let offAsked = await offEngine.scanWider
+        try check(offAsked == [false], "a release asks for the rules it had")
         try check(sheet.ageLabel == nil && sheet.leftOut == nil, "and draws neither the age filter nor the left-out line")
         try check(BoardLargeFilesSheet.otherLargeNote(off).hasSuffix("not changed for 90 days"), "its group still names the age rule")
         off.setAgeFilter(.year)
@@ -54,7 +55,8 @@ import TinyEngine
 
         let (on, onEngine) = await scanned(wider: true, unchecked: ["/Users/alice/code/app"])
         sheet = BoardLargeFilesSheet.make(files: on, folder: nil, now: now)
-        try check(await onEngine.scanWider == [true], "the switch asks core for the wider rules")
+        let onAsked = await onEngine.scanWider
+        try check(onAsked == [true], "the switch asks core for the wider rules")
         try check(sheet.ageLabel == "Any age", "the age filter starts on any age")
         try check(sheet.leftOut?.places.last?.why.hasPrefix("app. ") == true, "a project git could not check is named")
         try check(!BoardLargeFilesSheet.otherLargeNote(on).contains("90"), "no age rule is claimed")

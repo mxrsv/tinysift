@@ -27,6 +27,7 @@ struct Rule {
 /// `dist`.
 const PROJECT_FILES: &[&str] = &[
     "package.json",
+    "tsconfig.json",
     "Cargo.toml",
     "Package.swift",
     "Podfile",
@@ -81,6 +82,12 @@ const RULES: &[Rule] = &[
     },
     Rule {
         name: "venv",
+        beside: &[],
+        beside_extensions: &[],
+        inside: &["pyvenv.cfg"],
+    },
+    Rule {
+        name: "env",
         beside: &[],
         beside_extensions: &[],
         inside: &["pyvenv.cfg"],
@@ -166,6 +173,7 @@ mod tests {
         assert!(judged("target", &[], &[CACHE_TAG]));
         assert!(judged("vendor", &["go.mod"], &[]));
         assert!(judged("venv", &[], &["pyvenv.cfg"]));
+        assert!(judged("env", &[], &["pyvenv.cfg"]) && !judged("env", &["package.json"], &[]));
         assert!(judged("DerivedData", &["App.xcworkspace"], &[]));
         assert!(judged("Pods", &["Podfile"], &[]));
         // Another kind of project proves nothing about this name.

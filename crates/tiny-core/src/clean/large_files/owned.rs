@@ -39,6 +39,7 @@ pub struct OwnedItem {
 /// The app that owns an item, as far as the scan can name it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
+    /// Empty when no app is known.
     pub app_name: String,
     /// The `.app` to look for in the Applications folders, without `.app`.
     pub app_file: Option<String>,
@@ -392,6 +393,28 @@ pub(super) fn media_library(path: &Path, home: &Path) -> Option<OwnedItem> {
         owner: app.owner(),
         reason: format!(
             "Remove what you do not need in {name}, not here · {name} keeps its files in it"
+        ),
+    })
+}
+
+/// A package of a kind this page does not know: listed, never moved from
+/// here, since it may be the library of an app that is using it.
+pub(super) fn unknown_package(path: &Path) -> Option<OwnedItem> {
+    let extension = path.extension()?.to_str()?.to_uppercase();
+    Some(OwnedItem {
+        path: path.to_path_buf(),
+        name: path.file_name()?.to_string_lossy().into_owned(),
+        kind: "Package",
+        lens: Lens::Other,
+        owner: Owner {
+            app_name: String::new(),
+            app_file: None,
+            app_path: None,
+            bundle_id: None,
+            process_name: None,
+        },
+        reason: format!(
+            "Remove it in the app that made it, not here · {extension} package, which may be an app's library"
         ),
     })
 }

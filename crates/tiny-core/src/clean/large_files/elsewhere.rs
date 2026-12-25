@@ -309,7 +309,7 @@ fn owned_row(
         fingerprint: PathFingerprint::of(&meta),
         elsewhere: Some(Elsewhere {
             kind: item.kind.to_string(),
-            app_name: Some(owner.app_name.clone()),
+            app_name: Some(owner.app_name.clone()).filter(|name| !name.is_empty()),
             app_bundle_id: owner.bundle_id.clone(),
             app_running,
             preview: None,

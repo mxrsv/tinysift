@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 use super::last_used::NoLastUsed;
-use super::packages::stamp;
+use super::packages::{holds_only, stamp, Unstamped};
 use super::repos::{GitRepoFiles, RepoFiles};
 use super::*;
 use crate::runner::RealRunner;
@@ -319,7 +319,7 @@ fn a_document_package_is_one_row_with_its_newest_change() {
         ("Album demo", Group::OnlyCopy)
     );
     assert!(row.frees.bytes >= 4 * MB as u64);
-    assert_eq!(row.package, stamp(&row.path, None));
+    assert_eq!(row.package, stamp(&row.path, None).ok());
 }
 
 #[test]
@@ -367,11 +367,112 @@ fn a_package_stamp_sees_a_change_deep_inside() {
     let deep = home.file("Song.logicx/Media/Audio/take.wav", 40);
     let package = home.root.join("Song.logicx");
     let before = stamp(&package, None).unwrap();
-    assert_eq!(stamp(&package, None), Some(before.clone()));
+    assert_eq!(stamp(&package, None), Ok(before.clone()));
     let mut file = fs::OpenOptions::new().append(true).open(&deep).unwrap();
     file.write_all(b"more").unwrap();
     drop(file);
-    assert_ne!(stamp(&package, None), Some(before));
+    assert_ne!(stamp(&package, None), Ok(before));
     let cancel = std::sync::atomic::AtomicBool::new(true);
-    assert_eq!(stamp(&package, Some(&cancel)), None);
+    assert_eq!(stamp(&package, Some(&cancel)), Err(Unstamped::Cancelled));
+}
+
+/// Git reads a dead `.git` as no project and answers for the one above; a
+/// `core.worktree` points it elsewhere; a lost index lists nothing. None of
+/// these says that a file is untracked.
+#[test]
+fn a_project_git_answers_wrongly_for_lists_nothing() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.file("code/app/nest/raw.mov", 5);
+    home.git("code/app", &["add", "."]);
+    home.git("code/app", &["commit", "-qm", "x"]);
+    fs::create_dir(home.root.join("code/app/nest/.git")).unwrap();
+    home.git("code/moved", &["init", "-q"]);
+    home.git("code/moved", &["config", "core.worktree", "../.."]);
+    home.file("code/moved/raw.mov", 5);
+    home.git("code/lost", &["init", "-q"]);
+    home.file("code/lost/raw.mov", 5);
+    home.git("code/lost", &["add", "."]);
+    home.git("code/lost", &["commit", "-qm", "x"]);
+    fs::remove_file(home.root.join("code/lost/.git/index")).unwrap();
+    let scan = home.scan();
+    assert_eq!(home.paths(&scan), [""; 0]);
+    assert_eq!(scan.unchecked_projects.len(), 3);
+}
+
+#[test]
+fn an_accented_name_is_found_in_git_whatever_its_case_and_form() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.git("code/app", &["config", "core.precomposeunicode", "false"]);
+    home.file("code/app/Bản dựng [1].mov", 5);
+    home.git("code/app", &["add", "."]);
+    home.file("code/app/Bản nháp [1].mov", 5);
+    assert_eq!(home.paths(&home.scan()), ["code/app/Bản nháp [1].mov"]);
+    #[cfg(target_os = "macos")]
+    {
+        let repo = home.root.join("code/app");
+        // Composed on disk, asked for decomposed.
+        let asked = repo.join("Ba\u{309}n du\u{31b}\u{323}ng [1].mov");
+        let git = GitRepoFiles(&RealRunner);
+        assert_eq!(git.untracked(&repo, &[asked]), Some(vec![]));
+    }
+}
+
+#[test]
+fn a_bare_repository_and_a_versioned_package_are_not_listed() {
+    let home = Home::new();
+    home.git("backup/film.git", &["init", "-q", "--bare"]);
+    home.file("backup/film.git/objects/pack/pack-0a.pack", 5);
+    home.git("Music/Song.logicx", &["init", "-q"]);
+    home.file("Music/Song.logicx/take.wav", 5);
+    assert_eq!(home.paths(&home.scan()), [""; 0]);
+}
+
+/// Git may still name a worktree by the spelling it had when it was made.
+#[test]
+fn one_folder_under_two_spellings_is_searched_once() {
+    let home = Home::new();
+    home.git("code/app", &["init", "-q"]);
+    home.small("code/app/a.txt");
+    home.git("code/app", &["add", "."]);
+    home.git("code/app", &["commit", "-qm", "x"]);
+    home.git(
+        "code/app",
+        &["worktree", "add", "-q", "--detach", "../tree"],
+    );
+    fs::rename(home.root.join("code/tree"), home.root.join("code/Tree")).unwrap();
+    home.file("code/Tree/raw.mov", 5);
+    assert_eq!(
+        home.scan().files.len() + home.scan().unchecked_projects.len(),
+        1
+    );
+}
+
+/// It may be the library of an app that is using it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_package_of_an_unknown_kind_is_listed_without_a_way_to_move_it() {
+    let home = Home::new();
+    let package = home.file("Music/Sounds.bundle/a.wav", 5);
+    let scan = home.scan();
+    assert_eq!(home.paths(&scan), [""; 0]);
+    assert_eq!(scan.owned.len(), 1);
+    assert_eq!(scan.owned[0].path, package.parent().unwrap());
+    assert!(scan.owned[0].reason.starts_with("Remove it in the app"));
+}
+
+#[test]
+fn a_package_is_an_archives_copy_only_when_the_archive_holds_all_of_it() {
+    let home = Home::new();
+    let package = home.root.join("Music/Song.logicx");
+    let known: HashSet<_> = [
+        home.file("Music/Song.logicx/Media/take.wav", 5),
+        home.file("Music/Song.logicx/ProjectData", 5),
+    ]
+    .into();
+    home.small("Music/Song.logicx/.DS_Store");
+    assert!(holds_only(&package, &known));
+    home.small("Music/Song.logicx/Media/new.txt");
+    assert!(!holds_only(&package, &known));
 }

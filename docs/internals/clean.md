@@ -863,7 +863,9 @@ shares the walk and never sets `HomeWalker::wide`):
 - **Git projects are searched** ([`repos.rs`](../../crates/tiny-core/src/clean/large_files/repos.rs)). After the walk one
   `git ls-files` per project asks which large files its index holds, halving the group while any is tracked, so no answer
   is matched by name (git may spell a name with other case or Unicode form than the disk). The call has the options every
-  inspected repository gets (`run_git`) and is not made when the config could fetch (`fetch_refusal`). A tracked file is
+  inspected repository gets (`run_git`) and is not made when the config could fetch (`fetch_refusal`), when git answers for another folder than the project (a broken
+  `.git`, a `core.worktree`), or when commits exist but the index is gone. A name outside ASCII is compared composed and in
+  lower case. A tracked file is
   in no group, as a copy either; any other reads `<Kind> in project <name> · git has no copy`, a claim about the index
   only, not about old commits. A project git cannot answer for lists nothing and is returned in `unchecked_projects`.
   Linked worktrees come from the project's `.git/worktrees`; each must be a real folder of the home on its volume, reached
@@ -872,9 +874,10 @@ shares the walk and never sets `HomeWalker::wide`):
   project file beside the folder or a tool's marker inside it. Only `node_modules` and `__pycache__` go by name.
 - **No age rule.** Group 4 lists a file of any age, reason `<kind> · changed N days ago`; `last_changed` is set for every
   row and the app filters by it. Old Downloads still keeps its own files.
-- **A document package is one row** ([`packages.rs`](../../crates/tiny-core/src/clean/large_files/packages.rs)): what macOS
-  calls a package, or a known extension (`logicx band key pages numbers ...`), that holds no code bundle marker. One that
-  cannot be read whole, holds an iCloud placeholder or another volume is not listed. A folder's fingerprint does not change
+- **A document package is one row** ([`packages.rs`](../../crates/tiny-core/src/clean/large_files/packages.rs)): a known extension
+  (`DOCUMENT_KINDS`: `logicx band key pages numbers ...`) with no code bundle marker and no `.git`. Any other package macOS
+  names is a group 5 item, since it may be a library its app is using. A package that cannot be read whole goes to
+  `unreadable_folders`; one with an iCloud placeholder or another volume inside is not listed. A folder's fingerprint does not change
   with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
   again right before the move; any difference is a skip (`Changed`).
 - **Media libraries are group 5 items** (`media_library` in

@@ -54,13 +54,13 @@ use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
 use super::lens::Lens;
-use super::owned::{media_library, owner_of_folder, virtualbox_vm, OwnedItem};
+use super::owned::{media_library, owner_of_folder, unknown_package, virtualbox_vm, OwnedItem};
 use super::package_dir::is_package;
-use super::packages::{document_kind, is_code_bundle, stamp};
+use super::packages::{document_kind, holds_only, is_no_document, stamp, Unstamped};
 use super::repos::{linked_worktrees, RepoFiles};
 use super::row_words::{
     days_between, idle_days, in_project_reason, is_model_file, kind_of, only_copy_kind,
-    only_copy_reason, other_reason, package_kind,
+    only_copy_reason, other_reason,
 };
 use super::where_from::downloaded_from;
 use super::{FreesNothing, Group, LargeFile};
@@ -381,9 +381,13 @@ pub(super) fn scan_home_on(
         return scan;
     }
     for found in &walked.packages {
-        if let Some(row) = package_row(found, walk, cancel) {
-            in_projects.note(found);
-            scan.files.push(row);
+        match package_row(found, walk, cancel) {
+            Ok(Some(row)) => {
+                in_projects.note(found);
+                scan.files.push(row);
+            }
+            Err(Unstamped::Unreadable) => scan.unreadable.push(found.path.clone()),
+            Ok(None) | Err(_) => {}
         }
     }
     if let Some(repos) = walk.repos {
@@ -465,8 +469,9 @@ struct FolderRead {
     packages: Vec<Found>,
     files: Vec<Found>,
     folders: Vec<Pending>,
-    /// Set when the folder is the root of a git project.
-    repo_root: Option<PathBuf>,
+    /// Device and inode, when the folder is the root of a git project: git
+    /// may name a worktree by another spelling than the folder has now.
+    repo_root: Option<(u64, u64)>,
     /// The project's linked worktrees, to be searched as well.
     worktrees: Vec<PathBuf>,
     cancelled: bool,
@@ -514,7 +519,7 @@ pub(crate) fn walk_home_files(
         }
     };
     // A worktree can be met twice: where it lies, and from its project.
-    let mut repos: HashSet<PathBuf> = HashSet::new();
+    let mut repos: HashSet<(u64, u64)> = HashSet::new();
     let mut pending = vec![Pending {
         dir: walker.start.to_path_buf(),
         in_hidden: false,
@@ -523,8 +528,8 @@ pub(crate) fn walk_home_files(
     while !pending.is_empty() {
         let batch = pending.split_off(pending.len().saturating_sub(FOLDERS_AT_ONCE));
         for (dir, read) in read_all(batch) {
-            if let Some(root) = &read.repo_root {
-                if !repos.insert(root.clone()) {
+            if let Some(root) = read.repo_root {
+                if !repos.insert(root) {
                     continue;
                 }
             }
@@ -552,16 +557,11 @@ pub(crate) fn walk_home_files(
                 return outcome;
             }
             pending.extend(read.folders);
-            pending.extend(
-                read.worktrees
-                    .into_iter()
-                    .filter(|tree| !repos.contains(tree))
-                    .map(|dir| Pending {
-                        dir,
-                        in_hidden: false,
-                        repo: None,
-                    }),
-            );
+            pending.extend(read.worktrees.into_iter().map(|dir| Pending {
+                dir,
+                in_hidden: false,
+                repo: None,
+            }));
         }
     }
     outcome
@@ -601,13 +601,21 @@ fn read_folder(
                 return read;
             }
             repo = Some(Arc::from(dir.as_path()));
-            read.repo_root = Some(dir.clone());
+            read.repo_root = fs::symlink_metadata(dir).ok().map(|m| (m.dev(), m.ino()));
             if !in_hidden {
                 read.worktrees = linked_worktrees(dir)
                     .into_iter()
                     .filter(|tree| may_enter_worktree(walker, tree))
                     .collect();
             }
+        }
+        // A bare repository is git's store under another name than `.git`.
+        if walker.wide
+            && ["HEAD", "objects", "refs"]
+                .iter()
+                .all(|part| names.iter().any(|name| name == part))
+        {
+            return read;
         }
         // A VirtualBox machine is one group 5 item, never its disk files.
         // Entry types are asked only when a `.vbox` file is actually present.
@@ -695,7 +703,10 @@ fn read_folder(
                     meta,
                     repo: repo.clone(),
                 }),
-                FolderKind::Document | FolderKind::Closed => {}
+                FolderKind::Package if !hidden && repo.is_none() => {
+                    read.owned.extend(unknown_package(&path));
+                }
+                FolderKind::Document | FolderKind::Package | FolderKind::Closed => {}
             }
         } else if meta.is_file()
             && !is_dataless(&meta)
@@ -733,8 +744,13 @@ fn may_enter_worktree(walker: &HomeWalker<'_>, tree: &Path) -> bool {
                 .map(|n| n.to_string_lossy())
                 .unwrap_or_default();
             is_home_library(folder, walker.home)
-                || is_opaque(folder)
+                || !matches!(folder_kind(folder, walker), FolderKind::Plain)
                 || skips_hidden_folder(folder, &name, walker.home)
+                || is_build_output(
+                    folder,
+                    &name,
+                    names_beside(folder).iter().map(OsString::as_os_str),
+                )
         });
     !kept_apart
         && ancestors_are_real_dirs(tree)
@@ -829,7 +845,8 @@ fn add_archive_copies(
         scan.files.retain(|f| {
             f.path != *path
                 && !(matches!(f.group, Group::OnlyCopy | Group::OtherLarge)
-                    && unpacked.contains(&f.path))
+                    && (unpacked.contains(&f.path)
+                        || f.package.is_some() && holds_only(&f.path, &unpacked)))
         });
         scan.files.push(LargeFile {
             path: path.clone(),
@@ -900,6 +917,14 @@ fn skips_hidden_folder(path: &Path, name: &str, home: &Path) -> bool {
             })
 }
 
+fn names_beside(folder: &Path) -> Vec<OsString> {
+    folder
+        .parent()
+        .and_then(|parent| fs::read_dir(parent).ok())
+        .map(|entries| entries.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default()
+}
+
 /// What a folder is to the walk, once hidden names, app-owned items and
 /// build output are out of the way.
 enum FolderKind {
@@ -907,6 +932,8 @@ enum FolderKind {
     Plain,
     /// One document kept as a folder (LW4): a row of its own, not entered.
     Document,
+    /// Another package that holds no code (LW4): listed only, not entered.
+    Package,
     /// An app, a library or another package: neither listed nor entered (NL1).
     Closed,
 }
@@ -923,10 +950,12 @@ fn folder_kind(path: &Path, walker: &HomeWalker<'_>) -> FolderKind {
     if !known_document && !is_package(path) {
         return FolderKind::Plain;
     }
-    if walker.wide && !is_code_bundle(path) {
+    if !walker.wide || is_no_document(path) {
+        FolderKind::Closed
+    } else if known_document {
         FolderKind::Document
     } else {
-        FolderKind::Closed
+        FolderKind::Package
     }
 }
 
@@ -945,37 +974,42 @@ fn lower_extension(path: &Path) -> Option<String> {
         .map(str::to_lowercase)
 }
 
-/// The words and group of a package's row, `None` when it is too small,
-/// cannot be read whole or frees nothing.
+/// A document package's row; `None` when it is too small, frees nothing or
+/// is not all on this Mac. One that cannot be read is an error.
 fn package_row(
     found: &Found,
     walk: &HomeWalk<'_>,
     cancel: Option<&AtomicBool>,
-) -> Option<LargeFile> {
+) -> Result<Option<LargeFile>, Unstamped> {
     let path = &found.path;
-    let extension = lower_extension(path);
-    let known = extension.as_deref().and_then(document_kind);
-    let (group, min_bytes) = match known {
-        Some(_) => (Group::OnlyCopy, walk.limits.only_copy_min_bytes),
-        None => (Group::OtherLarge, walk.limits.other_min_bytes),
+    let min_bytes = walk.limits.only_copy_min_bytes;
+    let package = match stamp(path, cancel) {
+        Ok(package) if package.allocated >= min_bytes => package,
+        Ok(_) | Err(Unstamped::NotAllHere) => return Ok(None),
+        Err(error) => return Err(error),
     };
-    let package = stamp(path, cancel)?;
-    if package.allocated < min_bytes {
-        return None;
-    }
-    let frees = private_allocated_bytes(path).ok()?;
+    let frees = private_allocated_bytes(path).map_err(|_| Unstamped::Unreadable)?;
     if frees.bytes < min_bytes.max(1) {
-        return None;
+        return Ok(None);
     }
-    let kind = known.map_or_else(|| package_kind(extension.as_deref()), str::to_string);
-    let days = days_between(package.changed?, walk.now);
-    Some(LargeFile {
+    let kind = lower_extension(path)
+        .as_deref()
+        .and_then(document_kind)
+        .unwrap_or("Package");
+    let Some((name, changed)) = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .zip(package.changed)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(LargeFile {
         path: path.clone(),
-        name: path.file_stem()?.to_str()?.to_string(),
-        group,
+        name: name.to_string(),
+        group: Group::OnlyCopy,
         reason: match &found.repo {
-            Some(repo) => in_project_reason(&kind, repo),
-            None => only_copy_reason(&kind, None, days),
+            Some(repo) => in_project_reason(kind, repo),
+            None => only_copy_reason(kind, None, days_between(changed, walk.now)),
         },
         frees,
         matched_app: None,
@@ -987,7 +1021,7 @@ fn package_row(
         downloaded_from: None,
         changed: package.changed,
         package: Some(package),
-    })
+    }))
 }
 
 /// Asks git about every large file met inside a project (LW1).

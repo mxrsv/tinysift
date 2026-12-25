@@ -182,6 +182,10 @@ fn move_one(
         return stop(reason, stopped);
     }
     if let Err(reason) = check(planned, ctx) {
+        // Stop during a long check: the check then knows nothing of the item.
+        if is_cancelled(ctx) {
+            return stop(StopReason::Cancelled, stopped);
+        }
         let failure = skip_failure(&reason);
         return MoveResult {
             failure,
@@ -255,7 +259,7 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
         return Err(SkipReason::Changed);
     }
     if let Some(package) = &planned.package {
-        if stamp(path, ctx.cancel).as_ref() != Some(package) {
+        if stamp(path, ctx.cancel).as_ref() != Ok(package) {
             return Err(SkipReason::Changed);
         }
     }
