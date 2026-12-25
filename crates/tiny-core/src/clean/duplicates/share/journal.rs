@@ -59,7 +59,28 @@ struct Line {
     temporary: Vec<u8>,
     /// The old copy and the clone, once they may trade names. Until then the
     /// temporary file is the clone alone, which no one else knows of.
-    swapping: Option<[Mark; 2]>,
+    swapping: Option<Swap>,
+    /// What the run itself said of a file it left; none after a crash.
+    safe_to_delete: Option<bool>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Swap {
+    old: Mark,
+    clone: Mark,
+}
+
+impl Line {
+    /// Whether the file now at the temporary name can go. A crash right
+    /// after the swap leaves the old copy unchecked, so only the run's own
+    /// word, or the clone as it was made, is enough.
+    fn is_safe(&self, now: Mark) -> bool {
+        match (self.swapping, self.safe_to_delete) {
+            (None, said) => said.unwrap_or(true),
+            (Some(swap), Some(said)) => said && [swap.old, swap.clone].contains(&now),
+            (Some(swap), None) => now == swap.clone,
+        }
+    }
 }
 
 pub struct ShareJournal {
@@ -110,6 +131,7 @@ impl ShareJournal {
                 path: path.as_os_str().as_bytes().to_vec(),
                 temporary: temporary.as_os_str().as_bytes().to_vec(),
                 swapping: None,
+                safe_to_delete: None,
             },
         };
         append(&mut file, &entry.line)?;
@@ -118,14 +140,22 @@ impl ShareJournal {
 
     /// Records that `old` and `clone` are about to trade names. The caller
     /// must not swap them on an error.
-    pub(super) fn swapping(&self, entry: &Entry, old: Mark, clone: Mark) -> io::Result<()> {
+    pub(super) fn swapping(&self, entry: &mut Entry, old: Mark, clone: Mark) -> io::Result<()> {
+        entry.line.swapping = Some(Swap { old, clone });
+        self.again(entry)
+    }
+
+    /// Records what the run said of the file it left. Without it a later
+    /// reading says no more than after a crash.
+    pub(super) fn settle(&self, entry: &mut Entry, safe_to_delete: bool) {
+        entry.line.safe_to_delete = Some(safe_to_delete);
+        let _ = self.again(entry);
+    }
+
+    fn again(&self, entry: &Entry) -> io::Result<()> {
         let mut file = open(&self.file, OpenOptions::new().write(true))?;
         file.seek(SeekFrom::End(0))?;
-        let line = Line {
-            swapping: Some([old, clone]),
-            ..entry.line.clone()
-        };
-        append(&mut file, &line)
+        append(&mut file, &entry.line)
     }
 
     /// Takes the lines off. Ones that stay only name a file that is gone,
@@ -165,13 +195,10 @@ impl ShareJournal {
             .filter_map(|line| {
                 let temporary = path_of(&line.temporary);
                 let meta = std::fs::symlink_metadata(&temporary).ok()?;
-                let known = line
-                    .swapping
-                    .is_none_or(|marks| marks.contains(&Mark::of(&meta)));
                 meta.is_file().then(|| Interrupted {
                     path: path_of(&line.path),
                     temporary,
-                    safe_to_delete: known,
+                    safe_to_delete: line.is_safe(Mark::of(&meta)),
                 })
             })
             .collect())

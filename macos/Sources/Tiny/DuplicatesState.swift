@@ -814,6 +814,8 @@ final class DuplicatesState {
         let result = DuplicatesShareResult(report: report) { id in self.group(id)?.name ?? "" }
         var shared: [String: Set<String>] = [:]
         for copy in report.results where copy.replaced { shared[copy.groupId, default: []].insert(copy.memberId) }
+        // The files they share with are clones now too.
+        let paths = Set(report.results.filter(\.replaced).map(\.path)).union(shared.keys.compactMap { group($0)?.keeperMember?.path })
         groups = groups.compactMap { group in
             var group = group
             group.picked = []
@@ -823,7 +825,7 @@ final class DuplicatesState {
             return group.members.count > 1 ? group : nil
         }
         forgetShared(shared)
-        sharedPaths(Set(report.results.filter(\.replaced).map(\.path)))
+        sharedPaths(paths)
         shareResult = result
         skippedNow = []
         skippedGroups = Set(result.unshared.map(\.groupID))

@@ -428,7 +428,8 @@ struct BoardDuplicatesSheetHost: View {
             }
         }
         // The Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
-        .task(id: ObjectIdentifier(page)) { await page.readInterruptedShares() }
+        // Read again once a write that held it back ends.
+        .task(id: "\(ObjectIdentifier(page).hashValue) \(page.scanBlocked)") { await page.readInterruptedShares() }
         .task(id: page.lastRun?.moveID) { if page.lastRun != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }
 

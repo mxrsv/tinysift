@@ -438,7 +438,7 @@ fn share_one(
         return Err(ShareSkip::Keeper(Box::new(reason)).into());
     }
 
-    let entry = ctx
+    let mut entry = ctx
         .journal
         .begin(path, &place.shown)
         .map_err(|e| fail("record the change", &e))?;
@@ -448,12 +448,14 @@ fn share_one(
     drop(keeper);
     let done = match cloned {
         Err(e) => Err(unsupported(e, "clone the kept file")),
-        Ok(()) => replace(&place, copy, &copy_meta, &entry, result),
+        Ok(()) => replace(&place, copy, &copy_meta, &mut entry, result),
     };
     // The entry stays while a file does, so the next launch can name it.
-    let left = matches!(&done, Err(End::Fail { left: Some(_), .. }));
-    if !left {
-        ctx.journal.end(entry);
+    match &done {
+        Err(End::Fail {
+            left: Some(left), ..
+        }) => ctx.journal.settle(&mut entry, left.safe_to_delete),
+        _ => ctx.journal.end(entry),
     }
     done
 }
@@ -463,7 +465,7 @@ fn replace(
     place: &Place<'_>,
     copy: File,
     copy_meta: &Metadata,
-    entry: &Entry,
+    entry: &mut Entry,
     result: &mut ShareResult,
 ) -> Result<(), End> {
     let copy_seen = Seen::of(copy_meta);
@@ -477,14 +479,10 @@ fn replace(
                 Some(clone) => place.discard_clone(&clone),
                 None => place.left(true),
             };
-            let left = left.map(|left| Left {
-                safe_to_delete: true,
-                ..left
-            });
-            return Err(with_left(end, left));
+            return Err(with_left(end, unseen(left)));
         }
     };
-    let abandon = |end: End| with_left(end, place.discard_clone(&clone_seen));
+    let abandon = |end: End| with_left(end, unseen(place.discard_clone(&clone_seen)));
     let journal = place.ctx.journal;
     if let Err(e) = journal.swapping(entry, Mark::of(copy_meta), clone_mark) {
         return Err(abandon(fail("record the change", &e)));
@@ -495,6 +493,15 @@ fn replace(
         return Err(abandon(skip(SkipReason::Changed)));
     }
     finish(place, &copy_seen, &clone_seen, result)
+}
+
+/// A clone that stayed and never was at the copy's path: nothing of the
+/// user's is in it, whatever kept it.
+fn unseen(left: Option<Left>) -> Option<Left> {
+    left.map(|left| Left {
+        safe_to_delete: true,
+        ..left
+    })
 }
 
 /// Why a clone was given up, and the clone as last seen when it was.
@@ -563,28 +570,39 @@ fn finish(
         return Err(with_left(end, place.discard_clone(clone_seen)));
     }
     result.replaced = true;
-    // The metadata is compared too: a tag set right before the swap leaves
-    // the contents and their times alone.
-    let old_unchanged = || {
-        let same = || {
-            let old = open_at(place.dir.as_fd(), &place.temporary)?;
-            let clone = open_at(place.dir.as_fd(), &place.name)?;
-            place.ctx.volume.same_metadata(&old, &clone)?;
-            io::Result::Ok(Seen::of(&old.metadata()?))
-        };
-        same().is_ok_and(|now| now.same_contents(copy_seen))
+    // Both files as the swap left them. From here a change to either moves
+    // its change time, whatever it touches.
+    let clone_after = place
+        .look(&place.name)
+        .ok()
+        .filter(|now| now.same_contents(clone_seen));
+    let old_after = place
+        .look(&place.temporary)
+        .ok()
+        .filter(|now| now.same_contents(copy_seen));
+    // A tag set right before the swap leaves the contents and their times
+    // alone, so the metadata is compared with what the clone was given.
+    let same_metadata = || {
+        let old = open_at(place.dir.as_fd(), &place.temporary)?;
+        let clone = open_at(place.dir.as_fd(), &place.name)?;
+        place.ctx.volume.same_metadata(&old, &clone)
     };
-    let open_files = place.ctx.open_files;
-    let holder = if old_unchanged() {
+    let mut why = (old_after.is_none() || same_metadata().is_err()).then_some(SkipReason::Changed);
+    let old_untouched = || old_after.is_some() && place.look(&place.temporary).ok() == old_after;
+    if why.is_none() {
+        let open_files = place.ctx.open_files;
         open_files.forget();
-        open_files.holder_inside(&place.shown)
-    } else {
-        None
-    };
-    // Looked at again after the holders: one may have written and closed.
-    if holder.is_some() || !place.still_there() || !old_unchanged() {
-        let why = holder.map_or(SkipReason::Changed, |holder| SkipReason::InUse { holder });
-        return Err(swap_back(place, clone_seen, skip(why), result));
+        // Looked at again after the holders: one may have written and closed.
+        why = match open_files.holder_inside(&place.shown) {
+            Some(holder) => Some(SkipReason::InUse { holder }),
+            None if place.still_there() && old_untouched() => None,
+            None => Some(SkipReason::Changed),
+        };
+    }
+    // What was done to the path since the swap was done to the clone and
+    // stays with it: only the old file decides.
+    if let Some(why) = why {
+        return Err(swap_back(place, clone_after, clone_seen, skip(why), result));
     }
     let removal = remove_file_at(
         place.dir.as_fd(),
@@ -599,18 +617,22 @@ fn finish(
         }
         Some(failure) => Err(with_left(
             fail("delete the old copy", &failure.error),
-            place.left(old_unchanged()),
+            place.left(old_untouched()),
         )),
     }
 }
 
 /// Puts the user's file back at its path: someone changed or opened it
 /// around the swap, and what they wrote must be what the path shows.
-fn swap_back(place: &Place<'_>, clone_seen: &Seen, end: End, result: &mut ShareResult) -> End {
-    let clone_there = place
-        .look(&place.name)
-        .is_ok_and(|now| now.same_contents(clone_seen));
-    if !clone_there {
+/// `clone_after` is the clone as the swap put it at the path.
+fn swap_back(
+    place: &Place<'_>,
+    clone_after: Option<Seen>,
+    clone_seen: &Seen,
+    end: End,
+    result: &mut ShareResult,
+) -> End {
+    if clone_after.is_none() || place.look(&place.name).ok() != clone_after {
         // The path changed too, so it holds no clone of ours any more. Both
         // files stay: neither is ours to choose.
         result.replaced = false;

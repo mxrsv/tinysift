@@ -1003,7 +1003,9 @@ and that no process holds it; write both files' marks to the journal and look on
 check the old file again under the temporary name, and swap back if its contents, metadata or folder changed or it is held; delete it,
 pinned to its inode ([`remove_file_at`](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs)). The path is never without a file. A failure
 before the swap deletes the clone and leaves the copy as it was. If both files changed around the swap, both stay and the report names
-the second one with `safe_to_delete` false: it may hold the only copy of an edit, so the app never says that it can go.
+the second one with `safe_to_delete` false: it may hold the only copy of an edit, so the app never says that it can go. The journal
+keeps that word, and after a crash calls only the untouched clone safe. A change made at the path after the swap stays, since the path
+is the clone by then.
 
 **Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one that iCloud
 Drive (its Desktop and Documents included) or a File Provider service syncs, one stored compressed or with a resource fork, a volume

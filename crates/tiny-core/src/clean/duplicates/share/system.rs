@@ -190,7 +190,8 @@ mod apple {
         if clone.st_mode() != copy.st_mode() {
             return lost("the permissions");
         }
-        if clone.st_flags() != copy.st_flags() {
+        // The keeper's may stay; a copy that has it never gets here.
+        if (clone.st_flags() ^ copy.st_flags()) & !libc::UF_TRACKED != 0 {
             return lost("the file flags");
         }
         if (clone.st_mtime(), clone.st_mtime_nsec()) != (copy.st_mtime(), copy.st_mtime_nsec()) {

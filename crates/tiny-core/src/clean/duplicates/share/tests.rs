@@ -635,6 +635,52 @@ fn a_change_to_the_metadata_alone_right_before_the_swap_is_put_back() {
     assert_eq!(fixture.temporaries(), Vec::<PathBuf>::new());
 }
 
+/// After the swap the path is the clone: what the user does there stays, and
+/// the old file, which nobody touched, goes.
+#[test]
+fn a_change_at_the_path_right_after_the_swap_stays() {
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let plan = [planned(&keeper, &copy)];
+    let asked = Cell::new(false);
+    // The holders are asked about the old file once both were looked at.
+    let tag = |path: &Path| {
+        if path != copy && !asked.replace(true) {
+            fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        false
+    };
+    let report = fixture.run_with(&plan, &FakeVolume::new(), &Holding(&tag), None, &|| None);
+    assert_eq!(*outcome(&report), ShareOutcome::Shared);
+    assert_eq!(fs::metadata(&copy).unwrap().mode() & 0o777, 0o600);
+    assert_eq!(fs::read(&copy).unwrap(), bytes(1));
+    assert_eq!(fixture.temporaries(), Vec::<PathBuf>::new());
+
+    // Both sides changed in other ways than their contents: both stay.
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let plan = [planned(&keeper, &copy)];
+    let both = |path: &Path| {
+        if path == copy {
+            return false;
+        }
+        fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
+        true
+    };
+    let report = fixture.run_with(&plan, &FakeVolume::new(), &Holding(&both), None, &|| None);
+    let ShareOutcome::Failed {
+        left: Some(left), ..
+    } = outcome(&report)
+    else {
+        panic!("{report:?}");
+    };
+    assert!(!left.safe_to_delete);
+    assert_eq!(fs::metadata(&copy).unwrap().mode() & 0o777, 0o600);
+    // The old file is as it was recorded, and an app still holds it: the
+    // journal repeats what the run said and never more.
+    assert!(!fixture.journal.interrupted().unwrap()[0].safe_to_delete);
+}
+
 /// Holders are listed by path: in a folder renamed meanwhile an app that has
 /// the file open would not be seen.
 #[test]
@@ -725,7 +771,8 @@ fn the_journal_names_the_second_file_while_the_names_are_swapped() {
     let seen = seen.borrow();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].path, copy);
-    assert!(seen[0].safe_to_delete);
+    // Nothing had looked at the old file yet.
+    assert!(!seen[0].safe_to_delete);
     assert_ne!(inode(&copy), was);
 }
 
