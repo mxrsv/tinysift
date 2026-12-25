@@ -39,7 +39,7 @@ const REASON_TWO_SPELLINGS: &str =
 /// Folders macOS or several products keep in the searched places, whatever
 /// app declares the name. Apps in `/System/Applications` claim theirs through
 /// the inventory; this list holds the names no installed app speaks for.
-const SHARED_NAMES: &[&str] = &[
+pub(super) const SHARED_NAMES: &[&str] = &[
     // macOS.
     "AddressBook",
     "Animoji",
@@ -144,7 +144,7 @@ fn read_text(app: &Path, below: &str) -> Option<String> {
 /// - `updaterCacheDirName` in the `app-update.yml` of electron-updater.
 ///
 /// Never a vendor's folder itself: only what the app names below it.
-fn declared_folders(app: &AppEntry) -> Vec<(&'static str, PathBuf)> {
+pub(super) fn declared_folders(app: &AppEntry) -> Vec<(&'static str, PathBuf)> {
     let mut found = Vec::new();
     let plist = app.path.join("Contents/Info.plist");
     if let Some(product) = crate::plist::read_string(&plist, "CrProductDirName") {

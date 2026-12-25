@@ -121,10 +121,11 @@ pub fn execute_checked_leftovers(
                     }
                     // Part of it has moved, so only its return is asked.
                     Ok(now) => {
-                        kept = now
-                            .present
-                            .claims(&app.bundle_id)
-                            .then_some(SkipReason::Changed);
+                        let is_back = now.present.claims(&app.bundle_id)
+                            || items
+                                .iter()
+                                .any(|item| now.present.claims_folder(&item.path));
+                        kept = is_back.then_some(SkipReason::Changed);
                     }
                     Err(stop) => report.stopped = Some(stop),
                 }
