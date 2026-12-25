@@ -133,11 +133,13 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 ## Status
 
-- Measured on the owner's Mac (2026-12-25 03:35 UTC, read-only, before the squash test above): 19.4 GB of build output, none of it ticked,
-  because every worktree had been used within the day and merged ones were not recognised. The scan took 28 s with build output and 18 s
-  without, on a busy Mac.
+- Measured on the owner's Mac (2026-12-25, read-only, at `8e890ad`, three runs each way): Smart Clean ticks 9.4 GB with build output and
+  3.9 GB without. The 5.5 GB between them is all in merged worktrees; 16.0 GB more is in use and 0.7 GB outside git. A scan takes 27 s
+  instead of 16 s (medians), `node_modules` alone 9 s of it. Before the squash test above nothing was ticked.
 - Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
-- Next: the High review, then the native checks when the owner asks for a run (AC5 to AC8).
-- Blockers: none. The owner approved the picture on 2026-12-24.
+- The High review took its three rounds and left three important findings open; pull request 276 lists them. The owner decides whether to
+  go on.
+- Next: those findings, then the native checks when the owner asks for a run (AC5 to AC8).
+- Blockers: the owner's answer on the open findings. The owner approved the picture on 2026-12-24.
 
 /goal AC1 to AC9 pass, and the owner accepts Smart Clean with build output in the real window
