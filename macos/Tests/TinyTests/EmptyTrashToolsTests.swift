@@ -67,12 +67,12 @@ import TinyEngine
         let (state, engine, cleanup) = await open(.largeFiles, emptied)
         defer { cleanup() }
         var asked = 0, ended = 0
-        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in asked += 1; decide(false) }) { ended += 1 }
+        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in asked += 1; decide(false) }, { ended += 1 })
         try await Step.until { asked == 1 }
         try await Task.sleep(nanoseconds: 50_000_000)
         let ran = await engine.executed.count
         try check(ran == 0 && ended == 0 && state.trashFreed(on: .largeFiles) == nil, "a Cancel runs nothing and says nothing")
-        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in decide(true) }, { ended += 1 })
         try await Step.until { state.emptiedTrash != nil }
         try check(ended == 1 && state.trashFreed(on: .largeFiles)?.title == "\(CleanCopy.bytes(7 * gb)) freed", "the sheet says core's figure")
         try check(state.trashFreed(on: .duplicates) == nil, "and no other sheet does")
@@ -85,7 +85,7 @@ import TinyEngine
         state.boardSheet = nil
         try check(state.emptiedTrash == nil, "so does closing the sheet")
         // Closed while Finder works: said once in a toast.
-        state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }, { ended += 1 })
         try await Step.until { state.actions.notice?.text.hasPrefix("\(CleanCopy.bytes(7 * gb)) freed") == true }
         try check(state.emptiedTrash == nil, "with no sheet there is no line")
     }
@@ -101,14 +101,14 @@ import TinyEngine
         let (state, _, cleanup) = await open(.duplicates, report)
         defer { cleanup() }
         var ended = 0
-        state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        state.emptyTrashAfterLargeFilesMove(on: .duplicates, present: { _, _, _, decide in decide(true) }, { ended += 1 })
         try await Step.until { state.actions.notice?.text.hasPrefix("Trash not emptied.") == true }
         try check(ended == 0 && state.emptiedTrash == nil, "the tool's line stays and nothing reads as freed")
         // A confirmed press core refused is answered too.
         let (refused, engine, refusedCleanup) = await open(.projects, emptied)
         defer { refusedCleanup() }
         await engine.failExecute(with: .PreviewInvalid(detail: "expired"))
-        refused.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        refused.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in decide(true) }, { ended += 1 })
         try await Step.until { refused.actions.notice?.text.hasPrefix("This review is no longer valid") == true }
         try check(ended == 0 && refused.emptiedTrash == nil, "with the reason, and nothing reads as freed")
         // So is one that never got to its confirmation.
@@ -116,7 +116,7 @@ import TinyEngine
         defer { unreadCleanup() }
         await unreadEngine.failPreview(with: .Io(detail: "disk went away"))
         var asked = 0
-        unread.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, _ in asked += 1 }) { ended += 1 }
+        unread.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, _ in asked += 1 }, { ended += 1 })
         try await Step.until { unread.actions.notice?.text.contains("disk went away") == true }
         try check(asked == 0 && ended == 0 && unread.emptiedTrash == nil, "no confirmation, and the reason is said")
     }
@@ -126,7 +126,7 @@ import TinyEngine
         defer { cleanup() }
         await engine.useCategories(Step.caches + [Step.trash([], size: 0)])
         var asked = 0
-        state.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in asked += 1; decide(true) }) {}
+        state.emptyTrashAfterLargeFilesMove(on: .projects, present: { _, _, _, decide in asked += 1; decide(true) }, {})
         try await Step.until { state.actions.notice?.text == CleanCopy.trashAlreadyEmpty }
         try check(asked == 0 && state.projects.trashFollowUp == .emptied && state.uninstall.payoffTrash == .emptied && state.emptiedTrash == nil,
                   "nothing asks, and Projects and Applications offer Empty Trash no more")
@@ -184,7 +184,7 @@ import TinyEngine
         let (state, _, cleanup) = await open(.largeFiles, emptied)
         defer { cleanup() }
         var ended = 0
-        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in decide(true) }) { ended += 1 }
+        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in decide(true) }, { ended += 1 })
         try await Step.until { ended == 1 }
         try check(state.emptiedTrash == nil && state.uninstall.payoffTrash == .offered, "the line closes with no figure, as today")
         let (sheet, sheetCleanup) = try await uninstalled([("app", .movedToTrash), ("cache", .movedToTrash)])
