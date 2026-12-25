@@ -453,6 +453,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let name: String
     /// A quieter tail after the name (`:20-alpine`), which cuts before the name does.
     var detail: String?
+    /// A red word after the name for what a tick cannot take back (a Docker volume); never cut.
+    var badge: String?
     var reason: String?
     /// The end of the reason's line that is never cut (Duplicates' ` · oldest copy`): only `reason` gives way.
     var reasonTail: String?
@@ -619,7 +621,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     }
 
     private var spoken: String {
-        [name + (detail.map { Self.joiner(detail: $0) + $0 } ?? ""), mark?.spoken, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason,
+        [name + (detail.map { Self.joiner(detail: $0) + $0 } ?? ""), badge, mark?.spoken, reason.map { $0 + (reasonTail ?? "") }, columns.state, lockReason,
          warning, meta, column?.text, sizeSpoken ?? size].compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -632,16 +634,13 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true).padding(.leading, indent)
             }
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                if let detail, !detail.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {
-                        Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                            .lineLimit(1).truncationMode(.middle).mayCutOff().layoutPriority(1)
-                        Text(verbatim: detail).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
-                            .lineLimit(1).truncationMode(.middle).mayCutOff()
+                if let badge {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        nameLine
+                        Text(verbatim: badge).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.danger).lineLimit(1).fixedSize()
                     }
                 } else {
-                    Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                        .lineLimit(1).truncationMode(.middle).mayCutOff()
+                    nameLine
                 }
                 if let shown = showsHover ? lockReason ?? reason : reason {
                     HStack(spacing: 0) {
@@ -661,6 +660,20 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             }
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var nameLine: some View {
+        if let detail, !detail.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {
+                Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().layoutPriority(1)
+                Text(verbatim: detail).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff()
+            }
+        } else {
+            Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                .lineLimit(1).truncationMode(.middle).mayCutOff()
+        }
     }
 
     /// `Show details of clip.mov` closed, `Hide details of clip.mov` open.

@@ -22,8 +22,8 @@ use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::options::{NameSearch, UninstallOptions};
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
-    name_claimant, valid_bundle_id, AppArch, AppEntry, CheckedPlan, Consent, ItemKind, Ownership,
-    UninstallContext, UninstallReport,
+    valid_bundle_id, AppArch, AppEntry, CheckedItem, CheckedPlan, Consent, ItemKind,
+    LeftoverClaims, Ownership, UninstallContext, UninstallReport,
 };
 
 use crate::clean::{app_runner, guards, protection_error, FfiProtectionGuard, PREVIEW_TTL};
@@ -542,18 +542,19 @@ fn recheck_owners(run: &Run, catalog: &dyn AppCatalog, home: &Path) -> Result<()
     if doubt.is_some() {
         return Err(refused(FfiUninstallRefusal::DuplicateBundleId));
     }
-    let named: Vec<_> = run
+    let is_named = |item: &CheckedItem| *item.ownership() == Ownership::Named;
+    let leftovers: Vec<_> = run
         .selection
         .iter()
         .map(|&i| &run.plan.items()[i])
-        .filter(|item| *item.ownership() == Ownership::Named)
+        .filter(|item| item.kind() == ItemKind::Leftover)
         .collect();
-    if !named.is_empty() && !catalog.claims_known(home) {
+    if leftovers.iter().any(|item| is_named(item)) && !catalog.claims_known(home) {
         return Err(refused(FfiUninstallRefusal::ClaimsUnknown));
     }
-    let claimed = named.into_iter().find_map(|item| {
-        let folder = item.path().file_name()?.to_str()?;
-        let app = name_claimant(folder, &run.app.path, &inventory)?;
+    let claims = LeftoverClaims::new(id, &run.app.path, &inventory);
+    let claimed = leftovers.into_iter().find_map(|item| {
+        let app = claims.claimant(item.path(), is_named(item))?;
         Some(FfiUninstallRefusal::NameClaimed {
             app,
             path: lossy(item.path()),
