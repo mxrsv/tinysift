@@ -441,12 +441,8 @@ fn a_populated_submodule_locks_the_worktree() {
     fs::create_dir(&sub).unwrap();
     git(&sub, &["init", "-q", "-b", "main"]);
     commit(&sub, "lib");
-    fs::write(
-        wt.join(".gitmodules"),
-        "[submodule \"vendor\"]\n\tpath = vendor\n\turl = ./vendor\n",
-    )
-    .unwrap();
-    git(&wt, &["add", "--", ".gitmodules", "vendor"]);
+    // Taken in with no `.gitmodules`: git only warns.
+    git(&wt, &["add", "--", "vendor"]);
     git(&wt, &["commit", "-qm", "sub"]);
     git(&f.repo, &["merge", "-q", "--ff-only", "with-sub"]);
     // Its commits may be nowhere else, pushed or not.

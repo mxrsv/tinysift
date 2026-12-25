@@ -337,18 +337,17 @@ fn has_changes(runner: &dyn CommandRunner, path: &Path, depth: usize) -> Result<
     if !status.is_empty() {
         return Ok(true);
     }
-    if fs::symlink_metadata(path.join(".gitmodules")).is_err() {
-        return Ok(false);
-    }
-    if depth >= SUBMODULE_DEPTH {
-        return Err("its submodules nest too deep to check".into());
-    }
+    // Not only with a `.gitmodules`: `git add` takes a repository inside this
+    // one as a submodule without it, and git status then says nothing of it.
     let staged = ask(runner, dir, &["ls-files", "--stage", "-z"])?;
     let mut populated = false;
     for (commit, sub) in gitlinks(&staged) {
         let sub = path.join(sub);
         if fs::symlink_metadata(sub.join(".git")).is_err() {
             continue;
+        }
+        if depth >= SUBMODULE_DEPTH {
+            return Err("its submodules nest too deep to check".into());
         }
         populated = true;
         let sub_dir = sub

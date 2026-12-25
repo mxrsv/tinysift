@@ -141,13 +141,13 @@ impl History {
         let _lock = self.file.lock()?;
         let mut runs = self.read()?;
         edit(&mut runs);
-        while runs.len() > MAX_RUNS {
-            match runs.iter().position(|run| !may_be_in_trash(run)) {
-                Some(oldest) => runs.remove(oldest),
-                None if runs.len() > MAX_RUNS_IN_TRASH => runs.remove(0),
-                None => break,
-            };
-        }
+        let mut older = runs.len().saturating_sub(MAX_RUNS);
+        runs.retain(|run| {
+            let recent = older == 0;
+            older = older.saturating_sub(1);
+            recent || may_be_in_trash(run)
+        });
+        runs.drain(..runs.len().saturating_sub(MAX_RUNS_IN_TRASH));
         self.file.write(&Document {
             version: VERSION,
             runs,
@@ -300,11 +300,13 @@ mod tests {
         for at in 100..126 {
             let moves = history.moves(at);
             moves.about_to_move(worktree(&gone)).unwrap();
-            let to = if at == 110 { &emptied } else { &in_trash };
+            let to = if at == 103 { &emptied } else { &in_trash };
             moves.moved(&gone, Some(to.clone())).unwrap();
         }
         history.add_build_output(1, 1, 1, 200).unwrap();
-        let kept: Vec<i64> = (100..126).rev().filter(|at| *at != 110).collect();
+        let mut kept: Vec<i64> = (100..126).filter(|at| *at != 103).collect();
+        kept.push(200);
+        kept.reverse();
         assert_eq!(ats(&history), kept);
 
         fs::write(&path, b"{not json").unwrap();

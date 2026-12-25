@@ -114,16 +114,13 @@ fn collect(
             .filter(|at| !spoken_for(*at) && !is_made_again(names[*at]))
             .map(|at| format!("{prefix}{}", names[at])),
     );
-    if fs::symlink_metadata(folder.join(".gitmodules")).is_err() {
-        return Ok(());
-    }
-    if depth >= SUBMODULE_DEPTH {
-        return Err("its submodules nest too deep to check".into());
-    }
     let staged = ask(runner, dir, &["ls-files", "--stage", "-z"])?;
     for (_, sub) in gitlinks(&staged) {
         let path = folder.join(sub);
         if fs::symlink_metadata(path.join(".git")).is_ok() {
+            if depth >= SUBMODULE_DEPTH {
+                return Err("its submodules nest too deep to check".into());
+            }
             collect(runner, &path, &format!("{prefix}{sub}/"), depth + 1, found)?;
         }
     }
@@ -152,9 +149,14 @@ fn is_made_again(name: &str) -> bool {
             .any(|ending| last.ends_with(ending))
 }
 
+/// The order names are shown in. Files git lists one by one in a build folder
+/// (`dist/*` with one file kept) come last, so they never crowd out others.
 fn rank(name: &str) -> u8 {
+    let mut inside = name.split('/').rev().skip(1);
     if last_name(name).starts_with(ENV_FILE) {
         0
+    } else if !name.ends_with('/') && inside.any(|f| ALSO_KEPT_BY_HAND.contains(&f)) {
+        3
     } else if name.ends_with('/') {
         2
     } else {
@@ -229,8 +231,8 @@ mod tests {
         fs::write(sub.join(".gitignore"), ".env\n").unwrap();
         commit(&sub, "lib");
         fs::write(sub.join(".env"), "x").unwrap();
-        fs::write(wt.join(".gitmodules"), "").unwrap();
-        git(&wt, &["add", "--", ".gitmodules", "vendor"]);
+        // Taken in with no `.gitmodules`.
+        git(&wt, &["add", "--", "vendor"]);
         assert!(of(&RealRunner, &wt)
             .names
             .contains(&"vendor/.env".to_string()));
@@ -242,10 +244,15 @@ mod tests {
         let f = Fixture::new("main");
         let wt = f.branch("wt", "feat");
         fs::write(wt.join(".gitignore"), "*.key\n").unwrap();
+        fs::create_dir(wt.join("dist")).unwrap();
+        fs::write(wt.join("dist/keep"), "x").unwrap();
+        git(&wt, &["add", "dist/keep"]);
         for n in 0..MOST_NAMES + 3 {
-            fs::write(wt.join(format!("{n}.key")), "x").unwrap();
+            fs::write(wt.join(format!("dist/{n}.key")), "x").unwrap();
         }
+        fs::write(wt.join("server.key"), "x").unwrap();
         let ignored = of(&RealRunner, &wt);
-        assert_eq!((ignored.names.len(), ignored.more), (MOST_NAMES, 3));
+        assert_eq!((ignored.names.len(), ignored.more), (MOST_NAMES, 4));
+        assert_eq!(ignored.names[0], "server.key", "before the build's own");
     }
 }
