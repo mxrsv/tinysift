@@ -195,9 +195,16 @@ struct BoardResult: Equatable {
         return report.stopped == nil && report.results.allSatisfy { $0.outcome == .trashEmptied } ? .emptied : .notEmptied
     }
 
-    /// What the Trash still holds after a run that was to empty it and did not.
+    /// What the Trash still holds after a run that was to empty it and did not. Core measures what is left only when it tried; a row it
+    /// skipped (the Trash changed while the dialog was up) or never reached still holds what the scan read.
     static func trashLeft(_ report: FfiRemovalReport) -> UInt64 {
-        report.results.filter { $0.categoryId == "trash" && $0.outcome != .trashEmptied }.reduce(0) { $0.saturatingAdd($1.bytesLeft) }
+        report.results.filter { $0.categoryId == "trash" }.reduce(UInt64(0)) { total, result in
+            switch result.outcome {
+            case .trashEmptied, .skipped(reason: .missing, detail: _): total
+            case .skipped, .notAttempted: total.saturatingAdd(result.sizeBytes)
+            default: total.saturatingAdd(result.bytesLeft)
+            }
+        }
     }
 
     /// What the scan still lists after the run, as the Review sheet counts it (its groups and the found figure of its header); nil when

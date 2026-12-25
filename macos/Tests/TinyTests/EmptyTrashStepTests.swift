@@ -16,7 +16,8 @@ import TinyEngine
         EmptyTrashSwitch.override = false
         try await offDrawsWhatItDid()
         print("PASS: 8 Empty Trash step checks (the confirmation counts and names what goes, says what was there "
-              + "before the clean and only as a floor when it cannot know, the row only after a move to the Trash, the emptied result, a Trash found empty, a failed one that keeps the step, and the switch off)")
+              + "before the clean and only as a floor when it cannot know, the row only after a move to the Trash, the emptied result, "
+              + "a Trash found empty, a failed one that keeps the step, and the switch off)")
     }
 
     private typealias T = CleanTests
@@ -211,6 +212,13 @@ import TinyEngine
         let result = state.boardResult(now: Date())
         try check(result?.trashStep == BoardResult.stepText(CleanCopy.bytes(300)) && result?.stayed.isEmpty == false,
                   "the step stays, with why: \(String(describing: result?.trashStep))")
+        // Core measures nothing as left when it skipped the row (the Trash changed under the dialog) or never reached it.
+        for (outcome, left) in [(FfiRemovalOutcome.skipped(reason: .changed, detail: nil), UInt64(300)), (.notAttempted, 300),
+                                (.skipped(reason: .missing, detail: nil), 0), (.trashEmptied, 0)] {
+            var run = report("tr-1", "trash", outcome, .notRemoved)
+            run.results[0].sizeBytes = 300
+            try check(BoardResult.trashLeft(run) == left, "what the Trash still holds after \(outcome): \(BoardResult.trashLeft(run))")
+        }
         var asked: ConfirmationCopy?
         state.boardEmptyTrash(present: { _, copy, _, decide in asked = copy; decide(false) })
         try await until { asked != nil }
