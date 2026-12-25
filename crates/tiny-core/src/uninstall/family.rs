@@ -138,7 +138,10 @@ impl<'a> OtherParts<'a> {
                     // One of the same maker may hold any of them.
                     let is_guess =
                         !complete && ids.iter().any(|other| vendor(other) == vendor(self.id));
-                    let own = ids.into_iter().filter(|other| extends(other, self.id));
+                    // A suite can hold a copy of the app itself.
+                    let own = ids.into_iter().filter(|other| {
+                        other.eq_ignore_ascii_case(self.id) || extends(other, self.id)
+                    });
                     let guess = is_guess.then(|| self.id.to_string());
                     own.map(|id| (id, false))
                         .chain(guess.map(|id| (id, true)))

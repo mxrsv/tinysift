@@ -727,7 +727,7 @@ unread or changed since, whether it proves an app or not, keeps its vendor's oth
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
 `notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
 running program, tool or launch job's program is inside it
-([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not

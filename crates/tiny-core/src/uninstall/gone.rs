@@ -233,7 +233,16 @@ pub fn present_apps(
         ));
     }
     let mut ids = spotlight.ids;
+    let library = home.join("Library");
+    let containers = ["Containers", "Group Containers"].map(|dir| library.join(dir));
+    let is_contained = |path: &Path| containers.iter().any(|dir| path.starts_with(dir));
+    // Spotlight takes a data folder named `com.acme.app` for an application.
+    // Looking inside another app's container would make macOS ask.
+    let is_data = |path: &Path| {
+        path.starts_with(&library) && !((full_access || !is_contained(path)) && is_bundle(path))
+    };
     let mut programs = spotlight.paths;
+    programs.retain(|path| !is_data(path));
     let mut names: HashSet<String> = programs.iter().filter_map(|app| plain_name(app)).collect();
     if full_access {
         // Those outside the app folders; macOS's own are in their folders.
@@ -243,13 +252,9 @@ pub fn present_apps(
         names.par_extend(elsewhere.flat_map_iter(|app| names_of(app, bundle_id(app))));
     }
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
-    // Spotlight takes a data folder named `com.acme.app` for an application.
-    // Looking inside another app's container would make macOS ask.
-    let library = home.join("Library");
-    let containers = ["Containers", "Group Containers"].map(|dir| library.join(dir));
     unidentified.retain(|path| {
-        !containers.iter().any(|dir| path.starts_with(dir))
-            && (!path.starts_with(&library) || is_bundle(path))
+        !is_contained(path)
+            && !is_data(path)
             && !path.starts_with("/System")
             && !inventory.iter().any(|app| path.starts_with(&app.path))
     });
@@ -772,14 +777,13 @@ pub fn find_gone_apps(
     let (siblings, found): (Vec<Found>, Vec<Found>) = found
         .into_iter()
         .partition(|found| present.claims(&found.id));
-    let mut kept = groups(found);
-    // An app can have installed others in its own folder, which stay with it.
-    kept.retain(|group| {
-        !group
-            .found
-            .iter()
-            .any(|found| present.runs_from(&found.path))
+    // An app can have installed others in its own folder, which stay with it. It
+    // still says that its vendor is in use.
+    let (held, mut kept): (Vec<Group>, Vec<Group>) = groups(found).into_iter().partition(|group| {
+        let mut found = group.found.iter();
+        found.any(|found| present.runs_from(&found.path))
     });
+    let mut in_use: HashSet<Option<String>> = held.iter().map(|group| vendor(&group.id)).collect();
     // What proves no app makes no row, but a recent change in it still says
     // that its vendor is in use.
     let vendors: HashSet<Option<String>> = kept
@@ -787,14 +791,22 @@ pub fn find_gone_apps(
         .filter(|group| group.was_an_app)
         .map(|group| vendor(&group.id))
         .collect();
-    kept.retain(|group| vendors.contains(&vendor(&group.id)));
-    let mut siblings = groups(siblings);
-    siblings.retain(|group| group.was_an_app);
+    let unlisted_groups;
+    (kept, unlisted_groups) = kept
+        .into_iter()
+        .partition(|group| vendors.contains(&vendor(&group.id)));
+    let (siblings, unproven): (Vec<Group>, Vec<Group>) = groups(siblings)
+        .into_iter()
+        .partition(|group| group.was_an_app);
 
     let listing = ScanContext::worker(cancel);
     let folders = plain_folders(home, present, &listing);
+    let others: Vec<&Group> = [&held, &unlisted_groups, &siblings, &unproven]
+        .into_iter()
+        .flatten()
+        .collect();
     unlisted |= !listing.take_findings().unreadable.is_empty();
-    let unexplained = join_folders(&mut kept, &siblings, folders)
+    let unexplained = join_folders(&mut kept, &others, folders)
         .into_iter()
         .filter(|folder| folder.in_support)
         .map(|folder| Group {
@@ -817,8 +829,6 @@ pub fn find_gone_apps(
     let sizing = ScanContext::worker(cancel);
     let mut measured = size_all_newest_checked(&paths, &sizing).into_iter();
     let unreadable = sizing.take_findings().unreadable;
-    // The vendors with an app that may still be in use.
-    let mut in_use: HashSet<Option<String>> = HashSet::new();
     let mut apps: Vec<GoneApp> = Vec::new();
     let mut unsure: Vec<UnsureLeftovers> = Vec::new();
     for (group, standing) in listed {
@@ -1316,6 +1326,28 @@ mod tests {
         present.programs = vec![named.join("Data/Game.app")];
         assert_eq!(scan(&present), 1);
         assert!(present.claims_path(&named));
+    }
+
+    /// An app kept for the program inside its folder still speaks for its vendor
+    /// and for its name.
+    #[test]
+    fn an_app_kept_for_a_program_inside_keeps_what_it_would_have_kept() {
+        let home = Home::new();
+        home.file("Containers/com.acme.Tool/Data/a", 10, OLD);
+        home.file("Application Support/com.acme.Tool/bin/tool", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.other.Tool/Data/a", 10, OLD);
+        home.file("Application Support/Tool/a", 10, OLD);
+        let mut present = PresentApps::from_ids(["net.third.App"]);
+        let program = home.path("Application Support/com.acme.Tool/bin/tool");
+        present.programs.push(program);
+        let scan = find_gone_apps(home.0.path(), &present, true, NOW, None);
+        let listed: Vec<_> = scan
+            .apps
+            .iter()
+            .map(|app| (app.bundle_id.as_str(), app.items.len()))
+            .collect();
+        assert_eq!(listed, [("org.other.Tool", 1)]);
     }
 
     #[test]
@@ -1875,5 +1907,8 @@ mod tests {
         let mut expected = [PathBuf::from("/Tools/Odd.app"), nameless];
         expected.sort();
         assert_eq!(present.unidentified, expected);
+        // The data folder is no program, or it would keep itself off the list.
+        assert!(!present.runs_from(&home.path("WebKit/com.acme.app")));
+        assert!(present.runs_from(Path::new("/Tools")));
     }
 }

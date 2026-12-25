@@ -359,3 +359,19 @@ fn an_entry_below_a_link_is_not_the_apps_for_sure() {
     let listed = mac.listed(&app, &[]);
     assert!(matches!(listed[0].1, Ownership::Uncertain { .. }));
 }
+
+/// A suite holds a copy of the app that was installed by itself.
+#[test]
+fn a_copy_of_the_app_inside_another_keeps_its_parts() {
+    let mac = Mac::new();
+    let app = mac.app("Fixture.app", ID);
+    let suite = mac.app("Suite.app", "org.suite.App");
+    mac.app("Suite.app/Contents/Applications/Fixture.app", ID);
+    mac.file("Caches/com.example.Fixture.ShipIt/f");
+    mac.file("Preferences/com.example.Fixture.Old.plist");
+    let listed = mac.listed(&app, &[suite]);
+    assert_eq!(listed.len(), 2);
+    assert!(listed
+        .iter()
+        .all(|(_, owned)| *owned == held("Suite uses this name too")));
+}

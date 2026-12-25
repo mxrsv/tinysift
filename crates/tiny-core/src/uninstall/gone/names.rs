@@ -210,7 +210,7 @@ fn labels(group: &Group) -> HashSet<String> {
 /// that one's or their vendor's. Returns what no app's label names.
 pub(super) fn join_folders(
     groups: &mut [Group],
-    others: &[Group],
+    others: &[&Group],
     folders: Vec<PlainFolder>,
 ) -> Vec<PlainFolder> {
     let mut owners: HashMap<String, Option<usize>> = HashMap::new();
@@ -223,7 +223,10 @@ pub(super) fn join_folders(
         }
     }
     let all = groups.iter().map(labels).enumerate();
-    let others = others.iter().map(labels).map(|labels| (usize::MAX, labels));
+    let others = others
+        .iter()
+        .map(|group| labels(group))
+        .map(|labels| (usize::MAX, labels));
     for (index, labels) in all.chain(others) {
         for label in labels {
             if let Some(owner) = owners.get_mut(&label) {
