@@ -124,9 +124,9 @@ enum EmptyTrashConfirmation {
     private static func unbroken(_ amount: String) -> String { amount.replacingOccurrences(of: " ", with: "\u{00A0}") }
 }
 
-private extension ConfirmationCopy {
+extension ConfirmationCopy {
     /// The same confirmation with another message.
-    func saying(_ message: String) -> ConfirmationCopy {
+    fileprivate func saying(_ message: String) -> ConfirmationCopy {
         var copy = ConfirmationCopy(title: title, message: message, confirmLabel: confirmLabel, isDestructive: isDestructive,
                                     cancelLabel: cancelLabel, detail: detail)
         copy.paths = paths
