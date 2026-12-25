@@ -174,7 +174,8 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
   (`BoardReviewItems.parts`). Only that tick, or a folder's own, takes `Not in git`: the group's box and Select all never do, Select all is
-  on without it, and in a group that holds nothing else the box opens and closes the row (`BoardReview.Row.opensToTick`).
+  on without it, and in a group that holds nothing else the box opens and closes the row until something in it is ticked
+  (`BoardReview.Row.opensToTick`), then clears it.
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

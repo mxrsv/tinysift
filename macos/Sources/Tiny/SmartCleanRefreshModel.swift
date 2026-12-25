@@ -163,7 +163,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let line: Line
     /// The largest things the tick takes; nil when the group names none (the Trash, whose figure counts its top-level items).
     let found: SmartCleanFound?
-    /// What the figure counts: the paths a tick takes, or the Trash's top-level items.
+    /// What the figure counts: the paths, or the Trash's top-level items.
     let itemCount: Int
     /// "1.86 GB" without its mark; the selected part when the group is partly ticked.
     let value: String

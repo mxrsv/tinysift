@@ -52,7 +52,7 @@ import TinyEngine
         let amount: String
         let kind: SectionKind
         let rows: [Row]
-        /// What ticking the section takes: its part of the card's click.
+        /// What ticking the section takes: its part of the card's figure.
         let pool: Set<String>
         /// Every item of the section the card holds: what unticking it clears.
         let members: Set<String>
@@ -99,7 +99,7 @@ import TinyEngine
     let cardID: String
     let name: String
     let family: CleanCatalog.Screen
-    /// The card's figure: what a click on the card takes (FG4).
+    /// The card's figure: what a click on the card takes (FG4), build output outside git counted too (`cardClick`).
     let figure: String
     /// `12 items`, `6 folders`: what the figure counts; nil when nothing is to say.
     let count: String?
@@ -287,7 +287,7 @@ import TinyEngine
         Self.mark(members: section.members, pool: section.pool, ticked: ticked)
     }
 
-    /// As a card's mark: nothing of it ticked is off; everything a click takes ticked is on; anything else is mixed.
+    /// As a card's mark: nothing of it ticked is off; everything its figure counts ticked is on; anything else is mixed.
     nonisolated static func mark(members: Set<String>, pool: Set<String>, ticked: Set<String>) -> ListCheck {
         let on = members.intersection(ticked)
         if on.isEmpty { return .off }
@@ -297,7 +297,7 @@ import TinyEngine
     /// Exactly a click on the card (FG4).
     func toggleAll(in clean: CleanState) { clean.toggle(card: cardID) }
 
-    /// A section as a card: anything of it ticked clears all of it; otherwise it ticks its part of the card's click.
+    /// A section as a card: anything of it ticked clears all of it; otherwise it ticks its part of the card's figure.
     func toggle(_ section: Section, in clean: CleanState) {
         clean.setTicks(of: section.members, to: section.members.isDisjoint(with: clean.selection) ? section.pool : [])
     }

@@ -501,7 +501,7 @@ struct BoardUnreadNotice: View {
     }
 }
 
-/// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, the figure its tick takes (`7.3 of 12.1 GB` when
+/// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, its figure (`7.3 of 12.1 GB` when
 /// partly ticked), and the button that opens its items inside the row (D80; render "TinySift — Review Sheet — App Caches"). A kept scan's
 /// row has no tick and nothing to open.
 private struct BoardReviewRowView<Items: View>: View {

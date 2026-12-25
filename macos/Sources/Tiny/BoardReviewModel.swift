@@ -38,7 +38,7 @@ struct BoardReview: Equatable {
         /// The catalogue's safety pill (`CleanCatalog.Card.pill`), in small gray text; red when it cannot be undone (D30).
         let pill: String
         let pillWarns: Bool
-        /// What the tick takes, with its mark: the ticked part when partly ticked, the whole otherwise (`SmartCleanResultRow.figure`).
+        /// What the group's figure counts, with its mark: the ticked part when partly ticked, the whole otherwise (`SmartCleanResultRow.figure`).
         let figure: String
         let figureSpoken: String
         /// "of 12.1 GB" when partly ticked.
@@ -47,7 +47,7 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
-        /// All it holds asks for a tick of its own (`Not in git` alone), so its box opens and closes the row and ticks nothing.
+        /// All it holds asks for a tick of its own (`Not in git` alone) and nothing is ticked: its box opens and closes the row.
         var opensToTick = false
 
         /// Nothing of it is ticked: its figure is gray.

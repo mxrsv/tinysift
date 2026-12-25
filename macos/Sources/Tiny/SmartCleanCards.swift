@@ -10,7 +10,7 @@ import TinyEngine
 //   SmartCleanCard                               one card: family, figure, the selected part, its mark (on, off, mixed)
 //   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, the groups an open app held back and
 //                                                the scanned groups with nothing to clean, each with why (`SmartCleanEmptyCard`)
-//   CleanState.toggle(card:)                     a click on a card: select what its figure counts, or clear all of its items (FG4)
+//   CleanState.toggle(card:)                     a click on a card: select its `cardClick`, or clear all of its items (FG4)
 
 extension CleanCatalog {
     /// The names a Smart Clean card shows (the spec's group table, shortened as the approved mock shows them). The card screens keep
