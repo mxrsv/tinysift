@@ -217,6 +217,12 @@ extension AppState {
     func boardScanSmartClean() -> Task<Void, Never>? {
         if boardScanAsks {
             if ScanInSheetSwitch.isOn {
+                // The sheet shows the whole home's question, so a folder's Smart Clean goes first, as below.
+                leaveSmartCleanFolder()
+                guard smartCleanFolder == nil else {
+                    actions.post(BoardNotYet.cannotScan)
+                    return nil
+                }
                 openScanSheet()
                 boardScanAskInSheet = true
             } else {

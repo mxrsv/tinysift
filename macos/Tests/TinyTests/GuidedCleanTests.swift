@@ -74,9 +74,11 @@ import TinyEngine
         defer { cleanup() }
         state.guided.go(to: .scan)
         state.openDiskSheet()
-        try check(state.guidedCard == nil, "no card stands over a sheet")
-        state.guidedSheetChanged()
         try check(state.guided.card == nil && state.boardSheet == .disk, "what was asked for opens and the flow ends")
+        state.boardSheet = nil
+        state.guided.go(to: .scan)
+        state.openBoardPopover(.cpu)
+        try check(state.guidedCard == nil && state.boardPopoverAsked == .cpu, "so does a popover asked from outside")
     }
 
     private static func theLastCardOutlivesTheRelaunch() throws {

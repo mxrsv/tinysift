@@ -186,6 +186,7 @@ final class AppState {
             dropCleansOfClosedSheets()
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()
+            if boardSheet != nil { guidedGivesWay() }
         }
     }
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.

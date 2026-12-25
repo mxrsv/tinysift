@@ -8,7 +8,7 @@ import Observation
 //   ScanInSheetSwitch / GuidedCleanSwitch   the two parts' switches (`DevFlag`)
 //   GuidedClean                             the card the flow stands at
 //   AppState.guidedCard                     the card to draw now; nil when none is
-//   AppState.guided…()                      what the cards' buttons and the window's changes do to the flow
+//   AppState.guided…()                      what the cards' buttons and what else opens do to the flow
 
 /// Part A: every scan of Smart Clean a person starts opens its sheet, which holds the Full Disk Access question and the progress. On in
 /// development and canary builds only until the maintainer turns it on for release. Checks set `override`.
@@ -65,7 +65,8 @@ enum GuidedCleanSwitch {
 extension AppState {
     /// The card to draw now: none over a sheet or a permission guide.
     var guidedCard: GuidedClean.Card? {
-        GuidedCleanSwitch.isOn && boardSheet == nil && permissions.sheet == nil ? guided.card : nil
+        guard GuidedCleanSwitch.isOn, boardSheet == nil, permissions.sheet == nil, let card = guided.card else { return nil }
+        return card == .access && guidedHasAccess ? nil : card
     }
 
     /// The cards of this flow, one dot each: a Mac that already granted Full Disk Access is not asked for it.
@@ -102,8 +103,9 @@ extension AppState {
         if guided.card == .access, guidedHasAccess { guidedEnd() }
     }
 
-    /// Something else was opened over the board (the menu bar's Smart Clean, a notification): it wins.
-    func guidedSheetChanged() {
-        if guided.card != nil, boardSheet != nil { guidedEnd() }
+    /// Something else was opened on the board (a sheet, or a popover the menu bar or a notification asked for): it wins. Called by the
+    /// state, not by a view, so it also holds while the window is closed.
+    func guidedGivesWay() {
+        if guided.card != nil { guidedEnd() }
     }
 }

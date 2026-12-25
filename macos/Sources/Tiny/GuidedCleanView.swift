@@ -24,8 +24,9 @@ struct GuidedCleanHost: View {
         }
         .animation(reduceMotion ? Theme.Motion.quick : Theme.Motion.base, value: card)
         .environment(\.colorScheme, .dark)
-        .onChange(of: state.boardSheet?.kind) { state.guidedSheetChanged() }
-        .onChange(of: state.guidedHasAccess) { state.guidedAccessChanged() }
+        // Also on a window opened again: access may have come while it was closed.
+        .onChange(of: state.guidedHasAccess, initial: true) { state.guidedAccessChanged() }
+        .onChange(of: card) { relaunchOutcome = nil }
     }
 
     private var activity: AppRelaunch.Activity {
@@ -200,7 +201,10 @@ private struct GuidedScanDemo: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
             .task {
-                guard !reduceMotion, playsMotion else { return done = Self.places }
+                guard !reduceMotion, playsMotion else {
+                    done = Self.places
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(500))
                 while done < Self.places, !Task.isCancelled {
                     done += 1
@@ -276,7 +280,8 @@ private struct GuidedChoiceDemo: View {
         .task {
             guard !reduceMotion, playsMotion else {
                 keeps = true
-                return pointer = .clean
+                pointer = .clean
+                return
             }
             try? await Task.sleep(for: .milliseconds(700))
             withAnimation(Theme.Motion.slow) { pointer = .tick }
