@@ -785,13 +785,13 @@ mod home_walk {
     #[test]
     fn a_copy_row_carries_its_facts_and_never_moves_with_the_file_that_stays() {
         let world = World::new();
-        let stays = mkv(&world, "Videos/Raw/talk.mkv", 3);
-        let copy = mkv(&world, "Videos/Backup/talk.mkv", 2);
+        let stays = mkv(&world, "Videos/Backup/talk.mkv", 2);
+        let copy = mkv(&world, "Videos/Raw/talk.mkv", 2);
         let scan = scan(&world);
         let row = scan.files.iter().find(|f| f.group == "copies").unwrap();
         assert_eq!(row.path, copy.to_string_lossy());
         assert_eq!(row.keeper_path.as_deref(), stays.to_str());
-        assert_eq!(row.keep_rule.as_deref(), Some("larger"));
+        assert_eq!(row.keep_rule.as_deref(), Some("either"));
         assert_eq!(
             (row.duration_ms, row.keeper_duration_ms),
             (Some(60_000), Some(60_000))
@@ -910,7 +910,7 @@ mod home_walk {
     fn a_scan_in_a_folder_names_each_file_as_the_whole_scan_does() {
         let world = World::new();
         // The copy's pair lives outside the folder asked for: it is still a copy, not the only one.
-        mkv(&world, "Videos/Raw/talk.mkv", 3);
+        mkv(&world, "Videos/Archive/talk.mkv", 2);
         let copy = mkv(&world, "Videos/Backup/talk.mkv", 2);
         old_file(&world, "Videos/Backup/archive.zip", 200);
         let whole = scan(&world);

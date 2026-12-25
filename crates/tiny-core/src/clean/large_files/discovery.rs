@@ -349,7 +349,7 @@ pub(super) fn scan_home_on(
     if walked.cancelled {
         return scan;
     }
-    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes);
+    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
     add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
     scan.files
         .sort_by(|a, b| b.frees.bytes.cmp(&a.frees.bytes).then(a.path.cmp(&b.path)));
@@ -514,9 +514,16 @@ pub(crate) fn walk_home_files(
 /// Group 1 (CP1): a pair's row leaves groups 3 and 4, which it would
 /// otherwise sit in; the file that stays is left wherever it was. A row
 /// that frees less than `min_bytes` privately (or nothing: FN1 explains it)
-/// is not offered.
-fn add_copies(scan: &mut HomeScan, videos: &[VideoEntry], min_bytes: u64) {
-    for pair in find_pairs(videos) {
+/// is not offered, nor read to be compared.
+fn add_copies(
+    scan: &mut HomeScan,
+    videos: &[VideoEntry],
+    min_bytes: u64,
+    cancel: Option<&AtomicBool>,
+) {
+    let can_go =
+        |path: &Path| private_allocated_bytes(path).is_ok_and(|frees| frees.bytes >= min_bytes);
+    for pair in find_pairs(videos, &can_go, cancel) {
         let Ok(frees) = private_allocated_bytes(&pair.row.path) else {
             continue;
         };
@@ -537,7 +544,7 @@ fn add_copies(scan: &mut HomeScan, videos: &[VideoEntry], min_bytes: u64) {
             name: stem.to_string(),
             group: Group::Copies,
             // Words only: the app builds the sentence with the numbers (LR1).
-            reason: format!("Same length and resolution as {keeper_name}"),
+            reason: format!("Same content as {keeper_name}"),
             frees,
             matched_app: None,
             fingerprint: pair.row.fingerprint,
