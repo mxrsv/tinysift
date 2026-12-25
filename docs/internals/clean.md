@@ -490,6 +490,11 @@ without asking Spotlight, and gates it on the tool's processes. Each `user-cache
 modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 
+**Spotify's folders.** No category lists `~/Library/Caches/com.spotify.client` or
+`~/Library/Application Support/Spotify/PersistentCache`: both may hold songs saved for offline listening, and nothing on
+disk tells those from the cache ([`streaming_caches.rs`](../../crates/tiny-core/src/clean/providers/streaming_caches.rs),
+[`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs)).
+
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
 [`browsers::discover`](../../crates/tiny-core/src/browsers/discovery.rs), one item per folder per profile, tagged
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins

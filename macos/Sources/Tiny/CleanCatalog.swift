@@ -51,7 +51,7 @@ enum CleanCatalog {
             // CE-A7 (owner, 2026-11-30): the Chromium browsers' GPU and shader caches join Browser Caches; the Browsers page this card opens
             // (B7) shows them in each profile's Space, so the page lists every byte the card's tick takes.
             card("browser-caches", "Browser Caches", "Rebuilds itself", .ok, "Safari, Arc, Firefox… recreate these", ["browser-caches", "browser-profiles"]),
-            card("chat", "Chat & Streaming Caches", "Rebuilds itself", .ok, "Slack, Discord, Spotify… · offline downloads stay", ["chat-caches", "streaming-caches"]),
+            card("chat", "Chat & Streaming Caches", "Rebuilds itself", .ok, "Slack, Discord, Music… · offline downloads stay", ["chat-caches", "streaming-caches"]),
             card("logs", "Logs & Crash Reports", "Rebuilds itself", .ok, "Only useful for troubleshooting", ["user-logs", "crash-reports", "agent-logs"]),
             card("font-quicklook-caches", "Font & Quick Look Caches", "Rebuilds itself", .ok, "macOS recreates these"),
             card("adv", "Gatekeeper History", "Review first", .warn, "macOS asks again before opening approved downloads", ["quarantine"]),

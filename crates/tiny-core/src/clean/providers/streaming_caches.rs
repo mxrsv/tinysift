@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::home;
 
 use crate::error::Result;
@@ -11,13 +13,11 @@ const ID: &str = "streaming-caches";
 const LABEL: &str = "Streaming app caches";
 
 /// (rel_path_under_home, app_name_locking_it). Skip path when its app is
-/// running — Spotify especially keeps PersistentCache locked while open.
+/// running. Spotify is not here on purpose: `Caches/com.spotify.client` and
+/// `Application Support/Spotify/PersistentCache` may hold the songs a user
+/// downloaded for offline listening, beside its cache, and nothing on disk
+/// tells the two apart.
 pub(super) const STREAMING_PATHS: &[(&str, &str)] = &[
-    ("Library/Caches/com.spotify.client", "Spotify"),
-    (
-        "Library/Application Support/Spotify/PersistentCache",
-        "Spotify",
-    ),
     (
         "Library/Containers/com.netflix.Netflix/Data/Library/Caches",
         "Netflix",
@@ -58,7 +58,7 @@ impl CleanProvider for StreamingCaches {
     fn desktop_trash_paths(&self) -> bool {
         true
     }
-    fn item_apps(&self, path: &std::path::Path) -> Vec<String> {
+    fn item_apps(&self, path: &Path) -> Vec<String> {
         let owner = home().and_then(|h| {
             STREAMING_PATHS
                 .iter()
@@ -74,26 +74,23 @@ impl CleanProvider for StreamingCaches {
         })
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let h = match home() {
-            Some(h) => h,
-            None => return Ok(Vec::new()),
-        };
-        let mut items = Vec::new();
-        for (rel, app) in STREAMING_PATHS {
-            let path = h.join(rel);
-            if !is_dir_safe(&path) {
-                continue;
-            }
-            if ctx.known_running(app) {
-                continue;
-            }
-            items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
-        }
-        Ok(items)
+        Ok(home().map_or_else(Vec::new, |h| discover_in(&h, ctx)))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
     }
+}
+
+fn discover_in(home: &Path, ctx: &ScanContext<'_>) -> Vec<CleanItem> {
+    let mut items = Vec::new();
+    for (rel, app) in STREAMING_PATHS {
+        let path = home.join(rel);
+        if !is_dir_safe(&path) || ctx.known_running(app) {
+            continue;
+        }
+        items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
+    }
+    items
 }
 
 #[cfg(test)]
@@ -107,23 +104,30 @@ mod tests {
         assert!(known_category_ids().contains(&ID));
     }
 
+    /// Spotify keeps songs saved for offline listening beside its cache.
     #[test]
-    fn streaming_paths_filtered_by_running_app() {
-        // No paths exist on this machine necessarily, but we can prove
-        // the gate logic by injecting a checker. Build minimum that we
-        // can: assert that with Spotify running, discover() never
-        // includes a Spotify-tagged CleanItem (size could be 0 if dir
-        // missing, but the path string itself must not appear).
-        let mock = MockChecker::with_running(["Spotify"]);
-        let ctx = ScanContext::new(None, &mock);
-        let items = StreamingCaches::new().discover(&ctx).unwrap();
-        for item in &items {
-            let s = item.path.to_string_lossy();
-            assert!(
-                !s.contains("com.spotify.client") && !s.contains("Spotify/PersistentCache"),
-                "Spotify path leaked while Spotify running: {}",
-                s
-            );
+    fn spotify_folders_are_never_listed() {
+        for (rel, app) in STREAMING_PATHS {
+            assert!(!rel.to_lowercase().contains("spotify"), "{rel}");
+            assert_ne!(*app, "Spotify");
         }
+    }
+
+    #[test]
+    fn a_running_apps_cache_is_left_out_and_the_others_are_listed() {
+        let home = tempfile::tempdir().unwrap();
+        for (rel, _) in STREAMING_PATHS {
+            std::fs::create_dir_all(home.path().join(rel)).unwrap();
+        }
+        let listed = |checker: &MockChecker| -> Vec<std::path::PathBuf> {
+            discover_in(home.path(), &ScanContext::new(None, checker))
+                .into_iter()
+                .map(|item| item.path)
+                .collect()
+        };
+        assert_eq!(listed(&MockChecker::none()).len(), STREAMING_PATHS.len());
+        let left = listed(&MockChecker::with_running(["Music"]));
+        assert_eq!(left.len(), STREAMING_PATHS.len() - 1);
+        assert!(!left[0].to_string_lossy().contains("com.apple.Music"));
     }
 }
