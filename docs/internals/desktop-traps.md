@@ -86,7 +86,7 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   `MachineRecorder.readUsageNow` (core's `machine_usage`, no per-process walk) while one of them is shown in a number style. Never
   add a second sampler or a per-process read for the bar: the app's own CPU with two readings at 1 s is gated by
   [`measure-menu-bar-cpu.sh`](../../scripts/measure-menu-bar-cpu.sh).
-- **A write that can change the disk is tracked.** The end of a tracked action
+- **Track a write that frees or fills the disk.** The end of a tracked action
   ([`ActionState.endTracked`](../../macos/Sources/Tiny/ProcessActions.swift)) reads the disk once, for the board's Disk tile and the menu
   bar alike ([`StorageState.onCapacity`](../../macos/Sources/Tiny/StorageState.swift)). A write outside `beginTracked` leaves both on the
   old figure for up to a minute.

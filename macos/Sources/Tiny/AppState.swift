@@ -544,7 +544,7 @@ final class AppState {
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
-        // Every write that can change the disk is tracked: its end reads the disk once, for the window and the menu bar alike.
+        // The end of a tracked write reads the disk once, for the window and the menu bar alike.
         actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
