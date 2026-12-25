@@ -161,8 +161,10 @@ extension CleanCopy {
         case "tools": return reviewToolchainsByHand
         case "models": return CleanModelNames.reviewComesBack
         case "out", "recent":
-            let holdsVirtualenv = categories.contains { CleanState.isActionable($0) && $0.candidates.contains { $0.evidence.contains(.venvMarker) } }
-            return holdsVirtualenv ? "\(reviewProjectComesBack) \(afterVirtualenvs)" : reviewProjectComesBack
+            let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
+            let virtualenvs = found.filter { $0.evidence.contains(.venvMarker) }
+            if virtualenvs.isEmpty { return reviewProjectComesBack }
+            return virtualenvs.count == found.count ? afterVirtualenvs : "\(reviewProjectComesBack) \(afterVirtualenvs)"
         case "xc":
             // What Clean cannot take (a report-only category) has nothing to follow.
             let found = Set(categories.filter { CleanState.isActionable($0) && !$0.candidates.isEmpty }.map(\.id))

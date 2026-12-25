@@ -96,7 +96,7 @@ their own. Clean's run reports already keep paths on this Mac
 | Test browsers | `After cleaning: Tests that need them stop working until you run the tool’s install command again.` |
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
 | Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
-| Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.` |
+| Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else |
 | Deleted simulators, on Xcode's group | `After cleaning: Data inside a deleted simulator is gone.` |
 | Your files | `After cleaning: They wait in the Trash until you empty it.` |
 | Trash | `After cleaning: They’re gone for good.` |
