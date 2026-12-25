@@ -203,11 +203,11 @@ impl ShareVolume for FakeVolume<'_> {
         })
     }
 
-    fn same_metadata(&self, from: &File, to: &File) -> io::Result<()> {
-        match from.metadata()?.mode() == to.metadata()?.mode() {
-            true => Ok(()),
-            false => Err(io::Error::other("the permissions")),
-        }
+    fn describe(&self, file: &File) -> io::Result<Description> {
+        Ok(Description {
+            mode: file.metadata()?.mode(),
+            ..Description::default()
+        })
     }
 
     fn swap(&self, dir: BorrowedFd<'_>, a: &CStr, b: &CStr) -> io::Result<()> {
@@ -679,6 +679,75 @@ fn a_change_at_the_path_right_after_the_swap_stays() {
     // The old file is as it was recorded, and an app still holds it: the
     // journal repeats what the run said and never more.
     assert!(!fixture.journal.interrupted().unwrap()[0].safe_to_delete);
+}
+
+fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}
+
+/// The same, before the run has looked at anything the swap left.
+#[test]
+fn a_change_at_the_path_before_the_first_look_stays() {
+    let fixture = Fixture::new();
+    let (keeper, copy) = fixture.pair();
+    let volume = FakeVolume::after(Step::Swap, || set_mode(&copy, 0o600));
+    let report = fixture.run(&[planned(&keeper, &copy)], &volume);
+    assert_eq!(*outcome(&report), ShareOutcome::Shared);
+    assert_eq!(volume.swaps.get(), 1);
+    assert_eq!(fs::metadata(&copy).unwrap().mode() & 0o777, 0o600);
+    assert_eq!(fixture.temporaries(), Vec::<PathBuf>::new());
+}
+
+/// The old file must go back, and the clone took a tag or a mode while it
+/// was at the path: it stays, and is not called safe to delete.
+#[test]
+fn a_clone_changed_at_the_path_is_not_deleted_after_the_way_back() {
+    // Before the run first looks at the clone, and after its last look.
+    for tagged_at in [Step::Swap, Step::SwapBack] {
+        let fixture = Fixture::new();
+        let (keeper, copy) = fixture.pair();
+        let tag = |step: Step| match step == tagged_at {
+            true => set_mode(&copy, 0o600),
+            false => Ok(()),
+        };
+        let volume = FakeVolume {
+            before: Box::new(|step| match step {
+                Step::Swap => fs::write(&copy, b"edited"),
+                Step::SwapBack => tag(step),
+                _ => Ok(()),
+            }),
+            after: Box::new(|step| match step {
+                Step::Swap => tag(step),
+                _ => Ok(()),
+            }),
+            ..FakeVolume::new()
+        };
+        let report = fixture.run(&[planned(&keeper, &copy)], &volume);
+        let ShareOutcome::Failed {
+            left: Some(left), ..
+        } = outcome(&report)
+        else {
+            panic!("{tagged_at:?}: {report:?}");
+        };
+        assert_eq!(volume.swaps.get(), 2);
+        assert_eq!(fs::read(&copy).unwrap(), b"edited");
+        assert_eq!(fs::metadata(&left.path).unwrap().mode() & 0o777, 0o600);
+        assert!(!left.safe_to_delete);
+        assert!(!fixture.journal.interrupted().unwrap()[0].safe_to_delete);
+    }
+}
+
+/// A clone may take the keeper's mark; the copy may not have one to lose.
+#[test]
+fn saved_versions_are_lost_only_from_the_copy() {
+    let plain = Description::default();
+    let versions = Description {
+        has_versions: true,
+        ..Description::default()
+    };
+    assert_eq!(plain.lost_in(&versions), None);
+    assert_eq!(versions.lost_in(&plain), Some("the saved versions"));
+    assert_eq!(versions.lost_in(&versions), Some("the saved versions"));
 }
 
 /// Holders are listed by path: in a folder renamed meanwhile an app that has

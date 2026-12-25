@@ -30,6 +30,7 @@
 mod journal;
 mod system;
 
+use std::collections::BTreeMap;
 use std::ffi::{CStr, CString};
 use std::fs::{File, Metadata};
 use std::io::{self, Read};
@@ -77,6 +78,43 @@ pub enum Role {
     Keeper,
 }
 
+/// Everything about a file that must survive besides its contents.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Description {
+    owner: (u32, u32),
+    mode: u32,
+    flags: u32,
+    /// macOS keeps saved versions of the file. Apart from `flags`: a clone
+    /// may take the mark from the file it is made of.
+    has_versions: bool,
+    modified: (i64, i64),
+    created: (i64, i64),
+    attributes: BTreeMap<CString, Vec<u8>>,
+    access_list: Option<String>,
+}
+
+impl Description {
+    /// The first piece of the copy's that `clone` does not have.
+    fn lost_in(&self, clone: &Description) -> Option<&'static str> {
+        [
+            (self.owner == clone.owner, "the owner or group"),
+            (self.mode == clone.mode, "the permissions"),
+            (self.flags == clone.flags, "the file flags"),
+            // No program can give them to another file.
+            (!self.has_versions, "the saved versions"),
+            (self.modified == clone.modified, "the modification date"),
+            (self.created == clone.created, "the creation date"),
+            (
+                self.attributes == clone.attributes,
+                "the extended attributes",
+            ),
+            (self.access_list == clone.access_list, "the access list"),
+        ]
+        .into_iter()
+        .find_map(|(kept, what)| (!kept).then_some(what))
+    }
+}
+
 /// What the run asks of the volume; a seam so tests can fail each step.
 pub trait ShareVolume {
     /// Why this file cannot take part, from its flags and attributes.
@@ -86,8 +124,8 @@ pub trait ShareVolume {
     /// Gives `to` every piece of `from`'s metadata and reads it back; an
     /// error names what could not be kept.
     fn copy_metadata(&self, from: &File, to: &File) -> io::Result<()>;
-    /// Whether `to` still has every piece of `from`'s metadata.
-    fn same_metadata(&self, from: &File, to: &File) -> io::Result<()>;
+    /// What the file has now besides its contents.
+    fn describe(&self, file: &File) -> io::Result<Description>;
     /// Exchanges the two names in one step.
     fn swap(&self, dir: BorrowedFd<'_>, a: &CStr, b: &CStr) -> io::Result<()>;
 }
@@ -343,14 +381,23 @@ impl Place<'_> {
         })
     }
 
+    fn describe(&self, name: &CStr) -> io::Result<Description> {
+        self.ctx.volume.describe(&open_at(self.dir.as_fd(), name)?)
+    }
+
     /// Deletes the clone this run made while it is still at the temporary
-    /// name, unchanged and held by nobody. What stays otherwise.
-    fn discard_clone(&self, clone: &Seen) -> Option<Left> {
+    /// name, unchanged and held by nobody. What stays otherwise. `given` is
+    /// what a clone that was at the copy's path had before it got there: a
+    /// tag set on it since is the user's.
+    fn discard_clone(&self, clone: &Seen, given: Option<&Description>) -> Option<Left> {
+        self.ctx.open_files.forget();
+        let held = self.ctx.open_files.holder_inside(&self.shown).is_some();
+        // Looked at after the holders: one may have written and closed.
         let ours = self
             .look(&self.temporary)
-            .is_ok_and(|now| now.same_contents(clone));
-        self.ctx.open_files.forget();
-        if !ours || self.ctx.open_files.holder_inside(&self.shown).is_some() {
+            .is_ok_and(|now| now.same_contents(clone))
+            && given.is_none_or(|given| self.describe(&self.temporary).is_ok_and(|d| d == *given));
+        if held || !ours {
             return self.left(false);
         }
         let removal = remove_file_at(
@@ -469,22 +516,22 @@ fn replace(
     result: &mut ShareResult,
 ) -> Result<(), End> {
     let copy_seen = Seen::of(copy_meta);
-    let (clone_seen, clone_mark) = match prepare_clone(place, copy, &copy_seen) {
+    let made = match prepare_clone(place, copy, &copy_seen) {
         Ok(clone) => clone,
         Err(stopped) => {
             let (end, clone) = *stopped;
             // Nothing took the copy's place yet: the clone alone goes. No
             // one else knew of it, so it is safe to delete whatever stops us.
             let left = match clone.or_else(|| place.look(&place.temporary).ok()) {
-                Some(clone) => place.discard_clone(&clone),
+                Some(clone) => place.discard_clone(&clone, None),
                 None => place.left(true),
             };
             return Err(with_left(end, unseen(left)));
         }
     };
-    let abandon = |end: End| with_left(end, unseen(place.discard_clone(&clone_seen)));
+    let abandon = |end: End| with_left(end, unseen(place.discard_clone(&made.seen, None)));
     let journal = place.ctx.journal;
-    if let Err(e) = journal.swapping(entry, Mark::of(copy_meta), clone_mark) {
+    if let Err(e) = journal.swapping(entry, Mark::of(copy_meta), made.mark) {
         return Err(abandon(fail("record the change", &e)));
     }
     // Writing the record took a moment; a tag or a mode set in it moves the
@@ -492,7 +539,7 @@ fn replace(
     if !place.look(&place.name).is_ok_and(|now| now == copy_seen) {
         return Err(abandon(skip(SkipReason::Changed)));
     }
-    finish(place, &copy_seen, &clone_seen, result)
+    finish(place, &copy_seen, &made, result)
 }
 
 /// A clone that stayed and never was at the copy's path: nothing of the
@@ -504,16 +551,19 @@ fn unseen(left: Option<Left>) -> Option<Left> {
     })
 }
 
+/// A clone ready to take the copy's place, as it was before it did.
+struct Made {
+    seen: Seen,
+    mark: Mark,
+    given: Description,
+}
+
 /// Why a clone was given up, and the clone as last seen when it was.
 type Abandoned = (End, Option<Seen>);
 
 /// Steps 3 to 5 on a clone just made. On an error, the clone as last seen
 /// when it was looked at.
-fn prepare_clone(
-    place: &Place<'_>,
-    copy: File,
-    copy_seen: &Seen,
-) -> Result<(Seen, Mark), Box<Abandoned>> {
+fn prepare_clone(place: &Place<'_>, copy: File, copy_seen: &Seen) -> Result<Made, Box<Abandoned>> {
     let ctx = place.ctx;
     let early = |end| Box::new((end, None));
     let clone = open_clone(place).map_err(|e| early(fail("open the clone", &e)))?;
@@ -543,6 +593,10 @@ fn prepare_clone(
         .map_err(|e| early(fail("read the clone", &e)))?;
     let clone_seen = Seen::of(&clone_meta);
     let late = |end| Box::new((end, Some(clone_seen)));
+    let given = ctx
+        .volume
+        .describe(&clone)
+        .map_err(|e| late(fail("read the clone", &e)))?;
     drop((clone, copy));
 
     // The slow part is over: nothing below may rest on what it was before.
@@ -554,20 +608,24 @@ fn prepare_clone(
     if !place.still_there() || !place.look(&place.name).is_ok_and(|now| now == *copy_seen) {
         return Err(late(skip(SkipReason::Changed)));
     }
-    Ok((clone_seen, Mark::of(&clone_meta)))
+    Ok(Made {
+        seen: clone_seen,
+        mark: Mark::of(&clone_meta),
+        given,
+    })
 }
 
 /// Steps 6 and 7: the swap, then the old file's deletion or the way back.
 fn finish(
     place: &Place<'_>,
     copy_seen: &Seen,
-    clone_seen: &Seen,
+    made: &Made,
     result: &mut ShareResult,
 ) -> Result<(), End> {
     if let Err(e) = place.swap() {
         let end = unsupported(e, "swap the files");
         // A refused swap changed nothing; look rather than trust it.
-        return Err(with_left(end, place.discard_clone(clone_seen)));
+        return Err(with_left(end, place.discard_clone(&made.seen, None)));
     }
     result.replaced = true;
     // Both files as the swap left them. From here a change to either moves
@@ -575,19 +633,18 @@ fn finish(
     let clone_after = place
         .look(&place.name)
         .ok()
-        .filter(|now| now.same_contents(clone_seen));
+        .filter(|now| now.same_contents(&made.seen));
     let old_after = place
         .look(&place.temporary)
         .ok()
         .filter(|now| now.same_contents(copy_seen));
     // A tag set right before the swap leaves the contents and their times
-    // alone, so the metadata is compared with what the clone was given.
-    let same_metadata = || {
-        let old = open_at(place.dir.as_fd(), &place.temporary)?;
-        let clone = open_at(place.dir.as_fd(), &place.name)?;
-        place.ctx.volume.same_metadata(&old, &clone)
-    };
-    let mut why = (old_after.is_none() || same_metadata().is_err()).then_some(SkipReason::Changed);
+    // alone, so the old file is compared with what the clone was given, and
+    // not with the clone, which the user may have tagged since.
+    let old_kept = place
+        .describe(&place.temporary)
+        .is_ok_and(|old| old.lost_in(&made.given).is_none());
+    let mut why = (old_after.is_none() || !old_kept).then_some(SkipReason::Changed);
     let old_untouched = || old_after.is_some() && place.look(&place.temporary).ok() == old_after;
     if why.is_none() {
         let open_files = place.ctx.open_files;
@@ -602,7 +659,7 @@ fn finish(
     // What was done to the path since the swap was done to the clone and
     // stays with it: only the old file decides.
     if let Some(why) = why {
-        return Err(swap_back(place, clone_after, clone_seen, skip(why), result));
+        return Err(swap_back(place, clone_after, made, skip(why), result));
     }
     let removal = remove_file_at(
         place.dir.as_fd(),
@@ -628,7 +685,7 @@ fn finish(
 fn swap_back(
     place: &Place<'_>,
     clone_after: Option<Seen>,
-    clone_seen: &Seen,
+    made: &Made,
     end: End,
     result: &mut ShareResult,
 ) -> End {
@@ -642,7 +699,8 @@ fn swap_back(
         return with_left(fail("put the file back", &e), place.left(false));
     }
     result.replaced = false;
-    with_left(end, place.discard_clone(clone_seen))
+    // A tag set at the path before this swap went with the clone.
+    with_left(end, place.discard_clone(&made.seen, Some(&made.given)))
 }
 
 /// `end`, turned into a failure when it leaves a file behind.

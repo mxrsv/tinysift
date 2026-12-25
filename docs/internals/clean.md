@@ -1005,7 +1005,7 @@ pinned to its inode ([`remove_file_at`](../../crates/tiny-core/src/clean/fs_safe
 before the swap deletes the clone and leaves the copy as it was. If both files changed around the swap, both stay and the report names
 the second one with `safe_to_delete` false: it may hold the only copy of an edit, so the app never says that it can go. The journal
 keeps that word, and after a crash calls only the untouched clone safe. A change made at the path after the swap stays, since the path
-is the clone by then.
+is the clone by then; a clone that must give the path back is deleted only when its metadata is still what the run gave it.
 
 **Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one that iCloud
 Drive (its Desktop and Documents included) or a File Provider service syncs, one stored compressed or with a resource fork, a volume

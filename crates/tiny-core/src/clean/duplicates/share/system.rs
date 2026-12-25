@@ -26,7 +26,7 @@ mod other {
     use std::os::fd::BorrowedFd;
     use std::path::Path;
 
-    use super::super::{Role, ShareSkip, ShareVolume};
+    use super::super::{Description, Role, ShareSkip, ShareVolume};
 
     impl ShareVolume for super::SystemVolume {
         fn refuses(&self, _: Role, _: &Path, _: &File, _: &Metadata) -> Option<ShareSkip> {
@@ -41,7 +41,7 @@ mod other {
             Err(io::Error::from_raw_os_error(libc::ENOTSUP))
         }
 
-        fn same_metadata(&self, _: &File, _: &File) -> io::Result<()> {
+        fn describe(&self, _: &File) -> io::Result<Description> {
             Err(io::Error::from_raw_os_error(libc::ENOTSUP))
         }
 
@@ -61,7 +61,7 @@ mod apple {
     use std::os::macos::fs::MetadataExt;
     use std::path::Path;
 
-    use super::super::{Role, ShareSkip, ShareVolume};
+    use super::super::{Description, Role, ShareSkip, ShareVolume};
     use crate::clean::large_files::discovery::is_dataless;
 
     /// Attributes macOS writes and guards itself: which app made a file, and
@@ -156,11 +156,24 @@ mod apple {
             if let Ok(added) = date_added(from) {
                 let _ = set_date_added(to, added);
             }
-            verify(from, &meta, to)
+            match self.describe(from)?.lost_in(&self.describe(to)?) {
+                None => Ok(()),
+                Some(what) => Err(io::Error::other(format!("{what} could not be kept"))),
+            }
         }
 
-        fn same_metadata(&self, from: &File, to: &File) -> io::Result<()> {
-            verify(from, &from.metadata()?, to)
+        fn describe(&self, file: &File) -> io::Result<Description> {
+            let meta = file.metadata()?;
+            Ok(Description {
+                owner: (meta.st_uid(), meta.st_gid()),
+                mode: meta.st_mode(),
+                flags: meta.st_flags() & !libc::UF_TRACKED,
+                has_versions: meta.st_flags() & libc::UF_TRACKED != 0,
+                modified: (meta.st_mtime(), meta.st_mtime_nsec()),
+                created: (meta.st_birthtime(), meta.st_birthtime_nsec()),
+                attributes: attributes(file)?,
+                access_list: access_list(file)?,
+            })
         }
 
         fn swap(&self, dir: BorrowedFd<'_>, a: &CStr, b: &CStr) -> io::Result<()> {
@@ -178,37 +191,6 @@ mod apple {
         } else {
             Err(io::Error::last_os_error())
         }
-    }
-
-    /// Reads the clone's metadata back against the copy's.
-    fn verify(from: &File, copy: &Metadata, to: &File) -> io::Result<()> {
-        let clone = to.metadata()?;
-        let lost = |what: &str| Err(io::Error::other(format!("{what} could not be kept")));
-        if (clone.st_uid(), clone.st_gid()) != (copy.st_uid(), copy.st_gid()) {
-            return lost("the owner or group");
-        }
-        if clone.st_mode() != copy.st_mode() {
-            return lost("the permissions");
-        }
-        // The keeper's may stay; a copy that has it never gets here.
-        if (clone.st_flags() ^ copy.st_flags()) & !libc::UF_TRACKED != 0 {
-            return lost("the file flags");
-        }
-        if (clone.st_mtime(), clone.st_mtime_nsec()) != (copy.st_mtime(), copy.st_mtime_nsec()) {
-            return lost("the modification date");
-        }
-        if (clone.st_birthtime(), clone.st_birthtime_nsec())
-            != (copy.st_birthtime(), copy.st_birthtime_nsec())
-        {
-            return lost("the creation date");
-        }
-        if attributes(from)? != attributes(to)? {
-            return lost("the extended attributes");
-        }
-        if access_list(from)? != access_list(to)? {
-            return lost("the access list");
-        }
-        Ok(())
     }
 
     fn attribute_list(common: u32) -> libc::attrlist {
