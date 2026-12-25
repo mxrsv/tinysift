@@ -67,8 +67,8 @@ They are renders of fixture data; label them as renders, never as the running ap
 scene is never rendered, checked or uploaded.
 
 A `UserDefaults` suite opened by a check or a scene is named `tinysift-…` (`tinysift-snapshot-…` in a scene): macOS keeps an empty file
-in `~/Library/Preferences` for each, and [`sweep-test-preferences.sh`](../../scripts/sweep-test-preferences.sh) removes the ones the
-run made, by that name. CI fails when a run leaves one. Files from before that script are not touched.
+in `~/Library/Preferences` for each, and [`sweep-test-preferences.sh`](../../scripts/sweep-test-preferences.sh) removes the ones
+made since the first run with it, by that name. CI fails when a run leaves one. Older files are not touched.
 
 #### What a branch run reuses
 

@@ -24,7 +24,7 @@ fi
 "$ROOT/scripts/build-native-app.sh" >/dev/null
 mkdir -p "$OUT"
 PREFERENCES_MARK="$(mktemp "${TMPDIR:-/tmp}/tinysift-snapshot-started.XXXXXX")"
-trap '"$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" tinysift-snapshot- || true; rm -f "$PREFERENCES_MARK"' EXIT
+trap '"$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" tinysift-snapshot- >&2 || true; rm -f "$PREFERENCES_MARK"' EXIT
 for SCENE in "$@"; do
   "$ROOT/macos/.build/TinySift Dev.app/Contents/MacOS/Tiny" --snapshot "$OUT/$SCENE.png" "$SCENE" ${LOCALE_FLAGS[@]+"${LOCALE_FLAGS[@]}"} >/dev/null
   printf '%s\n' "$OUT/$SCENE.png"

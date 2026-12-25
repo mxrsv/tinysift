@@ -32,9 +32,10 @@ source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
 UPDATER_CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tinysift-updater-check.XXXXXX")"
 # The checks and the scenes write settings files into ~/Library/Preferences; what this run made goes with it, while it still holds the
-# lock: another gate's are in use.
-PREFERENCES_MARK="$UPDATER_CHECK_DIR/started"
-touch "$PREFERENCES_MARK"
+# lock: another gate's are in use. The mark is the first run's and stays in the lock's directory, so a run also removes what an
+# interrupted one left, or what macOS wrote after one had ended; files from before the first mark stay.
+PREFERENCES_MARK="$GATE_LOCK_DIR/preferences-mark"
+[ -f "$PREFERENCES_MARK" ] || touch "$PREFERENCES_MARK"
 sweep_preferences() {
   [ "$(head -1 "$GATE_LOCK" 2>/dev/null)" != "$$" ] || "$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" || true
 }
