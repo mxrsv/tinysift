@@ -25,6 +25,10 @@ protocol CleanEngine: Sendable {
     func visibleCleanPlaceCount() async -> Int?
     /// The Projects page's last scan's build output grouped by project. Empty while the engine has none.
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject]
+    /// Whether the background tool holding a cache can be stopped now. Read-only.
+    func cleanToolState(_ process: String) async -> FfiToolState
+    /// Stops that tool with its own command, unless a build uses it. Cleans nothing.
+    func cleanStopTool(_ process: String) async throws -> FfiToolStop
 }
 
 extension CleanEngine {
@@ -32,6 +36,9 @@ extension CleanEngine {
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
+    /// An engine that does not say stops nothing.
+    func cleanToolState(_ process: String) async -> FfiToolState { .unsupported }
+    func cleanStopTool(_ process: String) async throws -> FfiToolStop { .refused(state: .unsupported) }
 }
 
 extension Engine: CleanEngine {
@@ -399,6 +406,8 @@ final class CleanState {
 
     // MARK: Scan
 
+    func toolState(_ process: String) async -> FfiToolState { await engine.cleanToolState(process) }
+
     @discardableResult
     func scan() -> Task<Void, Never>? { startScan(request: []) }
 
@@ -408,8 +417,12 @@ final class CleanState {
     ///
     /// The scan a queued press starts the moment the running operation ends keeps that operation's report, result line and error
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
+    ///
+    /// `releasing`: folders an app held at the last scan and holds no more. They are new to the person, so they are ticked as a first scan
+    /// would, though their category had a result; every other tick stays.
     @discardableResult
-    func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
+    func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true,
+                   releasing: Set<String> = []) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
         // CA2: a scheduled scan's held start that nobody has seen counts as ticked for the ticks this scan keeps, as a first open would
         // have shown it. Without it the next scan, scheduled or a page's own (Browsers), reads its categories as cleared by the user.
@@ -468,7 +481,7 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: releasing)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []

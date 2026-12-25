@@ -155,11 +155,13 @@ extension CleanState {
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
     /// An item a process held at the earlier scan is not ticked by a rescan that finds it free: a rescan adds no tick to a category that
     /// has a result, because the user may have cleared it since. The item counts in its row's Clean again, and a click takes it.
-    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>)
-        -> Set<String>
+    /// `released` folders were held by an app at the earlier scan and never listed, so nobody cleared them: they start as in a first scan.
+    static func scopedStart(_ found: FfiDiscovery, mode: FfiDeleteMode, carried: [String: [String: FfiCleanCandidate]], scanned: Set<String>,
+                            released: Set<String> = []) -> Set<String>
     {
-        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) && carried[$0.id] == nil }
-            .flatMap { $0.candidates.map(\.id) })
+        let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category in
+            category.candidates.filter { carried[category.id] == nil || released.contains($0.path) }.map(\.id)
+        })
         var kept = Set<String>()
         for category in found.categories {
             guard let ticked = carried[category.id], isSelectable(category) else { continue }

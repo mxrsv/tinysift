@@ -47,11 +47,15 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
+        /// What open apps hold back of it (`SmartCleanHeldCaches`), under its line.
+        var held: [SmartCleanHeldCaches.Line] = []
+        /// Everything of it is held back: its box is off and there is nothing to open.
+        var heldOnly = false
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
         /// Its items open inside the row (D80); a kept scan's row has none to show.
-        var discloses: Bool { check != nil }
+        var discloses: Bool { check != nil && !heldOnly }
     }
 
     enum Body: Equatable {
@@ -70,6 +74,8 @@ struct BoardReview: Equatable {
     static let title = "Smart Clean"
     static let keptNote = "These figures are from the last scan. Scan again to choose what to clean."
     static let nothingSelected = "Nothing selected"
+    /// Why a group's box is off when open apps hold all of it.
+    static let heldOnlyReason = "Close the open app to add this group"
     /// The groups a scan read and found nothing to clean in.
     static let nothingToClean = BoardClean.nothing
     static let scanAgain = "Scan Again"
@@ -101,7 +107,7 @@ struct BoardReview: Equatable {
     let body: Body
     /// "23.4 GB selected of 39.92 GB found · scanned 2 days ago".
     let subtitle: String
-    let rows: [Row]
+    var rows: [Row]
     /// The folder being scanned when scoped to a folder (`~/Projects`, D103); nil on the whole Mac.
     var folder: String?
     /// The result of a folder Smart Clean run; nil on the whole Mac or before a run.
@@ -146,6 +152,8 @@ struct BoardReview: Equatable {
     var summary: BoardReviewSummary?
     /// The groups the last scan could not read in full (D255); nil when it read them all, while a scan runs, and on a kept scan.
     var gap: BoardReviewGap?
+    /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
+    var adding: String?
     /// `empty` as D256 draws it: by reason, without the groups `gap` holds.
     var emptySections: [BoardReviewEmptySection] = []
 
@@ -212,8 +220,16 @@ struct BoardReview: Equatable {
     /// The sheet on `clean` (the whole home's state, or a folder's when `folder` is set, D103). `busy`: another action holds the app's
     /// guard (`ActionState`).
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
-                                xcode: XcodePresence = .system, folder: String? = nil) -> BoardReview {
-        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder)
+                                xcode: XcodePresence = .system, folder: String? = nil,
+                                heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
+                                adding: String? = nil) -> BoardReview {
+        let held = HeldCachesSwitch.isOn
+            ? SmartCleanHeldCaches.byCard(categories: clean.categories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
+        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held)
+        if let adding, review.body == .groups {
+            review.adding = adding
+            review.cleanHeld = adding
+        }
         review.folder = folder
         if folder == nil { review.age = clean.lastScan.map { "scanned \($0.age(at: now))" } }
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
@@ -226,7 +242,7 @@ struct BoardReview: Equatable {
     }
 
     @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence,
-                                         folder: String?) -> BoardReview {
+                                         folder: String?, held: [String: [SmartCleanHeldCaches.Line]]) -> BoardReview {
         let status = SmartCleanStatus.of(clean)
         let age = clean.lastScan.map { "scanned \($0.age(at: now))" }
         switch status.mode {
@@ -238,7 +254,7 @@ struct BoardReview: Equatable {
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
-            if results.rows.isEmpty {
+            if results.rows.isEmpty, held.isEmpty {
                 let emptyLead = folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing
                 var review = BoardReview(body: scanning ? .scanning : .nothing,
                                          subtitle: scanning ? BoardTileContent.scanning : [emptyLead, age].compactMap { $0 }.joined(separator: " · "),
@@ -253,17 +269,35 @@ struct BoardReview: Equatable {
             }
             let split = SmartCleanSelectedToClean.split(removal: results.layout.selection, clean: clean)
             let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean, folder: folder)
-            let held = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
+            let blocked = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
             var review = live(results, split: split, age: age)
             review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
-            review.cleanHeld = held
+            review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)
             review.scanning = scanning
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
+            if HeldCachesSwitch.isOn { review.place(held, categories: clean.categories, entries: clean.smartCards) }
             return review
         }
+    }
+
+    /// Puts the held lines in their groups, in place of the line over the list (A1): under the row a group has, or as a row of its own
+    /// after the others when everything in it is held.
+    @MainActor private mutating func place(_ held: [String: [SmartCleanHeldCaches.Line]], categories: [FfiCleanCategory],
+                                           entries: [CleanCatalog.SmartEntry]) {
+        heldLine = nil
+        for index in rows.indices { rows[index].held = held[rows[index].id] ?? [] }
+        let listed = Set(rows.map(\.id))
+        for entry in entries {
+            guard entry.part == .idle, !listed.contains(entry.card.id), let lines = held[entry.card.id] else { continue }
+            rows.append(Row(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title,
+                            symbol: SmartCleanGroupSymbol.of(entry.card.id), pill: entry.card.pill, pillWarns: entry.card.tone == .danger,
+                            figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil, held: lines, heldOnly: true))
+        }
+        empty.removeAll { held[$0.id] != nil }
+        summary?.more = SmartCleanHeldCaches.more(categories, lines: rows.flatMap(\.held))
     }
 
     /// Sorts the groups with no row, and the rows whose figure is a floor, into the warning row (D255) and the grid under it (D256): a
@@ -272,6 +306,8 @@ struct BoardReview: Equatable {
         let unread = SmartCleanUnread.groups(categories: clean.categories, rowOrder: rows.map(\.id), cards: clean.smartCards)
         var gaps: [BoardReviewGap.Group] = []
         for card in results.layout.empty {
+            // Its line is in the group (`place`).
+            if case .held = card.reason, HeldCachesSwitch.isOn { continue }
             let cause: BoardReviewGap.Cause? = switch card.reason {
             case .unread: .unread
             case .held(let process): .held(app: appName(process), process: process)
@@ -285,7 +321,10 @@ struct BoardReview: Equatable {
             gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: .partly))
         }
         gap = BoardReviewGap(gaps, heldLine: results.heldLine)
-        let missed = Set(gaps.map(\.id))
+        var missed = Set(gaps.map(\.id))
+        if HeldCachesSwitch.isOn {
+            missed.formUnion(SmartCleanHeldCaches.byCard(categories: clean.categories, entries: clean.smartCards, appName: appName).keys)
+        }
         emptySections = BoardReviewEmptySection.make(results.layout.empty.compactMap { card in
             let reason: BoardReviewEmptySection.Reason? = switch card.reason {
             case .nothingFound, .nothingToClean: .nothing

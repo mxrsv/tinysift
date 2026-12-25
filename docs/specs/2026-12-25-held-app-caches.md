@@ -38,7 +38,7 @@ it. Today the group is only smaller, and nothing says so.
 
 | ID | Decision | Requirement | Check |
 | --- | --- | --- | --- |
-| D1 | Build the approved picture, sccache included, after 0.17 (owner, 2026-12-25). | Everything under Behavior. | AC1 to AC9 |
+| D1 | Build the approved picture, sccache included (owner, 2026-12-25), now rather than after 0.17 (owner, 2026-12-25, later the same day). | Everything under Behavior. | AC1 to AC9 |
 | D2 | The held part is not in the total; Clean works without quitting (approved with the picture). | A held folder is never a candidate. | AC1, AC4 |
 | D3 | Once the app is gone, its cache joins the total and is ticked (approved with the picture). | A scan of that group's categories, then the usual tick rule. | AC5 |
 | D4 | No `Stop` while a build runs (approved with the picture). | The check under Stopping sccache. | AC7 |
@@ -50,11 +50,11 @@ it. Today the group is only smaller, and nothing says so.
 2. **Header.** `2.8 GB more if you quit Chrome` at the right of the total; with several apps, `3.4 GB more if you quit 2 apps`. Nothing
    when nothing is held.
 3. **Quit.** It asks through the app's one confirmation (`AppQuitControl`), as today. The app may show its own save dialog.
-4. **Wait.** The line reads `Quitting Google Chrome…` with `Cancel`. The footer reads `Adding Browser Caches` and Clean is held, in the
-   footer style of the waiting-states spec ([PR 283](https://github.com/mxrsv/tinysift/pull/283)).
+4. **Wait.** The line reads `Quitting Google Chrome…` with `Cancel`. The footer reads `Adding Browser Caches` and Clean is held, with a spinner
+   before the words.
 5. **Cancel.** It stops the wait and the scan, not a quit already sent. The line returns if the app is still open; if it is gone, the
    line offers `Scan` instead of `Quit…`.
-6. **Gone.** Only the held group's categories are scanned again. Other groups keep their results and ticks. The new items follow the tick
+6. **Gone.** Only the categories that app held part of are scanned again, in every group, so no other line about it goes stale. Other groups keep their results and ticks. The new items follow the tick
    rule of a first scan ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift)).
 7. **Still open** after the quit's time limit: the shared notice says so and the line returns.
 8. **Reopened** before Clean: core checks the app again right before each item and leaves it, as today
@@ -69,8 +69,8 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 - The line reads `sccache runs in the background` with `Stop…`. The confirmation is `Stop sccache?` ·
   `The next Rust build starts it again.`
 - TinySift runs `sccache --stop-server` through the bounded runner. It never sends a signal and never runs through a shell.
-- A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no `cargo`, `rustc`,
-  `clang`, `gcc` or `cc` runs. Core repeats that check right before the command and refuses when a probe fails. In use, the line reads
+- A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no compiler or build
+  tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, the line reads
   `sccache is in use by a build`, with no button.
 - The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the line then
   stays, with `sccache is still running`.
@@ -86,14 +86,14 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 
 ## Build
 
-1. Core: `ScanContext::note_held(path, process, owner, size)` beside `note_refused`, and `held` on `CategoryOutcome::Found`. The eight
-   providers call it where they skip. Refused stays for paths that must never be cleaned, so the two that use it for a running app move
+1. Core: `ScanContext::note_held(path, process)` beside `note_refused`, and `held` on `CategoryOutcome::Found`, sized in one place after
+   the provider returns. The eight providers call it where they skip. Refused stays for paths that must never be cleaned, so the two that use it for a running app move
    over. Held folders are sized like offered ones, so the scan's added time is measured before and after.
 2. FFI: `held` on `FfiCleanCategory`, with no candidate ID, so no consent can name it.
 3. FFI: the sccache stop, under the session's write claim. Review level High, as is step 4's Quit.
-4. App: the line, header, wait and group scan, then scenes. The footer builds on PR 283, so that merges first.
-5. `sift clean` names held apps and sizes in its notes; [clean.md](../user/clean.md) and the [desktop guide](../user/desktop.md) change in
-   the same pull requests.
+4. App: the line, header, wait and scan, then scenes. The header's words need the summary (`smartCleanSummary`) on.
+5. `sift clean` names held apps in its notes, and [clean.md](../user/clean.md) says so. The [desktop guide](../user/desktop.md) changes
+   when `heldCaches` is turned on for release.
 
 ## Acceptance criteria
 
@@ -111,4 +111,4 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 
 ## Status
 
-- 2026-12-25: picture approved, spec written. No code. Build starts after 0.17.0 is released.
+- 2026-12-25: picture approved, spec written. Core, FFI and the app built behind `heldCaches`, off for release; not in 0.17.

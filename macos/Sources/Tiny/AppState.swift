@@ -515,7 +515,8 @@ final class AppState {
         self.permissions = permissions ?? PermissionsState()
         // `terminate` and `quitApp` replace Quit and Force Quit for a fixture whose PIDs could be real processes on this Mac.
         actions = ActionState(terminate: terminate ?? { try await engine.terminate($0, kind: $1) },
-                              quitApp: quitApp ?? { await AppQuit.quit($0) }, marker: InFlightMarker(directory: markerDirectory))
+                              quitApp: quitApp ?? { await AppQuit.quit($0) },
+                              stopTool: { [stops = cleanEngine ?? engine] in try await stops.cleanStopTool($0) }, marker: InFlightMarker(directory: markerDirectory))
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
@@ -708,6 +709,7 @@ final class AppState {
         if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }
         if loginItems.isChanging { return "Login Items" }
+        if let tool = actions.stoppingTool { return "stopping \(tool)" }
         return nil
     }
 

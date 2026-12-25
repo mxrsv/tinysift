@@ -165,7 +165,7 @@ along. Those overlapping selections are retained and explained in the final repo
   lists the reports inside it, and the folder itself stays for macOS to save the next one
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).
 - `puppeteer` leaves out just the builds of a browser that is running (Chrome for Testing or
-  `chrome-headless-shell`), without a message.
+  `chrome-headless-shell`), and a note names it.
 - `playwright` lists the browser builds in `~/Library/Caches/ms-playwright` (`chromium-1200`,
   `firefox-1497`, `webkit-2227`, `ffmpeg-1011`, ...), never its `b` session records or `.links`, and leaves
   out a build whose browser is running. Playwright's Firefox runs as `firefox`, so its builds also wait
@@ -178,7 +178,7 @@ along. Those overlapping selections are retained and explained in the final repo
 - Both read the default folders only: a custom `PLAYWRIGHT_BROWSERS_PATH` or `CYPRESS_CACHE_FOLDER`
   is not looked at.
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out
-  just the folders of apps that are running, without a message. Quit the app and run again
+  just the folders of apps that are running, and a note names each app. Quit the app and run again
   to see them.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
