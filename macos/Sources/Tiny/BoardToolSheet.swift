@@ -954,6 +954,20 @@ struct BoardRowButton: View {
     }
 }
 
+/// Rows inside an open row's details that open one at a time themselves (a project's worktrees, D270): a row clicked here is held against
+/// the one open among them, not against the row around them, which stays open. `ids` are these rows in drawing order.
+struct BoardToolNestedRows<Content: View>: View {
+    let ids: [String]
+    let openRow: String?
+    @ViewBuilder var content: () -> Content
+    @Environment(\.boardToolHold) private var hold
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+            .environment(\.boardToolHold, hold.map { BoardToolHold(places: $0.places, ids: ids, openRow: openRow, pin: $0.pin) })
+    }
+}
+
 /// A plain key, not `@Entry`: the command-line toolchain has no SwiftUI macro plugin.
 private struct BoardToolHoldKey: EnvironmentKey {
     static let defaultValue: BoardToolHold? = nil

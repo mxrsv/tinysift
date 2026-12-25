@@ -8,6 +8,7 @@ import TinyEngine
 // Public API
 //   BoardProjectsSheet.make(projects:now:saved:)   the header's caption, the card, the chips and the footer
 //   BoardProjectsSheet.shown(_:expanded:open:)     the project rows drawn before `Show N more`, and the ones behind it
+//   BoardProjectsSheet.shownWorktrees(_:expanded:open:)   an open project's worktrees before their `Show N more`, and the ones behind it
 //   BoardProjectsSheet.Result                      the result line: the run with Stop, then what it took with Empty Trash (D115)
 
 @MainActor struct BoardProjectsSheet {
@@ -35,6 +36,8 @@ import TinyEngine
     static let cleaning = "Cleaning…"
     /// Ten project rows before `Show N more` (D108).
     static let rowLimit = 10
+    /// Five worktrees of an open project before their own `Show N more` (D270).
+    static let worktreeLimit = 5
 
     /// `saved` is the last finished scan kept across launches (the tile's own, `AppState.foundTotals`): it dates a sheet that holds no
     /// list this session.
@@ -123,9 +126,12 @@ import TinyEngine
         row.when == "Uncommitted" ? row.when : "\(ProjectsModel.markName(row.mark)) · \(row.when)"
     }
 
-    /// `~/Code/app · node_modules, .next · 2 worktrees`.
-    static func caption(_ row: ProjectsModel.Row) -> String {
-        row.worktrees.isEmpty ? row.detail : "\(row.detail) · \(count(row.worktrees.count, "worktree"))"
+    /// The end of a project's caption, never cut: ` · 55 worktrees, 12 selected`. A closed row hides its worktrees, so it says how many
+    /// of them Clean takes (D270). Nil without worktrees.
+    static func worktreeTail(_ row: ProjectsModel.Row) -> String? {
+        guard !row.worktrees.isEmpty else { return nil }
+        let picked = row.worktrees.filter(\.ticked).count
+        return " · \(count(row.worktrees.count, "worktree"))" + (picked > 0 ? ", \(picked) selected" : "")
     }
 
     /// What the row's tick takes; a partly ticked row says how much of it is ticked: `1.2 of 3.2 GB`.
@@ -163,18 +169,33 @@ import TinyEngine
         return (shown, hidden)
     }
 
+    /// An open project's worktrees (D270): the five largest, plus a later one that is open, in the list's order; `hidden` is what
+    /// `Show N more` brings. A ticked one can be behind it: the line and the project's caption count those.
+    static func shownWorktrees(_ worktrees: [ProjectsModel.WorktreeRow], expanded: Bool,
+                               open: String?) -> (shown: [ProjectsModel.WorktreeRow], hidden: [ProjectsModel.WorktreeRow]) {
+        guard !expanded, worktrees.count > worktreeLimit else { return (worktrees, []) }
+        var shown: [ProjectsModel.WorktreeRow] = [], hidden: [ProjectsModel.WorktreeRow] = []
+        for (index, worktree) in worktrees.enumerated() {
+            if index < worktreeLimit || worktree.id == open { shown.append(worktree) } else { hidden.append(worktree) }
+        }
+        return (shown, hidden)
+    }
+
     /// A worktree row's focus and scroll id. Core can list a locked linked worktree as a project too, under the same path, so the
     /// worktree's id carries a prefix and no two rows of the list share one (arrow keys walk `focusIDs`).
     nonisolated static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { "worktree:" + worktree.id }
 
-    /// The shown rows' ids in drawing order: each project, then its worktrees.
-    static func focusIDs(_ rows: [ProjectsModel.Row]) -> [String] {
-        rows.flatMap { [$0.id] + $0.worktrees.map(focusID) }
+    /// The shown rows' ids in drawing order: each project, and under the open one the worktrees drawn in it.
+    static func focusIDs(_ rows: [ProjectsModel.Row], open: String?, worktrees: [ProjectsModel.WorktreeRow]) -> [String] {
+        rows.flatMap { row in [row.id] + (row.id == open ? worktrees.map(focusID) : []) }
     }
 
     static func moreTitle(_ hidden: [ProjectsModel.Row]) -> String {
         "Show \(hidden.count) more · \(CleanFigure.sizeText(hidden.reduce(UInt64(0)) { $0 + $1.bytes }))"
     }
+
+    /// No size: a worktree can still be measuring, and a locked one is never taken.
+    static func moreTitle(_ hidden: [ProjectsModel.WorktreeRow]) -> String { "Show \(hidden.count) more" }
 
     // MARK: The result line
 

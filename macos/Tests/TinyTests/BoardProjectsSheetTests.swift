@@ -19,13 +19,14 @@ import TinyEngine
         try await theRowsSayTheirStateInWordsAndAPartTickItsShare()
         try theChipsFollowTheD105Rules()
         try await tenRowsThenShowMore()
+        try await aProjectsWorktreesStayFoldedUntilItOpens()
         try theResultLineSaysWhatWentWhere()
         try await aRealCleanLeavesItsLineUntilTheNextScan()
         try await theTileOpensTheSheetAndScansNothing()
         try theSheetReadsWorktreesBehindItsSwitch()
         try await aLockedLinkedWorktreeListedTwiceKeepsUniqueIDs()
         try await openingTheSheetReadsWorktreesOnlyOnceItHoldsAList()
-        print("PASS: 14 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan and its ×, a ticked row never behind Show more, freed with up to, an emptied Trash ending the Trash part, unique focus ids for a locked linked worktree, worktrees read only once the sheet holds a list, the tile opens the sheet without scanning, worktrees read behind the sheet's switch)")
+        print("PASS: 15 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, a closed project hides its worktrees and counts the ticked ones, an open one lists five, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan and its ×, a ticked row never behind Show more, freed with up to, an emptied Trash ending the Trash part, unique focus ids for a locked linked worktree, worktrees read only once the sheet holds a list, the tile opens the sheet without scanning, worktrees read behind the sheet's switch)")
     }
 
     // MARK: Fixtures
@@ -166,8 +167,8 @@ import TinyEngine
         try check(Sheet.state(sleeper) == "\(ProjectsModel.markName(sleeper.mark)) · \(sleeper.when)" && Sheet.state(sleeper).hasPrefix("Sleeping · "),
                   "state in words (D114): \(Sheet.state(sleeper))")
         try check(Sheet.state(row(state, "busy")).hasPrefix("Active · "), "an active project: \(Sheet.state(row(state, "busy")))")
-        try check(Sheet.caption(sleeper) == "\(sleeper.detail) · 2 worktrees", "the caption keeps its worktree count: \(Sheet.caption(sleeper))")
-        try check(Sheet.caption(row(state, "busy")) == row(state, "busy").detail, "no count without worktrees")
+        try check(Sheet.worktreeTail(sleeper) == " · 2 worktrees", "the caption counts the worktrees: \(Sheet.worktreeTail(sleeper) ?? "none")")
+        try check(Sheet.worktreeTail(row(state, "busy")) == nil, "no count without worktrees")
         let part = CleanFigure(bytes: 900 * mb), whole = CleanFigure(bytes: sleeper.bytes)
         let first = part.unit == whole.unit ? part.value : size(900)
         try check(sleeper.tick == .mixed && Sheet.size(sleeper) == "\(first) of \(size(1_300))", "a part tick says how much: \(Sheet.size(sleeper))")
@@ -211,6 +212,31 @@ import TinyEngine
         state.toggle(worktree: "/wt/s-merged")
         let ticked = Sheet.shown(plain + [row(state, "sleeper")], expanded: false, open: nil)
         try check(ticked.shown.last?.id == sleeper.id && ticked.hidden.count == 3, "nor is a project holding a ticked worktree")
+    }
+
+    /// D270: many worktrees never push the next project away.
+    private static func aProjectsWorktreesStayFoldedUntilItOpens() async throws {
+        let fixture = await make()
+        defer { fixture.cleanup() }
+        let state = fixture.state
+        try check(Sheet.focusIDs(state.rows, open: nil, worktrees: []) == state.rows.map(\.id), "a closed list walks its projects alone")
+        let sleeper = row(state, "sleeper")
+        let opened = Sheet.focusIDs(state.rows, open: sleeper.id, worktrees: sleeper.worktrees)
+        try check(opened == state.rows.flatMap { $0.id == sleeper.id ? [$0.id, "worktree:/wt/s-merged", "worktree:/wt/s-dirty"] : [$0.id] },
+                  "the open project's worktrees follow it: \(opened)")
+        state.toggle(worktree: "/wt/s-merged")
+        let tail = Sheet.worktreeTail(row(state, "sleeper"))
+        try check(tail == " · 2 worktrees, 1 selected", "a closed row says a hidden worktree is ticked: \(tail ?? "none")")
+        let many = (0..<55).map { index in
+            ProjectsModel.WorktreeRow(id: "/wt/\(index)", project: sleeper.id, repo: "sleeper", title: "b\(index)", tool: nil, status: "Merged",
+                                      lockReason: nil, bytes: mb, locked: false, unmeasurable: false, ticked: false)
+        }
+        let split = Sheet.shownWorktrees(many, expanded: false, open: nil)
+        try check(split.shown.map(\.id) == many.prefix(5).map(\.id) && Sheet.moreTitle(split.hidden) == "Show 50 more",
+                  "five, then the rest: \(split.shown.count) / \(Sheet.moreTitle(split.hidden))")
+        try check(Sheet.shownWorktrees(many, expanded: false, open: "/wt/40").shown.last?.id == "/wt/40", "an open worktree is never behind the fold")
+        try check(Sheet.shownWorktrees(many, expanded: true, open: nil).hidden.isEmpty, "Show more shows all")
+        try check(Sheet.shownWorktrees(Array(many.prefix(5)), expanded: false, open: nil).hidden.isEmpty, "five need no fold")
     }
 
     private static func theResultLineSaysWhatWentWhere() throws {
@@ -341,7 +367,7 @@ import TinyEngine
         let rows = state.rows
         let raw = rows.flatMap { [$0.id] + $0.worktrees.map(\.id) }
         try check(Set(raw).count < raw.count, "the fixture lists \(linked) as a project and as a worktree: \(raw)")
-        let ids = Sheet.focusIDs(rows)
+        let ids = rows.flatMap { Sheet.focusIDs(rows, open: $0.id, worktrees: $0.worktrees) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         try check(Set(ids).count == ids.count && ids.count == raw.count, "every id the list walks is unique: \(ids)")
     }
 

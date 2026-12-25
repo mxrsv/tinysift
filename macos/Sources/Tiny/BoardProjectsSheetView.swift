@@ -35,6 +35,8 @@ struct BoardProjectsSheetView: View {
     var actions = Actions()
     /// `Show N more` was opened.
     @State private var expanded = false
+    /// The project whose worktrees' own `Show N more` was opened (D270); closing the project folds them again.
+    @State private var worktreesExpanded: String?
     /// When this sheet last started a scan (`systemUptime`): Scan Again turns into Stop in its slot, so the second click of a double-click
     /// must not stop it, as on the Large Files sheet.
     @State private var startedAt: TimeInterval?
@@ -78,6 +80,7 @@ struct BoardProjectsSheetView: View {
         guard projects.scan() != nil else { return }
         startedAt = ProcessInfo.processInfo.systemUptime
         expanded = false
+        worktreesExpanded = nil
     }
 
     /// The Stop button's click: ignored when it is the second click of the double-click that started the scan.
@@ -105,14 +108,13 @@ struct BoardProjectsSheetView: View {
 
     private var list: some View {
         let rows = projects.rows
-        let open = projects.selectedProject?.root ?? projects.openedWorktree
+        let open = projects.selectedProject?.root
         let split = BoardProjectsSheet.shown(rows, expanded: expanded, open: open)
-        let ids = BoardProjectsSheet.focusIDs(split.shown)
-        let openRow = projects.selectedProject?.root
-            ?? rows.flatMap(\.worktrees).first { $0.id == projects.openedWorktree }.map { BoardProjectsSheet.focusID($0) }
+        let worktrees = split.shown.first { $0.id == open }.map(worktreeSplit)
+        let ids = BoardProjectsSheet.focusIDs(split.shown, open: open, worktrees: worktrees?.shown ?? [])
         let logos = Dictionary(projects.attached.values.joined().compactMap { item in item.row.tool.map { (item.row.id, $0) } },
                                uniquingKeysWith: { first, _ in first })
-        return BoardToolList(ids: ids, rows: ids.count, lazy: true, focus: $focus, path: { _ in nil }, openRow: .some(openRow), content: {
+        return BoardToolList(ids: ids, rows: ids.count, lazy: true, focus: $focus, path: { _ in nil }, openRow: .some(open), content: {
             if rows.isEmpty {
                 BoardToolMessage(title: ProjectsModel.Hub.noneSleeping) {
                     BoardSheetButton(title: "Show All") { projects.setFilter(.all) }
@@ -120,13 +122,7 @@ struct BoardProjectsSheetView: View {
             }
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
             ForEach(split.shown) { row in
-                projectRow(row)
-                // The arrows scroll to a row by its focus id, before it is built too.
-                ForEach(row.worktrees, id: \.focusID) { worktree in
-                    worktreeRow(worktree, tool: logos[worktree.id])
-                        .padding(.leading, Self.childIndent)
-                        .id(worktree.focusID)
-                }
+                projectRow(row, logos: logos)
             }
             if !split.hidden.isEmpty {
                 let picked = split.hidden.filter { $0.tick == .on || $0.tick == .mixed && $0.tickedBytes > 0 }.count
@@ -137,8 +133,9 @@ struct BoardProjectsSheetView: View {
         })
     }
 
-    /// Where a child's tick starts, from its project row's own tick: one column under the project's symbol (build line).
-    private static var childIndent: CGFloat { LookTickBox.side + Theme.Space.s3 + (BoardLayout.sheetPicture - LookTickBox.side) / 2 }
+    private func worktreeSplit(_ row: ProjectsModel.Row) -> (shown: [ProjectsModel.WorktreeRow], hidden: [ProjectsModel.WorktreeRow]) {
+        BoardProjectsSheet.shownWorktrees(row.worktrees, expanded: worktreesExpanded == row.id, open: projects.openedWorktree)
+    }
 
     private func columns(state: String, detailsLeading: CGFloat? = nil) -> BoardToolRowColumns {
         BoardToolRowColumns(state: state, sizeWidth: BoardLayout.sheetSizeColumn, detailsLeading: detailsLeading)
@@ -152,7 +149,7 @@ struct BoardProjectsSheetView: View {
 
     // MARK: A project
 
-    private func projectRow(_ row: ProjectsModel.Row) -> some View {
+    private func projectRow(_ row: ProjectsModel.Row, logos: [String: AgentTool]) -> some View {
         let open = projects.selectedProject?.root == row.id
         let project = projects.projects.first { $0.root == row.id }
         var tick: BoardToolTick?
@@ -163,13 +160,15 @@ struct BoardProjectsSheetView: View {
             rowActions = [BoardToolRowAction(title: row.tick == .on ? "Leave out" : "Include") { projects.toggle(row: row) }]
         }
         let symbol = (project.map(ProjectsModel.eco) ?? .other).symbol
-        return BoardToolRow(id: row.id, name: row.name, reason: BoardProjectsSheet.caption(row), size: BoardProjectsSheet.size(row),
+        return BoardToolRow(id: row.id, name: row.name, reason: row.detail,
+                            reasonTail: BoardProjectsSheet.worktreeTail(row), size: BoardProjectsSheet.size(row),
                             sizeQuiet: row.tick == .off || row.tick == .disabled, tick: tick, open: open,
                             columns: columns(state: BoardProjectsSheet.state(row),
                                              detailsLeading: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
                             disclose: {
                                 projects.openWorktree(nil)
+                                worktreesExpanded = nil
                                 projects.select(open ? nil : row.id)
                             },
                             picture: {
@@ -178,18 +177,38 @@ struct BoardProjectsSheetView: View {
                                 }
                             },
                             hover: { EmptyView() },
-                            details: { if let project { projectDetails(project) } })
+                            details: { if let project { projectDetails(project, row: row, logos: logos) } })
             .id(row.id)
     }
 
-    /// An open project (D91): what its activity adds, then each output folder with its own tick, what brings it back and its size.
-    private func projectDetails(_ project: FfiProject) -> some View {
+    /// An open project (D91): what its activity adds, then each output folder with its own tick, what brings it back and its size,
+    /// then its agent worktrees (D270).
+    private func projectDetails(_ project: FfiProject, row: ProjectsModel.Row, logos: [String: AgentTool]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let note = BoardProjectsSheet.activityNote(project, now: now) {
                 Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
             }
             ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+            if !row.worktrees.isEmpty { worktreeList(row, logos: logos).padding(.top, Theme.Space.s1) }
+        }
+    }
+
+    /// The open project's worktrees: the largest, then `Show N more`, which says how many ticked ones it holds.
+    private func worktreeList(_ row: ProjectsModel.Row, logos: [String: AgentTool]) -> some View {
+        let split = worktreeSplit(row)
+        let opened = split.shown.first { $0.id == projects.openedWorktree }
+        return BoardToolNestedRows(ids: split.shown.map(\.focusID), openRow: opened?.focusID) {
+            // The arrows scroll to a row by its focus id.
+            ForEach(split.shown, id: \.focusID) { worktree in
+                worktreeRow(worktree, tool: logos[worktree.id]).id(worktree.focusID)
+            }
+            if !split.hidden.isEmpty {
+                let picked = split.hidden.filter(\.ticked).count
+                BoardToolMoreLine(title: BoardProjectsSheet.moreTitle(split.hidden),
+                                  selected: picked > 0 ? "\(picked) selected" : nil) { worktreesExpanded = row.id }
+                    .accessibilityHint("Shows the rest of this project's worktrees")
+            }
         }
     }
 
@@ -243,7 +262,6 @@ struct BoardProjectsSheetView: View {
                             focus: $focus,
                             onSpace: worktree.locked ? nil : { projects.toggle(worktree: worktree.id) }, actions: rowActions,
                             disclose: {
-                                projects.select(nil)
                                 projects.openWorktree(open ? nil : worktree.id)
                             },
                             picture: {

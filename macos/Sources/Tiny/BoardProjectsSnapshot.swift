@@ -9,7 +9,7 @@ import TinyEngine
 /// `board-projects`: a scan from 3 days ago, three sleeping projects and one worktree selected, tinysift-core open and partly ticked.
 /// `board-projects-confirm`: the page's confirmation over it; `-confirm-for-good`: the same with the build output removed for good.
 /// `board-projects-cleaned` (D115): the result line with Empty Trash and what stayed. `board-projects-sleeping`: the Sleeping chip, a
-/// ticked worktree hidden by it, Show and Clear. `board-projects-worktree`: the locked worktree's row open on its reason.
+/// ticked worktree hidden by it, Show and Clear. `board-projects-worktree`: the locked worktree's row open on its reason, in its open project.
 /// `board-projects-freed`: a Clean that removed build output for good, `up to` an upper estimate, beside what went to the Trash.
 /// `board-projects-worktrees-off` (D124): the same scan with `AgentWorktreesSwitch` off.
 /// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
@@ -47,7 +47,9 @@ extension Main {
         var confirmation: ConfirmationCopy?
         switch scene {
         case .boardProjects: projects.select(ProjectsFixture.root("tiny", .board))
-        case .boardProjectsWorktree: projects.openWorktree(ProjectsFixture.worktreePath("b2", .board))
+        case .boardProjectsWorktree:
+            projects.select(ProjectsFixture.root("tiny", .board))
+            projects.openWorktree(ProjectsFixture.worktreePath("b2", .board))
         case .boardProjectsSleeping: projects.setFilter(.sleeping)
         case .boardProjectsFreed:
             // Something removed for good, and core's figure for it an upper estimate: `up to <size> freed`, then the Trash part.
