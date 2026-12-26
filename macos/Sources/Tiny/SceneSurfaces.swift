@@ -94,7 +94,7 @@ enum SceneSurface: Equatable {
                                        "board-disk-held", "board-disk-after-clean", "board-disk-applications", "board-disk-macos"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
-                                         "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning",
+                                         "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open", "board-review-summary-off",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-locked",
