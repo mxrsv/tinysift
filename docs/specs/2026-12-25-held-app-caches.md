@@ -4,8 +4,8 @@ Started: 2026-12-25 · Owner: maintainer · Repos: `mxrsv/tinysift`
 
 ## Goal
 
-A person who scans while an app is open sees, inside the group, which app holds a cache back, how much it is, and one button that gets
-it. Today the group is only smaller, and nothing says so.
+A person who scans while an app is open sees how much open apps hold back, and is asked about them once, when they press Clean: which app,
+how much, and one button that gets it. Clean itself never needs an app closed. Before this the group was only smaller, and nothing said so.
 
 - Demand evidence: the owner asked for cleans that free more (2026-12-24). No outside report is linked.
 - Pre-build test: a code read at `c4ef37c`, no run of the app.
@@ -24,7 +24,8 @@ it. Today the group is only smaller, and nothing says so.
 ## Scope
 
 - Core reports held folders with their size and process, for the eight providers above.
-- The line inside the group on the board's Smart Clean sheet, its Quit, the wait and the scan that follows.
+- The line for open apps in Clean's confirmation, the apps behind its Show, their Quit, the wait and the scan that
+  follows.
 - Stopping the sccache server, the one background tool this spec covers.
 
 ## Out of scope
@@ -41,24 +42,30 @@ it. Today the group is only smaller, and nothing says so.
 | D1 | Build the approved picture, sccache included (owner, 2026-12-25), now rather than after 0.17 (owner, 2026-12-25, later the same day). | Everything under Behavior. | AC1 to AC9 |
 | D2 | The held part is not in the total; Clean works without quitting (approved with the picture). | A held folder is never a candidate. | AC1, AC4 |
 | D3 | Once the app is gone, its cache joins the total and is ticked (approved with the picture). | A scan of that group's categories, then the usual tick rule. | AC5 |
+| D5 | Ask once, when Clean is pressed, instead of a line in every group (owner, 2026-12-26, on a second picture). The lines read as warnings that Clean needs the apps closed. | Behaviors 1 to 6. | AC1, AC5, AC10 |
+| D6 | Clean without asking anyone to close an app: people are using them. The list says nothing of open apps, the confirmation has one line, and Quit is behind its Show (owner, 2026-12-26, on a third picture). Replaces D5's header figure and rows. | Behaviors 1 to 6. | AC1, AC5, AC10 |
 | D4 | No `Stop` while a build runs (approved with the picture). | The check under Stopping sccache. | AC7 |
 
 ## Behavior
 
-1. **Line.** Under the group's row, one line per held app: `Google Chrome is open`, its size, `Quit…`. A group with nothing else to clean
-   still shows, with its box disabled. A held app's lines are always visible, whether the group is open or closed.
-2. **Header.** `2.8 GB more if you quit Chrome` at the right of the total; with several apps, `3.4 GB more if you quit 2 apps`. Nothing
-   when nothing is held.
-3. **Quit.** It asks through the app's one confirmation (`AppQuitControl`), as today. The app may show its own save dialog.
-4. **Wait.** The line reads `Quitting Google Chrome…` with `Cancel`. The footer reads `Adding Browser Caches` and Clean is held, with a spinner
-   before the words.
-5. **Cancel.** It stops the wait and the scan, not a quit already sent. The line returns if the app is still open; if it is gone, the
-   line offers `Scan` instead of `Quit…`. So does the line of an app that closed by itself or after the time limit: core says whether the
-   process still runs.
-6. **Gone.** Only the categories that app held part of are scanned again, in every group, so no other line about it goes stale. Other groups keep their results and ticks. The new items follow the tick
-   rule of a first scan ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift)), whichever scan finds them. An item
-   the person had unticked before the app held it comes back unticked.
-7. **Still open** after the quit's time limit: the shared notice says so and the line returns.
+1. **List.** No group has a line about an open app. A group an app holds whole is not listed, and is never said to hold nothing.
+2. **Header.** Nothing about open apps: the total is what Clean takes now.
+3. **Confirmation.** Smart Clean's own, `Clean 6.7 GB?`, has one quiet line for what it leaves alone, `6 open apps skipped · 1.3 GB`, with
+   `Show`. Clean runs at once and leaves them alone. Show lists each app with its groups, its size and `Quit…`; past six the list scrolls, its last row cut.
+   The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
+   nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
+   alone, and what the other still holds after that comes back as its own row. When a scan found nothing to tick that confirmation cannot
+   open, so the same line and Show stand in the list.
+4. **Quit.** It drops this confirmation and its preview, then asks through the app's one confirmation (`AppQuitControl`), as today. The app
+   may show its own save dialog. Meanwhile the footer reads `Adding Browser Caches` with a spinner and `Cancel`, and Clean is held.
+5. **Cancel.** It stops the wait and the scan, not a quit already sent, and Clean asks nothing by itself. An app that is gone since the scan
+   offers `Scan` instead of `Quit…`: core says whether the process still runs.
+6. **Gone.** Only the categories that app held part of are scanned again. Other groups keep their results and ticks. The new items follow
+   the tick rule of a first scan ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift)), whichever scan finds them. An
+   item the person had unticked before the app held it comes back unticked. The confirmation then comes back on a fresh preview, with
+   `Added 2.1 GB from Google Chrome`, the new figure and the apps still open. It comes back unchanged after a declined quit, and with the
+   reason after a failed one; not when the sheet was closed, the scan was stopped or another question stands.
+7. **Still open** after the quit's time limit: the shared notice says so and the confirmation comes back saying it too.
 8. **Reopened** before Clean: core checks the app again right before each item and leaves it, as today
    ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). The result says why it stayed.
 9. **Nothing is cleaned by this flow.** The person still presses Clean and answers its confirmation.
@@ -68,27 +75,29 @@ it. Today the group is only smaller, and nothing says so.
 sccache keeps a server with no window. Its cache is skipped while any process of that name runs, which is during a build and until the
 server has been idle for its limit, [10 minutes by default](https://github.com/mozilla/sccache).
 
-- The line reads `sccache runs in the background` with `Stop…`. The confirmation is `Stop sccache?` ·
+- Its row reads `Runs in the background` with `Stop…`. The confirmation is `Stop sccache?` ·
   `The next Rust build starts it again.`
 - TinySift runs `sccache --stop-server` through the bounded runner. It never sends a signal and never runs through a shell.
 - A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no compiler or build
-  tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, the line reads
-  `sccache is in use by a build`, with no button.
+  tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, it has no
+  row and is not in the line's figure.
 - Each compile that goes through the server is a second process named `sccache`, so more than one counts as in use too, whatever the
   compiler is called.
-- The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the line then
+- The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the row then
   stays, with `sccache is still running`.
 
 ## Agent's choices, open to the owner
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | The line replaces the one above the groups while the switch is on. | The same app would be named twice. |
+| A1 | The confirmation replaces the line above the groups while the switch is on. | The same app would be named twice. |
+| A7 | VS Code's category, skipped whole while it runs, names its folders so a scan that measures can size them (`folders_while_open`). Other categories skipped whole have a row without a size. | The owner's picture shows its size. The rest are Xcode's and build tools', where a size means a long read beside a running build. |
+| A8 | A group whose only find is something an app holds and no scan ticks is not mentioned. | Its place is the list, once the app is closed. |
 | A2 | A new `DevFlag` case, `heldCaches`, covers the app's part. Core names the held folders in either case and measures them only when a scan asks (`measure_held`), as the app does while the switch is on. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
-| A5 | A folder a Kept rule covers, or that holds a kept path, gets no line. | Closing the app would free nothing. |
+| A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
 | A6 | With the switch off, the two providers that said `Linear is running` still do. | A release says no less than before. |
-| A4 | A helper or tool with no app to quit and no stop command shows its line and size, with no button. | Saying nothing is today's problem. |
+| A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
 
 ## Build
 
@@ -98,7 +107,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
    switch off do not size them.
 2. FFI: `held` on `FfiCleanCategory`, with no candidate ID, so no consent can name it.
 3. FFI: the sccache stop, under the session's write claim. Review level High, as is step 4's Quit.
-4. App: the line, header, wait and scan, then scenes. The header's words need the summary (`smartCleanSummary`) on.
+4. App: the line, wait and scan, then scenes.
 5. `sift clean` names held apps in its notes, and [clean.md](../user/clean.md) says so. The [desktop guide](../user/desktop.md) changes
    when `heldCaches` is turned on for release.
 
@@ -113,9 +122,13 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 6. App logic test: a declined, refused or timed-out quit, and Cancel, start no scan and leave the total as it was.
 7. Core test: the stop command does not run while a compiler or `cargo` runs, or when a probe fails; a server still running is a failure.
 8. Scheduled Clean calls neither Quit nor Stop: only the sheet's line starts `SmartCleanHeldFlow` (read in review, no test).
-9. Scenes for the four states of the picture, a group with two held apps and `sccache is in use by a build`; then the owner's eye on the
+9. Scenes for the list, the confirmation before and after a quit and with many apps, before and after Show, the wait, and the list when nothing else was found; then the owner's eye on the
    running app.
+10. App logic test: the confirmation names each app once with its groups, behind Show until it was pressed, and joins one name; it comes back after a quit and its scan, and not after a Cancel or
+    a closed sheet; nothing is cleaned by either.
 
 ## Status
 
 - 2026-12-25: picture approved, spec written. Core, FFI and the app built behind `heldCaches`, off for release; not in 0.17.
+- 2026-12-26: the owner found the line in every group noise and chose, on a picture, to be asked once at Clean (D5). Built on that; still
+  behind `heldCaches`, off for release. The same day the owner chose the quieter form, one line with Show (D6).

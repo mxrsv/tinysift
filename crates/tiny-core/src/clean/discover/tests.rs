@@ -636,6 +636,59 @@ mod checked {
         }
     }
 
+    /// Skipped whole while `Code` runs, but names the folder it would offer.
+    struct Skipped(PathBuf);
+
+    impl CleanProvider for Skipped {
+        fn id(&self) -> &'static str {
+            "skipped"
+        }
+        fn label(&self) -> &'static str {
+            "skipped"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Review
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn requires_app_quit(&self) -> Option<&'static str> {
+            Some("Code")
+        }
+        fn folders_while_open(&self) -> Vec<PathBuf> {
+            vec![self.0.clone()]
+        }
+        fn discover(&self, _: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+            unreachable!("the app is open")
+        }
+        fn execute(&self, _: &[CleanItem], _: ExecAction) -> Result<ExecReport> {
+            unreachable!("discovery tests never execute")
+        }
+    }
+
+    #[test]
+    fn a_category_skipped_whole_is_measured_only_when_the_scan_asks() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("f"), vec![1u8; 8192]).unwrap();
+        let running = MockChecker::with_running(["Code"]);
+        let scan = |measures: bool| {
+            let providers: Vec<Box<dyn CleanProvider>> =
+                vec![Box::new(Skipped(folder.path().to_path_buf()))];
+            let ctx = ScanContext::new(None, &running).measuring_held(measures);
+            outcome(&discover_checked(&providers, &ctx, None), "skipped").clone()
+        };
+        match scan(true) {
+            CategoryOutcome::Found { items, held, .. } => {
+                assert!(items.is_empty());
+                assert_eq!(held.len(), 1);
+                assert_eq!(held[0].process, "Code");
+                assert!(held[0].size >= 8192);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(matches!(scan(false), CategoryOutcome::AppRunning { app } if app == "Code"));
+    }
+
     /// Held folders are sized on another thread, so each must land in the
     /// category that held it, past one that holds nothing.
     #[test]

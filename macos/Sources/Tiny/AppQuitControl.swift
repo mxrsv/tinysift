@@ -108,14 +108,16 @@ enum AppQuitResult: Equatable {
         return results + Array(repeating: .blocked, count: groups.count - results.count)
     }
 
-    /// Stops a background tool through the same confirmation. True once none of it is left.
-    static func stop(tool: String, actions: ActionState) async -> Bool {
+    /// Stops a background tool through the same confirmation: gone once none of it is left, else the notice's words.
+    static func stop(tool: String, actions: ActionState) async -> AppQuitResult {
         let request = ActionCopy.request(stopping: tool)
         actions.request(request)
-        guard actions.pending?.id == request.id else { return false }
+        guard actions.pending?.id == request.id else { return .blocked }
         await wait { actions.pending?.id != request.id }
         await wait { actions.running?.id != request.id }
-        return actions.outcome(of: request.id) == ActionCopy.notice(.stopped, tool: tool)
+        guard let notice = actions.outcome(of: request.id) else { return .declined }
+        if notice == ActionCopy.busy { return .blocked }
+        return notice == ActionCopy.notice(.stopped, tool: tool) ? .gone : .refused(notice.text)
     }
 
     /// What the request ended with, read from the notice `ActionState` kept for it; nil when it ended with none.

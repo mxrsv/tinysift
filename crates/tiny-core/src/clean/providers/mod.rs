@@ -1,7 +1,7 @@
 use crate::engine_error;
 use crate::error::Result;
 use crate::runner::{CommandOutcome, CommandRunner, RealRunner, TOOL_TIMEOUT};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::fs_safe::{dir_size_checked, list_children, remove_recursive_safe};
@@ -283,6 +283,14 @@ pub trait CleanProvider {
     /// `requires_app_quit`, unless the provider gates on more than one app.
     fn quit_apps(&self) -> Vec<&'static str> {
         self.requires_app_quit().into_iter().collect()
+    }
+
+    /// The folders `discover` would offer, named without reading them. A scan
+    /// that measures held caches ([`ScanContext::measures_held`]) reports them
+    /// under the app that keeps the whole category back, so it has a size.
+    /// Empty: the category only says that its app runs.
+    fn folders_while_open(&self) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     /// Returns false when the provider is fundamentally unavailable on this

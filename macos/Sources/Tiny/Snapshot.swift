@@ -76,7 +76,9 @@ extension Main {
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
-             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
+             boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
+             boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"

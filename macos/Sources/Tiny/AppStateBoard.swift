@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -471,13 +472,104 @@ extension AppState {
     /// The Review sheet's Clean, on the folder's Smart Clean while one is open (D103), else the whole Mac's: the app's one preview and
     /// confirmation, dropped when the sheet goes first (`boardCleanAsk`). A folder's Clean stays inside the sheet and never touches Smart
     /// Clean's tile. `present` replaces the dialog in checks.
-    func boardRequestClean(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
+    ///
+    /// The whole Mac's confirmation names the open apps it leaves alone (`HeldCachesSwitch`). `back` is one that comes back after an app was
+    /// asked to close from it.
+    func boardRequestClean(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
+                           back: BoardCleanBack? = nil) {
         let folder = smartCleanFolder
+        var shown = present
+        if shown == nil, folder == nil, HeldCachesSwitch.isOn {
+            shown = { [weak self] clean, copy, previewId, decide in
+                guard let self else { decide(false); return }
+                boardConfirmClean(clean, copy, previewId, back: back, decide: decide)
+            }
+        }
         BoardReviewClean.request(clean: folder?.clean ?? clean, busy: actions.isRunning, folder: folder?.display,
-                                 navigation: cleanNavigation, permissions: permissions, ask: boardCleanAsk(),
+                                 navigation: cleanNavigation, permissions: permissions, ask: back?.ask ?? boardCleanAsk(),
                                  started: { [weak self] confirmed in
                                      if folder == nil { self?.boardCleanStarted(confirmed) }
-                                 }, present: present)
+                                 }, present: shown)
+    }
+
+    /// What the board's sheet and the confirmation say about the open apps, from the last process sample.
+    func boardOpenApps(in clean: CleanState) -> [SmartCleanHeldCaches.OpenApp] {
+        SmartCleanHeldCaches.apps(categories: clean.heldCategories, entries: clean.smartCards, appName: .system,
+                                  line: { heldFlow.line($0, running: groups) })
+    }
+
+    /// The app's one confirmation, with the open apps under it. A press on one of them is a Cancel of this Clean, whose preview is
+    /// dropped; the app is then asked to close, and a fresh Clean asks again.
+    private func boardConfirmClean(_ clean: CleanState, _ copy: ConfirmationCopy, _ previewId: String, back: BoardCleanBack?,
+                                   decide: @escaping @MainActor (Bool) -> Void) {
+        let running = groups, apps = boardOpenApps(in: clean)
+        let named = SmartCleanHeldCaches.confirmation(copy, apps: apps, added: back?.added, note: back?.note, open: back != nil,
+                                                      icon: { SmartCleanHeldQuitRules.groups(named: [$0], in: running)?.first?.bundlePath })
+        // One that comes back stands where it stood: the app that was asked to close, or another, may be in front now, and then TinySift has
+        // no key window.
+        guard let window = back?.window.flatMap({ ConfirmDialog.canHost($0) ? $0 : nil }) ?? ConfirmDialog.hostWindow() else {
+            // Said last: putting the ticks back clears Clean's error.
+            decide(false)
+            clean.confirmationUnavailable(previewId)
+            return
+        }
+        ConfirmDialog.present(named, on: window) { [weak self, weak window] response in
+            decide(response == .confirm)
+            guard case .closeApp(let id) = response, let app = apps.first(where: { $0.id == id }) else { return }
+            self?.boardCloseHeld(app.line, in: clean, asksAgain: true, over: window)
+        }
+    }
+
+    /// Quits or stops the app behind `line`, through the app's one confirmation, then scans only what it held. `asksAgain`: it came from
+    /// Clean's confirmation, which comes back with a fresh preview, unless the person left the sheet, pressed Cancel or stopped the scan.
+    /// `window` is the one that confirmation covered. Of several processes in one line only the app itself is asked: what another still
+    /// holds after it stays held, and has its own row then.
+    func boardCloseHeld(_ line: SmartCleanHeldCaches.Line, in clean: CleanState, asksAgain: Bool = false, over window: NSWindow? = nil) {
+        // Stop takes core's gate alone, as a write does: another feature's scan holds it up.
+        if line.working == nil, line.action == .stop, let scan = clean.scanElsewhere() {
+            actions.post(ActionNotice(tone: .warning, text: ActionCopy.waitsForScan(scan)))
+            return
+        }
+        guard line.working == nil else { boardCancelHeld(in: clean); return }
+        let app = boardOpenApps(in: clean).first { $0.id == line.id }
+        let ask = asksAgain ? boardCleanAsk() : nil
+        let before = clean.heldCategories
+        let guarded = self.actions, running = groups
+        var refused: AppQuitResult?
+        let started = heldFlow.start(line, groups: SmartCleanCards.list(app?.groups ?? []), categories: { clean.categories }, close: { action in
+            if action == .stop {
+                let result = await AppQuitControl.stop(tool: line.held.process, actions: guarded)
+                refused = result.appIsGone ? nil : result
+                return result.appIsGone
+            }
+            guard let apps = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running) else { return false }
+            let results = await AppQuitControl.quit(apps, actions: guarded)
+            refused = results.first { !$0.appIsGone }
+            return refused == nil
+        }, scan: { ids in
+            // Queued behind another scan its end would not be known here: the line offers Scan again instead.
+            guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids) else { return false }
+            await task.value
+            return !clean.scanCancelled && !clean.scanFailed
+        }, ended: { [weak self] end in
+            guard let self, let ask, !ask.isDropped else { return }
+            // The sheet may be on a folder by now, and its Clean was never pressed.
+            guard SmartCleanHeldCaches.asksAgain(after: end, refused: refused), (smartCleanFolder?.clean ?? self.clean) === clean else {
+                ask.end()
+                return
+            }
+            let added = end == .scanned
+                ? SmartCleanHeldCaches.freed(by: line.held.processes, before: before, now: clean.categories, ticked: clean.selection) : 0
+            boardRequestClean(back: BoardCleanBack(
+                ask: ask, window: window, added: SmartCleanHeldCaches.added(from: line.held.app, bytes: added),
+                note: end == .notClosed ? SmartCleanHeldCaches.stayedOpen(line.held.app, refused) : nil))
+        })
+        if started == nil { ask?.end() }
+    }
+
+    /// Cancel while an app closes or what it held is scanned: Clean is free again and nothing asks by itself.
+    func boardCancelHeld(in clean: CleanState) {
+        heldFlow.cancel(stopScan: { SmartCleanRefreshPageRules.stop(clean) })
     }
 
     /// A Clean pressed on the open sheet: kept until its confirmation is up, so leaving that sheet meanwhile (Close, Esc, Back, a link, an
@@ -593,4 +685,14 @@ extension AppState {
         guard clean.phase != .executing, SmartCleanRefreshState.ranHere(clean), SmartCleanRefreshDone.make(clean: clean) != nil else { return nil }
         return clean.runRecorder.current?.finishedAt
     }
+}
+
+/// Clean's confirmation coming back after an app was asked to close from it.
+struct BoardCleanBack {
+    /// Kept from that press: leaving the sheet meanwhile drops it.
+    let ask: CleanAsk
+    /// The window the confirmation covered.
+    weak var window: NSWindow?
+    let added: String?
+    let note: String?
 }
