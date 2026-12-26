@@ -172,8 +172,10 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     /// "of 1.86 GB" when partly ticked (SL5); nil otherwise.
     let of: String?
     let check: ListCheck
-    /// Projects in use (`SmartCleanCard.isInUse`): Select all neither ticks nor waits for them.
+    /// Projects in use (`SmartCleanCard.isInUse`).
     let isInUse: Bool
+    /// Select all neither ticks nor waits for the group: projects in use, or nothing but caches no app claims (`SmartCleanCard.isUnclaimed`).
+    let skipsSelectAll: Bool
 
     /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
     let figure: String
@@ -198,6 +200,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         family = card.family
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
         isInUse = card.isInUse
+        skipsSelectAll = card.isInUse || card.isUnclaimed
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -206,8 +209,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
         value = CleanFigure.sizeText(part ? card.selectedBytes : card.availableBytes)
         mark = part ? card.selected.mark : card.available.mark
-        figure = card.mark == .mixed ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
-        of = card.mark == .mixed ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
+        figure = card.isPart ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
+        of = card.isPart ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
         check = switch card.mark {
         case .on: .on
         case .off: .off
@@ -248,12 +251,12 @@ struct SmartCleanRefreshResults: Equatable {
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// Something other than projects in use is listed, so Select all has something to tick.
-    var offersSelectAll: Bool { rows.contains { !$0.isInUse } }
+    /// Something Select all may tick is listed (`skipsSelectAll`).
+    var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll } }
 
-    /// The header's tick: on when every row but projects in use is, off when none has anything ticked, mixed otherwise.
+    /// The header's tick: on when every row but those it skips is, off when none has anything ticked, mixed otherwise.
     var allCheck: ListCheck {
-        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.check == .on }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.check == .on }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -353,11 +356,11 @@ extension SmartCleanRefreshResults {
 
     /// Tick-all (SC-F30): when every row is on it clears them all; otherwise every row ends selecting what its figure counts. Made of the
     /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected. Projects in
-    /// use are only ever cleared by it.
+    /// use and a group of nothing but caches no app claims (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
-        for row in rows where clearing || !row.isInUse {
+        for row in rows where clearing || !row.skipsSelectAll {
             switch (row.check, clearing) {
             case (.on, true), (.mixed, true), (.off, false): clean.toggle(card: row.id)
             case (.mixed, false):

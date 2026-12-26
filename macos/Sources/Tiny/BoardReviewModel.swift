@@ -408,7 +408,8 @@ struct BoardReview: Equatable {
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse, about: about)
         }
-        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
+        // A group ticked in Review beyond what its click takes counts whole, so "selected" never exceeds "found".
+        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd(max($1.foundBytes, $1.selectedBytes)) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText

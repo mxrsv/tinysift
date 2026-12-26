@@ -252,13 +252,14 @@ struct CleanRemoval: Equatable {
     // MARK: Item sets
 
     private func ownItems(in ids: Set<String>, part: CleanBuildOutputPart = .idle) -> [FfiCleanCandidate] {
-        live.filter { ids.contains($0.id) && isCleanable($0) }.flatMap { category -> [FfiCleanCandidate] in
+        // Over every category asked for, so a card of two (App Caches) leaves unclaimed caches out while either has something else.
+        CleanState.leavingUnclaimed(live.filter { ids.contains($0.id) && isCleanable($0) }.flatMap { category -> [FfiCleanCandidate] in
             let covered = SmartCleanBuildOutputSwitch.covers(category.id)
-            return CleanState.leavingUnclaimed(part.items(of: category).filter { candidate in
+            return part.items(of: category).filter { candidate in
                 !held.contains(candidate.id) && !CleanState.isSensitive(candidate) && (covered || !CleanState.isIdleUnproven(candidate))
                     && !CleanState.isHeldByProcess(candidate)
-            })
-        }
+            }
+        })
     }
 
     /// The categories the round button covers on `screens`, whether or not they yield an item: an app left out (no candidates) still makes a figure a floor (CS3).

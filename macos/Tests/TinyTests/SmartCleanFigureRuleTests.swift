@@ -201,6 +201,29 @@ import TinyEngine
             try check(alone.clickAdds(alone.categories[0]) == ["uc-release"], "its row's click is about it")
             alone.toggle(card: "user-caches")
             try check(alone.selection == ["uc-release"], "and so is its card's")
+            alone.toggle(card: "user-caches")
+            let results = SmartCleanRefreshResults.make(clean: alone)
+            results.tickAll(in: alone)
+            try check(alone.selection.isEmpty && !results.offersSelectAll, "Select all is not about it")
+
+            // A folder its app made again and left empty has nothing to offer: it must not turn the card into "Nothing to clean".
+            let empty = T.candidate("uc-empty", size: 0, path: "/c/empty", evidence: [.owningApp(name: "Figma")])
+            let (hollow, stop) = await scanned([T.category("user-caches", risk: risk, candidates: [empty, release])])
+            defer { stop() }
+            try check(card(hollow)?.availableBytes == 5_000 && !hollow.selection.contains("uc-release"), "an empty claimed cache leaves the card reachable")
+
+            // The card's other category holds something: neither the card nor Select all takes the unclaimed folder.
+            let electron = T.candidate("ea-1", risk: .review, size: 200, path: "/a/Cursor/CachedData", evidence: [.owningApp(name: "Cursor")])
+            let (two, close) = await scanned([T.category("user-caches", risk: risk, candidates: [release]),
+                                              T.category("electron-app-caches", risk: .review, candidates: [electron])])
+            defer { close() }
+            try check(two.selection == ["ea-1"] && card(two)?.mark == .on && card(two)?.availableBytes == 200, "the card is what Cursor holds")
+            two.setTicks(in: ["user-caches", "electron-app-caches"], to: [])
+            SmartCleanRefreshResults.make(clean: two).tickAll(in: two)
+            try check(two.selection == ["ea-1"], "Select all leaves the unclaimed folder: \(two.selection.sorted())")
+            two.setTicks(in: ["user-caches", "electron-app-caches"], to: ["uc-release"])
+            try check(card(two)?.mark == .mixed && card(two)?.of == nil && card(two)?.selectedBytes == 5_000,
+                      "ticked alone by hand it reads its own size, never 5 KB of 200 bytes")
         }
     }
 

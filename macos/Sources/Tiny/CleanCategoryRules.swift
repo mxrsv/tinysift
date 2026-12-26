@@ -63,12 +63,13 @@ extension CleanState {
         candidate.evidence.contains(.owningAppUnknown)
     }
 
-    /// What a click on a whole row or card takes of one category's items. A cache no app claims may be the only copy of something (a
-    /// script's work folder in ~/Library/Caches), so it waits for a tick on its own row, unless the category holds nothing else: then
-    /// the click is about it, and without it the card would call the category clean.
+    /// What a click on a whole row or card takes of `candidates`, all it could. A cache no app claims may be the only copy of something (a
+    /// script's work folder in ~/Library/Caches), so it waits for a tick on its own row, unless nothing else there has a size: then
+    /// the click is about it, and without it the card would read "Nothing to clean" and open nothing. Select all leaves such a card out
+    /// (`SmartCleanCard.isUnclaimed`).
     nonisolated static func leavingUnclaimed(_ candidates: [FfiCleanCandidate]) -> [FfiCleanCandidate] {
         let claimed = candidates.filter { !isUnclaimed($0) }
-        return claimed.isEmpty ? candidates : claimed
+        return claimed.contains { $0.sizeBytes > 0 } ? claimed : candidates
     }
 
     /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
