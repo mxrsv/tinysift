@@ -42,6 +42,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
     case cleanHighlight = "TinyDevCleanHighlight"
+    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
+    case smartCleanScanList = "TinyDevSmartCleanScanList"
 
     var id: String { rawValue }
 
@@ -66,6 +68,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .cleanHighlight: "Smart Clean Highlight"
+        case .smartCleanScanList: "Smart Clean Scan List"
         }
     }
 }
