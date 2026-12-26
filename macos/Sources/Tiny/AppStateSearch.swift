@@ -1,18 +1,28 @@
 import AppKit
 import TinyEngine
 
-/// The running apps by bundle id and by bundle path. A process's own path is not enough: macOS runs Safari from its own volume while
-/// `/Applications` holds the entry, and an app can start a copy of itself from elsewhere. Those keep the bundle id.
+/// The apps macOS says are running. A process's own path is not enough: macOS runs Safari from its own volume while `/Applications` holds
+/// the entry, and an app can start a copy of itself from elsewhere. Those keep the bundle id.
 struct SearchRunning {
-    var ids: Set<String> = []
-    var paths: Set<String> = []
-
-    @MainActor static func now() -> SearchRunning {
-        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
-        return SearchRunning(ids: Set(apps.compactMap(\.bundleIdentifier)), paths: Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }))
+    struct App {
+        var id: String?
+        var path: String?
     }
 
-    func contains(_ app: FfiInstalledApp) -> Bool { paths.contains(app.path) || app.bundleId.map(ids.contains) == true }
+    var apps: [App] = []
+
+    @MainActor static func now() -> SearchRunning {
+        SearchRunning(apps: NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+            .map { App(id: $0.bundleIdentifier, path: $0.bundleURL?.standardizedFileURL.path) })
+    }
+
+    /// By path, else by bundle id, unless the app that runs is another listed one: Xcode running says nothing about a beta beside it.
+    func contains(_ app: FfiInstalledApp, listed: Set<String>) -> Bool {
+        apps.contains { running in
+            if let path = running.path, listed.contains(path) { return path == app.path }
+            return running.id != nil && running.id == app.bundleId
+        }
+    }
 }
 
 extension AppState {
@@ -38,8 +48,8 @@ extension AppState {
         guard !groups.isEmpty else { return [] }
         let rows = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: uninstall.sizing != nil, kinds: uninstall.kinds,
                                        details: uninstall.details, failed: uninstall.detailsFailed, running: runningBundlePaths, updates: [])
-        let now = searchRunning()
-        return rows.filter { !$0.running && !now.contains($0.app) }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+        let now = searchRunning(), listed = Set(rows.map(\.app.path))
+        return rows.filter { !$0.running && !now.contains($0.app, listed: listed) }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
             .map { SearchSources.InstalledApp(name: $0.app.name, path: $0.app.path, bytes: $0.unread ? nil : $0.size) }
     }
 

@@ -114,6 +114,9 @@ import TinyEngine
             let first = found(query).sections.first { $0.group == .pages }?.items.first
             try check(first?.landing == .page(screen), "“\(query)” leads to \(screen.title)")
         }
+        for name in ["code", "activity monitor", "chrome"] {
+            try check(found(name).sections.allSatisfy { $0.group != .pages }, "“\(name)” is an app’s name, so it leads to no page")
+        }
         try check(results("cache").sections.allSatisfy { $0.group != .pages }, "with the switch off a page answers to its name only")
         let schedule = found("schedule")
         try check(schedule.sections.map(\.group) == [.settings], "a setting is found by an everyday word")
@@ -170,8 +173,12 @@ import TinyEngine
                                     cpuMeasured: true, memoryBytes: 1024, executablePath: "/Applications/Safari.app/Contents/MacOS/Safari", refusal: nil)
         state.apply(snapshot([safari]))
         try check(state.searchSources().installed.map(\.name) == ["Discord"], "Safari runs, so it is under Apps & processes only")
-        state.searchRunning = { SearchRunning(ids: ["com.hnc.Discord"]) }
+        state.searchRunning = { SearchRunning(apps: [.init(id: "com.hnc.Discord", path: "/Elsewhere/Discord.app")]) }
         try check(state.searchSources().installed.isEmpty, "an app macOS runs from another path is running too")
+        state.searchRunning = { SearchRunning(apps: [.init(id: nil, path: "/Applications/Discord.app")]) }
+        try check(state.searchSources().installed.isEmpty, "so is one it runs from the listed path")
+        state.searchRunning = { SearchRunning(apps: [.init(id: "com.hnc.Discord", path: "/Applications/Safari.app")]) }
+        try check(state.searchSources().installed.map(\.name) == ["Discord"], "another listed app with the same bundle id is not this one")
         state.searchRunning = { SearchRunning() }
         try check(state.searchSources().settings.contains { $0.section == .clean } && state.searchSources().words, "settings and words come with the switch")
         SearchWordsSwitch.override = false

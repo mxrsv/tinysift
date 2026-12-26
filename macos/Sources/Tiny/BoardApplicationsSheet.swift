@@ -286,6 +286,7 @@ final class BoardApplicationsSheet {
             if control.waits { waitPressed = true }
             return nil
         }
+        shownApp = nil
         reportOpen = false
         guard cask.report != nil else { return cask.openUpdate(updates.map(\.id)) }
         let reload = finishRun()
