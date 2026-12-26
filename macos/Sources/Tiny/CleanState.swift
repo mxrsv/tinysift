@@ -110,6 +110,9 @@ final class CleanState {
     private(set) var preview: FfiPreview?
     private(set) var previewExpiresAt: Date?
     private(set) var previewLoading = false
+    /// Clean was pressed and its preview is still being built: the confirmation opens a turn after `previewLoading` ends, and a queued scan
+    /// must not start in between.
+    private(set) var confirmationsComing = 0
     /// Selection whose preview failed; asking again would only repeat the error.
     private(set) var previewFailedFor: [String]?
     private(set) var report: FfiRemovalReport?
@@ -373,18 +376,25 @@ final class CleanState {
     /// Another feature's running scan, in the words a held-up control shows ("Storage is scanning"); nil when none. A Clean, a
     /// Keep and a remove-Kept are writes, and core refuses a write while any scan runs (PR10). Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which a page's own scan may run beside (`AppState.scansBesideHomebrew`); never Smart Clean's.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    /// The write on another screen by name, for the words of a held scan; nil says only that one runs. Set by `AppState`.
+    @ObservationIgnored var heldBy: () -> String? = { nil }
+    /// A Clean is between its press and its answer: the preview is being built or the confirmation is open.
+    var isAsking: Bool { previewLoading || confirmationsComing > 0 || pendingConfirmation != nil }
     /// The worktrees TinySift moved that are still in the Trash, read when an Empty Trash is about to ask. Set by `AppState` while agent
     /// worktrees are on; nil asks nothing. It answers nil when Clean History could not be read.
     @ObservationIgnored var trashedWorktrees: (@MainActor () async -> [TrashedWorktree]?)?
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
-    var scanBlocked: Bool { isBusy || writeElsewhere() }
+    var scanBlocked: Bool { isBusy || (writeElsewhere() && !runsBesideWrite()) }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this
     /// page hears, so a queued press could wait for ever. Another feature's scan does not hold it up (PR8). Nil while this state's own
     /// scan or Clean runs, which a press joins.
     var scanBlockedReason: String? {
         guard phase != .scanning, phase != .executing else { return nil }
         if protection.isWriting { return "A Kept rule is being saved" }
-        return writeElsewhere() ? "Another operation is running" : nil
+        guard writeElsewhere(), !runsBesideWrite() else { return nil }
+        return heldBy().map(RunningScan.waitFor) ?? "Another operation is running"
     }
     var selectedCandidates: [FfiCleanCandidate] {
         let ticked = previewSelection
@@ -633,13 +643,17 @@ final class CleanState {
     }
 
     /// What a click on an unticked row adds: a Safe row only what a scan ticks for it (`safeSelection`), a Review row (build output too, so
-    /// active projects) every item that does not look private and that no running process holds. Empty when nothing is left to add: then
-    /// the row opens its review.
+    /// active projects) every item that does not look private and that no running process holds; either way a cache no app claims only when
+    /// nothing else is left (`leavingUnclaimed`). Empty when nothing is left to add: then the row opens its review.
     func clickAdds(_ category: FfiCleanCategory) -> Set<String> {
         let ids = Set(category.candidates.map(\.id))
         let held = protection.heldIDs.union(cleanedIDs)
-        if category.risk == .safe { return safeSelection.subtracting(held).intersection(ids) }
-        return Set(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) }.map(\.id))
+        if category.risk == .safe {
+            let own = safeSelection.subtracting(held).intersection(ids)
+            return Set(Self.leavingUnclaimed(category.candidates.filter { own.contains($0.id) }).map(\.id))
+        }
+        return Set(Self.leavingUnclaimed(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) })
+            .map(\.id))
     }
 
     func toggle(candidate id: String) {
@@ -840,7 +854,12 @@ final class CleanState {
         }
         guard preview == nil || previewExpired else { deliver(); return nil }
         guard let refresh = requestPreview() else { return nil }
-        return Task { await refresh.value; deliver() }
+        confirmationsComing += 1
+        return Task {
+            await refresh.value
+            deliver()
+            confirmationsComing -= 1
+        }
     }
 
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.

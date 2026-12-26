@@ -854,5 +854,6 @@ fn progress_event(operation: &str, completed: u64, message: &str) -> crate::FfiP
         found_bytes: None,
         category: None,
         current_category: None,
+        places: Vec::new(),
     }
 }

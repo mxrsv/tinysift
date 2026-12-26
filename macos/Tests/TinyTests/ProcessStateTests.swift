@@ -79,6 +79,7 @@ import TinyEngine
             try await LargeFilesElsewhereTests.run()
             try await LargeFilesCopiesTests.run()
             try await ParallelScansTests.run()
+            try await WaitingStatesTests.run()
             try await LargeFilesPageTests.run()
             try await FolderScopeTests.run()
             // Look v2 region browsers
@@ -103,6 +104,7 @@ import TinyEngine
             try await BoardSessionPopoverTests.run()
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()
+            try await SmartCleanScanListTests.run()
             try await GuidedCleanTests.run()
             try BoardReviewSummaryTests.run()
             try await BoardReviewTests.run()
@@ -180,6 +182,7 @@ import TinyEngine
             // End of look v2 region overview
             // Look v2 region settings
             try LookSettingsTests.run()
+            try MainWindowTabTests.run()
             // End of look v2 region settings
             // Look v2 region large-files
             try await LargeFilesFilterTests.run()

@@ -9,7 +9,7 @@ SEARCH_SCENES=(search-results search-actions search-confirm search-none search-r
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
   settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
-  settings-general settings-general-glass settings-panes settings-panes-min settings-menu-bar settings-monitor
+  settings-general settings-general-glass settings-panes settings-panes-min settings-tab settings-tab-min settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
   settings-general-approval settings-kept-unavailable settings-permissions-observed settings-permissions-busy
@@ -36,12 +36,13 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-review-items board-review-items-worst board-review-items-models board-review-build-output
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
-  board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
+  board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
   board-large-files-more board-large-files-from-disk board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
+  board-waiting board-waiting-next board-waiting-footer board-waiting-stop board-waiting-tiles
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
   board-projects-worktrees-off board-projects-never board-projects-kept board-projects-kept-scanning board-projects-scanning board-projects-empty board-projects-failed board-projects-more
   board-projects-move board-projects-moved board-projects-empty-trash board-clean-history board-projects-reasons

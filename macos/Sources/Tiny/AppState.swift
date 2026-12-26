@@ -175,6 +175,8 @@ final class AppState {
     var lookRange = LookRange.quarter
     /// Overview's Storage split (NL-F13): the system volumes' size and the last Apps total, read off the main actor and kept for the run.
     let lookStorage: LookStorageSplitState
+    /// The main window's page (`MainWindowTab`); only `settingsShowing` says what is drawn, since the switch may be off.
+    var mainTab = MainWindowTab.board
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
@@ -592,6 +594,14 @@ final class AppState {
             self?.runningWrite(besides: .storage) ?? (self?.breakdown.holdsSlot == true ? DiskBreakdownState.measurementName : nil)
         }
         largeFiles.heldBy = { [weak self] in self?.runningWrite(besides: .largeFiles) }
+        largeFiles.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFilesFolderBusy != true }
+        duplicates.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicatesFolderBusy != true }
+        browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
+        docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
+        clean.heldBy = { [weak self] in
+            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
+        }
         clean.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .clean)?.holdsUp ?? (self?.smartCleanFolderScanning == true ? RunningScan.clean.holdsUp : nil)
         }
@@ -615,7 +625,7 @@ final class AppState {
             return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
         }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
-        cask.scanElsewhere = { [weak self] in self?.runningScan(besides: .caskList)?.holdsUp }
+        cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
@@ -723,23 +733,38 @@ final class AppState {
     /// A scan of another feature than `own`, which holds up every write `own` could start.
     func runningScan(besides own: RunningScan) -> RunningScan? { runningScans.first { $0 != own } }
 
-    /// The name of a write running on another screen than `own`'s, which holds core's gate alone: no scan starts beside it.
-    func runningWrite(besides own: RunningScan) -> String? {
-        if own != .clean, clean.phase == .executing || clean.protection.isWriting || smartCleanFolder?.clean.writes == true { return "Clean" }
-        if own != .largeFiles, largeFiles.isWorking || largeFilesFolder?.files.isWorking == true { return "Large Files" }
-        if own != .projects, projects.cleaning || projects.clean.writes { return "Projects" }
-        if own != .browsers, browsers.cleaning || browsers.clean.writes { return "Browsers" }
-        if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { return "Duplicates" }
+    /// The name of a write running on another screen than `own`'s, which holds core's gate alone: no scan starts beside it, except
+    /// beside Homebrew's (`scansBesideHomebrew`).
+    func runningWrite(besides own: RunningScan) -> String? { runningWrites(besides: own).first?.name }
+
+    /// The writes running on another screen than `own`'s, the one a held control names first.
+    func runningWrites(besides own: RunningScan) -> [RunningWrite] {
+        var writes: [RunningWrite] = []
+        if own != .clean {
+            if clean.phase == .executing || smartCleanFolder?.clean.phase == .executing {
+                writes.append(.clean)
+            } else if clean.protection.isWriting || smartCleanFolder?.clean.protection.isWriting == true {
+                writes.append(.keptRule)
+            }
+        }
+        if own != .largeFiles, largeFiles.isWorking || largeFilesFolder?.files.isWorking == true { writes.append(.largeFiles) }
+        if own != .projects, projects.cleaning || projects.clean.writes { writes.append(.projects) }
+        if own != .browsers, browsers.cleaning || browsers.clean.writes { writes.append(.browsers) }
+        if own != .duplicates, duplicates.isWorking || duplicatesFolder?.state.isWorking == true { writes.append(.duplicates) }
         // A review's preview takes the gate as a write too, for as long as core builds it.
-        if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { return "the uninstall" }
-        if own != .leftovers, leftovers.isMoving { return "the leftovers move" }
-        if own != .caskList, cask.isExecuting || cask.previewLoading { return "Homebrew" }
-        if own != .docker, docker.cleaning { return "Docker" }
-        if worktrees.isMoving { return "the worktree move" }
-        if loginItems.isChanging { return "Login Items" }
-        if let tool = actions.stoppingTool { return "stopping \(tool)" }
-        return nil
+        if own != .appList, uninstall.phase == .executing || uninstall.previewLoading { writes.append(.uninstall) }
+        if own != .leftovers, leftovers.isMoving { writes.append(.leftovers) }
+        if own != .caskList, cask.holdsGate { writes.append(.homebrew) }
+        if own != .docker, docker.cleaning { writes.append(.docker) }
+        if worktrees.isMoving { writes.append(.worktrees) }
+        if loginItems.isChanging { writes.append(.loginItems) }
+        if let tool = actions.stoppingTool { writes.append(.stoppingTool(tool)) }
+        return writes
     }
+
+    /// The scans left to start by themselves (`WaitingStates.swift`): in memory only, so nothing starts at launch.
+    var queuedScans: Set<RunningScan> = []
+    @ObservationIgnored var watchesQueuedScans = false
 
     /// Overview's "Find space to clean": opens Smart Clean and, unless Clean is already busy or showing a review, starts its scan.
     /// The button's label says it scans; opening Smart Clean from the sidebar never does. It scans every category of the three
@@ -770,6 +795,9 @@ final class AppState {
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
         case .smartClean, .boardSmartClean:
+            // The person already asked for this scan: held, it is next. A folder's sheet goes first, since leaving it drops a queued scan.
+            leaveSmartCleanFolder()
+            if scanJob(for: .clean) != nil { queueScan(.clean) }
             // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
             return findSpaceToClean()
         case .storageHome:
@@ -779,6 +807,8 @@ final class AppState {
             // The Large Files sheet opens and shows the scan.
             openLargeFiles()
             guard largeFilesFolder == nil else { return nil }
+            // The person already asked for this scan: held, it is next.
+            if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
         }
     }

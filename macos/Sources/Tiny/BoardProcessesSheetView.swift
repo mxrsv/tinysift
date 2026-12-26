@@ -521,8 +521,7 @@ struct BoardProcessesSheetHost: View {
             actions: BoardProcessesTableView.Actions(
                 close: close, refresh: { state.requestRefresh() }, activityMonitor: { LookActivityMonitor.open() },
                 monitorSettings: {
-                    SettingsRoute.shared.section = .monitor
-                    openSettings()
+                    state.showSettings(.monitor) { openSettings() }
                 },
                 pickMeasure: pickMeasure, pickRange: { state.lookRange = $0 }, open: { open($0, ranked: ranked) },
                 menu: { row in menu(row, index: index, ranked: ranked) }, trailBack: { state.boardBack(steps: $0) }),
