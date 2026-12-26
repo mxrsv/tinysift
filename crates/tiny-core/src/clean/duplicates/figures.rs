@@ -22,6 +22,8 @@ pub enum Lock {
     SharesBlocksOutside,
     /// It lies in a folder of a folder group, and goes only with it.
     InFolderGroup,
+    /// It is on another drive, which may have no Trash to put it back from.
+    OnAnotherDrive,
 }
 
 /// One member with the chosen keeper.
@@ -67,7 +69,9 @@ impl DuplicateGroup {
                 continue;
             }
             let links_met = 1 + member.other_links.len() as u64;
-            let lock = if member.in_folder_group {
+            let lock = if member.on_another_drive {
+                Some(Lock::OnAnotherDrive)
+            } else if member.in_folder_group {
                 Some(Lock::InFolderGroup)
             } else if member.nlink > links_met {
                 Some(Lock::SharesBlocksOutside)
