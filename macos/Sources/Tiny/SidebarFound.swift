@@ -135,9 +135,10 @@ extension AppState {
                 // not scanned (widget-board D251); the sidebar and the sheets read only a kept total above zero.
                 let total = found ?? FoundTotal(bytes: 0, mark: .exact)
                 let same = next[key].map { $0.bytes == total.bytes && $0.mark == total.mark } ?? false
-                if same, !foundRescanned.contains(key) { continue }
+                let scannedAt = foundScannedAt(screen)
+                if same, !foundRescanned.contains(key), scannedAt == nil || next[key]?.finishedAt == scannedAt { continue }
                 foundRescanned.remove(key)
-                next[key] = CleanLastScan(bytes: total.bytes, isLowerBound: total.mark == .atLeast, finishedAt: foundScannedAt(screen) ?? now,
+                next[key] = CleanLastScan(bytes: total.bytes, isLowerBound: total.mark == .atLeast, finishedAt: scannedAt ?? now,
                                           isUpperBound: total.mark == .upTo ? true : nil)
             }
         }

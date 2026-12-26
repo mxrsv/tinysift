@@ -105,7 +105,7 @@ final class LargeFilesState {
 
     var isScanning: Bool { phase == .scanning }
     /// A scan, a preview, a move or an Undo of this screen is running, or core still ends the scan Stop was pressed on.
-    var isBusy: Bool { isScanning || isWorking || endingScan != nil }
+    var isBusy: Bool { isScanning || isWorking || isEndingScan }
     var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// The write on another screen holding the scan up, by name (`AppState.runningWrite`).
     @ObservationIgnored var heldBy: () -> String? = { nil }
@@ -248,6 +248,9 @@ final class LargeFilesState {
     @ObservationIgnored private var beforeScan: BeforeScan?
     /// The stopped scan core has not answered yet, by its generation, while the list from before it is back on the page.
     private var endingScan: Int?
+    var isEndingScan: Bool { endingScan != nil }
+    /// The scan core runs for this state now, stopped or not; it ends when core has answered.
+    var scanInCore: Task<Void, Never>? { isScanning || isEndingScan ? inFlight : nil }
     /// The line a failed scan left on the list it gave back, and what the line said before it.
     @ObservationIgnored private var failedScan: (line: String, kept: String?)?
 
@@ -496,7 +499,7 @@ final class LargeFilesState {
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.
-    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && endingScan == nil && !actions.isRunning && scanElsewhere() == nil }
+    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && !isEndingScan && !actions.isRunning && scanElsewhere() == nil }
 
     // MARK: Undo
 

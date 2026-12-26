@@ -52,7 +52,8 @@ import TinyEngine
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
         // (`scanBlocked`), which the Scan button names the same way (`scanHeldReason`).
         let waiting = files.phase == .found && !files.isBusy && files.scanBlocked && files.moveBlockedReason == nil
-        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." } ?? (waiting ? files.scanHeldReason ?? Self.waitForOperation : nil)
+        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." }
+            ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.scanHeldReason ?? Self.waitForOperation : nil)
         let words: String
         // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
         if let held {
@@ -133,7 +134,8 @@ import TinyEngine
         /// Undo's own help, which was the notice's second line (`Undo restores the last move only`).
         let undoHelp: String?
         let actions: [Action]
-        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped.
+        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped, nor while a stopped scan
+        /// that ends in core holds Undo back.
         let dismissable: Bool
 
         @MainActor static func of(_ files: LargeFilesState, finder: PermissionObservation) -> Result? {
@@ -156,7 +158,7 @@ import TinyEngine
             let details = [undoLine ? nil : toast.detail, files.canUndo ? BoardBrowsersSheet.scanEndsUndo : nil].compactMap { $0 }
             return Result(mark: mark, title: toast.title, detail: details.isEmpty ? nil : details.joined(separator: "\n"),
                           undoHelp: files.canUndo ? LargeFilesToast.undoLine : nil, actions: actions,
-                          dismissable: !actions.contains(.undo))
+                          dismissable: !actions.contains(.undo) && !files.isEndingScan)
         }
     }
 }

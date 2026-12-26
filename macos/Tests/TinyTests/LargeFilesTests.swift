@@ -177,6 +177,9 @@ import TinyEngine
         rig.state.cancel()
         try check(isAsBefore() && rig.state.problem == nil, "Stop gives the list back at once")
         try check(!rig.state.canUndo && !rig.state.canMove && rig.state.scanBlocked, "its Undo, Move and Scan wait until core has ended the scan")
+        let waiting = BoardLargeFilesSheet.make(files: rig.state, folder: nil, now: Date())
+        let line = BoardLargeFilesSheet.Result.of(rig.state, finder: .observed("read"))
+        try check(waiting.moveHeld == BoardLargeFilesSheet.waitForOperation && line?.dismissable == false, "the sheet says why Move waits, and no × drops the Undo")
         await stopped?.value
         try check(rig.state.canUndo && rig.state.canMove && !rig.state.scanBlocked, "then all three are back")
         try check(isAsBefore() && rig.state.problem == nil, "and the stopped scan's late answer changes nothing")
