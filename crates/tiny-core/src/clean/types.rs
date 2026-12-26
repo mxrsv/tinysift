@@ -32,6 +32,14 @@ pub struct CleanItem {
     pub evidence: Vec<Evidence>,
 }
 
+impl CleanItem {
+    /// Build output listed because nobody works in its project: Safe, or kept
+    /// from it only by what no build gives back. A run judges the project again.
+    pub(crate) fn offered_as_idle(&self) -> bool {
+        self.risk == RiskLevel::Safe || self.evidence.contains(&Evidence::IdleProject)
+    }
+}
+
 /// One checkable fact behind a candidate. Times are Unix seconds.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]

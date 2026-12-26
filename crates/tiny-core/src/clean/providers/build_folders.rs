@@ -119,13 +119,17 @@ impl CleanProvider for BuildFolders {
         item: &CleanItem,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
-        if item.risk != RiskLevel::Safe {
+        if !item.offered_as_idle() {
             return Ok(());
         }
         let manifest =
             manifest_of(&item.path).ok_or("its project no longer names it as build output")?;
         self.safe
             .recheck(&*self.runner, &item.path, &manifest, run)?;
+        // The person ticked it as hard to get back, a database included.
+        if item.evidence.contains(&Evidence::HardToRestore) {
+            return Ok(());
+        }
         refuse_if_database(&item.path)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {

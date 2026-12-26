@@ -106,23 +106,25 @@ impl CleanProvider for PythonCaches {
             let project = Project::holding(folder);
             return refuse_if_in_use(&*self.runner, project, self.safe_days, run);
         }
-        if item.evidence.contains(&Evidence::HardToRestore) {
+        let folder = item.path.parent().unwrap_or(&item.path);
+        let idle = item.offered_as_idle();
+        let unlisted = item.evidence.contains(&Evidence::HardToRestore);
+        if unlisted && !(idle && self.quiet) {
             // Listed with no idle project behind it: only its use now counts.
-            let folder = item.path.parent().unwrap_or(&item.path);
             return refuse_if_worked_in(Project::holding(folder));
         }
-        let manifest = item
-            .path
-            .parent()
-            .and_then(python_manifest)
+        // Without a package list its own file stands in, as in the scan.
+        let manifest = python_manifest(folder)
+            .or_else(|| unlisted.then(|| item.path.join(VENV_CONFIG)))
             .ok_or("its project no longer has a Python manifest")?;
-        if item.risk == RiskLevel::Safe {
+        if idle {
             refuse_if_may_be_needed(&item.path, run)?;
         }
-        let Some(project) = Project::of_manifest(&manifest).filter(|_| self.quiet) else {
+        let project = Project::of_output(&item.path, &manifest).filter(|_| self.quiet);
+        let Some(project) = project else {
             return refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run);
         };
-        if item.risk == RiskLevel::Safe {
+        if idle {
             refuse_if_in_use(&*self.runner, project, self.safe_days, run)?;
             return refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run);
         }
