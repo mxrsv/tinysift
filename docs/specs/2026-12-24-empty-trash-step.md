@@ -68,7 +68,8 @@ and then reads how much the disk gained. Today the control exists but is easy to
    `Also delete 2.7 GB from before this clean?`, a box `There before this clean` lists the four largest, a box `Since this clean` counts
    the rest, and the red button says `Delete All 3.0 GB`. With an item core did not name or date the older figure reads `at least`, and the
    second box is `Everything else` and says how many may be older; `Some of it may have been there before this clean` when none it can date
-   is older. `Open Trash in Finder` cancels and opens the Trash, so an item can be put back first. With the
+   is older. `Open Trash in Finder` cancels and opens the Trash, so an item can be put back first. When worktrees
+   moved from Projects have rows of their own, the one box is `Everything else` and leaves them out of its count and size. With the
    Trash ticked beside other groups, the confirmation gains one sentence with the count.
 3. **After emptying.** The place it was pressed on says `<size> freed` and `Free now <x> · was <y>`. Freed is core's measured figure; both
    disk readings come from the run's record, and the line follows its second reading. On the Result sheet the title is `Trash emptied`.

@@ -136,7 +136,7 @@ struct ConfirmDialogCard: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(section.shown) { item in
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionLine(item.name, CleanFigure.sizeText(item.bytes), ink: Theme.text).help(item.path)
+                    sectionLine(item.name, section.size(of: item), ink: Theme.text).help(item.path)
                     if let caption = item.caption {
                         Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }

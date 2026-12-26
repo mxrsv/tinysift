@@ -215,9 +215,15 @@ enum CleanHistory {
         // Empty Trash's own list of the largest names (`EmptyTrashConfirmation`): a worktree with a row is not said twice.
         let rowed = Set(rows.compactMap(\.reveal))
         for index in named.sections.indices {
+            // The one box over the whole Trash becomes what else is there, so the two never read as a sum. Two boxes keep their totals: the
+            // dialog's title says the older one's.
+            if named.sections.count == 1, named.sections[index].title == EmptyTrashConfirmation.allTitle {
+                named.sections[index] = named.sections[index].without(rowed, title: EmptyTrashConfirmation.restTitle)
+            }
             named.sections[index].items.removeAll { rowed.contains($0.path) }
             named.sections[index].limit = EmptyTrashConfirmation.listedUnderRows
         }
+        named.sections.removeAll { $0.count == 0 }
         return named
     }
 }
