@@ -3,6 +3,8 @@ import SwiftUI
 struct ProcessesView: View {
     @Bindable var state: AppState
     var startsPolling = true
+    /// Settings as the main window's second tab draws it; nil (scenes) leaves the tab empty.
+    var settingsPage: (() -> AnyView)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -57,7 +59,7 @@ struct ProcessesView: View {
 
     /// The widget board is the whole window (spec 2026-12-13-widget-board): a page it has no sheet for yet stays shut with a toast (D68).
     private var window: some View {
-        BoardWindow(state: state)
+        BoardWindow(state: state, settingsPage: settingsPage)
             .overlay(alignment: .bottom) { actionToast }
             .animation(reduceMotion ? nil : Theme.Motion.base, value: state.actions.banner)
             .ignoresSafeArea(.container, edges: .top)
