@@ -564,6 +564,7 @@ SOURCES=(
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
   "$ROOT/macos/Sources/Tiny/LargeFilesFilter.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesWider.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesPageStatus.swift"
   # Large Files' hub while the page has no list: each state's ring, words, actions and foot
   "$ROOT/macos/Sources/Tiny/LookLargeFilesHubModel.swift"
@@ -743,6 +744,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LargeFilesWiderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \

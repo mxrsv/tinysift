@@ -211,6 +211,7 @@ impl Found {
                         fingerprint: group.members[member].fingerprint.clone(),
                         must_remain: Some(stays.clone()),
                         must_stay_unpacked: None,
+                        package: None,
                         folder: None,
                     })
                     .collect()
@@ -222,6 +223,7 @@ impl Found {
                     fingerprint: goes.fingerprint.clone(),
                     must_remain: None,
                     must_stay_unpacked: None,
+                    package: None,
                     folder: Some(FolderCopy {
                         listing: goes.listing.clone(),
                         keeper: stays.path.clone(),

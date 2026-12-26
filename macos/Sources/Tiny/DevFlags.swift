@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
+    case largeFilesWider = "TinyDevLargeFilesWider"
     /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
     case heldCaches = "TinyDevHeldCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
@@ -38,6 +40,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .largeFilesWider: "Wider Large Files Scan"
         case .heldCaches: "Caches Held by Open Apps"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"

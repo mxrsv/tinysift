@@ -12,10 +12,11 @@ import TinyEngine
 /// count. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
+/// `board-large-files-left-out`: `See what and why`, the places the scan leaves out.
 extension Main {
     static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning,
                                                             .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
-                                                            .boardLargeFilesFromDisk]
+                                                            .boardLargeFilesFromDisk, .boardLargeFilesLeftOut]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning,
@@ -58,7 +59,8 @@ extension Main {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.
                         BoardLargeFilesSheetView(files: files, now: Date().addingTimeInterval(2 * 86_400 + 60), finder: .observed("read"),
-                                                 trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [])
+                                                 trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
+                                                 showsLeftOut: scene == .boardLargeFilesLeftOut)
                     }
                 }
                 .environment(\.fileModifiedAt, { _ in modified })
