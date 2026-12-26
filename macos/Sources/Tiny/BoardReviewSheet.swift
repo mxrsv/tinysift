@@ -625,6 +625,8 @@ private struct BoardReviewRowView<Items: View>: View {
                 }
                 if let inUse = row.inUse {
                     Text(inUse).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).lineLimit(1).mayCutOff()
+                } else if let about = row.about {
+                    Text(about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(about)
                 }
             }
             Spacer(minLength: Theme.Space.s3)

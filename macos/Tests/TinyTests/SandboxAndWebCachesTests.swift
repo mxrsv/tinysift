@@ -105,6 +105,10 @@ import TinyEngine
                   && sheet.rows[0].heldOnlyReason == SandboxedAppsLine.onlyReason && !sheet.empty.contains { $0.id == "user-caches" }
                   && !sheet.emptySections.contains { $0.groups.contains { $0.id == "user-caches" } } && !sheet.canClean,
                   "with nothing else found the group still says what was not read: \(sheet.rows)")
+        GroupReasonsSwitch.override = true
+        defer { GroupReasonsSwitch.override = nil }
+        let caption = C.card(containing: "sandbox-caches")?.caption
+        try check(caption != nil && review(empty, readable: false).rows.first?.about == caption, "and what it is")
     }
 
     private static func aGroupWhoseAppsWereLeftOutNeverSaysNothing() async throws {
