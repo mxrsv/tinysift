@@ -24,7 +24,8 @@ import TinyEngine
     /// Core's places for `order`; the first `read.count` are read.
     private static func places(_ order: [String], read: [(UInt64, Bool)]) -> [FfiScanPlace] {
         order.enumerated().map { index, id in
-            FfiScanPlace(category: id, foundBytes: index < read.count ? read[index].0 : nil, more: index < read.count && read[index].1)
+            FfiScanPlace(category: id, foundBytes: index < read.count ? read[index].0 : nil, more: index < read.count && read[index].1,
+                         upperBound: false)
         }
     }
 
@@ -58,6 +59,9 @@ import TinyEngine
         try check(state("homebrew", in: made) == .nothing && made.rows.first?.words == "Nothing found", "read, and empty")
         try check(state("trash", in: made) == .checked, "something it could not count: checked, never `Nothing found`")
         try check(state("ed", in: made) == .found(9_000_000, .atLeast), "a figure that leaves something out is a floor: \(made.rows)")
+        let shared = List(places: [FfiScanPlace(category: "homebrew", foundBytes: 7_000_000, more: false, upperBound: true)],
+                          entries: CleanCatalog.smartCards(projectsOn: true))
+        try check(state("homebrew", in: shared) == .found(7_000_000, .upTo), "a size that may share its blocks is a ceiling: \(shared.rows)")
     }
 
     private static func theOrderHoldsStillAndFiguresAddUp() throws {
@@ -78,8 +82,9 @@ import TinyEngine
 
     private static func sharedProjectsAreOneRow() throws {
         let made = list(["node-modules", "rust-targets", "build-folders", "python-caches"], read: [(4, false), (3, false), (2, false), (1, false)], projectsOn: false)
-        try check(made.rows.count == 1 && made.rows[0].name == "Project Output & Recent Projects" && made.foundBytes == 10,
-                  "which project is in use is known at the end, so the two share a row and count once: \(made.rows)")
+        try check(made.rows.count == 1 && made.rows[0].name == "Project Output & Recent Projects" && made.foundBytes == 10
+                    && made.rows[0].state == .found(10, .upTo),
+                  "which project is in use is known at the end, so the two share a row, count once, and their size is a ceiling: \(made.rows)")
     }
 
     private static func aLateUpdateTakesNothingBack() throws {
@@ -149,6 +154,7 @@ import TinyEngine
     private static func scanAgainKeepsTheGroups() async throws {
         let (clean, engine, _, cleanup) = CleanTests.make()
         defer { cleanup() }
+        await engine.useCategories([CleanTests.category("user-logs", candidates: [CleanTests.candidate("lg-1", size: 300, path: "/l/lg-1")])])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let before = review(clean).rows.map(\.id)
         try check(!before.isEmpty && review(clean).rescan == nil, "results, and no scan running")

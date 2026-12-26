@@ -205,8 +205,8 @@ extension BoardFixture {
                        "mail-attachments", "device-updates", "macos-installers", "streaming-caches", "chat-caches", "browser-caches",
                        "browser-offline-data", "browser-profiles", "quarantine", "crash-reports", "font-quicklook-caches", "trash"]
         // Slack holds part of the Electron caches; an Ollama model is listed with no figure.
-        return read.map { FfiScanPlace(category: $0.0, foundBytes: $0.1, more: ["electron-app-caches", "ollama-models"].contains($0.0)) }
-            + waiting.map { FfiScanPlace(category: $0, foundBytes: nil, more: false) }
+        return read.map { FfiScanPlace(category: $0.0, foundBytes: $0.1, more: ["electron-app-caches", "ollama-models"].contains($0.0), upperBound: false) }
+            + waiting.map { FfiScanPlace(category: $0, foundBytes: nil, more: false, upperBound: false) }
     }()
 
     static func line(of places: [FfiScanPlace]) -> SmartCleanScanLine {

@@ -73,7 +73,7 @@ struct SmartCleanScanList: Equatable {
 
     /// `places`: core's categories in scan order (`FfiProgress.places`); empty before its first update, and so is the list. `entries`:
     /// Smart Clean's groups. Project Output and Recent Projects share their places, and only the finished scan can tell which of them an
-    /// item belongs to, so until then they are one row.
+    /// item belongs to, so until then they are one row, and its size a ceiling: Clean leaves out the projects in use.
     init(places: [FfiScanPlace], entries: [CleanCatalog.SmartEntry]) {
         // Core reads them in order, so the first one not read is the one it is on.
         let current = places.firstIndex { $0.foundBytes == nil }
@@ -84,17 +84,18 @@ struct SmartCleanScanList: Equatable {
             let own = places.indices.filter { ids.contains(places[$0].category) }
             guard let first = own.first else { continue }
             let read = own.filter { places[$0].foundBytes != nil }
+            let both = joinsProjects && entry.card.id == CleanCatalog.projectOutputID
             let state: State, bytes: UInt64
             if read.count == own.count {
                 bytes = read.reduce(UInt64(0)) { $0.saturatingAdd(places[$1].foundBytes ?? 0) }
                 let more = read.contains { places[$0].more }
-                state = bytes > 0 ? .found(bytes, more ? .atLeast : .exact) : more ? .checked : .nothing
+                let mark = CleanSizeMark(unreadable: more, upperBound: both || read.contains { places[$0].upperBound })
+                state = bytes > 0 ? .found(bytes, mark) : more ? .checked : .nothing
             } else {
                 bytes = 0
                 state = current.map { own.contains($0) } == true ? .scanning : read.isEmpty ? .waiting : .partly(done: read.count, total: own.count)
             }
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
-            let both = joinsProjects && entry.card.id == CleanCatalog.projectOutputID
             let row = Row(id: entry.card.id, name: both ? "\(name) & \(CleanCatalog.recentProjects.title)" : name,
                           symbol: SmartCleanGroupSymbol.of(entry.card.id), state: state)
             found.append((first, row, bytes))

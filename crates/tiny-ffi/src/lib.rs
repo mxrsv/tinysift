@@ -167,6 +167,8 @@ pub struct FfiScanPlace {
     pub found_bytes: Option<u64>,
     /// The category holds, or may hold, something `found_bytes` leaves out.
     pub more: bool,
+    /// Deleting may free less than `found_bytes`.
+    pub upper_bound: bool,
 }
 
 impl From<tiny_core::progress::ScanPlace> for FfiScanPlace {
@@ -175,6 +177,7 @@ impl From<tiny_core::progress::ScanPlace> for FfiScanPlace {
             category: place.category,
             found_bytes: place.found_bytes,
             more: place.more,
+            upper_bound: place.upper_bound,
         }
     }
 }
@@ -254,6 +257,7 @@ mod tests {
                 category: "xcode-derived".into(),
                 found_bytes: Some(7),
                 more: true,
+                upper_bound: true,
             }],
         };
         assert_eq!(
@@ -270,6 +274,7 @@ mod tests {
                     category: "xcode-derived".into(),
                     found_bytes: Some(7),
                     more: true,
+                    upper_bound: true,
                 }],
             }
         );

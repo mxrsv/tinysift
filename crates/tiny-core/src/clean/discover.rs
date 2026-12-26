@@ -565,6 +565,7 @@ impl FoundSoFar {
                 category: provider.id().to_string(),
                 found_bytes: None,
                 more: false,
+                upper_bound: false,
             })
             .collect();
         Self {
@@ -593,6 +594,7 @@ impl FoundSoFar {
     ) {
         let before = self.bytes;
         let mut more = holds_back;
+        let mut upper_bound = false;
         match outcome {
             CategoryOutcome::Found {
                 items,
@@ -605,6 +607,7 @@ impl FoundSoFar {
                     if counted && self.paths.insert(checked.item.path.clone()) {
                         self.bytes = self.bytes.saturating_add(checked.item.size);
                         more |= checked.unreadable.is_some();
+                        upper_bound |= checked.size_is_upper_bound;
                     } else {
                         more = true;
                     }
@@ -621,6 +624,7 @@ impl FoundSoFar {
         let place = &mut self.places[index];
         place.found_bytes = Some(self.bytes - before);
         place.more = more;
+        place.upper_bound = upper_bound;
         self.last_category = Some(place.category.clone());
     }
 

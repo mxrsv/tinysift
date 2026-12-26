@@ -491,6 +491,7 @@ mod checked {
         let last = last.into_inner().unwrap().unwrap();
         assert_eq!(last.places[0].found_bytes, Some(0));
         assert!(last.places[0].more);
+        assert!(!last.places[0].upper_bound);
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 
@@ -816,12 +817,18 @@ mod checked {
         };
         let mut findings = crate::clean::scan_context::ScanFindings::default();
         findings.size_upper_bound.insert(PathBuf::from("/x/hfs"));
-        match found(
+        let outcome = found(
             vec![item("/x/hfs"), item("/x/apfs")],
             findings,
             Vec::new(),
             |_| None,
-        ) {
+        );
+        let providers: Vec<Box<dyn CleanProvider>> =
+            vec![Box::new(Fixture::new("a", Path::new("/x")))];
+        let mut so_far = FoundSoFar::new(&providers);
+        so_far.add(0, &outcome, true, false, false);
+        assert!(so_far.places[0].upper_bound && !so_far.places[0].more);
+        match outcome {
             CategoryOutcome::Found { items, .. } => {
                 let flags: Vec<bool> = items.iter().map(|i| i.size_is_upper_bound).collect();
                 assert_eq!(flags, vec![true, false]);

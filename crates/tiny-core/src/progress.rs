@@ -11,6 +11,9 @@ pub struct ScanPlace {
     /// item the figure does not count, a folder that could not be read or whose
     /// app is open, or a failed read. "Nothing found" is then not true of it.
     pub more: bool,
+    /// Deleting may free less than `found_bytes`: the volume could not say which
+    /// blocks an item shares.
+    pub upper_bound: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

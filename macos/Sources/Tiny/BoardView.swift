@@ -127,7 +127,7 @@ struct BoardWindow: View {
         case .screen(let screen): state.screen = screen
         case .smartClean:
             // The second click of a double-click on `Scan this Mac` opens nothing over the scan it started (D266, D280).
-            guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+            guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.openReviewSheet(.top)
         // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
         case .smartCleanScan:
