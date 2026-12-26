@@ -51,7 +51,7 @@ struct BoardWindow: View {
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
-            searchable: state.shows(.search) && state.boardSheet == nil,
+            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil,
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
                                       openSettings: { openSettings() }) },
@@ -84,6 +84,10 @@ struct BoardWindow: View {
         }
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
+        // An onboarding card covers the board: neither Tab nor VoiceOver reaches what is dimmed behind it.
+        .disabled(state.guidedCard != nil)
+        .accessibilityHidden(state.guidedCard != nil)
+        .overlay { if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
         // The Trash is read as the board comes up, when the app comes back (Finder may have emptied it) and once access is given; never on a
@@ -174,7 +178,8 @@ private struct BoardTopBarHost: View {
                                       level: state.settings.alertLevels[.diskFull])
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
-                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil)
+                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
+                    welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
     }
 }
 
@@ -821,6 +826,8 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
+    /// `Show Welcome`; nil leaves it out of the menu.
+    var welcome: BoardWelcome? = nil
 
     var body: some View {
         ZStack {
@@ -841,7 +848,14 @@ private struct BoardTopBar: View {
         [LookMenuItem(title: "Edit Board", enabled: edit != nil, action: { edit?() }),
          LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch),
          LookMenuItem(title: "Settings…", key: ",", action: openSettings)]
+            + (welcome.map { [LookMenuItem(title: "Show Welcome", enabled: $0.enabled, action: $0.start)] } ?? [])
     }
+}
+
+/// The `…` menu's way back to the onboarding cards.
+private struct BoardWelcome {
+    let enabled: Bool
+    let start: () -> Void
 }
 
 /// The disk chip (D45): an orange dot and the alert's words on the app's warning wash. A click opens what the Startup disk tile opens.
