@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use tiny_core::clean::projects::{
-    self, derived_data_workspace, ActivitySource, OutputInput, Project, Source,
+    self, derived_data_workspace, ActivitySource, OutputInput, Project, Source, UntickedReason,
 };
 use tiny_core::clean::scan_context::ScanContext;
 
@@ -34,6 +34,41 @@ pub enum FfiActivitySource {
     Unknown,
 }
 
+/// Why an output folder is never ticked for the user, however long its project
+/// slept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiUntickedReason {
+    /// Its files were changed after the install that wrote them.
+    EditedInside,
+    /// Nothing brings it back quickly or exactly.
+    HardToRestore,
+    /// A background job or a linked command may need it.
+    JobMayNeedIt,
+}
+
+impl From<UntickedReason> for FfiUntickedReason {
+    fn from(reason: UntickedReason) -> Self {
+        match reason {
+            UntickedReason::EditedInside => Self::EditedInside,
+            UntickedReason::HardToRestore => Self::HardToRestore,
+            UntickedReason::JobMayNeedIt => Self::JobMayNeedIt,
+        }
+    }
+}
+
+/// The one reason a folder's row has room for: the loss that is hardest to
+/// undo first.
+fn unticked_reason(evidence: &[FfiEvidence]) -> Option<UntickedReason> {
+    [
+        (FfiEvidence::EditedInside, UntickedReason::EditedInside),
+        (FfiEvidence::HardToRestore, UntickedReason::HardToRestore),
+        (FfiEvidence::JobMayNeedIt, UntickedReason::JobMayNeedIt),
+    ]
+    .into_iter()
+    .find(|(fact, _)| evidence.contains(fact))
+    .map(|(_, reason)| reason)
+}
+
 /// One output folder of a project: cleanable (`candidate_id` set) or kept
 /// (`kept_reason` set, no candidate, nothing to tick).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -45,10 +80,9 @@ pub struct FfiProjectOutput {
     pub size_bytes: u64,
     pub kept_reason: Option<String>,
     pub in_use_by: Option<String>,
-    /// Do not tick it for the user, however long the project slept: nothing
-    /// brings it back quickly or exactly, or its files were changed by hand.
-    #[uniffi(default = false)]
-    pub unticked: bool,
+    /// Set when it is never ticked for the user, however long the project slept.
+    #[uniffi(default = None)]
+    pub unticked: Option<FfiUntickedReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -99,7 +133,7 @@ impl From<Project> for FfiProject {
                     size_bytes: o.size,
                     kept_reason: o.kept,
                     in_use_by: o.in_use_by,
-                    unticked: o.unticked,
+                    unticked: o.unticked.map(Into::into),
                 })
                 .collect(),
             total_bytes: project.total_bytes,
@@ -127,14 +161,7 @@ fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, S
                 key: c.id.clone(),
                 size: c.size_bytes,
                 in_use_by: c.in_use_by.clone(),
-                unticked: c.evidence.iter().any(|fact| {
-                    matches!(
-                        fact,
-                        FfiEvidence::HardToRestore
-                            | FfiEvidence::EditedInside
-                            | FfiEvidence::JobMayNeedIt
-                    )
-                }),
+                unticked: unticked_reason(&c.evidence),
                 source: if derived {
                     Source::DerivedData(derived_data_workspace(&path))
                 } else {
@@ -211,6 +238,8 @@ mod tests {
             section: None,
             needs_admin: false,
             prunes: false,
+            held: Vec::new(),
+            locked: Vec::new(),
         };
         c.candidates = candidates
             .iter()
@@ -260,22 +289,32 @@ mod tests {
     }
 
     #[test]
-    fn output_core_never_ticks_says_so() {
+    fn output_core_never_ticks_says_why() {
         let mut found = category(
             "build-folders",
             &[
                 ("d1-0", "/p/a/.next"),
                 ("d1-1", "/p/a/vendor"),
                 ("d1-2", "/p/a/deps"),
+                ("d1-3", "/p/a/dist"),
             ],
             &[],
         );
         found.candidates[0].evidence = vec![FfiEvidence::NotGitRepo];
         found.candidates[1].evidence = vec![FfiEvidence::HardToRestore];
-        found.candidates[2].evidence = vec![FfiEvidence::EditedInside];
+        found.candidates[2].evidence = vec![FfiEvidence::HardToRestore, FfiEvidence::EditedInside];
+        found.candidates[3].evidence = vec![FfiEvidence::JobMayNeedIt];
         let (outputs, _) = inputs(&[found]);
         let unticked: Vec<_> = outputs.iter().map(|o| o.unticked).collect();
-        assert_eq!(unticked, [false, true, true]);
+        assert_eq!(
+            unticked,
+            [
+                None,
+                Some(UntickedReason::HardToRestore),
+                Some(UntickedReason::EditedInside),
+                Some(UntickedReason::JobMayNeedIt)
+            ]
+        );
     }
 
     #[test]
@@ -292,7 +331,7 @@ mod tests {
                     size: 10,
                     kept: None,
                     in_use_by: None,
-                    unticked: true,
+                    unticked: Some(UntickedReason::JobMayNeedIt),
                 },
                 tiny_core::clean::projects::ProjectOutput {
                     key: None,
@@ -301,7 +340,7 @@ mod tests {
                     size: 0,
                     kept: Some("git tracks files inside it".into()),
                     in_use_by: None,
-                    unticked: true,
+                    unticked: None,
                 },
             ],
             total_bytes: 10,
@@ -313,7 +352,10 @@ mod tests {
         };
         let ffi = FfiProject::from(project);
         assert_eq!(ffi.outputs[0].candidate_id.as_deref(), Some("d1-0"));
-        assert!(ffi.outputs[0].unticked);
+        assert_eq!(
+            ffi.outputs[0].unticked,
+            Some(FfiUntickedReason::JobMayNeedIt)
+        );
         assert_eq!(ffi.outputs[1].candidate_id, None);
         assert_eq!(
             ffi.outputs[1].kept_reason.as_deref(),

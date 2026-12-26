@@ -81,7 +81,9 @@ unavailable or refuses the move, while per-path discovery keeps the path for tha
 it. Its `check_item` also asks `command_line_running`, a `pgrep -f` on the command line anchored
 on a path component, so `pnpm-lock.yaml` and the store path do not match. `puppeteer` gates per
 path: each build folder names its browser (`item_apps`), and an unrecognised path is gated on
-every browser. `playwright` gates the same way, per build, and offers only builds holding
+every browser. With `CleanOptions::headless_chrome`, `user-caches` lists `Google/Chrome-headless` as an item no open Chrome holds:
+`check_item` refuses it while a Chrome runs with `--headless` or a file in it is less than a day old
+([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)). `playwright` gates the same way, per build, and offers only builds holding
 Playwright's `INSTALLATION_COMPLETE` marker; while `ms-playwright/__dirlock` was touched in the last
 minute (an install holds it and touches it every 5 s) it offers nothing, and `check_item` refuses
 ([`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)). `cypress`
@@ -149,7 +151,8 @@ engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundle
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
 lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
 beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
-these and the ones the guards below mark out of the start ticks.
+these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
+([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
 
 The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
@@ -391,6 +394,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
+| `RunTool(Remove)` | every pnpm store with `CleanOptions::every_pnpm_store`, both modes: other folders link into a store, so moving it breaks them | `store prune` of the pnpm that names the store ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)) |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
 | `EmptyTrash` | the `trash` row, both modes, only with `include_trash` | Finder |
 | `DeleteAsAdministrator` | none at present: `needs_admin` categories are report-only on the desktop | [`elevated_delete`](#deletion-as-administrator) |
@@ -1024,6 +1028,7 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 | --- | --- | --- |
 | `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
+| `duplicates_scan_with(root, options, token, progress)` | Duplicates scan slot | Either of the two above with `FfiDuplicatesOptions`; all are off by default. `identical_folders` adds [folder groups](#identical-folders) and a fourth stage, `folders` (sets of candidate folders). The app does not call it yet. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
 | `duplicates_preview(selections)` | none | One `FfiDuplicatesSelection` per group (`group_id`, `keeper_id`, `member_ids`). Refuses an empty pick, unknown IDs, the keeper among the copies, a group twice and a locked copy; a copy a saved rule holds goes to `held_ids`. Returns the copies, each group's keeper (`suggested` or the user's pick) and the figure. |
@@ -1055,6 +1060,34 @@ instead (`shares_space_outside`), but never one in Downloads, on the Desktop or 
 this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is
 skipped as `KeeperChanged` (cause `ChangedSinceScan`), so a keeper that moved, changed or vanished keeps every copy of its
 group.
+
+### Identical folders
+
+[`folders.rs`](../../crates/tiny-core/src/clean/duplicates/folders.rs) runs only when the scan is asked for it. Two folders match
+when they hold the same names at the same places, at any depth, and every file has the same bytes. Candidates come from the
+files the scan already hashed; a folder with a listed file that has no copy is out. Each candidate is then listed whole
+([`folder_listing.rs`](../../crates/tiny-core/src/clean/folder_listing.rs)) and its files under the size floor are read.
+
+- **Never offered:** a folder holding anything the walk passes over (a symlink, a hidden item, a package, build output, a virtual
+  machine, another volume, an iCloud placeholder, a file with a resource fork, which its bytes do not show, an unreadable item, a file
+  `.tinyignore` names), the home's own folders
+  (`~/Documents`, `~/Pictures` and the like), the folder the scan started at, and a folder of one file, which stays a file
+  group. `.DS_Store` alone is allowed and not compared, since Finder writes it in any folder it shows.
+  A folder whose listed file is only a hard link of the other folder's, with no third copy, has no match either.
+- **Keeper.** Rule K1, with the folder's own name judged too: `Work backup` loses to `Work`.
+- **One group per file.** Folders with more matched files are compared first, and no folder lies in two groups. A file group
+  wholly inside folder groups is dropped. One with a copy elsewhere keeps that copy and the file in the suggested keeper folder,
+  which is locked (`InFolderGroup`): it goes only with its folder. When the only copy elsewhere is in a better place than
+  those folders, the group is dropped as well. What is dropped, copies inside one folder included, shows after the next scan.
+- **Records.** A folder group is an `FfiDuplicateGroup` with `kind` `folder` and `files_in_each`, and is evaluated, previewed, moved and
+  undone by the same calls. Its figure counts hard links and clone families over the whole folder
+  ([`freed_size.rs`](../../crates/tiny-core/src/clean/freed_size.rs)); a copy Finder made on APFS is all clones, frees nothing and
+  is not listed.
+- **Before a folder moves**, the file checks run, then, after its size is measured, both it and the keeper folder are listed
+  again, the one that goes last (`FolderCopy` in [`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)). One new, missing, replaced or edited
+  entry in it skips it as `Changed`, in the keeper as `KeeperChanged`. A saved "always keep" rule on anything inside holds the
+  folder. A picked file whose keeper lies in a folder that goes too, or went earlier, stands on the same file in the folder that
+  stays, and the preview names that one. Undo puts back a folder as it is in the Trash, even if something in it was removed there.
 
 ## Browsers
 

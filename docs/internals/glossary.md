@@ -184,8 +184,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all
   of them go, so the page ticks them together.
 - **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
+- **Folder group** (`FolderGroup`, `kind` `folder`) — Folders with the same names and bytes at every depth, one of them the keeper. It takes the
+  place of the groups of the files inside. Rules: [Identical folders](clean.md#identical-folders).
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
-  keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
+  keeper, or a link or clone of it lies outside the group, and moving it frees nothing; or it lies in a folder group and goes only
+  with its folder.
 - **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
   counted, never listed.
 

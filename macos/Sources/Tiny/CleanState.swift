@@ -25,6 +25,10 @@ protocol CleanEngine: Sendable {
     func visibleCleanPlaceCount() async -> Int?
     /// The Projects page's last scan's build output grouped by project. Empty while the engine has none.
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject]
+    /// Whether the background tool holding a cache can be stopped now. Read-only.
+    func cleanToolState(_ process: String) async -> FfiToolState
+    /// Stops that tool with its own command, unless a build uses it. Cleans nothing.
+    func cleanStopTool(_ process: String) async throws -> FfiToolStop
 }
 
 extension CleanEngine {
@@ -32,6 +36,9 @@ extension CleanEngine {
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
+    /// An engine that does not say stops nothing.
+    func cleanToolState(_ process: String) async -> FfiToolState { .unsupported }
+    func cleanStopTool(_ process: String) async throws -> FfiToolStop { .refused(state: .unsupported) }
 }
 
 extension Engine: CleanEngine {
@@ -223,6 +230,8 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
+    /// Paths the person unticked and did not tick again (`clearedBeforeHeld`). What a run or a rescan left unticked is not among them.
+    @ObservationIgnored var personCleared: Set<String> = []
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let defaults: UserDefaults
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
@@ -335,6 +344,8 @@ final class CleanState {
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
+    /// `categories` with only the held folders that closing their app would add, and the locked ones no Kept rule covers.
+    var heldCategories: [FfiCleanCategory] { SmartCleanHeldCaches.withoutKept(categories, rules: protection.rules) }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
         let holding = (preview?.excluded ?? []).flatMap { left -> [String] in
@@ -410,6 +421,8 @@ final class CleanState {
 
     // MARK: Scan
 
+    func toolState(_ process: String) async -> FfiToolState { await engine.cleanToolState(process) }
+
     @discardableResult
     func scan() -> Task<Void, Never>? { startScan(request: []) }
 
@@ -419,6 +432,9 @@ final class CleanState {
     ///
     /// The scan a queued press starts the moment the running operation ends keeps that operation's report, result line and error
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
+    ///
+    /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
+    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -434,10 +450,13 @@ final class CleanState {
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
+        let released = Set(categories.flatMap(\.held).map(\.path))
+        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
             discovery = nil
+            personCleared = []
             safeSelection = []
             selection = []
             clearedBuildOutput = []
@@ -459,11 +478,18 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
+        // Read once, so a scan and its result agree. Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
+        let showsHeld = HeldCachesSwitch.isOn
+        options.measureHeld = showsHeld && recordsLastScan
+        let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
+        options.everyPnpmStore = showsLeftovers
+        options.headlessChrome = showsLeftovers
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
             do {
-                let found = try await engine.cleanDiscover(options, token: token, progress: relay)
+                var found = try await engine.cleanDiscover(options, token: token, progress: relay)
+                if !showsHeld { found.categories = SmartCleanHeldCaches.withoutHeld(found.categories) }
                 guard operation == id else { return }
                 // Still scanning: Move stays unavailable until Rust has said what the saved rules hold.
                 let request = protection.begin(.loading)
@@ -482,8 +508,10 @@ final class CleanState {
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
-                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced,
-                                       cleared: options.quietWorktrees ? clearedBuildOutput : nil)
+                    : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
+                                       buildOutputStartsAgain: options.quietWorktrees,
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped)
+                                           .union(options.quietWorktrees ? clearedBuildOutput : []))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -584,6 +612,7 @@ final class CleanState {
     /// The user's own click changed the ticks from `before`. Only a click on a Safe folder answers for a scan's tick: one in use is never
     /// ticked by a scan, so a click on it, or on its whole group and back, says nothing about later.
     private func touchedByPerson(since before: Set<String>) {
+        notePersonTicks(from: before, to: selection)
         touchedAt = now()
         let changed = before.symmetricDifference(selection)
         let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
@@ -759,9 +788,10 @@ final class CleanState {
         }
     }
 
-    /// The preview takes build output that does not come back as it was (`comesBackChanged`), by itself or along with an item.
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv while `isVirtualenv` tells one
+    /// apart (behind `SmartCleanBuildOutputSwitch`), by itself or along with an item.
     var previewComesBackChanged: Bool {
-        let changed = Set(categories.flatMap(\.candidates).filter(Self.comesBackChanged).map(\.id))
+        let changed = Set(categories.flatMap(\.candidates).filter { Self.comesBackChanged($0) || Self.isVirtualenv($0) }.map(\.id))
         return preview?.items.contains { item in
             changed.contains(item.candidateId) || item.covers.contains { changed.contains($0.candidateId) }
         } == true

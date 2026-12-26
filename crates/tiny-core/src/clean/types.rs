@@ -111,6 +111,9 @@ pub enum Evidence {
     /// component (`tiny-cli`), decoded from the agent's folder for it. Absent
     /// when that folder's name cannot be traced back to a folder on disk.
     AgentProject { name: String },
+    /// The version of the installed tool that will prune this cache (`12.18`),
+    /// where more than one can be installed.
+    PrunedBy { version: String },
 }
 
 /// How a category's items come back after they are moved to the Trash.

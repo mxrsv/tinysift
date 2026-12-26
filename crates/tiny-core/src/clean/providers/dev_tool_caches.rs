@@ -115,7 +115,7 @@ impl DevToolCaches {
                 continue;
             };
             if let Some(process) = entry.processes.iter().find(|p| ctx.known_running(p)) {
-                ctx.note_refused(&path, format!("{process} is running"));
+                ctx.note_held(&path, process);
                 continue;
             }
             for mut item in root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review) {
@@ -355,7 +355,7 @@ mod tests {
         let items = DevToolCaches.discover_in(&ctx, h);
         let paths: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
         assert_eq!(paths, [h.join(".bundle/cache")]);
-        assert!(ctx.take_findings().refused[&h.join(".pub-cache/hosted")].contains("flutter"));
+        assert!(ctx.take_findings().held[&h.join(".pub-cache/hosted")].contains("flutter"));
     }
 
     /// Projects link into Terraform's plugin cache and output bases into

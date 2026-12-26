@@ -16,13 +16,14 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 
 use crate::clean::freed_size::sharing_of;
-use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
+use super::folders::{cover_files, find, Hashed};
 use super::keeper::{suggest, suggest_shared_outside, KeepReason};
-use super::{DuplicateGroup, DuplicateScan, Kind, Member};
+use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
 pub const MIN_FILE_BYTES: u64 = 1_000_000;
@@ -49,14 +50,28 @@ pub struct DuplicatesWalk<'a> {
     pub min_photo_or_document_bytes: u64,
     /// `.tinyignore` rules.
     pub ignore: &'a IgnoreRules,
+    /// Also look for identical folders.
+    pub folders: bool,
 }
 
 impl DuplicatesWalk<'_> {
-    fn lists(&self, path: &Path, length: u64) -> bool {
+    pub(super) fn lists(&self, path: &Path, length: u64) -> bool {
         length > 0
             && (length >= self.min_bytes
                 || (length >= self.min_photo_or_document_bytes
                     && matches!(Kind::of_path(path), Kind::Photo | Kind::Document)))
+    }
+
+    /// Whether `.tinyignore` leaves out `path`, or a folder between it and
+    /// `folder`.
+    pub(super) fn ignores(&self, path: &Path, folder: &Path) -> bool {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        name(path).is_some_and(|n| self.ignore.skip_file(&n))
+            || path
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| *dir != folder)
+                .any(|dir| name(dir).is_some_and(|n| self.ignore.skip_dir(&n)))
     }
 }
 
@@ -92,6 +107,7 @@ pub(super) fn scan_duplicates_on(
         }
     };
     let mut by_size: HashMap<u64, Vec<Seen>> = HashMap::new();
+    let mut listed: Vec<PathBuf> = Vec::new();
     let walked = walk_home_files(
         &HomeWalker {
             home: walk.home,
@@ -104,6 +120,9 @@ pub(super) fn scan_duplicates_on(
         progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
         &mut |path, meta| {
             if walk.lists(path, meta.len()) {
+                if walk.folders {
+                    listed.push(path.to_path_buf());
+                }
                 by_size.entry(meta.len()).or_default().push(Seen {
                     path: path.to_path_buf(),
                     meta: meta.clone(),
@@ -153,13 +172,22 @@ pub(super) fn scan_duplicates_on(
     reading(0);
     let full = pool.install(|| {
         split(partial, &unread, |m| {
-            full_hash(m, cancel, &full_read, &reading)
+            full_hash(&Target::of(m), cancel, &full_read, &reading)
         })
     });
     if cancelled() {
         return None;
     }
     report(progress, "read", to_read, Some(to_read), "Done");
+    if walk.folders {
+        let hashed = Hashed {
+            groups: &full,
+            listed: &listed,
+        };
+        let step = |done, of| report(progress, "folders", done, Some(of), "Comparing folders");
+        scan.folder_groups =
+            pool.install(|| find(walk, device, &hashed, cancel, &full_read, &step))?;
+    }
     scan.bytes_read = read.load(Ordering::Relaxed) + full_read.load(Ordering::Relaxed);
     let mut unread = unread.into_inner().unwrap_or_else(|e| e.into_inner());
     unread.sort();
@@ -188,6 +216,10 @@ pub(super) fn scan_duplicates_on(
         }
         scan.groups.push(group);
     }
+    cover_files(&mut scan.groups, &scan.folder_groups, walk.home);
+    let frees = |g: &FolderGroup| g.evaluate(g.keeper, &g.all_copies(g.keeper)).frees.bytes;
+    scan.folder_groups
+        .sort_by_cached_key(|g| (std::cmp::Reverse(frees(g)), g.members[0].path.clone()));
     scan.groups.sort_by_cached_key(|g| {
         (
             std::cmp::Reverse(g.evaluate(g.keeper, &g.all_copies(g.keeper)).frees.bytes),
@@ -216,11 +248,11 @@ fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
             allocated: file.meta.blocks().saturating_mul(512),
             nlink: file.meta.nlink(),
             device: file.meta.dev(),
-            inode: file.meta.ino(),
             length: file.meta.len(),
             sharing: crate::clean::freed_size::Sharing::Unknown,
             path: file.path,
             other_links: Vec::new(),
+            in_folder_group: false,
         });
     }
     members
@@ -254,15 +286,32 @@ fn split(
         .collect()
 }
 
-/// Opens the member without following a symlink and checks it is still the
+/// A file to read, as it was listed.
+pub(super) struct Target<'a> {
+    pub path: &'a Path,
+    pub identity: FileIdentity,
+    pub length: u64,
+}
+
+impl<'a> Target<'a> {
+    fn of(member: &'a Member) -> Self {
+        Self {
+            path: &member.path,
+            identity: member.fingerprint.identity(),
+            length: member.length,
+        }
+    }
+}
+
+/// Opens the file without following a symlink and checks it is still the
 /// inode the walk saw, at the same length.
-fn open_checked(member: &Member) -> io::Result<File> {
+fn open_checked(target: &Target<'_>) -> io::Result<File> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(&member.path)?;
+        .open(target.path)?;
     let meta = file.metadata()?;
-    if meta.dev() != member.device || meta.ino() != member.inode || meta.len() != member.length {
+    if PathFingerprint::of(&meta).identity() != target.identity || meta.len() != target.length {
         return Err(io::Error::other("changed since the walk"));
     }
     Ok(file)
@@ -276,7 +325,7 @@ fn partial_hash(
     if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Ok(None);
     }
-    let mut file = open_checked(member)?;
+    let mut file = open_checked(&Target::of(member))?;
     let mut hasher = blake3::Hasher::new();
     if member.length <= 2 * EDGE_BYTES {
         let mut whole = Vec::with_capacity(member.length as usize);
@@ -297,15 +346,16 @@ fn partial_hash(
     Ok(Some(*hasher.finalize().as_bytes()))
 }
 
-fn full_hash(
-    member: &Member,
+pub(super) fn full_hash(
+    target: &Target<'_>,
     cancel: Option<&AtomicBool>,
     read: &AtomicU64,
     reading: &(dyn Fn(u64) + Sync),
 ) -> io::Result<Option<[u8; 32]>> {
-    let mut file = open_checked(member)?;
+    let mut file = open_checked(target)?;
     let mut hasher = blake3::Hasher::new();
-    let mut chunk = vec![0u8; CHUNK_BYTES];
+    // Many a file in a folder is small.
+    let mut chunk = vec![0u8; CHUNK_BYTES.min(target.length as usize + 1)];
     let mut total = 0u64;
     loop {
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
@@ -324,7 +374,7 @@ fn full_hash(
             reading(before + n as u64);
         }
     }
-    if total != member.length {
+    if total != target.length {
         return Err(io::Error::other("length changed while reading"));
     }
     Ok(Some(*hasher.finalize().as_bytes()))

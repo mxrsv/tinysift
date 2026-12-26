@@ -191,8 +191,8 @@ struct BoardProjectsSheetView: View {
             .id(row.id)
     }
 
-    /// An open project (D91): what its activity adds, then each output folder with its own tick, what brings it back and its size,
-    /// then its agent worktrees (D270).
+    /// An open project (D91): what its activity adds, then each output folder with its own tick, what brings it back (or why no scan ticks it) and its
+    /// size, then its agent worktrees (D270).
     private func projectDetails(_ project: FfiProject, row: ProjectsModel.Row, logos: [String: AgentTool]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let note = BoardProjectsSheet.activityNote(project, now: now) {
@@ -251,7 +251,7 @@ struct BoardProjectsSheetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: folder.kind).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff()
-                Text(verbatim: line).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                Text(verbatim: line).font(.scaled(.caption)).foregroundStyle(folder.leftToYou ? Theme.Look.Board.value : Theme.Look.Board.caption)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(line)
             }
             .accessibilityHidden(folder.candidateID != nil)

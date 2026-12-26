@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use tiny_core::clean::background_tool::{stop_tool, tool_state};
 use tiny_core::clean::discover::{
     discover_checked_counting, select_providers_with, validate_options, CategoryOutcome,
     CheckedCategory,
@@ -352,6 +353,23 @@ impl TinySession {
             .collect()
     }
 
+    /// Whether the background tool behind `process` (`FfiHeldCache::process`)
+    /// can be stopped now, or whether another process still runs. Read-only, and takes no part of the gate.
+    pub fn clean_tool_state(&self, process: String) -> FfiToolState {
+        let runner = app_runner();
+        let probe = RunnerProbe(runner.as_ref());
+        tool_state(&process, runner.as_ref(), &probe).into()
+    }
+
+    /// Stops that tool with its own command, never a signal, after checking
+    /// again that no build runs. Holds the write gate: `Busy` while a scan or
+    /// another write runs. It cleans nothing.
+    pub fn clean_stop_tool(&self, process: String) -> Result<FfiToolStop, FfiError> {
+        let runner = app_runner();
+        let probe = RunnerProbe(runner.as_ref());
+        self.stop_clean_tool(&process, runner.as_ref(), &probe)
+    }
+
     /// Builds a preview from candidate IDs of the current discovery. Unknown
     /// or stale IDs are rejected; paths the saved "always keep" rules hold,
     /// and overlapping paths, are listed as excluded. Unreadable saved rules
@@ -406,6 +424,16 @@ impl TinySession {
 }
 
 impl TinySession {
+    fn stop_clean_tool(
+        &self,
+        process: &str,
+        runner: &dyn CommandRunner,
+        probe: &dyn AppProbe,
+    ) -> Result<FfiToolStop, FfiError> {
+        let _guard = self.begin()?;
+        Ok(stop_tool(process, runner, probe).into())
+    }
+
     fn preview_clean(
         &self,
         candidate_ids: Vec<String>,
@@ -657,7 +685,8 @@ impl TinySession {
         // A folder scan steps over apps and other packages (FS15).
         let ctx = ScanContext::new(Some(token.flag()), probe)
             .refusing_protected_paths(home)
-            .skipping_packages(options.root.is_some());
+            .skipping_packages(options.root.is_some())
+            .measuring_held(options.measure_held);
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).
@@ -860,6 +889,8 @@ fn store_category(
             tool,
             Some(DesktopTool::Prune | DesktopTool::Remove { sure: false })
         ),
+        held: Vec::new(),
+        locked: Vec::new(),
     };
     match category.outcome {
         CategoryOutcome::Found {
@@ -867,7 +898,18 @@ fn store_category(
             unreadable,
             roots,
             refused,
+            held,
+            locked,
         } => {
+            ffi.locked = locked.into_iter().map(Into::into).collect();
+            ffi.held = held
+                .into_iter()
+                .map(|folder| FfiHeldCache {
+                    path: folder.path.to_string_lossy().into_owned(),
+                    process: folder.process,
+                    size_bytes: folder.size,
+                })
+                .collect();
             ffi.refused = refused
                 .into_iter()
                 .map(|(path, reason)| FfiRefusedPath {

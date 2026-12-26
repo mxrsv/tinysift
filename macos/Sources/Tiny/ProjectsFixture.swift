@@ -7,15 +7,16 @@ import TinyEngine
 /// core's `FfiProject` records and its agent worktrees as core's worktree list, under this Mac's home so the page writes them `~/…`.
 /// Nothing is read from this Mac and nothing moves: `DisplayProjectsEngine` answers every call. `busy` is the mock's seventeen projects,
 /// `worst` its 1,208 with a 100-character name, terabyte sizes and a worktree on a long branch; `board` the six projects and two
-/// worktrees of the board sheet's render ("TinySift — Projects Sheet").
+/// worktrees of the board sheet's render ("TinySift — Projects Sheet"); `marked` a project with folders no scan ticks.
 enum ProjectsFixture {
-    enum Data { case busy, worst, board }
+    enum Data { case busy, worst, board, marked }
 
     /// One output folder as the mock writes it: its name under the project, its size in GB and what the scan said of it.
     struct Output {
         let folder: String
         let gigabytes: Double
         var inUseBy: String?
+        var unticked: FfiUntickedReason?
     }
 
     /// One worktree as the mock writes it: id, branch (or the path of a tool-managed one), its folder from the home, size in GB, status.
@@ -46,7 +47,9 @@ enum ProjectsFixture {
 
     static func home(_ path: String) -> String { path.hasPrefix("~/") ? NSHomeDirectory() + path.dropFirst(1) : path }
 
-    private static func out(_ folder: String, _ gb: Double, inUse: String? = nil) -> Output { Output(folder: folder, gigabytes: gb, inUseBy: inUse) }
+    private static func out(_ folder: String, _ gb: Double, inUse: String? = nil, unticked: FfiUntickedReason? = nil) -> Output {
+        Output(folder: folder, gigabytes: gb, inUseBy: inUse, unticked: unticked)
+    }
 
     private static func wt(_ id: String, _ title: String, _ path: String, _ gb: Double, _ status: FfiWorktreeStatus,
                            tool: AgentTool? = nil) -> Worktree {
@@ -120,6 +123,14 @@ enum ProjectsFixture {
         ] + builds
     }
 
+    /// A sleeping project with one folder a scan ticks and one for each reason it does not.
+    static let marked: [Project] = [
+        Project(id: "shop", name: "shop-web", path: "~/Code/shop-web", days: 150, outputs: [
+            out(".next", 0.81), out("node_modules", 0.64, unticked: .editedInside), out(".venv", 0.52, unticked: .hardToRestore),
+            out("dist", 0.09, unticked: .jobMayNeedIt)]),
+        Project(id: "api", name: "old-api", path: "~/Code/old-api", days: 12, outputs: [out("node_modules", 0.72)]),
+    ]
+
     static let board: [Project] = [
         Project(id: "ios", name: "ios-app", path: "~/Code/ios-app", days: 150, outputs: [out("DerivedData", 3.1), out("Pods", 1.5)]),
         Project(id: "tiny", name: "tinysift-core", path: "~/Code/tinysift-core", days: 0, outputs: [out("target", 2.0)], worktrees: [
@@ -138,6 +149,7 @@ enum ProjectsFixture {
         case .busy: busy
         case .worst: worst
         case .board: board
+        case .marked: marked
         }
     }
 
@@ -163,7 +175,7 @@ enum ProjectsFixture {
         let kept = project.kept
         let outputs = project.outputs.enumerated().map { index, output in
             FfiProjectOutput(candidateId: kept == nil ? candidateID(project, index) : nil, path: "\(root)/\(output.folder)", kind: output.folder,
-                             sizeBytes: bytes(output.gigabytes), keptReason: kept, inUseBy: output.inUseBy)
+                             sizeBytes: bytes(output.gigabytes), keptReason: kept, inUseBy: output.inUseBy, unticked: output.unticked)
         }
         let unproven = project.flag == "nogit" || project.flag == "unread"
         let source: FfiActivitySource = project.flag == "dirty" ? .uncommitted : unproven ? .manifest : .commit

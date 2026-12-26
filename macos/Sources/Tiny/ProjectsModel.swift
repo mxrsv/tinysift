@@ -102,12 +102,12 @@ enum ProjectsModel {
     }
 
     /// What a scan ticks for the user (D5): a proven sleeping project's folders, never one a running process holds or one core
-    /// never ticks (`unticked`: slow or impossible to restore as it was, or changed by hand). A project
+    /// never ticks (`unticked`: `whyUnticked` says why). A project
     /// outside git, with git unable to answer, active, or kept is ticked by hand. No scan ticks a worktree.
     static func initialTicks(_ projects: [FfiProject]) -> Set<String> {
         var ids = Set<String>()
         for project in projects where project.sleeping && project.activityProven {
-            for output in cleanable(project) where output.inUseBy == nil && !output.unticked { output.candidateId.map { _ = ids.insert($0) } }
+            for output in cleanable(project) where output.inUseBy == nil && output.unticked == nil { output.candidateId.map { _ = ids.insert($0) } }
         }
         return ids
     }
@@ -334,6 +334,15 @@ enum ProjectsModel {
         return "a build brings it back"
     }
 
+    /// Why no scan ticks a folder, in place of how it comes back, which would not be true of it.
+    static func whyUnticked(_ reason: FfiUntickedReason) -> String {
+        switch reason {
+        case .editedInside: "Files changed after install"
+        case .hardToRestore: "Slow or hard to get back"
+        case .jobMayNeedIt: "A background job or command may use it"
+        }
+    }
+
     /// One folder of a project in the detail modal: ticked by itself, or kept (no tick).
     struct Folder: Equatable, Identifiable {
         let id: String
@@ -343,15 +352,20 @@ enum ProjectsModel {
         /// nil for a kept folder.
         let candidateID: String?
         let ticked: Bool
+        /// What its removal costs, or why it is kept, held or left to the person.
         let note: String
+        /// The note says why no scan ticks it (`whyUnticked`).
+        var leftToYou = false
     }
 
     static func folders(_ project: FfiProject, ticked: Set<String>, home: String = NSHomeDirectory()) -> [Folder] {
         project.outputs.map { output in
-            let note = output.keptReason.map { "Kept: \($0)" } ?? output.inUseBy.map { "In use by \($0)" } ?? comesBack(output.kind)
+            let note = output.keptReason.map { "Kept: \($0)" } ?? output.inUseBy.map { "In use by \($0)" }
+                ?? output.unticked.map(whyUnticked) ?? comesBack(output.kind)
             return Folder(id: output.path, kind: output.kind, path: abbreviate(output.path, home: home), bytes: output.sizeBytes,
                           candidateID: output.keptReason == nil ? output.candidateId : nil,
-                          ticked: output.candidateId.map(ticked.contains) ?? false, note: note)
+                          ticked: output.candidateId.map(ticked.contains) ?? false, note: note,
+                          leftToYou: output.keptReason == nil && output.inUseBy == nil && output.unticked != nil)
         }
     }
 

@@ -91,16 +91,18 @@ impl CleanProvider for Puppeteer {
     }
 }
 
-/// Downloaded builds of the known browsers, except one whose browser runs.
+/// Downloaded builds of the known browsers; one whose browser runs is held.
 fn puppeteer_builds(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
     let root = cache_dir(home, PUPPETEER_DIR);
     let mut items = Vec::new();
     for (browser, app) in PUPPETEER_BROWSERS {
-        if ctx.known_running(app) {
-            continue;
-        }
+        let running = ctx.known_running(app);
         for path in list_children(&root.join(browser), ctx) {
             if is_puppeteer_build(home, &path) {
+                if running {
+                    ctx.note_held(&path, app);
+                    continue;
+                }
                 items.extend(root_as_item(
                     ctx,
                     &path,
@@ -276,8 +278,10 @@ mod tests {
         let chrome = dir(root.join("chrome/mac_arm-153.0.8010.36"));
         let shell = dir(root.join("chrome-headless-shell/mac_arm-153.0.8010.36"));
         let checker = MockChecker::with_running(["chrome-headless-shell"]);
-        let items = puppeteer_builds(&ScanContext::new(None, &checker), home.path());
+        let ctx = ScanContext::new(None, &checker);
+        let items = puppeteer_builds(&ctx, home.path());
         assert_eq!(paths(&items), vec![chrome.clone()]);
+        assert_eq!(ctx.take_findings().held[&shell], "chrome-headless-shell");
         assert_eq!(Puppeteer.item_apps(&chrome), ["Google Chrome for Testing"]);
         assert_eq!(Puppeteer.item_apps(&shell), ["chrome-headless-shell"]);
         assert_eq!(Puppeteer.item_apps(Path::new("/x/y")).len(), 2);
