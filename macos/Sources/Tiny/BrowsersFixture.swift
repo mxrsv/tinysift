@@ -36,6 +36,8 @@ enum BrowsersFixture {
         let bundleID: String
         var running = false
         var profiles: [Profile]
+        /// Megabytes of the on-device AI model.
+        var aiModel: UInt64 = 0
     }
 
     static let home = "/Users/you"
@@ -69,6 +71,7 @@ enum BrowsersFixture {
             Profile(id: "Profile 2", name: "Guest", space: [0, 0, 1, 0], old: 98, noHistory: true, colour: false),
         ])
         chrome.running = state == .running || state == .perm
+        chrome.aiModel = 4_000
         let brave = Browser(kind: .brave, name: "Brave", bundleID: "com.brave.Browser", profiles: [
             Profile(id: "Default", name: "Work", space: [0, 0, 0, 5], trackers: 995, old: 77, kept: 426, history: 4905, extensions: bw)])
         let safari = Browser(kind: .safari, name: "Safari", bundleID: "com.apple.Safari", profiles: [Profile(id: "", name: "Safari", space: [240, 0, 70, 0])])
@@ -112,7 +115,7 @@ enum BrowsersFixture {
                                                                otherBytes: profile.space[2] * mb, offlineBytes: profile.space[3] * mb),
                                          privacy: privacy, extensions: profile.extensions,
                                          extensionsIssue: nil)
-            }, issue: nil)
+            }, aiModelBytes: browser.aiModel * mb, issue: nil)
         })
     }
 

@@ -26,10 +26,12 @@ extension AppState {
         let place = EmptyTrashSwitch.isOn ? place : nil
         LargeFilesTrash.empty(clean: clean, navigation: cleanNavigation, ask: place == nil ? CleanAsk() : boardCleanAsk(), confirm: present,
                               unasked: {
-                                  // No confirmation came up: the sheet has no other place that says why.
-                                  guard place != nil else { return }
-                                  let why = self.clean.error?.message ?? self.clean.scanFailure ?? self.clean.protection.blockedReason
-                                  self.actions.post(ActionNotice(tone: .warning, text: why ?? CleanCopy.trashNotEmptiedHere))
+                                  // No confirmation came up: the sheet has no other place that says why. With no reason to give, something
+                                  // the person did meanwhile dropped the press (a tick, a second press).
+                                  guard place != nil,
+                                        let why = self.clean.error?.message ?? self.clean.scanFailure ?? self.clean.protection.blockedReason
+                                  else { return }
+                                  self.actions.post(ActionNotice(tone: .warning, text: why))
                               },
                               finished: {
                                   // Only a Trash that was emptied ends the move's line and its Undo; a run that never started, threw or

@@ -18,6 +18,9 @@ fn desktop_options() -> FfiCleanOptions {
         quiet_worktrees: false,
         include_trash: true,
         tool_commands: true,
+        measure_held: false,
+        every_pnpm_store: false,
+        headless_chrome: false,
     }
 }
 

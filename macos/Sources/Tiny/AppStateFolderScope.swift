@@ -38,6 +38,7 @@ extension AppState {
         folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         shareWrites(of: folderClean)
+        nameTrashedWorktrees(in: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)
         smartCleanFolder = folder
         // D103, D154: opened from the Startup disk sheet, the Review sheet follows it so Back returns to that folder; elsewhere it

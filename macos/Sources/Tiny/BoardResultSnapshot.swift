@@ -58,7 +58,7 @@ extension Main {
         let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
         board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills, now: BoardFixture.now)
         // A star invite never asked before, with no `gh`: the words a first result shows.
-        let domain = "tinysift-board-result-" + UUID().uuidString
+        let domain = "tinysift-snapshot-board-result-" + UUID().uuidString
         let starDefaults = UserDefaults(suiteName: domain)!
         defer { starDefaults.removePersistentDomain(forName: domain) }
         let star = GitHubStar(tool: nil, run: { _, _ in false }, openPage: {}, defaults: starDefaults)

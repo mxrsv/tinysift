@@ -51,7 +51,7 @@ struct BrowserTicks: Equatable {
 }
 
 /// Space's legend: the folder a cache item is (core's `Cache`, `Code Cache`, `Storage`, `GPUCache`, `ScriptCache`, Firefox's `cache2`,
-/// Safari's `com.apple.Safari`).
+/// Safari's `WebKitCache` or `NetworkCache`).
 enum BrowserSpaceKind: CaseIterable, Sendable {
     case cache, codeCache, other
 
@@ -65,7 +65,7 @@ enum BrowserSpaceKind: CaseIterable, Sendable {
 
     static func of(path: String) -> Self {
         switch (path as NSString).lastPathComponent {
-        case "Cache", "cache2", "com.apple.Safari": .cache
+        case "Cache", "cache2", "WebKitCache", "NetworkCache": .cache
         case "Code Cache": .codeCache
         default: .other
         }
@@ -186,9 +186,19 @@ struct BrowserProfileModel: Identifiable, Equatable {
     }
 }
 
+/// Whether the Browsers sheet shows Chrome's on-device AI model. Off in a distribution build.
+enum BrowserAIModelSwitch {
+    /// The checks' own value; nil reads the switch.
+    nonisolated(unsafe) static var override: Bool?
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.browserAIModel) }
+}
+
 struct BrowserGroupModel: Identifiable, Equatable {
     let browser: BrowserIdentity
     let profiles: [BrowserProfileModel]
+    /// What Chrome's on-device AI model takes, 0 with none. Shown only: no Clean figure counts it and no tick takes it, since Chrome
+    /// downloads it again until On-device AI is off, and removes it itself then.
+    var aiModelBytes: UInt64 = 0
     var id: FfiBrowserKind { browser.kind }
 }
 
@@ -316,7 +326,10 @@ struct BrowsersPageModel: Equatable {
                                             cleaned: session.privacyCleaned.contains(key)),
                     extensions: sortedExtensions(record?.extensions ?? []), locked: locked, privacySpent: session.privacySpent.contains(key))
             }
-            if !profiles.isEmpty { groups.append(BrowserGroupModel(browser: identity, profiles: profiles)) }
+            if !profiles.isEmpty {
+                groups.append(BrowserGroupModel(browser: identity, profiles: profiles,
+                                                aiModelBytes: BrowserAIModelSwitch.isOn ? browser.aiModelBytes : 0))
+            }
         }
         let all = groups.flatMap(\.profiles)
         let plan = plan(all, ticks: ticks, basis: basis, scope: scope)

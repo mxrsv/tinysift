@@ -293,14 +293,16 @@ private struct BoardApplicationsRow: View {
 
     var body: some View {
         let caption = BoardApplicationsSheet.caption(of: row, active: active)
-        // A blocked row keeps its caption line, so the name does not move when the reason appears; the others are centred.
+        // A blocked row keeps room for its reason under the name and as much above it, so the name stands on the row's middle as every
+        // other row's does and does not move when the reason appears.
         let reserves = row.app.blockedReason != nil
         HStack(spacing: Theme.Space.s3) {
             HStack(spacing: Theme.Space.s3) {
                 ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
                     .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if reserves { reasonLine(nil).hidden() }
                     BoardApplicationsColumns {
                         HStack(spacing: Theme.Space.s2) {
                             Text(verbatim: row.app.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
@@ -317,10 +319,7 @@ private struct BoardApplicationsRow: View {
                     } size: {
                         size
                     }
-                    if reserves {
-                        Text(verbatim: caption ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                            .lineLimit(1).mayCutOff()
-                    }
+                    if reserves { reasonLine(caption) }
                 }
             }
             .contentShape(Rectangle())
@@ -338,6 +337,10 @@ private struct BoardApplicationsRow: View {
         .background(hovering || pointed ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
+    }
+
+    private func reasonLine(_ reason: String?) -> some View {
+        Text(verbatim: reason ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
     }
 
     private var spoken: String {

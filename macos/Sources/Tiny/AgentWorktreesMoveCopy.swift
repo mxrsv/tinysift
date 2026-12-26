@@ -26,17 +26,17 @@ enum AgentWorktreesMoveCopy {
         "Moving \(min(moving.done + 1, moving.total)) of \(moving.total)…"
     }
 
-    /// The one line after a move: the first worktree that stayed and why, how many more stayed; else a repo git still lists moved
+    /// The one line after a move: the first worktree that stayed and why, how many more stayed; then a repo git still lists moved
     /// worktrees of. `nil` when everything asked went and git forgot it.
     static func line(_ report: FfiWorktreeMoveReport, titles: [String: String]) -> String? {
+        let prune = report.pruneFailures.first.map { sentence("Git still lists the moved worktrees of \($0.name): \($0.detail)") }
         let stayed = report.results.filter { $0.outcome != .moved }
         if let first = stayed.first {
             let title = titles[first.path] ?? URL(fileURLWithPath: first.path).lastPathComponent
             let more = stayed.count > 1 ? " \(stayed.count - 1) more stayed." : ""
-            return "\(title) stayed. \(sentence(cause(first.outcome, stopped: report.stopped)))\(more)"
+            return "\(title) stayed. \(sentence(cause(first.outcome, stopped: report.stopped)))\(more)" + (prune.map { " \($0)" } ?? "")
         }
-        guard let prune = report.pruneFailures.first else { return nil }
-        return sentence("Git still lists the moved worktrees of \(prune.name): \(prune.detail)")
+        return prune
     }
 
     /// Why a move did not start: nothing was moved.

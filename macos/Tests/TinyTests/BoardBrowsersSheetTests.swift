@@ -29,7 +29,8 @@ import TinyEngine
         try await theExtensionsMoreLineNamesItsSize()
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
         try await everyProfileLockedSaysFullDiskAccess()
-        print("PASS: 17 board Browsers sheet checks (every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        try await chromesAIModelIsShownAndNeverCounted()
+        print("PASS: 18 board Browsers sheet checks (Chrome's AI model is shown and in no Clean figure, every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
               + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
               + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
@@ -51,6 +52,29 @@ import TinyEngine
         let (open, _, done) = await make()
         defer { done() }
         try check(sheet(open).footerWords != BrowsersCopy.accessTitle, "a readable profile keeps the selection's words")
+    }
+
+    /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it, and it is off with its switch.
+    private static func chromesAIModelIsShownAndNeverCounted() async throws {
+        defer { BrowserAIModelSwitch.override = nil }
+        BrowserAIModelSwitch.override = true
+        let (without, _, cleanup) = await make()
+        defer { cleanup() }
+        var report = P.report()
+        for index in report.browsers.indices where report.browsers[index].kind == .chrome { report.browsers[index].aiModelBytes = 4_000 * mb }
+        let (state, _, done) = await make(report)
+        defer { done() }
+        try check(state.page.groups.map(\.aiModelBytes) == state.page.groups.map { $0.browser.kind == .chrome ? 4_000 * mb : 0 },
+                  "the model belongs to Chrome's group")
+        try check(state.page.plan == without.page.plan, "no Clean takes the model")
+        let drawn = sheet(state), bare = sheet(without)
+        try check(drawn.figure == bare.figure && drawn.legend == bare.legend && drawn.cleanTitle == bare.cleanTitle && drawn.share == bare.share,
+                  "the card and the button leave the model out: \(drawn.figure) / \(drawn.cleanTitle)")
+        try check(BrowsersCopy.aiSettingsURL?.absoluteString == "chrome://settings/?search=On-device%20AI", "Chrome's own settings")
+        BrowserAIModelSwitch.override = false
+        let (off, _, end) = await make(report)
+        defer { end() }
+        try check(off.page.groups.allSatisfy { $0.aiModelBytes == 0 }, "with the switch off the row is gone")
     }
 
     // MARK: Fixtures

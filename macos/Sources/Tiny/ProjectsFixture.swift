@@ -7,15 +7,16 @@ import TinyEngine
 /// core's `FfiProject` records and its agent worktrees as core's worktree list, under this Mac's home so the page writes them `~/…`.
 /// Nothing is read from this Mac and nothing moves: `DisplayProjectsEngine` answers every call. `busy` is the mock's seventeen projects,
 /// `worst` its 1,208 with a 100-character name, terabyte sizes and a worktree on a long branch; `board` the six projects and two
-/// worktrees of the board sheet's render ("TinySift — Projects Sheet").
+/// worktrees of the board sheet's render ("TinySift — Projects Sheet"); `marked` a project with folders no scan ticks.
 enum ProjectsFixture {
-    enum Data { case busy, worst, board }
+    enum Data { case busy, worst, board, marked }
 
     /// One output folder as the mock writes it: its name under the project, its size in GB and what the scan said of it.
     struct Output {
         let folder: String
         let gigabytes: Double
         var inUseBy: String?
+        var unticked: FfiUntickedReason?
     }
 
     /// One worktree as the mock writes it: id, branch (or the path of a tool-managed one), its folder from the home, size in GB, status.
@@ -46,7 +47,9 @@ enum ProjectsFixture {
 
     static func home(_ path: String) -> String { path.hasPrefix("~/") ? NSHomeDirectory() + path.dropFirst(1) : path }
 
-    private static func out(_ folder: String, _ gb: Double, inUse: String? = nil) -> Output { Output(folder: folder, gigabytes: gb, inUseBy: inUse) }
+    private static func out(_ folder: String, _ gb: Double, inUse: String? = nil, unticked: FfiUntickedReason? = nil) -> Output {
+        Output(folder: folder, gigabytes: gb, inUseBy: inUse, unticked: unticked)
+    }
 
     private static func wt(_ id: String, _ title: String, _ path: String, _ gb: Double, _ status: FfiWorktreeStatus,
                            tool: AgentTool? = nil) -> Worktree {
@@ -101,11 +104,40 @@ enum ProjectsFixture {
                 days: (index * 37) % 900, outputs: [out("node_modules", 0.2 + Double((index * 7919) % 1000) / 400)])
     }
 
+    /// Clean History's runs: two worktrees a minute ago, the Clean before them, and earlier ones; nothing on this Mac.
+    static func history(now: Date) -> [FfiCleanRun] {
+        func moved(_ name: String, _ gb: Double, _ head: String, ignored: [String] = []) -> FfiMovedWorktree {
+            FfiMovedWorktree(path: home("~/Code/winch/.claude/worktrees/\(name)"), repo: "winch", branch: "fix/\(name)", head: head,
+                             bytes: UInt64(gb * 1e9), ignored: FfiIgnored(names: ignored, more: 0, unread: nil),
+                             trashPath: "/Users/fixture/.Trash/\(name)")
+        }
+        let at = Int64(now.timeIntervalSince1970)
+        let builds = (1...11).map { index in
+            FfiCleanRun(at: at - Int64(index) * 86_400, what: .buildOutput(folders: UInt64(index * 3), projects: UInt64(index), bytes: UInt64(index) * 410_000_000))
+        }
+        return [
+            FfiCleanRun(at: at - 60, what: .worktrees(worktrees: [
+                moved("tray-icon", 1.1, "91c04de1aa0b1c2d3e4f5061728394a5b6c7d8e9", ignored: [".env", ".env.local"]),
+                moved("menu-order", 0.7, "4be17aa0c1d2e3f405162738495a6b7c8d9e0f1a")])),
+            FfiCleanRun(at: at - 120, what: .buildOutput(folders: 17, projects: 6, bytes: 2_500_000_000)),
+        ] + builds
+    }
+
+    /// A sleeping project with one folder a scan ticks and one for each reason it does not.
+    static let marked: [Project] = [
+        Project(id: "shop", name: "shop-web", path: "~/Code/shop-web", days: 150, outputs: [
+            out(".next", 0.81), out("node_modules", 0.64, unticked: .editedInside), out(".venv", 0.52, unticked: .hardToRestore),
+            out("dist", 0.09, unticked: .jobMayNeedIt)]),
+        Project(id: "api", name: "old-api", path: "~/Code/old-api", days: 12, outputs: [out("node_modules", 0.72)]),
+    ]
+
     static let board: [Project] = [
         Project(id: "ios", name: "ios-app", path: "~/Code/ios-app", days: 150, outputs: [out("DerivedData", 3.1), out("Pods", 1.5)]),
         Project(id: "tiny", name: "tinysift-core", path: "~/Code/tinysift-core", days: 0, outputs: [out("target", 2.0)], worktrees: [
             wt("b1", "fix-scan-ring", "~/Code/tinysift-core/.claude/worktrees/fix-scan-ring", 1.2, .merged, tool: .claudeCode),
-            wt("b2", "~/.codex/worktrees/board-tiles", "~/.codex/worktrees/board-tiles", 0.9, .managed(by: .codex))]),
+            wt("b2", "~/.codex/worktrees/board-tiles", "~/.codex/worktrees/board-tiles", 0.9, .managed(by: .codex)),
+            wt("b3", "board-layout", "~/Code/tinysift-core/.claude/worktrees/board-layout", 3.4, .appOpen(name: "TinySift RC3"), tool: .claudeCode),
+            wt("b4", "disk-figures", "~/Code/tinysift-core/.claude/worktrees/disk-figures", 0.6, .usedRecently(days: 0), tool: .claudeCode)]),
         Project(id: "mlp", name: "ml-playground", path: "~/Code/ml-playground", days: 120, outputs: [out(".venv", 2.84), out("__pycache__", 0.06)]),
         Project(id: "land", name: "landing-2024", path: "~/Code/landing-2024", days: 365, outputs: [out("node_modules", 1.45), out(".next", 0.35)]),
         Project(id: "blg", name: "blog", path: "~/Code/blog", days: 2, outputs: [out("node_modules", 1.4)]),
@@ -117,6 +149,7 @@ enum ProjectsFixture {
         case .busy: busy
         case .worst: worst
         case .board: board
+        case .marked: marked
         }
     }
 
@@ -142,7 +175,7 @@ enum ProjectsFixture {
         let kept = project.kept
         let outputs = project.outputs.enumerated().map { index, output in
             FfiProjectOutput(candidateId: kept == nil ? candidateID(project, index) : nil, path: "\(root)/\(output.folder)", kind: output.folder,
-                             sizeBytes: bytes(output.gigabytes), keptReason: kept, inUseBy: output.inUseBy)
+                             sizeBytes: bytes(output.gigabytes), keptReason: kept, inUseBy: output.inUseBy, unticked: output.unticked)
         }
         let unproven = project.flag == "nogit" || project.flag == "unread"
         let source: FfiActivitySource = project.flag == "dirty" ? .uncommitted : unproven ? .manifest : .commit
@@ -266,6 +299,14 @@ struct DisplayProjectsEngine: CleanEngine, WorktreeEngine {
     }
 
     func worktreeSizes() async -> [FfiWorktreeSize] { [] }
+
+    func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] {
+        paths.map { FfiWorktreeIgnored(path: $0, ignored: FfiIgnored(names: [".env", ".env.local"], more: 0, unread: nil)) }
+    }
+
+    func cleanHistory() async throws -> [FfiCleanRun] { ProjectsFixture.history(now: Date()) }
+
+    func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {}
 
     func worktreeMove(_ items: [FfiWorktreeMoveItem], sessions: [FfiAgentProcess], token: CancellationToken,
                       progress: any ProgressListener) async throws -> FfiWorktreeMoveReport {
