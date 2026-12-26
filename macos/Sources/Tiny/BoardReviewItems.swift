@@ -64,6 +64,8 @@ import TinyEngine
     let items: [Item]
     /// More than one category in the group: each line names its tool first, as the panel's modal does (RM7).
     let showsTool: Bool
+    /// What follows from cleaning the group, for one that needs a decision (`CleanCopy.afterCleaning`); nil otherwise.
+    let after: String?
     /// Empty for every group but Project Output, and for it while `SmartCleanBuildOutputSwitch` is off.
     let parts: [Part]
     /// The Trash's five largest and the rest in one line: it empties whole, so no tick (RP10).
@@ -92,6 +94,16 @@ import TinyEngine
         self.panel = panel
         items = tickable + rest
         showsTool = panel.sections.count > 1
+        after = GroupReasonsSwitch.isOn ? clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
+            let ids = Set(entry.card.categoryIDs)
+            // Recent Projects and Project Output share their categories: each line follows its own items.
+            let own = clean.categories.filter { ids.contains($0.id) }.map { category in
+                var left = CleanState.withoutGone(category, gone: clean.goneIDs)
+                left.candidates = entry.part.items(of: left)
+                return left
+            }
+            return CleanCopy.afterCleaning(entry.card, categories: own)
+        } : nil
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }
 
@@ -141,7 +153,7 @@ import TinyEngine
         let outsideGit = panel.members.filter { candidates[$0].map(CleanState.isIdleUnproven) == true }
         let split = [(id: "part-idle", title: SmartCleanBuildOutputCopy.mergedOrIdle, members: panel.members.subtracting(outsideGit)),
                      (id: "part-not-in-git", title: SmartCleanBuildOutputCopy.notInGit, members: outsideGit)]
-        // Both from one pass over what the group's tick takes, so their figures add up to the group's.
+        // Both from one pass over what the group's figure counts, so their figures add up to the group's.
         let amounts = clean.cachedHeadroomBasis.selection(panel.tickAll, in: clean.smartScanSet,
                                                           groups: Dictionary(uniqueKeysWithValues: split.map { ($0.id, $0.members) })).byGroup
         return split.compactMap { part in

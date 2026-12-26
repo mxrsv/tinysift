@@ -47,7 +47,8 @@ D5 and D7 (the overlay's hole and where the tour starts) went with the tour.
 These change decisions of [widget-board](2026-12-13-widget-board.md), whose rows are amended in the commit that builds each part:
 D32 (the question under the tile) and D151 (the failed tile's Scan Again scans on the board) by D1; D33 and D65 (no welcome step, which D33 also says of Full Disk Access; the look
 picker stays gone) by D2 and D8; D27 (the board is not dimmed) by D2; D23 (the `…` menu) by `Show Welcome`. D34 stands for the bar in both places.
-D265 stands: on a scanning tile only the round Stop takes a click.
+D265 stands: on a scanning tile only the round Stop takes a click. (2026-12-26: with `smartCleanScanList` on, widget-board's D280 replaces
+this and the first scan's body: the rest of the tile opens the sheet, which lists every group.)
 
 ## Copy
 

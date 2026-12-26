@@ -117,6 +117,10 @@ import TinyEngine
         let caches = sheet.rows[1], browsers = sheet.rows[2]
         try check(caches.held.map(\.id) == ["sccache", "Google Chrome"] && caches.held.map(\.held.bytes) == [5_000, 3_000], "largest first")
         try check(browsers.heldOnly && browsers.check == .off && !browsers.discloses && browsers.figure.isEmpty, "its box is off with nothing to open")
+        GroupReasonsSwitch.override = true
+        defer { GroupReasonsSwitch.override = nil }
+        let caption = CleanCatalog.smartCards.first { $0.card.id == "browser-caches" }?.card.caption
+        try check(caption != nil && review(clean, flow).rows[2].about == caption, "a group held whole still says what it is")
         try check(sheet.heldLine == nil && !sheet.empty.contains { $0.id == "browser-caches" }
                   && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "said once, in the group")
         try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches"], "nothing held is in the total")

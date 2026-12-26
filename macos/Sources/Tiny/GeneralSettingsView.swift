@@ -66,6 +66,7 @@ struct GeneralSettingsView: View {
         ConfirmDialog.present(Self.resetCopy, on: ConfirmDialog.hostWindow()) { response in
             guard response == .confirm else { return }
             settings.reset()
+            app?.forgetKeptLists()
             // Every page shows its defaults at once; nothing on screen says it happened, so say it (WCAG 4.1.3).
             AccessibilityNotification.Announcement("Settings reset to their defaults").post()
             Task { await app?.refreshLimits() }

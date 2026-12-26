@@ -283,6 +283,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
+  "$ROOT/macos/Sources/Tiny/WaitingStates.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
@@ -337,6 +338,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
+  "$ROOT/macos/Sources/Tiny/KeptList.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -361,6 +363,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
   "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
@@ -693,6 +696,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanCardsAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanNavigationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/KeptListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
@@ -716,6 +720,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesCopiesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ParallelScansTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WaitingStatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
@@ -731,6 +736,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \

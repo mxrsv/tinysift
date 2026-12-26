@@ -35,6 +35,10 @@ struct BoardProjectsSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
+    /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
+    var checksFiles = false
     var actions = Actions()
     /// `Show N more` was opened.
     @State private var expanded = false
@@ -47,12 +51,14 @@ struct BoardProjectsSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle, scanHeld: held, scanAgain: scan, stop: stopClicked,
+                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
@@ -69,6 +75,9 @@ struct BoardProjectsSheetView: View {
                 .padding(.bottom, Theme.Space.s3)
                 list
                 footer(sheet)
+            } else if let shownKept {
+                BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
+                                  picture: .folder)
             } else {
                 BoardSheetCentred { message }
             }
@@ -343,7 +352,8 @@ struct BoardProjectsSheetView: View {
             : BoardToolSecondAction(title: move, enabled: sheet.canMove, help: sheet.moveHelp, action: actions.move)
         return BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.onlyMoves ? move : sheet.cleanTitle,
                                enabled: sheet.onlyMoves ? sheet.canMove : sheet.canClean, help: sheet.onlyMoves ? sheet.moveHelp : sheet.help,
-                               second: second, action: sheet.onlyMoves ? actions.move : actions.clean) {
+                               second: second, nothingSelected: sheet.footerWords == BoardProjectsSheet.nothingSelected,
+                               action: sheet.onlyMoves ? actions.move : actions.clean) {
             if sheet.hidesPicks {
                 BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
                 BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.ticksLocked).help("Clear what this filter hides")
@@ -392,7 +402,10 @@ struct BoardProjectsSheetHost: View {
                                        scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
+                                       kept: state.keptList(.projects, now: context.date),
+                                       checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                        actions: actions)
+                    .boardHold(state.boardHold(for: .projects))
             }
         }
         .onAppear { _ = state.projects.openSheet() }

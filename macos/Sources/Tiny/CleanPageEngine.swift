@@ -108,6 +108,8 @@ extension AppState {
     /// for a write elsewhere, its writes for any scan elsewhere, and it sorts by the same idle days and records its runs as Smart Clean's.
     func followClean(_ state: CleanState, as own: RunningScan) {
         state.writeElsewhere = { [weak self] in self?.runningWrite(besides: own) != nil }
+        state.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(own) == true }
+        state.heldBy = { [weak self] in WaitingStatesSwitch.isOn ? self?.runningWrite(besides: own) : nil }
         state.scanElsewhere = { [weak self] in self?.runningScan(besides: own)?.holdsUp }
         state.buildOutputIdleDays = { [weak self] in self?.clean.buildOutputIdleDays() ?? AppSettings.Default.buildOutputIdleDays }
         // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
