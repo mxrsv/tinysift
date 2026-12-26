@@ -212,11 +212,15 @@ import TinyEngine
 #endif
 
     override init() {
-        // First, before anything this launch writes a key: Default when no look is stored (I2).
+        // Before anything this launch writes a key: whether the app was ever opened here.
+        let domain = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        let fresh = GuidedClean.isFreshInstall(storedKeys: Set(domain.keys))
+        // Default when no look is stored (I2).
         FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         ConfirmDialog.settings = state.settings
+        if fresh, GuidedCleanSwitch.isOn { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
@@ -277,7 +281,13 @@ import TinyEngine
         }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
-        if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch { state.resumeScan(scan) }
+        let resumed = GuidedCleanSwitch.isOn && !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
+        if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
+            state.resumeScan(scan)
+        } else if resumed == .access, !state.guidedHasAccess {
+            // Still without access: its card again. With it, the board.
+            state.guided.go(to: .access)
+        }
 #if !TINY_LOGIC_CHECKS
         startMenuBar()
 #endif
