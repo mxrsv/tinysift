@@ -15,8 +15,8 @@ struct BoardContent: Equatable {
     var tools: BoardTools
     var apps: BoardApps
     var agents: BoardAgents
-    /// CLEAN's strip (D258): Projects where its page is listed, then Smart Clean.
-    var cleanTiles: [BoardTileContent] { [tools.projects].compactMap { $0 } + [clean.smart] }
+    /// CLEAN's strip (`BoardClean.strip`).
+    var cleanTiles: [BoardTileContent] { BoardClean.strip(projects: tools.projects, smart: clean.smart) }
     /// The top bar's warning chip (D45); nil when no alert stands.
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
@@ -86,6 +86,15 @@ struct BoardWindow: View {
         .background(BoardRescanKey(state: state))
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
+        // The Trash is read as the board comes up, when the app comes back (Finder may have emptied it) and once access is given; never on a
+        // timer (D274).
+        .onAppear { state.trash.read() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.trash.read() }
+        .onChange(of: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed) { _, observed in
+            if observed { state.trash.read() }
+        }
+        .environment(\.boardFlight, state.boardFlight)
+        .environment(\.boardGlow, state.boardGlow)
         // Edit Board closes when the window goes elsewhere: another page, a sheet, the first-scan question or a popover asked from outside.
         .onDisappear { state.boardEditor.done() }
         .onChange(of: state.boardSheet != nil || state.boardScanAsking || state.boardPopoverAsked != nil) { _, away in
@@ -135,6 +144,8 @@ struct BoardWindow: View {
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))
         case .diskSheet: state.openDiskSheet()
+        case .emptyTrash: state.boardEmptyTrashTile()
+        case .trashAccess: state.permissions.showGuide(.fullDiskAccess)
         // SYSTEM's strip opens its popovers itself, under their tiles, as every strip opens a tile's reason popover (D150).
         case .popover, .reason: break
         }
@@ -172,7 +183,7 @@ private struct BoardStorageHost: View {
     let open: (BoardTarget) -> Void
 
     var body: some View {
-        BoardStorageStrip(tile: state.boardSystem.disk, open: open)
+        BoardStorageStrip(tiles: state.boardSystem.storage, open: open)
     }
 }
 
@@ -314,7 +325,7 @@ private struct BoardTrayHost: View {
 
     var body: some View {
         let now = Date(), system = state.boardSystem
-        BoardTray(tiles: [.storage: [system.disk], .clean: state.boardCleanTiles(now: now), .tools: state.boardTools(now: now).tiles,
+        BoardTray(tiles: [.storage: system.storage, .clean: state.boardCleanTiles(now: now), .tools: state.boardTools(now: now).tiles,
                           .apps: state.boardAppTiles, .system: system.tiles, .agents: state.boardAgentTiles], editor: state.boardEditor)
     }
 }
@@ -338,7 +349,7 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystem: BoardSystem {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading)
+                    awaitsDisk: awaitsDiskReading, trash: TrashTileSwitch.isOn ? BoardTrash.tile(trash.phase, press: trash.press) : nil)
     }
 
     fileprivate func boardTools(now: Date) -> BoardTools {
@@ -347,9 +358,9 @@ extension AppState {
                    largeFilesFloor: largeFiles.floorShort, now: now)
     }
 
-    /// CLEAN's strip (D258): Projects, then Smart Clean.
+    /// CLEAN's strip (`BoardClean.strip`).
     fileprivate func boardCleanTiles(now: Date) -> [BoardTileContent] {
-        [boardTools(now: now).projects].compactMap { $0 } + [boardClean(now: now).smart]
+        BoardClean.strip(projects: boardTools(now: now).projects, smart: boardClean(now: now).smart)
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -438,6 +449,8 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
             }
         }
         .background(Theme.Look.Board.window)
+        // A clean's dots fly over the strips, from tile to tile (D277).
+        .overlayPreferenceValue(BoardTileAnchors.self) { BoardFlightLayer(anchors: $0) }
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
         .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
         .environment(\.boardEditor, editor)
@@ -539,14 +552,14 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         self.searchable = searchable
         tray = {
             guard let editor else { return AnyView(EmptyView()) }
-            return AnyView(BoardTray(tiles: [.storage: [content.system.disk], .clean: content.cleanTiles, .tools: content.tools.tiles,
+            return AnyView(BoardTray(tiles: [.storage: content.system.storage, .clean: content.cleanTiles, .tools: content.tools.tiles,
                                              .apps: content.apps.tiles, .system: content.system.tiles, .agents: content.agents.tiles],
                                      editor: editor))
         }
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, openSettings: openSettings, edit: editor.map { editor in { editor.begin() } })) }
-        storage = { AnyView(BoardStorageStrip(tile: content.system.disk, open: open)) }
+        storage = { AnyView(BoardStorageStrip(tiles: content.system.storage, open: open)) }
         system = {
             AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
         }
@@ -677,13 +690,13 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     }
 }
 
-/// STORAGE (D258): the startup disk, whose click opens its sheet.
+/// STORAGE (D258): the startup disk, whose click opens its sheet, and the Trash beside it (D273).
 private struct BoardStorageStrip: View {
-    let tile: BoardTileContent
+    let tiles: [BoardTileContent]
     let open: (BoardTarget) -> Void
 
     var body: some View {
-        BoardArranged(strip: .storage, tiles: [tile]) { tiles in
+        BoardArranged(strip: .storage, tiles: tiles) { tiles in
             BoardStrip(label: BoardSystem.storageLabel) {
                 ForEach(tiles) { tile in BoardTile(content: tile, open: tile.target.map { target in { open(target) } }) }
             }

@@ -360,6 +360,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
+  "$ROOT/macos/Sources/Tiny/TrashTile.swift"
+  "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
@@ -738,6 +740,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DeleteForGoodTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/TrashTileTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashToolsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReasonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \

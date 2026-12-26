@@ -766,7 +766,8 @@ struct BoardToolResult: View {
             // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
             // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(title).font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                CountUpText(text: title, counts: TrashTileSwitch.isOn && mark == .symbol("checkmark"))
+                    .font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
                     .numerals().fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)

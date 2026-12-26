@@ -658,6 +658,11 @@ public actor Engine {
         await Self.onQueue(Self.telemetryQueue) { TinyEngine.diskCapacity() }
     }
 
+    /// What the home's Trash holds, or why that is not known. Read-only and ungated; it walks the Trash.
+    public nonisolated func trashReading() async -> FfiTrashReading {
+        await Self.onQueue(Self.ioQueue) { TinyEngine.trashReading() }
+    }
+
     static func requireCurrent(_ identity: ProcessIdentity, in snapshot: FfiProcessSnapshot) throws {
         guard snapshot.processes.contains(where: { $0.identity == identity }) else {
             throw EngineError.identityChanged

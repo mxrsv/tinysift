@@ -69,7 +69,8 @@ and then reads how much the disk gained. Today the control exists but is easy to
    If the free space rose by less than half, the existing line about snapshots and purgeable space shows.
    On a tool's sheet that line takes the move's place, with a ×; a line that says what stayed stands under it.
 4. **Applications.** Its result line gets the same `Empty Trash…` beside Show Details.
-5. **Disk tile.** `of 494.4 GB · 7.4 GB in Trash`. The Trash is read when a TinySift move or an Empty Trash ends, never on a timer, and
+5. **Disk tile.** Replaced on 2026-12-26 by the board's Trash tile ([widget-board](2026-12-13-widget-board.md) D273 to D276), so
+   none of this is built; A2 and AC6 go with it. It was: `of 494.4 GB · 7.4 GB in Trash`. The Trash is read when a TinySift move or an Empty Trash ends, never on a timer, and
    again when the window becomes active while the caption is shown. No caption under 1 GB, without permission to read the Trash,
    or when the read failed. A 2x tile drops the caption rather than cut it.
 
@@ -101,6 +102,6 @@ No check empties a real Trash except AC7.
 
 1. The switch, the Result sheet's row, the confirmation's split and the emptied result.
 2. Applications' button and the freed line in the other tools.
-3. The Disk tile's caption.
+3. The Disk tile's caption: replaced by the Trash tile (2026-12-26).
 
 Each step is one pull request, reviewed at High ([guide](../operations/review.md#pick-the-level)): they reach a permanent deletion.

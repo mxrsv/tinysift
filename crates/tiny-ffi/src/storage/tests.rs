@@ -168,6 +168,33 @@ fn disk_capacity_is_none_or_consistent() {
     }
 }
 
+#[test]
+fn trash_reading_fields_are_converted() {
+    let holds = TrashReading::Holds {
+        bytes: 7,
+        items: 2,
+        upper_bound: true,
+        incomplete: false,
+    };
+    assert_eq!(
+        FfiTrashReading::from(holds),
+        FfiTrashReading::Holds {
+            bytes: 7,
+            items: 2,
+            is_upper_bound: true,
+            incomplete: false,
+        }
+    );
+    assert_eq!(
+        FfiTrashReading::from(TrashReading::NeedsAccess),
+        FfiTrashReading::NeedsAccess
+    );
+    assert_eq!(
+        FfiTrashReading::from(TrashReading::Unreadable),
+        FfiTrashReading::Unreadable
+    );
+}
+
 fn node(name: &str, seed: u64, children: Vec<SpaceNode>) -> SpaceNode {
     SpaceNode {
         name: name.into(),

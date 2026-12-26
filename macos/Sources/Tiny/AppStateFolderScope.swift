@@ -34,7 +34,10 @@ extension AppState {
         // A folder's Clean writes its run report (RM4) and adds to the cleaned total, as the whole home's does.
         Self.recordRuns(folderClean.runRecorder, as: clean.runRecorder)
         folderClean.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
-        folderClean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        folderClean.reportArrived = { [weak self] in
+            self?.trashEmptied(by: $0)
+            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+        }
         folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         shareWrites(of: folderClean)

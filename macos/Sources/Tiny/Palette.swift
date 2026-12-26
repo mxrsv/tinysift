@@ -1009,6 +1009,13 @@ extension Theme.Look {
         /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
         static let readyInk = Color.white
         static let readyFocusRim = Color.white.opacity(0.8)
+        /// A clean's flight (D277): what was deleted for good in blues, light to deep, and what was moved to the Trash in white; and the
+        /// light on a tile it lands on.
+        static let flightFreed = [Color(hex: 0xD6E6FF), Color(hex: 0x6DB2FF), Color(hex: 0x2F7DFF)]
+        static let flightMoved = Color(hex: 0xEBEEF5)
+        static let glowRim = flightFreed[1]
+        static let glow = flightFreed[2]
+        static let glowRadius: CGFloat = 16
         /// A tile's `Scan failed` triangle (D38).
         static let warning = Color(nsColor: .systemOrange)
         /// The Review sheet's "Can't undo" pill, red text (D30): the app's critical red.

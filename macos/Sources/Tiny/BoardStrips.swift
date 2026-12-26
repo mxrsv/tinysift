@@ -28,6 +28,10 @@ enum BoardTarget: Equatable, Sendable {
     case popover(BoardPopoverKind)
     /// The disk's sheet (D31): the Disk tile and the disk chip.
     case diskSheet
+    /// The Trash tile's Empty Trash: its confirmation first (D275).
+    case emptyTrash
+    /// The Full Disk Access guide, from a Trash tile macOS refuses (D274).
+    case trashAccess
     /// A failed or unavailable tile's reason popover, under the tile (D150, D151; `AppState.boardReason(for:)`): never D68's toast.
     case reason
 }
@@ -161,6 +165,14 @@ struct BoardClean: Equatable {
         foundBytes = total
         let amount = CleanFigure.amount(total, mark: Self.mark(groups))
         if total > 0 { foundAmount = amount }
+        if let freed, freed.bytes == 0 {
+            // D276: a Clean that only moved things to the Trash freed nothing yet, so its figure is never green.
+            smart.state = .value("\(CleanFigure.amount(freed.moved, mark: .exact)) \(Self.moved)")
+            smart.emphasis = .done
+            smart.caption = Self.toTheTrash
+            self.smart = smart
+            return
+        }
         if let freed {
             // D272: after a Clean the tile leads with what it freed, then what is left, so the rest never reads as a Clean that failed.
             smart.state = .value("\(CleanFigure.amount(freed.bytes, mark: freed.mark)) \(BoardResult.freedWord)")
@@ -168,6 +180,11 @@ struct BoardClean: Equatable {
             smart.emphasis = .done
             smart.caption = total > 0 ? "\(amount) \(Self.leftToReview)" : Self.nothingLeft
             smart.shortCaption = total > 0 ? "\(amount) \(Self.left)" : nil
+            // D276: what it moved still takes space, which matters before what is left.
+            if freed.moved > 0 {
+                smart.caption = "\(CleanFigure.amount(freed.moved, mark: .exact)) \(Self.inTheTrash)"
+                smart.shortCaption = nil
+            }
             self.smart = smart
             return
         }
@@ -248,7 +265,19 @@ struct BoardClean: Equatable {
     static let leftToReview = "left to review"
     static let left = "left"
     static let nothingLeft = "Nothing left to clean"
+    /// After a Clean that moved things to the Trash (D276).
+    static let moved = "moved"
+    static let toTheTrash = "to the Trash"
+    static let inTheTrash = "in the Trash"
     static let smartCleanID = "smart-clean"
+
+    /// CLEAN's strip (D258): Projects where its page is listed, then Smart Clean; with the Trash tile Smart Clean comes first, beside the
+    /// Trash its Clean fills (D273).
+    static func strip(projects: BoardTileContent?, smart: BoardTileContent) -> [BoardTileContent] {
+        let projects = [projects].compactMap { $0 }
+        return TrashTileSwitch.isOn ? [smart] + projects : projects + [smart]
+    }
+
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
     static let reviewAndClean = "Review and clean"
     /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").

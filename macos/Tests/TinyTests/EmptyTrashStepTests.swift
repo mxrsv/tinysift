@@ -89,7 +89,7 @@ import TinyEngine
 
     // MARK: On the board
 
-    static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
+    static func make(storage: (any StorageEngine)? = nil) async -> (AppState, FakeCleanEngine, () -> Void) {
         let name = "tinysift-empty-trash-step-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -99,7 +99,7 @@ import TinyEngine
             open: { _ in true })
         permissions.beginLaunch()
         let engine = FakeCleanEngine()
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+        let state = AppState(cleanEngine: engine, storageEngine: storage, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
         state.clean.runRecorder.readFreeSpace = { nil }
         state.clean.runRecorder.settleDelay = .zero
         await engine.useCategories(caches)

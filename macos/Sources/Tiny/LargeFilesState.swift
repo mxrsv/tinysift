@@ -399,6 +399,7 @@ final class LargeFilesState {
                 let report = try await engine.largeFilesMove(preview.previewId, token: token, progress: relay)
                 runRecorder.finishRun(report, items: preview.items, at: now())
                 applyMove(report, shown: preview.items)
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.largeFiles.rawValue, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 runRecorder.fail(String(describing: error), at: now())
                 problem = Self.refusal(error)
@@ -517,18 +518,21 @@ extension LargeFilesMoveSummary {
 /// Empty Trash after a Large Files move: the Trash row's own scan, preview and red confirmation, the way Smart Clean's done view
 /// does it (FG3).
 @MainActor enum LargeFilesTrash {
-    /// `confirm` replaces the app's own dialog; checks pass theirs. `unasked` runs when the press ended with no confirmation shown.
+    /// `confirm` replaces the app's own dialog; checks pass theirs. `read` runs once the Trash was
+    /// scanned for it, `started` when the confirmed run began, `unasked` when the press ended with no confirmation shown.
     static func empty(clean: CleanState, navigation: CleanCardsNavigation, ask: CleanAsk = CleanAsk(),
                       confirm: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
+                      read: @escaping @MainActor () -> Void = {}, started: @escaping @MainActor () -> Void = {},
                       unasked: @escaping @MainActor () -> Void = {}, finished: @escaping @MainActor () -> Void) {
         var operations = CleanCardsOperations(
             clean: clean, navigation: navigation, screen: .filesTrash,
             hooks: CleanRowsHooks(cleanConfirmed: { confirmed in
+                if confirmed.run != nil { started() }
                 Task {
                     await confirmed.run?.value
                     finished()
                 }
-            }, noConfirmation: unasked, trashNotRead: { if clean.scanFailed { unasked() } }))
+            }, noConfirmation: unasked, trashNotRead: { if clean.scanFailed { unasked() } }, trashScanned: read))
         if let confirm { operations.showConfirmation = confirm }
         operations.ask = ask
         operations.emptyTrash()
