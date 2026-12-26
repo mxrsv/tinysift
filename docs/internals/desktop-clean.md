@@ -136,6 +136,28 @@ it and found nothing; a Trash that could not be read, or whose items nothing her
 answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
 `error`, which a scan waiting behind it may already have cleared.
 
+The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
+the count of everything at the top of the Trash, the five largest names, and how many items were there before the clean whose result it was
+pressed on. That count comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
+been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`, or
+`Some of it may have been there`. It is a count because core measures an entry's blocks and the row's freed bytes by different rules.
+Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
+
+**The box that skips the Trash** ([`DeleteForGood`](../../macos/Sources/Tiny/DeleteForGood.swift), under `DeleteForGoodSwitch`,
+[spec](../specs/2026-12-26-delete-for-good.md)) is on Smart Clean's confirmation only, never with the Trash row in the preview.
+Core marks which items may (`FfiPreviewItem.canSkipTrash`); the dialog names every one. A tick answers `ConfirmResponse.confirmTicked`,
+which hands those IDs to `CleanState.deleteForGood` for that preview; `finishConfirmation` clears them whatever the answer was, so no tick
+outlives its dialog. The run calls `cleanRemove(_:forGood:)`, and its figures read `FfiPreview.deletingForGood`. An engine
+without that call refuses. The Settings switch only decides whether the box starts ticked; the scheduled Clean never reads it.
+
+**On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
+through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
+sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with
+its ×, the sheet, a scan started there (not on Browsers, which rescans by itself), or any later write. A
+tool's own line stays beside it when it says what stayed. A run that did not empty the Trash leaves the tool's line as it was, and a
+toast says why. A Trash found empty ends Empty Trash on Projects and Applications but no Undo: the scan reads the home's Trash only. All
+of it is under `EmptyTrashSwitch`.
+
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
 Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that

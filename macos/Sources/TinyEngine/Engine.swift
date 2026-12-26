@@ -306,6 +306,15 @@ public actor Engine {
         }
     }
 
+    /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash: only items the preview marks `canSkipTrash`.
+    public nonisolated func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                                        progress: any ProgressListener) async throws -> FfiRemovalReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.cleanRemoveForGood(previewId: previewId, forGood: forGood, token: token, progress: progress)
+        }
+    }
+
     /// Read-only size tree of one folder; drill down by scanning a child path. Off this actor
     /// so sampling continues; it takes the session gate, so an overlap gets `busy`. A cancelled
     /// scan throws `cancelled` and returns no partial tree.
@@ -647,6 +656,11 @@ public actor Engine {
     /// Startup-volume capacity, or nil when no trustworthy sample exists (never zero). A quick, ungated read.
     public nonisolated func diskCapacity() async -> FfiDiskCapacity? {
         await Self.onQueue(Self.telemetryQueue) { TinyEngine.diskCapacity() }
+    }
+
+    /// What the home's Trash holds, or why that is not known. Read-only and ungated; it walks the Trash.
+    public nonisolated func trashReading() async -> FfiTrashReading {
+        await Self.onQueue(Self.ioQueue) { TinyEngine.trashReading() }
     }
 
     static func requireCurrent(_ identity: ProcessIdentity, in snapshot: FfiProcessSnapshot) throws {

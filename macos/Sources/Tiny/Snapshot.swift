@@ -64,13 +64,15 @@ extension Main {
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardReady = "board-ready", boardFreed = "board-freed"
+        case boardTrashOff = "board-trash-off", boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
+             boardFlight = "board-flight"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash"
+             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
@@ -91,7 +93,8 @@ extension Main {
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
-             boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesLeftOut = "board-large-files-left-out",
+             boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesEmptied = "board-large-files-emptied",
+             boardLargeFilesLeftOut = "board-large-files-left-out",
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",

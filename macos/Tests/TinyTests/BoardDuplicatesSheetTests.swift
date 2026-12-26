@@ -28,9 +28,10 @@ import TinyEngine
         try await withTheSwitchOffAMoveStillLocksTheList()
         try await aPartlyMovedCopyLeavesTheListAndTheRestStaysEditable()
         try await onlyAnEmptiedTrashEndsTheLineAndItsUndo()
+        try await anEmptiedTrashEndsWhatAnUndoLeftThere()
         try await aFullyMovedListSaysNothingIsLeftAfterEmptyTrash()
         try await aSmartCleanThatEmptiedTheTrashEndsUndo()
-        print("PASS: 18 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only, a copy with one link in the Trash leaves the list at once, only an emptied Trash ends the line and its Undo, a fully moved list reads nothing left, the lock says what runs, a Smart Clean that emptied the Trash ends Undo and Empty Trash, at home and in a folder, and keeps the line)")
+        print("PASS: 19 board Duplicates sheet checks (caption scope and age with no figure, the card's size and the footer's count, chips with what is selected behind them, an open group's facts and copies, a clone family's figure once, ten copies then Show more, the bodies with no list, Undo and Empty Trash on the result line with Finder off and Stop while moving, a skipped group with its reason, after a move the list edits and Undo puts back the last move only, a later move that took nothing keeps the earlier Undo, a keeper chosen after the move survives Undo or the line says it could not, the switch off keeps the list read-only, a copy with one link in the Trash leaves the list at once, only an emptied Trash ends the line and its Undo, and what an Undo left there, a fully moved list reads nothing left, the lock says what runs, a Smart Clean that emptied the Trash ends Undo and Empty Trash, at home and in a folder, and keeps the line)")
     }
 
     private static func group(_ id: String, _ kind: String, _ megabytes: UInt64, copies: Int = 2) -> Spec {
@@ -375,6 +376,25 @@ import TinyEngine
         try check(LargeFilesTrash.outcome(ran: true, report: denied) == .refused, "Finder saying no is its own outcome")
     }
 
+    /// An Undo that left a copy in the Trash says so; once this sheet empties the Trash that is no longer true, and its line ends.
+    private static func anEmptiedTrashEndsWhatAnUndoLeftThere() async throws {
+        EmptyTrashSwitch.override = true
+        defer { EmptyTrashSwitch.override = nil }
+        let rig = await make([group("a", "video", 900), group("b", "archive", 300)])
+        defer { rig.cleanup() }
+        let state = rig.state
+        await state.scan()?.value
+        state.toggleSelectAll()
+        try await move(state)
+        await rig.engine.leaveInTrash(group: "b")
+        await state.undo()?.value
+        try check(state.notice == DuplicatesCopy.undone(1, stayed: 1), "Undo says what stayed: \(String(describing: state.notice))")
+        state.trashEmptied()
+        try check(state.notice == DuplicatesCopy.undone(1, stayed: 0), "emptied: nothing is said to be in the Trash")
+        state.trashEmptiedHere()
+        try check(state.notice == nil, "emptied here: the freed line takes its place")
+    }
+
     private static func aFullyMovedListSaysNothingIsLeftAfterEmptyTrash() async throws {
         let rig = await make([group("a", "video", 900)])
         defer { rig.cleanup() }
@@ -416,6 +436,14 @@ import TinyEngine
             try check(!page.canUndo && line.actions.isEmpty && line.dismissable, "\(what): no Undo, no Empty Trash, a ×: \(line.actions)")
             try check(line.title == DuplicatesCopy.emptied(copies: 1, groups: 1) && line.detail?.hasPrefix("\(stays).bin: its 1 extra copy stayed") == true,
                       "\(what): what moved and what stayed keep standing: \(line)")
+            // Emptied from this sheet: the freed line does not take the place of what stayed; a release closes the line, as today.
+            EmptyTrashSwitch.override = true
+            defer { EmptyTrashSwitch.override = nil }
+            page.trashEmptiedHere()
+            try check(result(page) == line, "\(what): what stayed is still said")
+            EmptyTrashSwitch.override = false
+            page.trashEmptiedHere()
+            try check(result(page) == nil, "\(what): with the switch off the line closes")
         }
 
         await app.duplicates.scan()?.value

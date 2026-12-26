@@ -244,6 +244,11 @@ impl PathFingerprint {
 }
 
 impl PathFingerprint {
+    /// A regular file, whose length and mtime this fingerprint also holds.
+    pub fn is_file(&self) -> bool {
+        self.kind == FileKind::File
+    }
+
     /// The device and inode, which a removal pins its root to.
     pub fn identity(&self) -> FileIdentity {
         FileIdentity {

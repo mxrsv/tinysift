@@ -138,10 +138,10 @@ private struct BoardEditStrip: View {
         if let drag = editor.drag, let from = movable.firstIndex(where: { $0.id == drag.tileID }),
            let target = editor.dropTarget(in: strip, tiles: tiles),
            let x = BoardDragMath.line(widths: movable.map(\.width.points), from: from, target: target) {
-            // The tiles that can move lead the strip, locked ones after them, so the line's x counts from the first tile.
+            // The line's x counts from the first tile that can move, which a locked one may stand before.
             Capsule().fill(Theme.Look.Board.action)
                 .frame(width: BoardLayout.Edit.line, height: BoardLayout.tileHeight)
-                .offset(x: x - BoardLayout.Edit.line / 2)
+                .offset(x: BoardDragMath.lead(shown) + x - BoardLayout.Edit.line / 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

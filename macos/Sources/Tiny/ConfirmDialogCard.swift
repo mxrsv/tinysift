@@ -31,8 +31,18 @@ struct ConfirmDialogCard: View {
     static let rowsHeight: CGFloat = 260
     /// A listed path's file icon (Duplicates' keepers, mock `fi(…, 16)`).
     static let pathIcon: CGFloat = 16
-    let copy: ConfirmationCopy
-    let respond: @MainActor (ConfirmResponse) -> Void
+    private let offered: ConfirmationCopy
+    private let respond: @MainActor (ConfirmResponse) -> Void
+    @State private var isTicked: Bool
+
+    init(copy: ConfirmationCopy, respond: @escaping @MainActor (ConfirmResponse) -> Void) {
+        offered = copy
+        self.respond = respond
+        _isTicked = State(initialValue: copy.tick?.startsOn == true)
+    }
+
+    /// The words on screen: the ticked ones once the box is.
+    private var copy: ConfirmationCopy { isTicked ? offered.ticked : offered }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog)
@@ -57,7 +67,7 @@ struct ConfirmDialogCard: View {
                         HStack(spacing: Theme.Space.s2) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
                                 .frame(width: Self.pathIcon, height: Self.pathIcon).accessibilityHidden(true)
-                            Text(FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
+                            Text(copy.showsNames ? (path as NSString).lastPathComponent : FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
                         }
                     }
                     if let more = copy.pathsMore {
@@ -68,6 +78,7 @@ struct ConfirmDialogCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.Space.s3)
             }
+            if let tick = offered.tick { tickRow(tick).padding(.top, Theme.Space.s3) }
             if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
             if let warning = copy.warning {
                 Text(warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s3)
@@ -79,19 +90,54 @@ struct ConfirmDialogCard: View {
             }
             DialogButtonRow(spacing: Theme.Space.s2) {
                 Button(copy.cancelLabel) { respond(.cancel) }.buttonStyle(DialogButtonStyle(tone: .quiet))
-                Button(copy.confirmLabel) { respond(.confirm) }
+                Button(copy.confirmLabel) { respond(isTicked ? .confirmTicked : .confirm) }
                     .buttonStyle(DialogButtonStyle(tone: copy.isDestructive ? .destructive : .primary))
             }
             .padding(.top, Theme.Space.s4)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty ? Self.width : Self.rowsWidth)
+        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && offered.tick == nil ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
         .lookCastShadow(radius: 24, y: 12)
         .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { respond(.cancel) }
+    }
+
+    /// The box and its two lines, one target. The card keeps its width as it is ticked, so the box stays under the pointer.
+    private func tickRow(_ tick: ConfirmationCopy.Tick) -> some View {
+        let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        return Button { isTicked.toggle() } label: {
+            HStack(alignment: .top, spacing: Theme.Space.s2) {
+                tickBox
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tick.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.text)
+                    Text(tick.note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(Theme.Space.s3)
+            .contentShape(field)
+        }
+        .buttonStyle(.handPlain)
+        .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tick.label).accessibilityHint(tick.note)
+        .accessibilityValue(isTicked ? "ticked" : "not ticked")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { isTicked.toggle() }
+    }
+
+    @ViewBuilder private var tickBox: some View {
+        // The native checks compile this file without the screens' blocks.
+        #if TINY_LOGIC_CHECKS
+        Image(systemName: isTicked ? "checkmark" : "minus").accessibilityHidden(true)
+        #else
+        LookTickBox(mark: isTicked ? .on : .off)
+        #endif
     }
 
     @ViewBuilder private var rows: some View {

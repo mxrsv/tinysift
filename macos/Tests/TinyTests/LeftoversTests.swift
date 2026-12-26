@@ -95,7 +95,7 @@ import TinyEngine
     private static func aRefusalSaysSoAndReadsAgain() async throws {
         try await withGuard { actions, _ in
             for (error, kept) in [(FfiError.Busy, true), (.PreviewInvalid(detail: "used"), false), (.ProtectionChanged, false)] {
-                let engine = FakeLeftoversEngine(.success([app]), move: .failure(error)), state = made(engine, actions: actions)
+                let engine = FakeLeftoversEngine(.success([app]), move: .failure(error), holdsRereads: true), state = made(engine, actions: actions)
                 state.readsContainers = { true }
                 await state.scan()?.value
                 state.toggle(app)
@@ -103,6 +103,7 @@ import TinyEngine
                 await state.finishConfirmation(true, listingId: "g1")?.value
                 try check(state.message?.isEmpty == false && !actions.isRunning, "\(error): it says why")
                 try check(state.selection.isEmpty != kept && state.isScanning != kept, "\(error): the ticks stay only while the list can still be used")
+                state.stop()
             }
         }
     }
@@ -304,8 +305,11 @@ private actor FakeLeftoversEngine: LeftoversEngine {
     private let answer: Answer
     private let move: Result<Void, any Error>
     private let unsure: [FfiUnsureLeftovers]
+    /// Every listing after the first runs until it is stopped, so a check sees the reread that a refusal started.
+    private let holdsRereads: Bool
 
-    init(_ answer: Answer, move: Result<Void, any Error> = .success(()), unsure: [FfiUnsureLeftovers] = []) {
+    init(_ answer: Answer, move: Result<Void, any Error> = .success(()), unsure: [FfiUnsureLeftovers] = [], holdsRereads: Bool = false) {
+        self.holdsRereads = holdsRereads
         self.unsure = unsure
         self.answer = answer
         self.move = move
@@ -322,6 +326,7 @@ private actor FakeLeftoversEngine: LeftoversEngine {
 
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
         asked.append(withContainers)
+        while holdsRereads, asked.count > 1, !token.isCancelled() { try await Task.sleep(for: .milliseconds(2)) }
         switch answer {
         case .success(let apps): return FfiGoneApps(listingId: "g1", apps: apps, unsure: unsure, unreadPlaces: [], unidentifiedApps: [], movable: withContainers,
                                                        expiresInSeconds: 900)

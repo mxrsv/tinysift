@@ -223,6 +223,18 @@ pub fn item_trash_only(item: &CleanItem) -> bool {
     agent_releases::is_backup_item(item)
 }
 
+/// Your files that Clean may delete for good when the person ticks the box
+/// for it on that Clean's confirmation (docs/specs/2026-12-26-delete-for-good.md).
+/// Deny by default: only categories that list single files a person knows by
+/// name. Xcode archives and saved offline data are folders whose contents the
+/// confirmation could not name, so they stay in the Trash.
+pub fn may_skip_trash(category_id: &str) -> bool {
+    matches!(
+        category_id,
+        "downloads-old" | "screenshots-old" | "mail-attachments"
+    )
+}
+
 /// The desktop section a category sits in, by what the user can expect
 /// after cleanup. Report-only categories are grouped by their desktop
 /// decision instead.

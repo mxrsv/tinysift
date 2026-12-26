@@ -154,7 +154,7 @@ enum BoardLayout {
     static let windowMargin: CGFloat = 40
 
     /// Each strip's tiles with every page listed, Claude's and Codex's limits and a session (D258): the three rows are 810 pt each.
-    static let storageTiles: [Width] = [.three]
+    static var storageTiles: [Width] { TrashTileSwitch.isOn ? [.two, .one] : [.three] }
     static let systemTiles: [Width] = [.one, .one]
     static let agentTiles: [Width] = [.two, .two, .one]
     /// CLEAN's: Projects where its page is listed, then Smart Clean.

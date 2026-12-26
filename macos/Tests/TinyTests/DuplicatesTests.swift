@@ -497,14 +497,19 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
                                        notAttemptedCount: 0, stopped: nil)
     }
 
+    /// An Undo leaves this group's copies in the Trash.
+    private var undoLeaves: String?
+    func leaveInTrash(group id: String) { undoLeaves = id }
+
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport {
         calls.append("undo")
         let results = lastMove.map {
-            FfiDuplicateUndoResult(groupId: $0.groupId, memberId: $0.memberId, path: $0.path, outcome: .restored)
+            FfiDuplicateUndoResult(groupId: $0.groupId, memberId: $0.memberId, path: $0.path,
+                                   outcome: $0.groupId == undoLeaves ? .originalExists : .restored)
         }
-        for item in lastMove { gone.remove("\(item.groupId)/\(item.memberId)") }
+        for item in lastMove where item.groupId != undoLeaves { gone.remove("\(item.groupId)/\(item.memberId)") }
         lastMove = []
-        return FfiDuplicatesUndoReport(results: results, restoredCount: UInt64(results.count))
+        return FfiDuplicatesUndoReport(results: results, restoredCount: UInt64(results.filter { $0.outcome == .restored }.count))
     }
 
     func duplicatesDiscardFolder() async { discards += 1 }

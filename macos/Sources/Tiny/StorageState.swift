@@ -7,11 +7,16 @@ protocol StorageEngine: Sendable {
     func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport
     /// nil means no trustworthy sample, never zero bytes.
     func diskCapacity() async -> FfiDiskCapacity?
+    /// What the home's Trash holds now; read-only (`TrashTileState`).
+    func trashReading() async -> FfiTrashReading
     /// Why the startup disk is full (`DiskBreakdownState`).
     func diskBreakdown(token: CancellationToken, progress: any ProgressListener) async throws -> FfiDiskBreakdown
 }
 
 extension StorageEngine {
+    /// A fake with no Trash of its own never reads this Mac's.
+    func trashReading() async -> FfiTrashReading { .unreadable }
+
     /// A fake that does not measure the disk says so; only `Engine` walks it.
     func diskBreakdown(token: CancellationToken, progress: any ProgressListener) async throws -> FfiDiskBreakdown {
         throw FfiError.Unsupported(detail: "This engine does not measure the disk.")

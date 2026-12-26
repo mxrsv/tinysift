@@ -93,6 +93,10 @@ import TinyEngine
         let mixed = CleanHistory.naming([item(worktree("a"), ago: 60), item(worktree("b", bytes: nil), ago: 9_000)], in: base, trashBytes: 1_000 * mb, now: now)
         try check(mixed.rows.count == 3 && mixed.rows[0].title == "2 worktrees you moved with TinySift" && mixed.rows[0].trailing == nil,
                   "two moves name no one time, and an unknown size no figure: \(mixed.rows[0])")
+        var listing = base
+        listing.paths = ["/T/a", "/T/b.mov"]
+        try check(CleanHistory.naming([item(worktree("a"), ago: 60)], in: listing, trashBytes: 1_000 * mb, now: now).paths == ["/T/b.mov"],
+                  "a worktree with a row is not listed again among the largest names")
         let unread = CleanHistory.naming(nil, in: base, trashBytes: 1, now: now)
         try check(unread.rows.isEmpty && unread.warning == CleanHistory.trashUnchecked, "a history that cannot be read is said: \(unread.warning ?? "nil")")
     }

@@ -84,7 +84,7 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
-                               "board-waiting-tiles"]),
+                                "board-trash-off", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
         (.view("BoardScanAskView"), ["board-first-scan-ask"]),
@@ -94,6 +94,7 @@ enum SceneSurface: Equatable {
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
                                        "board-disk-held", "board-disk-after-clean"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
+                                         "board-clean-tick", "board-clean-ticked",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
@@ -105,7 +106,7 @@ enum SceneSurface: Equatable {
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
-                                             "board-large-files-from-disk"]),
+                                             "board-large-files-from-disk", "board-large-files-emptied"]),
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),
         (.view("BoardDuplicatesSheetView"), ["board-duplicates", "board-duplicates-moved", "board-duplicates-skipped", "board-duplicates-family",
                                              "board-duplicates-more", "board-duplicates-never", "board-duplicates-scanning", "board-duplicates-none",

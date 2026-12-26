@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use tiny_core::clean::providers::trash::{read_trash, TrashReading};
 use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 use tiny_core::sys::{self, DiskCapacity};
 
@@ -110,6 +111,53 @@ impl From<SpaceReport> for FfiStorageReport {
 #[uniffi::export]
 pub fn disk_capacity() -> Option<FfiDiskCapacity> {
     sys::startup_capacity_live().map(Into::into)
+}
+
+/// What the user's Trash holds now, or why that is not known.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiTrashReading {
+    /// `items` counts the top-level entries; 0 is an empty Trash.
+    Holds {
+        bytes: u64,
+        items: u64,
+        /// Emptying may free less than `bytes`.
+        is_upper_bound: bool,
+        /// Something inside could not be read, so `bytes` may miss some.
+        incomplete: bool,
+    },
+    /// macOS refused the folder: the app has no Full Disk Access.
+    NeedsAccess,
+    Unreadable,
+}
+
+impl From<TrashReading> for FfiTrashReading {
+    fn from(reading: TrashReading) -> Self {
+        match reading {
+            TrashReading::Holds {
+                bytes,
+                items,
+                upper_bound,
+                incomplete,
+            } => Self::Holds {
+                bytes,
+                items,
+                is_upper_bound: upper_bound,
+                incomplete,
+            },
+            TrashReading::NeedsAccess => Self::NeedsAccess,
+            TrashReading::Unreadable => Self::Unreadable,
+        }
+    }
+}
+
+/// Reads the home's Trash: read-only, it bypasses the operation gate and
+/// grants no authority to empty it. Takes as long as walking the Trash does.
+#[uniffi::export]
+pub fn trash_reading() -> FfiTrashReading {
+    match std::env::var_os("HOME") {
+        Some(home) => read_trash(Path::new(&home)).into(),
+        None => FfiTrashReading::Unreadable,
+    }
 }
 
 #[uniffi::export]
