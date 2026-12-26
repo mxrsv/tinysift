@@ -143,6 +143,12 @@ struct BoardApplicationsSheetView: View {
                 }
             })
             .onChange(of: focus) { _, id in sheet.focused(id) }
+            // Every size is in and the list has had its turn to follow the row: a later relist moves nothing for Search.
+            .task(id: sheet.sizing) {
+                guard !sheet.sizing else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { sheet.revealed() }
+            }
         }
     }
 
