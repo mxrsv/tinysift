@@ -11,7 +11,7 @@ import SwiftUI
 //       the pane takes keyboard focus. At a width the tiles do not fit (the 720 pt minimum with every pane listed
 //       and a larger type factor) the same row scrolls sideways, keeping the picked pane in view.
 //   LookSettingsSideList(sections:selected:focus:select:)
-//       the same panes as a list, for Settings in the main window's tab (D280): its symbol beside its name, ↑ ↓ between panes
+//       the same panes as a list, for Settings in the main window's tab (D282): its symbol beside its name, ↑ ↓ between panes
 //   View.lookSettingsTitle(_:)   the window title names the pane (the mock's title bar)
 
 /// The window's title is the pane's name (mock `.tl b`); the page does not repeat it above its groups.
@@ -107,7 +107,7 @@ private struct LookSettingsPaneTile: View {
     }
 }
 
-/// The sections as a list beside the page, in the main window's Settings tab (D280): 34 pt rows, the picked one filled and semibold.
+/// The sections as a list beside the page, in the main window's Settings tab (D282): 34 pt rows, the picked one filled and semibold.
 struct LookSettingsSideList: View {
     let sections: [SettingsSection]
     let selected: SettingsSection

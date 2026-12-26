@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// Settings as the main window's second tab (spec 2026-12-13-widget-board, D280): the switch, what the board keeps, and the way back.
+/// Settings as the main window's second tab (spec 2026-12-13-widget-board, D282): the switch, what the board keeps, and the way back.
 @MainActor enum MainWindowTabTests {
     static func run() throws {
         defer {

@@ -746,7 +746,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   because the 2x tile has no room beside the arrow; release 0.17 B13).
 - Behind `DevFlag.settingsTab` (off for release), `Board | Settings` stands in the middle of the top bar: the compact segmented control
   (30 pt), both steps one width. Settings' sections are a list of 34 pt rows beside the page, the picked one filled and semibold; the list
-  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D280; scene `settings-tab`).
+  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-tab`).
 - Behind `DevFlag.cleanHighlight` (off for release), Smart Clean's tile is the board's one filled tile while this session's scan has
   something ticked, a scheduled scan's held ticks included: blue, its words and bar white, its arrow blue on a white circle, its selected
   ring and focused rim (`Board.readyFocusRim`) white. With nothing ticked, or for a scan kept from before a relaunch, it stays gray

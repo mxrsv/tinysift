@@ -1,6 +1,6 @@
 import Foundation
 
-// The main window's two pages: the board and Settings (spec 2026-12-13-widget-board, D280). A logic type: no view.
+// The main window's two pages: the board and Settings (spec 2026-12-13-widget-board, D282). A logic type: no view.
 //
 // Public API
 //   SettingsTabSwitch                       the feature's switch

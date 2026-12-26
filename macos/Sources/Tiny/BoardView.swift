@@ -75,7 +75,7 @@ struct BoardWindow: View {
         .overlay {
             ZStack {
                 ForEach(state.boardTrail + (state.boardSheet.map { [$0] } ?? []), id: \.kind) { sheet in
-                    // On the Settings tab the open sheet waits like one of the trail: hidden and inert, its level and scroll kept (D280).
+                    // On the Settings tab the open sheet waits like one of the trail: hidden and inert, its level and scroll kept (D282).
                     let shown = sheet.kind == state.boardSheet?.kind && !onSettings
                     sheetHost(sheet)
                         .opacity(shown ? 1 : 0)
@@ -833,14 +833,14 @@ struct BoardWordmark: View {
 
 /// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the logo and the TinySift wordmark after the window's buttons, then the disk chip and the
 /// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment. With `SettingsTabSwitch` on, `Board | Settings` stands in the
-/// middle and Settings… leaves the menu (D280).
+/// middle and Settings… leaves the menu (D282).
 private struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool
     let openChip: () -> Void
     let openSearch: () -> Void
     let openSettings: () -> Void
-    /// The picked tab (D280); nil draws no tabs, as with `SettingsTabSwitch` off.
+    /// The picked tab (D282); nil draws no tabs, as with `SettingsTabSwitch` off.
     var tab: MainWindowTab? = nil
     /// Nothing here leaves Settings now: neither `Board` nor the chip.
     var boardWaits = false

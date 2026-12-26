@@ -100,7 +100,7 @@ extension Main {
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
         if scene == .settingsTab {
-            // The main window on its Settings tab (D280), at the board's own size or the window's least.
+            // The main window on its Settings tab (D282), at the board's own size or the window's least.
             let least = NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
             let own = BoardLayout.defaultWindow(listed: NavigationSections.listed)
             try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {}, tab: .settings, page: AnyView(view))

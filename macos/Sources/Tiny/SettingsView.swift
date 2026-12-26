@@ -24,7 +24,7 @@ enum SettingsStyle {
     static let pickedRing: CGFloat = 2
     /// A draggable row's grip.
     static let gripWidth: CGFloat = 10
-    /// The main window's Settings tab (D280): the board's three rows are this wide, and the list of sections is this much of it.
+    /// The main window's Settings tab (D282): the board's three rows are this wide, and the list of sections is this much of it.
     static let tabWidth: CGFloat = 810, sideList: CGFloat = 172
     /// The slim switch (`LookSwitchFace`): a 38 × 22 track; OFF a small dot, ON a round knob.
     static let switchSize = CGSize(width: 38, height: 22)
@@ -51,7 +51,7 @@ struct SettingsView: View {
     let launchAtLogin: LaunchAtLogin?
     /// What the scan schedule remembers, for Clean's status lines; a scene gives its own.
     let scanStore: ScheduledScanStore
-    /// Drawn in the main window's Settings tab (D280), not in a window of its own: its sections are a list at the leading edge, since a
+    /// Drawn in the main window's Settings tab (D282), not in a window of its own: its sections are a list at the leading edge, since a
     /// second row of tabs would stand under the first, and the window's size, look and title are the main window's.
     let embedded: Bool
     @State private var section: SettingsSection
