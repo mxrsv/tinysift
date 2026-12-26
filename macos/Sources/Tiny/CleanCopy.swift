@@ -392,9 +392,9 @@ enum CleanCopy {
                 confirmLabel: "Move to Trash", isDestructive: false)
         }
         var lines: [String] = rebuildsAll ? [rebuildsAgain] : []
-        if split.toFree > 0 { lines.append("\(confirmAmount(split.toFree, uncertainty: split.freeUncertainty)) can’t be put back.") }
-        if split.toTrash > 0 { lines.append("\(confirmAmount(split.toTrash, uncertainty: split.trashUncertainty)) goes to the Trash.") }
-        if split.toPrune > 0 { lines.append("\(confirmAmount(split.toPrune, uncertainty: CleanSizeUncertainty(upperBound: true))) of caches and images are cleaned by their own tool, which may keep part of it.") }
+        if split.toFree > 0 { lines.append("\(openingAmount(split.toFree, uncertainty: split.freeUncertainty)) can’t be put back.") }
+        if split.toTrash > 0 { lines.append("\(openingAmount(split.toTrash, uncertainty: split.trashUncertainty)) goes to the Trash.") }
+        if split.toPrune > 0 { lines.append("\(openingAmount(split.toPrune, uncertainty: CleanSizeUncertainty(upperBound: true))) of caches and images are cleaned by their own tool, which may keep part of it.") }
         if split.requested > 0 {
             lines.append("macOS removes \(confirmAmount(split.requested, uncertainty: split.requestedUncertainty)) of simulator runtimes in the background.")
         }
@@ -411,6 +411,12 @@ enum CleanCopy {
     /// The hero's amount with no break inside it, so a dialog never wraps "about 5,9" away from "GB".
     private static func confirmAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
         CleanHeroCopy.amount(value, uncertainty: uncertainty).replacingOccurrences(of: " ", with: "\u{00A0}")
+    }
+
+    /// `confirmAmount` where it opens a sentence: `Up to 2.6 GB`, `About 3 GB`.
+    private static func openingAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
+        let amount = confirmAmount(value, uncertainty: uncertainty)
+        return amount.prefix(1).uppercased() + amount.dropFirst()
     }
 
     /// Opens a confirmation whose items all sit in Rebuilt automatically or Project build output.
