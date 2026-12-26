@@ -6,7 +6,7 @@ import SwiftUI
 // Public API
 //   BoardReviewItemsList(items:ticked:locked:expanded:tick:)   the items, why some have no tick, and `Show N more` or `Show fewer`;
 //                                                              the Trash's five largest and the rest in one line; Project Output's
-//                                                              two lines over its folders
+//                                                              three lines over its folders
 
 /// The items under the group's line. Each item's tick sits under the group's symbol and its size ends where the group's figure does (build
 /// line (5)). Keyboard: ↑↓ move between items, Space is Quick Look, Return ticks; the item the keys are on is a tint, never a ring.
@@ -143,7 +143,7 @@ struct BoardReviewItemsList: View {
     }
 }
 
-/// Project Output's `Merged or idle` or `Not in git`: one tick for all of it, and what the tick takes, where an item has its size.
+/// One of Project Output's lines (`Merged or idle`, `Not in git`, `Hard to get back`): one tick for all of it, and what the tick takes, where an item has its size.
 private struct BoardReviewPartRow: View {
     let part: BoardReviewItems.Part
     let check: ListCheck

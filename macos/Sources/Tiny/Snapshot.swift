@@ -79,7 +79,8 @@ extension Main {
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
-             boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
+             boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
+             boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
@@ -179,8 +180,8 @@ extension Main {
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
         snapshotAppearance = light ? .aqua : .darkAqua
-        // One scene draws build output in Smart Clean; the others scan what a release scans until the switch is on for it.
-        SmartCleanBuildOutputSwitch.override = scene == .boardReviewBuildOutput
+        // Three scenes draw build output in Smart Clean; the others scan what a release scans until the switch is on for it.
+        SmartCleanBuildOutputSwitch.override = [SnapshotScene.boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean].contains(scene)
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-snapshot-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)

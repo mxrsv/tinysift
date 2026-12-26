@@ -63,12 +63,10 @@ pub(crate) fn size_and_guard(
             continue;
         }
         if seen.edited {
-            risk = RiskLevel::Review;
-            evidence.push(Evidence::EditedInside);
+            leave_to_user(&mut risk, &mut evidence, Evidence::EditedInside);
         }
         if seen.database {
-            risk = RiskLevel::Review;
-            evidence.push(Evidence::HardToRestore);
+            leave_to_user(&mut risk, &mut evidence, Evidence::HardToRestore);
         }
         items.push(CleanItem {
             category_id: id.to_string(),
@@ -80,6 +78,16 @@ pub(crate) fn size_and_guard(
         });
     }
     items
+}
+
+/// Keeps a folder from Safe because no build gives it back as it was: `mark`
+/// says why, and `Evidence::IdleProject` that nothing else does.
+pub(crate) fn leave_to_user(risk: &mut RiskLevel, evidence: &mut Vec<Evidence>, mark: Evidence) {
+    if *risk == RiskLevel::Safe {
+        evidence.push(Evidence::IdleProject);
+    }
+    *risk = RiskLevel::Review;
+    evidence.push(mark);
 }
 
 /// What a walk of build output saw.
@@ -227,7 +235,7 @@ fn changed_since(installed: i64, folder: &Path, path: &Path, meta: &Metadata) ->
         && !parts.any(|part| part.starts_with('.'))
 }
 
-/// `recheck_idle`'s half of the edit guard, for a `node_modules` offered as Safe.
+/// `recheck_idle`'s half of the edit guard, for a `node_modules` that had none at the scan.
 pub(crate) fn refuse_if_edited(folder: &Path) -> std::result::Result<(), String> {
     let Some(installed) = installed_at(folder) else {
         return Ok(());
@@ -303,6 +311,26 @@ mod tests {
         }
         let in_store = ".pnpm/dep@1.0.0/node_modules/dep/index.js";
         assert_eq!(risk_of_edit(".modules.yaml", in_store), RiskLevel::Review);
+    }
+
+    #[test]
+    fn a_mark_says_whether_only_it_keeps_the_folder_from_safe() {
+        for (before, first) in [
+            (RiskLevel::Safe, Some(Evidence::IdleProject)),
+            (RiskLevel::Review, None),
+        ] {
+            let (mut risk, mut evidence) = (before, vec![Evidence::WorkTreeClean]);
+            for mark in [Evidence::HardToRestore, Evidence::EditedInside] {
+                leave_to_user(&mut risk, &mut evidence, mark);
+            }
+            let marks = [Evidence::HardToRestore, Evidence::EditedInside];
+            let expected: Vec<_> = [Evidence::WorkTreeClean]
+                .into_iter()
+                .chain(first)
+                .chain(marks)
+                .collect();
+            assert_eq!((risk, evidence), (RiskLevel::Review, expected));
+        }
     }
 
     #[test]

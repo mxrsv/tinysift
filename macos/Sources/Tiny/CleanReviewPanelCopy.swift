@@ -164,9 +164,12 @@ extension CleanCopy {
         case "models": return CleanModelNames.reviewComesBack
         case "out", "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
-            let virtualenvs = found.filter { $0.evidence.contains(.venvMarker) }
-            if virtualenvs.isEmpty { return reviewProjectComesBack }
-            return virtualenvs.count == found.count ? afterVirtualenvs : "\(reviewProjectComesBack) \(afterVirtualenvs)"
+            let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
+            // With build output on, a folder no build gives back as it was says so itself, and the group's click leaves it.
+            let comesBack = { (item: FfiCleanCandidate) in !(SmartCleanBuildOutputSwitch.isOn && CleanState.comesBackChanged(item)) }
+            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && comesBack($0) }
+            let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
+            return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":
             // What Clean cannot take (a report-only category) has nothing to follow.
             let found = Set(categories.filter { CleanState.isActionable($0) && !$0.candidates.isEmpty }.map(\.id))

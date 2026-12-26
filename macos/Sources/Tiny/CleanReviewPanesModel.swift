@@ -263,11 +263,17 @@ import TinyEngine
         return candidate.risk == .safe ? "" : "Review first"
     }
 
-    /// Smart Clean's build output: what core went by when it sorted the folder (`project_quiet`). Nil for a virtualenv no process works
+    /// Smart Clean's build output: why no scan ticks it, in the Projects sheet's words, or what core went by when it sorted the folder
+    /// (`project_quiet`). Nil for a virtualenv no process works
     /// beside, which keeps the rule every other project folder has.
     private static func projectFact(_ candidate: FfiCleanCandidate, now: Date) -> String? {
-        let evidence = candidate.evidence
+        let evidence = candidate.evidence, marks = CleanState.careMarks(candidate)
+        if let why: FfiUntickedReason = marks.contains(.editedInside) ? .editedInside : marks.contains(.hardToRestore) ? .hardToRestore : nil {
+            let project = evidence.contains(.workedIn) ? "in use" : evidence.contains(.notGitRepo) ? "not in git" : nil
+            return [ProjectsModel.whyUnticked(why), project].compactMap { $0 }.joined(separator: " · ")
+        }
         if evidence.contains(.workedIn) { return "In use by a running program" }
+        if marks.contains(.jobMayNeedIt) { return ProjectsModel.whyUnticked(.jobMayNeedIt) }
         guard !evidence.contains(.venvMarker) else { return nil }
         if evidence.contains(.notGitRepo) {
             let edited = lastActivity(evidence).map { "edited \(ago(daysSince($0, now)))" }

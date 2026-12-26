@@ -202,7 +202,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         id = card.id
         name = card.name
         family = card.family
-        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
+        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
+            : card.isHardToGetBack ? SmartCleanBuildOutputCopy.hardToGetBack : entry.pill
         isInUse = card.isInUse
         skipsSelectAll = card.isInUse || card.isUnclaimed
         groupClick = card.click
@@ -259,7 +260,7 @@ struct SmartCleanRefreshResults: Equatable {
     /// Something Select all may tick is listed: a group it does not skip (`skipsSelectAll`) that its own click ticks something of.
     var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `Not in git`), off when nothing is ticked,
+    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `ownTicks`), off when nothing is ticked,
     /// mixed otherwise.
     var allCheck: ListCheck {
         if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.isDone }) { return .on }
@@ -361,7 +362,7 @@ extension SmartCleanRefreshResults {
     }
 
     /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
-    /// (`fill(card:)`). Projects in use, `Not in git` and a group of nothing but caches no app claims
+    /// (`fill(card:)`). Projects in use, what asks for a tick of its own and a group of nothing but caches no app claims
     /// (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }

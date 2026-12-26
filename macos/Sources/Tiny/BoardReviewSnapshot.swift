@@ -18,7 +18,9 @@ import TinyEngine
 /// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
 /// group spans three), and Ollama's report-only model with no tick and why.
 /// `board-review-build-output` (spec 2026-12-24-smart-clean-build-output): `SmartCleanBuildOutputSwitch` on, on the approved mock's Mac.
-/// Project Output is open on its two lines, `Merged or idle` ticked and `Not in git` not; Recent Projects, the largest, is last and counts nowhere.
+/// Project Output is open on its three lines, `Merged or idle` alone ticked; Recent Projects, the largest, is last and counts nowhere.
+/// `board-review-build-output-open`: the same after `Show 7 folders`, each saying why it is ticked or not. `board-review-build-output-clean`:
+/// `Hard to get back` ticked too and Clean pressed, so the dialog must not say that everything comes back.
 /// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
 /// first scan part way in, every group listed with where it stands (D280), the footer saying to wait. `board-review-rescanning` (D281): Scan
@@ -37,8 +39,8 @@ import TinyEngine
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
-                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
-                                                        .boardReviewNothing,
+                                                        .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput,
+                                                        .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean, .boardReviewNever, .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
                                                         .boardReviewFromDisk, .boardReviewFolder,
                                                         .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
@@ -61,7 +63,7 @@ extension Main {
         case .boardReviewAppCaches: "user-caches"
         case .boardReviewOfflineApps: "app-offline-data"
         case .boardReviewLocked: "pkg"
-        case .boardReviewBuildOutput: CleanCatalog.projectOutputID
+        case .boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean: CleanCatalog.projectOutputID
         default: nil
         }
         if kept { BoardFixture.lastScan(BoardFixture.cleanBytes, at: BoardFixture.twoDaysAgo).save(to: cleanDefaults) }
@@ -71,7 +73,7 @@ extension Main {
         case .boardReviewItemsWorst: BoardFixture.manyCaches(long: true)
         case .boardReviewWorst: SmartCleanFixture.mine
         case .boardReviewNothing: []
-        case .boardReviewBuildOutput: BoardFixture.buildOutput
+        case .boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean: BoardFixture.buildOutput
         case .boardReviewUnread: BoardFixture.unread
         case .boardReviewHeldCaches, .boardReviewHeldQuitting: BoardFixture.heldCaches
         case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
@@ -99,6 +101,10 @@ extension Main {
         case .boardReviewOfflineApps:
             if let lark = BoardReviewItems(clean: clean, cardID: "app-offline-data", home: ReviewFixture.home)?.items.first {
                 BoardReviewItems.toggle(lark, in: clean)
+            }
+        case .boardReviewBuildOutputClean:
+            if let hard = BoardReviewItems(clean: clean, cardID: CleanCatalog.projectOutputID, home: ReviewFixture.home)?.parts.last {
+                BoardReviewItems.toggle(hard, in: clean)
             }
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         default: break
@@ -144,7 +150,7 @@ extension Main {
                                      docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: BoardFixture.now)
         }
         var confirmation: ConfirmationCopy?
-        if scene == .boardEmptyTrash {
+        if scene == .boardEmptyTrash || scene == .boardReviewBuildOutputClean {
             let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
             confirmation = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean),
                                                        scope: BoardReviewClean.scope(removal: removal, clean: clean))
@@ -163,7 +169,8 @@ extension Main {
                                              access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
-                                             expanded: scene == .boardReviewItemsWorst, gapOpen: scene == .boardReviewUnreadOpen,
+                                             expanded: scene == .boardReviewItemsWorst || scene == .boardReviewBuildOutputOpen,
+                                             gapOpen: scene == .boardReviewUnreadOpen,
                                              ask: scene == .boardReviewAsk ? ScanAccessAsk(scanWithout: {}, allow: {}) : nil)
                     }
                 }
@@ -309,7 +316,8 @@ extension BoardFixture {
         return category
     }
 
-    /// The approved mock's Mac: 3.0 GB of build output merged or idle, 1.5 GB outside git, 20.3 GB in use, and 8.2 GB in three groups.
+    /// The approved mock's Mac: 3.0 GB of build output merged or idle, 1.5 GB outside git, 0.8 GB hard to get back, 19.5 GB in use, and 8.2 GB
+    /// in three groups.
     static var buildOutput: [FfiCleanCategory] {
         typealias Engine = DisplayCleanEngine
         let projects = "\(ReviewFixture.home)/Developer", busy = Engine.day(2026, 12, 16), idle = Engine.day(2026, 11, 20)
@@ -321,7 +329,9 @@ extension BoardFixture {
                 folder("nm-0", "landing-site/node_modules", 1_100, .safe, [.lastActivity(at: idle)]),
                 folder("nm-1", "client-portal/.claude/worktrees/checkout/node_modules", 700, .safe, [.lastActivity(at: busy), .mergedBranch]),
                 folder("nm-2", "playground/node_modules", 900, .review, [.notGitRepo]),
-                folder("nm-3", "client-portal/node_modules", 4_300, .review, [.lastActivity(at: busy)])]),
+                folder("nm-3", "client-portal/node_modules", 3_500, .review, [.lastActivity(at: busy)]),
+                folder("nm-4", "old-client/node_modules", 500, .review, [.lastActivity(at: idle), .idleProject, .hardToRestore]),
+                folder("nm-5", "patched-shop/node_modules", 300, .review, [.lastActivity(at: idle), .idleProject, .editedInside])]),
             Engine.category("rust-targets", "Rust target", "Sample", .review, .rebuild(command: "cargo build"), [
                 folder("rt-0", "old-parser/target", 1_200, .safe, [.lastActivity(at: idle)]),
                 folder("rt-1", "engine/target", 16_000, .review, [.workedIn])]),

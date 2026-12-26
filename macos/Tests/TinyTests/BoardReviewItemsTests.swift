@@ -116,6 +116,8 @@ import TinyEngine
         let output = try require(CleanCatalog.smartCards.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
         try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
+        let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
+        try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
         for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),
                                         (true, "\(CleanCopy.reviewProjectComesBack) \(CleanCopy.afterVirtualenvs)")] {
             let (projects, end) = await scanned([

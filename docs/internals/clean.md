@@ -153,6 +153,7 @@ lockfile covers (`has_lockfile`: its own, or one above that names it as a worksp
 beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
 these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
 ([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
+When the mark is all that keeps such a folder from Safe, `leave_to_user` adds `Evidence::IdleProject`, so Smart Clean can tell it from one in use.
 
 The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
@@ -193,7 +194,7 @@ More guards protect what no build brings back
   command may load the project's `dist`, so there the folder is Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
   searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
   too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
-  the recheck of a Safe item repeats `may_need`.
+  the recheck of an item offered as idle repeats `may_need`.
 - A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
   CMake's `_deps` are the tools' own clones and pass.
 - A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
@@ -247,12 +248,14 @@ must not tick it for the user. Kept output (tracked files, a program keypair) ha
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
-as Safe, or on a virtualenv, the desktop executor asks `recheck_idle`, which judges the project
-again by the same rule (`refuse_if_used_since`) and skips it with "its project was used since the
-scan" ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
-lasts the whole run, so a project is judged once however many of its folders go. Review build
-output, an active project the user ticked on purpose, is not judged again. The scan itself still
-has no age: sizes and the Review sheet's idle days are the scan's.
+as idle (Safe, or with `Evidence::IdleProject`: `offered_as_idle`), or on a virtualenv, the desktop
+executor asks `recheck_idle`, which judges the project again by the same rule (`refuse_if_used_since`)
+and skips it with "its project was used since the scan"
+([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
+lasts the whole run, so a project is judged once however many of its folders go. Other Review build
+output, of a project in use or outside git that the user ticked on purpose, is not judged again. A
+virtualenv with no package list is, without `quiet_worktrees`, only refused while a process works
+beside it. The scan itself still has no age: sizes and the Review sheet's idle days are the scan's.
 
 ## Mapping actions
 

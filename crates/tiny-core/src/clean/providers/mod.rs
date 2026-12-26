@@ -367,8 +367,8 @@ pub trait CleanProvider {
     }
 
     /// Right before `item` is acted on: `Err` when what it was offered for
-    /// no longer holds. Build output offered as Safe, and a virtualenv,
-    /// were offered because their project was idle at the scan, which can be
+    /// no longer holds. Build output `offered_as_idle`, and a virtualenv,
+    /// were listed because their project was idle at the scan, which can be
     /// days old; they are judged again now. `run` is one context for the
     /// whole run, so a project is asked once however many items it holds.
     fn recheck_idle(
