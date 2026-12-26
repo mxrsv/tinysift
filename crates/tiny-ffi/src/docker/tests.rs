@@ -85,7 +85,7 @@ impl DockerRemovalListener for Heard {
 }
 
 fn scan(session: &TinySession, docker: &FakeDocker) -> FfiDockerReport {
-    match session.scan_docker(docker, None, None, SystemTime::now()) {
+    match session.scan_docker(docker, None, None, None, SystemTime::now()) {
         Ok(FfiDockerScan::Ready { report }) => report,
         other => panic!("{other:?}"),
     }
@@ -183,7 +183,68 @@ fn the_gate_holds_a_removal_off_a_scan_and_a_write() {
     drop(scanning);
     let _write = session.begin().unwrap();
     assert!(matches!(
-        session.scan_docker(&docker, None, None, SystemTime::now()),
+        session.scan_docker(&docker, None, None, None, SystemTime::now()),
         Err(FfiError::Busy)
     ));
+}
+
+/// Colima off, with a disk of Docker Desktop's beside it.
+struct Off;
+
+impl CommandRunner for Off {
+    fn which(&self, _bin: &str) -> bool {
+        true
+    }
+
+    fn run(&self, _bin: &str, _args: &[&str]) -> CommandOutput {
+        unreachable!("every Docker command is bounded")
+    }
+
+    fn output(
+        &self,
+        _bin: &str,
+        args: &[&str],
+        _timeout: Duration,
+    ) -> Result<CommandOutcome, CommandError> {
+        let context = args.starts_with(&["context", "inspect"]);
+        Ok(CommandOutcome {
+            status: Some(if context { 0 } else { 1 }),
+            stdout: "colima unix:///Users/me/.colima/default/docker.sock".into(),
+            stderr: "Cannot connect to the Docker daemon".into(),
+        })
+    }
+}
+
+#[test]
+fn an_engine_that_is_off_names_the_other_disks() {
+    let home = std::env::temp_dir().join(format!("tiny-ffi-docker-{}", std::process::id()));
+    let disk = |path: &str| {
+        let path = home.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, [1_u8; 8192]).unwrap();
+    };
+    disk(".colima/_lima/_disks/colima/datadisk");
+    disk("Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw");
+    let scan = TinySession::new()
+        .scan_docker(&Off, None, None, Some(&home), SystemTime::now())
+        .unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+    let FfiDockerScan::NotRunning {
+        runtime,
+        disk_bytes,
+        others,
+    } = scan
+    else {
+        panic!("{scan:?}")
+    };
+    assert_eq!(
+        runtime,
+        FfiDockerRuntime::Colima {
+            profile: "default".into()
+        }
+    );
+    assert!(disk_bytes.is_some_and(|bytes| bytes > 0));
+    assert_eq!(others.len(), 1, "{others:?}");
+    assert_eq!(others[0].runtime, FfiDockerRuntime::DockerDesktop);
+    assert!(!others[0].running);
 }

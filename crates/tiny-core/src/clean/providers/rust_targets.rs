@@ -3,13 +3,13 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
+use super::build_guards::size_and_guard;
 use super::project_activity::{
-    around_program_keypair, assess_build_output, refuse_if_used_since, refuse_tracked,
+    around_program_keypair, assess_build_output, refuse_needed, repository_root, SafeRule,
     BUILD_OUTPUT_SAFE_DAYS,
 };
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
-use crate::clean::fs_safe::size_all_checked;
+use super::{cache_tag, dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
@@ -24,8 +24,8 @@ pub struct RustTargets {
     pub idle_days: u64,
     /// List every project's `target/` (the desktop), not only idle ones.
     pub all_projects: bool,
-    /// With `all_projects`, the idle days after which a project in git is Safe.
-    pub safe_days: u64,
+    /// With `all_projects`, when a project's folder is Safe.
+    pub safe: SafeRule,
     pub search_roots: Vec<PathBuf>,
     runner: Arc<dyn CommandRunner>,
 }
@@ -39,7 +39,9 @@ impl RustTargets {
         Self {
             idle_days,
             all_projects: false,
-            safe_days: BUILD_OUTPUT_SAFE_DAYS,
+            safe: SafeRule::Untouched {
+                days: BUILD_OUTPUT_SAFE_DAYS,
+            },
             search_roots: dev_search_roots(),
             runner,
         }
@@ -49,7 +51,7 @@ impl RustTargets {
     pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             all_projects: opts.all_build_output,
-            safe_days: opts.build_output_safe_days,
+            safe: SafeRule::of(opts),
             search_roots: search_roots(opts),
             ..Self::with_runner(opts.idle_days, runner)
         }
@@ -74,7 +76,10 @@ impl CleanProvider for RustTargets {
     }
     fn inclusion_reason(&self) -> String {
         if self.all_projects {
-            return format!("Rust target/ folders in your projects; cargo build restores them. Safe once a project in git has no edits, commits or uncommitted changes for {} days", self.safe_days);
+            return format!(
+                "Rust target/ folders in your projects; cargo build restores them. {}",
+                self.safe.sentence()
+            );
         }
         format!("Rust target/ folders in projects with no edits, commits or uncommitted changes for {} days; cargo build restores them", self.idle_days)
     }
@@ -88,7 +93,11 @@ impl CleanProvider for RustTargets {
         !self.search_roots.is_empty()
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
-        refuse_tracked(&*self.runner, path)
+        let target = target_of(path);
+        if target.file_name() != Some(TARGET.as_ref()) && !is_cargo_written(target) {
+            return Err("it no longer holds what cargo writes".into());
+        }
+        refuse_needed(&*self.runner, path)
     }
     fn recheck_idle(
         &self,
@@ -98,7 +107,8 @@ impl CleanProvider for RustTargets {
         if item.risk != RiskLevel::Safe {
             return Ok(());
         }
-        refuse_if_used_since(&*self.runner, &manifest_of(&item.path), self.safe_days, run)
+        self.safe
+            .recheck(&*self.runner, &item.path, &manifest_of(&item.path), run)
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut candidates = Vec::new();
@@ -107,7 +117,7 @@ impl CleanProvider for RustTargets {
                 if ctx.is_cancelled() {
                     return Ok(Vec::new());
                 }
-                let manifest = found.with_file_name(MANIFEST);
+                let manifest = target_manifest(&found);
                 // A program keypair in `target/deploy` keeps `deploy/`; the rest goes.
                 let parts = around_program_keypair(&found, ctx).unwrap_or_else(|| vec![found]);
                 for part in parts {
@@ -116,7 +126,7 @@ impl CleanProvider for RustTargets {
                         &part,
                         &manifest,
                         self.idle_filter(),
-                        self.safe_days,
+                        self.safe,
                         ctx,
                     )?
                     else {
@@ -126,23 +136,7 @@ impl CleanProvider for RustTargets {
                 }
             }
         }
-        let paths: Vec<&Path> = candidates.iter().map(|(p, _, _)| p.as_path()).collect();
-        let sizes = size_all_checked(&paths, ctx);
-        if ctx.is_cancelled() {
-            return Ok(Vec::new());
-        }
-        Ok(candidates
-            .into_iter()
-            .zip(sizes)
-            .map(|((path, risk, evidence), size)| CleanItem {
-                category_id: ID.to_string(),
-                category_label: self.label().to_string(),
-                path,
-                size,
-                risk,
-                evidence,
-            })
-            .collect())
+        Ok(size_and_guard(candidates, ID, self.label(), ctx))
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
@@ -151,20 +145,52 @@ impl CleanProvider for RustTargets {
 
 const MANIFEST: &str = "Cargo.toml";
 
-/// The manifest an item is judged by: beside a `target` folder, or beside
-/// the `target` that holds an item offered around a program keypair.
-fn manifest_of(item: &Path) -> PathBuf {
-    match item.parent() {
-        Some(target) if item.file_name() != Some("target".as_ref()) => {
-            target.with_file_name(MANIFEST)
-        }
-        _ => item.with_file_name(MANIFEST),
+const TARGET: &str = "target";
+/// Written by cargo at the top of a target folder, whatever its name.
+const RUSTC_INFO: &str = ".rustc_info.json";
+const CARGO_TAG: &str = "created by cargo";
+
+/// Whether cargo wrote `folder`, by the tag and the compiler record it leaves
+/// at the top: a target folder of any name (`CARGO_TARGET_DIR`, `--target-dir`).
+pub(crate) fn is_cargo_written(folder: &Path) -> bool {
+    folder.join(RUSTC_INFO).is_file() && cache_tag(folder).is_some_and(|t| t.contains(CARGO_TAG))
+}
+
+/// The target folder an item is, or is part of (`around_program_keypair`).
+fn target_of(item: &Path) -> &Path {
+    if item.file_name() == Some(TARGET.as_ref()) || is_cargo_written(item) {
+        return item;
     }
+    item.parent()
+        .filter(|dir| dir.file_name() == Some(TARGET.as_ref()) || is_cargo_written(dir))
+        .unwrap_or(item)
+}
+
+/// The manifest a target folder is judged by: beside it, else the nearest one
+/// above it in the same repository, else cargo's own record inside it.
+fn target_manifest(target: &Path) -> PathBuf {
+    let beside = target.with_file_name(MANIFEST);
+    if beside.is_file() || !is_cargo_written(target) {
+        return beside;
+    }
+    let project = target.parent().unwrap_or(target);
+    let top = repository_root(project).unwrap_or(project);
+    project
+        .ancestors()
+        .take_while(|dir| dir.starts_with(top))
+        .map(|dir| dir.join(MANIFEST))
+        .find(|manifest| manifest.is_file())
+        .unwrap_or_else(|| target.join(RUSTC_INFO))
+}
+
+fn manifest_of(item: &Path) -> PathBuf {
+    target_manifest(target_of(item))
 }
 
 /// Walks `root` symlink-safe and returns every `target` dir whose parent
-/// has a `Cargo.toml`, modified more than `idle_days` ago unless that is
-/// `None`. Does NOT descend into a `target` dir once found. `node_modules` is
+/// has a `Cargo.toml` and every folder cargo marked as its own, the manifest
+/// modified more than `idle_days` ago unless that is `None`. Does NOT descend
+/// into one once found. `node_modules` is
 /// skipped: it is most of the tree and is listed whole.
 pub fn find_rust_targets(
     ctx: &ScanContext<'_>,
@@ -175,8 +201,9 @@ pub fn find_rust_targets(
     project_walk(ctx, root, Walker::RustTargets)
         .into_iter()
         .filter(|path| {
-            let manifest = path.with_file_name("Cargo.toml");
-            idle_days.is_none_or(|days| is_idle(&manifest, days))
+            let manifest = target_manifest(path);
+            // Cargo's own record does not say when it last built.
+            idle_days.is_none_or(|days| !manifest.starts_with(path) && is_idle(&manifest, days))
         })
         .collect()
 }
@@ -434,6 +461,58 @@ mod tests {
         let listed: Vec<_> = cli.iter().map(|i| (&i.path, i.risk)).collect();
         assert_eq!(listed, vec![(&old, RiskLevel::Review)]);
         assert_eq!(cli[0].category_label, LABEL);
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    fn cargo_wrote(folder: &Path) {
+        fs::create_dir_all(folder.join("debug")).unwrap();
+        fs::write(folder.join(RUSTC_INFO), "{}").unwrap();
+        let tag = "Signature: 8a477f597d28d172789f06886806bc55\n\
+                   # This file is a cache directory tag created by cargo.\n";
+        fs::write(folder.join("CACHEDIR.TAG"), tag).unwrap();
+    }
+
+    #[test]
+    fn a_target_of_any_name_is_known_by_what_cargo_wrote() {
+        let root = tempdir("any-name");
+        let app = project(&root, "app", 40).parent().unwrap().to_path_buf();
+        cargo_wrote(&app.join("target-ci"));
+        cargo_wrote(&root.join("gone/target"));
+        cargo_wrote(&root.join("shared"));
+        // Half of what cargo writes, and a project cargo was told to build into.
+        fs::create_dir_all(root.join("half")).unwrap();
+        fs::write(root.join("half").join(RUSTC_INFO), "{}").unwrap();
+        cargo_wrote(&root.join("own"));
+        fs::write(root.join("own/Cargo.toml"), "").unwrap();
+        let mut found = find_rust_targets(&ScanContext::unchecked(), &root, None);
+        found.sort();
+        let expected = ["app/target", "app/target-ci", "gone/target", "shared"];
+        assert_eq!(found, expected.map(|rel| root.join(rel)));
+
+        assert_eq!(manifest_of(&app.join("target-ci")), app.join(MANIFEST));
+        assert_eq!(
+            manifest_of(&app.join("target-ci/debug")),
+            app.join(MANIFEST)
+        );
+        let gone = root.join("gone/target");
+        assert_eq!(manifest_of(&gone), gone.join(RUSTC_INFO));
+        backdate(&root.join("shared").join(RUSTC_INFO), 40);
+        let idle = find_rust_targets(&ScanContext::unchecked(), &root, Some(30));
+        let expected = ["app/target", "app/target-ci"].map(|rel| root.join(rel));
+        assert_eq!(idle.len(), 2, "one of no project is never called idle");
+        assert!(expected.iter().all(|path| idle.contains(path)));
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn the_guard_refuses_a_folder_cargo_no_longer_marks() {
+        let root = tempdir("any-name-guard");
+        let shared = root.join("shared");
+        cargo_wrote(&shared);
+        let provider = provider(&root, MockRunner::new());
+        assert_eq!(provider.check_item(&shared), Ok(()));
+        fs::remove_file(shared.join(RUSTC_INFO)).unwrap();
+        assert!(provider.check_item(&shared).is_err());
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 }

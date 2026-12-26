@@ -160,7 +160,20 @@ def entries(text):
     return result
 
 
-def verify_feed_file(feed_file, candidate_version, candidate_build, expected_url, expected_length):
+def verify_feed_notes(feed_file, candidate_build, notes_file):
+    """Without these notes in the feed, Sparkle's update window opens with no word on what changed."""
+    notes = Path(notes_file).read_text(encoding='utf-8').strip()
+    require(notes, 'Release notes are empty')
+    item = next(item for item in ET.parse(feed_file).findall('./channel/item')
+                if item.findtext(SPARKLE + 'version') == candidate_build)
+    description = item.find('description')
+    require(description is not None and (description.text or '').strip() == notes,
+            'Generated feed does not carry the release notes')
+    # Without the format Sparkle reads the notes as HTML and runs the bullets together.
+    require(description.get(SPARKLE + 'format') == 'markdown', 'Generated feed does not mark the release notes as Markdown')
+
+
+def verify_feed_file(feed_file, candidate_version, candidate_build, expected_url, expected_length, notes_file):
     parsed_version, parsed_build = version(candidate_version), build_number(candidate_build)
     require(re.fullmatch(r'[0-9]+', str(expected_length)) and int(expected_length) > 0, 'Invalid archive byte length')
     items = entries(Path(feed_file).read_text())
@@ -170,6 +183,9 @@ def verify_feed_file(feed_file, candidate_version, candidate_build, expected_url
     require(url == expected_url, f'Generated feed enclosure URL mismatch: {url}')
     require(length == str(int(expected_length)), f'Generated feed enclosure length mismatch: {length} != {expected_length}')
     require(valid_ed_signature(signature), 'Generated feed entry is missing a valid 64-byte sparkle:edSignature')
+    # generate_appcast writes this for an app without Intel code, and Sparkle then offers the update to no Intel Mac.
+    require(ET.parse(feed_file).find(f'.//{SPARKLE}hardwareRequirements') is None, 'Generated feed excludes Intel Macs')
+    verify_feed_notes(feed_file, candidate_build, notes_file)
     return signature.strip()
 
 
@@ -268,9 +284,12 @@ def cask_update(candidate_version, sha):
     require(new_version >= old_version, 'Cask already offers a newer release')
     if new_version == old_version:
         require(hashes[0] == sha, 'Cask has the same version with different archive bytes')
-        return None
     updated = text.replace(f'  version "{versions[0]}"', f'  version "{candidate_version}"')
     updated = updated.replace(f'  sha256 "{hashes[0]}"', f'  sha256 "{sha}"')
+    # The app runs on Intel too, so Homebrew must not refuse it there.
+    updated = re.sub(r'^  depends_on arch: :arm64\n', '', updated, flags=re.MULTILINE)
+    if updated == text:
+        return None
     return {'message': f'feat(tinysift): update to {candidate_version}', 'sha': data['sha'],
             'content': base64.b64encode(updated.encode()).decode()}
 
@@ -283,7 +302,7 @@ def main():
         print(PHASED_ROLLOUT_SECONDS)
     elif action == 'app-ci' and len(args) == 2:
         app_ci(*args)
-    elif action == 'verify-feed' and len(args) == 5:
+    elif action == 'verify-feed' and len(args) == 6:
         print(verify_feed_file(*args))
     elif action == 'verify-release' and len(args) == 3:
         verify_latest_release(*args)
@@ -301,7 +320,7 @@ def main():
     else:
         raise ValueError(
             'Usage: release-policy.py core-ci COMMIT | rollout-interval | app-ci ROOT COMMIT | '
-            'verify-feed FEED_FILE VERSION BUILD URL LENGTH | verify-release VERSION SHA COMMIT | '
+            'verify-feed FEED_FILE VERSION BUILD URL LENGTH NOTES_FILE | verify-release VERSION SHA COMMIT | '
             'publication|cask SITE_DIR VERSION BUILD SHA COMMIT LENGTH ED_SIGNATURE'
         )
 

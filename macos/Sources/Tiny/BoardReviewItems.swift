@@ -10,7 +10,9 @@ import TinyEngine
 //                                           report only; nil for a group the panel does not know
 //   .shown(expanded:) / .more / .lessTitle  the ten largest, then `Show N more · <size>`, which lists the rest with `Show fewer` (D81)
 //   .notes(expanded:)                       why a shown item has no tick, and the paths core never offers, once each
-//   BoardReviewItems.toggle(_:in:)          one item's tick, as the panel's
+//   .parts                                  Project Output's two lines, `Merged or idle` and `Not in git`, each one tick; its folders
+//                                           wait behind `Show N folders`
+//   BoardReviewItems.toggle(_:in:)          one item's tick, as the panel's, or one part's
 
 @MainActor struct BoardReviewItems {
     struct Item: Identifiable, Equatable {
@@ -32,6 +34,18 @@ import TinyEngine
         var tickable: Bool { row.showsCheckbox && !inTrash }
     }
 
+    /// One kind of Project Output's build output, all of it on one tick (spec 2026-12-24-smart-clean-build-output, D4).
+    struct Part: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let figure: String
+        /// What the tick takes, and everything unticking it clears.
+        let pool: Set<String>
+        let members: Set<String>
+
+        func check(ticked: Set<String>) -> ListCheck { CleanReviewPanelModel.mark(members: members, pool: pool, ticked: ticked) }
+    }
+
     /// D81: an open group lists its ten largest items first.
     static let limit = 10
     static let lessTitle = "Show fewer"
@@ -42,6 +56,8 @@ import TinyEngine
     let items: [Item]
     /// More than one category in the group: each line names its tool first, as the panel's modal does (RM7).
     let showsTool: Bool
+    /// Empty for every group but Project Output, and for it while `SmartCleanBuildOutputSwitch` is off.
+    let parts: [Part]
     /// The Trash's five largest and the rest in one line: it empties whole, so no tick (RP10).
     var trash: CleanReviewPanelModel.TrashContents? { panel.trash }
 
@@ -68,7 +84,30 @@ import TinyEngine
         self.panel = panel
         items = tickable + rest
         showsTool = panel.sections.count > 1
+        parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }
+
+    /// Project Output by whether a scan ticks it: what nobody works on, then what no git tells about.
+    private static func parts(of panel: CleanReviewPanelModel, candidates: [String: FfiCleanCandidate], in clean: CleanState) -> [Part] {
+        guard panel.cardID == CleanCatalog.projectOutputID, SmartCleanBuildOutputSwitch.isOn else { return [] }
+        let outsideGit = panel.members.filter { candidates[$0].map(CleanState.isIdleUnproven) == true }
+        let split = [(id: "part-idle", title: SmartCleanBuildOutputCopy.mergedOrIdle, members: panel.members.subtracting(outsideGit)),
+                     (id: "part-not-in-git", title: SmartCleanBuildOutputCopy.notInGit, members: outsideGit)]
+        // Both from one pass over what the group's tick takes, so their figures add up to the group's.
+        let amounts = clean.cachedHeadroomBasis.selection(panel.tickAll, in: clean.smartScanSet,
+                                                          groups: Dictionary(uniqueKeysWithValues: split.map { ($0.id, $0.members) })).byGroup
+        return split.compactMap { part in
+            let pool = part.members.intersection(panel.tickAll)
+            guard !pool.isEmpty, let totals = amounts[part.id] else { return nil }
+            let (bytes, mark) = CleanCardsAdapter.amount(totals)
+            return Part(id: part.id, title: part.title, figure: CleanFigure.amount(bytes, mark: mark), pool: pool, members: part.members)
+        }
+    }
+
+    /// How many items an open group lists before `more` is pressed: ten, or none under Project Output's two lines.
+    private var listed: Int { parts.isEmpty ? Self.limit : 0 }
+    /// What `more` reads once the whole list shows.
+    var less: String { parts.isEmpty ? Self.lessTitle : SmartCleanBuildOutputCopy.hideFolders }
 
     /// Why the shown items have no tick, and the paths core never offers beside them, once each: a note about items `Show N more` still
     /// hides waits until they show.
@@ -78,14 +117,16 @@ import TinyEngine
     }
 
     /// The ten largest, or every item once `Show N more` was pressed.
-    func shown(expanded: Bool) -> [Item] { expanded ? items : Array(items.prefix(Self.limit)) }
+    func shown(expanded: Bool) -> [Item] { expanded ? items : Array(items.prefix(listed)) }
 
     /// `Show 38 more · 590 MB`: the items after the ten and what they hold on disk, `up to` when core gave one of them as at most; nil
     /// when the group has ten or fewer. It counts what the items hold, as each item's size does, not what the group's tick takes: an item
     /// left unticked, held or report only is in the list and in this figure (build line, "Items inside a Review row").
     var more: String? {
-        let rest = items.dropFirst(Self.limit)
+        let rest = items.dropFirst(listed)
         guard !rest.isEmpty else { return nil }
+        // The two lines above it say the sizes.
+        guard parts.isEmpty else { return SmartCleanBuildOutputCopy.showFolders(rest.count) }
         let bytes = rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let mark: CleanSizeMark = rest.contains(where: \.upperBound) ? .upTo : .exact
         return "Show \(rest.count) more · \(CleanFigure.amount(bytes, mark: mark))"
@@ -96,5 +137,11 @@ import TinyEngine
     static func toggle(_ item: Item, in clean: CleanState) {
         guard item.tickable, CleanReviewPanelModel.lockReason(clean) == nil else { return }
         clean.setTicks(of: [item.id], to: clean.selection.contains(item.id) ? [] : [item.id])
+    }
+
+    /// One part's tick, as a group's: anything of it ticked clears it, otherwise it ticks what its figure counts.
+    static func toggle(_ part: Part, in clean: CleanState) {
+        guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
+        clean.setTicks(of: part.members, to: part.members.isDisjoint(with: clean.selection) ? part.pool : [])
     }
 }

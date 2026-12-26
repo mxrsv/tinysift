@@ -1,12 +1,16 @@
 //! Whether a project folder is still in use: its git activity alongside
 //! the manifest mtime. Shared by the idle providers (`node-modules`,
 //! `rust-targets`, `python-caches`); the build output ones also never offer
-//! a folder holding files git tracks or a program keypair.
+//! a folder holding files git tracks or a program keypair, nor one a
+//! background job runs from.
 
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::build_guards::repository_refusal;
+use super::launch_agents::LaunchAgents;
+use super::project_quiet::{judge, refuse_if_in_use, Project};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{Evidence, RiskLevel};
 use crate::engine_error;
@@ -48,7 +52,7 @@ const FILTER_DRIVERS: &str = r"^filter\..*\.(clean|process)$";
 const LAZY_FETCH: &str = r"^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$";
 /// Why git is not asked about such a repository.
 const FETCHES: &str = "its git config lets git fetch missing objects, so git was not asked";
-const SECS_PER_DAY: i64 = 86_400;
+pub(super) const SECS_PER_DAY: i64 = 86_400;
 
 /// The default and the fewest days without edits, commits or uncommitted
 /// changes after which the desktop's build output inside a git work tree is
@@ -57,13 +61,15 @@ const SECS_PER_DAY: i64 = 86_400;
 /// project idle.
 pub const BUILD_OUTPUT_SAFE_DAYS: u64 = 7;
 
+pub(crate) const JOB_MAY_NEED_IT: &str =
+    "a background job or a linked command may need it since the scan";
 /// Why build output is not offered when git cannot list its tracked files.
 /// The app shows refusal reasons as they are.
 /// Why a build folder that holds a file git tracks is never offered.
 pub(crate) const TRACKED: &str = "git tracks files inside it";
 const UNLISTED: &str = "git could not tell whether it holds tracked files";
 /// Why an item offered as idle is refused at run time.
-const USED_SINCE: &str = "its project was used since the scan; scan again";
+pub(super) const USED_SINCE: &str = "its project was used since the scan; scan again";
 /// The folder `anchor build` and `cargo build-sbf` write program keypairs to.
 const DEPLOY: &str = "deploy";
 /// A Solana program keypair's file name ends so (`<program>-keypair.json`).
@@ -75,6 +81,56 @@ const HOLDS_KEYPAIR: &str =
 const DEPLOY_UNREADABLE: &str = "deploy/ could not be read to check it for a program keypair";
 /// Bound on the git error quoted in that reason.
 const DETAIL_CHARS: usize = 200;
+
+/// When the desktop lists a project's build output as Safe, so the app
+/// preselects it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SafeRule {
+    /// In git, with no manifest edit, commit or uncommitted change for more
+    /// than `days`.
+    Untouched { days: u64 },
+    /// In git, with nobody working in it: `project_quiet`. `days` is what a
+    /// main checkout needs; a linked worktree needs hours.
+    Quiet { days: u64 },
+}
+
+impl SafeRule {
+    /// The rule `opts` asks for.
+    pub(crate) fn of(opts: &crate::options::CleanOptions) -> Self {
+        let days = opts.build_output_safe_days;
+        match opts.quiet_worktrees {
+            true => Self::Quiet { days },
+            false => Self::Untouched { days },
+        }
+    }
+
+    /// The end of a category's reason.
+    pub(crate) fn sentence(self) -> String {
+        match self {
+            Self::Untouched { days } => format!("Safe once a project in git has no edits, commits or uncommitted changes for {days} days"),
+            Self::Quiet { days } => format!("Safe once nobody has worked in a project in git: a merged worktree for 4 hours, another worktree for a day, a main checkout for {days} days"),
+        }
+    }
+
+    /// `recheck_idle` for `output` offered as Safe: the project of `manifest`
+    /// must still pass this rule, judged now, and no job may have come to need it.
+    pub(crate) fn recheck(
+        self,
+        runner: &dyn CommandRunner,
+        output: &Path,
+        manifest: &Path,
+        run: &ScanContext<'_>,
+    ) -> std::result::Result<(), String> {
+        refuse_if_may_be_needed(output, run)?;
+        match self {
+            Self::Untouched { days } => refuse_if_used_since(runner, manifest, days, run),
+            Self::Quiet { days } => {
+                let project = Project::of_output(output, manifest).ok_or(USED_SINCE)?;
+                refuse_if_in_use(runner, project, days, run)
+            }
+        }
+    }
+}
 
 /// What the manifest and git say about a project.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -222,28 +278,40 @@ fn repository_activity_now(
 /// `node_modules`) beside `manifest`, or `None` when it is not offered.
 /// `Some(days)` (the CLI) offers only a project idle for more than `days`,
 /// as Review. `None` (the desktop) offers every project: Safe when git shows
-/// it idle for more than `safe_days` with every fact checked, Review when
-/// active, outside git, or when that cannot be told. Either way a folder
+/// it passes `safe` with every fact checked, Review when active, outside
+/// git, or when that cannot be told. Either way a folder
 /// holding a file git tracks is never offered, nor one whose tracked files
-/// git cannot list, nor one holding a program keypair (`keypair_refusal`);
-/// the last two are noted as refused, with why. The keypair is looked for
-/// first, so such a project runs no git.
+/// git cannot list, nor one holding a program keypair (`keypair_refusal`),
+/// nor one a background job runs from or a command links into
+/// (`LaunchAgents::refusal`);
+/// all are noted as refused, with why. The keypair and the jobs are looked
+/// for first, so such a project runs no git. Nothing a job
+/// may need is Safe (`LaunchAgents::may_need`).
 pub(crate) fn assess_build_output(
     runner: &dyn CommandRunner,
     folder: &Path,
     manifest: &Path,
     idle_days: Option<u64>,
-    safe_days: u64,
+    safe: SafeRule,
     ctx: &ScanContext<'_>,
 ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
     if let Some(reason) = keypair_refusal(folder) {
         ctx.note_refused(folder, reason);
         return Ok(None);
     }
-    let offered = match idle_days {
-        Some(days) => assess(runner, manifest, days, ctx)?.map(|e| (RiskLevel::Review, e)),
-        None => {
-            let Activity { evidence, idle } = activity(runner, manifest, safe_days, ctx)?;
+    let agents = ctx.launch_agents();
+    if let Some(reason) = agents.refusal(folder) {
+        ctx.note_refused(folder, reason.into());
+        return Ok(None);
+    }
+    let offered = match (idle_days, safe) {
+        (Some(days), _) => assess(runner, manifest, days, ctx)?.map(|e| (RiskLevel::Review, e)),
+        (None, SafeRule::Quiet { days }) => match Project::of_output(folder, manifest) {
+            Some(project) => Some(judge(runner, project, days, ctx)?),
+            None => None,
+        },
+        (None, SafeRule::Untouched { days }) => {
+            let Activity { evidence, idle } = activity(runner, manifest, days, ctx)?;
             // Outside git only the manifest's age is known (`NotGitRepo`).
             let risk = if idle && !evidence.contains(&Evidence::NotGitRepo) {
                 RiskLevel::Safe
@@ -253,11 +321,15 @@ pub(crate) fn assess_build_output(
             Some((risk, evidence))
         }
     };
-    let Some(offered) = offered else {
+    let Some(mut offered) = offered else {
         return Ok(None);
     };
     if ctx.is_cancelled() {
         return Ok(None);
+    }
+    if agents.may_need(folder) {
+        offered.0 = RiskLevel::Review;
+        offered.1.push(Evidence::JobMayNeedIt);
     }
     match tracked_files_cached(runner, folder, ctx)? {
         Tracked::No => Ok(Some(offered)),
@@ -472,10 +544,35 @@ pub(crate) fn around_program_keypair(
     Some(parts)
 }
 
-/// `check_item` for build output: refuses a folder that holds a program
-/// keypair (`keypair_refusal`) or a file git tracks, or whose tracked files
-/// git cannot list, right before it is acted on. A folder that cannot be
-/// stat'ed passes: the path checks report it.
+/// `recheck_idle`'s half of `LaunchAgents::may_need`, for `output` offered as
+/// Safe. The jobs and links are read once for the run.
+pub(crate) fn refuse_if_may_be_needed(
+    output: &Path,
+    run: &ScanContext<'_>,
+) -> std::result::Result<(), String> {
+    match run.launch_agents().may_need(output) {
+        true => Err(JOB_MAY_NEED_IT.into()),
+        false => Ok(()),
+    }
+}
+
+/// `check_item` for build output: `refuse_tracked`, and refuses a folder a
+/// background job runs from or a command links into. The jobs are read again for each folder, since
+/// a run can start days after the scan.
+pub(crate) fn refuse_needed(
+    runner: &dyn CommandRunner,
+    folder: &Path,
+) -> std::result::Result<(), String> {
+    if let Some(reason) = LaunchAgents::read_now().refusal(folder) {
+        return Err(reason.into());
+    }
+    refuse_tracked(runner, folder)
+}
+
+/// Refuses a folder that holds a program keypair (`keypair_refusal`), a git
+/// repository (`repository_refusal`) or a file git tracks, or whose tracked
+/// files git cannot list, right before it is acted on. A folder that cannot
+/// be stat'ed passes: the path checks report it.
 pub(crate) fn refuse_tracked(
     runner: &dyn CommandRunner,
     folder: &Path,
@@ -484,6 +581,9 @@ pub(crate) fn refuse_tracked(
         return Ok(());
     }
     if let Some(reason) = keypair_refusal(folder) {
+        return Err(reason);
+    }
+    if let Some(reason) = repository_refusal(folder) {
         return Err(reason);
     }
     match tracked_files(runner, folder) {
@@ -555,7 +655,7 @@ pub(crate) fn refuse_if_used_since(
 
 /// The nearest of `dir` and its ancestors holding `.git`: the top of the
 /// work tree git finds from `dir`.
-fn work_tree_root(dir: &Path) -> Option<&Path> {
+pub(super) fn work_tree_root(dir: &Path) -> Option<&Path> {
     dir.ancestors()
         .find(|dir| std::fs::symlink_metadata(dir.join(".git")).is_ok())
 }
@@ -592,7 +692,7 @@ fn work_tree_clean(runner: &dyn CommandRunner, project: &str) -> Result<bool> {
 }
 
 /// commit); `None` when git cannot answer or no commit touches it.
-fn last_commit_cached(
+pub(super) fn last_commit_cached(
     runner: &dyn CommandRunner,
     repo_root: &Path,
     project: &str,
@@ -617,19 +717,26 @@ fn work_tree_clean_cached(
     project: &str,
     ctx: &ScanContext<'_>,
 ) -> Result<bool> {
-    let no_filter = match ctx.known_git_no_filter(repo_root) {
-        Some(cached) => cached,
-        None => {
-            let value = no_repository_filter(runner, project)?;
-            ctx.note_git_no_filter(repo_root, value);
-            value
-        }
-    };
-    if !no_filter {
+    if !status_runs_no_filter(runner, repo_root, project, ctx)? {
         return Ok(false);
     }
     let out = git_answer_cached(runner, repo_root, project, &STATUS, ctx)?.ok();
     Ok(out.is_some_and(|text| text.trim().is_empty()))
+}
+
+/// `no_repository_filter`, asked once per work tree and scan.
+pub(super) fn status_runs_no_filter(
+    runner: &dyn CommandRunner,
+    repo_root: &Path,
+    project: &str,
+    ctx: &ScanContext<'_>,
+) -> Result<bool> {
+    if let Some(known) = ctx.known_git_no_filter(repo_root) {
+        return Ok(known);
+    }
+    let answer = no_repository_filter(runner, project)?;
+    ctx.note_git_no_filter(repo_root, answer);
+    Ok(answer)
 }
 
 /// True when no `clean` or `process` filter comes from the repository's own
@@ -668,7 +775,7 @@ pub(crate) fn fetch_refusal(runner: &dyn CommandRunner, project: &str) -> Result
 
 /// `git` for a command that reads objects (`log`, `status`, `ls-files`),
 /// caching `fetch_refusal` per git work-tree root in `ctx`.
-fn git_answer_cached(
+pub(super) fn git_answer_cached(
     runner: &dyn CommandRunner,
     repo_root: &Path,
     project: &str,
@@ -738,12 +845,12 @@ pub(crate) fn exit_detail(outcome: &CommandOutcome) -> String {
     }
 }
 
-fn unix_secs(path: &Path) -> Option<i64> {
+pub(super) fn unix_secs(path: &Path) -> Option<i64> {
     let modified = std::fs::symlink_metadata(path).ok()?.modified().ok()?;
     Some(modified.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64)
 }
 
-fn now_secs() -> i64 {
+pub(super) fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -807,6 +914,9 @@ mod tests {
         Arc,
     };
     const IDLE_DAYS: u64 = 30;
+    const UNTOUCHED: SafeRule = SafeRule::Untouched {
+        days: BUILD_OUTPUT_SAFE_DAYS,
+    };
 
     struct CancellingRunner {
         flag: AtomicBool,
@@ -1438,6 +1548,7 @@ mod tests {
     fn build_project(root: &Path, manifest: &str, folder: &str, days: u64) -> (PathBuf, PathBuf) {
         let proj = root.join("proj");
         fs::create_dir_all(proj.join(folder)).unwrap();
+        fs::write(proj.join("package-lock.json"), b"{}").unwrap();
         let manifest = proj.join(manifest);
         fs::write(&manifest, b"{}").unwrap();
         let when = SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
@@ -1472,7 +1583,8 @@ mod tests {
         safe_days: u64,
     ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
         let ctx = ScanContext::unchecked();
-        assess_build_output(runner, folder, manifest, None, safe_days, &ctx)
+        let safe = SafeRule::Untouched { days: safe_days };
+        assess_build_output(runner, folder, manifest, None, safe, &ctx)
     }
 
     /// The CLI's listing: projects idle for `IDLE_DAYS`.
@@ -1482,7 +1594,7 @@ mod tests {
     ) -> Result<Option<(RiskLevel, Vec<Evidence>)>> {
         let ctx = ScanContext::unchecked();
         let days = Some(IDLE_DAYS);
-        assess_build_output(runner, folder, manifest, days, BUILD_OUTPUT_SAFE_DAYS, &ctx)
+        assess_build_output(runner, folder, manifest, days, UNTOUCHED, &ctx)
     }
 
     fn risk_of(found: Option<(RiskLevel, Vec<Evidence>)>) -> Option<RiskLevel> {
@@ -1708,15 +1820,7 @@ mod tests {
         let runner = ls_files(mock_git(dir, 40, ""), &project.0, 0, "fixture.bin\n");
         let ctx = ScanContext::unchecked();
         assert_eq!(
-            assess_build_output(
-                &runner,
-                &project.0,
-                &project.1,
-                None,
-                BUILD_OUTPUT_SAFE_DAYS,
-                &ctx
-            )
-            .unwrap(),
+            assess_build_output(&runner, &project.0, &project.1, None, UNTOUCHED, &ctx).unwrap(),
             None
         );
         assert_eq!(cli(&runner, &project).unwrap(), None);
@@ -1748,9 +1852,8 @@ mod tests {
         let dir = root.as_path();
         let refusals = |runner: &MockRunner, idle_days| {
             let ctx = ScanContext::unchecked();
-            let safe_days = BUILD_OUTPUT_SAFE_DAYS;
             let listed =
-                assess_build_output(runner, &project.0, &project.1, idle_days, safe_days, &ctx)
+                assess_build_output(runner, &project.0, &project.1, idle_days, UNTOUCHED, &ctx)
                     .unwrap();
             assert_eq!(listed, None, "never offered");
             ctx.take_findings().refused
@@ -1943,15 +2046,9 @@ mod tests {
         let runner = MockRunner::new();
         for idle_days in [None, Some(IDLE_DAYS)] {
             let ctx = ScanContext::unchecked();
-            let listed = assess_build_output(
-                &runner,
-                &project.0,
-                &project.1,
-                idle_days,
-                BUILD_OUTPUT_SAFE_DAYS,
-                &ctx,
-            )
-            .unwrap();
+            let listed =
+                assess_build_output(&runner, &project.0, &project.1, idle_days, UNTOUCHED, &ctx)
+                    .unwrap();
             assert_eq!(listed, None, "never offered ({idle_days:?})");
             assert_eq!(ctx.take_findings().refused[&project.0], HOLDS_KEYPAIR);
         }
@@ -2035,14 +2132,7 @@ mod tests {
         fs::set_permissions(&deploy, fs::Permissions::from_mode(0o000)).unwrap();
         let ctx = ScanContext::unchecked();
         let runner = MockRunner::new();
-        let listed = assess_build_output(
-            &runner,
-            &project.0,
-            &project.1,
-            None,
-            BUILD_OUTPUT_SAFE_DAYS,
-            &ctx,
-        );
+        let listed = assess_build_output(&runner, &project.0, &project.1, None, UNTOUCHED, &ctx);
         let guarded = refuse_tracked(&runner, &project.0);
         fs::set_permissions(&deploy, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(listed.unwrap(), None);
@@ -2112,5 +2202,88 @@ mod tests {
         let got = full(&runner, &manifest);
         assert!(!got.proven);
         assert_eq!(got.source, ActivitySource::Manifest);
+    }
+
+    #[test]
+    fn output_a_background_job_runs_from_is_refused_with_why() {
+        let home = tempdir("bo-job");
+        let (target, manifest) = rust_project(&home, 40);
+        let jobs = home.join("Library/LaunchAgents");
+        let judged = || {
+            let agents = LaunchAgents::read(Some(home.clone()), &[]);
+            let ctx = ScanContext::unchecked().with_launch_agents(agents);
+            let runner = MockRunner::new();
+            let judged =
+                assess_build_output(&runner, &target, &manifest, None, UNTOUCHED, &ctx).unwrap();
+            (
+                judged.is_some(),
+                ctx.take_findings().refused.remove(&target),
+            )
+        };
+        assert_eq!(judged(), (true, None));
+        fs::create_dir_all(&jobs).unwrap();
+        let program = target.join("release/app");
+        fs::write(jobs.join("a.plist"), program.to_str().unwrap()).unwrap();
+        assert_eq!(
+            judged(),
+            (
+                false,
+                Some(crate::clean::providers::launch_agents::RUNS_FROM_IT.to_string())
+            )
+        );
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn nothing_is_safe_while_the_jobs_cannot_be_read() {
+        let home = tempdir("bo-jobs-unread");
+        fs::create_dir_all(home.join(".git")).unwrap();
+        let (target, manifest) = rust_project(&home, 40);
+        let root_args = |args: &[&str]| git_args(&home, args);
+        let runner = no_filters(MockRunner::new(), &home)
+            .with_exit(
+                GIT,
+                &as_strs(&root_args(&["log", "-1", "--format=%ct", "--", "."])),
+                0,
+                "1",
+            )
+            .with_exit(GIT, &as_strs(&root_args(&STATUS)), 0, "");
+        let runner = ls_files(runner, &target, 0, "");
+        let risk = || {
+            let agents = LaunchAgents::read(Some(home.clone()), &[]);
+            let ctx = ScanContext::unchecked().with_launch_agents(agents);
+            let judged = assess_build_output(&runner, &target, &manifest, None, UNTOUCHED, &ctx);
+            let (risk, evidence) = judged.unwrap().unwrap();
+            let held = evidence.contains(&Evidence::JobMayNeedIt);
+            assert_eq!(held, risk == RiskLevel::Review);
+            risk
+        };
+        assert_eq!(risk(), RiskLevel::Safe);
+        fs::create_dir_all(home.join("Library")).unwrap();
+        fs::write(home.join("Library/LaunchAgents"), "not a folder").unwrap();
+        assert_eq!(risk(), RiskLevel::Review);
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_safe_folder_a_job_came_to_need_is_refused_before_acting() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("app/dist");
+        fs::create_dir_all(&output).unwrap();
+        fs::create_dir_all(dir.path().join("Library/LaunchAgents")).unwrap();
+        let refused = |job: &str| {
+            let plist = dir
+                .path()
+                .join("Library/LaunchAgents/com.example.job.plist");
+            fs::write(plist, dir.path().join(job).display().to_string()).unwrap();
+            let agents = LaunchAgents::read(Some(dir.path().to_path_buf()), &[]);
+            let run = ScanContext::unchecked().with_launch_agents(agents);
+            let rule = SafeRule::Quiet { days: 7 };
+            let manifest = dir.path().join("app/package.json");
+            let result = rule.recheck(&MockRunner::new(), &output, &manifest, &run);
+            result == Err(JOB_MAY_NEED_IT.to_string())
+        };
+        assert!(refused("app/run.sh"));
+        assert!(!refused("other/run.sh"));
     }
 }

@@ -29,6 +29,13 @@ pub struct FfiCleanOptions {
     /// 7 (`InvalidInput`), so no value makes build output Safe sooner.
     #[uniffi(default = 7)]
     pub build_output_safe_days: u64,
+    /// `all_build_output`'s Safe rule asks instead when the work on a project
+    /// stopped, uncommitted files included: a merged worktree's build output
+    /// is Safe after 4 hours, any linked worktree's after a day and a main
+    /// checkout's after `build_output_safe_days`; never one a process works
+    /// in. Virtualenvs keep the rule above.
+    #[uniffi(default = false)]
+    pub quiet_worktrees: bool,
     /// Also scan the user's Trash (`trash`) and offer it as a row that an
     /// explicit selection empties for good (`FfiDesktopAction::EmptyTrash`).
     /// Other Destructive categories stay report only.
@@ -174,7 +181,22 @@ pub enum FfiEvidence {
     },
     WorkTreeClean,
     NotGitRepo,
+    /// The newest trace of work in the project: a commit, a checkout, or an
+    /// edit of its manifest or of an uncommitted file. At least this recent.
+    LastActivity {
+        at: i64,
+    },
+    /// What the worktree committed is on the repository's default branch.
+    MergedBranch,
+    /// A running process works in the project.
+    WorkedIn,
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    EditedInside,
+    /// A background job or a linked command may need the folder.
+    JobMayNeedIt,
     LastOpened {
         at: i64,
     },
@@ -301,6 +323,10 @@ pub struct FfiRefusedPath {
     pub path: String,
     /// English diagnostic text.
     pub reason: String,
+    /// macOS keeps the path private, and Full Disk Access lifts that; false
+    /// when a safety check refused it.
+    #[uniffi(default = false)]
+    pub needs_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -509,6 +535,7 @@ impl From<FfiCleanOptions> for CleanOptions {
             idle_days: options.idle_days,
             all_build_output: options.all_build_output,
             build_output_safe_days: options.build_output_safe_days,
+            quiet_worktrees: options.quiet_worktrees,
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
             // Only `clean_discover_in` sets a folder, once it checked it.
@@ -525,7 +552,13 @@ impl From<Evidence> for FfiEvidence {
             Evidence::LastCommit { at } => Self::LastCommit { at },
             Evidence::WorkTreeClean => Self::WorkTreeClean,
             Evidence::NotGitRepo => Self::NotGitRepo,
+            Evidence::LastActivity { at } => Self::LastActivity { at },
+            Evidence::MergedBranch => Self::MergedBranch,
+            Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::HardToRestore => Self::HardToRestore,
+            Evidence::EditedInside => Self::EditedInside,
+            Evidence::JobMayNeedIt => Self::JobMayNeedIt,
             Evidence::LastOpened { at } => Self::LastOpened { at },
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,

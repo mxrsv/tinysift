@@ -207,6 +207,8 @@ jobs:
       # macos-app draws from a debug build here, so the release build and its packaged app check run in this job, after the quick checks.
       - if: needs.changes.outputs.config == 'debug' && !inputs.quick
         run: scripts/test-native.sh --packaged-only --no-scenes
+      # A fresh runner: any settings file the checks left was not swept.
+      - run: scripts/sweep-test-preferences.sh --check
 
   # Only in a quick run without a Rust input: compiles the whole app beside the logic checks, which link TinyEngine alone, so neither waits for the other.
   # The account runs at most five macOS jobs at once, so the second runner is taken only where it is the only extra one: with a Rust
@@ -251,13 +253,17 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      # Where the build itself could change (always on main), the packaged app is universal, as a release is: the only place CI compiles
+      # the app for Intel.
+      TINY_UNIVERSAL: ${{ needs.changes.outputs.config == 'release' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The same bridge cache as in the macos job.
+      # The same bridge cache as in the macos job, under its own key when it holds both processors.
       - id: bridge-key
-        run: echo "key=bridge-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=bridge${{ env.TINY_UNIVERSAL == '1' && '-universal' || '' }}-$ImageOS-$ImageVersion-rust-$RUST_TOOLCHAIN-${{ hashFiles('crates/tiny-core/**', 'crates/tiny-ffi/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*', 'scripts/build-ffi.sh', 'scripts/build-tiny-ffi.sh') }}" >> "$GITHUB_OUTPUT"
       - id: bridge
         if: github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -271,6 +277,7 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ env.TINY_UNIVERSAL == '1' && 'x86_64-apple-darwin' || '' }}
       - if: steps.bridge.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: scripts/build-tiny-ffi.sh
@@ -294,6 +301,7 @@ jobs:
           # between release runs too (permissions-fda*, menu-bar-toasts, three board sheets). Main always builds for release.
           TINY_BUILD_CONFIG: ${{ needs.changes.outputs.config }}
           TINY_SCENE_TEXT_CACHE: target/scene-text
+      - run: scripts/sweep-test-preferences.sh --check
       - if: always() && hashFiles('target/scene-text/*.txt') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

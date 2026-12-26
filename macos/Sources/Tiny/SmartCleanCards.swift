@@ -31,25 +31,42 @@ extension CleanCatalog {
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
-    static let recentProjects = Card(id: "recent", title: "Recent Projects", pill: "Review first", tone: .warn,
-                                     caption: "Build output of projects you are working on",
-                                     categoryIDs: ["node-modules", "rust-targets", "build-folders"], isGroup: true)
+    /// While `SmartCleanBuildOutputSwitch` is on it splits Project Output's fourth category too, and its pill says the found figure leaves
+    /// it out (D3 of the build-output spec).
+    static var recentProjects: Card {
+        let covered = SmartCleanBuildOutputSwitch.isOn
+        return Card(id: recentProjectsID, title: "Recent Projects", pill: covered ? SmartCleanBuildOutputCopy.notCounted : "Review first", tone: .warn,
+                    caption: "Build output of projects you are working on",
+                    categoryIDs: ["node-modules", "rust-targets", "build-folders"] + (covered ? ["python-caches"] : []), isGroup: true)
+    }
+
+    static let projectOutputID = "out"
+    static let recentProjectsID = "recent"
 
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
     /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
-    /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice.
+    /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice. With
+    /// `SmartCleanBuildOutputSwitch` on too, both cards are back and only `xcode-derived` is the page's; a folder one screen took then
+    /// leaves the other (`AppState.shareWrites`).
     /// A folder's Smart Clean keeps them all (`CleanState.smartCards`): the page lists the whole home only.
     static var smartCards: [SmartEntry] { smartCards(projectsOn: ProjectsPageSwitch.isOn) }
 
     typealias SmartEntry = (card: Card, family: Screen, part: CleanBuildOutputPart)
 
     static func smartCards(projectsOn: Bool) -> [SmartEntry] {
-        Screen.allCases.flatMap { screen in
+        let owned = projectsOn ? Set(ProjectsPageSwitch.ownedIDs) : []
+        return Screen.allCases.flatMap { screen in
             (cards[screen] ?? []).flatMap { card -> [SmartEntry] in
-                if card.id == "out" { return projectsOn ? [] : [(card, screen, .idle), (recentProjects, screen, .recent)] }
-                if projectsOn, card.categoryIDs.contains("xcode-derived") {
+                if card.id == projectOutputID {
+                    guard owned.isDisjoint(with: card.categoryIDs) else { return [] }
+                    let output = SmartCleanBuildOutputSwitch.isOn
+                        ? Card(id: card.id, title: card.title, pill: SmartCleanBuildOutputCopy.restores, tone: .ok, caption: card.caption,
+                               categoryIDs: card.categoryIDs, isGroup: card.isGroup) : card
+                    return [(output, screen, .idle), (recentProjects, screen, .recent)]
+                }
+                if !owned.isDisjoint(with: card.categoryIDs) {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
-                                    categoryIDs: card.categoryIDs.filter { $0 != "xcode-derived" }, isGroup: card.isGroup)
+                                    categoryIDs: card.categoryIDs.filter { !owned.contains($0) }, isGroup: card.isGroup)
                     return [(kept, screen, .idle)]
                 }
                 return [(card, screen, CleanBuildOutputPart.idle)]
@@ -61,7 +78,7 @@ extension CleanCatalog {
     static var smartCleanIDs: [String] { smartCleanIDs(projectsOn: ProjectsPageSwitch.isOn) }
 
     static func smartCleanIDs(projectsOn: Bool) -> [String] {
-        projectsOn ? offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) } : offeredIDs
+        projectsOn ? offeredIDs.filter { !ProjectsPageSwitch.ownedIDs.contains($0) } : offeredIDs
     }
 }
 
@@ -80,8 +97,14 @@ struct SmartCleanCard: Equatable, Identifiable {
     let selected: CleanFigure
     let selectedBytes: UInt64
     let mark: Mark
+    /// Recent Projects while `SmartCleanBuildOutputSwitch` is on: projects someone works in, listed last. The found figure counts only what
+    /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
+    var isInUse = false
 
     var isSelected: Bool { mark != .off }
+    /// The card's part of what a scan found, as the found figure, its bar and Last scan count it.
+    var foundBytes: UInt64 { isInUse ? selectedBytes : availableBytes }
+    var foundMark: CleanSizeMark { isInUse ? selected.mark : available.mark }
     /// "3.10 GB" when the whole card or none of it is selected; the partial card reads "3.10 GB of 9.30 GB" (SL5).
     var shown: CleanFigure { mark == .mixed || selectedBytes > availableBytes ? selected : available }
     var figure: String { shown.text }
@@ -118,6 +141,8 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case held(app: String)
         /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): the group is named in `BoardUnreadNotice` too.
         case unread
+        /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
+        case needsAccess
         /// The scan of one of its categories failed.
         case failed
 
@@ -130,9 +155,13 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
             case .needsAdministrator: "Needs an administrator"
             case .held(let app): "Quit \(appName(app)) to scan"
             case .unread: "Could not be read"
+            case .needsAccess: Self.needsAccessText
             case .failed: "Scan failed"
             }
         }
+
+        /// Safari's is the one folder core refuses for want of Full Disk Access (`FfiRefusedPath.needsAccess`).
+        static let needsAccessText = "Needs Full Disk Access to read Safari"
     }
 
     /// The catalogue group's ID.
@@ -143,7 +172,8 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
 
 enum SmartCleanCards {
     struct Layout: Equatable {
-        /// Cards with something found, largest first; the catalogue's order breaks a tie, so nothing moves when the selection changes.
+        /// Cards with something found, largest first and the one in use last; the catalogue's order breaks a tie, so nothing moves when the
+        /// selection changes.
         let cards: [SmartCleanCard]
         /// What the round button cleans: the selected items of every card, each path once, under the consent rule.
         let selection: CleanRemoval
@@ -193,11 +223,14 @@ enum SmartCleanCards {
         for (index, entry) in entries.enumerated() {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
+            let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
             // FG4: the figure is exactly what a click selects, so a click never shows less than the card promised.
             let click = basis.ownClean(in: ids, part: entry.part)
             let pool = click.candidateIDs
             let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
             guard !pool.isEmpty, bytes > 0 else {
+                // Nobody works in a project: there is nothing to say, and Project Output says what the same categories could not read.
+                if isInUse { continue }
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
                 // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
                 // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
@@ -219,10 +252,13 @@ enum SmartCleanCards {
             let (partBytes, partMark) = CleanCardsAdapter.amount(part)
             ranked.append((index, SmartCleanCard(id: entry.card.id, name: name, family: entry.family, categoryIDs: entry.card.categoryIDs,
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
-                                                 selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state)))
+                                                 selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
+                                                 isInUse: isInUse)))
         }
-        let cards = ranked.sorted { $0.card.availableBytes != $1.card.availableBytes ? $0.card.availableBytes > $1.card.availableBytes : $0.index < $1.index }
-            .map(\.card)
+        let cards = ranked.sorted {
+            if $0.card.isInUse != $1.card.isInUse { return $1.card.isInUse }
+            return $0.card.availableBytes != $1.card.availableBytes ? $0.card.availableBytes > $1.card.availableBytes : $0.index < $1.index
+        }.map(\.card)
         var families: [CleanCatalog.Screen: UInt64] = [:]
         for entry in entries { families[entry.family, default: 0] += selectedByGroup[entry.card.id]?.bytes ?? 0 }
         let sum = SmartCleanButton.sum(whole: selection, byGroup: selectedByGroup)
@@ -244,7 +280,14 @@ enum SmartCleanCards {
             !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
         }
         if !left.isEmpty { return unread ? .unread : .nothingToClean }
-        return found.contains { !$0.candidates.isEmpty } ? .cleaned : .nothingFound
+        if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
+        return needsAccess(found) ? .needsAccess : .nothingFound
+    }
+
+    /// Core left a folder out because macOS keeps it private without Full Disk Access. It is refused, not unreadable, so what else the
+    /// categories found keeps its exact figure.
+    nonisolated static func needsAccess(_ categories: [FfiCleanCategory]) -> Bool {
+        categories.contains { $0.refused.contains(where: \.needsAccess) }
     }
 
     /// UR-M4: a card whose categories found nothing, and one of them lists paths it could not read. Rust has no `denied` status: a refused

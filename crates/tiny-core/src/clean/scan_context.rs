@@ -4,7 +4,7 @@
 //! Providers receive it in `discover`; the checked discovery drains the
 //! findings after each provider so they are attributed to that category.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,9 @@ use crate::error::Result;
 
 use super::freed_size::SharedBlocks;
 use super::process::{AppProbe, PgrepChecker};
+use super::providers::launch_agents::LaunchAgents;
 use super::providers::project_activity::Activity;
+use super::providers::project_quiet::QuietAnswers;
 use super::providers::project_walk::ProjectWalk;
 
 /// Entries under one walked path that could not be read.
@@ -90,6 +92,10 @@ pub struct ScanContext<'a> {
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
     repositories: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
+    /// What `project_quiet` asked about each work tree.
+    quiet: QuietAnswers,
+    /// The background jobs, read when the first build output is judged.
+    launch_agents: OnceCell<LaunchAgents>,
     /// Memoized `AppProbe` answers for the duration of this read-only discovery scan.
     probes: RefCell<BTreeMap<String, std::result::Result<bool, String>>>,
     /// Memoized `fetch_refusal` answers keyed by git work-tree root.
@@ -111,6 +117,8 @@ impl<'a> ScanContext<'a> {
             skips_packages: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
+            quiet: QuietAnswers::default(),
+            launch_agents: OnceCell::new(),
             probes: RefCell::default(),
             git_fetch_refusals: RefCell::default(),
             git_no_filters: RefCell::default(),
@@ -281,6 +289,23 @@ impl<'a> ScanContext<'a> {
     pub(crate) fn note_repository(&self, root: &Path, idle_days: u64, activity: Activity) {
         let key = (root.to_path_buf(), idle_days);
         self.repositories.borrow_mut().insert(key, activity);
+    }
+
+    pub(crate) fn launch_agents(&self) -> &LaunchAgents {
+        self.launch_agents.get_or_init(LaunchAgents::read_now)
+    }
+
+    /// Judges by `agents` instead of this Mac's own.
+    #[cfg(test)]
+    pub(crate) fn with_launch_agents(self, agents: LaunchAgents) -> Self {
+        Self {
+            launch_agents: OnceCell::from(agents),
+            ..self
+        }
+    }
+
+    pub(crate) fn quiet(&self) -> &QuietAnswers {
+        &self.quiet
     }
 
     pub(crate) fn known_git_fetch_refusal(&self, root: &Path) -> Option<Option<String>> {
