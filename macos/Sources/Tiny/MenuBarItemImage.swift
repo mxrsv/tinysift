@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import os
 
 /// The status item's picture in `Numbers` (spec 2026-12-14-menubar-board, M11, M12, M18 to M20, M23, M25, M27; on for release).
 /// The `Logo` style is `MenuBarGlyph`'s image.
@@ -10,12 +9,12 @@ import os
 /// Agent limit's tool logo, and none for Network, whose two arrows sit over two stacked rates (M18). Owner, 2026-12-15 (M27): a
 /// reading shows its own icon, not a ring, so the bar says which figure is which. Everything is the menu bar's ink, so the image is a
 /// template while nothing warns (M12). A reading in warning colours its icon and value and puts a dot on its icon's top-right corner
-/// (M19). The startup disk almost full, with Free disk not shown, adds a drive icon with the orange dot first: the only time the item
-/// grows.
+/// (M19). The startup disk almost full, with Free disk not shown, adds a drive icon with the orange dot first: the only warning
+/// that widens the item.
 ///
-/// Spacing (M23, owner 2026-11-24): each reading's slot fits its own widest value, with tabular figures, so changing numbers never
-/// change the item's width (BR5); with two, the first is set against the middle and the second starts right after it, 8 pt apart, so
-/// the spare width falls on the item's outer edges and neighbours never shift.
+/// Spacing (M31, owner 2026-12-26): 12 pt from the item's edge to the first icon's ink and from the last value's ink to the other edge,
+/// whatever the values are, and 8 pt between two readings. The item is as wide as what it shows, so it changes width as a value gains
+/// or loses a digit; figures are tabular, so a changing digit alone moves nothing.
 ///
 /// Until 2026-12-15 a reading was a small label over its value, two readings were parted by a thin line and the disk warning was a
 /// filled triangle before them; then, briefly, a ring of the reading's share stood in the icon's place.
@@ -26,6 +25,13 @@ enum MenuBarItemImage {
     static let glyphGap: CGFloat = 4
     /// Between two readings (M23).
     static let readingGap: CGFloat = 8
+    /// From the edge of the item, as macOS highlights it, to the first and the last ink (M31).
+    static let edge: CGFloat = 12
+    /// The room macOS itself keeps on each side of a status item's image, worked out from one 2x screenshot (2026-12-26, a 149 pt
+    /// highlight around an image of about 129 pt). AppKit names no constant for it, so another macOS version may differ.
+    static let systemPadding: CGFloat = 10
+    /// What the image adds to it on each side.
+    static let inset: CGFloat = edge - systemPadding
     /// The warning dot and the ring of the bar's own colour cut around it (M19).
     static let dot: CGFloat = 5
     static let dotCut: CGFloat = 1
@@ -46,68 +52,28 @@ enum MenuBarItemImage {
     static func valueFont() -> NSFont { cachedValueFont }
     static func pairFont() -> NSFont { cachedPairFont }
 
-    /// Whether the reading draws a glyph before its value (Network's arrows are part of its words).
-    static func hasGlyph(_ reading: MenuBarReading) -> Bool { reading != .network }
+    // MARK: Widths
 
-    // MARK: Widths (BR5)
-
-    /// What each slot is sized for: the widest figure the reading can show, in every unit it can show it in.
-    private static func widest(_ reading: MenuBarReading) -> [String] {
-        switch reading {
-        case .cpu, .agentLimit, .battery: ["100%"]
-        case .ram: widestMemoryBytes.map { "\(LookOverviewModel.gigabytes($0)) GB" }
-        case .network: ["↓ 999.9 MB/s", "↓ 999.9 GB/s", "↓ 999 Mbps", "↓ 999.9 KB/s"]
-            + widestRates.flatMap { rate in NetworkSpeedUnit.allCases.map { "↓ " + ResourceFormat.rate(rate, unit: $0) } }
-        case .freeDisk: ["1.84 TB", "999.9 GB"] + widestFreeBytes.map(ResourceFormat.fileBytes)
-        case .thermal: ["Critical", "Serious"]
-        }
+    /// What the reading draws, in points: its glyph, the gap, its value and Battery's bolt, or the wider of Network's two rates.
+    static func contentWidth(_ value: MenuBarReadingValue) -> CGFloat {
+        if value.reading == .network { return networkLines(value).map { advance($0, pairFont()) }.max() ?? 0 }
+        return glyph + glyphGap + advance(value.displayValue, valueFont()) + (showsBolt(value) ? boltGap + boltSize.width : 0)
     }
 
-    /// The widest rates the formatter prints in each of its units, `bytes/s` under 1 KB/s included: the slot is measured on the
-    /// formatter's own output (in the user's locale), never on figures typed here.
-    private static let widestRates: [Double] = [999, 999_949, 999_949_000, 999_949_000_000]
-    /// The widest memory the RAM figure prints, through its own formatter (thousands grouped in the user's locale): this Mac's own
-    /// memory, which the used figure never passes. Figures are tabular, so the slot fits every value at or under it and never
-    /// moves; sizing it for 1.5 TiB left two empty digits beside a 20 GB reading (owner, 2026-11-24).
-    private static let widestMemoryBytes: [Double] = [Double(ProcessInfo.processInfo.physicalMemory)]
-    /// The widest free space `ResourceFormat.fileBytes` prints at each unit: `999 bytes`, `999 MB`, `999.9 GB`, `100.0 TB`.
-    private static let widestFreeBytes: [UInt64] = [999, 999_499_999, 999_949_999_999, 99_994_000_000_000]
-
-    static func width(_ text: String, _ font: NSFont) -> CGFloat {
-        ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)
+    private static func networkLines(_ value: MenuBarReadingValue) -> [String] {
+        ["↓ " + value.displayValue, "↑ " + (value.displaySecondary ?? MenuBarReadingValue.dash)]
     }
 
-    /// Whether `text`, in the reading's value font, fits its slot after the glyph.
-    static func fits(_ text: String, _ reading: MenuBarReading) -> Bool {
-        (hasGlyph(reading) ? glyph + glyphGap : 0) + width(text, reading == .network ? pairFont() : valueFont()) <= slot(reading)
-    }
-
-    /// Measured slots by locale and reading: their inputs (fonts, this Mac's memory, the formatter's output in a locale) are fixed
-    /// while the app runs, and the item asks on every redraw.
-    private static let slotWidths = OSAllocatedUnfairLock<[String: CGFloat]>(initialState: [:])
-
-    /// A reading's slot: its glyph, the gap and its widest value, Battery's bolt included.
-    static func slot(_ reading: MenuBarReading) -> CGFloat {
-        let key = Locale.autoupdatingCurrent.identifier + "|" + reading.rawValue
-        if let known = slotWidths.withLock({ $0[key] }) { return known }
-        let glyphRoom = hasGlyph(reading) ? glyph + glyphGap : 0
-        let font = reading == .network ? pairFont() : valueFont()
-        var words = widest(reading).map { width($0, font) }.max() ?? 0
-        if reading == .battery { words += boltGap + boltSize.width }
-        let measured = glyphRoom + words
-        slotWidths.withLock { $0[key] = measured }
-        return measured
+    private static func showsBolt(_ value: MenuBarReadingValue) -> Bool {
+        value.reading == .battery && value.charging && value.value != nil
     }
 
     /// The disk mark's room before the readings: its icon and the gap after it.
     static let diskMarkRoom: CGFloat = glyph + readingGap
 
-    /// The image's width for a state: the disk mark if shown, then the slots and the gap between them, whatever the values are.
-    static func width(of state: MenuBarItemState) -> CGFloat {
-        if state.usesLogo { return MenuBarGlyph.height }
-        let readings = state.values.map(\.reading)
-        let slots = readings.map(slot).reduce(0, +) + CGFloat(max(0, readings.count - 1)) * readingGap
-        return (state.showsDiskMark ? diskMarkRoom : 0) + slots
+    /// The drawing's width before its ink is measured: the disk mark if shown, then each reading and the gap between them.
+    private static func drawnWidth(_ state: MenuBarItemState) -> CGFloat {
+        (state.showsDiskMark ? diskMarkRoom : 0) + state.values.map(contentWidth).reduce(0, +) + CGFloat(max(0, state.values.count - 1)) * readingGap
     }
 
     /// The SF Symbol a reading wears, its page's own (`AppState.Screen.icon`, `SettingsIcon.reading`); `nil` for Network (its arrows)
@@ -141,7 +107,7 @@ enum MenuBarItemImage {
         let appearanceKey = state.isTemplate ? nil : (appearance ?? NSAppearance.currentDrawing()).name
         let key = ImageCacheKey(state: state, appearance: appearanceKey, locale: Locale.autoupdatingCurrent.identifier)
         if let cached = imageCache[key] { return cached }
-        let built = render(state, appearance: appearance)
+        let built = render(state, appearance: appearance).image
         if imageCache.count >= maxCachedImages { imageCache.removeAll(keepingCapacity: true) }
         imageCache[key] = built
         return built
@@ -170,10 +136,11 @@ enum MenuBarItemImage {
         }
     }
 
-    @MainActor private static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
-        guard !state.usesLogo else { return MenuBarGlyph.image(warning: state.warning, appearance: appearance) }
+    /// The item's image, and where its first glyph's box starts in it. The drawing is made once to find its ink, then again with the ink
+    /// `inset` from both edges: an SF Symbol's own margin and a figure's side bearing differ, so counting boxes leaves uneven edges.
+    @MainActor static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> (image: NSImage, origin: CGFloat) {
+        guard !state.usesLogo else { return (MenuBarGlyph.image(warning: state.warning, appearance: appearance), 0) }
         let paint = Paint(template: state.isTemplate, appearance: appearance)
-        let size = NSSize(width: width(of: state), height: height)
         let logos = Dictionary(state.values.compactMap { value in
             value.tool.flatMap { logoImage($0, ink: paint.ink) }.map { (value.reading, $0) }
         }, uniquingKeysWith: { first, _ in first })
@@ -182,50 +149,60 @@ enum MenuBarItemImage {
                 .map { (value.reading, $0) }
         }, uniquingKeysWith: { first, _ in first })
         let drive = state.showsDiskMark ? symbol("internaldrive", ink: paint.ink) : nil
-        return MenuBarGlyph.rasterized(size: size, flipped: true, template: state.isTemplate) { context in
-            var x: CGFloat = 0
+        func draw(at origin: CGFloat, in context: CGContext) {
+            var x = origin
             if state.showsDiskMark {
-                let box = CGRect(x: 0, y: (height - glyph) / 2, width: glyph, height: glyph)
+                let box = CGRect(x: x, y: (height - glyph) / 2, width: glyph, height: glyph)
                 drive?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
                 cornerDot(on: box.offsetBy(dx: -dotCut, dy: 0), fill: paint.warning, context: context)
-                x = diskMarkRoom
+                x += diskMarkRoom
             }
-            for (index, value) in state.values.enumerated() {
-                if index > 0 { x += readingGap }
-                let trailing = index == 0 && state.values.count > 1
-                draw(value, slotX: x, trailing: trailing, paint: paint, icon: icons[value.reading], in: context)
-                x += slot(value.reading)
+            for value in state.values {
+                Self.draw(value, x: snapped(x), paint: paint, icon: icons[value.reading], in: context)
+                x += contentWidth(value) + readingGap
             }
         }
+        let probe = MenuBarGlyph.rasterized(size: NSSize(width: ceil(drawnWidth(state)) + 2 * inset, height: height), flipped: true) { draw(at: inset, in: $0) }
+        let ink = inkSpan(probe) ?? inset...(inset + drawnWidth(state))
+        let origin = 2 * inset - ink.lowerBound
+        let size = NSSize(width: ink.upperBound - ink.lowerBound + 2 * inset, height: height)
+        return (MenuBarGlyph.rasterized(size: size, flipped: true, template: state.isTemplate) { draw(at: origin, in: $0) }, origin)
     }
 
-    /// The reading in its slot at `slotX`; `trailing` sets it against the slot's trailing edge (the first of two, M23).
-    private static func draw(_ value: MenuBarReadingValue, slotX: CGFloat, trailing: Bool, paint: Paint, icon: NSImage?, in context: CGContext) {
+    /// The first and last inked column of a rasterized image, in points; `nil` when nothing is drawn.
+    private static func inkSpan(_ image: NSImage) -> ClosedRange<CGFloat>? {
+        guard let rep = image.representations.first as? NSBitmapImageRep, let data = rep.bitmapData else { return nil }
+        let alpha = rep.samplesPerPixel - 1
+        let inked = (0..<rep.pixelsWide).filter { x in
+            (0..<rep.pixelsHigh).contains { y in data[y * rep.bytesPerRow + x * rep.samplesPerPixel + alpha] > inkAlpha }
+        }
+        guard let first = inked.first, let last = inked.last else { return nil }
+        return CGFloat(first) / MenuBarGlyph.rasterScale...CGFloat(last + 1) / MenuBarGlyph.rasterScale
+    }
+
+    /// Fainter than this (a tenth) is an edge's smoothing, not ink the eye sets the spacing by.
+    private static let inkAlpha: UInt8 = 25
+
+    /// The reading, its glyph's leading edge at `start`.
+    private static func draw(_ value: MenuBarReadingValue, x start: CGFloat, paint: Paint, icon: NSImage?, in context: CGContext) {
         let tone = paint.tone(value.severity)
-        let edge = slotX + slot(value.reading)
         if value.reading == .network {
             let font = pairFont()
             let block = font.capHeight * 2 + pairGap
             let first = (height - block) / 2 + font.capHeight
-            let lines = ["↓ " + value.displayValue, "↑ " + (value.displaySecondary ?? MenuBarReadingValue.dash)]
-            let wide = lines.map { advance($0, font) }.max() ?? 0
-            let x = trailing ? snapped(edge - wide) : slotX
-            for (index, line) in lines.enumerated() {
-                text(line, font, paint.ink, x: x, baseline: first + CGFloat(index) * (font.capHeight + pairGap))
+            for (index, line) in networkLines(value).enumerated() {
+                text(line, font, paint.ink, x: start, baseline: first + CGFloat(index) * (font.capHeight + pairGap))
             }
             return
         }
         let font = valueFont()
-        let charging = value.reading == .battery && value.charging && value.value != nil
-        let words = advance(value.displayValue, font) + (charging ? boltGap + boltSize.width : 0)
-        let start = trailing ? snapped(edge - glyph - glyphGap - words) : slotX
         let box = CGRect(x: start, y: (height - glyph) / 2, width: glyph, height: glyph)
         icon?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         if value.severity != .normal { cornerDot(on: box, fill: tone, context: context) }
         let valueX = start + glyph + glyphGap
         let baseline = (height - font.capHeight) / 2 + font.capHeight
         text(value.displayValue, font, tone, x: valueX, baseline: baseline)
-        if charging {
+        if showsBolt(value) {
             let at = valueX + advance(value.displayValue, font) + boltGap
             bolt(at: CGPoint(x: at, y: (height - boltSize.height) / 2), fill: tone, in: context)
         }
@@ -245,7 +222,7 @@ enum MenuBarItemImage {
         context.fillEllipse(in: dotBox)
     }
 
-    /// The room a string takes when it is set against an edge.
+    /// The width a string is drawn at.
     private static func advance(_ text: String, _ font: NSFont) -> CGFloat {
         text.isEmpty ? 0 : NSAttributedString(string: text, attributes: [.font: font]).size().width
     }

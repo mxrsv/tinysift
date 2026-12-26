@@ -3,24 +3,24 @@ import Foundation
 import TinyEngine
 
 /// The status item's picture in `Numbers` (BR2, BR4, BR5; spec 2026-12-14-menubar-board, M12 to M23): each reading a ring or glyph
-/// then its value on one line, a fixed slot per reading, 8 pt between two, a warning as a dot on a glyph's corner that never widens the
+/// then its value on one line, 8 pt between two and 12 pt at both edges, a warning as a dot on a glyph's corner that never widens the
 /// item, the disk's dot on the first glyph, and a template image while nothing is coloured. The image is rendered to pixels; nothing
 /// reads the Mac.
 @MainActor enum MenuBarItemImageTests {
     static func run() throws {
-        try slotsDoNotFollowTheNumbers()
-        try realFiguresFitTheirSlots()
+        try sameDigitsKeepTheWidth()
         try aWarningNeverWidensTheItem()
         try templateOnlyWhileNothingIsColoured()
         try theIconsAreThePagesOwn()
         try theDotSitsOnTheGlyphCorner()
         try theDiskMarkComesFirst()
-        try theFirstReadingStaysInItsSlot()
+        try bothEdgesKeepTwelvePoints()
+        try nothingIsDrawnBetweenTwoReadings()
         try theLabelNamesEachReading()
         try theTooltipNamesEachReading()
         try imageCacheReusesMatchingStateAndAppearance()
         try renderedImagesAreBackedByRetinaBitmaps()
-        print("PASS: 12 menu bar item image checks (one width across normal, warning, dash and widest values in every pair, slots plus an 8 pt gap, this Mac's memory, free space and rates fit their slots, no extra width for a warning on the logo or a reading, template vs coloured, each reading wears its page's icon and Battery its charge, the warning dot whole and inside the image on an icon's, the logo's and the disk mark's corner, nothing drawn in the gap between two readings, the disk mark first only while Free disk is not shown, VoiceOver label, one tooltip line per reading, image cache hit/miss rules, Retina bitmap backing)")
+        print("PASS: 12 menu bar item image checks (one width for values with the same digits, 12 pt from both edges to the ink in every state, no extra width for a warning on the logo or a reading, template vs coloured, each reading wears its page's icon and Battery its charge, the warning dot whole and inside the image on an icon's, the logo's and the disk mark's corner, nothing drawn in the gap between two readings, the disk mark first only while Free disk is not shown, VoiceOver label, one tooltip line per reading, image cache hit/miss rules, Retina bitmap backing)")
     }
 
     private enum Sample: CaseIterable { case normal, warning, dash, widest }
@@ -61,54 +61,39 @@ import TinyEngine
         MenuBarItemState(style: .numbers, values: pair.map { value($0, data) }, warning: warning)
     }
 
-    private static func slotsDoNotFollowTheNumbers() throws {
+    /// The image's width, drawn for the current appearance.
+    private static func width(_ state: MenuBarItemState) -> CGFloat { MenuBarItemImage.image(state, appearance: nil).size.width }
+
+    private static func sameDigitsKeepTheWidth() throws {
+        func pair(_ cpu: String, _ ram: String) -> MenuBarItemState {
+            MenuBarItemState(style: .numbers, values: [MenuBarReadingValue(reading: .cpu, label: "CPU", value: cpu),
+                                                       MenuBarReadingValue(reading: .ram, label: "RAM", value: ram)], warning: false)
+        }
+        try check(abs(width(pair("11%", "11.1 GB")) - width(pair("48%", "20.8 GB"))) <= 0.5, "figures are tabular: a changing digit does not move the item")
+        try check(width(pair("7%", "15.9 GB")) < width(pair("15%", "15.9 GB")), "M31: a shorter value leaves no empty digit behind")
         for pair in pairs {
-            let widths = Sample.allCases.map { MenuBarItemImage.image(state(pair, $0), appearance: nil).size.width }
-            try check(Set(widths).count == 1, "M23: \(pair.map(\.title)) keeps one width across its values: \(widths)")
-            try check(widths[0] == MenuBarItemImage.slot(pair[0]) + MenuBarItemImage.readingGap + MenuBarItemImage.slot(pair[1]),
-                      "the item is its two slots and the 8 pt between them")
             try check(MenuBarItemImage.image(state(pair, .normal), appearance: nil).size.height == MenuBarItemImage.height, "the item is the menu bar's height")
         }
         try check(MenuBarItemImage.readingGap == 8, "M23: 8 pt between two readings")
-        try check(MenuBarItemImage.width(of: state([.cpu], .normal)) == MenuBarItemImage.slot(.cpu), "one reading is its slot alone")
         try check(MenuBarItemImage.valueFont().pointSize == TypeScale.size(.label), "the value is the label step (12.6 pt), one line under the clock's 13 pt")
         try check(MenuBarItemImage.glyph + 2 * MenuBarItemImage.dotCut < MenuBarItemImage.height, "the glyph and its dot fit the bar's height")
     }
 
-    /// M23 on the formatters' own output: this Mac's memory and every free space the app prints fit their slots.
-    private static func realFiguresFitTheirSlots() throws {
-        let font = MenuBarItemImage.valueFont()
-        func fits(_ text: String, _ reading: MenuBarReading) -> Bool {
-            MenuBarItemImage.glyph + MenuBarItemImage.glyphGap + ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)
-                <= MenuBarItemImage.slot(reading)
-        }
-        try check(fits(memory, .ram), "this Mac's memory \(memory) fits the RAM slot")
-        let gigabyte: UInt64 = 1_000_000_000
-        for bytes in [0, 999, 4_200_000_000, 61 * gigabyte, 999_990_000_000, 1_840 * gigabyte, 99_990 * gigabyte] as [UInt64] {
-            let text = ResourceFormat.fileBytes(bytes)
-            try check(fits(text, .freeDisk), "free space \(text) fits its slot")
-        }
-        try check(fits("Critical", .thermal) && fits("Serious", .thermal), "Thermal's words fit its slot")
-        for rate in [0, 512, 999, 120_000, 2_400_000, 812_400_000, 999_900_000] as [Double] {
-            for unit in NetworkSpeedUnit.allCases {
-                let text = "↓ " + ResourceFormat.rate(rate, unit: unit)
-                try check(MenuBarItemImage.fits(text, .network), "rate \(text) fits its slot")
-            }
-        }
-    }
-
     private static func aWarningNeverWidensTheItem() throws {
+        func cpu(_ severity: Severity) -> MenuBarItemState {
+            MenuBarItemState(style: .numbers, values: [MenuBarReadingValue(reading: .cpu, label: "CPU", value: "97%", severity: severity)], warning: false)
+        }
+        try check(abs(width(cpu(.critical)) - width(cpu(.normal))) <= 0.5, "M19: a reading's own warning does not widen the item")
         for pair in pairs {
-            try check(MenuBarItemImage.width(of: state(pair, .warning)) == MenuBarItemImage.width(of: state(pair, .normal)),
-                      "M19: \(pair.map(\.title)) keeps its width with a reading's own warning")
-            let grows = pair.contains(.freeDisk) ? 0 : MenuBarItemImage.diskMarkRoom
-            try check(MenuBarItemImage.width(of: state(pair, .normal, warning: true)) == MenuBarItemImage.width(of: state(pair, .normal)) + grows,
-                      "M27: the disk's warning adds the drive icon only while Free disk is not shown")
+            let grows = width(state(pair, .normal, warning: true)) - width(state(pair, .normal))
+            // The drive icon's own margin differs from the first reading's, so the room it adds is near its box, not equal to it.
+            try check(pair.contains(.freeDisk) ? grows == 0 : abs(grows - MenuBarItemImage.diskMarkRoom) <= 3,
+                      "M27: the disk's warning adds the drive icon only while Free disk is not shown: \(grows)")
         }
         let logo = MenuBarItemState(style: .logo, values: [], warning: true)
         try check(MenuBarGlyph.image(warning: true).size.width == MenuBarGlyph.image(warning: false).size.width,
                   "M19: the logo's warning is a dot on its corner, so it never grows")
-        try check(MenuBarItemImage.width(of: logo) == MenuBarGlyph.height, "the logo is a 16 pt square")
+        try check(width(logo) == MenuBarGlyph.height, "the logo is a 16 pt square")
         let empty = MenuBarItemState(style: .numbers, values: [], warning: false)
         try check(empty.usesLogo && empty.style == .logo, "Numbers with nothing to show is the logo")
         try check(MenuBarItemState(style: .numbers, values: pairs[0].map { value($0, .normal) } + [value(.thermal, .normal)], warning: false).values.count == 2,
@@ -148,16 +133,19 @@ import TinyEngine
             try check(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name) exists on this macOS")
         }
         // The icon is drawn: ink in the glyph's box of a single CPU reading.
-        let rep = try unwrap(bitmap(MenuBarItemImage.image(state([.cpu], .normal), appearance: nil), scale: 2), "the item renders")
+        let drawn = MenuBarItemImage.render(state([.cpu], .normal), appearance: nil)
+        let rep = try unwrap(bitmap(drawn.image, scale: 2), "the item renders")
         let top = Int((MenuBarItemImage.height - MenuBarItemImage.glyph) / 2) * 2, side = Int(MenuBarItemImage.glyph) * 2
-        let inked = (top..<top + side).reduce(0) { sum, y in sum + (0..<side).filter { alpha(rep, x: $0, y: y) > 0.5 }.count }
+        let left = max(0, Int(drawn.origin * 2))
+        let inked = (top..<top + side).reduce(0) { sum, y in sum + (left..<left + side).filter { alpha(rep, x: $0, y: y) > 0.5 }.count }
         try check(inked > side * side / 10, "CPU's icon is drawn in its box: \(inked) px")
     }
 
     private static func theDotSitsOnTheGlyphCorner() throws {
         let scale = 2
         let top = (MenuBarItemImage.height - MenuBarItemImage.glyph) / 2
-        let dotCenter = (Int((MenuBarItemImage.glyph - MenuBarItemImage.dot / 2 + MenuBarItemImage.dotCut) * CGFloat(scale)),
+        let origin = MenuBarItemImage.render(state([.cpu], .warning), appearance: NSAppearance(named: .darkAqua)).origin
+        let dotCenter = (Int((origin + MenuBarItemImage.glyph - MenuBarItemImage.dot / 2 + MenuBarItemImage.dotCut) * CGFloat(scale)),
                          Int((top - MenuBarItemImage.dotCut + MenuBarItemImage.dot / 2) * CGFloat(scale)))
         let dark = NSAppearance(named: .darkAqua)
         let warned = try unwrap(bitmap(MenuBarItemImage.image(state([.cpu], .warning), appearance: dark), scale: scale), "the item renders")
@@ -179,12 +167,33 @@ import TinyEngine
         }
     }
 
-    /// The first of two readings charging at its widest: the bolt ends on the slot's edge, so the 8 pt gap stays empty.
-    private static func theFirstReadingStaysInItsSlot() throws {
+    /// M31: 12 pt from each edge of the item to its ink, the room macOS adds included, whatever the values are. A `7%` had 28 pt before
+    /// the CPU icon and 11 pt after the RAM figure.
+    private static func bothEdgesKeepTwelvePoints() throws {
+        try check(MenuBarItemImage.edge == 12 && MenuBarItemImage.systemPadding + MenuBarItemImage.inset == 12, "the edge is 12 pt, macOS's own room included")
+        let one = MenuBarReadingValue(reading: .cpu, label: "CPU", value: "7%")
+        let states = pairs.flatMap { pair in Sample.allCases.map { state(pair, $0) } } + [
+            MenuBarItemState(style: .numbers, values: [one, value(.ram, .normal)], warning: false),
+            MenuBarItemState(style: .numbers, values: [one], warning: false),
+            state([.freeDisk], .normal), state([.network], .normal), state([.cpu, .ram], .normal, warning: true)
+        ]
+        let scale = 2, inset = Int(MenuBarItemImage.inset * 2)
+        for item in states {
+            let rep = try unwrap(bitmap(MenuBarItemImage.image(item, appearance: nil), scale: scale), "the item renders")
+            let inked = (0..<rep.pixelsWide).filter { x in (0..<rep.pixelsHigh).contains { alpha(rep, x: x, y: $0) > 0.1 } }
+            let first = try unwrap(inked.first, "ink"), last = try unwrap(inked.last, "ink")
+            let trailing = rep.pixelsWide - 1 - last
+            try check(abs(first - inset) <= 1 && abs(trailing - inset) <= 1, "M31: \(item.toolTip) has \(first) and \(trailing) px at its edges, not \(inset)")
+        }
+    }
+
+    /// The first of two readings charging at its widest: the 8 pt after its bolt stay empty.
+    private static func nothingIsDrawnBetweenTwoReadings() throws {
         let scale = 2
         let pair = MenuBarItemState(style: .numbers, values: [value(.battery, .widest), value(.cpu, .normal)], warning: false)
-        let rep = try unwrap(bitmap(MenuBarItemImage.image(pair, appearance: nil), scale: scale), "the item renders")
-        let edge = Int(MenuBarItemImage.slot(.battery) * CGFloat(scale))
+        let drawn = MenuBarItemImage.render(pair, appearance: nil)
+        let rep = try unwrap(bitmap(drawn.image, scale: scale), "the item renders")
+        let edge = Int(ceil((drawn.origin + MenuBarItemImage.contentWidth(pair.values[0])) * CGFloat(scale)))
         let gap = Int(MenuBarItemImage.readingGap) * scale
         let inked = (edge + 1 ..< edge + gap - 1).filter { x in (0..<rep.pixelsHigh).contains { alpha(rep, x: x, y: $0) > 0.1 } }
         try check(inked.isEmpty, "M23: nothing is drawn in the 8 pt between two readings: ink at px \(inked)")
@@ -215,7 +224,8 @@ import TinyEngine
         let dark = NSAppearance(named: .darkAqua)
         let rep = try unwrap(bitmap(MenuBarItemImage.image(state([.cpu, .ram], .normal, warning: true), appearance: dark), scale: scale), "the item renders")
         let box = try unwrap(orangeBounds(rep), "the mark draws an orange dot")
-        try check(box.maxX < Int(MenuBarItemImage.glyph) * scale, "the only orange is the mark's dot, inside the drive icon's box: it ends at px \(box.maxX)")
+        let start = Int(ceil(MenuBarItemImage.render(state([.cpu, .ram], .normal, warning: true), appearance: dark).origin * CGFloat(scale)))
+        try check(box.maxX < start + Int(MenuBarItemImage.glyph) * scale, "the only orange is the mark's dot, inside the drive icon's box: it ends at px \(box.maxX)")
         let top = (MenuBarItemImage.height - MenuBarItemImage.glyph) / 2
         try check(box.minY <= Int((top + MenuBarItemImage.dot / 2) * CGFloat(scale)), "on the icon's top-right corner")
     }
