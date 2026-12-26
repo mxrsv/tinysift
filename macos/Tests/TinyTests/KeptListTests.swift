@@ -270,6 +270,16 @@ import TinyEngine
         await scan?.value
         state.recordFound()
         try check(exists(rig.store.file(.duplicates)) && !exists(rig.store.file(.largeFiles)), "a new scan keeps its own list again")
+        // Reset while a scan runs over a list, then Stop: the list is back on the page, and nothing of it is stored again.
+        await rig.scanEverything(state)
+        let stopped = state.largeFiles.scan()
+        state.recordFound()
+        state.forgetKeptLists()
+        state.largeFiles.cancel()
+        await stopped?.value
+        state.recordFound()
+        try check(state.largeFiles.phase == .found && state.foundTotals[Screen.largeFiles.rawValue] == nil && !exists(rig.store.file(.largeFiles)),
+                  "a list Stop gives back after Reset stays deleted")
         try check(AppSettings.resetCopy(namesLook: false).message.contains("The lists kept from your last scans are deleted."), "Reset's question says so")
     }
 
