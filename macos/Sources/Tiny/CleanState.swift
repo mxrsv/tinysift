@@ -136,6 +136,9 @@ final class CleanState {
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
+    /// When the last run that was more than an Empty Trash began, which the next Empty Trash is compared with. One that failed keeps it, one
+    /// that emptied the Trash ends it. An Empty Trash pressed on a folder's clean runs here and brings that clean's own.
+    @ObservationIgnored var cleanBeforeTrash: Date?
     /// Empty Trash read the Trash and found nothing in it (`EmptyTrashSwitch`).
     @ObservationIgnored var trashFoundEmpty: @MainActor () -> Void = {}
     /// Some tool still offers an Undo that puts back from the Trash.
@@ -501,6 +504,7 @@ final class CleanState {
         }
         if !keepingFeedback {
             report = nil
+            cleanBeforeTrash = nil
             reportRun = nil
             showsResult = false
         }
@@ -978,6 +982,11 @@ final class CleanState {
                 }
                 reportRun = id
                 if let report {
+                    switch BoardResult.trashRun(report) {
+                    case .emptied: cleanBeforeTrash = nil
+                    case .notEmptied: break
+                    case nil: cleanBeforeTrash = runRecorder.current?.startedAt
+                    }
                     reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)

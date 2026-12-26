@@ -44,12 +44,13 @@ and then reads how much the disk gained. Today the control exists but is easy to
 | D2 | The app never empties the Trash by itself (approved with the pictures). | Every Empty Trash asks first; Cancel is the default. | AC2 |
 | D3 | The confirmation says that things from before this clean go too (approved with the pictures). | The dialog names what goes and how much of it was there before the clean. | AC3 |
 | D4 | The step must not feel like one more step after every clean (owner's concern, 2026-12-25). | A run that moved nothing to the Trash shows no step. | AC8 |
+| D5 | What was in the Trash before the clean is told apart, with its size and names, on the Result sheet and in the confirmation, with a way to open the Trash first (owner, 2026-12-26, approved picture). | The older items have a box of their own; the title asks about them. Ships before the step is on for release. | AC3 |
 
 ### Agent's choices, open to the owner
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | One sentence, `At least 2 items were there before this clean`, in place of the picture's two rows, and a list of the five largest names with `and 48 more`. | The run's own moved bytes cannot prove what is in the Trash now (it may have been emptied and filled again); the dates APFS records can. A count, because core sizes one entry and the whole Trash by different rules. Names were added after more than 50 worktrees were lost to a dialog that listed none (2026-12-25). |
+| A1 | The older part is told by the date APFS recorded for each item, never by the run's own moved bytes, and is never said to be more than emptying frees: with clones or hard links in the Trash each part reads `up to`. The second box is `Since this clean`, not the picture's `From this clean`. | The Trash may have been emptied and filled again since, and something else may have gone there after the clean. One sentence with a count stood here until 2026-12-26: the owner then emptied 3.1 GB after a clean that had moved 0.3 GB. |
 | A2 | The Disk tile shows the whole Trash (`7.4 GB in Trash`), not only what TinySift moved. | It is what emptying takes, and it stays true when the person restores or adds a file. |
 | A3 | The switch is a new `DevFlag` case, `emptyTrashStep`. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 
@@ -57,12 +58,17 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 1. **Result sheet.** When the run moved something to the Trash, a row under the figures says `One step left` over
    `5.2 GB still takes up space until the Trash is emptied`, with a blue `Empty Trash…`. It replaces the gray button. A run that moved nothing
-   shows no row. When the run also freed something, the freed figure still leads (widget-board D72).
+   shows no row. When the run also freed something, the freed figure still leads (widget-board D72). When the Trash already held things
+   before the run began, the row says `The Trash also holds older items` over `0.3 GB from this clean, 2.7 GB from before`, the older part
+   in orange, with a quiet `Review Trash…` for the same confirmation; `The Trash may hold older items` when only undated ones could be. It is read again when the app comes back to the front.
 2. **Confirmation.** The same dialog, scan and preview as today
    ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
-   says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name.
-   From the Result sheet it also says how many items were there before the clean: `At least` when core did not name or date every item, and
-   `Some of it may have been there before this clean` when none it can date is older. With the
+   says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
+   each with its size and since when it is there. From the Result sheet, with older items: the title is
+   `Also delete 2.7 GB from before this clean?`, a box `There before this clean` lists the four largest, a box `Since this clean` counts
+   the rest, and the red button says `Delete All 3.0 GB`. With an item core did not name or date the older figure reads `at least`, and the
+   second box is `Everything else` and says how many may be older; `Some of it may have been there before this clean` when none it can date
+   is older. `Open Trash in Finder` cancels and opens the Trash, so an item can be put back first. With the
    Trash ticked beside other groups, the confirmation gains one sentence with the count.
 3. **After emptying.** The place it was pressed on says `<size> freed` and `Free now <x> · was <y>`. Freed is core's measured figure; both
    disk readings come from the run's record, and the line follows its second reading. On the Result sheet the title is `Trash emptied`.
@@ -88,7 +94,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 | --- | --- | --- |
 | AC1 | With the switch off, every sheet and the tile are as before. | Native test and scenes |
 | AC2 | No path empties the Trash without a confirmed dialog; Return and Escape cancel. | Native test on `FakeCleanEngine` |
-| AC3 | The count covers every item; what was there before is never overstated, and is a floor when an item is unnamed or undated. | Native test |
+| AC3 | The count covers every item; what was there before has its own box, is never overstated, and is a floor when an item is unnamed or undated. | Native test |
 | AC4 | After a fake empty, each of the six places shows core's freed figure and both disk readings. | Native test |
 | AC5 | Refused, timed out and already empty never read as freed. | Native test |
 | AC6 | The tile's caption follows a move, an empty and a refused read, and is never cut. | Native test and scene |

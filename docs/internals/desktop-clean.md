@@ -97,6 +97,7 @@ an item the scope leaves out is dropped from every figure, because core would ex
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads
 `CleanHeadroomBasis.ownClean(in:part:)` and its click ticks exactly those IDs ([`toggle(card:)`](../../macos/Sources/Tiny/SmartCleanCards.swift));
 a card that showed everything a tick could take promised 34.86 GB on the owner's Mac while a click took 3.5 MB.
+One exception: Project Output's figure counts `Not in git`, which its click leaves out (`cardClick`), since a closed row would tick it unseen.
 A card may hold part of a category: Project Output and Recent Projects split the build output categories by item risk
 (`CleanBuildOutputPart`), so per-card work goes by item IDs (`members(of:part:)`, `setTicks(of:to:)`), never by category IDs.
 [`SmartCleanFigureRuleTests`](../../macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift) clicks every card from an empty
@@ -136,10 +137,13 @@ answered with "could not empty the Trash from here", never claimed empty. Both r
 `error`, which a scan waiting behind it may already have cleared.
 
 The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
-the count of everything at the top of the Trash, the five largest names, and how many items were there before the clean whose result it was
-pressed on. That count comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
-been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`, or
-`Some of it may have been there`. It is a count because core measures an entry's blocks and the row's freed bytes by different rules.
+the count of everything at the top of the Trash, and the largest names with their sizes and arrival. Pressed on a clean's result, what was
+there before that clean has a box of its own and the title asks about it. Older is told by the date APFS recorded for each named entry,
+never from the run's own moved bytes: the Trash may have been emptied and filled again since. Core names 1,000 entries; with more in the
+Trash, or one without a date, the older figure reads `at least`, or `Some of it may have been there`. Core measures an entry's blocks one by one
+but counts clones and hard links once in the row's freed bytes: when the two differ, each part reads `up to`, capped at the whole. After an
+Empty Trash that failed, the next press still compares with the clean before it. The Result sheet's row asks core for the same split
+(`trash_older_than`, read-only and ungated) before any press, and again when the app becomes active.
 Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
 
 **The box that skips the Trash** ([`DeleteForGood`](../../macos/Sources/Tiny/DeleteForGood.swift), under `DeleteForGoodSwitch`,
@@ -201,7 +205,9 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
 - Recent Projects comes last whatever its size and is in the found figure only for what is ticked of it (`SmartCleanCard.foundBytes`), on
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
-  (`BoardReviewItems.parts`).
+  (`BoardReviewItems.parts`). Only that tick, or a folder's own, takes `Not in git`: the group's box and Select all never do, Select all is
+  on without it, and in a group that holds nothing else the box opens and closes the row until something in it is ticked
+  (`BoardReview.Row.opensToTick`), then clears it.
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

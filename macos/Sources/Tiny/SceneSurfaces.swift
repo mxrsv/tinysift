@@ -58,7 +58,7 @@ enum SceneSurface: Equatable {
         (.settings(.about), ["settings-about"]),
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
             "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set", "settings-panes",
-            "settings-general-approval"]),
+            "settings-general-approval", "settings-tab"]),
         (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),
@@ -139,7 +139,7 @@ enum SceneSurface: Equatable {
         (.view("BoardProcessesLevelView"), ["board-processes-detail", "board-processes-detail-memory", "board-processes-session",
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
-        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
+        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
                                           "board-result-stayed-open", "board-result-unread"]),
     ])
 

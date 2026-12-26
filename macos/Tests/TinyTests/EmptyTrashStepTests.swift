@@ -9,14 +9,17 @@ import TinyEngine
         try theConfirmationNamesWhatGoes()
         try whatWasThereBeforeIsNeverOverstated()
         try theTrashAmongOtherGroupsSaysSo()
+        try sinceWhenIsSaidByDay()
         try await theStepShowsOnlyWhenSomethingMoved()
+        try await theRowSaysWhatWasThereBefore()
+        try await theRowReadsTheTrashAfterAMove()
         try await anEmptiedTrashHasItsOwnResult()
         try await aTrashEmptiedElsewhereEndsTheStep()
         try await aFailedEmptyKeepsTheStep()
         EmptyTrashSwitch.override = false
         try await offDrawsWhatItDid()
-        print("PASS: 8 Empty Trash step checks (the confirmation counts and names what goes, says what was there "
-              + "before the clean and only as a floor when it cannot know, the row only after a move to the Trash, the emptied result, "
+        print("PASS: 11 Empty Trash step checks (the confirmation counts and names what goes, puts what was "
+              + "there before the clean apart and only as a floor when it cannot know, since when, the row only after a move to the Trash, its older part, the emptied result, "
               + "a Trash found empty, a failed one that keeps the step, and the switch off)")
     }
 
@@ -31,9 +34,10 @@ import TinyEngine
 
     static func entry(_ name: String, _ bytes: UInt64, _ added: Int64?) -> FfiEvidence { .trashEntry(name: name, bytes: bytes, addedAt: added) }
 
-    static func confirm(_ evidence: [FfiEvidence], cleanStartedAt: Date? = EmptyTrashStepTests.start, endsUndo: Bool = false) -> ConfirmationCopy {
+    static func confirm(_ evidence: [FfiEvidence], cleanStartedAt: Date? = EmptyTrashStepTests.start, endsUndo: Bool = false,
+                        isFloor: Bool = false) -> ConfirmationCopy {
         let scope = CleanControlScope(name: "the Trash", candidateIDs: ["tr-1"], categoryIDs: ["trash"],
-                                      totals: CleanScopeTotals(count: 1, bytes: 7_400_000_000))
+                                      totals: CleanScopeTotals(count: 1, bytes: 7_400_000_000, isFloor: isFloor))
         let base = ConfirmationCopy(title: "Empty the Trash?", message: "base", confirmLabel: "Empty Trash", isDestructive: true)
         return EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash(evidence)], cleanStartedAt: cleanStartedAt, endsUndo: endsUndo)
     }
@@ -44,35 +48,74 @@ import TinyEngine
         let copy = confirm(names + [.trashRest(count: 48, bytes: 90)])
         try check(copy.message.hasPrefix("53 items · ") && copy.message.contains("deleted for good") && copy.message.hasSuffix(reach),
                   "every item is counted, for good, and how far Finder reaches: \(copy.message)")
-        try check(copy.paths == (0..<5).map { "/u/.Trash/tree-\($0)" } && copy.showsNames && copy.pathsMore == "and 48 more",
-                  "the largest by name, then the rest: \(copy.paths) \(String(describing: copy.pathsMore))")
+        try check(copy.sections.count == 1 && copy.sections[0].shown.map(\.name) == (0..<5).map { "tree-\($0)" }
+                  && copy.sections[0].rest?.text == "and 48 more", "the largest by name, then the rest: \(copy.sections)")
+        try check(copy.sections[0].shown[0].caption?.hasPrefix("In the Trash since ") == true, "and since when")
+        try check(copy.trashFolder == "/u/.Trash", "a way to take one out first")
         try check(copy.isDestructive && copy.title == "Empty the Trash?" && copy.confirmLabel == "Empty Trash" && copy.cancelLabel == "Cancel",
                   "the red button and Cancel stay")
         let one = confirm([entry("a.mov", 10, 1_798_000_010)])
-        try check(one.message.hasPrefix("1 item · ") && one.pathsMore == nil, "one item, nothing more: \(one.message)")
-        try check(confirm([]).message == "base" && confirm([]).paths.isEmpty, "a Trash whose contents were not read keeps today's words")
+        try check(one.message.hasPrefix("1 item · ") && one.sections[0].rest == nil, "one item, nothing more: \(one.message)")
+        try check(confirm([]).message == "base" && confirm([]).sections.isEmpty && confirm([]).trashFolder == nil, "a Trash whose contents were not read keeps today's words")
     }
 
+    /// The owner emptied 3.1 GB after a clean that had moved 0.3 GB: what was there before has its own box, asked about in the title.
     private static func whatWasThereBeforeIsNeverOverstated() throws {
         let gb: UInt64 = 1_000_000_000
+        let size = { (bytes: UInt64) in CleanFigure.sizeText(bytes).replacingOccurrences(of: " ", with: "\u{00A0}") }
         let old = entry("old.mov", 2 * gb, 1_797_999_000), new = entry("new", 5 * gb, 1_798_000_001)
-        let known = confirm([new, old]).message
-        try check(known.contains(". 1 item was there before this clean."), "every item dated: the exact count: \(known)")
-        try check(confirm([old, old]).message.contains("All of it was there before this clean."), "nothing of it is the clean's")
+        let known = confirm([new, old])
+        try check(known.title == "Also delete \(size(2 * gb)) from before this clean?" && known.confirmLabel == "Delete All \(size(7_400_000_000))",
+                  "the title asks about the older part, the button names it all: \(known.title) \(known.confirmLabel)")
+        try check(known.sections.map(\.title) == [EmptyTrashConfirmation.olderTitle, EmptyTrashConfirmation.newerTitle]
+                  && known.sections.map(\.amount) == [size(2 * gb), size(5_400_000_000)] && known.sections.map(\.warns) == [true, false],
+                  "two boxes that add up to the whole: \(known.sections)")
+        try check(known.sections[1].rest?.text == "1 item" && known.sections[1].caution == nil && known.isDestructive && known.trashFolder == "/u/.Trash",
+                  "the rest is a count, in red, with the Trash to open: \(known.sections[1])")
+        let all = confirm([old, entry("older.zip", gb, 1)])
+        try check(all.title == "Delete \(size(3 * gb)) from before this clean?" && all.sections.count == 1, "nothing of it is the clean's: \(all.title)")
+        let many = confirm((0..<6).map { entry("old-\($0)", gb, 1) } + [entry("new", gb, 1_798_000_001)])
+        try check(many.sections[0].shown.count == 4 && many.sections[0].rest?.text == "and 2 more" && many.sections[0].rest?.bytes == 2 * gb,
+                  "four names, then what the others hold: \(many.sections[0])")
+        // Two older clones of each other: emptying frees their blocks once, so no part's own share is known.
+        let shared = confirm([entry("a", 4 * gb, 1), entry("b", 4 * gb, 1), entry("new", 3 * gb, 1_798_000_001)])
+        try check(shared.title == "Also delete up to \(size(7_400_000_000)) from before this clean?" && shared.sections[1].amount == "up to \(size(3 * gb))",
+                  "ceilings, never more than emptying frees: \(shared.title) \(shared.sections)")
+        let unread = confirm([new, old], isFloor: true)
+        try check(unread.title == "Also delete at least \(size(2 * gb)) from before this clean?", "a folder it could not read makes it a floor: \(unread.title)")
+        try check(unread.sections[1].amount == "at least \(size(5_400_000_000))", "on both sides: \(unread.sections[1])")
+        let unsized = confirm([entry("empty", 0, 1), new])
+        try check(unsized.title == "Also delete 1 item from before this clean?", "nothing to measure: a count: \(unsized.title)")
         for unsure in [[new, old, .trashRest(count: 1, bytes: 1)], [new, old, entry("undated", 1, nil)]] {
-            let message = confirm(unsure).message
-            try check(message.contains("At least 1 item was there before"), "an item it cannot date makes it a floor: \(message)")
+            let copy = confirm(unsure)
+            try check(copy.title == "Also delete at least \(size(2 * gb)) from before this clean?"
+                      && copy.sections[1].title == EmptyTrashConfirmation.restTitle && copy.sections[1].caution?.hasPrefix("1 of them may") == true,
+                      "an item it cannot date makes it a floor, and is said: \(copy.title) \(copy.sections[1])")
         }
         // Core dates in whole seconds: an item moved in the second the clean began is the clean's.
         for evidence in [[new], [entry("same-second", gb, 1_798_000_000)]] {
-            try check(!confirm(evidence).message.contains("before this clean"), "every item is the clean's: nothing is said: \(confirm(evidence).message)")
+            let copy = confirm(evidence)
+            try check(!copy.message.contains("before this clean") && copy.title == "Empty the Trash?" && copy.sections.map(\.title) == [EmptyTrashConfirmation.allTitle]
+                      && copy.sections[0].caution == nil, "every item is the clean's: nothing is said: \(copy.message)")
         }
         // The names are the clean's, the older items are among those core did not name: silence would hide them.
         for evidence in [[new, .trashRest(count: 48, bytes: 90)], [entry("undated", gb, nil)]] {
-            try check(confirm(evidence).message.contains("Some of it may have been there before this clean."),
-                      "an item it cannot date is never passed over: \(confirm(evidence).message)")
+            try check(confirm(evidence).sections[0].caution == EmptyTrashConfirmation.mayBeOlder,
+                      "an item it cannot date is never passed over: \(confirm(evidence).sections)")
         }
-        try check(!confirm([new, old], cleanStartedAt: nil).message.contains("before this clean"), "no clean to compare with: nothing is said")
+        let without = confirm([new, old], cleanStartedAt: nil)
+        try check(without.title == "Empty the Trash?" && without.sections.map(\.title) == [EmptyTrashConfirmation.allTitle], "no clean to compare with: nothing is said")
+    }
+
+    private static func sinceWhenIsSaidByDay() throws {
+        let calendar = Calendar.current
+        let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: start)!
+        func since(_ days: Int) -> String? {
+            EmptyTrashConfirmation.since(Int64(calendar.date(byAdding: .day, value: -days, to: noon)!.timeIntervalSince1970), now: noon, calendar: calendar)
+        }
+        try check(EmptyTrashConfirmation.since(nil, now: noon) == nil, "no date, nothing said")
+        try check(since(1) == "In the Trash since yesterday", "yesterday: \(String(describing: since(1)))")
+        try check(Set([since(0), since(1), since(9)]).count == 3, "today is a time, an older day a date")
     }
 
     private static func theTrashAmongOtherGroupsSaysSo() throws {
@@ -81,7 +124,7 @@ import TinyEngine
         var base = ConfirmationCopy(title: "Clean?", message: "base", confirmLabel: "Clean", isDestructive: true)
         base.note = "note"
         let copy = EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash([entry("a", 1, nil), .trashRest(count: 2, bytes: 1)])])
-        try check(copy.message == "base This also deletes the 3 items in the Trash." && copy.note == "note" && copy.paths.isEmpty,
+        try check(copy.message == "base This also deletes the 3 items in the Trash." && copy.note == "note" && copy.sections.isEmpty,
                   "one sentence more, the rest as it was: \(copy.message)")
         let without = CleanControlScope(name: "x", candidateIDs: ["uc-1"], categoryIDs: ["user-caches"], totals: CleanScopeTotals(count: 1, bytes: 1))
         try check(EmptyTrashConfirmation.copy(base, scope: without, categories: [trash([entry("a", 1, nil)])]) == base, "a clean without the Trash is untouched")
@@ -89,7 +132,7 @@ import TinyEngine
 
     // MARK: On the board
 
-    static func make() async -> (AppState, FakeCleanEngine, () -> Void) {
+    static func make(storage: (any StorageEngine)? = nil) async -> (AppState, FakeCleanEngine, () -> Void) {
         let name = "tinysift-empty-trash-step-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -99,7 +142,7 @@ import TinyEngine
             open: { _ in true })
         permissions.beginLaunch()
         let engine = FakeCleanEngine()
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+        let state = AppState(cleanEngine: engine, storageEngine: storage, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
         state.clean.runRecorder.readFreeSpace = { nil }
         state.clean.runRecorder.settleDelay = .zero
         await engine.useCategories(caches)
@@ -156,6 +199,61 @@ import TinyEngine
                   "something moved: the step says how much: \(String(describing: result.trashStep))")
     }
 
+    private static func theRowSaysWhatWasThereBefore() async throws {
+        let (state, _, cleanup) = await make()
+        defer { cleanup() }
+        let table = SmartCleanRefreshResults.make(clean: state.clean)
+        func result(_ older: FfiTrashOlder?, run: BoardResult.TrashRun? = nil, left: UInt64 = 0, gone: Bool = false) -> BoardResult {
+            let done = SmartCleanRefreshDone(stopped: false, freedBytes: 0, freedMark: .exact,
+                                             summary: CleanDoneModel(freedBytes: 0, trashBytes: 300_000_000, failures: []), table: table)
+            return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: Date(), trashRun: run, trashLeft: left,
+                                    trashGone: gone, trashOlder: older)
+        }
+        let older = FfiTrashOlder(items: 6, bytes: 2_700_000_000, incomplete: false)
+        let row = result(older).trashOlder
+        try check(row?.fromClean == "\(CleanCopy.bytes(300_000_000)) from this clean" && row?.fromBefore == "\(CleanCopy.bytes(2_700_000_000)) from before",
+                  "both parts: \(String(describing: row))")
+        let floor = result(FfiTrashOlder(items: 1, bytes: 0, incomplete: true)).trashOlder
+        try check(floor?.fromBefore == "at least 1 item from before", "a floor says so, and nothing measured is a count: \(String(describing: floor))")
+        let undated = result(FfiTrashOlder(items: 0, bytes: 0, incomplete: true)).trashOlder
+        try check(undated?.title == BoardResult.mayHoldOlderTitle, "an item nobody can date is said: \(String(describing: undated))")
+        for none in [result(nil), result(FfiTrashOlder(items: 0, bytes: 0, incomplete: false)), result(older, run: .notEmptied), result(older, left: 5)] {
+            try check(none.trashOlder == nil && none.trashStep != nil, "nothing older known, or a failed Empty Trash: the one step")
+        }
+        try check(result(older, gone: true).trashOlder == nil, "a Trash found empty has no row")
+    }
+
+    /// The row's reading is asked for the run's own start, and a run that moved nothing asks for none.
+    private static func theRowReadsTheTrashAfterAMove() async throws {
+        let trash = OlderTrashEngine()
+        let (state, engine, cleanup) = await make(storage: trash)
+        defer { cleanup() }
+        _ = try await clean(state, engine, moved)
+        await state.readOlderTrash()
+        let asked = await trash.asked
+        try check(!asked.isEmpty && asked.allSatisfy { $0 == state.clean.runRecorder.current?.startedAt }, "asked for the run's start: \(asked)")
+        try check(state.boardResult(now: Date())?.trashOlder != nil, "the sheet says it")
+        let other = OlderTrashEngine()
+        let (freed, freedEngine, freedCleanup) = await make(storage: other)
+        defer { freedCleanup() }
+        _ = try await clean(freed, freedEngine, report("uc-1", "user-caches", .deleted, .removed, freed: 200))
+        await freed.readOlderTrash()
+        let none = await other.asked
+        try check(none.isEmpty && freed.boardResult(now: Date())?.trashOlder == nil, "nothing moved: the Trash is not read")
+    }
+
+    private actor OlderTrashEngine: StorageEngine {
+        private(set) var asked: [Date] = []
+        func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport {
+            throw FfiError.Unsupported(detail: "no scan")
+        }
+        func diskCapacity() async -> FfiDiskCapacity? { nil }
+        func trashOlder(than date: Date) async -> FfiTrashOlder? {
+            asked.append(date)
+            return FfiTrashOlder(items: 1, bytes: 500, incomplete: false)
+        }
+    }
+
     /// Empty Trash asks with the names and what was there before; a Cancel runs nothing; a Yes ends in the emptied result.
     private static func anEmptiedTrashHasItsOwnResult() async throws {
         let (state, engine, cleanup) = await make()
@@ -167,8 +265,8 @@ import TinyEngine
         var asked: [ConfirmationCopy] = []
         state.boardEmptyTrash(present: { _, copy, _, decide in asked.append(copy); decide(false) })
         try await until { asked.count == 1 }
-        try check(asked[0].paths == ["/u/.Trash/uc-1", "/u/.Trash/mine.mov"] && asked[0].message.contains("was there before this clean"),
-                  "the dialog names both and says one is older: \(asked[0].message)")
+        try check(asked[0].sections.map(\.title) == [EmptyTrashConfirmation.olderTitle, EmptyTrashConfirmation.newerTitle]
+                  && asked[0].sections[0].shown.map(\.name) == ["mine.mov"], "the dialog puts the older one apart, by name: \(asked[0].sections)")
         try await Task.sleep(nanoseconds: 50_000_000)
         let afterCancel = await engine.executed.count
         try check(afterCancel == ran && state.boardResult(now: Date())?.trashStep != nil, "a Cancel runs nothing and the step stays")
@@ -222,7 +320,13 @@ import TinyEngine
         var asked: ConfirmationCopy?
         state.boardEmptyTrash(present: { _, copy, _, decide in asked = copy; decide(false) })
         try await until { asked != nil }
-        try check(asked?.message.contains("before this clean") == false, "a failed Empty Trash is no clean to compare with")
+        try check(asked?.sections.first?.title == EmptyTrashConfirmation.olderTitle, "after a failed Empty Trash, still compared with the clean before it")
+        // The clean is this state's own last one, whatever was pressed in between.
+        try check(state.clean.cleanBeforeTrash != nil, "the failed run did not take its place")
+        await engine.answerRemoval(with: report("tr-1", "trash", .trashEmptied, .removed, freed: 300))
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await until { state.boardResult(now: Date())?.title == BoardResult.emptiedTitle }
+        try check(state.clean.cleanBeforeTrash == nil, "an emptied Trash has no clean before it")
     }
 
     /// AC1: a release draws the gray button, today's title and today's dialog.
@@ -236,6 +340,6 @@ import TinyEngine
         var asked: ConfirmationCopy?
         state.boardEmptyTrash(present: { _, copy, _, decide in asked = copy; decide(true) })
         try await until { state.boardSheet == .result && state.boardResult(now: Date())?.leadIsCleanable == true }
-        try check(asked?.paths.isEmpty == true && state.boardResult(now: Date())?.title == BoardResult.completeTitle, "today's dialog and title")
+        try check(asked?.sections.isEmpty == true && asked?.trashFolder == nil && state.boardResult(now: Date())?.title == BoardResult.completeTitle, "today's dialog and title")
     }
 }
