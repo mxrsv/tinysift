@@ -85,6 +85,7 @@ import TinyEngine
             try await ProjectsPageTests.run()
             try await SmartCleanBuildOutputTests.run()
             try await ProjectsWorktreeTests.run()
+            try await CleanHistoryTests.run()
             try ProjectsCleanCopyTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
