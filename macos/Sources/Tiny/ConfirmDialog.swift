@@ -74,13 +74,13 @@ struct ConfirmationCopy: Equatable {
             var name: String { (path as NSString).lastPathComponent }
         }
 
-        let title: String
-        let amount: String
+        var title: String
+        var amount: String
         /// The title and the total are the warning.
         var warns = false
         /// Every item in the box and what they hold, named or not.
-        let count: UInt64
-        let bytes: UInt64
+        var count: UInt64
+        var bytes: UInt64
         /// The items with a name, largest first; `limit` of them show.
         var items: [Item] = []
         var limit = 4
@@ -102,10 +102,30 @@ struct ConfirmationCopy: Equatable {
             return (shown.isEmpty ? CleanCopy.items(Int(left)) : "and \(left) more", bytes > named ? bytes - named : 0)
         }
 
+        /// An item's size. Which item could not be read is not known, so in such a box each is a floor, and none is said to hold nothing.
+        func size(of item: Item) -> String { sized(item.bytes) }
+
+        private func sized(_ bytes: UInt64) -> String { !isFloor ? CleanFigure.sizeText(bytes) : bytes > 0 ? "at least \(CleanFigure.sizeText(bytes))" : "" }
+
+        /// The box without `gone`, which are said elsewhere in the dialog: what is left, under `title`.
+        func without(_ gone: Set<String>, title: String) -> Section {
+            let removed = items.filter { gone.contains($0.path) }
+            guard !removed.isEmpty else { return self }
+            let held = removed.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            var left = self
+            left.title = title
+            left.items.removeAll { gone.contains($0.path) }
+            left.count -= UInt64(removed.count)
+            left.bytes = bytes > held ? bytes - held : 0
+            let size = sharesBlocks ? "" : left.sized(left.bytes)
+            left.amount = size.isEmpty ? CleanCopy.items(Int(left.count)) : size
+            return left
+        }
+
         /// The size on that line; empty when it is not known.
         var restAmount: String {
-            guard let rest, !sharesBlocks, rest.bytes > 0 || !isFloor else { return "" }
-            return (isFloor ? "at least " : "") + CleanFigure.sizeText(rest.bytes)
+            guard let rest, !sharesBlocks else { return "" }
+            return sized(rest.bytes)
         }
     }
 }

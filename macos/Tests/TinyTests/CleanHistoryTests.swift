@@ -99,7 +99,11 @@ import TinyEngine
         let boxed = CleanHistory.naming([item(worktree("a"), ago: 60)], in: listing, trashBytes: 1_000 * mb, now: now)
         let box = boxed.sections[0]
         try check(!boxed.rows.contains { $0.title == CleanHistory.everythingElse }, "the box names the rest, so no row says it without a name: \(boxed.rows)")
-        try check(box.shown.map(\.name) == ["b", "c"] && box.rest?.text == "and 3 more" && box.rest?.bytes == 30,
+        try check(box.title == EmptyTrashConfirmation.restTitle && box.amount == CleanFigure.sizeText(40), "the box is what else is there: \(box)")
+        var only = base
+        only.sections = [ConfirmationCopy.Section(title: "In the Trash", amount: "5", count: 1, bytes: 10, items: [.init(path: "/T/a", bytes: 10)])]
+        try check(CleanHistory.naming([item(worktree("a"), ago: 60)], in: only, trashBytes: 10, now: now).sections.isEmpty, "nothing else, no box")
+        try check(box.shown.map(\.name) == ["b", "c"] && box.rest?.text == "and 2 more" && box.rest?.bytes == 20,
                   "a worktree with a row is not named again, and the box keeps adding up: \(box)")
         let unread = CleanHistory.naming(nil, in: base, trashBytes: 1, now: now)
         try check(unread.rows.isEmpty && unread.warning == CleanHistory.trashUnchecked, "a history that cannot be read is said: \(unread.warning ?? "nil")")
