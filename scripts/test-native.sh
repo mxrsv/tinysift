@@ -592,6 +592,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
+  "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
@@ -728,6 +729,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \

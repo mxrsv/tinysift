@@ -911,6 +911,16 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).
+- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); `GuidedCleanSwitch`, development and canary builds until it is on for
+  release; scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
+  `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
+  and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
+  way on. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
+  Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
+  It still needs the Motion review.
+- **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes
+  `board-review-never`, `board-review-ask`, `board-review-scanning`): the body stands alone, with no footer: the broom, a title, a line, then
+  Scan this Mac, or the Full Disk Access question's two buttons, or the bar of places with Stop.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").
