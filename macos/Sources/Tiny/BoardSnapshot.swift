@@ -165,9 +165,9 @@ extension BoardFixture {
         BoardAgents.Session(id: "e", tool: .codex, label: "tiny-cli", cpu: nil),
     ]
 
-    static func system(free: Double = 69.5) -> BoardSystem {
+    static func system(free: Double = 69.5, trash: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardSystem {
         BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
-                    awaitsDisk: false, trash: trashTile())
+                    awaitsDisk: false, trash: trashTile(trash))
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
