@@ -3,13 +3,14 @@
 //! files of a `node_modules` changed after the install that wrote it. The
 //! sizing walk reads every file anyway, so neither costs a walk of its own.
 
-use std::fs::{self, Metadata};
+use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use super::is_node_modules;
 use crate::clean::freed_size::FreedBytes;
-use crate::clean::fs_safe::{finish_freed, size_all_with, walk_files};
+use crate::clean::fs_safe::{finish_freed, fold_files, size_all_with};
+use crate::clean::list_folder::SeenFile;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 
@@ -91,19 +92,39 @@ struct Seen {
     database: bool,
 }
 
+impl Seen {
+    /// Several threads look at once, so of two repositories the first by path
+    /// is named: every scan then gives the same reason.
+    fn merge(&mut self, other: Seen) {
+        self.repository = match (self.repository.take(), other.repository) {
+            (Some(one), Some(two)) => Some(one.min(two)),
+            (one, two) => one.or(two),
+        };
+        self.edited |= other.edited;
+        self.database |= other.database;
+    }
+}
+
 fn size_and_look(folder: &Path, ctx: &ScanContext<'_>) -> (u64, Seen) {
-    let mut freed = FreedBytes::default();
-    let mut seen = Seen::default();
     let installed = installed_at(folder);
     let run_in_place = runs_in_place(folder);
-    walk_files(folder, ctx, &mut |path, meta| {
-        freed.add_file(path, meta);
-        if seen.repository.is_none() {
-            seen.repository = repository_of(path).filter(|repo| !cloned_by_tool(folder, repo));
-        }
-        seen.database |= run_in_place && is_database(path);
-        seen.edited |= installed.is_some_and(|at| changed_since(at, folder, path, meta));
-    });
+    let (freed, seen) = fold_files(
+        folder,
+        ctx,
+        || (FreedBytes::default(), Seen::default()),
+        |(freed, seen), path, file| {
+            freed.add_file(path, file);
+            seen.merge(Seen {
+                repository: repository_of(path).filter(|repo| !cloned_by_tool(folder, repo)),
+                edited: installed.is_some_and(|at| changed_since(at, folder, path, file.mtime)),
+                database: run_in_place && is_database(path),
+            });
+        },
+        |(freed, seen), (more, theirs)| {
+            freed.merge(more);
+            seen.merge(theirs);
+        },
+    );
     (finish_freed(folder, ctx, freed), seen)
 }
 
@@ -211,8 +232,8 @@ fn installed_at(folder: &Path) -> Option<i64> {
 /// Whether the file `path` in `folder` was written after the install at
 /// `installed`. Tools keep caches and generated clients in dot folders
 /// (`.cache`, `.vite`, `.prisma`), so only what a package ships counts.
-fn changed_since(installed: i64, folder: &Path, path: &Path, meta: &Metadata) -> bool {
-    if meta.mtime() <= installed.saturating_add(SETTLING_SECS) {
+fn changed_since(installed: i64, folder: &Path, path: &Path, mtime: i64) -> bool {
+    if mtime <= installed.saturating_add(SETTLING_SECS) {
         return false;
     }
     let Ok(inside) = path.strip_prefix(folder) else {
@@ -227,14 +248,24 @@ fn changed_since(installed: i64, folder: &Path, path: &Path, meta: &Metadata) ->
         && !parts.any(|part| part.starts_with('.'))
 }
 
+/// Whether `is` holds for a file under `folder`.
+fn any_file(folder: &Path, is: impl Fn(&Path, &SeenFile) -> bool + Sync) -> bool {
+    fold_files(
+        folder,
+        &ScanContext::unchecked(),
+        || false,
+        |any, path, file| *any |= is(path, file),
+        |any, theirs| *any |= theirs,
+    )
+}
+
 /// `recheck_idle`'s half of the edit guard, for a `node_modules` offered as Safe.
 pub(crate) fn refuse_if_edited(folder: &Path) -> std::result::Result<(), String> {
     let Some(installed) = installed_at(folder) else {
         return Ok(());
     };
-    let mut edited = false;
-    walk_files(folder, &ScanContext::unchecked(), &mut |path, meta| {
-        edited |= changed_since(installed, folder, path, meta);
+    let edited = any_file(folder, |path, file| {
+        changed_since(installed, folder, path, file.mtime)
     });
     match edited {
         true => Err(EDITED.into()),
@@ -245,13 +276,7 @@ pub(crate) fn refuse_if_edited(folder: &Path) -> std::result::Result<(), String>
 /// `recheck_idle`'s half of the database guard, for a build folder offered as
 /// Safe: its program may have run since the scan.
 pub(crate) fn refuse_if_database(folder: &Path) -> std::result::Result<(), String> {
-    let mut database = false;
-    if runs_in_place(folder) {
-        walk_files(folder, &ScanContext::unchecked(), &mut |path, _| {
-            database |= is_database(path);
-        });
-    }
-    match database {
+    match runs_in_place(folder) && any_file(folder, |path, _| is_database(path)) {
         true => Err("a program run from it keeps a database there".into()),
         false => Ok(()),
     }
@@ -348,6 +373,18 @@ mod tests {
             assert!(item.is_none(), "{git}");
             assert_eq!(refused, repository_refusal(&dist), "{git}");
             assert!(refused.unwrap().contains(inside), "{git}");
+        }
+    }
+
+    #[test]
+    fn of_several_repositories_the_first_by_path_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let dist = dir.path().join("dist");
+        for i in 10..60 {
+            write(&dist.join(format!("app-{i}/.git/HEAD")), 0);
+        }
+        for _ in 0..10 {
+            assert!(guard(&dist).1.unwrap().contains("(app-10)"));
         }
     }
 

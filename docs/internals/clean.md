@@ -482,7 +482,7 @@ counts in neither. Discovery therefore keeps those `SharedBlocks` (`retain_compl
 no selection could complete), and `freed_together` adds back the blocks that items share only with
 each other.
 
-A size walk ([`walk_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
+A size walk ([`fold_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
 measure on disk, the Trash row, uninstall's sizes and the measures around a removal) never enters a
 folder on another device than its root, since `Delete` never enters one either: a volume mounted
 inside an item frees nothing. Two routes still cross volumes: the project walk can find build output

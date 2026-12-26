@@ -6,7 +6,7 @@ use std::process::Command;
 
 use super::CleanProvider;
 use crate::clean::freed_size::FreedBytes;
-use crate::clean::fs_safe::{finish_freed, walk_files};
+use crate::clean::fs_safe::{finish_freed, fold_files};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 
@@ -85,19 +85,29 @@ fn trash_item(root: PathBuf, ctx: &ScanContext<'_>) -> CleanItem {
 /// each top-level entry, from the same walk. An entry with no regular file
 /// under it is absent.
 fn size_by_entry(root: &Path, ctx: &ScanContext<'_>) -> (u64, HashMap<PathBuf, u64>) {
-    let mut entries: HashMap<PathBuf, u64> = HashMap::new();
-    let mut freed = FreedBytes::default();
-    walk_files(root, ctx, &mut |path, meta| {
-        freed.add_file(path, meta);
-        let first = path
-            .strip_prefix(root)
-            .ok()
-            .and_then(|rest| rest.components().next());
-        if let Some(first) = first {
-            let bytes = entries.entry(root.join(first)).or_default();
-            *bytes = bytes.saturating_add(crate::space_lens::allocated(meta));
-        }
-    });
+    let (freed, entries) = fold_files(
+        root,
+        ctx,
+        || (FreedBytes::default(), HashMap::<PathBuf, u64>::new()),
+        |(freed, entries), path, file| {
+            freed.add_file(path, file);
+            let first = path
+                .strip_prefix(root)
+                .ok()
+                .and_then(|rest| rest.components().next());
+            if let Some(first) = first {
+                let bytes = entries.entry(root.join(first)).or_default();
+                *bytes = bytes.saturating_add(file.allocated);
+            }
+        },
+        |(freed, entries), (more, theirs)| {
+            freed.merge(more);
+            for (entry, size) in theirs {
+                let bytes = entries.entry(entry).or_default();
+                *bytes = bytes.saturating_add(size);
+            }
+        },
+    );
     (finish_freed(root, ctx, freed), entries)
 }
 

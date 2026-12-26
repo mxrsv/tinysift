@@ -9,6 +9,7 @@
 
 use crate::error::Result;
 use std::collections::BTreeMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc};
@@ -17,7 +18,9 @@ use super::freed_size::SharedBlocks;
 use super::fs_safe::dir_size_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
-use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
+use super::providers::{
+    all_providers, all_providers_with, refusal_needs_access, CleanProvider, HeadStart,
+};
 use super::scan_context::{LockedCache, ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
@@ -375,6 +378,9 @@ pub fn discover_checked(
 /// `discover_checked` whose progress figure (`found_bytes`) counts only the
 /// categories `counts` accepts, so a client leaves out what it can never
 /// free for sure (report-only categories, requested removals, prunes).
+///
+/// The categories run one after another. Beside them runs what a provider
+/// hands over as its `head_start`, and the measuring of held folders.
 pub fn discover_checked_counting(
     providers: &[Box<dyn CleanProvider>],
     ctx: &ScanContext<'_>,
@@ -382,7 +388,22 @@ pub fn discover_checked_counting(
     counts: &dyn Fn(&dyn CleanProvider) -> bool,
 ) -> CheckedDiscovery {
     let cancel = ctx.cancel_flag();
+    // Every provider is asked before any work starts, so an app probe one
+    // makes never sees another's tool running.
+    let ahead: Vec<HeadStart> = providers
+        .iter()
+        .filter(|_| !ctx.is_cancelled())
+        .filter_map(|provider| provider.head_start(ctx))
+        .collect();
     std::thread::scope(|scope| {
+        for work in ahead {
+            // A panic, or a thread that cannot start, costs only the head
+            // start: `discover` then does the work itself.
+            let work = move || {
+                let _ = catch_unwind(AssertUnwindSafe(|| work(cancel)));
+            };
+            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+        }
         // Held folders are measured beside the providers, so a large one (a
         // browser's cache) does not hold up the categories after it.
         let (held, to_size) = mpsc::channel::<(usize, HeldFolders)>();
