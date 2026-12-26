@@ -10,3 +10,5 @@ BoardToolSheet.swift board-large-files-more 15  # the Large Files sheet lists te
 BoardToolSheet.swift board-docker-more 26  # the Docker sheet's four kinds: ten objects a kind and `Show N more` (D108), 20 rows, 4 kind headers and Images' 2 headings, so 60 cannot happen
 BoardToolSheet.swift board-applications-many  # the Applications sheet's 60 apps, the first board list with no row limit and no `Show N more` (D215)
 BoardToolSheet.swift board-processes  # the Processes sheet's table lists every process the fixture Mac runs (81 rows by CPU, background processes folded by name), taller than its sheet
+ConfirmDialogCard.swift board-projects-move 12  # the worktrees one move asks about, ticked one by one; more than five scroll, and nobody ticks 60 by hand
+BoardToolSheet.swift board-clean-history 12  # Clean History keeps the last 20 runs, so 60 cannot happen

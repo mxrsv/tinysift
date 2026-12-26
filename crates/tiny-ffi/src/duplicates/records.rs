@@ -6,6 +6,15 @@ use tiny_core::clean::duplicates::{Lock, MemberFigure};
 use crate::clean::{FfiFailureCause, FfiItemOutcome, FfiStopReason};
 use crate::large_files::FfiUndoOutcome;
 
+/// What a Duplicates scan looks for besides identical files.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesOptions {
+    /// Folders with the same contents become one group (`kind` "folder") in
+    /// place of the groups of their files.
+    #[uniffi(default = false)]
+    pub identical_folders: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDuplicatesScan {
     pub scan_id: String,
@@ -22,25 +31,31 @@ pub struct FfiDuplicatesScan {
     pub bytes_read: u64,
 }
 
-/// Files with the same bytes, one of them the suggested keeper.
+/// Files with the same bytes, or folders with the same contents, one of them
+/// the suggested keeper.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDuplicateGroup {
     /// Valid until the next scan.
     pub id: String,
-    /// Each file's length.
+    /// Each file's length, or the lengths of all files in each folder.
     pub bytes: u64,
-    /// "photo", "video", "document", "archive" or "other".
+    /// "photo", "video", "document", "archive" or "other"; "folder" only
+    /// when the scan was asked for identical folders.
     pub kind: String,
     /// In path order.
     pub members: Vec<FfiDuplicateMember>,
     /// The suggested keeper (rule K1).
     pub keeper_id: String,
-    /// Why it stays: "not_in_downloads_or_backup", "oldest_copy",
-    /// "shortest_path" or "first_by_path".
+    /// Why it stays: "not_in_downloads_or_backup",
+    /// "original_name", "oldest_copy", "shortest_path", "first_by_path",
+    /// "shares_space_outside" or, beside a folder group, "in_identical_folder".
     pub keep_reason: String,
     /// What moving every copy but the suggested keeper frees.
     pub frees_bytes: u64,
     pub frees_is_exact: bool,
+    /// Files in each folder of a "folder" group, at any depth; 1 otherwise.
+    #[uniffi(default = 1)]
+    pub files_in_each: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -66,6 +81,8 @@ pub enum FfiDuplicateLock {
     /// A hard link or a clone of it lies outside this group and keeps its
     /// blocks.
     SharesBlocksOutside,
+    /// It lies in a folder of a "folder" group, and goes only with it.
+    InFolderGroup,
 }
 
 /// One group's pick: the copy that stays and the copies that go.
@@ -181,6 +198,7 @@ impl From<Lock> for FfiDuplicateLock {
         match lock {
             Lock::SharesBlocksWithKept => Self::SharesBlocksWithKept,
             Lock::SharesBlocksOutside => Self::SharesBlocksOutside,
+            Lock::InFolderGroup => Self::InFolderGroup,
         }
     }
 }

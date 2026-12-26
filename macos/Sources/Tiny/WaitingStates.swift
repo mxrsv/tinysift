@@ -32,6 +32,8 @@ extension RunningScan {
 /// A write that holds core's gate, as a control it holds up names it.
 enum RunningWrite: Equatable {
     case clean, keptRule, largeFiles, projects, browsers, duplicates, uninstall, leftovers, homebrew, docker, worktrees, loginItems
+    /// A held cache's background tool, by its process name (`ActionState.stoppingTool`).
+    case stoppingTool(String)
 
     var name: String {
         switch self {
@@ -46,6 +48,7 @@ enum RunningWrite: Equatable {
         case .docker: "Docker"
         case .worktrees: "the worktree move"
         case .loginItems: "Login Items"
+        case .stoppingTool(let tool): "stopping \(tool)"
         }
     }
 }
@@ -338,7 +341,7 @@ extension AppState {
             [clean, smartCleanFolder?.clean].compactMap { $0 }.contains { $0.reviewing || $0.isAsking }
         case .largeFiles: (largeFilesFolder?.files ?? largeFiles).holdsFolderPage
         case .duplicates: (duplicatesFolder?.state ?? duplicates).holdsFolderPage
-        case .projects: projects.confirming || projects.clean.isAsking
+        case .projects: projects.isAsking || projects.clean.isAsking
         case .browsers: browsers.isWorking || browsers.confirming || browsers.clean.isAsking
         case .docker: docker.confirming
         case .storage, .leftovers, .appList, .caskList: false
@@ -373,10 +376,11 @@ extension AppState {
         case .clean: cleanJob
         case .keptRule: RunningJob(title: "A Kept rule is being saved", reason: RunningJob.moment)
         case .loginItems: RunningJob(title: "Login Items is changing", reason: RunningJob.moment)
+        case .stoppingTool(let tool): RunningJob(title: "Stopping \(tool)", reason: RunningJob.moment, after: "this")
         case .largeFiles: largeFilesJob
         case .duplicates: duplicatesJob
-        case .projects: moving(.projects, "Projects is cleaning", show: "Show Projects")
-        case .worktrees: moving(.projects, "Worktrees are moving to the Trash", show: "Show Projects")
+        case .projects where !projects.movingWorktrees: moving(.projects, "Projects is cleaning", show: "Show Projects")
+        case .projects, .worktrees: moving(.projects, "Worktrees are moving to the Trash", show: "Show Projects")
         case .browsers:
             // Its Undo cleans nothing.
             moving(.browsers, browsers.cleaning && !browsers.runningClean ? "Browsers is putting data back" : "Browsers is cleaning",

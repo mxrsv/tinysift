@@ -33,7 +33,7 @@ import TinyEngine
     }
 
     private static func figuresFollowTheirOwnPageScan() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine()
@@ -53,7 +53,7 @@ import TinyEngine
     }
 
     private static func keptTotalsLastSevenDaysAndAFailedScanDropsThem() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()
@@ -80,7 +80,7 @@ import TinyEngine
     /// Duplicates' row: nothing before its scan, what its scan found after it (one extra copy per group), and the total kept across a
     /// relaunch; no other page's row takes it.
     private static func duplicatesShowsItsOwnFoundTotal() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()
@@ -106,7 +106,7 @@ import TinyEngine
     /// Widget-board D251: a scan that found nothing is kept at zero, so after a relaunch its tile says `Nothing to clean`, never `not
     /// scanned yet`; the sidebar's row stays blank, as it reads only a total above zero. Before: the record was dropped.
     private static func aScanThatFoundNothingIsKeptAtZero() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()

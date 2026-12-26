@@ -90,10 +90,43 @@ impl SharedBlocks {
         self.links.is_empty() && self.families.is_empty()
     }
 
+    /// The blocks the item holds part of, each named once: by its clone
+    /// family (`true`), or by its inode when the file is no clone.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = (bool, Key)> + '_ {
+        let links = self
+            .links
+            .iter()
+            .map(|(key, (_, file))| match file.sharing {
+                Sharing::Clone { id, .. } => (true, (file.dev, id)),
+                _ => (false, *key),
+            });
+        links.chain(self.families.iter().map(|(key, _)| (true, *key)))
+    }
+
     /// Keeps only what some of `items` together could free: an inode or a
     /// family whose every link or member lies in them. The rest can never be
     /// completed by a selection of these items, so it need not be kept.
     pub fn retain_completable(items: &mut [&mut SharedBlocks]) {
+        Self::retain_completed(items, |_, _| true);
+    }
+
+    /// `retain_completable`, less what frees nothing even then: a hard-linked
+    /// file whose blocks a clone outside `items` holds too. What an item is
+    /// left with is what removing all of them frees only because of it.
+    pub(crate) fn retain_freeing(items: &mut [&mut SharedBlocks]) {
+        Self::retain_completed(items, |file, families| match file.sharing {
+            Sharing::Clone { id, .. } => families.contains_key(&(file.dev, id)),
+            Sharing::Partial { private } => private > 0,
+            Sharing::Unknown | Sharing::Unshared => true,
+        });
+    }
+
+    /// Keeps the complete families, and the complete inodes `wanted` accepts
+    /// given those families.
+    fn retain_completed(
+        items: &mut [&mut SharedBlocks],
+        wanted: impl Fn(&FileFacts, &HashMap<Key, Family>) -> bool,
+    ) {
         let mut links: HashMap<Key, (u64, FileFacts)> = HashMap::new();
         let mut families: HashMap<Key, Family> = HashMap::new();
         for item in items.iter() {
@@ -117,6 +150,7 @@ impl SharedBlocks {
             }
         }
         families.retain(|_, family| family.seen >= family.members);
+        links.retain(|_, (_, file)| wanted(file, &families));
         for item in items.iter_mut() {
             item.links.retain(|(key, _)| links.contains_key(key));
             item.families.retain(|(key, _)| families.contains_key(key));

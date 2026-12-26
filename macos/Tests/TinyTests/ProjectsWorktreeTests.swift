@@ -1,8 +1,8 @@
 import Foundation
 import TinyEngine
 
-/// Agent worktrees on the Projects page and its one Clean (spec 2026-12-04-projects-page, D12-D16, AC2, AC3), on `FakeCleanEngine` and
-/// `FakeWorktreeEngine`: nothing is read from disk, no git runs and nothing moves.
+/// Agent worktrees on the Projects page, their own move and the Clean that never takes them (spec 2026-12-04-projects-page, D12-D16, AC2,
+/// AC3; 2026-12-25-projects-worktree-safety), on `FakeCleanEngine` and `FakeWorktreeEngine`: nothing is read from disk, no git runs and nothing moves.
 @MainActor enum ProjectsWorktreeTests {
     private typealias T = CleanTests
     private typealias W = AgentWorktreesTests
@@ -12,30 +12,31 @@ import TinyEngine
 
     static func run() async throws {
         try await worktreesSitUnderTheirProjectAndAScanTicksNone()
-        try await aProjectTickTakesItsFoldersAndUnlockedWorktreesOnly()
-        try await aPartlyTickedRowTicksTheRest()
+        try await aProjectTickTakesItsFoldersOnly()
         try await everyFigureAddsUpTheTickedFoldersAndWorktrees()
         try await clearUnticksHiddenWorktrees()
-        try await anUnmeasurableWorktreeIsLeftByAProjectTick()
-        try aWorktreeStillMeasuredHoldsClean()
-        try await onlyWorktreesTickedAsksNoPreviewAndMovesThem()
-        try await bothKindsShowOneDialogThenRunInTurn()
+        try await anUnmeasurableWorktreeHoldsTheMoveNotClean()
+        try aWorktreeStillMeasuredHoldsTheMove()
+        try await aCleanTakesNoTickedWorktree()
+        try await theMoveNamesEveryFolderAndWhatGitIgnoresThenMovesThem()
         try await aCancelledDialogChangesNothing()
+        try await aClosedSheetDropsAPressedMove()
         try await aWorktreeThatStaysSaysWhy()
         try await aLinkedWorktreeProjectFoldsIntoItsTickableWorktreeOnly()
         try attachMatchesOnlyTheProjectAtTheRepoRoot()
         try await hiddenTickedWorktreesAreListedAndMoved()
-        try await aBuildPartThatDoesNotStartLeavesTheWorktrees()
+        try await aBuildRunThatDoesNotStartSaysWhy()
         try await theDialogNamesWhatThePreviewTakes()
         try await theMoveReportDecidesWhatMoved()
         try await aReadBeforeTheConfirmStillMovesTheConfirmedRows()
         try await ticksANewListNoLongerAllowsAreDropped()
         print("PASS: 19 Projects worktree checks (worktrees under their project and none ticked by a scan, a project tick takes folders and "
-              + "unlocked worktrees only, a dash ticks the rest, every figure adds up both kinds, Clear unticks hidden worktrees, an unmeasurable "
-              + "worktree, a worktree being measured, worktrees alone ask no preview, both kinds one dialog then run in turn, a cancel changes "
-              + "nothing, a worktree that stays says why, linked-worktree projects folded only when their worktree can take them, the repo-root "
-              + "match, hidden ticks in the dialog and the move, a build part that does not start, the preview's figure, the move report, a "
-              + "read before the confirm, ticks a new list drops)")
+              + "never a worktree, every figure adds up both kinds, Clear unticks hidden worktrees, an unmeasurable worktree and one being "
+              + "measured hold the move, a Clean takes no ticked worktree and is written into the history, the move names every folder and "
+              + "what git ignores, a cancel changes nothing, a closed sheet drops the press, a worktree that stays says why, "
+              + "linked-worktree projects folded only when their worktree can take them, the repo-root match, hidden ticks in the dialog "
+              + "and the move, a build run that does not start, the preview's figure, the move report, a read before the confirm, ticks a "
+              + "new list drops)")
     }
 
     // MARK: Fixtures
@@ -111,6 +112,15 @@ import TinyEngine
         try check(!state.cleaning && state.phase == .ready, "the Clean ended and the page grouped again: \(state.phase)")
     }
 
+    /// Presses Move and answers its dialog; the dialog's words.
+    @discardableResult
+    private static func move(_ state: ProjectsState, answer: Bool = true) async throws -> ConfirmationCopy? {
+        var shown: ConfirmationCopy?
+        state.requestMove { copy, decide in shown = copy; decide(answer) }
+        for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }
+        return shown
+    }
+
     // MARK: Checks
 
     private static func worktreesSitUnderTheirProjectAndAScanTicksNone() async throws {
@@ -120,44 +130,39 @@ import TinyEngine
         try check(state.tickedWorktrees.isEmpty && state.rows.allSatisfy { $0.worktrees.allSatisfy { !$0.ticked } },
                   "a scan ticks no worktree, though the Agents card starts its Merged ones ticked (D15)")
         let sleeper = row(state, "sleeper")
-        try check(sleeper.tick == .mixed, "a sleeping project with unlocked worktrees reads partly ticked: \(sleeper.tick)")
+        try check(sleeper.tick == .on, "a sleeping project's folders start ticked, and its worktrees do not count in its tick: \(sleeper.tick)")
         try check(sleeper.worktrees.map(\.id) == ["/wt/s-merged", "/wt/s-idle", "/wt/s-dirty"], "its worktrees, largest first: \(sleeper.worktrees.map(\.id))")
         let dirty = sleeper.worktrees[2]
         try check(dirty.locked && dirty.status == "Uncommitted" && dirty.lockReason == "It has changes that are not committed",
                   "a locked worktree carries the app's words: \(dirty)")
-        try check(sleeper.worktreeIDs == ["/wt/s-idle", "/wt/s-merged"], "the row's tick takes only the unlocked ones: \(sleeper.worktreeIDs)")
         try check(!state.rows.flatMap(\.worktrees).contains { $0.id == "/wt/o-merged" }, "a repo with no project row is not shown")
-        try check(row(state, "tracked").tick == .off, "a kept project with an unlocked worktree can still be ticked")
+        try check(row(state, "tracked").tick == .disabled, "a kept project has nothing to tick, whatever worktrees it holds")
         try check(fixture.worktrees.counts.list >= 1, "the scan read the worktree list")
     }
 
-    private static func aProjectTickTakesItsFoldersAndUnlockedWorktreesOnly() async throws {
+    /// The rule of the spec: what a closed row hides is never ticked with it.
+    private static func aProjectTickTakesItsFoldersOnly() async throws {
         let fixture = await make()
         defer { fixture.cleanup() }
         let state = fixture.state
         state.toggle(row: row(state, "sleeper"))
-        try check(row(state, "sleeper").tick == .on, "the click ticked the rest")
-        try check(state.ticked == ["s-node", "s-next"] && state.tickedWorktrees == ["/wt/s-idle", "/wt/s-merged"],
-                  "its folders and unlocked worktrees: \(state.ticked.sorted()) \(state.tickedWorktrees.sorted())")
+        try check(state.ticked.isEmpty && row(state, "sleeper").tick == .off, "a click on a full row unticks its folders")
+        state.toggle(row: row(state, "sleeper"))
+        try check(state.ticked == ["s-node", "s-next"] && state.tickedWorktrees.isEmpty,
+                  "a project tick takes its folders and no worktree: \(state.ticked.sorted()) \(state.tickedWorktrees.sorted())")
+        state.toggle(folder: "s-next")
+        try check(row(state, "sleeper").tick == .mixed, "one folder of two: a dash")
+        state.toggle(row: row(state, "sleeper"))
+        try check(state.ticked == ["s-node", "s-next"] && state.tickedWorktrees.isEmpty, "a dash then a click ticks the rest of the folders")
         state.toggle(worktree: "/wt/s-dirty")
         state.toggle(worktree: "/wt/o-merged")
-        try check(!state.tickedWorktrees.contains("/wt/s-dirty") && !state.tickedWorktrees.contains("/wt/o-merged"),
-                  "a hand tick never reaches a locked or unshown worktree")
-        state.toggle(row: row(state, "sleeper"))
-        try check(state.ticked.isEmpty && state.tickedWorktrees.isEmpty, "a click on a full row unticks all of it")
+        try check(state.tickedWorktrees.isEmpty, "a hand tick never reaches a locked or unshown worktree")
         state.toggle(worktree: "/wt/b-merged")
-        try check(state.tickedWorktrees == ["/wt/b-merged"] && state.ticked.isEmpty, "a worktree row ticks only itself")
-        try check(row(state, "busy").tick == .mixed, "and its project reads partly ticked")
-    }
-
-    private static func aPartlyTickedRowTicksTheRest() async throws {
-        let fixture = await make()
-        defer { fixture.cleanup() }
-        let state = fixture.state
-        state.toggle(worktree: "/wt/s-idle")
-        try check(row(state, "sleeper").tick == .mixed, "folders and one worktree: still a dash")
+        try check(state.tickedWorktrees == ["/wt/b-merged"] && !state.ticked.contains("b-target") && row(state, "busy").tick == .off,
+                  "a worktree row ticks only itself, not its project")
+        state.toggle(worktree: "/wt/s-merged")
         state.toggle(row: row(state, "sleeper"))
-        try check(row(state, "sleeper").tick == .on && state.tickedWorktrees == ["/wt/s-idle", "/wt/s-merged"], "a dash then a click ticks all")
+        try check(state.tickedWorktrees == ["/wt/b-merged", "/wt/s-merged"] && state.ticked.isEmpty, "unticking a project leaves its ticked worktree")
     }
 
     private static func everyFigureAddsUpTheTickedFoldersAndWorktrees() async throws {
@@ -168,7 +173,7 @@ import TinyEngine
         try check(totals.pickedBytes == 1000 * mb && totals.pickedWorktrees == 0, "after a scan: the sleeping folders only: \(totals)")
         // Stays: busy's target, every unlocked worktree (the kept project's one too), never a locked or unshown one.
         try check(totals.staysBytes == (500 + 400 + 100 + 200 + 70) * mb, "what stays: \(totals.staysBytes)")
-        try check(row(state, "sleeper").bytes == 1500 * mb && row(state, "tracked").bytes == 70 * mb, "a row's size is what its tick takes")
+        try check(row(state, "sleeper").bytes == 1000 * mb && row(state, "tracked").bytes == 0, "a row's size is what its tick takes")
         state.toggle(worktree: "/wt/s-merged")
         state.toggle(worktree: "/wt/t-idle")
         totals = state.totals
@@ -179,8 +184,10 @@ import TinyEngine
         var shown: ConfirmationCopy?
         state.requestClean { copy, decide in shown = copy; decide(false) }
         for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }
-        try check(shown?.title == "Move \(ProjectsCleanCopy.amount(totals.pickedBytes)) to Trash?", "the dialog's title is the button's figure: \(shown?.title ?? "nil")")
-        try check(shown?.paths == ["/wt/s-merged", "/wt/t-idle"], "it lists the ticked worktrees' folders only: \(shown?.paths ?? [])")
+        try check(shown?.title == "Move \(ProjectsCleanCopy.amount(totals.pickedOutputBytes)) to Trash?",
+                  "a Clean's dialog names the build output alone: \(shown?.title ?? "nil")")
+        try check(shown?.rows.isEmpty == true && shown?.paths.isEmpty == true && shown?.message.contains("worktree") == false,
+                  "and no worktree: \(shown?.message ?? "")")
         try await settle(state)
         // With the switch off, Clean removes build output for good: the dialog says Clean, in red, never the Trash for it.
         state.clean.setTrashesRebuilt(false)
@@ -189,8 +196,7 @@ import TinyEngine
         for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }
         try check(shown?.title == "Clean \(ProjectsCleanCopy.amount(1000 * mb))?" && shown?.isDestructive == true,
                   "a permanent build-output part makes the dialog Clean, naming only what is removed for good: \(shown?.title ?? "nil")")
-        try check(shown?.note == ProjectsCleanCopy.worktreeNote && shown?.message.contains("2 worktrees, \(ProjectsCleanCopy.amount(470 * mb)), go to the Trash") == true,
-                  "the worktrees keep their own Trash sentence and note: \(shown?.message ?? "")")
+        try check(shown?.note == nil, "nothing waits in the Trash, so nothing says so: \(shown?.note ?? "nil")")
         try await settle(state)
     }
 
@@ -199,6 +205,7 @@ import TinyEngine
         defer { fixture.cleanup() }
         let state = fixture.state
         state.toggle(row: row(state, "busy"))
+        state.toggle(worktree: "/wt/b-merged")
         state.toggle(worktree: "/wt/s-merged")
         state.setFilter(.sleeping)
         try check(state.hiddenPicks == 1 && state.hiddenWorktreePicks == 1, "one hidden project, one hidden worktree: \(state.hiddenPicks) \(state.hiddenWorktreePicks)")
@@ -208,28 +215,27 @@ import TinyEngine
         try check(state.hiddenPicks == 0 && state.hiddenWorktreePicks == 0, "nothing hidden is ticked any more")
     }
 
-    /// Sizing ended without a size: a project click leaves the worktree, a hand tick holds Clean with its own words until unticked.
-    private static func anUnmeasurableWorktreeIsLeftByAProjectTick() async throws {
+    /// Sizing ended without a size: the ticked worktree holds the move with its own words until unticked, and never the Clean.
+    private static func anUnmeasurableWorktreeHoldsTheMoveNotClean() async throws {
         let fixture = await make(unmeasured: true)
         defer { fixture.cleanup() }
         let state = fixture.state
         let merged = row(state, "sleeper").worktrees.first { $0.id == "/wt/s-merged" }
         try check(merged?.unmeasurable == true && merged?.bytes == nil, "core gave it no size: \(String(describing: merged))")
-        try check(row(state, "sleeper").tick == .on && row(state, "sleeper").worktreeIDs.isEmpty, "the project tick does not take it")
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
-        try check(state.tickedWorktrees.isEmpty && state.cleanHeld == nil, "a project click never ticks it: \(state.tickedWorktrees)")
+        try check(state.moveHeld == ProjectsCleanCopy.nothingTicked, "no worktree ticked, nothing to move: \(state.moveHeld ?? "nil")")
         state.toggle(worktree: "/wt/s-merged")
-        try check(state.totals.unmeasurableWorktrees && state.cleanHeld == ProjectsCleanCopy.unmeasurable, "a hand tick holds Clean: \(state.cleanHeld ?? "nil")")
-        var shown = false
-        state.requestClean { _, _ in shown = true }
-        try check(!shown, "and no dialog opens")
+        try check(state.totals.unmeasurableWorktrees && state.moveHeld == ProjectsCleanCopy.unmeasurable, "it holds the move: \(state.moveHeld ?? "nil")")
+        try check(state.cleanHeld == nil, "and not the Clean: \(state.cleanHeld ?? "nil")")
+        state.requestMove { _, _ in }
+        try check(!state.ticksLocked && fixture.worktrees.ignoredAsks.isEmpty, "and a press asks nothing")
         state.toggle(worktree: "/wt/s-merged")
-        try check(state.cleanHeld == nil, "unticked, Clean can go: \(state.cleanHeld ?? "nil")")
+        state.toggle(worktree: "/wt/s-idle")
+        state.toggle(worktree: "/wt/s-idle")
+        try check(state.moveHeld == ProjectsCleanCopy.nothingTicked, "unticked, it holds nothing")
     }
 
-    /// Sizes still being read: a ticked worktree without a size holds Clean until it is measured (as the Agents card waits).
-    private static func aWorktreeStillMeasuredHoldsClean() throws {
+    /// Sizes still being read: a ticked worktree without a size holds the move until it is measured (as the Agents card waits).
+    private static func aWorktreeStillMeasuredHoldsTheMove() throws {
         let project = projects[0]
         let group = AgentWorktreesModel(list: list(unmeasured: true)).groups[0]
         let attached = ProjectsModel.attach([group], to: [project], sized: false)
@@ -238,54 +244,62 @@ import TinyEngine
         try check(totals.unmeasuredWorktrees && !totals.unmeasurableWorktrees && totals.pickedWorktrees == 1, "it waits for its size: \(totals)")
     }
 
-    private static func onlyWorktreesTickedAsksNoPreviewAndMovesThem() async throws {
-        let fixture = await make()
-        defer { fixture.cleanup() }
-        let state = fixture.state
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(worktree: "/wt/s-merged")
-        try check(state.cleanHeld == nil, "worktrees alone can be cleaned: \(state.cleanHeld ?? "nil")")
-        // Core's list after the move no longer has it.
-        var after = list()
-        after.repos[0].worktrees.removeAll { $0.path == "/wt/s-merged" }
-        fixture.worktrees.listed = after
-        var shown: ConfirmationCopy?
-        state.requestClean { copy, decide in shown = copy; decide(true) }
-        try check(shown?.message.contains("build output") == false && shown?.paths == ["/wt/s-merged"], "the dialog names only the worktree")
-        try await settle(state)
-        let previews = await fixture.clean.previewRequests
-        try check(previews.isEmpty, "no Clean preview was asked for: \(previews)")
-        try check(fixture.worktrees.moves == [["/wt/s-merged"]], "exactly the ticked worktree moved: \(fixture.worktrees.moves)")
-        try check(state.problem == nil && state.cleanedBytes == 400 * mb, "nothing stayed, and Done counts it: \(state.cleanedBytes ?? 0)")
-        try check(!state.actions.isRunning, "the shared guard is free again")
-    }
-
-    private static func bothKindsShowOneDialogThenRunInTurn() async throws {
+    /// A Clean with a worktree ticked beside its folders: the folders go, the worktree and its tick stay, and Clean History gets a line.
+    private static func aCleanTakesNoTickedWorktree() async throws {
         let fixture = await make()
         defer { fixture.cleanup() }
         let state = fixture.state
         state.toggle(worktree: "/wt/s-merged")
-        await fixture.clean.holdRemoval()
+        func gone(_ id: String, _ kind: String, _ size: UInt64) -> FfiRemovalResult {
+            FfiRemovalResult(candidateId: id, categoryId: "node-modules", path: "\(root("sleeper"))/\(kind)", sizeBytes: size * mb, outcome: .movedToTrash)
+        }
+        await fixture.clean.answerRemoval(with: FfiRemovalReport(
+            results: [gone("s-node", "node_modules", 900), gone("s-next", ".next", 100)], bytesSelected: 1000 * mb, bytesFreed: 0,
+            bytesFreedIsUpperBound: false, bytesMovedToTrash: 1000 * mb, deletedCount: 0, movedCount: 2, failedCount: 0, skippedCount: 0,
+            notAttemptedCount: 0, stopped: nil, bytesRequested: 0, authenticationCancelled: false))
         var dialogs = 0
-        var answer: (@MainActor (Bool) -> Void)?
-        state.requestClean { _, decide in dialogs += 1; answer = decide }
-        for _ in 0..<400 where answer == nil { try await Task.sleep(for: .milliseconds(5)) }
+        state.requestClean { _, decide in dialogs += 1; decide(true) }
+        for _ in 0..<400 where dialogs == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await settle(state)
         let asked = await fixture.clean.previewRequests.last
         try check(asked.map(Set.init) == ["s-node", "s-next"], "the preview lists the ticked folders only: \(asked ?? [])")
-        answer?(true)
-        for _ in 0..<400 where await fixture.clean.executed.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
-        try check(state.cleaning && fixture.worktrees.moves.isEmpty, "while the build output runs, no worktree moves and the page is cleaning")
-        await fixture.clean.releaseRemoval()
-        for _ in 0..<800 where fixture.worktrees.moves.isEmpty {
-            try check(state.cleaning, "cleaning holds between the two parts")
-            try await Task.sleep(for: .milliseconds(2))
-        }
-        try await settle(state)
-        try check(dialogs == 1, "one dialog for both kinds: \(dialogs)")
-        try check(fixture.worktrees.moves == [["/wt/s-merged"]], "then the worktree moved: \(fixture.worktrees.moves)")
         let runs = await fixture.clean.executed.count
-        try check(runs == 1, "the build output ran once: \(runs)")
+        try check(dialogs == 1 && runs == 1, "one dialog, one run: \(dialogs) \(runs)")
+        try check(fixture.worktrees.moves.isEmpty && state.tickedWorktrees == ["/wt/s-merged"] && state.movedWorktrees == 0,
+                  "no worktree moved, and its tick stays: \(fixture.worktrees.moves)")
+        let left = state.rows.first { $0.name == "sleeper" }
+        try check(left?.tick == .disabled && left?.mark == .sleeping && left?.detail.hasSuffix("No build folders left") == true && state.moveHeld == nil,
+                  "its project stays with no folder, and the worktree can move next: \(String(describing: left)) \(state.moveHeld ?? "nil")")
+        let written = fixture.worktrees.buildOutputs
+        try check(written.count == 1 && written[0].folders == 2 && written[0].projects == 1 && written[0].bytes == 1000 * mb,
+                  "one line in the history, two folders in one project: \(fixture.worktrees.buildOutputs)")
+    }
+
+    private static func theMoveNamesEveryFolderAndWhatGitIgnoresThenMovesThem() async throws {
+        let fixture = await make()
+        defer { fixture.cleanup() }
+        let state = fixture.state
+        state.toggle(worktree: "/wt/s-merged")
+        state.toggle(worktree: "/wt/s-idle")
+        fixture.worktrees.ignored = ["/wt/s-merged": FfiIgnored(names: [".env"], more: 0, unread: nil)]
+        try check(state.moveHeld == nil, "ticked worktrees can move: \(state.moveHeld ?? "nil")")
+        var after = list()
+        after.repos[0].worktrees.removeAll { ["/wt/s-merged", "/wt/s-idle"].contains($0.path) }
+        fixture.worktrees.listed = after
+        let shown = try await move(state)
+        try check(shown?.title == "Move 2 worktrees to the Trash?" && shown?.rows.map(\.title).sorted() == ["/wt/s-idle", "/wt/s-merged"],
+                  "the dialog names both folders: \(shown?.rows.map(\.title) ?? [])")
+        try check(shown?.rows.first { $0.title == "/wt/s-merged" }?.warning == "Holds files git ignores: .env"
+                  && shown?.warning == CleanHistory.ignoredWarning, "and the files no commit holds: \(String(describing: shown?.rows))")
+        try await settle(state)
+        let previews = await fixture.clean.previewRequests
+        let executed = await fixture.clean.executed
+        try check(previews.isEmpty && executed.isEmpty && state.ticked == ["s-node", "s-next"], "no build output is asked for, cleaned or unticked: \(previews)")
+        try check(fixture.worktrees.moves.map(Set.init) == [["/wt/s-merged", "/wt/s-idle"]], "exactly the ticked worktrees moved: \(fixture.worktrees.moves)")
+        try check(fixture.worktrees.moveItems.first?.first { $0.path == "/wt/s-merged" }?.bytes == 400 * mb, "each with its size, for the history")
+        try check(state.problem == nil && state.cleanedBytes == 500 * mb && state.movedWorktrees == 2 && state.tickedWorktrees.isEmpty,
+                  "nothing stayed, and the line counts them: \(state.cleanedBytes ?? 0) \(state.movedWorktrees)")
+        try check(!state.actions.isRunning, "the shared guard is free again")
     }
 
     private static func aCancelledDialogChangesNothing() async throws {
@@ -302,12 +316,23 @@ import TinyEngine
         try check(state.ticked == before.0 && state.tickedWorktrees == before.1, "a cancel keeps every tick: \(state.ticked.sorted())")
         let executed = await fixture.clean.executed
         try check(!state.cleaning && fixture.worktrees.moves.isEmpty && executed.isEmpty, "and nothing ran")
-        var onlyWorktrees = false
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(worktree: "/wt/b-merged")
-        state.requestClean { _, decide in decide(false); onlyWorktrees = true }
-        try check(onlyWorktrees && !state.cleaning && fixture.worktrees.moves.isEmpty, "nor for worktrees alone")
+        let shown = try await move(state, answer: false)
+        try check(shown != nil && !state.cleaning && !state.ticksLocked && fixture.worktrees.moves.isEmpty && state.tickedWorktrees == before.1,
+                  "nor for a cancelled move")
+    }
+
+    /// The sheet closes while git is still asked: no dialog opens over the board, and the ticks are free again.
+    private static func aClosedSheetDropsAPressedMove() async throws {
+        let fixture = await make()
+        defer { fixture.cleanup() }
+        let state = fixture.state
+        state.toggle(worktree: "/wt/s-merged")
+        var opened = false
+        state.requestMove { _, _ in opened = true }
+        try check(state.ticksLocked && state.moveHeld == CleanCopy.waitForAction, "the ticks and the button wait while git is asked")
+        state.sheetClosed()
+        try await Task.sleep(for: .milliseconds(50))
+        try check(!opened && !state.ticksLocked && state.moveHeld == nil && fixture.worktrees.moves.isEmpty, "the press went with the sheet")
     }
 
     private static func aWorktreeThatStaysSaysWhy() async throws {
@@ -317,12 +342,11 @@ import TinyEngine
         let report = FfiWorktreeMoveReport(results: [FfiWorktreeMoveResult(path: "/wt/b-merged", outcome: .gone)], pruneFailures: [], stopped: nil)
         fixture.worktrees.report = report
         state.toggle(worktree: "/wt/b-merged")
-        state.requestClean { _, decide in decide(true) }
+        try await move(state)
         try await settle(state)
         let line = AgentWorktreesMoveCopy.line(report, titles: ["/wt/b-merged": "/wt/b-merged"])
         try check(line != nil && state.problem == line, "the move's one line reaches the page: \(state.problem ?? "nil")")
-        let ran = await fixture.clean.executed.count
-        try check(ran == 1, "and the build output still ran: \(ran)")
+        try check(state.movedWorktrees == 0 && state.cleanedBytes == 0, "and nothing counts as moved: \(state.movedWorktrees)")
     }
 
     // MARK: Second pass (review findings)
@@ -359,7 +383,8 @@ import TinyEngine
         var totals = state.totals
         try check(totals.pickedBytes == 1030 * mb, "the hero counts the folded folder nowhere: \(totals.pickedBytes)")
         try check(totals.staysBytes == (500 + 400 + 100 + 200 + 70) * mb, "Stays counts the worktree once, the locked one not at all: \(totals.staysBytes)")
-        state.toggle(row: row(state, "sleeper"))
+        state.toggle(worktree: "/wt/s-merged")
+        state.toggle(worktree: "/wt/s-idle")
         totals = state.totals
         try check(totals.pickedBytes == (1030 + 400 + 100) * mb && state.scope.candidateIDs == ["s-node", "s-next", "l-dirty"],
                   "the worktree's size holds its output; Clean's scope never names it: \(state.scope.candidateIDs.sorted())")
@@ -394,21 +419,18 @@ import TinyEngine
         let fixture = await make()
         defer { fixture.cleanup() }
         let state = fixture.state
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
         state.toggle(worktree: "/wt/b-merged")
         state.setFilter(.sleeping)
         try check(!state.rows.contains { $0.name == "busy" } && state.totals.pickedWorktrees == 1, "busy is hidden, its worktree still ticked")
-        var shown: ConfirmationCopy?
-        state.requestClean { copy, decide in shown = copy; decide(true) }
-        try check(shown?.paths == ["/wt/b-merged"] && shown?.title == "Move \(ProjectsCleanCopy.amount(200 * mb)) to Trash?",
-                  "the dialog lists the hidden worktree: \(shown?.paths ?? [])")
+        let shown = try await move(state)
+        try check(shown?.rows.map(\.title) == ["/wt/b-merged"] && shown?.title == "Move 1 worktree to the Trash?",
+                  "the dialog lists the hidden worktree: \(shown?.rows.map(\.title) ?? [])")
         try await settle(state)
         try check(fixture.worktrees.moves == [["/wt/b-merged"]], "and the move takes it: \(fixture.worktrees.moves)")
     }
 
-    /// S2: a build part that does not start skips the worktrees and says why; a preview that fails says why too.
-    private static func aBuildPartThatDoesNotStartLeavesTheWorktrees() async throws {
+    /// S2: a build run that does not start says why; a preview that fails says why too.
+    private static func aBuildRunThatDoesNotStartSaysWhy() async throws {
         let fixture = await make()
         defer { fixture.cleanup() }
         let state = fixture.state
@@ -422,7 +444,7 @@ import TinyEngine
         state.actions.endTracked(other)
         try await Task.sleep(for: .milliseconds(20))
         let executed = await fixture.clean.executed
-        try check(executed.isEmpty && fixture.worktrees.moves.isEmpty && !state.cleaning, "neither part ran: \(fixture.worktrees.moves)")
+        try check(executed.isEmpty && fixture.worktrees.moves.isEmpty && !state.cleaning, "nothing ran: \(fixture.worktrees.moves)")
         try check(state.problem != nil, "and the page says why")
         try check(state.ticked == ["s-node", "s-next"] && state.tickedWorktrees == ["/wt/s-merged"], "every tick stays")
 
@@ -449,12 +471,12 @@ import TinyEngine
         for _ in 0..<400 where shown == nil { try await Task.sleep(for: .milliseconds(5)) }
         let marks = split?.uncertainty ?? CleanSizeUncertainty()
         try check(marks.upperBound, "the preview marks its size an upper bound")
-        try check(shown?.title == "Move \(ProjectsCleanCopy.amount(1450 * mb, marks)) to Trash?", "the title is the preview's plus the worktree: \(shown?.title ?? "nil")")
+        try check(shown?.title == "Move \(ProjectsCleanCopy.amount(1050 * mb, marks)) to Trash?", "the title is the preview's: \(shown?.title ?? "nil")")
         try check(shown?.message.hasPrefix("\(ProjectsCleanCopy.amount(1050 * mb, marks)) of build output") == true, "and so is the sentence: \(shown?.message ?? "")")
         try await settle(state)
     }
 
-    /// S4: what moved and the line come from core's report; a list read that fails after it changes neither, and Done waits for both parts.
+    /// S4: what moved and the line come from core's report; a list read that fails after it changes neither, and the line waits for the move.
     private static func theMoveReportDecidesWhatMoved() async throws {
         let engine = RelistFailingEngine(list: list(), report: FfiWorktreeMoveReport(results: [
             FfiWorktreeMoveResult(path: "/wt/s-merged", outcome: .moved), FfiWorktreeMoveResult(path: "/wt/s-idle", outcome: .gone)],
@@ -462,13 +484,11 @@ import TinyEngine
         let fixture = await make(engine: engine)
         defer { fixture.cleanup() }
         let state = fixture.state
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
         state.toggle(worktree: "/wt/s-merged")
         state.toggle(worktree: "/wt/s-idle")
         engine.failsLists = true
         engine.holds = true
-        state.requestClean { _, decide in decide(true) }
+        try await move(state)
         for _ in 0..<400 where !engine.isHolding { try await Task.sleep(for: .milliseconds(5)) }
         try check(state.cleaning && state.cleanedBytes == nil, "Done has no figure while the worktrees still move")
         engine.release()
@@ -484,12 +504,11 @@ import TinyEngine
         defer { fixture.cleanup() }
         let state = fixture.state
         guard let worktrees = state.worktrees else { throw CheckFailure(message: "no worktree state") }
-        state.toggle(row: row(state, "sleeper"))
-        state.toggle(row: row(state, "sleeper"))
         state.toggle(worktree: "/wt/s-merged")
         let cardTicks = worktrees.model.ticked
         var answer: (@MainActor (Bool) -> Void)?
-        state.requestClean { _, decide in answer = decide }
+        state.requestMove { _, decide in answer = decide }
+        for _ in 0..<400 where answer == nil { try await Task.sleep(for: .milliseconds(5)) }
         var changed = list(unmeasured: true)
         changed.repos[0].worktrees[1] = W.worktree("/wt/s-merged", head: "9d8e7f6a5b4c3d2e1f00", .merged)
         fixture.worktrees.listed = changed
@@ -497,7 +516,7 @@ import TinyEngine
         answer?(true)
         try await settle(state)
         let head = W.worktree("x", .merged).head
-        try check(fixture.worktrees.moveItems == [[FfiWorktreeMoveItem(path: "/wt/s-merged", branch: "/wt/s-merged", head: head)]],
+        try check(fixture.worktrees.moveItems == [[FfiWorktreeMoveItem(path: "/wt/s-merged", branch: "/wt/s-merged", head: head, bytes: 400 * mb)]],
                   "the confirmed row moves with the commit the dialog showed: \(fixture.worktrees.moveItems)")
         try check(worktrees.model.ticked == AgentWorktreesModel(list: changed).ticked && cardTicks.contains("/wt/b-merged"),
                   "the card's ticks are its own: \(worktrees.model.ticked.sorted())")
@@ -563,4 +582,9 @@ private final class RelistFailingEngine: WorktreeEngine, @unchecked Sendable {
         if holds { await withCheckedContinuation { continuation in lock.withLock { waiting = continuation } } }
         return report
     }
+    func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] { [] }
+
+    func cleanHistory() async throws -> [FfiCleanRun] { [] }
+
+    func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {}
 }

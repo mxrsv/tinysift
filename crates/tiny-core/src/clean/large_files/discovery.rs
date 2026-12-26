@@ -136,6 +136,24 @@ const HIDDEN_FOLDERS_SKIPPED: &[&str] = &[
     ".nuxt",
     ".svelte-kit",
     ".build",
+    ".angular",
+    ".astro",
+    ".cpcache",
+    ".cxx",
+    ".dart_tool",
+    ".docusaurus",
+    ".godot",
+    ".mypy_cache",
+    ".nox",
+    ".output",
+    ".parcel-cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".stack-work",
+    ".terraform",
+    ".tox",
+    ".vite",
+    ".zig-cache",
     ".vscode",
     ".vscode-insiders",
     ".vscode-oss",
@@ -196,6 +214,8 @@ const SMART_CLEAN_HIDDEN_FOLDERS: &[&str] = &[
     ".claude/sessions",
     ".claude/debug",
     ".claude/shell-snapshots",
+    ".claude/worktrees",
+    ".cursor/worktrees",
     ".codex/packages",
     ".codex/sessions",
     ".codex/worktrees",
@@ -660,6 +680,12 @@ fn skips_hidden_folder(path: &Path, name: &str, home: &Path) -> bool {
                     .iter()
                     .any(|folder| folder.eq_ignore_ascii_case(rel))
             })
+}
+
+/// True for a visible folder the walk goes into: not hidden, not an app's
+/// own item, not a package, a library or build output.
+pub(crate) fn enters_folder(path: &Path, name: &str, home: &Path) -> bool {
+    !name.starts_with('.') && owner_of_folder(path).is_none() && !skips_folder(path, name, home)
 }
 
 /// True when the walk does not go into this folder (NL1).
