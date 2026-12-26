@@ -220,21 +220,33 @@ import TinyEngine
         await rig.sheet.answer(running: [])?.value
         try check(rig.sheet.face == .review && rig.sheet.uninstall.app?.path == discord, "its review opens")
         rig.sheet.back()
-        let drops: [@MainActor () -> Void] = [{ rig.sheet.dismiss(.ask) }, { _ = rig.sheet.close() }, { _ = rig.sheet.updateAllPressed() }]
+        let drops: [@MainActor () -> Void] = [{ rig.sheet.dismiss(.ask) }, { _ = rig.sheet.close() }, { _ = rig.sheet.updateAllPressed() },
+                                                { rig.sheet.query = "x" }, { rig.sheet.waitPressed = true }, { rig.sheet.segment = .leftovers }]
         for drop in drops {
             rig.sheet.uninstall.scanElsewhere = { "Clean is scanning" }
             rig.sheet.ask(BoardUninstallAsk(path: discord, name: "Discord"))
             drop()
             rig.sheet.uninstall.scanElsewhere = { nil }
+            rig.sheet.dismiss(.wait)
             try check(rig.sheet.asked == nil && !rig.sheet.canAnswer, "dropped, so nothing opens later")
         }
+        await rig.uninstall.holdList()
+        let relist = rig.sheet.uninstall.list(keepingRows: true)
+        rig.sheet.ask(BoardUninstallAsk(path: discord, name: "Discord"))
+        try check(!rig.sheet.canAnswer && rig.sheet.line?.title == "Wait for the current action to finish.", "a quiet relist is named too: \(String(describing: rig.sheet.line))")
+        try await until("the relist") { rig.sheet.uninstall.isListing }
+        for _ in 0..<400 where await rig.uninstall.heldListCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        await rig.uninstall.releaseList()
+        await relist?.value
+        try check(rig.sheet.canAnswer && rig.sheet.line == nil, "and the ask can open after it")
+        rig.sheet.dismiss(.ask)
         let idle = BoardApplicationsSheet(uninstall: UninstallState(engine: rig.uninstall, actions: rig.actions), cask: rig.sheet.cask,
                                           actions: rig.actions, measuring: { false }, isLive: { _ in false }, resolveQuit: { _, _ in .ready(target) })
         idle.ask(BoardUninstallAsk(path: discord, name: "Discord"))
         try check(!idle.canAnswer && idle.line == nil, "no answer before the names are in; the list says it is reading")
     }
 
-    /// A newer ask, or a closed sheet, ends the one whose app is still quitting: its review never opens over what was asked next.
+    /// A newer ask, or closing the sheet, ends the one whose app is still quitting: its review never opens over what was asked next.
     private static func aNewerAskEndsTheOneStillQuitting() async throws {
         let rig = await make(live: true)
         defer { rig.cleanup() }
@@ -246,6 +258,17 @@ import TinyEngine
         await first?.value
         let previews = await rig.uninstall.previewCount
         try check(previews == 0 && rig.sheet.face == .list && rig.sheet.uninstall.app == nil, "Discord quit, and its review stays shut")
+
+        let closed = await make(live: true)
+        defer { closed.cleanup() }
+        let task = answer(closed, "Discord")
+        try await until("the question") { closed.actions.pending != nil }
+        try check(closed.sheet.close(), "the sheet closes over the question")
+        guard let late = closed.actions.pending else { throw CheckFailure(message: "no question") }
+        closed.actions.confirm(late)
+        await task?.value
+        let after = await closed.uninstall.previewCount
+        try check(after == 0, "no review after the sheet closed, even while a new one shows")
     }
 
     private static func answer(_ rig: Rig, _ name: String, running: Set<String> = []) -> Task<Void, Never>? {

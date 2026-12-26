@@ -56,7 +56,12 @@ struct BoardApplicationsSheetView: View {
 
     @ViewBuilder private func leftoversList(_ leftovers: LeftoversState) -> some View {
         switch leftovers.phase {
-        case .moving, .moved: BoardLeftoversRunView(leftovers: leftovers, close: close)
+        case .moving, .moved:
+            VStack(spacing: 0) {
+                BoardLeftoversRunView(leftovers: leftovers, close: close)
+                // The run draws no result line of its own: an uninstall asked for from the disk sheet says here that it waits.
+                if sheet.asked != nil, let line = sheet.line { resultLine(line) }
+            }
         default: leftoversScan(leftovers)
         }
     }
@@ -78,10 +83,7 @@ struct BoardApplicationsSheetView: View {
             LookSegmented(items: BoardApplicationsSheet.Segment.allCases.map {
                 LookSegmented<BoardApplicationsSheet.Segment>.Item(id: $0, title: $0 == .installed ? "Installed" : "Leftovers",
                                                                    count: sheet.count($0).map { "\($0)" })
-            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) {
-                sheet.dropAsk()
-                sheet.segment = $0
-            }
+            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) { sheet.segment = $0 }
                 .fixedSize().padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         }
     }

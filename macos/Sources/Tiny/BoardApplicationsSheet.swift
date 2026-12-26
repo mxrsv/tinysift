@@ -58,9 +58,10 @@ final class BoardApplicationsSheet {
     }
 
     /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
-    var segment = Segment.installed
-    var query = ""
-    var sort = AppsTableSort()
+    /// Picking one, a filter, a sort or a held press (`waitPressed`) drops an ask from another sheet: the person has moved on (D283).
+    var segment = Segment.installed { didSet { asked = nil } }
+    var query = "" { didSet { asked = nil } }
+    var sort = AppsTableSort() { didSet { asked = nil } }
     /// The bundle path of the app whose quit question or quit is under way (D210).
     private(set) var quitting: String?
     /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
@@ -68,7 +69,7 @@ final class BoardApplicationsSheet {
     /// What the result line says about a quit that did not happen (D216).
     private(set) var quitLine: String?
     /// A press on a control held by other work: the result line names the wait while it lasts.
-    var waitPressed = false
+    var waitPressed = false { didSet { if waitPressed { asked = nil } } }
     /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
     private(set) var returnsOnBack = false
     /// Another sheet's `Uninstall…`, until it can be answered.
@@ -210,21 +211,15 @@ final class BoardApplicationsSheet {
         return startUninstall(row)
     }
 
-    /// Another sheet's `Uninstall…` (D283). It waits here until it can be answered, with a line that says for what; a press on this sheet,
-    /// its × or leaving drops it. A newer ask also ends one whose app is still quitting: that app's review does not open.
+    /// Another sheet's `Uninstall…` (D283). It waits here until it can be answered, with a line that says for what; the person moving
+    /// on in this sheet, its × or leaving drops it. None waits behind an uninstall under way, which fills the sheet and ends in its result. A newer ask also ends one whose app is still quitting: that app's review does not open.
     func ask(_ ask: BoardUninstallAsk) {
         generation += 1
         returnsOnBack = false
-        guard leftovers?.holdsSheet != true else {
-            // The leftovers' run or its report fills the sheet, with no line to say it on.
-            actions.post(ActionNotice(tone: .info, text: AppsTableCopy.leftoversFirst(ask.name)))
-            return
-        }
-        segment = .installed
-        asked = ask
+        // The leftovers' run or its report keeps the sheet until it is done with.
+        if leftovers?.holdsSheet != true { segment = .installed }
+        asked = uninstall.phase == .executing ? nil : ask
     }
-
-    func dropAsk() { asked = nil }
 
     private var namesAreIn: Bool {
         guard !uninstall.isReplacingListing else { return false }
@@ -236,7 +231,7 @@ final class BoardApplicationsSheet {
 
     /// The ask can be answered now: at once for an app that cannot be uninstalled, else once nothing holds the list's own press.
     var canAnswer: Bool {
-        guard let asked else { return false }
+        guard let asked, leftovers?.holdsSheet != true else { return false }
         if case .failed = uninstall.listing { return true }
         guard namesAreIn else { return false }
         guard let app = listed(asked.path), app.blockedReason == nil else { return true }
@@ -249,6 +244,7 @@ final class BoardApplicationsSheet {
     func answer(running: Set<String>) -> Task<Void, Never>? {
         guard canAnswer, let ask = asked else { return nil }
         asked = nil
+        segment = .installed
         if case .failed = uninstall.listing { return nil }
         query = ""
         guard let row = rows(running: running).first(where: { $0.app.path == ask.path }) else {
@@ -391,10 +387,12 @@ final class BoardApplicationsSheet {
     // MARK: Result line
 
     var line: Line? {
-        if let asked, namesAreIn, !canAnswer {
+        // Over rows on screen: a list still being read says so itself.
+        let onLeftovers = leftovers?.holdsSheet == true
+        if let asked, onLeftovers || sizing || !uninstall.apps.isEmpty, !canAnswer {
             // What holds it keeps its own Stop.
             let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) } else { nil }
-            return Line(mark: .running, title: "\(wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
+            return Line(mark: .running, title: "\(onLeftovers ? AppsTableCopy.leftoversFirst : wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
                         dismiss: .ask)
         }
         if waitPressed, let wait {
