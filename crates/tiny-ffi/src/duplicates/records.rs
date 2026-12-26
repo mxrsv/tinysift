@@ -13,6 +13,10 @@ pub struct FfiDuplicatesOptions {
     /// place of the groups of their files.
     #[uniffi(default = false)]
     pub identical_folders: bool,
+    /// Look in iCloud Drive too, at files already on this Mac; nothing is
+    /// downloaded. Ignored by a scan of one folder.
+    #[uniffi(default = false)]
+    pub icloud_drive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -48,7 +52,7 @@ pub struct FfiDuplicateGroup {
     pub keeper_id: String,
     /// Why it stays: "not_in_downloads_or_backup",
     /// "original_name", "oldest_copy", "shortest_path", "first_by_path",
-    /// "shares_space_outside" or, beside a folder group, "in_identical_folder".
+    /// "in_icloud_drive", "shares_space_outside" or, beside a folder group, "in_identical_folder".
     pub keep_reason: String,
     /// What moving every copy but the suggested keeper frees.
     pub frees_bytes: u64,
@@ -72,6 +76,11 @@ pub struct FfiDuplicateMember {
     pub frees_bytes: u64,
     /// With the suggested keeper: why it cannot be picked.
     pub lock: Option<FfiDuplicateLock>,
+    /// It is in iCloud Drive, or in a Desktop or Documents folder it syncs:
+    /// moving it takes it off the user's other devices too. Set only by a
+    /// scan with `icloud_drive`.
+    #[uniffi(default = false)]
+    pub in_icloud_drive: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

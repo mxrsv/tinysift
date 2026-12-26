@@ -43,6 +43,7 @@ use rayon::prelude::*;
 
 use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::no_download::NoDownloads;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::providers::{ai_models, ollama_models};
 use crate::options::CleanOptions;
@@ -531,25 +532,29 @@ pub(crate) fn walk_home_files(
     on_file: &mut dyn FnMut(&Found),
 ) -> WalkOutcome {
     let mut outcome = WalkOutcome::default();
-    // Without a pool of its own the walk still runs, on rayon's shared one.
+    // Listing a folder must not download it from iCloud, and the policy that
+    // stops it holds per thread. Without a pool the calling thread reads.
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(WALK_THREADS)
         .thread_name(|i| format!("tiny-home-walk-{i}"))
+        .start_handler(|_| {
+            if let Some(policy) = NoDownloads::on_this_thread() {
+                policy.for_good();
+            }
+        })
         .build()
         .ok();
     let read_all = |batch: Vec<Pending>| -> Vec<(PathBuf, FolderRead)> {
-        let read = || {
-            batch
-                .into_par_iter()
-                .map(|folder| {
-                    let read = read_folder(walker, &folder, cancel);
-                    (folder.dir, read)
-                })
-                .collect()
+        let read = |folder: Pending| {
+            let read = read_folder(walker, &folder, cancel);
+            (folder.dir, read)
         };
         match &pool {
-            Some(pool) => pool.install(read),
-            None => read(),
+            Some(pool) => pool.install(|| batch.into_par_iter().map(read).collect()),
+            None => {
+                let _no_downloads = NoDownloads::on_this_thread();
+                batch.into_iter().map(read).collect()
+            }
         }
     };
     // A worktree can be met twice: where it lies, and from its project.
@@ -723,7 +728,12 @@ fn read_folder(
             }
             let ignored = walker.ignore.is_some_and(|rules| rules.skip_dir(&name));
             let build_output = if walker.wide {
-                is_build_output(&path, &name, names.iter().map(OsString::as_os_str))
+                is_build_output(
+                    &path,
+                    &name,
+                    walker.home,
+                    names.iter().map(OsString::as_os_str),
+                )
             } else {
                 BUILD_OUTPUT_NAMES.contains(&name.as_ref())
             };
@@ -796,6 +806,7 @@ fn may_enter_worktree(walker: &HomeWalker<'_>, tree: &Path) -> bool {
                 || is_build_output(
                     folder,
                     &name,
+                    walker.home,
                     names_beside(folder).iter().map(OsString::as_os_str),
                 )
         });

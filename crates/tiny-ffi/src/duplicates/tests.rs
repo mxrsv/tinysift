@@ -500,6 +500,36 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
     }
 }
 
+#[test]
+fn a_copy_in_icloud_drive_is_marked_and_can_move() {
+    let world = World::new();
+    let kept = world.file("Documents/a.pdf", 1);
+    let synced = world.file(
+        "Library/Mobile Documents/com~apple~CloudDocs/Downloads/a.pdf",
+        1,
+    );
+    let options = FfiDuplicatesOptions {
+        icloud_drive: true,
+        ..Default::default()
+    };
+    let scan = world.scan_for(None, &options, &Listener::default());
+    let group = &scan.groups[0];
+    assert!(member(group, &synced).in_icloud_drive);
+    assert!(!member(group, &kept).in_icloud_drive);
+    let preview = world
+        .session
+        .duplicates_preview(vec![all_copies(group)])
+        .unwrap();
+    assert_eq!(world.run(&preview.preview_id).unwrap().moved_count, 1);
+    assert!(kept.exists() && !synced.exists());
+    // A scan of one folder stays in it.
+    let folder = world.home.join("Documents");
+    assert!(world
+        .scan_for(Some(&folder), &options, &Listener::default())
+        .groups
+        .is_empty());
+}
+
 mod folder_groups {
     use super::*;
 
@@ -515,6 +545,7 @@ mod folder_groups {
         fn scan_folders(&self) -> FfiDuplicatesScan {
             let options = FfiDuplicatesOptions {
                 identical_folders: true,
+                ..Default::default()
             };
             self.scan_for(None, &options, &Listener::default())
         }

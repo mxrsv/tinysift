@@ -15,15 +15,17 @@ use std::sync::Mutex;
 
 use rayon::prelude::*;
 
+use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::freed_size::sharing_of;
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
-use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
+use crate::clean::large_files::discovery::{is_dataless, walk_home_files, Found, HomeWalker};
+use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
 use super::folders::{cover_files, find, Hashed};
 use super::keeper::{suggest, suggest_shared_outside, KeepReason};
-use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member};
+use super::{DuplicateGroup, DuplicateScan, FolderGroup, Kind, Member, Synced};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
 pub const MIN_FILE_BYTES: u64 = 1_000_000;
@@ -44,6 +46,10 @@ pub struct DuplicatesWalk<'a> {
     pub home: &'a Path,
     /// The home, or one folder inside it (R1).
     pub start: &'a Path,
+    /// iCloud Drive's folder ([`icloud_drive`]), to look there too.
+    ///
+    /// [`icloud_drive`]: super::icloud_drive
+    pub icloud: Option<&'a Path>,
     /// Files shorter than this are not listed.
     pub min_bytes: u64,
     /// The same for a photo or a document, when it is less.
@@ -55,6 +61,11 @@ pub struct DuplicatesWalk<'a> {
 }
 
 impl DuplicatesWalk<'_> {
+    /// The folders the walk lists, each apart from the others.
+    pub(super) fn roots(&self) -> impl Iterator<Item = &Path> {
+        std::iter::once(self.start).chain(self.icloud)
+    }
+
     pub(super) fn lists(&self, path: &Path, length: u64) -> bool {
         length > 0
             && (length >= self.min_bytes
@@ -108,18 +119,32 @@ pub(super) fn scan_duplicates_on(
     };
     let mut by_size: HashMap<u64, Vec<Seen>> = HashMap::new();
     let mut listed: Vec<PathBuf> = Vec::new();
-    let walked = walk_home_files(
-        &HomeWalker {
-            home: walk.home,
-            start: walk.start,
-            device,
-            ignore: Some(walk.ignore),
-            models_in_hidden: false,
-            wide: false,
-        },
-        cancel,
-        progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
-        &mut |found| {
+    let mut scan = DuplicateScan::default();
+    // Not even a listing may download.
+    let no_downloads = NoDownloads::on_this_thread();
+    let synced = walk
+        .icloud
+        .map_or_else(Synced::none, |_| Synced::of(walk.home));
+    for start in walk.roots() {
+        if Some(start) == walk.icloud {
+            match std::fs::symlink_metadata(start) {
+                // Without the policy iCloud Drive is not opened at all, nor
+                // is anything but the folder macOS made for it.
+                Ok(meta)
+                    if no_downloads.is_some()
+                        && meta.is_dir()
+                        && meta.dev() == device
+                        && !is_dataless(&meta)
+                        && ancestors_are_real_dirs(start) => {}
+                // iCloud Drive is off.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                _ => {
+                    scan.unreadable.push(start.to_path_buf());
+                    continue;
+                }
+            }
+        }
+        let mut on_file = |found: &Found| {
             let (path, meta) = (&found.path, &found.meta);
             if walk.lists(path, meta.len()) {
                 if walk.folders {
@@ -130,21 +155,31 @@ pub(super) fn scan_duplicates_on(
                     meta: meta.clone(),
                 });
             }
-        },
-    );
-    if walked.cancelled {
-        return None;
+        };
+        let walked = walk_home_files(
+            &HomeWalker {
+                home: walk.home,
+                start,
+                device,
+                ignore: Some(walk.ignore),
+                models_in_hidden: false,
+                wide: false,
+            },
+            cancel,
+            progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
+            &mut on_file,
+        );
+        if walked.cancelled {
+            return None;
+        }
+        scan.unreadable.extend(walked.unreadable);
+        scan.visited += walked.visited;
     }
-    report(progress, "list", walked.visited, None, "Done");
-    let mut scan = DuplicateScan {
-        unreadable: walked.unreadable,
-        visited: walked.visited,
-        ..DuplicateScan::default()
-    };
+    report(progress, "list", scan.visited, None, "Done");
     // Buckets of two or more inodes; links of one inode are one member.
     let mut buckets: Vec<Vec<Member>> = by_size
         .into_values()
-        .map(fold_links)
+        .map(|seen| fold_links(seen, &synced))
         .filter(|members| members.len() > 1)
         .collect();
     buckets.sort_by_key(|members| std::cmp::Reverse(members[0].length));
@@ -153,6 +188,11 @@ pub(super) fn scan_duplicates_on(
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(READ_THREADS)
         .thread_name(|i| format!("tiny-duplicates-{i}"))
+        .start_handler(|_| {
+            if let Some(policy) = NoDownloads::on_this_thread() {
+                policy.for_good();
+            }
+        })
         .build()
         .ok()?;
     let unread = Mutex::new(Vec::new());
@@ -185,6 +225,7 @@ pub(super) fn scan_duplicates_on(
         let hashed = Hashed {
             groups: &full,
             listed: &listed,
+            synced: &synced,
         };
         let step = |done, of| report(progress, "folders", done, Some(of), "Comparing folders");
         scan.folder_groups =
@@ -231,15 +272,29 @@ pub(super) fn scan_duplicates_on(
     Some(scan)
 }
 
+/// True when both paths name one entry of one folder.
+fn same_entry(a: &Path, b: &Path) -> bool {
+    let folder = |path: &Path| {
+        let meta = std::fs::symlink_metadata(path.parent()?).ok()?;
+        Some(PathFingerprint::of(&meta).identity())
+    };
+    a.file_name() == b.file_name() && folder(a).is_some_and(|of_a| folder(b) == Some(of_a))
+}
+
 /// One member per inode, links in path order.
-fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
+fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
     seen.sort_by(|a, b| a.path.cmp(&b.path));
     let mut by_inode: HashMap<(u64, u64), usize> = HashMap::new();
     let mut members: Vec<Member> = Vec::new();
     for file in seen {
         let key = (file.meta.dev(), file.meta.ino());
         if let Some(&at) = by_inode.get(&key) {
-            members[at].other_links.push(file.path);
+            let member = &mut members[at];
+            member.in_icloud_drive |= synced.holds(&file.path);
+            // Not another link when its folder was reached by two ways.
+            if !member.links().any(|link| same_entry(link, &file.path)) {
+                member.other_links.push(file.path);
+            }
             continue;
         }
         by_inode.insert(key, members.len());
@@ -252,6 +307,7 @@ fn fold_links(mut seen: Vec<Seen>) -> Vec<Member> {
             device: file.meta.dev(),
             length: file.meta.len(),
             sharing: crate::clean::freed_size::Sharing::Unknown,
+            in_icloud_drive: synced.holds(&file.path),
             path: file.path,
             other_links: Vec::new(),
             in_folder_group: false,
@@ -380,4 +436,35 @@ pub(super) fn full_hash(
         return Err(io::Error::other("length changed while reading"));
     }
     Ok(Some(*hasher.finalize().as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_ways_to_one_entry_are_not_two_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for folder in ["a", "b"] {
+            std::fs::create_dir(root.join(folder)).unwrap();
+        }
+        let file = root.join("a/x.pdf");
+        std::fs::write(&file, b"x").unwrap();
+        std::fs::hard_link(&file, root.join("b/x.pdf")).unwrap();
+        // `b/../a` stands in for a folder reached by a second path.
+        assert!(same_entry(&file, &root.join("b/../a/x.pdf")));
+        assert!(!same_entry(&file, &root.join("b/x.pdf")));
+        assert!(!same_entry(&file, &root.join("a/y.pdf")));
+        let seen = [file, root.join("b/../a/x.pdf"), root.join("b/x.pdf")]
+            .into_iter()
+            .map(|path| Seen {
+                meta: std::fs::symlink_metadata(&path).unwrap(),
+                path,
+            })
+            .collect();
+        let members = fold_links(seen, &Synced::none());
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].links().count() as u64, members[0].nlink);
+    }
 }

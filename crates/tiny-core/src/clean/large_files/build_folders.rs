@@ -1,14 +1,16 @@
 //! Whether a folder named like build output is one (LW3): `build` in a
 //! project is Smart Clean's, `~/Movies/build` is the user's. The name alone
 //! decides only for the names nothing else uses; every other one needs a
-//! project file beside it or a marker its tool writes inside. What Smart Clean
-//! itself proves to be build output is one too, so no file is in both lists.
+//! project file beside it or a marker its tool writes inside. Where Smart
+//! Clean looks for projects, what it proves to be build output is one too, so
+//! no file is in both lists.
 
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 
 use crate::clean::providers::build_folders::proof_of;
+use crate::clean::providers::project_roots::may_hold_projects_at;
 use crate::clean::providers::rust_targets::is_cargo_written;
 
 /// Names no person gives a folder of their own.
@@ -115,27 +117,26 @@ const RULES: &[Rule] = &[
 pub(super) fn is_build_output<'a>(
     folder: &Path,
     name: &str,
+    home: &Path,
     mut beside: impl Iterator<Item = &'a OsStr>,
 ) -> bool {
     if ALWAYS.contains(&name) {
         return true;
     }
-    if proof_of(folder).is_some() || is_cargo_written(folder) {
-        return true;
-    }
-    let Some(rule) = RULES.iter().find(|rule| rule.name == name) else {
-        return false;
-    };
-    beside.any(|entry| {
-        entry.to_str().is_some_and(|e| rule.beside.contains(&e))
-            || Path::new(entry)
-                .extension()
-                .and_then(OsStr::to_str)
-                .is_some_and(|e| rule.beside_extensions.contains(&e))
-    }) || rule
-        .inside
-        .iter()
-        .any(|entry| fs::symlink_metadata(folder.join(entry)).is_ok())
+    let known = RULES.iter().find(|rule| rule.name == name);
+    known.is_some_and(|rule| {
+        beside.any(|entry| {
+            entry.to_str().is_some_and(|e| rule.beside.contains(&e))
+                || Path::new(entry)
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|e| rule.beside_extensions.contains(&e))
+        }) || rule
+            .inside
+            .iter()
+            .any(|entry| fs::symlink_metadata(folder.join(entry)).is_ok())
+    }) || (may_hold_projects_at(folder, home)
+        && (proof_of(folder).is_some() || is_cargo_written(folder)))
 }
 
 #[cfg(test)]
@@ -149,7 +150,7 @@ mod tests {
         for entry in inside {
             fs::write(folder.join(entry), "x").unwrap();
         }
-        is_build_output(&folder, name, beside.iter().map(OsStr::new))
+        is_build_output(&folder, name, dir.path(), beside.iter().map(OsStr::new))
     }
 
     #[test]

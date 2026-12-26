@@ -316,9 +316,15 @@ fn what_smart_clean_proves_is_build_output_is_not_searched() {
     home.file("code/game/cmake-build-debug/game.mov", 5);
     home.small("code/game/cmake-build-debug/CMakeCache.txt");
     home.file("Movies/cmake-build-debug/cut.mov", 5);
+    // Proven, but Smart Clean never looks for projects on the Desktop.
+    home.file("Desktop/game/cmake-build-debug/game.mov", 5);
+    home.small("Desktop/game/cmake-build-debug/CMakeCache.txt");
     assert_eq!(
         home.paths(&home.scan()),
-        ["Movies/cmake-build-debug/cut.mov"]
+        [
+            "Desktop/game/cmake-build-debug/game.mov",
+            "Movies/cmake-build-debug/cut.mov"
+        ]
     );
 }
 

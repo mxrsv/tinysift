@@ -66,7 +66,7 @@ struct LargeFilesLeftOut: Equatable {
         var places = [
             Place(name: "App data", why: "The Library folder. Remove it in the app, or with Smart Clean when it is a cache."),
             Place(name: "Hidden folders", why: "Data your tools keep. AI models in them are still listed."),
-            Place(name: "Build folders", why: "Only when a project file shows a tool made them. Projects lists these."),
+            Place(name: "Build folders", why: "Only when a file shows a tool made them. Projects lists most of these."),
             Place(name: "Files git tracks", why: "They are part of a project. Removing one changes the project."),
             Place(name: "Files only in iCloud", why: "They take no space on this Mac. A document kept partly in iCloud is left out too."),
         ]

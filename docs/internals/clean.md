@@ -1060,7 +1060,7 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 | --- | --- | --- |
 | `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
-| `duplicates_scan_with(root, options, token, progress)` | Duplicates scan slot | Either of the two above with `FfiDuplicatesOptions`; all are off by default. `identical_folders` adds [folder groups](#identical-folders) and a fourth stage, `folders` (sets of candidate folders). The app does not call it yet. |
+| `duplicates_scan_with(root, options, token, progress)` | Duplicates scan slot | Either of the two above with `FfiDuplicatesOptions`; all are off by default. `identical_folders` adds [folder groups](#identical-folders) and a fourth stage, `folders` (sets of candidate folders). `icloud_drive` looks in [iCloud Drive](#icloud-drive) too; a scan of one folder ignores it. The app does not call it yet. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
 | `duplicates_preview(selections)` | none | One `FfiDuplicatesSelection` per group (`group_id`, `keeper_id`, `member_ids`). Refuses an empty pick, unknown IDs, the keeper among the copies, a group twice and a locked copy; a copy a saved rule holds goes to `held_ids`. Returns the copies, each group's keeper (`suggested` or the user's pick) and the figure. |
@@ -1084,7 +1084,7 @@ member of the family goes. A group that frees nothing with its suggested keeper 
 **Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
 keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
 `backup`); the original name over one that marks a copy of it (`report (1).pdf`, `report copy.pdf`), when both are in the group and the original is not in a worse place;
-the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
+the oldest creation date; a copy in iCloud Drive; the shortest path; path order. `keep_reason` names the rule that decided. When that
 keeper frees nothing because other copies' blocks are also held outside the scan, the first of those copies is suggested
 instead (`shares_space_outside`), but never one in Downloads, on the Desktop or in a backup folder in place of one that is not.
 
@@ -1120,6 +1120,21 @@ files the scan already hashed; a folder with a listed file that has no copy is o
   entry in it skips it as `Changed`, in the keeper as `KeeperChanged`. A saved "always keep" rule on anything inside holds the
   folder. A picked file whose keeper lies in a folder that goes too, or went earlier, stands on the same file in the folder that
   stays, and the preview names that one. Undo puts back a folder as it is in the Trash, even if something in it was removed there.
+
+### iCloud Drive
+
+With `icloud_drive` the scan also walks `~/Library/Mobile Documents/com~apple~CloudDocs`, never the other apps' folders beside it. The
+same rules hold there, for a scan of one folder inside it too: its own `Desktop` and `Downloads` are low places for a keeper, and
+its top folders of the home's names are never offered whole. The home's `.tinyignore` applies there; one inside iCloud Drive is not read. A copy there, or in the
+home's Desktop or Documents when iCloud Drive holds a way to that folder, is marked `in_icloud_drive`: moving it takes it off the
+user's other devices too, so with all else equal it is the one kept (`in_icloud_drive`). macOS may later take a kept copy off this Mac
+and leave it in iCloud only. A folder or file reached by two paths counts once.
+
+**Nothing is downloaded.** The walk skips what iCloud took off this Mac (`SF_DATALESS`), and every thread of a Duplicates scan, of the
+home too, and the move hold macOS's policy that makes reading such a file fail
+([`no_download.rs`](../../crates/tiny-core/src/clean/no_download.rs)), for one evicted between the walk and the read. A copy evicted
+since the scan is skipped as `Changed`: moving it would free nothing. When macOS refuses the policy for the walk, or that folder is a
+symlink, iCloud Drive is not opened and is listed in `unreadable_folders`.
 
 ## Browsers
 
