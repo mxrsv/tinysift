@@ -163,12 +163,16 @@ import TinyEngine
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let state = AppState(uninstallEngine: FakeUninstallEngine(marker: InFlightMarker(directory: directory)), markerDirectory: directory)
+        state.searchRunning = { SearchRunning() }
         await state.uninstall.list()?.value
         try check(state.searchSources().installed.isEmpty, "until the running apps are known none is called not running")
         let safari = FfiProcessInfo(pid: 7, name: "Safari", user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10, cpuPercent: 1,
                                     cpuMeasured: true, memoryBytes: 1024, executablePath: "/Applications/Safari.app/Contents/MacOS/Safari", refusal: nil)
         state.apply(snapshot([safari]))
         try check(state.searchSources().installed.map(\.name) == ["Discord"], "Safari runs, so it is under Apps & processes only")
+        state.searchRunning = { SearchRunning(ids: ["com.hnc.Discord"]) }
+        try check(state.searchSources().installed.isEmpty, "an app macOS runs from another path is running too")
+        state.searchRunning = { SearchRunning() }
         try check(state.searchSources().settings.contains { $0.section == .clean } && state.searchSources().words, "settings and words come with the switch")
         SearchWordsSwitch.override = false
         let off = state.searchSources()

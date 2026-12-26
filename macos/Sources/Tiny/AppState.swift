@@ -195,6 +195,8 @@ final class AppState {
     var boardTrail: [BoardSheet] = []
     /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
     var boardAppShown: String?
+    /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
+    @ObservationIgnored var searchRunning: @MainActor () -> SearchRunning = { .now() }
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {
         let editor = BoardEditor(defaults: defaults)

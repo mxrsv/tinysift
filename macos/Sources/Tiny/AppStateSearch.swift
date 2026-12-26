@@ -1,4 +1,19 @@
-import Foundation
+import AppKit
+import TinyEngine
+
+/// The running apps by bundle id and by bundle path. A process's own path is not enough: macOS runs Safari from its own volume while
+/// `/Applications` holds the entry, and an app can start a copy of itself from elsewhere. Those keep the bundle id.
+struct SearchRunning {
+    var ids: Set<String> = []
+    var paths: Set<String> = []
+
+    @MainActor static func now() -> SearchRunning {
+        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        return SearchRunning(ids: Set(apps.compactMap(\.bundleIdentifier)), paths: Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }))
+    }
+
+    func contains(_ app: FfiInstalledApp) -> Bool { paths.contains(app.path) || app.bundleId.map(ids.contains) == true }
+}
 
 extension AppState {
     /// The modal is on screen: search is on in this build and ⌘F or the sidebar's field opened it (SB1, SR1). Off, nothing draws and
@@ -18,12 +33,13 @@ extension AppState {
     }
 
     /// The Applications list as last read, by name, without the apps that run: those are under `Apps & processes`. Empty until the running
-    /// apps are known, so no running app is called `Not running`.
+    /// apps are known.
     private var searchInstalled: [SearchSources.InstalledApp] {
         guard !groups.isEmpty else { return [] }
         let rows = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: uninstall.sizing != nil, kinds: uninstall.kinds,
                                        details: uninstall.details, failed: uninstall.detailsFailed, running: runningBundlePaths, updates: [])
-        return rows.filter { !$0.running }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+        let now = searchRunning()
+        return rows.filter { !$0.running && !now.contains($0.app) }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
             .map { SearchSources.InstalledApp(name: $0.app.name, path: $0.app.path, bytes: $0.unread ? nil : $0.size) }
     }
 

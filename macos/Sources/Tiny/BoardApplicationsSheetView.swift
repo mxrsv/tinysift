@@ -129,11 +129,13 @@ struct BoardApplicationsSheetView: View {
             homebrewLine
             BoardApplicationsColumnTitles(sheet: sheet)
             BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
-                          rowID: BoardApplicationsSheet.rowID(of:), reveal: sheet.shownApp, content: {
+                          rowID: BoardApplicationsSheet.rowID(of:), reveal: sheet.revealing ? sheet.shownApp : nil,
+                          onRevealed: { sheet.revealed() }, content: {
                 if rows.isEmpty, !sheet.query.isEmpty {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
                 } else {
-                    ForEach(rows) { row in
+                    // By path, the id the list scrolls to: a row not built yet is found by its `ForEach` id only.
+                    ForEach(rows, id: \.app.path) { row in
                         BoardApplicationsRow(sheet: sheet, row: row, group: group(row.app.path), focus: $focus,
                                              pointed: pointed == row.app.path || sheet.shownApp == row.app.path)
                             .id(row.app.path)

@@ -1044,12 +1044,15 @@ struct BoardToolList<Content: View>: View {
     var openRow: String??
     /// What stands over the rows and scrolls away with them (the Browsers sheet's warnings and summary, D267); each part has its own inset.
     var above: AnyView?
-    /// A row to bring into view and focus once the list holds it, and again if it moves while the list settles (Search's
-    /// `Show in Applications`, D284); ↓ and ↑ go on from it.
+    /// A row to bring into view and focus once the list holds it (Search's `Show in Applications`, D284); ↓ and ↑ go on from it. If it
+    /// moves while this stands, the list follows it only while it still has the focus, and never takes the focus back.
     var reveal: String?
+    var onRevealed: () -> Void = {}
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
+    /// The row `reveal` already brought into view and focused.
+    @State private var landed: String?
     /// The clicked line to put back where it was on screen; nil once the scroll is set.
     @State private var pin: BoardToolHold.Pin?
     @State private var places = BoardReviewPlaces()
@@ -1065,14 +1068,20 @@ struct BoardToolList<Content: View>: View {
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
             .task(id: revealed) {
                 guard let row = revealed?.id else { return }
+                let first = landed != row
+                guard first || focus.wrappedValue.map(rowID) == row else { return }
                 scrollTarget = nil
                 try? await Task.sleep(for: Self.revealStep)
                 guard !Task.isCancelled else { return }
                 scrollTarget = row
-                // A lazy row exists only once the scroll reached it: focus asked for sooner goes nowhere.
-                try? await Task.sleep(for: Self.revealStep)
-                guard !Task.isCancelled else { return }
-                focus.wrappedValue = row
+                if first {
+                    // A lazy row exists only once the scroll reached it: focus asked for sooner goes nowhere.
+                    try? await Task.sleep(for: Self.revealStep)
+                    guard !Task.isCancelled else { return }
+                    landed = row
+                    focus.wrappedValue = row
+                }
+                onRevealed()
             }
             .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
     }

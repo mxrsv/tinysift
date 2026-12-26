@@ -64,6 +64,8 @@ final class BoardApplicationsSheet {
     var sort = AppsTableSort() { didSet { shownApp = nil } }
     /// The app Search opened the sheet for, by bundle path (D284): its row is scrolled to, focused and drawn as under the pointer.
     private(set) var shownApp: String?
+    /// The list still has to bring that row into view. Once it has, with every size in, it never scrolls or takes the focus for it again.
+    private(set) var revealing = false
     /// The bundle path of the app whose quit question or quit is under way (D210).
     private(set) var quitting: String?
     /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
@@ -122,6 +124,12 @@ final class BoardApplicationsSheet {
         segment = .installed
         query = ""
         shownApp = path
+        revealing = true
+    }
+
+    /// The list stands at the shown app's row. While sizes arrive the rows still change their order, so the reveal stays for that.
+    func revealed() {
+        if !sizing { revealing = false }
     }
 
     /// The keyboard focus went to a row: another one than the shown app's takes its place.

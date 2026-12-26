@@ -46,7 +46,7 @@ enum SearchWords {
             Page(line: "Files you have more than once", words: ["duplicate files", "copies", "same files", "identical"])
         case .projects:
             Page(line: "Build output your projects can make again",
-                 words: ["node_modules", "build output", "build folder", "dependencies", "target", "repos", "code"])
+                 words: ["node_modules", "build output", "build folder", "dependencies", "target", "repos"])
         case .docker:
             Page(line: "Docker’s images, containers and build cache", words: ["containers", "images", "volumes"])
         case .browsers:
@@ -59,7 +59,7 @@ enum SearchWords {
         case .loginItems:
             Page(line: "What starts on its own when you log in", words: ["startup items", "launch at login", "autostart", "background items", "launch agents"])
         case .cpu:
-            Page(line: "Which apps use the processor", words: ["processor", "slow mac", "fan", "activity monitor"])
+            Page(line: "Which apps use the processor", words: ["processor", "slow mac", "cpu usage"])
         case .memory:
             Page(line: "Which apps use memory", words: ["ram", "memory pressure", "swap"])
         case .agents:

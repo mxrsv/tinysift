@@ -34,6 +34,9 @@ import TinyEngine
         sheet.query = "saf"
         sheet.show(discord)
         try check(sheet.query.isEmpty && sheet.shownApp == discord, "an old filter cannot hide the row asked for")
+        try check(sheet.revealing, "the list has the row to bring into view")
+        sheet.revealed()
+        try check(!sheet.revealing && sheet.shownApp == discord, "once it has, it scrolls and takes the focus for it no more; the mark stays")
         try check(sheet.face == .list && !sheet.uninstall.isOpen && rig.quits.sent == 0, "nothing is pressed for the person")
         sheet.focused(discord + "#uninstall")
         sheet.focused(nil)
