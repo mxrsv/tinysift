@@ -57,7 +57,8 @@ extension Main {
         var board = BoardFixture.busy()
         board.system = BoardFixture.system(free: Double(after) / 1_000_000_000)
         let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
-        board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills, now: BoardFixture.now)
+        board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
+                                 cleanable: true, freed: BoardFreed.of(clean), now: BoardFixture.now)
         // A star invite never asked before, with no `gh`: the words a first result shows.
         let domain = "tinysift-snapshot-board-result-" + UUID().uuidString
         let starDefaults = UserDefaults(suiteName: domain)!

@@ -116,6 +116,11 @@ import TinyEngine
                                   availableBytes: 9_000_000_000, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
         let kept = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 86_400))
         let ready = BoardClean(phase: .results, cards: [card], lastScan: kept, pills: [:], cleanable: true, now: now)
+        let freed = BoardClean(phase: .results, cards: [card], lastScan: kept, pills: [:], cleanable: true,
+                               freed: BoardFreed(bytes: 13_700_000_000, mark: .exact), now: now)
+        let after = board(clean: freed).rows[0][0]
+        try check(after.figure == freed.smart.figure && after.caption == freed.smart.caption && after.emphasis == .none,
+                  "after a Clean it says what is left, not the scan's age, with its own arrow (D272): \(after)")
         try check(board(clean: ready).rows[0][0].caption == "scanned 2 days ago", "a result keeps its age here (D260): \(board(clean: ready).rows[0][0])")
     }
 
