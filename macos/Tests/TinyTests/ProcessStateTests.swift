@@ -85,6 +85,7 @@ import TinyEngine
             try await ProjectsPageTests.run()
             try await SmartCleanBuildOutputTests.run()
             try await ProjectsWorktreeTests.run()
+            try await CleanHistoryTests.run()
             try ProjectsCleanCopyTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
@@ -138,6 +139,8 @@ import TinyEngine
             try AlertLevelEntryTests.run()
             try await AppQuitControlTests.run()
             try await SmartCleanHeldQuitTests.run()
+            try await SmartCleanHeldCachesTests.run()
+            try await SmartCleanLockedCachesTests.run()
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
             try await RunOutAlertTests.run()

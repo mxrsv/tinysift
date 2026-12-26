@@ -1,6 +1,5 @@
-use std::path::Path;
-
 use super::home;
+use std::path::Path;
 
 use crate::error::Result;
 
@@ -42,6 +41,23 @@ impl Default for StreamingCaches {
     }
 }
 
+/// The folders of `STREAMING_PATHS` under `home`; a running app's are noted as held.
+fn discover_in(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    let mut items = Vec::new();
+    for (rel, app) in STREAMING_PATHS {
+        let path = home.join(rel);
+        if !is_dir_safe(&path) {
+            continue;
+        }
+        if ctx.known_running(app) {
+            ctx.note_held(&path, app);
+            continue;
+        }
+        items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
+    }
+    items
+}
+
 impl CleanProvider for StreamingCaches {
     fn id(&self) -> &'static str {
         ID
@@ -74,23 +90,11 @@ impl CleanProvider for StreamingCaches {
         })
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        Ok(home().map_or_else(Vec::new, |h| discover_in(&h, ctx)))
+        Ok(home().map(|h| discover_in(ctx, &h)).unwrap_or_default())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
     }
-}
-
-fn discover_in(home: &Path, ctx: &ScanContext<'_>) -> Vec<CleanItem> {
-    let mut items = Vec::new();
-    for (rel, app) in STREAMING_PATHS {
-        let path = home.join(rel);
-        if !is_dir_safe(&path) || ctx.known_running(app) {
-            continue;
-        }
-        items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
-    }
-    items
 }
 
 #[cfg(test)]
@@ -114,20 +118,23 @@ mod tests {
     }
 
     #[test]
-    fn a_running_apps_cache_is_left_out_and_the_others_are_listed() {
+    fn a_running_apps_cache_is_held_and_the_others_are_listed() {
         let home = tempfile::tempdir().unwrap();
         for (rel, _) in STREAMING_PATHS {
             std::fs::create_dir_all(home.path().join(rel)).unwrap();
         }
-        let listed = |checker: &MockChecker| -> Vec<std::path::PathBuf> {
-            discover_in(home.path(), &ScanContext::new(None, checker))
-                .into_iter()
-                .map(|item| item.path)
-                .collect()
-        };
-        assert_eq!(listed(&MockChecker::none()).len(), STREAMING_PATHS.len());
-        let left = listed(&MockChecker::with_running(["Music"]));
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        assert_eq!(discover_in(&ctx, home.path()).len(), STREAMING_PATHS.len());
+        assert!(ctx.take_findings().held.is_empty());
+        let running = MockChecker::with_running(["Music"]);
+        let ctx = ScanContext::new(None, &running);
+        let left = discover_in(&ctx, home.path());
         assert_eq!(left.len(), STREAMING_PATHS.len() - 1);
-        assert!(!left[0].to_string_lossy().contains("com.apple.Music"));
+        let music = home
+            .path()
+            .join("Library/Containers/com.apple.Music/Data/Library/Caches");
+        assert!(left.iter().all(|item| item.path != music));
+        assert_eq!(ctx.take_findings().held[&music], "Music");
     }
 }

@@ -110,11 +110,21 @@ impl World {
     }
 
     fn scan_with(&self, within: Option<&Path>, listener: &Listener) -> FfiDuplicatesScan {
+        self.scan_for(within, &FfiDuplicatesOptions::default(), listener)
+    }
+
+    fn scan_for(
+        &self,
+        within: Option<&Path>,
+        options: &FfiDuplicatesOptions,
+        listener: &Listener,
+    ) -> FfiDuplicatesScan {
         self.session
             .scan_duplicates_in(
                 &self.home,
                 within,
                 1,
+                options,
                 &CancellationToken::default(),
                 listener,
             )
@@ -462,6 +472,7 @@ fn a_second_duplicates_scan_is_busy_while_one_runs() {
         &world.home,
         None,
         1,
+        &FfiDuplicatesOptions::default(),
         &CancellationToken::default(),
         &Listener::default(),
     );
@@ -477,6 +488,8 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
         include_str!("../../../tiny-core/src/clean/duplicates/mod.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/matcher.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/figures.rs"),
+        include_str!("../../../tiny-core/src/clean/duplicates/folders.rs"),
+        include_str!("../../../tiny-core/src/clean/folder_listing.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/keeper.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/kind.rs"),
     ];
@@ -484,5 +497,270 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
         for banned in ["remove_file", "remove_dir", "unlink"] {
             assert!(!source.contains(banned), "{banned} in duplicates code");
         }
+    }
+}
+
+mod folder_groups {
+    use super::*;
+
+    impl World {
+        /// Three files at two depths in `folder`.
+        fn album(&self, folder: &str) -> PathBuf {
+            self.file(&format!("{folder}/one.jpg"), 1);
+            self.file(&format!("{folder}/sub/two.jpg"), 2);
+            self.file(&format!("{folder}/sub/three.jpg"), 3);
+            self.home.join(folder)
+        }
+
+        fn scan_folders(&self) -> FfiDuplicatesScan {
+            let options = FfiDuplicatesOptions {
+                identical_folders: true,
+            };
+            self.scan_for(None, &options, &Listener::default())
+        }
+
+        fn preview(&self, group: &FfiDuplicateGroup) -> FfiDuplicatesPreview {
+            self.session
+                .duplicates_preview(vec![all_copies(group)])
+                .unwrap()
+        }
+    }
+
+    fn assert_skipped(report: &FfiDuplicatesMoveReport, expected: FfiSkipReason) {
+        assert_eq!(report.moved_count, 0);
+        assert!(
+            matches!(&report.results[0].outcome,
+                FfiItemOutcome::Skipped { reason, .. } if *reason == expected),
+            "{:?}",
+            report.results[0].outcome
+        );
+    }
+
+    #[test]
+    fn a_folder_moves_whole_and_undo_puts_it_back() {
+        let world = World::new();
+        let kept = world.album("Pictures/Hue");
+        let copy = world.album("Desktop/Hue copy");
+        let scan = world.scan_folders();
+        assert_eq!(scan.groups.len(), 1);
+        let group = &scan.groups[0];
+        assert_eq!((group.kind.as_str(), group.files_in_each), ("folder", 3));
+        assert_eq!(group.bytes, 3 * 64 * KB as u64);
+        let preview = world.preview(group);
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.keepers[0].path, kept.to_str().unwrap());
+        assert!(preview.frees_bytes >= group.bytes);
+        let report = world.run(&preview.preview_id).unwrap();
+        assert_eq!(report.moved_count, 1, "{:?}", report.results);
+        assert!(report.bytes_moved_to_trash >= group.bytes);
+        assert!(!copy.exists() && kept.join("sub/two.jpg").exists());
+        let undo = world
+            .session
+            .duplicates_undo(report.move_id.unwrap())
+            .unwrap();
+        assert_eq!(undo.restored_count, 1);
+        assert!(copy.join("sub/three.jpg").exists());
+    }
+
+    #[test]
+    fn a_folder_changed_since_the_scan_stays() {
+        type Change = fn(&Path);
+        let changes: [(&str, Change); 4] = [
+            ("new file", |f| {
+                fs::write(f.join("sub/new.txt"), b"mine").unwrap()
+            }),
+            ("new hidden file", |f| {
+                fs::write(f.join(".hidden"), b"mine").unwrap()
+            }),
+            ("edited file", |f| {
+                fs::write(f.join("one.jpg"), b"edited").unwrap()
+            }),
+            ("missing file", |f| {
+                fs::remove_file(f.join("sub/two.jpg")).unwrap()
+            }),
+        ];
+        for (what, change) in changes {
+            for in_keeper in [false, true] {
+                let world = World::new();
+                let kept = world.album("Pictures/Hue");
+                let copy = world.album("Desktop/Hue copy");
+                let scan = world.scan_folders();
+                let preview = world.preview(&scan.groups[0]);
+                change(if in_keeper { &kept } else { &copy });
+                let report = world.run(&preview.preview_id).unwrap();
+                eprintln!("{what}, in the keeper: {in_keeper}");
+                assert_skipped(
+                    &report,
+                    if in_keeper {
+                        FfiSkipReason::KeeperChanged
+                    } else {
+                        FfiSkipReason::Changed
+                    },
+                );
+                assert!(copy.exists() && kept.exists());
+            }
+        }
+    }
+
+    #[test]
+    fn a_keeper_reached_through_a_symlink_does_not_count() {
+        let world = World::new();
+        let kept = world.album("Pictures/trip/Hue");
+        let copy = world.album("Desktop/Hue copy");
+        let scan = world.scan_folders();
+        let preview = world.preview(&scan.groups[0]);
+        // The keeper's place now leads into the copy's own folder.
+        let trip = kept.parent().unwrap().to_path_buf();
+        fs::rename(&trip, world.home.join("Desktop/moved")).unwrap();
+        std::os::unix::fs::symlink(world.home.join("Desktop/moved"), &trip).unwrap();
+        let report = world.run(&preview.preview_id).unwrap();
+        assert_skipped(&report, FfiSkipReason::KeeperChanged);
+        assert!(copy.exists());
+    }
+
+    #[test]
+    fn a_folder_holding_a_kept_file_is_held() {
+        let world = World::new();
+        world.album("Pictures/Hue");
+        let copy = world.album("Desktop/Hue copy");
+        world.file("Documents/a.bin", 9);
+        world.file("Downloads/a.bin", 9);
+        world.keep(&copy.join("one.jpg"));
+        let scan = world.scan_folders();
+        let picks = scan.groups.iter().map(all_copies).collect();
+        let preview = world.session.duplicates_preview(picks).unwrap();
+        assert_eq!(preview.held_ids.len(), 1);
+        assert_eq!(preview.items.len(), 1);
+        world.run(&preview.preview_id).unwrap();
+        assert!(copy.exists());
+    }
+
+    /// The loose copy stands on the file in the kept folder; the user then
+    /// keeps the other folder. Whatever order they were picked in, one copy
+    /// of every file is left.
+    #[test]
+    fn files_go_before_the_folder_their_keeper_lies_in() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        let loose = world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        assert_eq!(file.keep_reason, "not_in_downloads_or_backup");
+        let locked = member(file, &pictures.join("one.jpg"));
+        assert_eq!(locked.id, file.keeper_id);
+        let other_folder = FfiDuplicatesSelection {
+            group_id: folder.id.clone(),
+            keeper_id: member(folder, &desktop).id.clone(),
+            member_ids: vec![member(folder, &pictures).id.clone()],
+        };
+        let preview = world
+            .session
+            .duplicates_preview(vec![other_folder, all_copies(file)])
+            .unwrap();
+        // Named where the bytes stay, not in the folder that goes.
+        assert_eq!(
+            preview.keepers[1].path,
+            desktop.join("one.jpg").to_str().unwrap()
+        );
+        let report = world.run(&preview.preview_id).unwrap();
+        assert_eq!(report.moved_count, 2, "{:?}", report.results);
+        assert!(!pictures.exists() && !loose.exists());
+        assert!(desktop.join("one.jpg").exists());
+        // Undo puts each back under its own group.
+        let undo = world
+            .session
+            .duplicates_undo(report.move_id.unwrap())
+            .unwrap();
+        assert_eq!(undo.restored_count, 2);
+        assert!(pictures.join("one.jpg").exists() && loose.exists());
+    }
+
+    #[test]
+    fn a_file_in_a_folder_group_cannot_be_picked_alone() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        world.album("Desktop/Hue copy");
+        let loose = world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let pick = FfiDuplicatesSelection {
+            group_id: file.id.clone(),
+            keeper_id: member(file, &loose).id.clone(),
+            member_ids: vec![member(file, &pictures.join("one.jpg")).id.clone()],
+        };
+        assert!(matches!(
+            world.session.duplicates_preview(vec![pick]),
+            Err(FfiError::InvalidInput { .. })
+        ));
+    }
+
+    #[test]
+    fn the_plain_scans_list_no_folder() {
+        let world = World::new();
+        world.album("Pictures/Hue");
+        world.album("Desktop/Hue copy");
+        let scan = world.scan();
+        assert_eq!(scan.groups.len(), 3);
+        assert!(scan.groups.iter().all(|g| g.kind != "folder"));
+        assert!(scan.groups.iter().all(|g| g.files_in_each == 1));
+    }
+
+    /// The file a loose copy stands on went with its folder in an earlier
+    /// run; the same file in the folder that stayed takes its place.
+    #[test]
+    fn a_loose_copy_can_still_go_after_its_keeper_s_folder_went() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        let loose = world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let first = world
+            .session
+            .duplicates_preview(vec![FfiDuplicatesSelection {
+                group_id: folder.id.clone(),
+                keeper_id: member(folder, &desktop).id.clone(),
+                member_ids: vec![member(folder, &pictures).id.clone()],
+            }])
+            .unwrap();
+        assert_eq!(world.run(&first.preview_id).unwrap().moved_count, 1);
+        let second = world.preview(file);
+        assert_eq!(
+            second.keepers[0].path,
+            desktop.join("one.jpg").to_str().unwrap()
+        );
+        assert_eq!(world.run(&second.preview_id).unwrap().moved_count, 1);
+        assert!(!loose.exists() && desktop.join("one.jpg").exists());
+    }
+
+    /// The keeper folder is held by a saved rule, so it stays, and so does
+    /// the file a loose copy stands on.
+    #[test]
+    fn a_held_folder_still_stands_for_its_file() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        world.file("Downloads/one.jpg", 1);
+        world.keep(&pictures.join("sub/two.jpg"));
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let other_folder = FfiDuplicatesSelection {
+            group_id: folder.id.clone(),
+            keeper_id: member(folder, &desktop).id.clone(),
+            member_ids: vec![member(folder, &pictures).id.clone()],
+        };
+        let preview = world
+            .session
+            .duplicates_preview(vec![other_folder, all_copies(file)])
+            .unwrap();
+        assert_eq!(preview.held_ids.len(), 1);
+        assert_eq!(
+            preview.keepers[0].path,
+            pictures.join("one.jpg").to_str().unwrap()
+        );
     }
 }

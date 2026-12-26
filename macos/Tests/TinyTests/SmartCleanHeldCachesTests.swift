@@ -1,0 +1,288 @@
+import Foundation
+import TinyEngine
+
+/// What an open app holds back on the Smart Clean sheet (spec 2026-12-25-held-app-caches, AC4 to AC7). Fakes only: no app is asked to quit,
+/// no tool is stopped and nothing is cleaned.
+@MainActor enum SmartCleanHeldCachesTests {
+    static func run() async throws {
+        HeldCachesSwitch.override = true
+        SmartCleanSummarySwitch.override = true
+        defer {
+            HeldCachesSwitch.override = nil
+            SmartCleanSummarySwitch.override = nil
+        }
+        try theLineSaysWhatCanBeDone()
+        try nestedFoldersCountOnce()
+        try await aHeldGroupIsListedAndNeverCounted()
+        try await theSwitchOffChangesNothing()
+        try await aGoneAppScansItsCategoriesAndTicksWhatItHeld()
+        try await aTickClearedBeforeTheAppOpenedStaysCleared()
+        try aKeptFolderIsNotOffered()
+        try await nothingScansUnlessTheAppIsGone()
+        try await cancelLeavesTheRestToScan()
+        try await aToolIsStoppedOnlyThroughItsConfirmation()
+        print("PASS: 10 held cache checks (the line's words and button for each state, nested folders once, a held group listed with its box off "
+              + "and outside the total, off as before, only the held categories scanned with the freed folders ticked and every other tick kept, "
+              + "a tick cleared before the app opened still cleared, a Kept folder never offered, no scan after a refusal, Cancel starts no scan and offers one, Stop asks first)")
+    }
+
+    private typealias T = CleanTests
+    private typealias Held = SmartCleanHeldCaches
+    private struct CheckFailure: Error { let message: String; init(_ message: String) { self.message = message } }
+
+    private static let chrome = "/c/Google/Chrome/Default/Cache"
+
+    private static func held(_ category: FfiCleanCategory, _ folders: [(String, String, UInt64)]) -> FfiCleanCategory {
+        var category = category
+        category.held = folders.map { FfiHeldCache(path: $0.0, process: $0.1, sizeBytes: $0.2) }
+        return category
+    }
+
+    /// App Caches with sccache and Chrome's folder held beside a free item, Browser Caches all held by Chrome, Logs free.
+    private static func before() -> [FfiCleanCategory] {
+        [held(T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 50, path: "/c/uc-2")]),
+              [("/c/Mozilla.sccache", "sccache", 5_000), ("/c/Google", "Google Chrome", 3_000)]),
+         held(T.category("browser-caches"), [(chrome, "Google Chrome", 2_000)]),
+         T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")])]
+    }
+
+    /// Chrome has quit.
+    private static func after() -> [FfiCleanCategory] {
+        [held(T.category("user-caches", candidates: [T.candidate("uc-3", size: 100, path: "/c/uc-1"), T.candidate("uc-4", size: 50, path: "/c/uc-2"),
+                                                     T.candidate("uc-5", size: 3_000, path: "/c/Google")]),
+              [("/c/Mozilla.sccache", "sccache", 5_000)]),
+         T.category("browser-caches", candidates: [T.candidate("bc-1", size: 2_000, path: chrome)]),
+         T.category("user-logs", candidates: [T.candidate("lg-2", size: 300, path: "/l/lg-1")])]
+    }
+
+    private static func process(_ pid: UInt32, _ name: String, _ path: String) -> FfiProcessInfo {
+        FfiProcessInfo(pid: pid, name: name, user: nil, isCurrentUser: true, parentPid: nil, startTime: 1, cpuPercent: 0, cpuMeasured: true,
+                       memoryBytes: 1, executablePath: path, refusal: nil)
+    }
+
+    private static let running = [AppGroup(id: "chrome", name: "Google Chrome", bundlePath: "/Applications/Google Chrome.app", members: [
+        process(1, "Google Chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")])]
+
+    private static func scanned() async -> (CleanState, FakeCleanEngine, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        await engine.useCategories(before())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (clean, engine, cleanup)
+    }
+
+    private static func review(_ clean: CleanState, _ flow: SmartCleanHeldFlow = SmartCleanHeldFlow()) -> BoardReview {
+        BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent,
+                         heldLine: { flow.line($0, running: running) }, adding: flow.adding)
+    }
+
+    private static func ticked(_ clean: CleanState) -> Set<String> {
+        Set(clean.categories.flatMap(\.candidates).filter { clean.selection.contains($0.id) }.map(\.path))
+    }
+
+    private static func theLineSaysWhatCanBeDone() throws {
+        func action(_ name: String, _ tool: FfiToolState?, gone: Bool = false) -> Held.Action { Held.action(name, running: running, tool: tool, gone: gone) }
+        try check(action("Google Chrome", nil) == .quit, "an app with a window is quit")
+        try check(action("sccache", nil) == .none && action("sccache", .stoppable) == .stop && action("sccache", .inUse(by: "cargo")) == .inUse,
+                  "a tool waits for core's word, then stops unless a build uses it")
+        try check(action("sccache", .unknown(detail: "x")) == .none && action("helper", .unsupported) == .none, "no answer, no button")
+        try check(action("sccache", .notRunning) == .scan && action("Slack", .notRunning) == .scan
+                  && action("Slack", nil, gone: true) == .scan, "gone since the scan: Scan, whoever closed it")
+        try check(action("helper", .unsupported, gone: true) == .none, "it runs again: no Scan")
+        func line(_ name: String, _ action: Held.Action, _ work: Held.Line.Work? = nil) -> [String?] {
+            let line = Held.Line(held: .init(process: name, app: name, bytes: 1), action: action, working: work)
+            return [line.text, line.button]
+        }
+        try check(line("Google Chrome", .quit) == ["Google Chrome is open", "Quit…"], "open")
+        try check(line("Google Chrome", .quit, .quitting) == ["Quitting Google Chrome…", "Cancel"], "the wait")
+        try check(line("sccache", .stop) == ["sccache runs in the background", "Stop…"], "background")
+        try check(line("sccache", .inUse) == ["sccache is in use by a build", nil], "a build: no button")
+        try check(line("helper", .none) == ["helper is open", nil], "nothing to press")
+        try check(line("Slack", .scan) == ["Slack is closed", "Scan"], "closed")
+    }
+
+    private static func nestedFoldersCountOnce() throws {
+        func folder(_ path: String, _ bytes: UInt64) -> FfiHeldCache { FfiHeldCache(path: path, process: "p", sizeBytes: bytes) }
+        try check(Held.bytes([folder("/c/Google/Chrome", 2), folder("/c/Google", 3), folder("/c/Googler", 4), folder("/c/Google", 3)]) == 7,
+                  "a folder inside another is part of it, a longer name is not")
+    }
+
+    /// AC4 on the app's side, behaviors 1 and 2.
+    private static func aHeldGroupIsListedAndNeverCounted() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let flow = SmartCleanHeldFlow()
+        await flow.readTools(["sccache"]) { _ in .stoppable }
+        let sheet = review(clean, flow)
+        try check(sheet.rows.map(\.id) == ["logs", "user-caches", "browser-caches"], "a group held whole comes after the others: \(sheet.rows.map(\.id))")
+        let caches = sheet.rows[1], browsers = sheet.rows[2]
+        try check(caches.held.map(\.id) == ["sccache", "Google Chrome"] && caches.held.map(\.held.bytes) == [5_000, 3_000], "largest first")
+        try check(browsers.heldOnly && browsers.check == .off && !browsers.discloses && browsers.figure.isEmpty, "its box is off with nothing to open")
+        try check(sheet.heldLine == nil && !sheet.empty.contains { $0.id == "browser-caches" }
+                  && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "said once, in the group")
+        try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches"], "nothing held is in the total")
+        try check(sheet.summary?.more == "\(CleanCopy.bytes(8_000)) more if you close 2 apps", sheet.summary?.more ?? "nil")
+        try check(sheet.countWords.contains("2 of 2"), "a group with its box off is none to select: \(sheet.countWords)")
+        try check(sheet.canClean && sheet.cleanHeld == nil, "Clean works without quitting")
+        try check(Held.name("sccache", appName: OpenAppName { _ in nil }) == "sccache", "a command keeps its own name")
+    }
+
+    private static func theSwitchOffChangesNothing() async throws {
+        HeldCachesSwitch.override = false
+        defer { HeldCachesSwitch.override = true }
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        let measured = await engine.requestedOptions.map(\.measureHeld)
+        try check(!measured.isEmpty && !measured.contains(true), "nothing is measured that nothing shows: \(measured)")
+        // A scan that ran while the switch was off sent no size: the line shows none, never "Zero KB".
+        let unmeasured = [held(T.category("user-caches"), [("/c/Google", "Google Chrome", 0)])]
+        let lines = Held.byCard(categories: unmeasured, entries: clean.smartCards, appName: OpenAppName { _ in nil })
+        try check(lines.values.flatMap { $0 }.map(\.bytes) == [nil], "an unmeasured folder has no size: \(lines)")
+        let sheet = review(clean)
+        try check(sheet.rows.map(\.id) == ["logs", "user-caches"] && sheet.rows.allSatisfy(\.held.isEmpty) && sheet.summary?.more == nil, "no line")
+        let electron = Held.withoutHeld([held(T.category("electron-app-caches"), [("/s/Linear/Cache", "Linear", 5), ("/s/Linear/GPUCache", "Linear", 5)]),
+                                         held(T.category("browser-caches"), [(chrome, "Google Chrome", 5)])])
+        try check(electron[0].refused.map(\.reason) == ["Linear is running"] && electron[1].refused.isEmpty && electron.allSatisfy(\.held.isEmpty),
+                  "the words a running app had before stay")
+    }
+
+    /// A folder unticked while listed, then held by its app, comes back unticked; so does one in a category skipped whole. One that
+    /// was only never ticked, since a rescan ticks nothing new, is ticked once its app lets go.
+    private static func aTickClearedBeforeTheAppOpenedStaysCleared() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(after())
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        clean.toggle(candidate: "uc-5")
+        clean.toggle(candidate: "bc-1")
+        await engine.useCategories(before())
+        for _ in 0..<2 { await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value }
+        await engine.useCategories(after())
+        await clean.scan(categoryIDs: ["user-caches", "browser-caches"])?.value
+        try check(ticked(clean) == ["/c/uc-1", "/c/uc-2", "/l/lg-1"], "cleared by hand: \(ticked(clean))")
+
+        var skipped = after()
+        skipped[1] = T.category("browser-caches", status: .appRunning(app: "Google Chrome"))
+        for categories in [skipped, after()] {
+            await engine.useCategories(categories)
+            await clean.scan(categoryIDs: ["browser-caches"])?.value
+        }
+        try check(!ticked(clean).contains(chrome), "cleared, then its whole category skipped: \(ticked(clean))")
+
+        let (fresh, other, _, end) = T.make()
+        defer { end() }
+        var without = after()
+        without[0].candidates.removeAll { $0.path == "/c/Google" }
+        await other.useCategories(without)
+        await fresh.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        await other.useCategories(after())
+        await fresh.scan(categoryIDs: ["user-caches"])?.value
+        try check(!ticked(fresh).contains("/c/Google"), "a rescan ticks nothing new")
+        for categories in [before(), after()] {
+            await other.useCategories(categories)
+            await fresh.scan(categoryIDs: ["user-caches"])?.value
+        }
+        try check(ticked(fresh).contains("/c/Google"), "nobody cleared it, so it is ticked once Chrome is gone: \(ticked(fresh))")
+    }
+
+    private static func aKeptFolderIsNotOffered() throws {
+        func rule(_ path: String) -> FfiProtectionRule { FfiProtectionRule(id: path, path: path, scope: .directory, pathExists: true) }
+        for path in ["/c/Google", "/c", "/c/Google/Chrome"] {
+            let left = Held.withoutKept(before(), rules: [rule(path)])[0].held.map(\.process)
+            try check(left == (path == "/c" ? [] : ["sccache"]), "\(path): \(left)")
+        }
+        try check(Held.withoutKept(before(), rules: [rule("/c/Goo")])[0].held.count == 2, "a rule beside it keeps nothing")
+    }
+
+    private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {
+        guard let line = review(clean, flow).rows.flatMap(\.held).first(where: { $0.id == name }) else { throw CheckFailure("no line for \(name)") }
+        return line
+    }
+
+    private static func scan(_ clean: CleanState) -> @MainActor ([String]) async -> Bool {
+        { ids in
+            guard let task = clean.scan(categoryIDs: ids) else { return false }
+            await task.value
+            return !clean.scanCancelled && !clean.scanFailed
+        }
+    }
+
+    /// AC5.
+    private static func aGoneAppScansItsCategoriesAndTicksWhatItHeld() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        // The person cleared one item and the logs: neither comes back ticked.
+        clean.toggle(candidate: "uc-2")
+        clean.toggle(candidate: "lg-1")
+        try check(ticked(clean) == ["/c/uc-1"], "the start: \(ticked(clean))")
+        await engine.useCategories(after())
+        let flow = SmartCleanHeldFlow()
+        var waiting: BoardReview?
+        await flow.start(try line("Google Chrome", in: clean, flow), groups: "Browser Caches", categories: { clean.categories }, close: { action in
+            waiting = review(clean, flow)
+            return action == .quit
+        }, scan: scan(clean))?.value
+        try check(waiting?.footerWords == "Adding Browser Caches" && waiting?.cleanHeld != nil, "Clean waits and the footer says for what")
+        try check(waiting?.rows.last?.held.first?.working == .quitting, "the line waits")
+        let asked = await engine.requestedOptions.last?.categories ?? []
+        try check(Set(asked) == ["user-caches", "browser-caches"], "only what Chrome held is scanned: \(asked)")
+        let measured = await engine.requestedOptions.map(\.measureHeld)
+        try check(measured.allSatisfy { $0 }, "every scan asks for the held folders' sizes: \(measured)")
+        try check(ticked(clean) == ["/c/uc-1", "/c/Google", chrome], "what it held is ticked, every other tick is as it was: \(ticked(clean))")
+        try check(flow.work == nil && flow.gone.isEmpty, "the flow ends")
+        let calls = await engine.callLog
+        try check(!calls.contains { $0.hasPrefix("remove") || $0.hasPrefix("preview") }, "nothing is cleaned or asked: \(calls)")
+    }
+
+    /// AC6.
+    private static func nothingScansUnlessTheAppIsGone() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        let start = ticked(clean), scans = await engine.requestedOptions.count
+        let flow = SmartCleanHeldFlow()
+        await flow.start(try line("Google Chrome", in: clean, flow), groups: "Browser Caches", categories: { clean.categories },
+                         close: { _ in false }, scan: scan(clean))?.value
+        let now = await engine.requestedOptions.count
+        try check(now == scans && ticked(clean) == start && flow.work == nil && flow.gone.isEmpty, "a quit that was declined, refused or timed out scans nothing")
+        let back = try line("Google Chrome", in: clean, flow)
+        try check(back.action == .quit, "the line returns")
+    }
+
+    private static func cancelLeavesTheRestToScan() async throws {
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        let scans = await engine.requestedOptions.count
+        let flow = SmartCleanHeldFlow()
+        var stopped = false
+        await flow.start(try line("Google Chrome", in: clean, flow), groups: "Browser Caches", categories: { clean.categories }, close: { _ in
+            flow.cancel(stopScan: { stopped = true })
+            return true
+        }, scan: scan(clean))?.value
+        let now = await engine.requestedOptions.count
+        try check(now == scans && !stopped && flow.work == nil, "Cancel during the wait starts no scan and stops none")
+        try check(Held.action("Google Chrome", running: [], tool: nil, gone: flow.gone.contains("Google Chrome")) == .scan, "an app gone after it offers Scan")
+    }
+
+    /// AC7 on the app's side; core's checks are its own tests.
+    private static func aToolIsStoppedOnlyThroughItsConfirmation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-held-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (answer, isGone) in [(FfiToolStop.stopped, true), (.refused(state: .inUse(by: "cargo")), false), (.stillRunning, false)] {
+            let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, stopTool: { _ in answer },
+                                      marker: InFlightMarker(directory: directory))
+            async let stopped = AppQuitControl.stop(tool: "sccache", actions: actions)
+            while actions.pending == nil { await Task.yield() }
+            guard let request = actions.pending else { throw CheckFailure("no question") }
+            try check(request.title == "Stop sccache?" && request.message == "The next Rust build starts it again.", request.title)
+            actions.confirm(request)
+            let result = await stopped
+            try check(result == isGone, "\(answer)")
+        }
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, stopTool: { _ in .stopped },
+                                  marker: InFlightMarker(directory: directory))
+        async let declined = AppQuitControl.stop(tool: "sccache", actions: actions)
+        while actions.pending == nil { await Task.yield() }
+        actions.cancel()
+        let result = await declined
+        try check(!result, "Cancel stops nothing")
+    }
+}

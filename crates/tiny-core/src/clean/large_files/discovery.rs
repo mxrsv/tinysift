@@ -689,6 +689,12 @@ fn skips_hidden_folder(path: &Path, name: &str, home: &Path) -> bool {
             })
 }
 
+/// True for a visible folder the walk goes into: not hidden, not an app's
+/// own item, not a package, a library or build output.
+pub(crate) fn enters_folder(path: &Path, name: &str, home: &Path) -> bool {
+    !name.starts_with('.') && owner_of_folder(path).is_none() && !skips_folder(path, name, home)
+}
+
 /// True when the walk does not go into this folder (NL1).
 fn skips_folder(path: &Path, name: &str, home: &Path) -> bool {
     if BUILD_OUTPUT_NAMES.contains(&name) {

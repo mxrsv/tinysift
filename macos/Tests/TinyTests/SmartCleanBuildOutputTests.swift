@@ -251,6 +251,12 @@ import TinyEngine
         try check(message().contains(CleanCopy.rebuildsAgain), "caches and packages do: \(message())")
         clean.toggle(candidate: "pc-loose")
         try check(!message().contains(CleanCopy.rebuildsAgain), "a virtualenv does not: \(message())")
+        // The Projects sheet's own confirmation reads the preview.
+        await clean.requestPreview()?.value
+        try check(clean.preview?.items.contains { $0.candidateId == "pc-loose" } == true && clean.previewComesBackChanged, "nor in the Projects confirmation")
+        clean.toggle(candidate: "pc-loose")
+        await clean.requestPreview()?.value
+        try check(clean.preview != nil && !clean.previewComesBackChanged, "which says so again without it")
     }
 
     private static func rowsSayWhatCoreWentBy() throws {
