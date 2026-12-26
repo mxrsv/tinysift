@@ -46,7 +46,7 @@ struct BoardReview: Equatable {
         /// The catalogue's safety pill (`CleanCatalog.Card.pill`), in small gray text; red when it cannot be undone (D30).
         let pill: String
         let pillWarns: Bool
-        /// What the tick takes, with its mark: the ticked part when partly ticked, the whole otherwise (`SmartCleanResultRow.figure`).
+        /// What the group's figure counts, with its mark: the ticked part when partly ticked, the whole otherwise (`SmartCleanResultRow.figure`).
         let figure: String
         let figureSpoken: String
         /// "of 12.1 GB" when partly ticked.
@@ -55,6 +55,8 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
+        /// All it holds asks for a tick of its own (`Not in git` alone) and nothing is ticked: its box opens and closes the row.
+        var opensToTick = false
         /// What the group is, the catalogue's sentence; nil while an app in use takes its line.
         var about: String?
         /// The last scan left sandboxed apps out of it.
@@ -154,8 +156,9 @@ struct BoardReview: Equatable {
     var unread: [String] = []
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
-    /// Select all's box: on when every group is, off when none has anything ticked, mixed otherwise (`SmartCleanRefreshResults.allCheck`);
-    /// nil when there is nothing to tick (a kept scan, no groups, only projects in use). Locked by `locked`, as the rows' ticks are.
+    /// Select all's box: on when all it takes is ticked, off when no group has anything ticked, mixed otherwise
+    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `Not in git`).
+    /// Locked by `locked`, as the rows' ticks are.
     var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.
     var scanning = false
@@ -413,7 +416,8 @@ struct BoardReview: Equatable {
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
             let about: String? = if GroupReasonsSwitch.isOn, case .caption(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
-                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse, about: about)
+                       figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
+                       opensToTick: row.groupClick == .nothing && row.check == .off, about: about)
         }
         let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))

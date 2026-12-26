@@ -33,7 +33,7 @@ extension Main {
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
-             settingsGeneralApproval = "settings-general-approval"
+             settingsGeneralApproval = "settings-general-approval", settingsTab = "settings-tab"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
