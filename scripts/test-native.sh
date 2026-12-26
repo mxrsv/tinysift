@@ -604,6 +604,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/ClickFocus.swift"

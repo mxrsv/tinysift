@@ -356,13 +356,13 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystem: BoardSystem {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading)
+                    awaitsDisk: awaitsDiskReading, measuring: boardMeasuring)
     }
 
     fileprivate func boardTools(now: Date) -> BoardTools {
         BoardTools(listed: NavigationSections.listed, found: boardToolsFound, docker: boardDocker,
                    dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
-                   largeFilesFloor: largeFiles.floorShort, now: now)
+                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, now: now)
     }
 
     /// CLEAN's strip (D258): Projects, then Smart Clean.

@@ -401,9 +401,8 @@ final class AppState {
     /// What a folder left behind in core, in order (a stopped scan ending, its results' discard): the next folder scan waits for it, so it
     /// never meets a slot still held or has its results cleared.
     @ObservationIgnored var folderDiscard: Task<Void, Never>?
-    /// The running folder scan of each page, for the work that must wait for it to end in core.
+    /// Smart Clean's running folder scan, for the work that must wait for it to end in core.
     @ObservationIgnored var smartCleanFolderScan: Task<Void, Never>?
-    @ObservationIgnored var duplicatesFolderScan: Task<Void, Never>?
     /// A folder's Smart Clean state left with ✕ while it scanned: core holds Smart Clean's scan slot until that scan ends, when its
     /// `phase` leaves `.scanning`.
     var smartCleanFolderLeaving: CleanState?

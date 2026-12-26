@@ -37,17 +37,20 @@ import TinyEngine
     static func caption(_ docker: DockerState, now: Date) -> String {
         switch docker.phase {
         case .idle: return "Not scanned yet"
-        case .scanning: return "Scanning…"
+        case .scanning: return docker.report.map { scanned($0, docker, now: now) } ?? "Scanning…"
         case .failed: return "Scan failed"
-        case .ready(let report):
-            let runtime = DockerModel.runtimeName(report.runtime)
-            guard let at = docker.scannedAt else { return runtime }
-            return "\(runtime) · scanned \(CleanLastScan.age(of: at, at: now))"
+        case .ready(let report): return scanned(report, docker, now: now)
         case .unavailable(let scan):
             // The body's title says what is wrong; the caption names the runtime alone where there is one (D119).
             if case .notRunning(let runtime, _, _) = scan { return DockerModel.runtimeName(runtime) }
             return ""
         }
+    }
+
+    private static func scanned(_ report: FfiDockerReport, _ docker: DockerState, now: Date) -> String {
+        let runtime = DockerModel.runtimeName(report.runtime)
+        guard let at = docker.scannedAt else { return runtime }
+        return "\(runtime) · scanned \(CleanLastScan.age(of: at, at: now))"
     }
 
     /// What Docker holds now: the scan's total, less what a removal freed. An image's layers can stay in the build cache, so the rows that
@@ -263,7 +266,7 @@ import TinyEngine
         guard !rows.isEmpty else { return nil }
         let dated = images.filter { $0.id.hasPrefix("i:") && !$0.old }.allSatisfy(\.recent)
         let all = rows.allSatisfy { docker.ticks.contains($0.id) }
-        return Old(rest: dated ? "Recent or in use" : "Other images", note: "\(rows.count) · \(CleanFigure.sizeText(DockerModel.bytes(rows)))", button: docker.frozen ? nil : all ? "Deselect All" : "Select All")
+        return Old(rest: dated ? "Recent or in use" : "Other images", note: "\(rows.count) · \(CleanFigure.sizeText(DockerModel.bytes(rows)))", button: docker.ticksLocked ? nil : all ? "Deselect All" : "Select All")
     }
 
     private static func row(_ row: DockerModel.Row, docker: DockerState) -> Row {
@@ -279,7 +282,7 @@ import TinyEngine
             case .stays: control = .none
             case .running, .needs: control = .mark(.locked)
             // After a run or a failure nothing more can be ticked: an unticked box goes.
-            case nil: control = docker.frozen && !ticked ? .none : .tick(on: ticked, locked: docker.frozen || mark != nil)
+            case nil: control = docker.frozen && !ticked ? .none : .tick(on: ticked, locked: docker.ticksLocked || mark != nil)
             }
         }
         return Row(id: row.id, name: row.name, detail: row.detail, words: DockerModel.words(row, mark: mark), size: DockerModel.size(row),
@@ -309,7 +312,8 @@ import TinyEngine
             return Result(mark: .running, title: "Removed so far \(CleanFigure.sizeText(removedSoFar))",
                           detail: "of \(DockerModel.mark(picked).write(CleanFigure.sizeText(DockerModel.bytes(picked)))) selected", stopping: docker.stopping)
         }
-        guard let done = docker.done else { return nil }
+        // A new scan ends the last removal's line.
+        guard !docker.isScanning, let done = docker.done else { return nil }
         // The engine may be gone before the size after is read: then the rows removed are all that is known.
         var words = [done.freed.map { "\(CleanFigure.sizeText($0)) freed inside Docker" }
                      ?? "Removed from Docker, at least \(CleanFigure.sizeText(removedSoFar))"]
@@ -335,6 +339,11 @@ import TinyEngine
     static func footer(_ docker: DockerState, rows: [DockerModel.Row], picked: [DockerModel.Row]) -> Footer {
         if docker.cleaning {
             return Footer(words: docker.scanHeld ?? "", title: cleanTitle(picked), enabled: false, scansAgain: false, help: docker.scanHeld)
+        }
+        if docker.keepsList {
+            let ended = docker.done != nil || docker.spent
+            return Footer(words: CleanCopy.waitForScan, title: ended ? scanAgain : cleanTitle(picked), enabled: false, scansAgain: ended,
+                          help: CleanCopy.waitForScan)
         }
         if docker.done != nil || docker.spent {
             let held = docker.scanHeld

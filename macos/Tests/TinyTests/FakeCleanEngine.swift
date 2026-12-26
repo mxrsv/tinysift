@@ -159,8 +159,19 @@ actor FakeCleanEngine: CleanEngine {
     /// What the Projects page's grouping returns (`cleanProjects`).
     private var scriptedProjects: [FfiProject] = []
     func useProjects(_ projects: [FfiProject]) { scriptedProjects = projects }
+    private var holdsProjects = false
+    private var projectsError: FfiError?
+    /// The next groupings wait until they are stopped.
+    func holdProjects(_ holds: Bool) { holdsProjects = holds }
+    /// The next groupings fail with `error`; nil lets them answer again.
+    func failProjects(_ error: FfiError?) { projectsError = error }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] {
         callLog.append("projects")
+        if holdsProjects {
+            while !token.isCancelled() { try await Task.sleep(for: .milliseconds(5)) }
+            throw FfiError.Cancelled
+        }
+        if let projectsError { throw projectsError }
         return scriptedProjects
     }
     func failPreview(with error: FfiError?) { previewError = error }

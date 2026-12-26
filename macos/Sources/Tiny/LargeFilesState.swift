@@ -64,8 +64,13 @@ final class LargeFilesState {
     /// How many files the running move is taking to the Trash; nil outside a move (a preview or an Undo is not one). UR-L1's notice
     /// shows while it is set and the move's own result replaces it.
     private(set) var moving: Int?
+    /// How many of them the move is through, from core's progress.
+    private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
     private(set) var stopping = false
+    /// The running scan keeps the last list on the page, to look at only, until it finishes (D291): off with `RunningStatesSwitch`, on a
+    /// first scan, over an empty list, and for another folder.
+    private(set) var keepsList = false
     /// Entries the running scan has looked at, from core's progress (status-display SR7); 0 before the first report.
     private(set) var checked: UInt64 = 0
     /// The latest move, until the next scan: what it did, with Undo while core still holds it.
@@ -149,14 +154,16 @@ final class LargeFilesState {
         beforeScan = phase == .found ? BeforeScan(root: root, found: found, picked: picked, scannedAt: scannedAt, filter: filter, focusedID: focusedID,
                                                   lastMove: lastMove, notice: notice, problem: ownProblem, emptyTrashRefused: emptyTrashRefused) : nil
         // The home itself is the whole scan.
-        root = folder == NSHomeDirectory() ? nil : folder
+        let next = folder == NSHomeDirectory() ? nil : folder
+        keepsList = RunningStatesSwitch.isOn && phase == .found && !found.isEmpty && next == root
+        root = next
         supersede()
         let id = generation
         let token = CancellationToken()
         self.token = token
         phase = .scanning
         let wider = LargeFilesWiderSwitch.isOn
-        clearList(wider: wider)
+        if keepsList { problem = ownProblem } else { clearList(wider: wider) }
         checked = 0
         let engine = engine
         let asked = root
@@ -173,6 +180,9 @@ final class LargeFilesState {
                     clearList(wider: wider)
                 } else if generation != id {
                     return
+                } else if keepsList {
+                    keepsList = false
+                    clearList(wider: wider)
                 }
                 beforeScan = nil
                 found = scan.files
@@ -267,6 +277,18 @@ final class LargeFilesState {
     private func end(with outcome: Phase) {
         guard let before = beforeScan else { phase = outcome; return }
         beforeScan = nil
+        // A list kept on the page is still there, with whatever the person opened or filtered while the scan ran.
+        if !keepsList { restore(before) }
+        keepsList = false
+        if case .failed(let message) = outcome {
+            let line = [before.problem, message == Self.busyMessage ? message : Self.rescanFailed(message)].compactMap { $0 }.joined(separator: " · ")
+            problem = line
+            failedScan = (line, before.problem)
+        }
+        phase = .found
+    }
+
+    private func restore(_ before: BeforeScan) {
         root = before.root
         found = before.found
         picked = before.picked
@@ -277,12 +299,6 @@ final class LargeFilesState {
         notice = before.notice
         problem = before.problem
         emptyTrashRefused = before.emptyTrashRefused
-        if case .failed(let message) = outcome {
-            let line = [before.problem, message == Self.busyMessage ? message : Self.rescanFailed(message)].compactMap { $0 }.joined(separator: " · ")
-            problem = line
-            failedScan = (line, before.problem)
-        }
-        phase = .found
     }
 
     /// A scan that failed over an earlier list, which stays.
@@ -304,22 +320,25 @@ final class LargeFilesState {
 
     // MARK: Picks
 
+    /// The picks wait while a move, a preview or an Undo runs, and while a scan reads the disk again under the kept list.
+    var ticksLocked: Bool { isWorking || isScanning }
+
     func isPicked(_ id: String) -> Bool { picked.contains(id) }
 
     func toggle(_ id: String) {
         // Only a row the list shows; a pick a filter hides is cleared with Clear or after Show.
-        guard !isWorking, sections.contains(where: { $0.files.contains { $0.id == id && !$0.isElsewhere } }) else { return }
+        guard !ticksLocked, sections.contains(where: { $0.files.contains { $0.id == id && !$0.isElsewhere } }) else { return }
         if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
     }
 
     /// Picks every row of the group, or clears them when they are all picked already.
     func togglePickAll(_ group: LargeFilesGroup) {
-        guard !isWorking, group.canPickAll, let section = sections.first(where: { $0.group == group }) else { return }
+        guard !ticksLocked, group.canPickAll, let section = sections.first(where: { $0.group == group }) else { return }
         let ids = Set(section.files.map(\.id))
         if section.allPicked { picked.subtract(ids) } else { picked.formUnion(ids) }
     }
 
-    func clearPicks() { if !isWorking { picked = [] } }
+    func clearPicks() { if !ticksLocked { picked = [] } }
 
     // MARK: Details
 
@@ -470,10 +489,16 @@ final class LargeFilesState {
         isWorking = true
         holdsActionGuard = true
         moving = preview.items.count
+        movedSoFar = 0
         notice = nil
         problem = nil
         emptyTrashRefused = false
-        let relay = ProgressRelay { _ in }
+        let relay = ProgressRelay { update in
+            Task { @MainActor [weak self] in
+                guard let self, let total = self.moving, update.operation == "trash" else { return }
+                movedSoFar = min(total, max(movedSoFar, Int(clamping: update.completed)))
+            }
+        }
         return Task {
             defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false; moving = nil; stopping = false }
             do {
@@ -507,7 +532,7 @@ final class LargeFilesState {
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.
-    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && !isEndingScan && !actions.isRunning && scanElsewhere() == nil }
+    var canUndo: Bool { lastMove?.moveID != nil && !isBusy && !actions.isRunning && scanElsewhere() == nil }
 
     // MARK: Undo
 

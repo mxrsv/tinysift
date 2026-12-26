@@ -66,10 +66,13 @@ final class DockerState {
     }
 
     var report: FfiDockerReport? {
-        if case .ready(let report) = phase { report } else { nil }
+        if case .ready(let report) = phase { report } else if isScanning { kept } else { nil }
     }
 
     var isScanning: Bool { phase == .scanning }
+    /// The report the running scan will replace, to look at only (D291); nil with `RunningStatesSwitch` off and over no list.
+    private var kept: FfiDockerReport?
+    var keepsList: Bool { isScanning && kept != nil }
 
     /// Why Scan Again is off.
     var scanHeld: String? {
@@ -80,12 +83,15 @@ final class DockerState {
 
     /// Why Clean is off, apart from having nothing ticked.
     var cleanHeld: String? {
+        if isScanning { return CleanCopy.waitForScan }
         if done != nil || spent { return "Scan again to remove more" }
         if actions.isRunning { return CleanCopy.waitForAction }
         return writeElsewhere().map(RunningScan.waitFor) ?? scanElsewhere()
     }
 
     var frozen: Bool { cleaning || done != nil || spent }
+    /// A frozen list, or one a running scan is about to replace.
+    var ticksLocked: Bool { frozen || isScanning }
 
     var rows: [DockerModel.Row] { report.map { DockerModel.rows($0, ticks: ticks) } ?? [] }
 
@@ -105,19 +111,26 @@ final class DockerState {
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard scanHeld == nil else { return nil }
+        kept = RunningStatesSwitch.isOn ? report : nil
         phase = .scanning
+        problem = nil
+        if kept == nil { clearList() }
+        return Task { await read() }
+    }
+
+    private func clearList() {
+        kept = nil
         scannedAt = nil
         marks = [:]
         done = nil
-        problem = nil
         spent = false
         ticks = []
-        return Task { await read() }
     }
 
     private func read() async {
         do {
             let scan = try await engine.dockerScan()
+            clearList()
             if case .ready(let report) = scan {
                 ticks = DockerModel.settled(DockerModel.startingTicks(report).union(carriedRows(report)), in: report)
                 carried = nil
@@ -127,7 +140,14 @@ final class DockerState {
                 phase = .unavailable(scan)
             }
         } catch {
-            phase = .failed(ActionCopy.describe(error))
+            if let earlier = kept {
+                // Core keeps its report until a scan answers, so the list is still the one a removal names.
+                kept = nil
+                phase = .ready(earlier)
+                problem = LargeFilesState.rescanFailed(ActionCopy.describe(error))
+            } else {
+                phase = .failed(ActionCopy.describe(error))
+            }
         }
     }
 
@@ -138,20 +158,20 @@ final class DockerState {
     }
 
     func toggle(_ id: String) {
-        guard !frozen, let report, rows.contains(where: { $0.id == id && $0.lock == nil }) else { return }
+        guard !ticksLocked, let report, rows.contains(where: { $0.id == id && $0.lock == nil }) else { return }
         ticks = DockerModel.settled(ticks.symmetricDifference([id]), in: report)
     }
 
     /// The kind's header tick: all its open rows, or none. Volumes have none (DK4).
     func toggle(kind: DockerModel.Kind) {
-        guard !frozen, let report, kind != .volumes else { return }
+        guard !ticksLocked, let report, kind != .volumes else { return }
         let open = Set(rows.filter { $0.kind == kind && $0.lock == nil }.map(\.id))
         ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
     }
 
     /// `Select All` over the old images: all of them, or none.
     func toggleOldImages() {
-        guard !frozen, let report else { return }
+        guard !ticksLocked, let report else { return }
         let open = Set(rows.filter { $0.old && $0.lock == nil }.map(\.id))
         ticks = DockerModel.settled(open.isSubset(of: ticks) ? ticks.subtracting(open) : ticks.union(open), in: report)
     }
@@ -170,7 +190,7 @@ final class DockerState {
     @discardableResult
     func remove(_ picked: [DockerModel.Row], generation: UInt64) -> Task<Void, Never>? {
         // The scan may have been replaced while the dialog was up.
-        guard !frozen, scanElsewhere() == nil, report?.generation == generation else { return nil }
+        guard !ticksLocked, scanElsewhere() == nil, report?.generation == generation else { return nil }
         let objects = picked.flatMap(\.objects)
         let marker = UUID()
         let summary = "Remove \(objects.count) items from Docker"

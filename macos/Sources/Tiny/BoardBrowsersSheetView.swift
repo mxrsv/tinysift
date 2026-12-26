@@ -69,7 +69,7 @@ struct BoardBrowsersSheetView: View {
     }
 
     var body: some View {
-        let page = browsers.page
+        let page = browsers.keepsList ? browsers.settledPage : browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
@@ -80,9 +80,10 @@ struct BoardBrowsersSheetView: View {
                             scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
+                if segment != .tabs, let rescan = browsers.rescan { BoardToolRescan(rescan: rescan) }
                 switch segment {
                 case .clean: cleanSegment(page, sheet)
-                case .extensions: extensionsSegment(page)
+                case .extensions: extensionsSegment(page).boardKept(browsers.keepsList)
                 case .tabs: tabsSegment(page)
                 }
             } else if let shownKept {
@@ -164,6 +165,7 @@ struct BoardBrowsersSheetView: View {
                 .padding(.bottom, Theme.Space.s2)
             }
         }
+        .boardKept(browsers.keepsList)
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
                         nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }

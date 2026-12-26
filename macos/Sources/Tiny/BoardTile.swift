@@ -111,7 +111,8 @@ struct BoardTile: View {
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
-            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
+            // A tile with no round button (a tool at work, D290) gives its bar the whole width.
+            .padding(.trailing, BoardLayout.tileSideInset + (content.hasRoundButton ? BoardLayout.goButton + BoardLayout.gap : 0))
             .padding(.bottom, BoardLayout.tileInset)
         }
         .overlay(alignment: .bottomLeading) {

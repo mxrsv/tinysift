@@ -28,6 +28,12 @@ enum DisplayPreviews {
     }
 }
 
+/// Holds a fixture's scans from the moment a scene says so: its first scan lists the files, the next one runs until it is stopped.
+actor DisplayScanHold {
+    private(set) var holds = false
+    func hold() { holds = true }
+}
+
 /// Display-only Large Files answers: a scan finds the fixture files, a preview lists the asked ones, a move reports each as in the
 /// Trash (nothing is touched) and Undo reports each as put back.
 struct DisplayLargeFilesEngine: LargeFilesEngine {
@@ -35,6 +41,8 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     var unreadable: [String] = []
     /// The scan reports 18,420 entries, then waits until it is stopped.
     var held = false
+    /// The same wait for a scan after the first (`board-large-files-rescanning`).
+    var rescans: DisplayScanHold?
     /// Look v2's worst case: huge figures, long names, one group far past its limit, a kind with no file.
     var worst = false
     /// UTM is open: group 5's panel says so (look v2, mock `elsewhere_run`).
@@ -175,7 +183,8 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
 
     func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
-        if held {
+        let waits = await rescans?.holds ?? false
+        if held || waits {
             for completed: UInt64 in [0, 18_420] {
                 progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,
                                                           category: nil, currentCategory: nil))

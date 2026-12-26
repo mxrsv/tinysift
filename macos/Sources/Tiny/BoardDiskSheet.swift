@@ -113,6 +113,7 @@ struct BoardDiskSheetView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let notice { noticeLine(notice) }
+            if let rescan = sheet.rescan { BoardToolRescan(rescan: rescan) }
             // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`). A body with no rows has
             // nothing to scroll: its words stand in the middle of the room under the summary.
             if centred {
@@ -129,6 +130,7 @@ struct BoardDiskSheetView: View {
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
                 .lookTableScroll(rows: rowCount)
+                .boardKept(sheet.rescan != nil)
             }
         }
         // A row left by a click (a level opened) never gets its hover's end: its part goes dark with the list it was in.
@@ -851,8 +853,11 @@ struct BoardDiskSheetHost: View {
                 if isFolder {
                     if state.storage.scanAgain() != nil { stopGuard.started() }
                 } else {
-                    parentGroup = nil
-                    level = .disk
+                    // The kept measurement stays at the level it was read at (D291).
+                    if !RunningStatesSwitch.isOn {
+                        parentGroup = nil
+                        level = .disk
+                    }
                     if breakdown.measure() != nil { stopGuard.started() }
                 }
             },

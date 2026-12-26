@@ -236,7 +236,9 @@ final class DuplicatesState {
     @ObservationIgnored private let actions: ActionState
     @ObservationIgnored private let now: () -> Date
     /// What the page showed before a scan: Stop puts it back (R10).
-    @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup])?
+    @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup], root: String?, problem: String?)?
+    /// The line a failed scan left over the earlier list, and that list's own line, so a second failure never repeats the first.
+    @ObservationIgnored private var failedScan: (line: String, earlier: String?)?
     /// The groups as they were before the last move: Undo lists the copies it put back again.
     @ObservationIgnored private var beforeMove: [DuplicatesGroup] = []
     /// The copies the last move took (`group/member`) that Undo has not put back.
@@ -251,7 +253,28 @@ final class DuplicatesState {
     }
 
     var isScanning: Bool { phase == .scanning }
-    var isBusy: Bool { isScanning || isWorking }
+    /// A scan, a preview, a move or an Undo of this screen is running, or core still ends the scan Stop was pressed on.
+    var isBusy: Bool { isScanning || isWorking || isEndingScan }
+    /// The stopped scan core has not answered yet, by its generation, while the page shows what stood before it: core would refuse a
+    /// move or an Undo as busy until then.
+    private var endingScan: Int?
+    var isEndingScan: Bool { endingScan != nil }
+    /// The scan core runs for this state now, stopped or not; it ends when core has answered.
+    var scanInCore: Task<Void, Never>? { isScanning || isEndingScan ? inFlight : nil }
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    /// The running scan stands over the last list, which stays on the page to look at only (D291).
+    var keepsList: Bool {
+        guard RunningStatesSwitch.isOn, isScanning, !groups.isEmpty, let before = beforeScan, before.root == root else { return false }
+        return Self.listing(before.phase)
+    }
+
+    private static func listing(_ phase: Phase) -> Bool {
+        switch phase {
+        case .results, .done, .empty: true
+        case .notScanned, .scanning, .confirming, .moving, .failed: false
+        }
+    }
+
     /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
     @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     var scanBlocked: Bool { runsBesideWrite() ? isBusy : writeBlocked }
@@ -260,7 +283,7 @@ final class DuplicatesState {
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
-    var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking }
+    var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking && !isEndingScan }
 
     // MARK: Scan
 
@@ -274,12 +297,15 @@ final class DuplicatesState {
     @discardableResult
     func scan(in folder: String?) -> Task<Void, Never>? {
         guard !scanBlocked, phase != .confirming, phase != .moving else { return nil }
+        let earlierRoot = root
         root = folder == NSHomeDirectory() ? nil : folder
         supersede()
         let id = generation
         let token = CancellationToken()
         self.token = token
-        beforeScan = (phase, groups)
+        let ownProblem = problem != nil && problem == failedScan?.line ? failedScan?.earlier : problem
+        failedScan = nil
+        beforeScan = (phase, groups, earlierRoot, ownProblem)
         phase = .scanning
         progress = DuplicatesProgress()
         problem = nil
@@ -289,21 +315,41 @@ final class DuplicatesState {
         let task = Task {
             do {
                 let scan = try await engine.duplicatesScan(root: asked, token: token, progress: relay)
-                guard generation == id else { return }
+                if endingScan == id {
+                    // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
+                    // the list Stop gave back would no longer move anything.
+                    endingScan = nil
+                    root = asked
+                } else if generation != id {
+                    return
+                }
                 take(scan)
             } catch {
+                if endingScan == id { endingScan = nil }
                 guard generation == id else { return }
                 if case .Cancelled = error as? FfiError { restoreBeforeScan(); return }
+                if keepsList {
+                    let message = Self.scanFailure(error)
+                    restoreBeforeScan()
+                    let earlier = problem
+                    let line = [earlier, message == DuplicatesCopy.busyMessage ? message : LargeFilesState.rescanFailed(message)]
+                        .compactMap { $0 }.joined(separator: "\n")
+                    problem = line
+                    failedScan = (line, earlier)
+                    return
+                }
                 beforeScan = nil
                 phase = .failed(message: Self.scanFailure(error))
             }
         }
+        inFlight = task
         return task
     }
 
     /// Stop: the scan ends and keeps nothing; the list shown before stays (R10).
     func cancel() {
         guard isScanning else { return }
+        if let before = beforeScan, Self.listing(before.phase) { endingScan = generation }
         supersede()
         restoreBeforeScan()
     }
@@ -312,6 +358,9 @@ final class DuplicatesState {
         let before = beforeScan
         beforeScan = nil
         groups = before?.groups ?? []
+        problem = before?.problem
+        // A first scan stopped keeps its folder for the next one.
+        if let before, Self.listing(before.phase) { root = before.root }
         phase = before?.phase ?? .notScanned
         if phase == .scanning { phase = .notScanned }
     }
@@ -461,7 +510,7 @@ final class DuplicatesState {
 
     /// › or Return on a row: the modal shows the group's copies. It opens on a finished run's read-only list too.
     func openDetails(_ id: String) {
-        guard groups.contains(where: { $0.id == id }), phase != .scanning, phase != .moving else { return }
+        guard groups.contains(where: { $0.id == id }), phase != .scanning || keepsList, phase != .moving else { return }
         detailsGroup = id
     }
 
@@ -686,7 +735,7 @@ final class DuplicatesState {
 
     // MARK: Undo (R9)
 
-    var canUndo: Bool { lastRun?.moveID != nil && !isWorking && !actions.isRunning && scanElsewhere() == nil }
+    var canUndo: Bool { lastRun?.moveID != nil && !isBusy && !actions.isRunning && scanElsewhere() == nil }
 
     /// Puts the last move's copies back; each copy whose links are all back is listed again, with no tick.
     @discardableResult
