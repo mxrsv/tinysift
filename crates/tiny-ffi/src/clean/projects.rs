@@ -12,7 +12,7 @@ use tiny_core::clean::projects::{
 };
 use tiny_core::clean::scan_context::ScanContext;
 
-use super::{app_runner, CleanScope, FfiCleanCategory};
+use super::{app_runner, CleanScope, FfiCleanCategory, FfiEvidence};
 use crate::session::CancellationToken;
 use crate::{FfiError, TinySession};
 
@@ -45,6 +45,10 @@ pub struct FfiProjectOutput {
     pub size_bytes: u64,
     pub kept_reason: Option<String>,
     pub in_use_by: Option<String>,
+    /// Do not tick it for the user, however long the project slept: nothing
+    /// brings it back quickly or exactly, or its files were changed by hand.
+    #[uniffi(default = false)]
+    pub unticked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -95,6 +99,7 @@ impl From<Project> for FfiProject {
                     size_bytes: o.size,
                     kept_reason: o.kept,
                     in_use_by: o.in_use_by,
+                    unticked: o.unticked,
                 })
                 .collect(),
             total_bytes: project.total_bytes,
@@ -122,6 +127,14 @@ fn inputs(categories: &[FfiCleanCategory]) -> (Vec<OutputInput>, Vec<(PathBuf, S
                 key: c.id.clone(),
                 size: c.size_bytes,
                 in_use_by: c.in_use_by.clone(),
+                unticked: c.evidence.iter().any(|fact| {
+                    matches!(
+                        fact,
+                        FfiEvidence::HardToRestore
+                            | FfiEvidence::EditedInside
+                            | FfiEvidence::JobMayNeedIt
+                    )
+                }),
                 source: if derived {
                     Source::DerivedData(derived_data_workspace(&path))
                 } else {
@@ -247,6 +260,25 @@ mod tests {
     }
 
     #[test]
+    fn output_core_never_ticks_says_so() {
+        let mut found = category(
+            "build-folders",
+            &[
+                ("d1-0", "/p/a/.next"),
+                ("d1-1", "/p/a/vendor"),
+                ("d1-2", "/p/a/deps"),
+            ],
+            &[],
+        );
+        found.candidates[0].evidence = vec![FfiEvidence::NotGitRepo];
+        found.candidates[1].evidence = vec![FfiEvidence::HardToRestore];
+        found.candidates[2].evidence = vec![FfiEvidence::EditedInside];
+        let (outputs, _) = inputs(&[found]);
+        let unticked: Vec<_> = outputs.iter().map(|o| o.unticked).collect();
+        assert_eq!(unticked, [false, true, true]);
+    }
+
+    #[test]
     fn a_project_reaches_swift_with_its_candidate_ids_and_kept_folders() {
         let project = Project {
             root: "/p/a".into(),
@@ -260,6 +292,7 @@ mod tests {
                     size: 10,
                     kept: None,
                     in_use_by: None,
+                    unticked: true,
                 },
                 tiny_core::clean::projects::ProjectOutput {
                     key: None,
@@ -268,6 +301,7 @@ mod tests {
                     size: 0,
                     kept: Some("git tracks files inside it".into()),
                     in_use_by: None,
+                    unticked: true,
                 },
             ],
             total_bytes: 10,
@@ -279,6 +313,7 @@ mod tests {
         };
         let ffi = FfiProject::from(project);
         assert_eq!(ffi.outputs[0].candidate_id.as_deref(), Some("d1-0"));
+        assert!(ffi.outputs[0].unticked);
         assert_eq!(ffi.outputs[1].candidate_id, None);
         assert_eq!(
             ffi.outputs[1].kept_reason.as_deref(),

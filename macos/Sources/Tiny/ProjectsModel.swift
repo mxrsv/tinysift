@@ -105,12 +105,13 @@ enum ProjectsModel {
         project.outputs.filter { $0.candidateId != nil && $0.keptReason == nil }
     }
 
-    /// What a scan ticks for the user (D5): a proven sleeping project's folders, never one a running process holds. A project
+    /// What a scan ticks for the user (D5): a proven sleeping project's folders, never one a running process holds or one core
+    /// never ticks (`unticked`: slow or impossible to restore as it was, or changed by hand). A project
     /// outside git, with git unable to answer, active, or kept is ticked by hand. No scan ticks a worktree.
     static func initialTicks(_ projects: [FfiProject]) -> Set<String> {
         var ids = Set<String>()
         for project in projects where project.sleeping && project.activityProven {
-            for output in cleanable(project) where output.inUseBy == nil { output.candidateId.map { _ = ids.insert($0) } }
+            for output in cleanable(project) where output.inUseBy == nil && !output.unticked { output.candidateId.map { _ = ids.insert($0) } }
         }
         return ids
     }
