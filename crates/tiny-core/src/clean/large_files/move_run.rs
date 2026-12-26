@@ -22,6 +22,7 @@ use crate::clean::checked_execute::{
 };
 use crate::clean::failure_cause::{skip_failure, trash_failure, Failure};
 use crate::clean::finder_trash::{Trash, TrashError};
+use crate::clean::folder_listing::FolderListing;
 use crate::clean::fs_safe::PathFingerprint;
 use crate::clean::open_files::OpenFiles;
 use crate::clean::private_size::private_allocated_bytes;
@@ -52,6 +53,17 @@ pub struct PlannedMove {
     /// fingerprint says nothing of a file deep inside, so it is read again
     /// right before the move and must match.
     pub package: Option<PackageStamp>,
+    /// A folder that is a copy of another: both are listed again right before
+    /// the move, and one new, missing or changed entry in either skips it.
+    pub folder: Option<FolderCopy>,
+}
+
+/// A folder to move and the identical one that stays.
+#[derive(Debug, Clone)]
+pub struct FolderCopy {
+    pub listing: FolderListing,
+    pub keeper: PathBuf,
+    pub keeper_listing: FolderListing,
 }
 
 /// Everything a run needs besides the plan.
@@ -181,18 +193,26 @@ fn move_one(
     if let Err(reason) = policy_unchanged(ctx.policy) {
         return stop(reason, stopped);
     }
+    let skip = |reason: SkipReason| MoveResult {
+        failure: skip_failure(&reason),
+        ..untouched(planned, MoveOutcome::Skipped(reason))
+    };
     if let Err(reason) = check(planned, ctx) {
         // Stop during a long check: the check then knows nothing of the item.
         if is_cancelled(ctx) {
             return stop(StopReason::Cancelled, stopped);
         }
-        let failure = skip_failure(&reason);
-        return MoveResult {
-            failure,
-            ..untouched(planned, MoveOutcome::Skipped(reason))
-        };
+        return skip(reason);
     }
     let measured = private_allocated_bytes(path);
+    // After measuring, which reads the whole folder: a file saved into it
+    // meanwhile must not go along.
+    if let Err(reason) = check_package(planned, ctx).and_then(|()| check_folder(planned, ctx)) {
+        if is_cancelled(ctx) {
+            return stop(StopReason::Cancelled, stopped);
+        }
+        return skip(reason);
+    }
     // After the slow checks, which can take long enough for the rules to change.
     if let Err(reason) = policy_unchanged(ctx.policy) {
         return stop(reason, stopped);
@@ -236,6 +256,39 @@ fn is_cancelled(ctx: &MoveContext<'_>) -> bool {
     ctx.cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
 }
 
+/// A planned document package still holds what the scan saw.
+fn check_package(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    match &planned.package {
+        Some(package) if stamp(&planned.path, ctx.cancel).as_ref() != Ok(package) => {
+            Err(SkipReason::Changed)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// A planned folder still holds exactly what the scan compared, and so does
+/// the identical one that stays. The folder that goes is listed last, so only
+/// a change in the moment between its listing and the move goes unseen.
+fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    let Some(folder) = &planned.folder else {
+        return Ok(());
+    };
+    let device = home_device(Some(ctx.home))?;
+    let still = |path: &Path, listing: &FolderListing| {
+        FolderListing::read(path, ctx.home, device, None).as_ref() == Some(listing)
+    };
+    if folder.keeper.starts_with(&planned.path)
+        || !ancestors_are_real_dirs(&folder.keeper)
+        || !still(&folder.keeper, &folder.keeper_listing)
+    {
+        return Err(SkipReason::KeeperChanged);
+    }
+    if !still(&planned.path, &folder.listing) {
+        return Err(SkipReason::Changed);
+    }
+    Ok(())
+}
+
 /// The per-item validator, run immediately before each move.
 fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
     let path = planned.path.as_path();
@@ -258,11 +311,7 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     if PathFingerprint::of(&meta) != planned.fingerprint {
         return Err(SkipReason::Changed);
     }
-    if let Some(package) = &planned.package {
-        if stamp(path, ctx.cancel).as_ref() != Ok(package) {
-            return Err(SkipReason::Changed);
-        }
-    }
+    check_package(planned, ctx)?;
     // An iCloud eviction leaves the fingerprint as it was, so the keeper's
     // bytes being on this Mac is checked apart.
     if let Some((keeper, fingerprint)) = &planned.must_remain {

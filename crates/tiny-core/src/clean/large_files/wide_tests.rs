@@ -301,6 +301,27 @@ fn a_folder_named_build_is_skipped_only_in_a_project() {
     assert_eq!(home.paths(&home.scan()), ["Movies/build/cut.mov"]);
 }
 
+/// Smart Clean lists these folders, whatever their names; a file in one is
+/// never a second row here.
+#[test]
+fn what_smart_clean_proves_is_build_output_is_not_searched() {
+    let home = Home::new();
+    home.file("code/app/target-ci/debug/app.mov", 5);
+    home.small("code/app/target-ci/.rustc_info.json");
+    fs::write(
+        home.root.join("code/app/target-ci/CACHEDIR.TAG"),
+        "Signature: 8a477f597d28d172789f06886806bc55\n# created by cargo",
+    )
+    .unwrap();
+    home.file("code/game/cmake-build-debug/game.mov", 5);
+    home.small("code/game/cmake-build-debug/CMakeCache.txt");
+    home.file("Movies/cmake-build-debug/cut.mov", 5);
+    assert_eq!(
+        home.paths(&home.scan()),
+        ["Movies/cmake-build-debug/cut.mov"]
+    );
+}
+
 #[test]
 fn a_document_package_is_one_row_with_its_newest_change() {
     let home = Home::new();

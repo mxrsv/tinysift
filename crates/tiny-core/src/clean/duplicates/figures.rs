@@ -20,6 +20,8 @@ pub enum Lock {
     /// A hard link or a clone of it lies outside this group, and keeps its
     /// blocks.
     SharesBlocksOutside,
+    /// It lies in a folder of a folder group, and goes only with it.
+    InFolderGroup,
 }
 
 /// One member with the chosen keeper.
@@ -65,7 +67,9 @@ impl DuplicateGroup {
                 continue;
             }
             let links_met = 1 + member.other_links.len() as u64;
-            let lock = if member.nlink > links_met {
+            let lock = if member.in_folder_group {
+                Some(Lock::InFolderGroup)
+            } else if member.nlink > links_met {
                 Some(Lock::SharesBlocksOutside)
             } else {
                 match family_of(i) {

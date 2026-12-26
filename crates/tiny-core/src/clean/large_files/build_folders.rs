@@ -1,11 +1,15 @@
 //! Whether a folder named like build output is one (LW3): `build` in a
 //! project is Smart Clean's, `~/Movies/build` is the user's. The name alone
 //! decides only for the names nothing else uses; every other one needs a
-//! project file beside it or a marker its tool writes inside.
+//! project file beside it or a marker its tool writes inside. What Smart Clean
+//! itself proves to be build output is one too, so no file is in both lists.
 
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
+
+use crate::clean::providers::build_folders::proof_of;
+use crate::clean::providers::rust_targets::is_cargo_written;
 
 /// Names no person gives a folder of their own.
 const ALWAYS: &[&str] = &["node_modules", "__pycache__"];
@@ -114,6 +118,9 @@ pub(super) fn is_build_output<'a>(
     mut beside: impl Iterator<Item = &'a OsStr>,
 ) -> bool {
     if ALWAYS.contains(&name) {
+        return true;
+    }
+    if proof_of(folder).is_some() || is_cargo_written(folder) {
         return true;
     }
     let Some(rule) = RULES.iter().find(|rule| rule.name == name) else {

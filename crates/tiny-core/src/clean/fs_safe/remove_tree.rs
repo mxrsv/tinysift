@@ -130,7 +130,7 @@ impl Sink {
 
 /// Which file a removal may start from: the device and inode discovery
 /// fingerprinted. A root that is another file now is refused whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileIdentity {
     pub device: u64,
     pub inode: u64,

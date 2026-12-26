@@ -201,7 +201,9 @@ import TinyEngine
                     folder: item.detail ?? (!item.canReveal ? item.path : sharesFolder ? nil : shortFolder(folder(of: item.fullPath, home: home))),
                     size: item.size, path: item.canReveal ? item.fullPath : nil, showsCheckbox: tickable && item.canTick,
                     icon: .of(path: item.fullPath),
-                    tool: live[draft.id].flatMap { CleanCatalog.toolName(of: $0.id, engineLabel: $0.label) } ?? draft.name)
+                    // The leftovers' names say their tool already.
+                    tool: ToolLeftovers.name(categoryID: draft.id, path: item.fullPath) == nil
+                        ? live[draft.id].flatMap { CleanCatalog.toolName(of: $0.id, engineLabel: $0.label) } ?? draft.name : nil)
             }
             return Section(id: draft.id, name: draft.name, amount: draft.amount, kind: draft.kind, rows: rows, pool: draft.pool, members: draft.members,
                            refused: tickable ? live[draft.id].flatMap { refusedNote($0, items: draft.items, part: part) } : nil)

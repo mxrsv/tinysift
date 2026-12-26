@@ -14,6 +14,9 @@
 //! table in the app's feature-upgrades spec (UG-W4). Size ([`size`]):
 //! measured on request, cached by the worktree's `HEAD` and index times.
 
+pub mod history;
+pub mod ignored;
+mod json_file;
 pub mod repo;
 pub mod size;
 pub mod status;
@@ -99,6 +102,8 @@ pub struct ListInputs<'a> {
     pub home: &'a Path,
     /// The working directory of every process that could be read.
     pub working_directories: &'a [PathBuf],
+    /// The program file of every process that could be read.
+    pub running_programs: &'a [PathBuf],
     /// Sessions running now: their folders are remembered first, and one
     /// whose folder cannot be read locks every worktree.
     pub sessions: &'a [Sighting],
@@ -121,6 +126,7 @@ pub fn list(inputs: &ListInputs<'_>) -> Listing {
         runner: inputs.runner,
         home: inputs.home,
         busy: status::BusyFolders::new(inputs.working_directories),
+        running: status::RunningPrograms::new(inputs.running_programs),
         unreadable_session,
         now: inputs.now,
     };

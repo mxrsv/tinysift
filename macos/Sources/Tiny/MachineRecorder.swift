@@ -220,11 +220,12 @@ final class MachineRecorder {
     }
 
     /// A disk reading made elsewhere, after a clean or by the open window: the menu bar and the popover show it at once, without waiting
-    /// for the next `diskEvery` tick. A failed one keeps the last figure. The 24 hour samples keep their own pace.
+    /// for the next `diskEvery` tick. A failed one keeps the last figure. The 24 hour change ends at it too.
     func adopt(disk reading: FfiDiskCapacity?) {
         guard let reading else { return }
         disk = reading
         adoptedDisks &+= 1
+        recordDiskSample()
     }
 
     func sleep() {
@@ -306,7 +307,8 @@ final class MachineRecorder {
         await daySave?.value
     }
 
-    /// The disk read just made becomes a sample when ten minutes have passed since the last and Overview is on; no read of its own.
+    /// The disk reading just taken goes to the record while Overview is on, which keeps one as a sample about every ten minutes; no read
+    /// of its own.
     private func recordDiskSample() {
         guard regions.contains(.overview), let disk, StorageState.usedBytes(disk) != nil else { return }
         let sample = DiskSample(at: now(), free: disk.availableBytes, total: disk.totalBytes)

@@ -107,6 +107,20 @@ import TinyEngine
         try check(sheet.gap?.accessHelps == true, "two of them were not read")
         try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
 
+        let safari = FfiRefusedPath(path: "/c/safari", reason: "macOS keeps Safari's data private without Full Disk Access", needsAccess: true)
+        for items in [[], [T.candidate("br-1", size: 100, path: "/c/chrome")]] {
+            let (closed, _, done) = await scanned([T.category("browser-caches", candidates: items, refused: [safari])])
+            defer { done() }
+            let sheet = review(closed)
+            try check(sheet.gap?.groups.map(\.name) == ["Browser Caches"] && sheet.gap?.groups.first?.cause == .needsAccess && sheet.gap?.accessHelps == true,
+                      "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
+            // The release sheet's line and the Result sheet's, which draw no gap row.
+            try check(sheet.unread == ["Browser Caches"] && BoardResult.unread(clean: closed) == ["Browser Caches"], "both sheets name it: \(sheet.unread)")
+            let cards = SmartCleanCards.make(clean: closed, basis: closed.cachedHeadroomBasis).cards
+            try check(cards.allSatisfy { $0.available.mark == .exact }, "the other browsers' figure stays exact")
+            try check(sheet.emptySections.isEmpty && sheet.rows.count == items.count, "never as nothing to clean, and what was found keeps its row")
+        }
+
         let (read, _, end) = await scanned()
         defer { end() }
         try check(review(read).gap == nil, "a scan that read everything has no row")
@@ -488,7 +502,7 @@ extension BoardReviewTests {
     /// B4 (D103): Clean Inside from the Startup disk sheet opens Review in place with a crumb back to the disk, shows the folder chip,
     /// names the folder in confirmation, never changes the Smart Clean tile's figures, and Find Large Files Here follows the disk sheet.
     fileprivate static func folderSmartCleanOpensFromDiskAndKeepsTile() async throws {
-        let suite = "BoardReviewTests.folder.\(UUID().uuidString)"
+        let suite = "tinysift-board-review-folder-\(UUID().uuidString)"
         let store = UserDefaults(suiteName: suite)!
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {

@@ -242,7 +242,7 @@ import TinyEngine
                   "restore copy: Clean's moves skip Finder, so it never promises Put Back (RM3)")
         // AGENTS.md: a move to the Trash is never described as recoverable (Finder may empty it later).
         let trashCopy = [CleanCopy.restoreFromTrash, CleanCopy.reviewMovesToTrash, AgentWorktreesMoveCopy.explanation,
-                         LargeFilesDetails.trashSentence, ProjectsCleanCopy.worktreeSentence(.init(paths: ["/w1"], bytes: 1), toTrash: true),
+                         LargeFilesDetails.trashSentence, ProjectsCleanCopy.moveExplanation, CleanHistory.ignoredWarning,
                          PermissionCopy.finderConsent(blocked: false, removesForGood: false, emptiesTrash: false),
                          PermissionCopy.finderFacts.joined(separator: " "),
                          UninstallCopy.confirmation(app: "Cap", names: ["Cap.app", "Cap prefs"], bytes: 1, dataCount: 1).message]

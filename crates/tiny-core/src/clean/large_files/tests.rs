@@ -361,6 +361,7 @@ impl Run {
                 must_remain: None,
                 must_stay_unpacked: None,
                 package: None,
+                folder: None,
             })
             .collect()
     }
@@ -432,6 +433,40 @@ fn a_package_moves_only_while_it_holds_what_the_scan_saw() {
     }]);
     assert_eq!(back, [UndoOutcome::Restored]);
     assert!(packages[0].join("Media/take.wav").exists());
+}
+
+/// Saves a take into the package when asked who holds it: after the first
+/// look at what it holds, before the move.
+struct SavesWhenAsked;
+
+impl crate::clean::open_files::OpenFiles for SavesWhenAsked {
+    fn holder_inside(&self, path: &Path) -> Option<String> {
+        fs::write(path.join("Media/new.wav"), "x").unwrap();
+        None
+    }
+    fn running_from(&self, _path: &Path) -> crate::clean::open_files::Running {
+        crate::clean::open_files::Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> crate::clean::open_files::Running {
+        crate::clean::open_files::Running::Nobody
+    }
+}
+
+#[test]
+fn a_package_saved_into_during_the_checks_stays() {
+    let run = Run::new();
+    let package = run.fixture.home.join("Downloads/Song.logicx");
+    fs::create_dir_all(package.join("Media")).unwrap();
+    fs::write(package.join("Media/take.wav"), vec![7u8; MB]).unwrap();
+    let mut plan = run.plan(&[&package]);
+    plan[0].package = super::packages::stamp(&package, None).ok();
+    let trash = FakeTrash::new(&run.fixture);
+    let report = run.run_holding(&plan, &trash, &SavesWhenAsked, None);
+    assert_eq!(
+        report.results[0].outcome,
+        MoveOutcome::Skipped(SkipReason::Changed)
+    );
+    assert!(package.exists());
 }
 
 #[test]
