@@ -63,6 +63,7 @@ impl Home {
                 cloud_min_bytes: MB as u64,
             },
             last_used: used,
+            repos: None,
             now: self.now,
             claimed,
         };
@@ -83,6 +84,7 @@ impl Home {
                 cloud_min_bytes: MB as u64,
             },
             last_used: &NoLastUsed,
+            repos: None,
             now: self.now,
             claimed: &claimed,
         };
@@ -424,6 +426,7 @@ fn a_cancelled_walk_stops_and_a_finished_one_reports_done() {
             cloud_min_bytes: MB as u64,
         },
         last_used: &NoLastUsed,
+        repos: None,
         now: home.now,
         claimed: &claimed,
     };

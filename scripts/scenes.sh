@@ -32,13 +32,14 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   agents-sheet-session-popover board-session-popover-worst
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
-  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting board-review-locked board-result-unread board-empty-trash
-  board-review-items board-review-items-worst board-review-items-models board-review-build-output board-review-ask
+  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
+  board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
+  board-review-items board-review-items-worst board-review-items-models board-review-build-output
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
-  board-review-from-disk board-review-folder board-disk-after-clean board-result-stayed-open
+  board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
-  board-large-files-more board-large-files-from-disk
+  board-large-files-more board-large-files-from-disk board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree

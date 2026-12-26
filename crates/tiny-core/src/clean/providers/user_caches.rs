@@ -611,7 +611,7 @@ fn holds_tool_state(folder: &Path, name: &str) -> bool {
 
 /// System daemon caches (`com.apple.bird`, `CloudKit`, ...) are not the
 /// user's to clear.
-fn is_apple_cache(name: &str) -> bool {
+pub(super) fn is_apple_cache(name: &str) -> bool {
     name.get(..APPLE_PREFIX.len())
         .is_some_and(|p| p.eq_ignore_ascii_case(APPLE_PREFIX))
         || APPLE_FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(name))
@@ -619,7 +619,7 @@ fn is_apple_cache(name: &str) -> bool {
 
 /// Looks like a reverse-DNS bundle id. Checked before the name goes into a
 /// Spotlight query, so only `[A-Za-z0-9.-]` ever reaches it.
-fn is_bundle_id(name: &str) -> bool {
+pub(super) fn is_bundle_id(name: &str) -> bool {
     name.contains('.')
         && name
             .bytes()

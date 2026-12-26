@@ -159,7 +159,10 @@ import TinyEngine
             return "Report only. " + (CleanModelNames.reportOnly(categoryID: categoryID) ?? CleanCopy.reportOnly(reason))
         }
         if CleanState.isReportOnly(category) { return "Report only." }
-        if category.candidates.isEmpty { return CleanCopy.rowStatus(of: category) ?? "Nothing found." }
+        if category.candidates.isEmpty {
+            let leftOut = SandboxAndWebCaches.leftOut([category])
+            return CleanCopy.rowStatus(of: category) ?? (leftOut.isEmpty ? "Nothing found." : SandboxAndWebCaches.couldNotCheck(leftOut) + ".")
+        }
         return nil
     }
 
