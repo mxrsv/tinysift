@@ -9,13 +9,24 @@ import TinyEngine
 //   ScanLogSwitch       on in development and canary builds only
 //   CleanScanLog        one scan: its categories, their items, what was held, refused or unreadable, and how long each took
 //   CleanScanLogStore   the folder, one file per scan named by its start time, the last `kept` kept
+//   EngineLog.standard  the other scans and every change of the user's files (`EngineLog`), in `engine-logs` beside it
 
-/// Whether a scan writes its log: on in development and canary builds, where the Develop menu turns it off and on; never in a release.
+/// Whether scans and changes of the user's files write their logs: on in development and canary builds, where the Develop menu turns it off and on; never in a release.
 /// Checks set `override`.
 enum ScanLogSwitch {
     nonisolated(unsafe) static var override: Bool?
 
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.scanLog) }
+}
+
+extension EngineLog {
+    /// `~/Library/Application Support/<bundle id>/engine-logs/`; nil in a release. `Engine` asks from its own queues, so the menu's choice is
+    /// read from the defaults it is stored in, not from `DevFlags`, which belongs to the main thread.
+    static func standard() -> EngineLog? {
+        guard DevFlags.built, let runs = CleanRunReportStore.standard() else { return nil }
+        return EngineLog(directory: runs.directory.deletingLastPathComponent().appendingPathComponent("engine-logs", isDirectory: true),
+                         isOn: { UserDefaults.standard.object(forKey: DevFlag.scanLog.rawValue) as? Bool ?? true })
+    }
 }
 
 struct CleanScanLog: Codable, Equatable, Sendable {
