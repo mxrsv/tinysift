@@ -98,7 +98,10 @@ extension BoardTileContent {
     /// Words alone: core reports no count for this scan (D153).
     var rescan: BoardRescan? { keepsList ? .again(nil) : nil }
 
-    var boardRun: BoardRun? { runNotice?.boardRun(progress: clean.progress) }
+    var boardRun: BoardRun? {
+        if movingWorktrees { return BoardRun(caption: ProjectsCleanCopy.movingWorktrees, short: "\(BoardRun.moving)…") }
+        return runNotice?.boardRun(progress: clean.progress)
+    }
 }
 
 @MainActor extension BrowsersState {

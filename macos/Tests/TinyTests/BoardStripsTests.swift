@@ -60,7 +60,7 @@ import TinyEngine
             BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, measuring: run).disk
         }
         let measuring = disk(BoardRun(caption: "Measuring · 1.3M of 9.5M files", short: "Measuring", share: 0.14))
-        try check(measuring.figure == disk(nil).figure && !measuring.dimmed && measuring.progress == 0.14 && measuring.captionText.hasPrefix("Measuring"),
+        try check(measuring.figure == disk(nil).figure && !measuring.dimmed && measuring.progress == 0.14 && measuring.captionText?.hasPrefix("Measuring") == true,
                   "the Disk keeps its figure while it measures: \(measuring)")
     }
 

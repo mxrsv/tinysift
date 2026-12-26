@@ -28,14 +28,14 @@ enum DisplayPreviews {
     }
 }
 
-/// Display-only Large Files answers: a scan finds the fixture files, a preview lists the asked ones, a move reports each as in the
-/// Trash (nothing is touched) and Undo reports each as put back.
 /// Holds a fixture's scans from the moment a scene says so: its first scan lists the files, the next one runs until it is stopped.
 actor DisplayScanHold {
     private(set) var holds = false
     func hold() { holds = true }
 }
 
+/// Display-only Large Files answers: a scan finds the fixture files, a preview lists the asked ones, a move reports each as in the
+/// Trash (nothing is touched) and Undo reports each as put back.
 struct DisplayLargeFilesEngine: LargeFilesEngine {
     var empty = false
     var unreadable: [String] = []

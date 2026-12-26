@@ -760,7 +760,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   which the tool's sheet holds. A 1x tile falls back to the count alone (`41,203 checked`; from 100,000 on `1.3M checked`,
   inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
   scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred),
-  except on Large Files and Duplicates, which keep it with its own date (D280).
+  except where the earlier list comes back, which keeps its total with its own date (D280, D283).
 - A tool that cleans, moves or puts back reads the same way (spec D282, behind `runningStates`): its dimmed last figure over
   `Cleaning · 3 of 12`, with the 4 pt white bar the full width of the tile where the total is known, and the words alone where it is not.
   The Disk tile does so while it measures, its live figure undimmed. The click opens the sheet, which holds Stop (scene `board-running`).

@@ -36,7 +36,10 @@ final class ProjectsState {
     /// The last grouping without the folders gone since: this page's own Clean took them (its report says so) or another state's run
     /// removed them (IS1). Rows and totals never count what is gone, and no scan is needed to drop it. A project with worktrees to tick
     /// stays with no folder left.
-    var projects: [FfiProject] { ProjectsModel.without(clean.goneIDs, in: grouped, worktrees: listedWorktrees) }
+    var projects: [FfiProject] { ProjectsModel.without(gone, in: grouped, worktrees: listedWorktrees) }
+    /// What the list no longer holds. A scan under it replaces Clean's own record of that before the new list shows, so what was gone at
+    /// its start stays gone.
+    private var gone: Set<String> { isScanning ? clean.goneIDs.union(goneBeforeScan) : clean.goneIDs }
     private(set) var filter: ProjectsModel.Filter = .all
     /// The project whose detail is open, by root.
     private(set) var selected: String?
@@ -126,7 +129,7 @@ final class ProjectsState {
     /// The ticked project folders: Clean's selection inside the shown projects, never a kept, held or folded one.
     /// While a scan runs under the kept list they stay as they were at its start: Clean's own start selection stands for a moment before
     /// the new list's.
-    var ticked: Set<String> { (keepsList ? keptSelection : clean.selection).intersection(shownCandidateIDs).subtracting(clean.goneIDs) }
+    var ticked: Set<String> { (keepsList ? keptSelection : clean.selection).intersection(shownCandidateIDs).subtracting(gone) }
 
     /// The worktrees that can be ticked here now: listed, under a project row, not locked.
     private var tickable: [String: ProjectsModel.Attached] {
@@ -156,12 +159,34 @@ final class ProjectsState {
     /// The running scan keeps the last list on the sheet, to look at only, until its own is grouped (D283).
     private(set) var keepsList = false
     @ObservationIgnored private var keptSelection: Set<String> = []
+    @ObservationIgnored private var goneBeforeScan: Set<String> = []
 
     /// A scan ended with no list of its own while the last one stands: that one is back, and a failure says why on its line.
     private func keepList(failure: String? = nil) {
         if keepsList, let failure { problem = LargeFilesState.rescanFailed(failure) }
         keepsList = false
         phase = .ready
+    }
+
+    /// The scan ended after its Clean half replaced every item: core now knows the folders by new IDs only, so the list that stays takes
+    /// them by path, with the ticks it had. A folder the new scan did not find leaves it, and one only the new scan found stays unticked.
+    private func moveListToNewItems() {
+        let items = clean.categories.filter { Self.categoryIDs.contains($0.id) }.flatMap(\.candidates)
+        let ids = Dictionary(items.map { ($0.path, $0.id) }, uniquingKeysWith: { first, _ in first })
+        let lost = grouped.flatMap(\.outputs).filter { ids[$0.path] == nil }.compactMap(\.candidateId)
+        var ticks: Set<String> = []
+        grouped = ProjectsModel.without(goneBeforeScan.union(lost), in: grouped, worktrees: listedWorktrees).map { project in
+            var project = project
+            project.outputs = project.outputs.map { output in
+                guard let old = output.candidateId, let new = ids[output.path] else { return output }
+                if keptSelection.contains(old) { ticks.insert(new) }
+                var output = output
+                output.candidateId = new
+                return output
+            }
+            return project
+        }
+        clean.setTicks(of: Set(items.map(\.id)), to: ticks, byPerson: false)
     }
     var selectedProject: FfiProject? { projects.first { $0.root == selected } }
 
@@ -174,11 +199,12 @@ final class ProjectsState {
         guard phase != .scanning, !cleaning else { return nil }
         // A scoped hand scan: `group` sets the start ticks (a `selecting: false` scan would leave Clean's start for later, which once
         // ticked every project's output).
-        let kept = clean.selection
+        let kept = clean.selection, gone = clean.goneIDs
         guard let task = clean.scan(categoryIDs: Self.categoryIDs) else { return nil }
         generation += 1
         let mine = generation
         keptSelection = kept
+        goneBeforeScan = gone
         keepsList = RunningStatesSwitch.isOn && phase == .ready && !projects.isEmpty
         phase = .scanning
         asking = nil
@@ -287,6 +313,7 @@ final class ProjectsState {
             phase = .ready
         } catch {
             guard generation == mine else { return }
+            moveListToNewItems()
             if case .Cancelled? = error as? FfiError {
                 if projects.isEmpty { phase = .idle } else { keepList() }
             } else if keepsList {

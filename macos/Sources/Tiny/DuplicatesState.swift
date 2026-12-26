@@ -236,7 +236,9 @@ final class DuplicatesState {
     @ObservationIgnored private let actions: ActionState
     @ObservationIgnored private let now: () -> Date
     /// What the page showed before a scan: Stop puts it back (R10).
-    @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup], root: String?)?
+    @ObservationIgnored private var beforeScan: (phase: Phase, groups: [DuplicatesGroup], root: String?, problem: String?)?
+    /// The line a failed scan left over the earlier list, and that list's own line, so a second failure never repeats the first.
+    @ObservationIgnored private var failedScan: (line: String, earlier: String?)?
     /// The groups as they were before the last move: Undo lists the copies it put back again.
     @ObservationIgnored private var beforeMove: [DuplicatesGroup] = []
     /// The copies the last move took (`group/member`) that Undo has not put back.
@@ -268,15 +270,15 @@ final class DuplicatesState {
 
     private static func listing(_ phase: Phase) -> Bool {
         switch phase {
-        case .results, .done: true
-        case .notScanned, .scanning, .empty, .confirming, .moving, .failed: false
+        case .results, .done, .empty: true
+        case .notScanned, .scanning, .confirming, .moving, .failed: false
         }
     }
     var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
-    var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking }
+    var canEdit: Bool { (phase == .results || (phase == .done && editsAfterMove())) && !isWorking && !isEndingScan }
 
     // MARK: Scan
 
@@ -296,7 +298,9 @@ final class DuplicatesState {
         let id = generation
         let token = CancellationToken()
         self.token = token
-        beforeScan = (phase, groups, earlierRoot)
+        let ownProblem = problem != nil && problem == failedScan?.line ? failedScan?.earlier : problem
+        failedScan = nil
+        beforeScan = (phase, groups, earlierRoot, ownProblem)
         phase = .scanning
         progress = DuplicatesProgress()
         problem = nil
@@ -322,7 +326,11 @@ final class DuplicatesState {
                 if keepsList {
                     let message = Self.scanFailure(error)
                     restoreBeforeScan()
-                    problem = message == DuplicatesCopy.busyMessage ? message : LargeFilesState.rescanFailed(message)
+                    let earlier = problem
+                    let line = [earlier, message == DuplicatesCopy.busyMessage ? message : LargeFilesState.rescanFailed(message)]
+                        .compactMap { $0 }.joined(separator: "\n")
+                    problem = line
+                    failedScan = (line, earlier)
                     return
                 }
                 beforeScan = nil
@@ -345,6 +353,7 @@ final class DuplicatesState {
         let before = beforeScan
         beforeScan = nil
         groups = before?.groups ?? []
+        problem = before?.problem
         // A first scan stopped keeps its folder for the next one.
         if let before, Self.listing(before.phase) { root = before.root }
         phase = before?.phase ?? .notScanned

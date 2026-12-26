@@ -475,7 +475,8 @@ struct BoardDiskSheet: Equatable {
         let smaller = item.picture == .smaller
         // The place under the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        let folder = item.opensFolder ? item.path : nil
+        // Core reads no folder while it measures: the kept list's folders open again once it has ended.
+        let folder = item.opensFolder && !inputs.measuring ? item.path : nil
         return Row(id: item.id, name: item.name, detail: place == item.name ? nil : place,
                    size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: smaller ? .none : .item(item.picture),
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,

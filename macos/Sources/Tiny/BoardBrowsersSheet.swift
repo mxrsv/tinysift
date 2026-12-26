@@ -132,7 +132,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         case .idle:
             age = BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning: age = browsers.keepsList ? scanned : "scanning…"
-        case .failed: age = "scan failed"
+        case .failed: age = browsers.showsEarlierList ? scanned : "scan failed"
         case .ready:
             age = browsers.isScanning && !browsers.keepsList ? "scanning…" : scanned
         }

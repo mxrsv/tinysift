@@ -273,10 +273,13 @@ import TinyEngine
         again.measuring = true
         again.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         let sheet = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
-        try check(sheet.level == .group(.developer) && sheet.body == settled.body && sheet.free == settled.free && sheet.status == "Measured 2 days ago",
+        try check(sheet.level == .group(.developer) && sheet.free == settled.free && sheet.status == "Measured 2 days ago",
                   "the level, its rows, the figures and the age stay: \(sheet.status)")
         try check(sheet.measure == .stop && sheet.rescan == BoardRescan(words: "Measuring again · \(LookDiskRows.walked(again.progress!))", share: 1_300_000.0 / 9_500_000.0),
                   "Stop, and the walk over the list: \(String(describing: sheet.rescan))")
+        guard case .rows(let before) = settled.body, case .rows(let during) = sheet.body else { throw CheckFailure(message: "both list rows") }
+        try check(before.map(\.name) == during.map(\.name) && before.map(\.size) == during.map(\.size) && during.allSatisfy { $0.opens == nil },
+                  "the same rows, but no folder opens while core measures")
         var first = inputs(report: nil)
         first.measuring = true
         try check(BoardDiskSheet(inputs: first, apps: apps).rescan == nil, "a first measurement has nothing to keep")

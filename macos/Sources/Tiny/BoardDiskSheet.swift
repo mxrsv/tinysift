@@ -850,8 +850,11 @@ struct BoardDiskSheetHost: View {
                 if isFolder {
                     if state.storage.scanAgain() != nil { stopGuard.started() }
                 } else {
-                    parentGroup = nil
-                    level = .disk
+                    // The kept measurement stays at the level it was read at (D283).
+                    if !RunningStatesSwitch.isOn {
+                        parentGroup = nil
+                        level = .disk
+                    }
                     if breakdown.measure() != nil { stopGuard.started() }
                 }
             },

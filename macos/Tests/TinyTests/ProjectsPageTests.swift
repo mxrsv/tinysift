@@ -24,8 +24,9 @@ import TinyEngine
         try await aCleanDropsWhatWentWithoutScanningAgain()
         try await aRunningCleanShowsItsCountAndStopEndsIt()
         try await ticksHoldStillWhileACleansPreviewLoads()
+        try await aRescanKeepsTheListAndItsTicks()
         try wordsAreTheMocks()
-        print("PASS: 13 Projects page checks (ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 14 Projects page checks (a rescan stopped or failed at either half keeps the list with ticks that still work, ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
               + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
@@ -109,6 +110,52 @@ import TinyEngine
         try check(state.phase == .ready, "then it is ready: \(state.phase)")
         try check(state.ticked == ["s-node", "s-next"], "and groups and ticks as a scan of its own: \(state.ticked.sorted())")
         try check(smartClean.selection.isDisjoint(with: state.ticked), "Smart Clean's ticks are not the page's")
+    }
+
+    /// D283: a scan has two halves, and the first one gives every folder a new ID. Stopped or failed while git is read, the list stays with
+    /// its ticks on the IDs core knows now, so Clean can still take them; a folder that is gone leaves it.
+    private static func aRescanKeepsTheListAndItsTicks() async throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        state.toggle(row: row(state, "busy"))
+        state.toggle(folder: "s-next")
+        try check(state.ticked == ["s-node", "b-target"], "the ticks before: \(state.ticked.sorted())")
+        // Core's next discovery: the same folders under new IDs, `.venv` gone, and one folder that was not there.
+        func next(_ round: String) -> [FfiCleanCategory] {
+            fixture().categories.map { category in
+                var category = category
+                category.candidates = category.candidates.filter { $0.id != "u-venv" }.map { item in
+                    var item = item
+                    item.id = "\(round)-\(item.id)"
+                    return item
+                }
+                if category.id == "rust-targets" {
+                    category.candidates.append(T.candidate("\(round)-new", risk: .review, size: 5 * mb, path: "/Users/alice/Code/new/target"))
+                }
+                return category
+            }
+        }
+        await engine.useCategories(next("d2"))
+        await engine.holdProjects(true)
+        let stopped = state.scan()
+        try check(state.keepsList && state.ticked == ["s-node", "b-target"] && state.ticksLocked && state.cleanHeld == CleanCopy.waitForScan,
+                  "the list stays with its ticks, to look at only")
+        // The second grouping: the first was the setup's scan.
+        for _ in 0..<400 where await engine.callLog.filter({ $0 == "projects" }).count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.isScanning && state.ticked == ["s-node", "b-target"], "also while git is read: \(state.ticked.sorted())")
+        state.cancel()
+        await stopped?.value
+        try check(state.phase == .ready && state.ticked == ["d2-s-node", "d2-b-target"], "Stop keeps the ticks, on core's new IDs: \(state.ticked.sorted())")
+        try check(!state.projects.contains { $0.name == "unproven" } && state.projects.contains { $0.name == "tracked" }, "without the folder that is gone")
+        try check(state.cleanHeld == nil && state.clean.selection.isDisjoint(with: ["d2-new"]), "and Clean can take them, never one the list does not show")
+        await engine.holdProjects(false)
+        await engine.useCategories(next("d3"))
+        await engine.failProjects(.Unsupported(detail: "git went away"))
+        await state.scan()?.value
+        try check(state.phase == .ready && state.ticked == ["d3-s-node", "d3-b-target"] && state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
+                  "a failure keeps them too and says so: \(state.ticked.sorted()), \(String(describing: state.problem))")
     }
 
     /// Stop on the page stops only its own scan: Smart Clean's scan runs on and ends with its results.

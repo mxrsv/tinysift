@@ -168,6 +168,12 @@ final class BrowsersState {
     /// This page's own scan runs over the last report, which the sheet keeps to look at only (D283).
     var keepsList: Bool { RunningStatesSwitch.isOn && report != nil && (ownScanRunning || phase == .scanning) }
 
+    /// The last scan failed and the list from the one before it stays (D283).
+    var showsEarlierList: Bool {
+        guard RunningStatesSwitch.isOn, report != nil, !ownScanRunning, case .failed = phase else { return false }
+        return true
+    }
+
     /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
