@@ -27,7 +27,8 @@ use tiny_core::clean::protection::PolicySnapshot;
 use tiny_core::clean::protection_store::ProtectionStore;
 use tiny_core::clean::providers::{
     all_providers_with, category_family, category_section, comes_back, desktop_report_only,
-    folder_scan_allowed, known_category_ids, CleanProvider, DesktopTool, ReportOnly,
+    folder_scan_allowed, known_category_ids, refusal_needs_access, CleanProvider, DesktopTool,
+    ReportOnly,
 };
 use tiny_core::clean::scan_context::{ScanContext, Unreadable};
 use tiny_core::clean::trash_plan::{
@@ -871,6 +872,7 @@ fn store_category(
                 .into_iter()
                 .map(|(path, reason)| FfiRefusedPath {
                     path: path.to_string_lossy().into_owned(),
+                    needs_access: refusal_needs_access(&reason),
                     reason,
                 })
                 .collect();

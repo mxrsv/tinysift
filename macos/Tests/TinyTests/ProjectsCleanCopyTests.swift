@@ -9,11 +9,12 @@ import TinyEngine
 
     static func run() throws {
         try aCleanNamesItsBuildOutput()
+        try anEditedFolderIsNotSaidToComeBack()
         try theMarksFollowThePreview()
         try buildOutputRemovedForGoodIsRed()
         try aMoveNamesEveryWorktree()
         try whatGitIgnoresIsSaid()
-        print("PASS: 5 Projects copy checks (a Clean's build output, the preview's marks, build output removed for good, a move naming every "
+        print("PASS: 6 Projects copy checks (a Clean's build output, an edited folder, the preview's marks, build output removed for good, a move naming every "
               + "worktree with its branch or commit, ignored files and a folder git could not check)")
     }
 
@@ -31,6 +32,14 @@ import TinyEngine
                   && copy.cancelLabel == "Cancel", "the note, Cancel and a Move to Trash that is not red: \(copy)")
         let one = ProjectsCleanCopy.confirmation(.init(projects: 1, bytes: 5 * mb))
         try check(one.message.contains("from 1 project."), "one project reads singular: \(one.message)")
+    }
+
+    /// An edited node_modules does not come back as it was: the dialog does not say it does.
+    private static func anEditedFolderIsNotSaidToComeBack() throws {
+        var changed = ProjectsCleanCopy.Output(projects: 1, bytes: 900 * mb)
+        changed.comesBack = false
+        let copy = ProjectsCleanCopy.confirmation(changed)
+        try check(!copy.message.contains(ProjectsCleanCopy.rebuilds), "no promise: \(copy.message)")
     }
 
     /// S3: the preview's marks reach the sentence and the title.

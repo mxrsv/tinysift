@@ -89,6 +89,8 @@ struct BoardReviewGap: Equatable {
         case unread
         /// It is listed or was read, and some folders in it were not.
         case partly
+        /// macOS keeps Safari's folders private: what else the group holds was read (`SmartCleanCards.needsAccess`).
+        case needsAccess
         /// Its app is open, so the scan skipped it: the app as the sheet names it, and core's process name for Quit.
         case held(app: String, process: String)
         case failed
@@ -97,8 +99,9 @@ struct BoardReviewGap: Equatable {
             switch self {
             case .unread: 0
             case .partly: 1
-            case .held: 2
-            case .failed: 3
+            case .needsAccess: 2
+            case .held: 3
+            case .failed: 4
             }
         }
 
@@ -106,6 +109,7 @@ struct BoardReviewGap: Equatable {
             switch self {
             case .unread: "Could not be read"
             case .partly: "Part of it could not be read"
+            case .needsAccess: SmartCleanEmptyCard.Reason.needsAccessText
             case .held(let app, _): "Quit \(app), then scan again"
             case .failed: "Scan failed"
             }
@@ -132,7 +136,7 @@ struct BoardReviewGap: Equatable {
     init?(_ found: [Group], heldLine: String?) {
         guard !found.isEmpty else { return nil }
         groups = found.enumerated().sorted { ($0.element.cause.rank, $0.offset) < ($1.element.cause.rank, $1.offset) }.map(\.element)
-        accessHelps = found.contains { $0.cause == .unread || $0.cause == .partly || $0.alsoUnread }
+        accessHelps = found.contains { $0.cause == .unread || $0.cause == .partly || $0.cause == .needsAccess || $0.alsoUnread }
         let allHeld = found.allSatisfy { if case .held = $0.cause { true } else { false } }
         if allHeld, !accessHelps, let heldLine {
             heldOnly = true

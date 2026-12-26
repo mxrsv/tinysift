@@ -130,10 +130,28 @@ activity is asked once per scan too, so a `package.json` judged for `node_module
 again for `.next` or `dist`.
 
 `node-modules`, `rust-targets` and `build-folders` list build output inside projects.
-`build-folders` offers `.next`, `.turbo` (beside a `turbo.json` in the folder or above), `.nuxt`
-(`nuxt.config.*`), `.svelte-kit` (`svelte.config.*`), SwiftPM's `.build` (`Package.swift`), `Pods`,
-`build` and `dist` only beside the manifest that proves them generated, and its `check_item` repeats that proof
-([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). The CLI offers only projects
+`build-folders` offers a folder by its name plus proof: the project file that names its tool beside it, the
+tool's own files inside it, or both, and its `check_item` repeats that proof. `RULES` holds the plain cases and
+`named_proof` the ones that ask for more
+([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). A new rule goes in the table and in
+the `PROVEN` test, which takes each piece of proof away in turn. Never add a folder by name alone, because git
+ignores it (`out` often holds sources and videos), or one that holds results a build does not give back (Unity's
+`Build`, Unreal's `Saved` and `Binaries`).
+
+Some folders are known by what their tool writes, whatever their name: cargo's target (`CACHEDIR.TAG` naming cargo and
+`.rustc_info.json`), SwiftPM's scratch folder (its tag) and a virtualenv (`pyvenv.cfg` and nothing at the top but a virtualenv's
+own entries, since `python -m venv .` turns the project folder into one). The walk sees the file in a listing it reads anyway
+(`marked_for`). A tag in a folder that holds a manifest or `.git` marks nothing, and a tag alone proves nothing, as any
+program may write one (`cache_tag`).
+
+A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
+engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
+virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
+beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+these and the ones the guards below mark out of the start ticks.
+
+The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
 Review default would hide most of the disk: an item is Safe when the project is in a git work tree
 and its manifest, last commit and working tree are all older than `build_output_safe_days` (the
@@ -160,8 +178,31 @@ A folder that holds a file git tracks is never offered, and `check_item` repeats
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
 says why with git's first stderr line. A folder that holds tracked files is noted as refused too
-(`git tracks files inside it`), so the Projects page can show it as kept. A git repository nested inside `node_modules` is not
-detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
+(`git tracks files inside it`), so the Projects page can show it as kept.
+
+More guards protect what no build brings back
+([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs),
+[`launch_agents.rs`](../../crates/tiny-core/src/clean/providers/launch_agents.rs)):
+
+- A folder a LaunchAgent or LaunchDaemon runs from is refused (`LaunchAgents::run_from`): the job names the folder or runs in the
+  project folder around it, and for `node_modules` names any file of that project. The job may not run during the scan, so no
+  process shows it. A job that names anything else in the same repository may start the program through a script, and a linked
+  command may load the project's `dist`, so there the folder is Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
+  searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
+  too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
+  the recheck of a Safe item repeats `may_need`.
+- A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
+  CMake's `_deps` are the tools' own clones and pass.
+- A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
+  `.yarn-state.yml`) by over a minute is Review with `Evidence::EditedInside`; dot folders are tools' caches and do not count.
+  A workspace package is judged by the workspace's record. Without one (Bun, npm before 7) an edit cannot be told. The scan sees
+  both while it sizes the folder.
+- A .NET `bin` or a `.dart_tool` holding a database is Review with `Evidence::HardToRestore`: a program run from there wrote it.
+  The recheck of a Safe one looks again (`refuse_if_database`).
+
+The walk leaves out a folder kept only in iCloud (`is_dataless`), whose listing would download it, one on another volume, and an
+installed Conda, Emscripten or Flutter (`is_installed_tool`), wherever it lies. The CLI never lists output whose only manifest is
+the tool's own file inside it: that file does not say when the project was last used.
 
 A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
 `target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git
@@ -495,7 +536,13 @@ modification time of the files its size walk counted (`size_all_newest_checked`)
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins
 that no cookie, login, preference, history, extension or site-storage file lies at or under an offered path.
 `Service Worker/CacheStorage` is its own category, Review and `TrashOnly`, because it can hold what a user saved
-for offline reading; the app leaves it out of its ticked-ahead set. A Chromium browser or Firefox whose profile list
+for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
+(`SAFARI_NETWORK_CACHES`) in `~/Library/Caches/com.apple.Safari`, where Safari 27.4 has it, and in its container, never the folder around it:
+WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. Without
+Full Disk Access macOS answers `lstat` for that cache and refuses its contents (`EPERM`), so `refused_safari_roots` opens it; a root
+it refuses is noted as refused and its cache not offered, so it does not read as empty and the other browsers stand;
+`refusal_needs_access` tells it from a safety check's refusal, and Smart Clean then lists Browser Caches as needing Full Disk Access
+([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
@@ -975,7 +1022,7 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 
 | Call | Gate | What it does |
 | --- | --- | --- |
-| `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`) in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
+| `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
@@ -987,7 +1034,8 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 (`walk_home_files`, shared, with every NL1 skip) plus `.tinyignore`; then size buckets; links of one inode are one member;
 a BLAKE3 hash of the first and last 16 KB; a full BLAKE3 hash of what still matches. Reads run on a 4-thread pool of their
 own, open with `O_NOFOLLOW` and check the inode and length again; a file that fails is left out and named in
-`unread_files`, never matched by a guess. Cancellation is read per entry and per 1 MB chunk; a cancelled scan keeps the
+`unread_files`, never matched by a guess. No hash is kept for the next scan: a write through a
+memory map can leave every time stamp as it was, and a stale hash would call two different files identical. Cancellation is read per entry and per 1 MB chunk; a cancelled scan keeps the
 previous list.
 
 **Figures** ([`figures.rs`](../../crates/tiny-core/src/clean/duplicates/figures.rs)). A copy counts its private bytes. A
@@ -998,7 +1046,10 @@ member of the family goes. A group that frees nothing with its suggested keeper 
 
 **Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
 keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
-`backup`); the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided.
+`backup`); the original name over one that marks a copy of it (`report (1).pdf`, `report copy.pdf`), when both are in the group and the original is not in a worse place;
+the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
+keeper frees nothing because other copies' blocks are also held outside the scan, the first of those copies is suggested
+instead (`shares_space_outside`), but never one in Downloads, on the Desktop or in a backup folder in place of one that is not.
 
 **Before each link moves**, Large Files' checks run, and the keeper must still be the file the scan saw with its bytes on
 this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is
@@ -1022,6 +1073,12 @@ symlink, or a missing or unreadable file gives the next smaller size, then `None
 finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
 reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
 of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
+
+**On-device AI model.** `FfiBrowser.ai_model_bytes` is the size of Chrome's `OptGuideOnDeviceModel` folders, in its data root and
+its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
+them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
+On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
+(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

@@ -136,7 +136,7 @@ import Foundation
     }
 
     private static func defaults() -> UserDefaults {
-        let name = "board-edit-tests-\(UUID().uuidString)"
+        let name = "tinysift-board-edit-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
         return defaults

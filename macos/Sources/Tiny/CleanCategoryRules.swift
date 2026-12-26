@@ -75,6 +75,19 @@ extension CleanState {
         candidate.evidence.contains(.notGitRepo)
     }
 
+    /// Core's reasons never to tick build output for the user, however idle its project: slow or impossible to restore as it was,
+    /// changed by hand, or a background job or a linked command may need it.
+    nonisolated static func careMarks(_ candidate: FfiCleanCandidate) -> [FfiEvidence] {
+        candidate.evidence.filter { [.hardToRestore, .editedInside, .jobMayNeedIt].contains($0) }
+    }
+
+    nonisolated static func staysUnticked(_ candidate: FfiCleanCandidate) -> Bool { !careMarks(candidate).isEmpty }
+
+    /// No tool makes it again as it was (hand edits, versions nothing recorded), so no confirmation holding one says so.
+    nonisolated static func comesBackChanged(_ candidate: FfiCleanCandidate) -> Bool {
+        careMarks(candidate).contains { $0 != .jobMayNeedIt }
+    }
+
     /// Looks private (recovery codes, keys, ...): never selected by a category-level action.
     static func isSensitive(_ candidate: FfiCleanCandidate) -> Bool {
         candidate.evidence.contains { if case .sensitive = $0 { return true } else { return false } }
@@ -86,7 +99,8 @@ extension CleanState {
 
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
     /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
-    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, items a rule holds and items a running
+    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, build output core
+    /// leaves to the person (`staysUnticked`), items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
     /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
@@ -104,7 +118,8 @@ extension CleanState {
             .flatMap { category -> [FfiCleanCandidate] in
                 let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
                 return category.candidates.filter { candidate in
-                    guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate) else { return false }
+                    guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
+                          !staysUnticked(candidate) else { return false }
                     if safeOnly, candidate.risk != .safe { return false }
                     switch group(of: category) {
                     // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).

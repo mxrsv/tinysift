@@ -38,6 +38,8 @@ enum ProjectsCleanCopy {
         var trashUncertainty = CleanSizeUncertainty()
         var toPrune: UInt64 = 0
         var removesForGood = false
+        /// Tools make all of it again as it was, so its sentence may say so.
+        var comesBack = true
 
         init(projects: Int, bytes: UInt64, uncertainty: CleanSizeUncertainty = CleanSizeUncertainty()) {
             self.projects = projects
@@ -48,7 +50,7 @@ enum ProjectsCleanCopy {
         }
 
         /// From the fresh preview and Clean's split of it (`CleanState.selectionSplit`).
-        init(projects: Int, selected: UInt64, split: HeroFigures.CleanSplit) {
+        init(projects: Int, selected: UInt64, split: HeroFigures.CleanSplit, comesBack: Bool) {
             self.projects = projects
             bytes = selected
             uncertainty = split.uncertainty
@@ -58,6 +60,7 @@ enum ProjectsCleanCopy {
             trashUncertainty = split.trashUncertainty
             toPrune = split.toPrune
             removesForGood = split.removesForGood
+            self.comesBack = comesBack
         }
     }
 
@@ -68,7 +71,8 @@ enum ProjectsCleanCopy {
             return ConfirmationCopy(title: title, message: forGoodSentences(output).joined(separator: " "), confirmLabel: "Clean", isDestructive: true)
         }
         return ConfirmationCopy(title: "Move \(amount(output.bytes, output.uncertainty)) to Trash?",
-                                message: outputSentence(bytes: output.bytes, projects: output.projects, uncertainty: output.uncertainty),
+                                message: outputSentence(bytes: output.bytes, projects: output.projects, uncertainty: output.uncertainty,
+                                                        comesBack: output.comesBack),
                                 confirmLabel: confirmLabel, isDestructive: false, note: note)
     }
 
@@ -87,15 +91,17 @@ enum ProjectsCleanCopy {
                                 warning: rows.contains { $0.warning != nil } ? CleanHistory.ignoredWarning : nil)
     }
 
-    static func outputSentence(bytes: UInt64, projects: Int, uncertainty: CleanSizeUncertainty = CleanSizeUncertainty()) -> String {
-        "\(amount(bytes, uncertainty)) of build output from \(count(projects, "project", "projects")). \(rebuilds)"
+    static func outputSentence(bytes: UInt64, projects: Int, uncertainty: CleanSizeUncertainty = CleanSizeUncertainty(),
+                               comesBack: Bool = true) -> String {
+        "\(amount(bytes, uncertainty)) of build output from \(count(projects, "project", "projects"))." + (comesBack ? " \(rebuilds)" : "")
     }
 
     /// Build output removed for good: what cannot be put back, then what goes to the Trash or to its tool, as Clean's FG1 lines say.
     private static func forGoodSentences(_ output: Output) -> [String] {
         let from = "of build output from \(count(output.projects, "project", "projects"))"
-        var lines = [output.toFree > 0 ? "\(amount(output.toFree, output.freeUncertainty)) \(from) can’t be put back. \(rebuilds)"
-                                       : "Build output from \(count(output.projects, "project", "projects")). \(rebuilds)"]
+        var lines = [output.toFree > 0 ? "\(amount(output.toFree, output.freeUncertainty)) \(from) can’t be put back."
+                                       : "Build output from \(count(output.projects, "project", "projects"))."]
+        if output.comesBack { lines.append(rebuilds) }
         if output.toTrash > 0 { lines.append("\(amount(output.toTrash, output.trashUncertainty)) of it goes to the Trash.") }
         if output.toPrune > 0 {
             lines.append("\(amount(output.toPrune, CleanSizeUncertainty(upperBound: true))) is cleaned by its own tool, which may keep part of it.")
