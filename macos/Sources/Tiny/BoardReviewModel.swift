@@ -47,7 +47,7 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
-        /// All it holds asks for a tick of its own (`Not in git` alone) and nothing is ticked: its box opens and closes the row.
+        /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens and closes the row.
         var opensToTick = false
         /// What open apps hold back of it (`SmartCleanHeldCaches`), under its line.
         var held: [SmartCleanHeldCaches.Line] = []
@@ -150,7 +150,7 @@ struct BoardReview: Equatable {
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
     /// Select all's box: on when all it takes is ticked, off when no group has anything ticked, mixed otherwise
-    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `Not in git`).
+    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `ownTicks`).
     /// Locked by `locked`, as the rows' ticks are.
     var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.

@@ -12,7 +12,7 @@ import TinyEngine
 //   struct CleanRemoval                           what one control's Clean removes: IDs, unique-path totals, split, per screen
 //   CleanState.ownClean(in: Set<String>)          a row, group, tile or category list: every item but the ones the app never chooses
 //   CleanHeadroomBasis.ownClean(in:part:) / members(of:part:)   a Smart Clean card's figure and every item it holds (HC29)
-//   CleanHeadroomBasis.cardClick(in:part:)       that card's click: its figure, less build output outside git
+//   CleanHeadroomBasis.cardClick(in:part:)       that card's click: its figure, less what asks for a tick of its own (`ownTicks`)
 //   CleanState.roundButton(screens:)              the round button's scope (CS1 categories with results, as IDs and bytes)
 //   CleanHeadroomBasis.roundButton(screens:within:) / roundBytesByGroup(screens:)   the part of the round button in some categories, per group (a tile's bar)
 //   CleanState.headroom(screens:capacity:freeBytes:)   the reading for one screen (CR1) or all three (SM3)
@@ -83,7 +83,8 @@ struct HeadroomReading: Equatable, Sendable {
 /// Which build output a card holds (HC29, SL3). `idle`: everything but the build output of
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
 /// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output. While `SmartCleanBuildOutputSwitch` is on,
-/// all four of Project Output's categories split, and build output outside git stays in Project Output, never ticked by a scan (D4).
+/// all four of Project Output's categories split, and what a scan leaves to the person though nobody works on it stays in Project Output
+/// (`CleanState.isIdleUnticked`, D4).
 enum CleanBuildOutputPart: Hashable, Sendable {
     case idle, recent
 
@@ -92,7 +93,7 @@ enum CleanBuildOutputPart: Hashable, Sendable {
         let covered = SmartCleanBuildOutputSwitch.covers(category.id)
         guard covered || CleanState.group(of: category) == .buildOutput else { return self == .idle ? category.candidates : [] }
         return category.candidates.filter { candidate in
-            let inUse = candidate.risk != .safe && !(covered && CleanState.isIdleUnproven(candidate))
+            let inUse = candidate.risk != .safe && !(covered && CleanState.isIdleUnticked(candidate))
             return inUse == (self == .recent)
         }
     }
@@ -193,22 +194,22 @@ struct CleanRemoval: Equatable {
         return own
     }
 
-    /// What a click on a whole card ticks: its `ownClean`, less `outsideGit`, which a closed row would tick unseen.
+    /// What a click on a whole card ticks: its `ownClean`, less `ownTicks`, which a closed row would tick unseen.
     func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
         let key = CardKey(ids: categoryIDs, part: part)
         if let kept = cardMemo.clicks[key] { return kept }
-        let apart = outsideGit(in: categoryIDs)
+        let apart = ownTicks(in: categoryIDs)
         let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
             : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
         cardMemo.clicks[key] = click
         return click
     }
 
-    /// Project Output's `Not in git` while `SmartCleanBuildOutputSwitch` is on: ticked only on that line or one by one, never with the
-    /// group or by Select all.
-    func outsideGit(in categoryIDs: Set<String>) -> Set<String> {
+    /// Build output that asks for a tick of its own while `SmartCleanBuildOutputSwitch` is on: Project Output's `Not in git` and `Hard to get
+    /// back`, ticked on those lines or one by one, and what is hard to get back in Recent Projects, ticked one by one.
+    func ownTicks(in categoryIDs: Set<String>) -> Set<String> {
         Set(live.filter { categoryIDs.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
-            .filter(CleanState.isIdleUnproven).map(\.id))
+            .filter(CleanState.asksForItsOwnTick).map(\.id))
     }
 
     /// Every item a card holds, whatever a click takes of it (Kept, private-looking): what clearing the card unticks and the part of the

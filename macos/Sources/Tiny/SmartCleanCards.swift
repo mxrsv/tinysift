@@ -86,8 +86,8 @@ extension CleanCatalog {
 struct SmartCleanCard: Equatable, Identifiable {
     enum Mark: Equatable { case on, off, mixed }
 
-    /// Where a click on the whole card stands. Project Output's leaves `Not in git` to that line's own tick, so it can be done while the
-    /// card is partly ticked, or have nothing to take at all.
+    /// Where a click on the whole card stands. It leaves some build output to its own tick (`CleanHeadroomBasis.ownTicks`), so it can be
+    /// done while the card is partly ticked, or have nothing to take at all.
     enum Click: Equatable { case open, done, nothing }
 
     /// The catalogue group's ID.
@@ -96,7 +96,7 @@ struct SmartCleanCard: Equatable, Identifiable {
     let family: CleanCatalog.Screen
     let categoryIDs: [String]
     /// What the card's ticks take (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone. A click on the
-    /// card selects all of it but `Not in git` (`CleanHeadroomBasis.cardClick`).
+    /// card selects all of it but what asks for its own tick (`CleanHeadroomBasis.cardClick`).
     let available: CleanFigure
     let availableBytes: UInt64
     /// The part of the round button's scope inside this card (x), from the same pass as the button.
@@ -234,7 +234,7 @@ enum SmartCleanCards {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
             let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
-            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `Not in git` apart.
+            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `ownTicks` apart.
             let own = basis.ownClean(in: ids, part: entry.part)
             let pool = own.candidateIDs
             let (bytes, mark) = CleanCardsAdapter.amount(own.totals)
@@ -313,14 +313,15 @@ enum SmartCleanCards {
     }
 
     /// SL8, HC29: when a Clean takes Recent Projects' items, the projects it names, largest first: "app, kit and 3 more rebuild on their
-    /// next install or build." A project is the folder holding the build output.
+    /// next install or build." A project is the folder holding the build output. One whose folders do not come back as they were is not named.
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
         var bytes: [String: UInt64] = [:]
-        for item in categories.flatMap(\.candidates) where recent.contains(item.id) {
+        for item in categories.flatMap(\.candidates) where recent.contains(item.id) && !CleanState.comesBackChanged(item) {
             bytes[projectName(of: item.path), default: 0] += item.sizeBytes
         }
+        guard !bytes.isEmpty else { return nil }
         let names = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
         let listed = names.count > rebuildNoteNames
             ? names.prefix(rebuildNoteNames).joined(separator: ", ") + " and \(names.count - rebuildNoteNames) more"
@@ -374,7 +375,7 @@ extension SmartCleanCards {
 extension CleanState {
     /// SL6, FG4: a click (or Space) on a card. Anything of the card selected clears all of its items; otherwise it selects what the card's
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
-    /// in use only on Recent Projects. Project Output's leaves `Not in git` out (`cardClick`).
+    /// in use only on Recent Projects. Build output that asks for a tick of its own stays out (`cardClick`).
     func toggle(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
@@ -383,11 +384,11 @@ extension CleanState {
         setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part) : [])
     }
 
-    /// Select all on one card: it ends with exactly what its click ticks, and a tick on `Not in git` stays as the user left it.
+    /// Select all on one card: it ends with exactly what its click ticks, and what asks for a tick of its own stays as the user left it.
     func fill(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
-        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.outsideGit(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
+        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.ownTicks(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
     }
 }

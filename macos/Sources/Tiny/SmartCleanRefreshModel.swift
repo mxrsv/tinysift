@@ -256,7 +256,7 @@ struct SmartCleanRefreshResults: Equatable {
     /// Something is listed that a click on its group ticks, projects in use apart, so Select all has something to tick.
     var offersSelectAll: Bool { rows.contains { !$0.isInUse && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when all it takes is ticked (every group but projects in use, less `Not in git`), off when nothing is ticked,
+    /// The header's tick: on when all it takes is ticked (every group but projects in use, less `ownTicks`), off when nothing is ticked,
     /// mixed otherwise.
     var allCheck: ListCheck {
         if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.isDone }) { return .on }
@@ -358,7 +358,7 @@ extension SmartCleanRefreshResults {
     }
 
     /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
-    /// (`fill(card:)`). Projects in use and `Not in git` are only ever cleared by it.
+    /// (`fill(card:)`). Projects in use and what asks for a tick of its own are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on

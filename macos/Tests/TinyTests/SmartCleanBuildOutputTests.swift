@@ -17,16 +17,19 @@ import TinyEngine
         try await projectOutputIsTwoLinesWithATickEach()
         try await selectAllLeavesProjectsInUseAndNotInGitOut()
         try await aGroupOutsideGitOpensInsteadOfTicking()
+        try await whatIsHardToGetBackAsksForItsOwnTick()
+        try await aRescanDropsATickOnWhatIsInUseAgain()
         try await onlyProjectsInUseFindNothing()
         try await whatAnotherScreenTookLeavesTheGroups()
         try await aRescanTicksWhatBecameQuiet()
         try await whatARunSkippedIsNotCleared()
         try await noConfirmationSaysAVirtualenvComesBack()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 12 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
+        print("PASS: 14 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
               + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
               + "idle and Not in git tick apart and add up to the group, whose click leaves Not in git out; Select all leaves that and projects in use "
-              + "out and keeps a tick made there; a group with nothing else opens instead of ticking; a scan that found only projects in use "
+              + "out and keeps a tick made there; a group with nothing else opens instead of ticking; what no build gives back as it was has its own line, no group takes it and no "
+              + "confirmation says it rebuilds; a rescan that finds a folder in use again drops its tick; a scan that found only projects in use "
               + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
               + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
     }
@@ -187,6 +190,64 @@ import TinyEngine
         try check(clean.selection.isEmpty, "as every group's does: \(clean.selection.sorted())")
     }
 
+    /// Beside `universe`: 1,000 MB no build gives back as it was, in an idle project and outside git, and 5,000 MB of it in use.
+    private static func withHardToGetBack() -> [FfiCleanCategory] {
+        var categories = universe()
+        categories[0].candidates += [
+            T.candidate("nm-hard", risk: .review, size: 800 * mb, path: "/u/w/hard/node_modules", evidence: [.lastActivity(at: 0), .idleProject, .hardToRestore]),
+            T.candidate("nm-edited", risk: .review, size: 200 * mb, path: "/u/w/edited/node_modules", evidence: [.notGitRepo, .editedInside]),
+            T.candidate("nm-busy-hard", risk: .review, size: 5_000 * mb, path: "/u/w/unlocked/node_modules", evidence: [.workedIn, .hardToRestore]),
+        ]
+        return categories
+    }
+
+    /// The approved picture of 2026-12-26: a third line in Project Output, ticked only there or folder by folder, and Recent Projects' own
+    /// click leaves out what is hard to get back in a project in use.
+    private static func whatIsHardToGetBackAsksForItsOwnTick() async throws {
+        let (clean, _, cleanup) = await scanned(withHardToGetBack())
+        defer { cleanup() }
+        let start: Set<String> = ["nm-idle", "pc-idle", "uc-1"]
+        try check(clean.selection == start && review(clean).allCheck == .on, "a scan ticks none of it: \(clean.selection.sorted())")
+        guard let items = BoardReviewItems(clean: clean, cardID: "out", home: "/u") else { throw CheckFailure(message: "no items") }
+        try check(items.parts.map(\.title) == ["Merged or idle", "Not in git", "Hard to get back"], "three lines: \(items.parts.map(\.title))")
+        try check(items.parts.map(\.figure) == [3_040, 1_500, 1_000].map { CleanCopy.bytes($0 * mb) }, "their figures: \(items.parts.map(\.figure))")
+        let figures = layout(clean).cards.filter { $0.id != "user-caches" }.map(\.availableBytes)
+        try check(figures == [5_540 * mb, 25_060 * mb], "it moves from Recent Projects to Project Output once idle: \(figures)")
+        for _ in 1 ... 2 { clean.toggle(card: "out") }
+        for _ in 1 ... 2 { BoardReview.tickAll(in: clean) }
+        try check(clean.selection == start, "neither the group nor Select all takes it: \(clean.selection.sorted())")
+        BoardReviewItems.toggle(items.parts[2], in: clean)
+        try check(clean.selection == start.union(["nm-hard", "nm-edited"]), "its line does: \(clean.selection.sorted())")
+        BoardReviewItems.toggle(items.parts[2], in: clean)
+        clean.toggle(card: "recent")
+        try check(clean.selection == start.union(["nm-busy", "pc-busy"]), "Recent Projects leaves its own out: \(clean.selection.sorted())")
+        let note = {
+            let basis = clean.cachedHeadroomBasis
+            return SmartCleanCards.rebuildNote(for: SmartCleanCards.make(clean: clean, basis: basis).selection, basis: basis, categories: clean.categories)
+        }
+        clean.toggle(candidate: "nm-busy-hard")
+        try check(note() == "busy rebuilds on its next install or build.", "the confirmation does not name it: \(note() ?? "none")")
+        for id in ["nm-busy", "pc-busy"] { clean.toggle(candidate: id) }
+        try check(clean.selection.contains("nm-busy-hard") && note() == nil, "nor says it rebuilds when it is all there is: \(note() ?? "none")")
+    }
+
+    /// A tick made on a line that says nobody works there is not carried onto a folder in use, as a tick on a Safe one is not.
+    private static func aRescanDropsATickOnWhatIsInUseAgain() async throws {
+        let (clean, engine, cleanup) = await scanned(withHardToGetBack())
+        defer { cleanup() }
+        for id in ["nm-hard", "nm-edited", "nm-loose"] { clean.toggle(candidate: id) }
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(clean.selection.isSuperset(of: ["nm-hard", "nm-edited", "nm-loose"]), "nothing changed, the ticks stay: \(clean.selection.sorted())")
+        var used = withHardToGetBack()
+        for index in used[0].candidates.indices where ["nm-hard", "nm-edited", "nm-loose"].contains(used[0].candidates[index].id) {
+            used[0].candidates[index].evidence.removeAll { [.idleProject, .notGitRepo].contains($0) }
+            used[0].candidates[index].evidence.append(.workedIn)
+        }
+        await engine.useCategories(used)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(clean.selection == ["nm-idle", "pc-idle", "uc-1"], "a program works in all three: \(clean.selection.sorted())")
+    }
+
     private static func onlyProjectsInUseFindNothing() async throws {
         var categories = universe()
         for index in categories.indices { categories[index].candidates.removeAll { !$0.id.hasSuffix("busy") } }
@@ -300,6 +361,12 @@ import TinyEngine
         try check(words(.review, [.workedIn]) == "In use by a running program", "one a process works in")
         try check(words(.review, [.manifestModified(file: "package.json", at: ago(48)), .notGitRepo]) == "Not in git · edited 2 days ago", "one outside git")
         try check(words(.review, []) == "Activity unknown", "one git said nothing about")
+        let reasons: [([FfiEvidence], String)] = [([.idleProject, .hardToRestore], "Slow or hard to get back"),
+                                                  ([.hardToRestore, .editedInside], "Files changed after install"),
+                                                  ([.jobMayNeedIt], "A background job or command may use it")]
+        for (marks, reason) in reasons {
+            try check(words(.review, [.lastActivity(at: ago(900))] + marks) == reason, "why no scan ticks it: \(reason)")
+        }
         try check(words(.review, [.manifestModified(file: "pyproject.toml", at: ago(900)), .workedIn, .venvMarker]) == "In use by a running program",
                   "a virtualenv a process works beside")
     }

@@ -138,7 +138,7 @@ struct BoardReviewItemsList: View {
     }
 }
 
-/// Project Output's `Merged or idle` or `Not in git`: one tick for all of it, and what the tick takes, where an item has its size.
+/// One of Project Output's lines (`Merged or idle`, `Not in git`, `Hard to get back`): one tick for all of it, and what the tick takes, where an item has its size.
 private struct BoardReviewPartRow: View {
     let part: BoardReviewItems.Part
     let check: ListCheck

@@ -65,10 +65,11 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
 | Select all leaves Recent Projects out; clearing it clears a hand tick there too. | Agent's choice: "not counted" would otherwise turn into 20 GB with one click |
-| Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name |
+| Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name; agreed by the owner, 2026-12-26 |
+| What no build gives back as it was (`HardToRestore`, `EditedInside`) follows the same rule. In an idle project or outside git it is Project Output's third line, `Hard to get back`, and counts as found; in a project in use it stays in Recent Projects, whose click leaves it out. Each folder says why, in the Projects sheet's words. | The line: owner, 2026-12-26, on the picture. The rest: agent's choice |
 | A `__pycache__` follows the new rule, since Python writes it again by itself; only virtualenvs keep the old one. | Agent's choice |
 | Once a work tree's `HEAD`, index or last commit is recent enough to keep it in use, the scan asks git nothing more about it: the answer cannot change, and git is the slow part. | Agent's choice: scan time |
-| Project Output's open row lists `Merged or idle` and `Not in git`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |
+| Project Output's open row lists `Merged or idle`, `Not in git` and `Hard to get back`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |
 
 ## Behavior and error cases
 
@@ -83,6 +84,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | Linked worktree, merged, last activity over 4 hours ago | Safe | Project Output, `Merged or idle` |
   | Linked worktree, last activity over 1 day ago | Safe | Project Output, `Merged or idle` |
   | Main checkout, last activity over the chosen days ago | Safe | Project Output, `Merged or idle` |
+  | Any of these but the first, and no build gives the folder back as it was | Review | Project Output, `Hard to get back` |
   | Anything else | Review | Recent Projects |
 
 - Never offered, as today: a folder holding a file git tracks, or a program keypair.
