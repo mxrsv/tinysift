@@ -360,6 +360,8 @@ final class AppState {
     }
     let actions: ActionState
     let clean: CleanState
+    /// The Quit or Stop at work on Smart Clean's sheet for a cache an open app holds.
+    let heldFlow = SmartCleanHeldFlow()
     /// Read-only folder sizes and the startup-disk capacity; nothing scans until the user asks.
     let storage: StorageState
     /// Why the disk is full: Storage Explorer's first level in look v2.
@@ -515,7 +517,8 @@ final class AppState {
         self.permissions = permissions ?? PermissionsState()
         // `terminate` and `quitApp` replace Quit and Force Quit for a fixture whose PIDs could be real processes on this Mac.
         actions = ActionState(terminate: terminate ?? { try await engine.terminate($0, kind: $1) },
-                              quitApp: quitApp ?? { await AppQuit.quit($0) }, marker: InFlightMarker(directory: markerDirectory))
+                              quitApp: quitApp ?? { await AppQuit.quit($0) },
+                              stopTool: { [stops = cleanEngine ?? engine] in try await stops.cleanStopTool($0) }, marker: InFlightMarker(directory: markerDirectory))
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
@@ -606,6 +609,8 @@ final class AppState {
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
+        nameTrashedWorktrees(in: clean)
+        for state in pageCleanStates { nameTrashedWorktrees(in: state) }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -716,6 +721,7 @@ final class AppState {
         if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }
         if loginItems.isChanging { return "Login Items" }
+        if let tool = actions.stoppingTool { return "stopping \(tool)" }
         return nil
     }
 

@@ -1,4 +1,5 @@
 use super::home;
+use std::path::Path;
 
 use crate::error::Result;
 
@@ -42,6 +43,23 @@ impl Default for StreamingCaches {
     }
 }
 
+/// The folders of `STREAMING_PATHS` under `home`; a running app's are noted as held.
+fn discover_in(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    let mut items = Vec::new();
+    for (rel, app) in STREAMING_PATHS {
+        let path = home.join(rel);
+        if !is_dir_safe(&path) {
+            continue;
+        }
+        if ctx.known_running(app) {
+            ctx.note_held(&path, app);
+            continue;
+        }
+        items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
+    }
+    items
+}
+
 impl CleanProvider for StreamingCaches {
     fn id(&self) -> &'static str {
         ID
@@ -74,22 +92,7 @@ impl CleanProvider for StreamingCaches {
         })
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let h = match home() {
-            Some(h) => h,
-            None => return Ok(Vec::new()),
-        };
-        let mut items = Vec::new();
-        for (rel, app) in STREAMING_PATHS {
-            let path = h.join(rel);
-            if !is_dir_safe(&path) {
-                continue;
-            }
-            if ctx.known_running(app) {
-                continue;
-            }
-            items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
-        }
-        Ok(items)
+        Ok(home().map(|h| discover_in(ctx, &h)).unwrap_or_default())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
@@ -125,5 +128,20 @@ mod tests {
                 s
             );
         }
+    }
+
+    #[test]
+    fn a_running_player_holds_its_cache() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("Library/Caches/com.spotify.client");
+        std::fs::create_dir_all(&folder).unwrap();
+        let running = MockChecker::with_running(["Spotify"]);
+        let ctx = ScanContext::new(None, &running);
+        assert!(discover_in(&ctx, home.path()).is_empty());
+        assert_eq!(ctx.take_findings().held[&folder], "Spotify");
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        assert_eq!(discover_in(&ctx, home.path()).len(), 1);
+        assert!(ctx.take_findings().held.is_empty());
     }
 }

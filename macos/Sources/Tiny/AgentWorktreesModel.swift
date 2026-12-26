@@ -25,6 +25,11 @@ protocol WorktreeEngine: Sendable {
     /// and commit the confirmation showed (UG-W8, UG-W9).
     func worktreeMove(_ items: [FfiWorktreeMoveItem], sessions: [FfiAgentProcess], token: CancellationToken,
                       progress: any ProgressListener) async throws -> FfiWorktreeMoveReport
+    /// What git ignores in these listed worktrees and no build brings back.
+    func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored]
+    /// The Projects sheet's last runs, newest first; core writes each worktree down before it moves.
+    func cleanHistory() async throws -> [FfiCleanRun]
+    func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async
 }
 
 extension Engine: WorktreeEngine {}
@@ -228,6 +233,8 @@ enum AgentWorktreesCopy {
     static func status(_ status: FfiWorktreeStatus) -> String {
         switch status {
         case .activeSession: "Active session"
+        case .appOpen(let name): "\(name) is open"
+        case .usedRecently(let days): days == 0 ? "Used today" : days == 1 ? "Used yesterday" : "Used \(days) days ago"
         case .uncommitted: "Uncommitted"
         case .unpushed: "Unpushed"
         case .detachedCommits: "Detached commits"
@@ -244,6 +251,8 @@ enum AgentWorktreesCopy {
     static func reason(_ status: FfiWorktreeStatus) -> String {
         switch status {
         case .activeSession: "A process or agent session is working in it"
+        case .appOpen(let name): "\(name) runs from inside it"
+        case .usedRecently: "It was used in the last 7 days"
         case .uncommitted: "It has changes that are not committed"
         case .unpushed: "Its branch has commits no other branch has"
         case .detachedCommits: "Its commit is on no branch"

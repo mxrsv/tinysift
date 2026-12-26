@@ -591,6 +591,7 @@ impl TinySession {
                         }),
                     // ...and an archive only while all of its unpacked copy is.
                     must_stay_unpacked: file.extracted.as_ref().map(|e| e.beside.clone()),
+                    folder: None,
                 },
             ));
         }

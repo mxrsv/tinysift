@@ -18,6 +18,22 @@ struct ConfirmationCopy: Equatable {
     var pathsMore: String?
     /// A quiet line under the list.
     var note: String?
+    /// What goes, one row each, all of them: a long list scrolls inside the card (the worktree dialogs). The card is wider with them.
+    var rows: [Row] = []
+    /// An orange line under `rows`: what nothing brings back.
+    var warning: String?
+
+    struct Row: Equatable, Identifiable {
+        let id: String
+        let title: String
+        var caption: String?
+        var warning: String?
+        var trailing: String?
+        /// The title itself is the warning.
+        var warns = false
+        /// Show in Trash in place of `trailing`: where the item is.
+        var reveal: String?
+    }
 }
 
 extension ActionRequest {

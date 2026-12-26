@@ -8,6 +8,7 @@
 //! the blocks elsewhere frees nothing, and is never counted as a copy.
 
 mod figures;
+mod folders;
 mod keeper;
 mod kind;
 mod matcher;
@@ -19,9 +20,10 @@ use super::freed_size::Sharing;
 use super::fs_safe::PathFingerprint;
 
 pub use figures::{Evaluation, Lock, MemberFigure};
+pub use folders::{FolderGroup, FolderMember};
 pub use keeper::KeepReason;
 pub use kind::Kind;
-pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES};
+pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES};
 
 /// What one scan found.
 #[derive(Debug, Clone, Default)]
@@ -29,9 +31,12 @@ pub struct DuplicateScan {
     /// Groups whose copies free something with the suggested keeper,
     /// largest figure first.
     pub groups: Vec<DuplicateGroup>,
-    /// Groups of identical files that free nothing (every copy shares its
-    /// blocks with what stays, or with a file outside the scan): counted,
-    /// never listed.
+    /// Folders with the same contents, largest figure first; empty unless
+    /// the scan was asked for them. No file in one can be picked in `groups`.
+    pub folder_groups: Vec<FolderGroup>,
+    /// Groups of identical files that free nothing with the suggested keeper
+    /// (every copy shares its blocks with what stays, or with a file outside
+    /// the scan, and none of those can stay instead): counted, never listed.
     pub shared_groups: u64,
     /// Folders that exist but could not be listed.
     pub unreadable: Vec<PathBuf>,
@@ -73,9 +78,10 @@ pub struct Member {
     pub modified: Option<SystemTime>,
     /// Allocated bytes, 512-byte blocks.
     pub allocated: u64,
+    /// It lies in a folder group, so it goes only with its folder.
+    pub in_folder_group: bool,
     pub(crate) sharing: Sharing,
     pub(crate) device: u64,
-    pub(crate) inode: u64,
     /// Its length in bytes, the same for every member of a group.
     pub(crate) length: u64,
 }

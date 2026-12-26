@@ -213,16 +213,35 @@ struct CleanConfirmed {
             restore(before, staged: staged, in: scope)
         }
         let preview = clean.confirmPreview(for: ask) { copy, previewId in
-            ask.end()
             answered.previewID = previewId
             // Core may leave an item out or count shared blocks: the headline says what this preview takes, as its sentences do.
             let taken = clean.preview.map { scope.taking(items: $0.items.count, split: clean.selectionSplit) } ?? scope
-            var named = CleanCardsConfirmation.copy(copy, scope: taken)
+            let base = CleanCardsConfirmation.copy(copy, scope: taken)
             // Core may have left the Trash row out of this preview: then nothing is said of it.
-            if EmptyTrashSwitch.isOn, clean.previewEmptiesTrash {
-                named = EmptyTrashConfirmation.copy(named, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt)
+            let named = EmptyTrashSwitch.isOn && clean.previewEmptiesTrash
+                ? EmptyTrashConfirmation.copy(base, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt) : base
+            let trash = clean.categories.filter { $0.desktopAction == .emptyTrash }.flatMap(\.candidates)
+                .filter { scope.candidateIDs.contains($0.id) }
+            guard !trash.isEmpty, let worktrees = clean.trashedWorktrees else {
+                ask.end()
+                showConfirmation(clean, named, previewId, decide)
+                return
             }
-            showConfirmation(clean, named, previewId, decide)
+            // Emptying the Trash takes the worktrees moved into it for good, so the dialog names them.
+            Task {
+                let found = await worktrees()
+                // The control went meanwhile: the drop put the ticks back.
+                guard !ask.isDropped else { return }
+                ask.end()
+                // A tick changed or a scan started meanwhile: the preview is gone, and a dialog could only confirm nothing.
+                guard clean.pendingConfirmation == previewId else {
+                    decide(false)
+                    hooks.noConfirmation()
+                    return
+                }
+                let bytes = trash.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+                showConfirmation(clean, CleanHistory.naming(found, in: named, trashBytes: bytes, now: Date()), previewId, decide)
+            }
         }
         // No confirmation appeared (the preview failed, or something else holds the engine): nothing was staged for good.
         Task {

@@ -1,9 +1,11 @@
 //! Records and enums the cleanup API exposes to Swift, mirroring core data.
 
 use crate::lossy;
+use tiny_core::clean::background_tool::{ToolState, ToolStop};
 use tiny_core::clean::checked_execute::{ItemOutcome, SkipReason, StopReason};
 use tiny_core::clean::finder_trash::TrashError;
 use tiny_core::clean::providers::{ReportOnly, Section};
+use tiny_core::clean::scan_context::{LockReason, LockedCache};
 use tiny_core::clean::types::{ComesBack, Evidence, RiskLevel};
 use tiny_core::options::CleanOptions;
 
@@ -49,6 +51,20 @@ pub struct FfiCleanOptions {
     /// stay report only.
     #[uniffi(default = false)]
     pub tool_commands: bool,
+    /// Measure the cache folders left out because their app runs
+    /// (`FfiHeldCache::size_bytes`, 0 otherwise). It reads every file in them,
+    /// so set it only where the size is shown.
+    #[uniffi(default = false)]
+    pub measure_held: bool,
+    /// List every pnpm store on the Mac, each pruned by a pnpm that owns it
+    /// (`RemoveWithTool`, no Trash route), not only the store of the pnpm
+    /// found first.
+    #[uniffi(default = false)]
+    pub every_pnpm_store: bool,
+    /// Offer what headless Chrome runs left in the caches on its own, so an
+    /// open Chrome does not hold it.
+    #[uniffi(default = false)]
+    pub headless_chrome: bool,
 }
 
 /// One category a scan with the same options can return, known before the
@@ -191,6 +207,12 @@ pub enum FfiEvidence {
     /// A running process works in the project.
     WorkedIn,
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    EditedInside,
+    /// A background job or a linked command may need the folder.
+    JobMayNeedIt,
     LastOpened {
         at: i64,
     },
@@ -245,6 +267,11 @@ pub enum FfiEvidence {
     /// component; absent when it cannot be told.
     AgentProject {
         name: String,
+    },
+    /// The version of the installed tool that will prune this cache
+    /// (`12.18`), where more than one can be installed.
+    PrunedBy {
+        version: String,
     },
 }
 
@@ -310,6 +337,123 @@ pub struct FfiCleanCategory {
     /// far less, and is never part of a sure figure.
     #[uniffi(default = false)]
     pub prunes: bool,
+    /// Folders left out because their app runs. None is a candidate and no
+    /// total counts one: only a scan after the app quits offers it.
+    #[uniffi(default = [])]
+    pub held: Vec<FfiHeldCache>,
+    /// Caches nothing can clean safely now, with why. None is a candidate and
+    /// no total counts one.
+    #[uniffi(default = [])]
+    pub locked: Vec<FfiLockedCache>,
+}
+
+/// A cache a scan found and measured but does not offer.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiLockedCache {
+    pub path: String,
+    pub reason: FfiLockReason,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiLockReason {
+    /// No installed pnpm names this store as its own.
+    NoMatchingPnpm,
+    /// A project that uses the store is on a drive that is not connected.
+    DriveDisconnected { drive: String },
+    /// Chrome runs without a window.
+    HeadlessChromeRunning,
+    /// Something in it changed less than a day ago.
+    UsedRecently,
+    /// A safety check gave no answer.
+    Unknown { detail: String },
+}
+
+impl From<LockedCache> for FfiLockedCache {
+    fn from(cache: LockedCache) -> Self {
+        Self {
+            path: cache.path.to_string_lossy().into_owned(),
+            reason: match cache.reason {
+                LockReason::NoMatchingPnpm => FfiLockReason::NoMatchingPnpm,
+                LockReason::DriveDisconnected { drive } => {
+                    FfiLockReason::DriveDisconnected { drive }
+                }
+                LockReason::HeadlessChromeRunning => FfiLockReason::HeadlessChromeRunning,
+                LockReason::UsedRecently => FfiLockReason::UsedRecently,
+                LockReason::Unknown { detail } => FfiLockReason::Unknown { detail },
+            },
+            size_bytes: cache.size,
+        }
+    }
+}
+
+/// A cache folder left out of a scan because `process` was running.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiHeldCache {
+    pub path: String,
+    /// The process name found running, as in `FfiCategoryStatus::AppRunning`.
+    pub process: String,
+    /// What the folder held at the scan; the app may still be writing to it.
+    /// 0 unless the scan asked with `FfiCleanOptions::measure_held`.
+    pub size_bytes: u64,
+}
+
+/// What can be done about a background tool that holds a cache.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiToolState {
+    /// It runs, and no build that may use it does.
+    Stoppable,
+    /// A build that may use it runs: stopping the tool could fail it.
+    InUse {
+        by: String,
+    },
+    NotRunning,
+    /// It runs, and it is no tool TinySift stops or its command was not found.
+    Unsupported,
+    /// A process check gave no answer, so nothing may be stopped.
+    Unknown {
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiToolStop {
+    /// No process of that name is left.
+    Stopped,
+    /// Nothing was run, and why.
+    Refused {
+        state: FfiToolState,
+    },
+    /// The command ran and the tool is still there.
+    StillRunning,
+    Failed {
+        detail: String,
+    },
+}
+
+impl From<ToolState> for FfiToolState {
+    fn from(state: ToolState) -> Self {
+        match state {
+            ToolState::Stoppable => Self::Stoppable,
+            ToolState::InUse { by } => Self::InUse { by },
+            ToolState::NotRunning => Self::NotRunning,
+            ToolState::Unsupported => Self::Unsupported,
+            ToolState::Unknown { detail } => Self::Unknown { detail },
+        }
+    }
+}
+
+impl From<ToolStop> for FfiToolStop {
+    fn from(stop: ToolStop) -> Self {
+        match stop {
+            ToolStop::Stopped => Self::Stopped,
+            ToolStop::Refused(state) => Self::Refused {
+                state: state.into(),
+            },
+            ToolStop::StillRunning => Self::StillRunning,
+            ToolStop::Failed { detail } => Self::Failed { detail },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -317,6 +461,10 @@ pub struct FfiRefusedPath {
     pub path: String,
     /// English diagnostic text.
     pub reason: String,
+    /// macOS keeps the path private, and Full Disk Access lifts that; false
+    /// when a safety check refused it.
+    #[uniffi(default = false)]
+    pub needs_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -528,6 +676,9 @@ impl From<FfiCleanOptions> for CleanOptions {
             quiet_worktrees: options.quiet_worktrees,
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
+            measure_held: options.measure_held,
+            every_pnpm_store: options.every_pnpm_store,
+            headless_chrome: options.headless_chrome,
             // Only `clean_discover_in` sets a folder, once it checked it.
             root: None,
         }
@@ -546,6 +697,9 @@ impl From<Evidence> for FfiEvidence {
             Evidence::MergedBranch => Self::MergedBranch,
             Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::HardToRestore => Self::HardToRestore,
+            Evidence::EditedInside => Self::EditedInside,
+            Evidence::JobMayNeedIt => Self::JobMayNeedIt,
             Evidence::LastOpened { at } => Self::LastOpened { at },
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,
@@ -585,6 +739,7 @@ impl From<Evidence> for FfiEvidence {
             },
             Evidence::ModelTags { names } => Self::ModelTags { names },
             Evidence::AgentProject { name } => Self::AgentProject { name },
+            Evidence::PrunedBy { version } => Self::PrunedBy { version },
         }
     }
 }

@@ -14,6 +14,8 @@ struct ActionRequest: Identifiable, Equatable {
         /// Quit or Force Quit every process of a `×N` fold (SP91), copied when the dialog opens: each asked by its PID and start time,
         /// so one that ended or was renumbered since is never signalled.
         case group([FfiProcessInfo], FfiTerminateKind)
+        /// Stop a background tool with its own command (`SmartCleanHeldFlow`), by core's process name.
+        case tool(String)
     }
     let id = UUID()
     let target: Target
@@ -95,6 +97,29 @@ enum ActionCopy {
         ActionRequest(target: .app(app), title: "Quit “\(app.name)”?",
             message: "It may ask you to save documents first.",
             confirmLabel: "Quit", isDestructive: false, summary: "Quit app “\(app.name)”")
+    }
+
+    /// Stop on a held line: the tool's own command, never a signal.
+    static func request(stopping tool: String) -> ActionRequest {
+        ActionRequest(target: .tool(tool), title: "Stop \(tool)?", message: "The next Rust build starts it again.",
+            confirmLabel: "Stop", isDestructive: false, summary: "Stop \(tool)")
+    }
+
+    static func notice(_ stop: FfiToolStop, tool: String) -> ActionNotice {
+        switch stop {
+        case .stopped:
+            return ActionNotice(tone: .success, text: "\(tool) stopped.")
+        case .refused(state: .inUse(let builder)):
+            return ActionNotice(tone: .warning, text: "\(tool) is in use by a build (\(builder)), so it was not stopped. Try again when it finishes.")
+        case .refused(state: .unsupported):
+            return ActionNotice(tone: .failure, text: "TinySift could not find the \(tool) command, so nothing was stopped.")
+        case .refused:
+            return ActionNotice(tone: .warning, text: "TinySift could not tell whether a build uses \(tool), so nothing was stopped.")
+        case .stillRunning:
+            return ActionNotice(tone: .warning, text: "\(tool) is still running.")
+        case .failed(let detail):
+            return ActionNotice(tone: .failure, text: "\(tool) could not be stopped. \(detail)")
+        }
     }
 
     /// Uninstall… on a running app: the same Quit, saying why it is asked; the uninstall review opens once the quit ends.
@@ -249,12 +274,15 @@ final class ActionState {
     }
     typealias Terminate = @Sendable (FfiTerminateTarget, FfiTerminateKind) async throws -> FfiTerminateOutcome
     typealias QuitApp = @MainActor (AppQuitTarget) async -> AppQuitOutcome
+    typealias StopTool = @Sendable (String) async throws -> FfiToolStop
 
     private(set) var pending: ActionRequest? {
         didSet { if pending == nil { pendingCheck = nil } }
     }
     @ObservationIgnored private var pendingCheck: (() -> ActionNotice?)?
     private(set) var running: RunningAction?
+    /// The background tool being stopped: it holds core's write gate (`AppState.runningWrite`), as no Quit does.
+    private(set) var stoppingTool: String?
     /// An unknown outcome, and a notice that waits for the person, stay until dismissed themselves: a later notice only covers them.
     private(set) var notice: ActionNotice? {
         didSet {
@@ -270,14 +298,17 @@ final class ActionState {
     @ObservationIgnored var onTrackedEnd: @MainActor () -> Void = {}
     @ObservationIgnored private let terminate: Terminate
     @ObservationIgnored private let quitApp: QuitApp
+    @ObservationIgnored private let stopTool: StopTool
     @ObservationIgnored private let marker: InFlightMarker
     /// Markers found at launch; dismissing their own notice clears only these.
     @ObservationIgnored private var interrupted: [UUID] = []
     @ObservationIgnored private var interruptedNotice: ActionNotice?
 
-    init(terminate: @escaping Terminate, quitApp: @escaping QuitApp, marker: InFlightMarker) {
+    init(terminate: @escaping Terminate, quitApp: @escaping QuitApp, stopTool: @escaping StopTool = { _ in .refused(state: .unsupported) },
+         marker: InFlightMarker) {
         self.terminate = terminate
         self.quitApp = quitApp
+        self.stopTool = stopTool
         self.marker = marker
         let leftover = marker.pending
         if !leftover.isEmpty {
@@ -414,6 +445,16 @@ final class ActionState {
             result = ActionCopy.notice(await quitApp(app), app: app)
         case let .processes(processes):
             result = await endAll(processes)
+        case let .tool(tool):
+            stoppingTool = tool
+            defer { stoppingTool = nil }
+            do {
+                result = ActionCopy.notice(try await stopTool(tool), tool: tool)
+            } catch let error as FfiError {
+                result = ActionCopy.notice(error, summary: request.summary)
+            } catch {
+                result = ActionCopy.unknownOutcome(request.summary)
+            }
         case let .group(processes, kind):
             result = ActionCopy.notice(group: await signal(processes, kind), name: processes.first?.name ?? "", kind: kind)
         }
