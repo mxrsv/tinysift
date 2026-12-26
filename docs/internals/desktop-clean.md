@@ -136,10 +136,13 @@ answered with "could not empty the Trash from here", never claimed empty. Both r
 `error`, which a scan waiting behind it may already have cleared.
 
 The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
-the count of everything at the top of the Trash, the five largest names, and how many items were there before the clean whose result it was
-pressed on. That count comes from the date APFS recorded for each named entry, never from the run's own moved bytes: the Trash may have
-been emptied and filled again since. Core names five entries, so with more in the Trash, or one without a date, it reads `At least`, or
-`Some of it may have been there`. It is a count because core measures an entry's blocks and the row's freed bytes by different rules.
+the count of everything at the top of the Trash, and the largest names with their sizes and arrival. Pressed on a clean's result, what was
+there before that clean has a box of its own and the title asks about it. Older is told by the date APFS recorded for each named entry,
+never from the run's own moved bytes: the Trash may have been emptied and filled again since. Core names 1,000 entries; with more in the
+Trash, or one without a date, the older figure reads `at least`, or `Some of it may have been there`. Core measures an entry's blocks one by one
+but counts clones and hard links once in the row's freed bytes: when the two differ, each part reads `up to`, capped at the whole. After an
+Empty Trash that failed, the next press still compares with the clean before it. The Result sheet's row asks core for the same split
+(`trash_older_than`, read-only and ungated) before any press, and again when the app becomes active.
 Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
 
 **On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes

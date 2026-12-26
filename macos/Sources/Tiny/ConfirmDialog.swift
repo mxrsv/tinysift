@@ -12,8 +12,6 @@ struct ConfirmationCopy: Equatable {
     var detail: String?
     /// Paths listed under the message, each with its file's icon, cut in the middle (Duplicates' keepers, R8).
     var paths: [String] = []
-    /// `paths` show by name alone, when they all sit in the one place the message names (Empty Trash).
-    var showsNames = false
     /// The line after `paths` when more were left out: `and 13 more`.
     var pathsMore: String?
     /// A quiet line under the list.
@@ -22,6 +20,10 @@ struct ConfirmationCopy: Equatable {
     var rows: [Row] = []
     /// An orange line under `rows`: what nothing brings back.
     var warning: String?
+    /// What goes, in boxes that each have a total (Empty Trash: what was there before the clean, and the rest).
+    var sections: [Section] = []
+    /// The Trash's folder: a quiet button over Cancel closes the dialog and opens it in Finder, so an item can be put back first.
+    var trashFolder: String?
 
     struct Row: Equatable, Identifiable {
         let id: String
@@ -33,6 +35,40 @@ struct ConfirmationCopy: Equatable {
         var warns = false
         /// Show in Trash in place of `trailing`: where the item is.
         var reveal: String?
+    }
+
+    struct Section: Equatable, Identifiable {
+        struct Item: Equatable, Identifiable {
+            let path: String
+            let bytes: UInt64
+            var caption: String?
+            var id: String { path }
+            var name: String { (path as NSString).lastPathComponent }
+        }
+
+        let title: String
+        let amount: String
+        /// The title and the total are the warning.
+        var warns = false
+        /// Every item in the box and what they hold, named or not.
+        let count: UInt64
+        let bytes: UInt64
+        /// The items with a name, largest first; `limit` of them show.
+        var items: [Item] = []
+        var limit = 4
+        /// An orange last line.
+        var caution: String?
+        var id: String { title }
+
+        var shown: [Item] { Array(items.prefix(limit)) }
+
+        /// The items without a line of their own: `and 4 more`, or `3 items` when none has one.
+        var rest: (text: String, bytes: UInt64)? {
+            let left = count > UInt64(shown.count) ? count - UInt64(shown.count) : 0
+            guard left > 0 else { return nil }
+            let named = shown.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            return (shown.isEmpty ? CleanCopy.items(Int(left)) : "and \(left) more", bytes > named ? bytes - named : 0)
+        }
     }
 }
 

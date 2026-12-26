@@ -81,7 +81,7 @@ extension Main {
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
-        case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
+        case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardReviewRescanning = "board-review-rescanning", boardDiskHeld = "board-disk-held"

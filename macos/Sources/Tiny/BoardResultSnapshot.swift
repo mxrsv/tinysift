@@ -9,36 +9,38 @@ import TinyEngine
 /// `board-result`: a run that left four causes and Slack's in-use caches (the render "Sift — Result Sheet — Stayed").
 /// `board-result-clean`: the four largest groups cleaned, nothing left behind, the GitHub invite ("— All clean").
 /// `board-result-trash`: App Caches alone with rebuilt items going to the Trash, so nothing was freed and what moved leads in white (D76).
+/// `board-result-older`: the same run, with the Trash holding things from before it (spec 2026-12-24-empty-trash-step, D5).
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
 /// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
 /// scrolling under a fixed header (D156; render "— Stayed Open").
 /// `board-result-unread` (release 0.17 T3): `board-result-clean` after a scan without Full Disk Access, at the window's minimum width.
 extension Main {
-    static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultWorst,
+    static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultWorst,
                                                        .boardReviewAfterClean, .boardResultStayedOpen, .boardResultUnread]
 
     @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardResultWorst || scene == .boardResultUnread
         let ending: SmartCleanRefreshFinishingEngine.Ending = switch scene {
-        case .boardResultClean, .boardResultTrash, .boardResultUnread: .complete
+        case .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultUnread: .complete
         default: .causes
         }
+        let movesOnly = scene == .boardResultTrash || scene == .boardResultOlder
         let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
         let engine = SmartCleanRefreshFinishingEngine(inner: CleanCardsLiveEngine(found: scene == .boardResultUnread ? BoardFixture.unread : SmartCleanFixture.busy), ending: ending)
         let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now })
         // The free space before the run and after it, as Smart Clean's Done scenes read it; nothing freed leaves it as it was.
-        let after = scene == .boardResultTrash ? LookSmartCleanScene.freeBefore : LookSmartCleanScene.freeAfter
+        let after = movesOnly ? LookSmartCleanScene.freeBefore : LookSmartCleanScene.freeAfter
         var readings: [Int64] = [LookSmartCleanScene.freeBefore, after]
         clean.runRecorder.readFreeSpace = { readings.isEmpty ? nil : readings.removeFirst() }
         clean.readsContainers = { true }
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        if scene == .boardResultTrash { clean.setTrashesRebuilt(true) }
+        if movesOnly { clean.setTrashesRebuilt(true) }
         switch scene {
         case .boardResultWorst: LookSmartCleanScene.tick(.all, in: clean)
         case .boardResultClean, .boardResultUnread: LookSmartCleanScene.tick(.largest(4), in: clean)
         // App Caches alone, its rebuilt items to the Trash: the run frees nothing.
-        case .boardResultTrash: LookSmartCleanScene.tick(.only("user-caches"), in: clean)
+        case .boardResultTrash, .boardResultOlder: LookSmartCleanScene.tick(.only("user-caches"), in: clean)
         default: break
         }
         // The Review sheet's Clean, its confirmation answered Yes at once (the dialog needs a window), under Smart Clean's hooks.
@@ -47,7 +49,8 @@ extension Main {
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
         let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
         var result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean), unread: BoardResult.unread(clean: clean),
-                                      finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home)
+                                      finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home,
+                                      trashOlder: scene == .boardResultOlder ? FfiTrashOlder(items: 6, bytes: 2_700_000_000, incomplete: false) : nil)
         // The fixture run leaves one path per cause; the opened cause here held twelve caches, which add up to its figure, and one of
         // them is gone since the run.
         if scene == .boardResultStayedOpen, let first = result.stayed.first {

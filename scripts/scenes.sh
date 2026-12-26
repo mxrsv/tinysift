@@ -35,7 +35,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
   board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-review-items board-review-items-worst board-review-items-models board-review-build-output
-  board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
+  board-result board-result-clean board-result-trash board-result-older board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed

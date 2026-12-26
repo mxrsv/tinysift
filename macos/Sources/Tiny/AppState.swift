@@ -192,6 +192,10 @@ final class AppState {
     }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
     var emptiedTrash: EmptiedTrash?
+    /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
+    var olderTrash: (run: UUID, older: FfiTrashOlder)?
+    /// The reading under way: a next one waits for it, so walks of a large Trash never pile up.
+    @ObservationIgnored var olderTrashReading: Task<FfiTrashOlder?, Never>?
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []

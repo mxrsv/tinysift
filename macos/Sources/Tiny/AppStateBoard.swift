@@ -21,6 +21,7 @@ import TinyEngine
 //   AppState.boardRequestClean()     the Review sheet's Clean, dropped when the sheet goes before its confirmation is up
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
+//   AppState.readOlderTrash()        what the Trash held before that run, for the sheet's row
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
 //   AppState.boardLimits(now:)       AGENTS' limits: each tool account's shortest window, waiting or unreadable (D48)
@@ -555,7 +556,26 @@ extension AppState {
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
                                 unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
                                 trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
-                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun)
+                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun,
+                                trashOlder: olderTrash.flatMap { $0.run == clean.reportRun ? $0.older : nil })
+    }
+
+    /// Reads what the Trash held before Smart Clean's last run, for its Result sheet. Only a run that moved something there has a use for it.
+    func readOlderTrash() async {
+        guard EmptyTrashSwitch.isOn, let run = clean.reportRun, let report = clean.report, report.bytesMovedToTrash > 0,
+              BoardResult.trashRun(report) == nil, let start = clean.runRecorder.current?.startedAt else { return }
+        while let reading = olderTrashReading { _ = await reading.value }
+        guard !Task.isCancelled else { return }
+        let reading = Task { [weak self, storage] in
+            let older = await storage.trashOlder(than: start)
+            // Before the task ends, so one that waited for it finds none under way.
+            self?.olderTrashReading = nil
+            return older
+        }
+        olderTrashReading = reading
+        let older = await reading.value
+        guard !Task.isCancelled, clean.reportRun == run else { return }
+        olderTrash = older.map { (run: run, older: $0) }
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
@@ -566,10 +586,10 @@ extension AppState {
                                                                   started: { [weak self] in self?.boardCleanStarted($0) })
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
-        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. An Empty Trash that failed is
-        // no clean to compare with.
+        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. After an Empty Trash that failed,
+        // still the clean before it.
         let source = boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean
-        if let report = source.report, BoardResult.trashRun(report) == nil { operations.cleanStartedAt = source.runRecorder.current?.startedAt }
+        operations.cleanStartedAt = source.report == nil ? nil : source.cleanBeforeTrash
         operations.emptyTrash()
     }
 
