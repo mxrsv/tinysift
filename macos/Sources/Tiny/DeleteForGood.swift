@@ -42,7 +42,7 @@ enum DeleteForGood {
     static let settingNote = "Starts each Smart Clean with the box ticked; you can still untick it. "
         + "It covers single files in old downloads, screenshots and Mail attachments, except those whose name looks private."
     static let tickNote = "Your files skip the Trash and free space now."
-    static let unclaimedStay = "No app is known to own what still goes to the Trash."
+    static let unclaimedStay = "The rest goes to the Trash: TinySift can’t tell which app it belongs to."
 
     /// The tick for the preview now held, and the dialog's words once it is ticked. A clean that also empties the Trash has none: its
     /// dialog already says everything there goes for good.
