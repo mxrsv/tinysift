@@ -239,7 +239,7 @@ pub fn present_apps(
     // Spotlight takes a data folder named `com.acme.app` for an application.
     // Looking inside another app's container would make macOS ask.
     let is_data = |path: &Path| {
-        path.starts_with(&library) && !((full_access || !is_contained(path)) && is_bundle(path))
+        path.starts_with(&library) && !((full_access || !is_contained(path)) && may_be_app(path))
     };
     let mut programs = spotlight.paths;
     // One with an identifier is a real application: it is not opened to tell.
@@ -248,8 +248,16 @@ pub fn present_apps(
         .iter()
         .filter(|path| is_data(path))
         .collect();
+    // Inside another app's container it was not opened to tell: it may be an
+    // application, so its name counts. A container itself is none.
+    let untold = data.iter().filter(|path| {
+        !full_access
+            && is_contained(path)
+            && !containers.iter().any(|dir| path.parent() == Some(dir))
+    });
+    let mut names: HashSet<String> = untold.filter_map(|path| plain_name(path)).collect();
     programs.retain(|path| !data.contains(path));
-    let mut names: HashSet<String> = programs.iter().filter_map(|app| plain_name(app)).collect();
+    names.extend(programs.iter().filter_map(|app| plain_name(app)));
     if full_access {
         // Those outside the app folders; macOS's own are in their folders.
         let elsewhere = programs.par_iter().filter(|app| {
@@ -259,6 +267,12 @@ pub fn present_apps(
     }
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
     unidentified.retain(|path| {
+        if full_access && is_contained(path) && !is_data(path) {
+            // An application after all: its files say what Spotlight does not.
+            let (inside, told) = ids_of_app(path, None);
+            ids.extend(inside);
+            return !told;
+        }
         !is_contained(path)
             && !is_data(path)
             && !path.starts_with("/System")
@@ -289,12 +303,8 @@ pub fn present_apps(
         programs.push(app.clone());
         // Apple's own hold only Apple's, and Xcode alone has thousands of folders.
         if !id.as_deref().is_some_and(is_macos_own) {
-            let (inside, complete) = bundle_ids_inside(&app);
-            // An iPhone or iPad app keeps its bundle, and its identifier, in `Wrapper`.
-            let own = id.is_some()
-                || bundle_id(&app).is_some()
-                || (app.join("Wrapper").is_dir() && !inside.is_empty());
-            if !complete || !own {
+            let (inside, told) = ids_of_app(&app, id.as_deref());
+            if !told {
                 unidentified.push(app);
             }
             ids.extend(inside);
@@ -501,14 +511,7 @@ fn apps_in_subfolders(applications: &Path, full_access: bool) -> (Vec<PathBuf>, 
     for folder in folders(applications, &|path| !is_app(path)) {
         apps.extend(folders(&folder, &is_app));
     }
-    // A folder only named like an app has none of these; one that cannot be
-    // looked at may be an app.
-    apps.retain(|app| {
-        ["Contents", "Wrapper", "Info.plist"].iter().any(|part| {
-            !fs::symlink_metadata(app.join(part))
-                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-        })
-    });
+    apps.retain(|app| may_be_app(app));
     (apps, unread)
 }
 
@@ -524,6 +527,19 @@ fn is_bundle(folder: &Path) -> bool {
     ["Contents/Info.plist", "Info.plist"]
         .iter()
         .any(|plist| folder.join(plist).is_file())
+}
+
+/// Whether `folder` is an app or cannot be looked at to tell. One only named like
+/// an app has none of these parts.
+fn may_be_app(folder: &Path) -> bool {
+    ["Contents", "Wrapper", "Info.plist"].iter().any(|part| {
+        !fs::symlink_metadata(folder.join(part)).is_err_and(|e| {
+            matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            )
+        })
+    })
 }
 
 /// Whether a bundle's plist could be read, so that one without an identifier
@@ -573,6 +589,17 @@ pub(super) fn bundle_ids_inside(app: &Path) -> (Vec<String>, bool) {
         }
     }
     (ids, complete)
+}
+
+/// The identifiers of an app and of what is inside it, and whether they tell all:
+/// every part could be read and the app names itself, or `known` does.
+fn ids_of_app(app: &Path, known: Option<&str>) -> (Vec<String>, bool) {
+    let (inside, complete) = bundle_ids_inside(app);
+    // An iPhone or iPad app keeps its bundle, and its identifier, in `Wrapper`.
+    let own = known.is_some()
+        || bundle_id(app).is_some()
+        || (app.join("Wrapper").is_dir() && !inside.is_empty());
+    (inside, complete && own)
 }
 
 /// A bundle's identifier, from a Mac bundle's `Contents` or, for an iPhone or
@@ -1922,5 +1949,100 @@ mod tests {
         // One with an identifier counts wherever it is, by its name too.
         assert!(present.uses_name("Paint"));
         assert!(present.runs_from(&home.path("Containers/org.vm.Host")));
+    }
+
+    /// Without full access nothing in another app's container is opened, so one
+    /// with no identifier may be an application or data named like one.
+    #[test]
+    fn what_may_be_an_app_in_a_container_counts_by_its_name() {
+        use crate::clean::runner::test_support::MockRunner;
+        let home = Home::new();
+        let nameless = |place: &str| {
+            let path = home.path(place);
+            format!("{}   kMDItemCFBundleIdentifier = (null)\n", path.display())
+        };
+        let spotlight = "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n"
+            .to_string()
+            + &nameless("Containers/org.vm.Host/Data/Zqsketch.app")
+            + &nameless("Group Containers/org.vm/Tools/Zqdoodle.app")
+            + &nameless("Containers/zqquill.app")
+            + &nameless("Caches/Zqscribble.app");
+        let runner = MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            &spotlight,
+        );
+        let present =
+            |full_access| present_apps(home.0.path(), &[], &runner, full_access, None).unwrap();
+        let asked = present(false);
+        assert!(asked.uses_name("Zqsketch"));
+        assert!(asked.uses_name("Zqdoodle"));
+        assert!(!asked.uses_name("zqquill"), "a container is no app");
+        assert!(!asked.uses_name("Zqscribble"), "read, and no app");
+        // With full access it is read: these hold no app.
+        assert!(!present(true).uses_name("Zqsketch"));
+    }
+
+    /// With full access it is opened: what it keeps under its identifier is not
+    /// a gone app's, and one that names none keeps the list from being moved.
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn an_app_in_a_container_is_read_with_full_access() {
+        use crate::clean::runner::test_support::MockRunner;
+        let home = Home::new();
+        let app = |place: &str, body: &str| {
+            let path = home.path(place);
+            fs::create_dir_all(path.join("Contents")).unwrap();
+            let text = format!(
+                "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>{body}</dict></plist>"
+            );
+            fs::write(path.join("Contents/Info.plist"), text).unwrap();
+            path
+        };
+        let id = |id: &str| format!("<key>CFBundleIdentifier</key><string>{id}</string>");
+        let known = app(
+            "Containers/org.vm.Host/Data/Zqsketch.app",
+            &id("com.zqsketch.App"),
+        );
+        app(
+            "Containers/org.vm.Host/Data/Zqsketch.app/Contents/Helpers/H.app",
+            &id("net.zqhelper.H"),
+        );
+        app(
+            "Containers/org.vm.Host/Data/Zqpad.app/Wrapper/Pad.app",
+            &id("io.zqpad.App"),
+        );
+        let pad = home.path("Containers/org.vm.Host/Data/Zqpad.app");
+        let nameless = app("Containers/org.vm.Host/Data/Zqodd.app", "");
+        // Only named like an app.
+        let data = home.path("Containers/org.vm.Host/Data/Zqdata.app");
+        fs::create_dir_all(data.join("text")).unwrap();
+        let mut spotlight =
+            "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n".to_string();
+        for path in [&known, &pad, &nameless, &data] {
+            spotlight += &format!("{}   kMDItemCFBundleIdentifier = (null)\n", path.display());
+        }
+        let runner = MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            &spotlight,
+        );
+        let present = present_apps(home.0.path(), &[], &runner, true, None).unwrap();
+        assert!(present.claims("com.zqsketch.App"));
+        assert!(present.claims("net.zqhelper.H"));
+        assert!(present.claims("io.zqpad.App"));
+        // The Mac that runs this may have some of its own.
+        let unread_here = |present: &PresentApps| -> Vec<PathBuf> {
+            let mut paths = present.unidentified.clone();
+            paths.retain(|path| path.starts_with(home.0.path()));
+            paths
+        };
+        assert_eq!(unread_here(&present), [nameless]);
+        // Without it nothing there is opened.
+        let asked = present_apps(home.0.path(), &[], &runner, false, None).unwrap();
+        assert!(!asked.claims("com.zqsketch.App"));
+        assert!(unread_here(&asked).is_empty());
     }
 }
