@@ -47,6 +47,7 @@ import TinyEngine
             try await CleanStageTests.run()
             try await CleanHeroCopyTests.run()
             try await CleanCatalogTests.run()
+            try await DefaultTicksTests.run()
             try await CleanModelTests.run()
             try await CleanCardModelTests.run()
             try await CleanScopeTests.run()

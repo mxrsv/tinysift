@@ -382,17 +382,19 @@ enum CleanCopy {
     /// the default in `ConfirmDialog`; removing for good is destructive. Amounts carry the hero's marks (`+`, `up to`, `about`), whose
     /// meaning the hero's ⓘ explains, so no size caveat is repeated here.
     /// `rebuildsAll`: everything selected comes back by itself, so the message opens with `rebuildsAgain`. `models`: the line naming the
-    /// models it removes (`CleanModelNames.confirmationLine`), last.
+    /// models it removes (`CleanModelNames.confirmationLine`), last. `byHand`: the line naming what you install again yourself
+    /// (`installedAgain`); with it the message never opens with `rebuildsAgain`.
     static func confirmation(_ preview: FfiPreview, lowerBound: Bool = false, emptiesTrash: Bool = false,
                              split suppliedSplit: HeroFigures.CleanSplit? = nil, rebuildsAll: Bool = false,
-                             models: String? = nil) -> ConfirmationCopy {
+                             byHand: String? = nil, models: String? = nil) -> ConfirmationCopy {
+        let rebuildsAll = rebuildsAll && byHand == nil
         let split = suppliedSplit ?? HeroFigures.CleanSplit(preview)
         let limits = split.uncertainty.union(CleanSizeUncertainty(unreadable: lowerBound))
         let opening = rebuildsAll ? rebuildsAgain + " " : ""
         guard split.removesForGood else {
             return ConfirmationCopy(
                 title: "Move \(confirmAmount(preview.bytesSelected, uncertainty: limits)) to Trash?",
-                message: ([opening + "It stays in the Trash until you empty it."] + [models].compactMap { $0 }).joined(separator: " "),
+                message: ([opening + "It stays in the Trash until you empty it."] + [byHand, models].compactMap { $0 }).joined(separator: " "),
                 confirmLabel: "Move to Trash", isDestructive: false)
         }
         var lines: [String] = rebuildsAll ? [rebuildsAgain] : []
@@ -404,7 +406,7 @@ enum CleanCopy {
         }
         if emptiesTrash { lines.append(emptyTrashReach) }
         if split.needingAdmin > 0 { lines.append(passwordPrompt) }
-        if let models { lines.append(models) }
+        lines += [byHand, models].compactMap { $0 }
         // FG1: the title names what is deleted for good; the Trash, a prune and a request have their own sentences above.
         let title = split.toFree > 0 ? "Clean \(confirmAmount(split.toFree, uncertainty: split.freeUncertainty.union(CleanSizeUncertainty(unreadable: lowerBound))))?"
             : split.total == 0 && split.toPrune > 0 ? "Prune caches?" : "Clean these items?"
@@ -419,6 +421,15 @@ enum CleanCopy {
 
     /// Opens a confirmation whose items all sit in Rebuilt automatically or Project build output.
     static let rebuildsAgain = "Apps and tools make these again."
+
+    static let installedAgainOpening = "You install these again yourself: "
+
+    /// "You install these again yourself: Playwright browsers (npx playwright install) and Rust toolchains (rustup toolchain install)."
+    /// Every kind in `categoryIDs` that comes back only by hand, in the catalogue's order; nil when there is none.
+    static func installedAgain(_ categoryIDs: Set<String>) -> String? {
+        let named = CleanCatalog.installedByHand.filter { categoryIDs.contains($0.id) }.map { "\($0.name) (\($0.how))" }
+        return named.isEmpty ? nil : installedAgainOpening + SmartCleanCards.list(named) + "."
+    }
 
     /// Admin items need the one macOS authentication, before anything changes.
     static let passwordPrompt = "macOS asks for your password once."
@@ -745,7 +756,7 @@ enum CleanCopy {
     }
 
     /// The selection hero's ⓘ: the rules behind the amount.
-    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again and every project’s build output, active projects included; Your files, the Trash and private-looking items are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
+    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again, old releases of coding agents, Xcode’s device support for older OS versions, iPhone and iPad updates, what you install again with one command (test browsers, Rust toolchains, old simulator runtimes), and every project’s build output, active projects included; Your files, the Trash and private-looking items are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
 
     /// Apps' pill for items an uninstall did not move.
     static func notMoved(_ count: Int) -> String { "\(count) not moved" }

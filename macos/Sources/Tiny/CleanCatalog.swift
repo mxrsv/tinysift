@@ -92,10 +92,10 @@ enum CleanCatalog {
             card("agent-versions", "Old agent versions", "Downloads again", .ok, "Old Claude Code, Codex, Cursor and Copilot versions",
                  ["codex-runtimes", "codex-releases", "agent-releases"]),
             // Puppeteer's, Playwright's and Cypress's browsers come back only when you run their install command (or reinstall the
-            // package with its install script allowed), so they are listed and never ticked ahead.
+            // package with its install script allowed): ticked ahead since D2, and the confirmation names the command.
             card("test-browsers", "Test browsers", "Review first", .warn, "Playwright, Puppeteer and Cypress browsers",
                  ["puppeteer", "playwright", "cypress"]),
-            // CE-A11, I3: Node versions and Rust toolchains no project names, never ticked ahead.
+            // CE-A11, I3: Node versions and Rust toolchains no project names; only the toolchains are ticked ahead (D2).
             card("tools", "Old toolchains", "Review first", .warn, "Node versions and Rust toolchains no project names", ["nvm-versions", "rustup-toolchains"]),
             card("android-sdk", "Android SDK Caches", "Downloads again", .ok, "Emulator images and SDK caches"),
         ],
@@ -108,7 +108,7 @@ enum CleanCatalog {
             card("browser-offline-data", "Offline Site Data", "Your files", .warn, "Copies sites keep to work offline · moves to the Trash"),
             // CE-A5, I1: a conversation is the only copy, so it is one of your files, never ticked ahead and always moved to the Trash.
             card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Claude Code and Codex sessions idle for 14+ days · moves to the Trash"),
-            // CE-A8: large downloads Finder and the App Store fetch again, left unticked.
+            // CE-A8: large downloads Finder and the App Store fetch again; only Finder's updates are ticked ahead (D2).
             card("installers", "Updates & Installers", "Downloads again", .warn, "iPhone and iPad updates, macOS installers", ["device-updates", "macos-installers"]),
             card("trash", "Trash", "Can’t undo", .danger, "Emptying it deletes for good"),
         ],
@@ -142,18 +142,20 @@ enum CleanCatalog {
     static let neverOffered: Set<String> = ["docker", "docker-volumes", "time-machine-local"]
 
     /// Ticked ahead of time after a scan: what rebuilds itself or downloads again (CS1, PH8; BP1/BP6).
-    /// Everything in Files & Trash, Project Output, Xcode archives and device support,
-    /// AI models, Codex, Puppeteer's, Playwright's and Cypress's test browsers, old toolchains and Android start unticked, and so does Gatekeeper History. Wave A
-    /// (OC23): the Electron and browser GPU caches, agent logs, Xcode's documentation
-    /// cache, conda and the other package caches and old coding agent releases come back on their own and are ticked; transcripts (I1),
-    /// toolchains (I3), device updates and installers are not. Simulator runtimes no simulator used: only the Safe ones, those installed
-    /// more than 90 days ago (`ticksSafeItemsOnly`).
+    /// Test browsers, Codex's old releases and install leftovers, Rust toolchains no project names, device support of older OS versions
+    /// and device updates start ticked too (D2, owner 2026-12-20): some of them only come back when you install them again, which the
+    /// confirmation then says (`comeBackOnlyByHand`). The two device groups may not come back at all (Xcode copies device support only from
+    /// a device on that OS version, and Apple stops offering old updates); the owner kept them ticked knowing that (2026-12-26). Unticked:
+    /// Project Output here (`startsSelected` adds it), Xcode archives, AI models, Gatekeeper History, macOS installers, everything of yours in Files & Trash,
+    /// Android's SDK (its system images are one item of tens of GB) and old Node versions, which take the npm packages installed in them along for good. Simulator runtimes no simulator used: only
+    /// the Safe ones, those installed more than 90 days ago (`ticksSafeItemsOnly`).
     static let tickedAhead: Set<String> = [
         "user-caches", "electron-app-caches", "sandbox-caches", "browser-profiles", "browser-caches", "chat-caches", "streaming-caches", "user-logs",
         "crash-reports", "agent-logs", "font-quicklook-caches",
         "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches", "vscode",
         "jetbrains", "xcode-derived", "xcode-caches", "xcode-previews", "homebrew", "ios-simulators", "simulator-devices", "agent-releases",
         "simulator-runtimes",
+        "puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains", "xcode-devicesupport", "device-updates",
     ]
 
     /// Categories core moves to the Trash in every delete mode although they sit in Rebuilt automatically, besides the models
@@ -167,13 +169,27 @@ enum CleanCatalog {
     /// is listed as Review and waits for the user's tick.
     static let ticksSafeItemsOnly: Set<String> = ["agent-releases", "simulator-runtimes"]
 
-    /// Core says these download again (`ComesBack::Redownload`), but only when you install them yourself: nvm's Node versions, rustup's
-    /// toolchains, macOS installers and simulator runtimes (Xcode's Get, in Settings or at a run destination). A confirmation that takes
-    /// them never opens with "Apps and tools make these again", and Old Toolchains' Review says how they come back (build-review 2026-11-29).
-    /// Puppeteer's, Playwright's and Cypress's browsers return the same way (`npx puppeteer browsers install`, `npx playwright install`,
-    /// `npx cypress install`): Puppeteer downloads its browser only from its install script, which current package managers block by default.
-    static let comeBackOnlyByHand: Set<String> = ["nvm-versions", "rustup-toolchains", "macos-installers", "simulator-runtimes", "puppeteer", "playwright",
-                                                  "cypress"]
+    /// What core says downloads again (`ComesBack::Redownload`, `Rebuild`) but only when you install it yourself, with the name and the
+    /// command or place the confirmation gives (`CleanCopy.installedAgain`). Puppeteer downloads its browser only from its install script,
+    /// which current package managers block by default.
+    static let installedByHand: [(id: String, name: String, how: String)] = [
+        ("playwright", "Playwright browsers", "npx playwright install"),
+        ("puppeteer", "Puppeteer browsers", "npx puppeteer browsers install"),
+        ("cypress", "Cypress", "npx cypress install"),
+        ("rustup-toolchains", "Rust toolchains", "rustup toolchain install <version>"),
+        ("nvm-versions", "Node versions", "nvm install <version>"),
+        ("simulator-runtimes", "simulator runtimes", "Xcode Settings"),
+        ("macos-installers", "macOS installers", "App Store"),
+    ]
+
+    /// What comes back only when you install it again, each named in the confirmation; Old Toolchains' Review says how (build-review
+    /// 2026-11-29).
+    static let comeBackOnlyByHand = Set(installedByHand.map { $0.id })
+
+    /// A confirmation that takes one of these never opens with "Apps and tools make these again": what you install again yourself, old
+    /// releases nothing downloads a second time, and device files that return only with a device on that OS version or while Apple offers
+    /// them.
+    static let notMadeAgain = comeBackOnlyByHand.union(["codex-releases", "codex-runtimes", "agent-releases", "xcode-devicesupport", "device-updates"])
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have

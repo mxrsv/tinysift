@@ -59,7 +59,7 @@ enum SmartCleanFixture {
     }
 
     /// A busy developer's Mac: every card has something, Project Output starts partial (idle projects only), AI & Automation and
-    /// Xcode & Simulators start partial (Puppeteer, DerivedData and simulator caches rebuild themselves).
+    /// Xcode & Simulators start partial (AI models and Xcode archives wait for a tick).
     static let busy: [FfiCleanCategory] = [
         Engine.category("xcode-derived", "DerivedData", "Sample", .safe, .rebuild(command: "Xcode build"), [item("dd-0", "Library/Developer/Xcode/DerivedData", 8_000)]),
         Engine.category("ios-simulators", "Simulator caches", "Sample", .safe, .appRecreates, [item("sim-0", "Library/Developer/CoreSimulator/Caches", 3_100)]),

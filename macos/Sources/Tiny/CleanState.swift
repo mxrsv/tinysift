@@ -468,7 +468,7 @@ final class CleanState {
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
     /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
-    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
+    /// the person had unticked it before (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -485,7 +485,7 @@ final class CleanState {
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
         let released = Set(categories.flatMap(\.held).map(\.path))
-        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
+        let stale = staleIdleDayIDs
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -547,7 +547,7 @@ final class CleanState {
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
-                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped)
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
                                            .union(options.quietWorktrees ? clearedBuildOutput : []))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
@@ -809,19 +809,27 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll,
+                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
     }
 
+    /// The categories of everything the preview takes, what an item carries along included.
+    private var previewCategoryIDs: Set<String> {
+        guard let items = preview?.items else { return [] }
+        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
+        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+    }
+
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims, a virtualenv or one that comes back changed, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims, a virtualenv, one that comes back changed or a kind nothing makes again (`CleanCatalog.notMadeAgain`), nor an item
+    /// that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
         let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) || Self.comesBackChanged($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
+                && !CleanCatalog.notMadeAgain.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
     }
 
