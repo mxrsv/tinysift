@@ -30,7 +30,7 @@ comes back only when the person installs it again needs a row in `CleanCatalog.i
 A cache no app claims (`OwningAppUnknown`) is never ticked by a scan: a script's work folder in `~/Library/Caches` may hold the only
 copy of something. A click on its category or card leaves it out as well, figure included, unless nothing else there has a size, and
 Select all skips a card of only such folders ([`leavingUnclaimed`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); it stays listed for a tick on its own row.
-It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
+`preselected` must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 
