@@ -18,9 +18,15 @@ import TinyEngine
         try await aScanAlreadyRunningIsWaitedFor()
         try await theFirstPressAsksBeforeItScans()
         try await stopEndsSmartCleansScan()
+        try await aToolsOwnScanSpeaksForIt()
+        try await stopCancelsOnlyAScan()
+        try await aFolderScanEndsFirst()
+        try await aFolderWithAScanStays()
+        try whatCouldNotBeReadIsSaid()
+        try await smartCleansUnreadFolderIsSaid()
         try offInAReleaseNothingOpens()
-        print("PASS: 12 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe, the running rows, the order, Stop, a scan already running, the first scan's question, Smart Clean's Stop, the switch)")
+        print("PASS: 18 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe, the running rows, the order, Stop, a scan already running, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -98,10 +104,10 @@ import TinyEngine
 
     private static func theRunningRowsSayWhereEachToolStands() throws {
         let sheet = BoardEverythingSheet.scanning(steps: [.smartClean: .done, .projects: .held, .largeFiles: .running, .duplicates: .waiting, .browsers: .waiting],
-                                                  figures: [.smartClean: "8.7 GB"], place: "18,420 checked", stopping: false)
+                                                  figures: [.smartClean: "8.7 GB"], places: [.largeFiles: "18,420 checked"], stopping: false)
         guard case .scanning(let rows) = sheet.content else { throw CheckFailure(message: "no rows: \(sheet)") }
         try check(sheet.caption == "scanning · 1 of 5 done", sheet.caption)
-        try check(rows.map(\.detail) == ["Caches, logs, downloaded packages", "Another operation was running", "18,420 checked", "Next", "Waiting"],
+        try check(rows.map(\.detail) == ["Caches, logs, downloaded packages", "Could not start", "18,420 checked", "Next", "Waiting"],
                   "\(rows.map(\.detail))")
         try check(rows.map(\.figure) == ["8.7 GB", nil, nil, nil, nil], "only a finished tool has a size: \(rows)")
         try check(BoardEverythingSheet.button(phase: .idle, ended: 0) == "Scan Everything"
@@ -118,12 +124,14 @@ import TinyEngine
         var fails: Set<ScanEverythingTool> = []
         var scanning: Set<ScanEverythingTool> = []
         var holding: ScanEverythingTool?
+        /// The held tool's scan has ended, though its task goes on.
+        var scanEnded = false
 
         var sources: [ScanEverythingTool: ScanEverythingState.Source] {
             var made: [ScanEverythingTool: ScanEverythingState.Source] = [:]
             for tool in ScanEverythingTool.allCases {
                 made[tool] = ScanEverythingState.Source(
-                    isScanning: { self.scanning.contains(tool) },
+                    isScanning: { self.scanning.contains(tool) || (self.holding == tool && self.log.contains(tool.rawValue) && !self.scanEnded) },
                     start: {
                         guard !self.refuses.contains(tool) else { return nil }
                         self.log.append(tool.rawValue)
@@ -194,10 +202,10 @@ import TinyEngine
     // MARK: The app's state
 
     private static func theFirstPressAsksBeforeItScans() async throws {
-        let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
-        defer { cleanup() }
+        let rig = make(fullDisk: .blocked("blocked")), state = rig.state
+        defer { rig.end() }
         state.openEverything()
-        let log = await engine.callLog
+        let log = await rig.clean.callLog
         try check(state.boardSheet == .everything && state.boardScanAsks && state.everything.phase == .idle && log.isEmpty,
                   "the sheet opens on the question and nothing scans: \(log)")
     }
@@ -206,8 +214,8 @@ import TinyEngine
         let engine = FakeCleanEngine()
         await engine.holdDiscovery()
         await engine.stopHeldDiscoveryWhenCancelled()
-        let (state, _, cleanup) = make(fullDisk: .observed("read"), engine: engine)
-        defer { cleanup() }
+        let rig = make(fullDisk: .observed("read"), engine: engine), state = rig.state
+        defer { rig.end() }
         state.openEverything()
         try await wait("Smart Clean scans") { state.clean.phase == .scanning }
         try check(state.boardSheet == .everything && state.everything.phase == .running, "the sheet shows the run")
@@ -226,16 +234,126 @@ import TinyEngine
         try check(state.boardCrumb(now: Date()).map(\.name) == ["Everything"], "a row's sheet leads back")
     }
 
+    /// The five scans end to end, then Large Files' own Scan Again: its row never keeps a figure its sheet no longer shows.
+    private static func aToolsOwnScanSpeaksForIt() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        let film = "/Users/alice/Downloads/film.mov"
+        await rig.largeFiles.use([FfiLargeFile(id: "l1-film", path: film, name: "film.mov", group: "installers", reason: "not changed for 90 days",
+                                               freesBytes: 4_000_000_000, freesIsExact: true, matchedAppPath: nil)])
+        await rig.duplicates.use([DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", film])])
+        await state.scanEverything()?.value
+        let steps = ScanEverythingTool.allCases.map { state.everythingStep($0) }
+        try check(steps == Array(repeating: .done, count: 5), "all five finish: \(steps)")
+        let sheet = try results(state.boardEverything(now: Date()))
+        try check(sheet.footnote?.contains("both Large Files and Duplicates") == true, "the film counts once: \(sheet)")
+        let again = state.largeFiles.scan(in: nil)
+        try check(state.everythingStep(.largeFiles) == .running, "its own Scan Again shows as a scan")
+        let during = try results(state.boardEverything(now: Date()))
+        try check(during.rows.last?.words == "Scanning…", "with no size: \(during.rows)")
+        state.largeFiles.cancel()
+        try check(state.everythingStep(.largeFiles) == .unfinished, "stopped, it has no size either, never 0 KB")
+        await again?.value
+        await state.largeFiles.scan(in: nil)?.value
+        try check(state.everythingStep(.largeFiles) == .done, "and a scan that finishes counts again")
+    }
+
+    /// A tool whose scan has ended may be running a Clean the person confirmed: its Cancel would end that.
+    private static func stopCancelsOnlyAScan() async throws {
+        let tools = Tools(), state = ScanEverythingState()
+        tools.holding = .projects
+        tools.scanEnded = true
+        let run = state.start(tools.sources)
+        try await wait("Projects' task still goes on") { tools.log.contains("projects") }
+        state.stop()
+        tools.holding = nil
+        await run?.value
+        try check(tools.log == ["smartClean", "projects"] && state.steps[.projects] == .done && state.steps[.largeFiles] == .unfinished,
+                  "nothing is cancelled and nothing else starts: \(tools.log) \(state.steps)")
+    }
+
+    /// Smart Clean scanning one folder: that scan ends, then the whole home's runs. Stop pressed in between starts none, and an earlier
+    /// result does not pass for this run's.
+    private static func aFolderScanEndsFirst() async throws {
+        let engine = FakeFolderCleanEngine()
+        let rig = make(fullDisk: .observed("read"), engine: engine.home, base: engine), state = rig.state
+        defer { rig.end() }
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        for stops in [true, false] {
+            await engine.folder.holdDiscovery()
+            await engine.folder.stopHeldDiscoveryWhenCancelled()
+            let folder = state.openSmartClean(folder: FolderScopeTests.folderPath, fromStorage: false)
+            try check(folder != nil && state.smartCleanFolderScanning, "the folder scans")
+            let run = state.scanEverything()
+            try await wait("Smart Clean's turn") { state.smartCleanFolder == nil }
+            try check(state.everythingStep(.smartClean) == .running, "it waits for the folder's scan to end")
+            if stops { state.everything.stop() }
+            // The scan may reach the engine only now: released until it has ended.
+            while state.smartCleanFolderScanning {
+                await engine.folder.releaseDiscovery()
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            await run?.value
+            let scans = await engine.home.callLog.filter { $0 == "discover" }.count
+            try check(state.everythingStep(.smartClean) == (stops ? .unfinished : .done), "stops \(stops): \(state.everythingStep(.smartClean))")
+            try check(stops ? scans == 1 : scans >= 2, "stops \(stops): \(scans) whole-home scans")
+        }
+    }
+
+    private static func aFolderWithAScanStays() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        let scan = state.openLargeFiles(folder: FolderScopeTests.folderPath, fromStorage: false)
+        state.openFromEverything(.largeFiles)
+        try check(state.largeFilesFolder?.files.isScanning == true, "a row leaves a folder's scan running")
+        await scan?.value
+        state.openFromEverything(.largeFiles)
+        try check(state.largeFilesFolder == nil, "and shows the whole home once nothing stands in the folder")
+    }
+
+    /// A group that found something and could not read a folder: Smart Clean's own sheet warns, so this one does.
+    private static func smartCleansUnreadFolderIsSaid() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        var category = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        await rig.clean.useCategories([category])
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(state.everythingFound(.smartClean, items: false)?.unread == false, "all of it was read")
+        category.unreadable = [FfiUnreadablePath(path: "/x", entries: 1, detail: "denied")]
+        await rig.clean.useCategories([category])
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(state.everythingFound(.smartClean, items: false)?.unread == true, "a folder in it was not")
+    }
+
+    private static func whatCouldNotBeReadIsSaid() throws {
+        var part = found(.largeFiles, [("/m", 2_000_000_000)])
+        part.unread = true
+        let shown = try results(.results(ScanEverythingTotals([part]), missing: [:], safe: true, finishedAt: now, now: now))
+        try check(shown.unread && shown.total?.hasSuffix("+") == true, "the total is a floor: \(shown)")
+        let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .duplicates, bytes: 0, unread: true)]), missing: [:], safe: true,
+                                         finishedAt: now, now: now))
+        try check(empty.unread && empty.total == nil, "and nothing found is not said without it")
+    }
+
     private static func offInAReleaseNothingOpens() throws {
         ScanEverythingSwitch.override = false
         defer { ScanEverythingSwitch.override = true }
-        let (state, _, cleanup) = make(fullDisk: .observed("read"))
-        defer { cleanup() }
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
         state.openEverything()
         try check(state.boardSheet == nil && state.everything.phase == .idle && state.scanEverything() == nil, "off, the button's action does nothing")
     }
 
-    private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine()) -> (AppState, FakeCleanEngine, () -> Void) {
+    /// Every tool's engine is a fake: whatever Stop does, nothing here can scan this Mac.
+    @MainActor private struct Rig {
+        let state: AppState
+        let clean: FakeCleanEngine
+        let largeFiles: FakeLargeFilesEngine
+        let duplicates: FakeDuplicatesEngine
+        let end: () -> Void
+    }
+
+    private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine(), base: (any CleanEngine)? = nil) -> Rig {
         let name = "tinysift-everything-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -244,8 +362,13 @@ import TinyEngine
             probes: PermissionProbes(fullDiskAccess: { fullDisk }, finderAutomation: { .observed("allowed") }),
             open: { _ in true })
         permissions.beginLaunch()
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
-        return (state, engine, {
+        let largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
+        let state = AppState(cleanEngine: base ?? engine, largeFilesEngine: largeFiles, duplicatesEngine: duplicates,
+                             worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
+                             browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()), markerDirectory: directory,
+                             permissions: permissions, cleanDefaults: defaults)
+        state.browsers.safariData = { .observed("readable") }
+        return Rig(state: state, clean: engine, largeFiles: largeFiles, duplicates: duplicates, end: {
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: name)
         })

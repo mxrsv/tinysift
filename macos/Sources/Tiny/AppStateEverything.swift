@@ -22,28 +22,26 @@ extension AppState {
     }
 
     private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
-        [.smartClean: .init(isScanning: { [weak self] in self?.clean.phase == .scanning },
-                            start: { [weak self] in self?.scanSmartCleanForEverything() },
-                            cancel: { [weak self] in self?.boardStopSmartClean() },
-                            finished: { [weak self] in
-                                guard let clean = self?.clean else { return false }
-                                return clean.discovery != nil && !clean.scanCancelled && !clean.scanFailed
-                            }),
-         .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.projects.scan() },
-                                cancel: { $0.projects.cancel() }, stamp: { $0.projects.scannedAt }),
+        [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
+                                  cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead }),
+         .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
+                                cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }),
          .largeFiles: Self.source(self, isScanning: { $0.largeFiles.isScanning }, start: { $0.largeFiles.scan(in: nil) },
-                                  cancel: { $0.largeFiles.cancel() }, stamp: { $0.largeFiles.scannedAt }),
+                                  cancel: { $0.largeFiles.cancel() }, result: { $0.largeFiles.scannedAt }),
          .duplicates: Self.source(self, isScanning: { $0.duplicates.isScanning }, start: { $0.duplicates.scan(in: nil) },
-                                  cancel: { $0.duplicates.cancel() }, stamp: { $0.duplicates.scannedAt }),
-         .browsers: Self.source(self, isScanning: { $0.browsers.ownScanRunning }, start: { $0.browsers.scan() },
-                                cancel: { $0.browsers.cancel() }, stamp: { $0.browsers.scannedAt })]
+                                  cancel: { $0.duplicates.cancel() }, result: { $0.duplicates.scannedAt }),
+         // Core dates the Browsers report while the caches' half may still run: without both there is no result.
+         .browsers: Self.source(self, isScanning: { $0.browsers.ownScanRunning }, start: { $0.browsers.scan() }, cancel: { $0.browsers.cancel() },
+                                result: { $0.browsers.scannedAt }, whole: { !$0.browsers.clean.scanCancelled && !$0.browsers.clean.scanFailed })]
     }
 
-    /// A tool that keeps its last list when a scan is stopped or fails: the scan finished only if it dated a new one.
-    private static func source(_ state: AppState, isScanning: @escaping @MainActor (AppState) -> Bool,
-                               start: @escaping @MainActor (AppState) -> Task<Void, Never>?, cancel: @escaping @MainActor (AppState) -> Void,
-                               stamp: @escaping @MainActor (AppState) -> Date?) -> ScanEverythingState.Source {
-        let before = stamp(state)
+    /// Every tool keeps its last result when a scan is stopped, fails or never starts: the scan finished only if `result`, the date or ID of
+    /// the scan behind that result, is a new one. `whole` is false while part of it is missing.
+    private static func source<Result: Equatable>(_ state: AppState, isScanning: @escaping @MainActor (AppState) -> Bool,
+                                                  start: @escaping @MainActor (AppState) -> Task<Void, Never>?,
+                                                  cancel: @escaping @MainActor (AppState) -> Void, result: @escaping @MainActor (AppState) -> Result?,
+                                                  whole: @escaping @MainActor (AppState) -> Bool = { _ in true }) -> ScanEverythingState.Source {
+        let before = result(state)
         return ScanEverythingState.Source(
             isScanning: { [weak state] in
                 guard let state else { return false }
@@ -55,21 +53,33 @@ extension AppState {
             },
             cancel: { [weak state] in if let state { cancel(state) } },
             finished: { [weak state] in
-                guard let state, let after = stamp(state) else { return false }
-                return after != before
+                guard let state, let after = result(state) else { return false }
+                return after != before && whole(state)
             })
+    }
+
+    /// Projects' scan until its list is in. The task its own scan returns goes on to measure worktrees, which nothing can stop; their sizes join
+    /// the figure as they come.
+    private func scanProjectsForEverything() -> Task<Void, Never>? {
+        guard projects.scan() != nil else { return nil }
+        return Task { [weak self] in
+            while self?.projects.isScanning == true { try? await Task.sleep(for: .milliseconds(50)) }
+        }
     }
 
     /// Smart Clean's whole-home scan, as `boardScanSmartClean` starts it, with no sheet of its own and no toast.
     private func scanSmartCleanForEverything() -> Task<Void, Never>? {
         leaveSmartCleanFolder()
-        guard smartCleanFolder == nil, !clean.scanBlocked, !clean.reviewing else { return nil }
+        guard smartCleanFolder == nil else { return nil }
+        // Before `scanBlocked`, which counts the folder's scan until it has ended.
         guard smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard else {
+            guard !clean.scanBlocked, !clean.reviewing else { return nil }
             return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
         }
         return Task { [weak self] in
             await settling.value
-            guard let self, smartCleanFolder == nil else { return }
+            // Stop pressed while the folder's scan was ending had no scan here to cancel.
+            guard let self, smartCleanFolder == nil, !everything.stopping else { return }
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         }
     }
@@ -77,28 +87,40 @@ extension AppState {
     // MARK: What the sheet shows
 
     func boardEverything(now: Date) -> BoardEverythingSheet {
-        let steps = everything.steps
+        let steps = Dictionary(uniqueKeysWithValues: ScanEverythingTool.allCases.map { ($0, everythingStep($0)) })
         guard everything.phase == .ended else {
             var figures: [ScanEverythingTool: String] = [:]
-            for tool in ScanEverythingTool.allCases where steps[tool] == .done {
-                figures[tool] = everythingFound(tool, items: false).map { CleanFigure.amount($0.bytes, mark: $0.mark) }
+            var places: [ScanEverythingTool: String] = [:]
+            for tool in ScanEverythingTool.allCases {
+                if steps[tool] == .done {
+                    figures[tool] = everythingFound(tool, items: false).map { CleanFigure.amount($0.bytes, mark: $0.mark) }
+                } else if steps[tool] == .running {
+                    places[tool] = everythingPlace(tool)
+                }
             }
-            let running = ScanEverythingTool.allCases.first { steps[$0] == .running }
-            return .scanning(steps: steps, figures: figures, place: running.flatMap { everythingPlace($0) }, stopping: everything.stopping)
+            return .scanning(steps: steps, figures: figures, places: places, stopping: everything.stopping)
         }
         var found: [ScanEverythingFound] = []
         var missing: [ScanEverythingTool: String] = [:]
         for tool in ScanEverythingTool.allCases {
-            // A scan pressed since in the tool's own sheet speaks for the tool from then on.
-            if everythingScans(tool) {
-                missing[tool] = "Scanning…"
-            } else if steps[tool] == .done || everythingScannedSince(tool), let part = everythingFound(tool, items: true) {
-                found.append(part)
-            } else {
-                missing[tool] = steps[tool] == .held ? BoardEverythingSheet.couldNotStart : BoardEverythingSheet.didNotFinish
+            switch steps[tool] {
+            case .done: if let part = everythingFound(tool, items: true) { found.append(part) }
+            case .running: missing[tool] = BoardEverythingSheet.scanningNow
+            case .held: missing[tool] = BoardEverythingSheet.couldNotStart
+            default: missing[tool] = BoardEverythingSheet.didNotFinish
             }
         }
         return .results(ScanEverythingTotals(found), missing: missing, safe: smartCleanTicksAreTheScans, finishedAt: everything.finishedAt, now: now)
+    }
+
+    /// Where the tool stands now. The run's word holds until the tool's own sheet scans again, during the run or after it: from then on that
+    /// scan speaks for the tool.
+    func everythingStep(_ tool: ScanEverythingTool) -> ScanEverythingState.Step {
+        let step = everything.steps[tool, default: .waiting]
+        if step == .waiting || step == .running { return step }
+        if everythingScans(tool) { return .running }
+        if step == .done || everythingScannedSince(tool), everythingFound(tool, items: false) != nil { return .done }
+        return step == .held ? .held : .unfinished
     }
 
     private func everythingScans(_ tool: ScanEverythingTool) -> Bool {
@@ -111,17 +133,17 @@ extension AppState {
         }
     }
 
-    /// The tool's own Scan Again finished after this run ended.
+    /// The tool's own scan finished since this run started.
     private func everythingScannedSince(_ tool: ScanEverythingTool) -> Bool {
-        guard let ended = everything.finishedAt else { return false }
+        guard let started = everything.startedAt else { return false }
         let last = switch tool {
         case .smartClean: clean.lastScan?.finishedAt
         case .projects: projects.scannedAt
         case .largeFiles: largeFiles.scannedAt
         case .duplicates: duplicates.scannedAt
-        case .browsers: browsers.scannedAt
+        case .browsers: browsers.clean.scanCancelled || browsers.clean.scanFailed ? nil : browsers.scannedAt
         }
-        return last.map { $0 > ended } ?? false
+        return last.map { $0 >= started } ?? false
     }
 
     /// Where the running tool is, when it says.
@@ -150,17 +172,28 @@ extension AppState {
     func everythingFound(_ tool: ScanEverythingTool, items: Bool) -> ScanEverythingFound? {
         switch tool {
         case .smartClean: return clean.discovery == nil ? nil : everythingSmartClean(items: items)
-        case .projects: return everythingPage(.projects, tool, items: items ? everythingProjectItems : [])
-        case .largeFiles: return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [])
-        case .duplicates: return everythingPage(.duplicates, tool, items: items ? everythingDuplicateItems : [])
-        case .browsers: return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [])
+        case .projects:
+            var part = everythingPage(.projects, tool, items: items ? everythingProjectItems : [])
+            // A worktree with no size yet counts as nothing until it is measured.
+            if projects.worktrees?.model.measuring == true { part?.mark = .atLeast }
+            return part
+        case .largeFiles:
+            return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [], unread: !largeFiles.unreadableFolders.isEmpty)
+        case .duplicates:
+            return everythingPage(.duplicates, tool, items: items ? everythingDuplicateItems : [],
+                                  unread: !duplicates.unreadableFolders.isEmpty || !duplicates.unreadFiles.isEmpty)
+        case .browsers:
+            // Without the caches' scan its sizes come with no path, and could count again what Smart Clean lists.
+            guard browsers.clean.scopeLedger.covered.isSuperset(of: BrowsersPageModel.categoryIDs) else { return nil }
+            return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [])
         }
     }
 
-    private func everythingPage(_ screen: Screen, _ tool: ScanEverythingTool, items: [ScanEverythingFound.Item]) -> ScanEverythingFound? {
+    private func everythingPage(_ screen: Screen, _ tool: ScanEverythingTool, items: [ScanEverythingFound.Item],
+                                unread: Bool = false) -> ScanEverythingFound? {
         guard case .found(let total) = pageFound(screen) else { return nil }
-        guard let total else { return ScanEverythingFound(tool: tool, bytes: 0) }
-        return ScanEverythingFound(tool: tool, bytes: total.bytes, mark: total.mark, items: items)
+        guard let total else { return ScanEverythingFound(tool: tool, bytes: 0, unread: unread) }
+        return ScanEverythingFound(tool: tool, bytes: total.bytes, mark: total.mark, items: items, unread: unread)
     }
 
     /// Smart Clean's found figure and its ticked part, as its tile and its Clean count them.
@@ -171,7 +204,8 @@ extension AppState {
         let bytes = layout.cards.reduce(UInt64(0)) { $0.saturatingAdd(max($1.foundBytes, $1.selectedBytes)) }
         let ticked = layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.selectedBytes) }
         var part = ScanEverythingFound(tool: .smartClean, bytes: bytes, mark: CleanSizeMark.combined(layout.cards.map(\.foundMark)), ticked: ticked,
-                                       tickedMark: CleanSizeMark.combined(layout.cards.filter { $0.selectedBytes > 0 }.map(\.selected.mark)))
+                                       tickedMark: CleanSizeMark.combined(layout.cards.filter { $0.selectedBytes > 0 }.map(\.selected.mark)),
+                                       unread: everythingSmartCleanUnread(layout))
         guard items else { return part }
         var ids = layout.selection.candidateIDs
         // Projects someone works in count only what is ticked of them, as in the found figure.
@@ -183,11 +217,24 @@ extension AppState {
         return part
     }
 
+    /// The groups Smart Clean's own sheet warns about (`BoardReview.readGaps`): a folder that could not be read, Safari kept private, a scan that
+    /// failed. What an open app holds is not one of them.
+    private func everythingSmartCleanUnread(_ layout: SmartCleanCards.Layout) -> Bool {
+        if !SmartCleanUnread.groups(categories: clean.categories, rowOrder: [], cards: clean.smartCards).isEmpty { return true }
+        return layout.empty.contains { card in
+            switch card.reason {
+            case .unread, .needsAccess, .failed: true
+            case .leftOut, .held, .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: false
+            }
+        }
+    }
+
     private var everythingProjectItems: [ScanEverythingFound.Item] {
         let worktrees = projects.attached
         return projects.shownProjects.flatMap { project -> [ScanEverythingFound.Item] in
             let outputs = ProjectsModel.cleanable(project).map { ScanEverythingFound.Item(path: $0.path, bytes: $0.sizeBytes) }
-            let trees = ProjectsModel.unlocked(worktrees[project.root] ?? []).map { ScanEverythingFound.Item(path: $0.row.id, bytes: $0.row.bytes ?? 0) }
+            let trees = ProjectsModel.unlocked(worktrees[project.root] ?? [])
+                .map { ScanEverythingFound.Item(path: $0.row.id, bytes: $0.row.bytes ?? 0) }
             return outputs + trees
         }
     }
@@ -215,5 +262,23 @@ extension AppState {
 
     private static func items(_ ids: Set<String>, in categories: [FfiCleanCategory]) -> [ScanEverythingFound.Item] {
         categories.flatMap(\.candidates).filter { ids.contains($0.id) }.map { ScanEverythingFound.Item(path: $0.path, bytes: $0.sizeBytes) }
+    }
+
+    /// A row's tool, over this sheet for Back. A folder's list goes first, as its own ✕ takes it: the row's figure is the whole home's. A folder
+    /// still scanning or with its Undo offered stays, as from every other way in (`openLargeFiles`): only that sheet's own `Whole Home` ends those.
+    func openFromEverything(_ tool: ScanEverythingTool) {
+        switch tool {
+        case .smartClean:
+            if !smartCleanFolderScanning { leaveSmartCleanFolder() }
+            boardFollow(.review(.top))
+        case .projects: boardFollow(.projects)
+        case .largeFiles:
+            if let files = largeFilesFolder?.files, !files.isScanning, files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
+            boardFollow(.largeFiles)
+        case .duplicates:
+            if let copies = duplicatesFolder?.state, !copies.isScanning, copies.lastRun?.moveID == nil { leaveDuplicatesFolder() }
+            boardFollow(.duplicates)
+        case .browsers: boardFollow(.browsers)
+        }
     }
 }

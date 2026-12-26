@@ -17,7 +17,7 @@ extension Main {
         case .boardEverythingScanning, .boardEverythingAsk:
             BoardEverythingSheet.scanning(steps: [.smartClean: .done, .projects: .done, .largeFiles: .running],
                                           figures: [.smartClean: CleanFigure.sizeText(8_700_000_000), .projects: CleanFigure.sizeText(45_200_000_000)],
-                                          place: "18,420 checked", stopping: false)
+                                          places: [.largeFiles: "18,420 checked"], stopping: false)
         case .boardEverythingStopped:
             BoardEverythingSheet.results(everythingTotals(stopped: true),
                                          missing: [.largeFiles: BoardEverythingSheet.didNotFinish, .duplicates: BoardEverythingSheet.didNotFinish,

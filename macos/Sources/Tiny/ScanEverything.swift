@@ -71,6 +71,7 @@ final class ScanEverythingState {
 
     private(set) var phase: Phase = .idle
     private(set) var steps: [ScanEverythingTool: Step] = [:]
+    private(set) var startedAt: Date?
     private(set) var finishedAt: Date?
     /// Stop was pressed: the running tool is ending and no other starts.
     private(set) var stopping = false
@@ -96,6 +97,7 @@ final class ScanEverythingState {
         self.sources = sources
         phase = .running
         stopping = false
+        startedAt = now()
         finishedAt = nil
         steps = Dictionary(uniqueKeysWithValues: ScanEverythingTool.allCases.map { ($0, Step.waiting) })
         return Task {
@@ -129,7 +131,8 @@ final class ScanEverythingState {
     func stop() {
         guard phase == .running, !stopping else { return }
         stopping = true
-        if let own { sources[own]?.cancel() }
+        // Only a scan still running: a tool's Cancel also ends whatever else its state runs, a Clean confirmed meanwhile included.
+        if let own, let source = sources[own], source.isScanning() { source.cancel() }
     }
 
     #if TINY_SNAPSHOTS
@@ -157,6 +160,8 @@ struct ScanEverythingFound: Equatable {
     var ticked: UInt64 = 0
     var tickedMark: CleanSizeMark = .exact
     var items: [Item] = []
+    /// Some of its folders or files could not be read, so it may hold more.
+    var unread = false
 }
 
 /// The five figures as one (D286). A path two tools list counts once, in the first of them (`ScanEverythingTool`'s order); a folder that holds
@@ -178,6 +183,8 @@ struct ScanEverythingTotals: Equatable {
     /// The rest: the total without the ticked part, so the two always add up.
     var toCheck: UInt64 { total - ticked }
     let shared: [Shared]
+    /// A tool could not read everything it looked at: the total is a floor.
+    let unread: Bool
 
     var sharedBytes: UInt64 { shared.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) } }
 
@@ -206,7 +213,8 @@ struct ScanEverythingTotals: Equatable {
         ticked = found.reduce(UInt64(0)) { $0.saturatingAdd(min($1.ticked, $1.bytes)) }
         tickedMark = CleanSizeMark.combined(found.filter { $0.ticked > 0 }.map(\.tickedMark))
         total = max(sum, ticked)
-        mark = CleanSizeMark.combined(found.filter { $0.bytes > 0 }.map(\.mark))
+        unread = found.contains(where: \.unread)
+        mark = CleanSizeMark.combined(found.filter { $0.bytes > 0 }.map(\.mark) + [CleanSizeMark.floor(unread)])
         self.shared = shared
     }
 
@@ -295,6 +303,8 @@ struct BoardEverythingSheet: Equatable {
         let toCheck: String?
         let rows: [ResultRow]
         let footnote: String?
+        /// A tool left out what it could not read; said in words, also when nothing was found.
+        var unread = false
     }
 
     enum Content: Equatable {
@@ -322,7 +332,9 @@ struct BoardEverythingSheet: Equatable {
     static let nothingFinished = "Nothing was scanned"
     static let unticked = "Smart Clean, not ticked"
     static let didNotFinish = "Did not finish"
-    static let couldNotStart = "Another operation was running"
+    static let couldNotStart = "Could not start"
+    static let scanningNow = "Scanning…"
+    static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
     static let next = "Next"
     static let waiting = "Waiting"
 
@@ -335,8 +347,8 @@ struct BoardEverythingSheet: Equatable {
         }
     }
 
-    /// The scan as it runs. `figures`: what each finished tool's own sheet says; `places`: what the running one is on.
-    static func scanning(steps: [ScanEverythingTool: ScanEverythingState.Step], figures: [ScanEverythingTool: String], place: String?,
+    /// The scan as it runs. `figures`: what each finished tool's own sheet says; `places`: what a running one is on.
+    static func scanning(steps: [ScanEverythingTool: ScanEverythingState.Step], figures: [ScanEverythingTool: String], places: [ScanEverythingTool: String],
                          stopping: Bool) -> BoardEverythingSheet {
         let tools = ScanEverythingTool.allCases
         let next = tools.first { steps[$0, default: .waiting] == .waiting }
@@ -344,7 +356,7 @@ struct BoardEverythingSheet: Equatable {
             let step = steps[tool, default: .waiting]
             let detail = switch step {
             case .waiting: stopping ? didNotFinish : tool == next ? Self.next : waiting
-            case .running: place ?? tool.looksFor
+            case .running: places[tool] ?? tool.looksFor
             case .done: tool.looksFor
             case .unfinished: didNotFinish
             case .held: couldNotStart
@@ -371,7 +383,7 @@ struct BoardEverythingSheet: Equatable {
         let absent = ScanEverythingTool.allCases.compactMap { tool in missing[tool].map { ResultRow(tool: tool, name: tool.title, words: $0) } }
         let amount = { (bytes: UInt64, mark: CleanSizeMark) -> String? in bytes > 0 ? CleanFigure.amount(bytes, mark: mark) : nil }
         let results = Results(total: amount(totals.total, totals.mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
-                              toCheck: amount(totals.toCheck, totals.mark), rows: sized.map(\.row) + absent, footnote: footnote(totals))
+                              toCheck: amount(totals.toCheck, totals.mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), unread: totals.unread)
         let caption = finishedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? ""
         return BoardEverythingSheet(caption: caption, content: .results(results))
     }

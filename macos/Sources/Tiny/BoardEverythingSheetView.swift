@@ -85,7 +85,7 @@ struct BoardEverythingSheetView: View {
 
     @ViewBuilder private func resultBody(_ results: BoardEverythingSheet.Results) -> some View {
         if results.total == nil, results.rows.isEmpty {
-            BoardSheetCentred { BoardToolMessage(title: BoardEverythingSheet.nothingFound) { EmptyView() } }
+            BoardSheetCentred { BoardToolMessage(title: BoardEverythingSheet.nothingFound, text: results.unread ? BoardEverythingSheet.unreadLine : nil) { EmptyView() } }
         } else {
             BoardScroll(padding: BoardLayout.sheetInset) { _, _ in
                 VStack(alignment: .leading, spacing: Theme.Space.s4) {
@@ -95,8 +95,8 @@ struct BoardEverythingSheetView: View {
                         if results.toCheck != nil || !results.rows.isEmpty { checkCard(results) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    if let footnote = results.footnote {
-                        Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+                    ForEach([results.footnote, results.unread ? BoardEverythingSheet.unreadLine : nil].compactMap { $0 }, id: \.self) { line in
+                        Text(line).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -239,7 +239,7 @@ struct BoardEverythingSheetHost: View {
                                                  guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
                                                  state.everything.stop()
                                              },
-                                             open: { state.boardFollow($0.sheet) }))
+                                             open: { state.openFromEverything($0) }))
             }
         }
     }
@@ -250,16 +250,4 @@ struct BoardEverythingSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
-}
-
-private extension ScanEverythingTool {
-    var sheet: BoardSheet {
-        switch self {
-        case .smartClean: .review(.top)
-        case .projects: .projects
-        case .largeFiles: .largeFiles
-        case .duplicates: .duplicates
-        case .browsers: .browsers
-        }
-    }
 }
