@@ -85,7 +85,9 @@ extension CleanState {
         }
         let summary = summary(of: category, gone: gone)
         if isReportOnly(category) { return summary.bytes > 0 ? .reportOnly(summary) : .nothingFound }
-        if category.candidates.isEmpty { return category.unreadable.isEmpty ? .nothingFound : .noPermission }
+        if category.candidates.isEmpty {
+            return category.unreadable.isEmpty && !SmartCleanCards.needsAccess([category]) ? .nothingFound : .noPermission
+        }
         return .results(summary)
     }
 

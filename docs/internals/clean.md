@@ -495,7 +495,13 @@ modification time of the files its size walk counted (`size_all_newest_checked`)
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins
 that no cookie, login, preference, history, extension or site-storage file lies at or under an offered path.
 `Service Worker/CacheStorage` is its own category, Review and `TrashOnly`, because it can hold what a user saved
-for offline reading; the app leaves it out of its ticked-ahead set. A Chromium browser or Firefox whose profile list
+for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
+(`SAFARI_NETWORK_CACHES`) in `~/Library/Caches/com.apple.Safari`, where Safari 27.4 has it, and in its container, never the folder around it:
+WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. Without
+Full Disk Access macOS answers `lstat` for that cache and refuses its contents (`EPERM`), so `refused_safari_roots` opens it; a root
+it refuses is noted as refused and its cache not offered, so it does not read as empty and the other browsers stand;
+`refusal_needs_access` tells it from a safety check's refusal, and Smart Clean then lists Browser Caches as needing Full Disk Access
+([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
@@ -1022,6 +1028,12 @@ symlink, or a missing or unreadable file gives the next smaller size, then `None
 finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id`), in the order a scan lists them. It
 reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
 of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
+
+**On-device AI model.** `FfiBrowser.ai_model_bytes` is the size of Chrome's `OptGuideOnDeviceModel` folders, in its data root and
+its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
+them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
+On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
+(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

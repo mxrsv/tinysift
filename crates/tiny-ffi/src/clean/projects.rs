@@ -217,6 +217,7 @@ mod tests {
             .map(|(path, reason)| FfiRefusedPath {
                 path: (*path).into(),
                 reason: (*reason).into(),
+                needs_access: false,
             })
             .collect();
         c
