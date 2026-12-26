@@ -149,6 +149,13 @@ Empty Trash that failed, the next press still compares with the clean before it.
 (`trash_older_than`, read-only and ungated) before any press, and again when the app becomes active.
 Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
 
+**The box that skips the Trash** ([`DeleteForGood`](../../macos/Sources/Tiny/DeleteForGood.swift), under `DeleteForGoodSwitch`,
+[spec](../specs/2026-12-26-delete-for-good.md)) is on Smart Clean's confirmation only, never with the Trash row in the preview.
+Core marks which items may (`FfiPreviewItem.canSkipTrash`); the dialog names every one. A tick answers `ConfirmResponse.confirmTicked`,
+which hands those IDs to `CleanState.deleteForGood` for that preview; `finishConfirmation` clears them whatever the answer was, so no tick
+outlives its dialog. The run calls `cleanRemove(_:forGood:)`, and its figures read `FfiPreview.deletingForGood`. An engine
+without that call refuses. The Settings switch only decides whether the box starts ticked; the scheduled Clean never reads it.
+
 **On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
 through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
 sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with

@@ -70,7 +70,7 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash"
+             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",

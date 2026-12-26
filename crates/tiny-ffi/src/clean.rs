@@ -33,8 +33,8 @@ use tiny_core::clean::providers::{
 };
 use tiny_core::clean::scan_context::{ScanContext, Unreadable};
 use tiny_core::clean::trash_plan::{
-    account_home, freed_together, partition_overlaps, removal_for, trusted_home, DeleteMode,
-    Overlap, PlannedItem, Removal,
+    account_home, can_skip_trash, freed_together, partition_overlaps, removal_for, trusted_home,
+    DeleteMode, Overlap, PlannedItem, Removal,
 };
 use tiny_core::clean::types::{CleanItem, RiskLevel};
 use tiny_core::options::CleanOptions;
@@ -1143,6 +1143,7 @@ fn preview_item(id: &str, plan: &PlannedItem, covers: Vec<FfiCoveredCandidate>) 
         covers,
         permanent: plan.removal != Removal::MoveToTrash,
         needs_admin: plan.removal == Removal::DeleteAsAdministrator,
+        can_skip_trash: plan.removal == Removal::MoveToTrash && can_skip_trash(plan),
     }
 }
 
