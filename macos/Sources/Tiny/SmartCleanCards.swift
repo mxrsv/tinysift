@@ -317,13 +317,14 @@ enum SmartCleanCards {
 
     /// SL8, HC29: when a Clean takes Recent Projects' items, the projects it names, largest first: "app, kit and 3 more rebuild on their
     /// next install or build." A project is the folder holding the build output. While `SmartCleanBuildOutputSwitch` is on, one that loses a
-    /// folder no build gives back as it was is not named: that folder was ticked by itself, under words that say so.
+    /// folder no build gives back, or not as it was, is not named.
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
         // Project Output may take another folder of the same project.
         let taken = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) }
-        let changed = SmartCleanBuildOutputSwitch.isOn ? Set(taken.filter(CleanState.comesBackChanged).map { projectFolder(of: $0.path) }) : []
+        let lost = SmartCleanBuildOutputSwitch.isOn ? taken.filter { CleanState.comesBackChanged($0) || CleanState.isVirtualenv($0) } : []
+        let changed = Set(lost.map { projectFolder(of: $0.path) })
         var bytes: [String: UInt64] = [:]
         for item in taken where recent.contains(item.id) && !changed.contains(projectFolder(of: item.path)) {
             bytes[projectName(of: item.path), default: 0] += item.sizeBytes

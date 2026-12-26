@@ -190,8 +190,8 @@ import TinyEngine
         try check(clean.selection.isEmpty, "as every group's does: \(clean.selection.sorted())")
     }
 
-    /// Beside `universe`: 1,000 MB no build gives back as it was, in an idle project and outside git, and 5,000 MB of it in a project in use;
-    /// the first and the last of those projects also hold a folder in Recent Projects without a mark.
+    /// Beside `universe`: 1,000 MB no build gives back as it was, in an idle project and outside git, and 5,000 MB of it in a project in use.
+    /// The first and the last of those projects also hold a folder in Recent Projects that comes back, and one project in use has a virtualenv.
     private static func withHardToGetBack() -> [FfiCleanCategory] {
         var categories = universe()
         categories[0].candidates += [
@@ -199,10 +199,10 @@ import TinyEngine
             T.candidate("nm-edited", risk: .review, size: 200 * mb, path: "/u/w/edited/node_modules", evidence: [.notGitRepo, .editedInside]),
             T.candidate("nm-busy-hard", risk: .review, size: 5_000 * mb, path: "/u/w/unlocked/node_modules", evidence: [.workedIn, .hardToRestore]),
         ]
-        // A virtualenv waits longer than the folders beside it.
         categories[1].candidates += [
             T.candidate("pc-unlocked", risk: .review, size: 10 * mb, path: "/u/w/unlocked/__pycache__", evidence: [.workedIn]),
-            T.candidate("pc-hard", risk: .review, size: 5 * mb, path: "/u/w/hard/.venv", evidence: [.lastActivity(at: 0), .venvMarker]),
+            T.candidate("pc-hard", risk: .review, size: 5 * mb, path: "/u/w/hard/__pycache__", evidence: [.lastActivity(at: 0), .jobMayNeedIt]),
+            T.candidate("pc-env", risk: .review, size: 5 * mb, path: "/u/w/api/.venv", evidence: [.workedIn, .venvMarker]),
         ]
         return categories
     }
@@ -218,7 +218,7 @@ import TinyEngine
         try check(items.parts.map(\.title) == ["Merged or idle", "Not in git", "Hard to get back"], "three lines: \(items.parts.map(\.title))")
         try check(items.parts.map(\.figure) == [3_040, 1_500, 1_000].map { CleanCopy.bytes($0 * mb) }, "their figures: \(items.parts.map(\.figure))")
         let figures = layout(clean).cards.filter { $0.id != "user-caches" }.map(\.availableBytes)
-        try check(figures == [5_540 * mb, 25_075 * mb], "it moves from Recent Projects to Project Output once idle: \(figures)")
+        try check(figures == [5_540 * mb, 25_080 * mb], "it moves from Recent Projects to Project Output once idle: \(figures)")
         for _ in 1 ... 2 { clean.toggle(card: "out") }
         for _ in 1 ... 2 { BoardReview.tickAll(in: clean) }
         try check(clean.selection == start, "neither the group nor Select all takes it: \(clean.selection.sorted())")
@@ -226,13 +226,13 @@ import TinyEngine
         try check(clean.selection == start.union(["nm-hard", "nm-edited"]), "its line does: \(clean.selection.sorted())")
         BoardReviewItems.toggle(items.parts[2], in: clean)
         clean.toggle(card: "recent")
-        try check(clean.selection == start.union(["nm-busy", "pc-busy", "pc-unlocked", "pc-hard"]), "Recent Projects leaves its own out: \(clean.selection.sorted())")
+        try check(clean.selection == start.union(["nm-busy", "pc-busy", "pc-unlocked", "pc-hard", "pc-env"]), "Recent Projects leaves its own out: \(clean.selection.sorted())")
         let note = {
             let basis = clean.cachedHeadroomBasis
             return SmartCleanCards.rebuildNote(for: SmartCleanCards.make(clean: clean, basis: basis).selection, basis: basis, categories: clean.categories)
         }
         clean.toggle(candidate: "pc-hard")
-        try check(note() == "busy and unlocked rebuild on their next install or build.", "both come back: \(note() ?? "none")")
+        try check(note() == "busy and unlocked rebuild on their next install or build.", "both come back, a virtualenv does not: \(note() ?? "none")")
         clean.toggle(candidate: "nm-busy-hard")
         try check(note() == "busy rebuilds on its next install or build.", "a project that loses more than a build brings back is not named: \(note() ?? "none")")
         for id in ["nm-busy", "pc-busy"] { clean.toggle(candidate: id) }

@@ -165,8 +165,9 @@ extension CleanCopy {
         case "out", "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
             let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
-            // A folder no build gives back as it was says so itself.
-            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && !CleanState.comesBackChanged($0) }
+            // With build output on, a folder no build gives back as it was says so itself, and the group's click leaves it.
+            let comesBack = { (item: FfiCleanCandidate) in !(SmartCleanBuildOutputSwitch.isOn && CleanState.comesBackChanged(item)) }
+            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && comesBack($0) }
             let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
             return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":

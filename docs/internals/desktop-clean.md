@@ -179,7 +179,7 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
   folder's own, takes the last two: the group's box and Select all never do, Select all is on without them, and in a group that holds nothing
   else the box opens and closes the row until something in it is ticked (`BoardReview.Row.opensToTick`), then clears it.
   A group with nothing but such folders says `Hard to get back` in place of `Next build restores it` (`SmartCleanCard.isHardToGetBack`),
-  and the confirmation names no project that loses one as one that rebuilds (`rebuildNote`).
+  and the confirmation names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`).
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 
