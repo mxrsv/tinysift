@@ -24,7 +24,8 @@ fi
 "$ROOT/scripts/build-native-app.sh" >/dev/null
 mkdir -p "$OUT"
 PREFERENCES_MARK="$(mktemp "${TMPDIR:-/tmp}/tinysift-snapshot-started.XXXXXX")"
-trap '"$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" tinysift-snapshot- >&2 || true; rm -f "$PREFERENCES_MARK"' EXIT
+# A shorter wait than a gate's, for quick renders: the next gate removes a file that comes later.
+trap 'TINY_PREFERENCES_QUIET=5 "$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" tinysift-snapshot- >&2 || true; rm -f "$PREFERENCES_MARK"' EXIT
 for SCENE in "$@"; do
   "$ROOT/macos/.build/TinySift Dev.app/Contents/MacOS/Tiny" --snapshot "$OUT/$SCENE.png" "$SCENE" ${LOCALE_FLAGS[@]+"${LOCALE_FLAGS[@]}"} >/dev/null
   printf '%s\n' "$OUT/$SCENE.png"

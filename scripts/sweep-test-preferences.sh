@@ -8,10 +8,10 @@
 # only the default PREFIX matches. Files older than MARK stay.
 set -euo pipefail
 PREFERENCES="${TINY_PREFERENCES_DIR:-$HOME/Library/Preferences}"
-# macOS writes a settings file a moment after the change, also after the program has ended: look until five passes in
-# a row, a second apart, find nothing.
-PASSES=20
-QUIET_PASSES="${TINY_PREFERENCES_QUIET:-5}"
+# macOS writes a settings file a moment after the change, also after the program has ended: look until 15 passes in
+# a row, a second apart, find nothing. Five were too few: on a GitHub runner two files came after them and failed `--check` (2026-12-26).
+PASSES=60
+QUIET_PASSES="${TINY_PREFERENCES_QUIET:-15}"
 [ $# -ge 1 ] || { echo "usage: $0 MARK [PREFIX] | --check" >&2; exit 2; }
 [ -d "$PREFERENCES" ] || exit 0
 
@@ -22,7 +22,8 @@ if [ "$1" = --check ]; then
   # A suite named with a UUID outside the prefix is one the sweep cannot know.
   STRAY="$(find "$PREFERENCES" -maxdepth 1 -type f -name "*$HEX$HEX$HEX$HEX$HEX$HEX$HEX$HEX-$HEX$HEX$HEX$HEX-$HEX$HEX$HEX$HEX-*.plist" \
     ! -name 'com.apple.*' ! -name 'tinysift-*' || true)"
-  [ -z "$LEFT" ] || { echo "$LEFT" >&2; echo "FAIL: test runs left settings files behind" >&2; exit 1; }
+  # The times tell a file written after the sweep from one it missed.
+  [ -z "$LEFT" ] || { echo "$LEFT" | tr '\n' '\0' | { xargs -0 ls -lT || true; } >&2; date >&2; echo "FAIL: test runs left settings files behind" >&2; exit 1; }
   [ -z "$STRAY" ] || { echo "$STRAY" >&2; echo "FAIL: name every UserDefaults suite of a check or a scene tinysift-…, so its file is removed" >&2; exit 1; }
   echo "PASS: no test settings files left"
   exit 0
