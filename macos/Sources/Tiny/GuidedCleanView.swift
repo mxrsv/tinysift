@@ -17,7 +17,7 @@ struct GuidedCleanHost: View {
         ZStack {
             if let card {
                 GuidedCardView(card: card, cards: state.guidedCards, relaunches: relaunches, note: card == .access ? note : nil,
-                               skip: { state.guidedEnd() }, next: { state.guidedNext() }, openSettings: { state.guidedOpenSettings() },
+                               skip: { state.guidedEnd() }, next: { state.guidedNext() }, share: { state.guidedShare() }, openSettings: { state.guidedOpenSettings() },
                                reopen: reopen)
                     .transition(.opacity)
             }
@@ -64,6 +64,7 @@ struct GuidedCardView: View {
     let note: String?
     let skip: () -> Void
     let next: () -> Void
+    let share: () -> Void
     let openSettings: () -> Void
     let reopen: () -> Void
     @AccessibilityFocusState private var titled: Bool
@@ -106,6 +107,7 @@ struct GuidedCardView: View {
         case .welcome: GuidedPicture().accessibilityHidden(true)
         case .scan: GuidedScanDemo().accessibilityHidden(true)
         case .clean: GuidedChoiceDemo().accessibilityHidden(true)
+        case .share: GuidedUsageLists()
         case .access: GuidedAccessSteps()
         }
     }
@@ -129,8 +131,12 @@ struct GuidedCardView: View {
         HStack(spacing: Theme.Space.s2) {
             GuidedDots(card: card, cards: cards)
             Spacer(minLength: 0)
-            BoardSheetButton(title: card == .access ? PermissionCopy.notNow : "Skip", action: skip).keyboardShortcut(.cancelAction)
-            if card == .access {
+            BoardSheetButton(title: card == .access || card == .share ? PermissionCopy.notNow : "Skip", action: card == .share ? next : skip)
+                .keyboardShortcut(.cancelAction)
+            if card == .share {
+                // No Return key: pressing it through the cards must not turn sharing on.
+                BoardActionButton(title: UsageSharingCopy.share, action: share)
+            } else if card == .access {
                 if relaunches { BoardSheetButton(title: AppRelaunch.title, action: reopen) }
                 BoardActionButton(title: PermissionCopy.openSettings, action: openSettings).keyboardShortcut(.defaultAction)
             } else {
@@ -144,6 +150,7 @@ struct GuidedCardView: View {
         case .welcome: "Welcome to TinySift"
         case .scan: "Scan first"
         case .clean: "Choose, then clean"
+        case .share: UsageSharingCopy.cardTitle
         case .access: "Full Disk Access"
         }
     }
@@ -153,6 +160,7 @@ struct GuidedCardView: View {
         case .welcome: "See what fills your Mac, and clear it safely."
         case .scan: "Smart Clean finds what you can clear."
         case .clean: "Uncheck anything you want to keep."
+        case .share: UsageSharingCopy.cardLine
         case .access: "Without it, some folders are left out of the scan."
         }
     }
@@ -162,6 +170,7 @@ struct GuidedCardView: View {
         case .welcome: "Nothing is deleted until you confirm."
         case .scan: "It only reads. Nothing is removed."
         case .clean: "TinySift asks once more before it starts."
+        case .share: UsageSharingCopy.cardPromise
         case .access: nil
         }
     }
@@ -334,6 +343,40 @@ private struct GuidedAccessSteps: View {
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, lineWidth: 1) }
         .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// What sharing sends and what it never sends, side by side; read by VoiceOver, since it is what the person agrees to.
+private struct GuidedUsageLists: View {
+    private static let width: CGFloat = 492
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+        HStack(alignment: .top, spacing: Theme.Space.s4) {
+            list(UsageSharingCopy.sentTitle, UsageSharingCopy.sentShort, symbol: "checkmark", tone: Theme.Look.Board.cleanable)
+            list(UsageSharingCopy.neverTitle, UsageSharingCopy.never, symbol: "xmark", tone: Theme.Look.Board.caption)
+        }
+        .padding(Theme.Space.s6)
+        .frame(width: Self.width, alignment: .leading)
+        .background(Theme.Look.Board.tile, in: shape)
+        .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, lineWidth: 1) }
+        .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func list(_ title: String, _ lines: [String], symbol: String, tone: Color) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            Text(title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            ForEach(lines, id: \.self) { line in
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Image(systemName: symbol).font(.icon(.micro, weight: .semibold)).foregroundStyle(tone).frame(width: Theme.Space.s3)
+                        .accessibilityHidden(true)
+                    Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
     }
 }
 
