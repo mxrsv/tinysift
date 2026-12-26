@@ -114,34 +114,34 @@ enum EmptyTrashConfirmation {
         let amount = unbroken(CleanFigure.amount(scope.bytes, mark: scope.mark))
         let dated = cleanStartedAt.map(holdings.split(at:))
         let ends = undo + [CleanCopy.emptyTrashReach]
+        // Core measures an entry's blocks one by one, and what emptying frees with clones and hard links counted once. When the two differ
+        // no part's own share is known: each is a ceiling, and never more than the whole.
+        let shares = holdings.bytes > scope.bytes
+        let unread = scope.mark == .atLeast || scope.mark == .both
         guard let split = dated, !split.older.isEmpty else {
             let message = (["\(items(holdings.count)) · \(amount). \(deletes)"] + ends).joined(separator: " ")
             var copy = ConfirmationCopy(title: base.title, message: message, confirmLabel: base.confirmLabel, isDestructive: base.isDestructive,
                                         cancelLabel: base.cancelLabel, detail: base.detail)
             copy.sections = [ConfirmationCopy.Section(title: allTitle, amount: amount, count: holdings.count, bytes: scope.bytes,
-                                                      items: boxed(holdings.named, now: now), limit: listed,
+                                                      items: boxed(holdings.named, now: now), limit: listed, sharesBlocks: shares, isFloor: unread,
                                                       caution: (dated?.unsure ?? 0) > 0 ? mayBeOlder : nil)]
             copy.trashFolder = holdings.folder
             return copy
         }
-        // Core measures an entry's blocks one by one, and what emptying frees with clones and hard links counted once. When the two differ
-        // no part's own share is known: each is a ceiling, and never more than the whole.
-        let shares = holdings.bytes > scope.bytes
         let taken = split.older.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let olderBytes = min(taken, scope.bytes)
         let newerBytes = shares ? min(holdings.bytes - taken, scope.bytes) : scope.bytes - olderBytes
-        let unread = scope.mark == .atLeast || scope.mark == .both
         let olderCount = UInt64(split.older.count), newerCount = holdings.count - olderCount
         let older = olderBytes > 0 ? about(olderBytes, shares: shares, floor: split.unsure > 0 || unread) : (split.unsure > 0 ? "at least " : "") + items(olderCount)
         var copy = ConfirmationCopy(title: "\(newerCount > 0 ? "Also delete" : "Delete") \(older) from before this clean?",
                                     message: ([deletes] + ends).joined(separator: " "), confirmLabel: "Delete All \(amount)",
                                     isDestructive: base.isDestructive, cancelLabel: base.cancelLabel, detail: base.detail)
         copy.sections = [ConfirmationCopy.Section(title: olderTitle, amount: older, warns: true, count: olderCount, bytes: olderBytes,
-                                                  items: boxed(split.older, now: now))]
+                                                  items: boxed(split.older, now: now), sharesBlocks: shares, isFloor: unread)]
         if newerCount > 0 {
             copy.sections.append(ConfirmationCopy.Section(
                 title: split.unsure > 0 ? restTitle : newerTitle, amount: about(newerBytes, shares: shares, floor: unread),
-                count: newerCount, bytes: newerBytes, caution: caution(split.unsure, of: newerCount)))
+                count: newerCount, bytes: newerBytes, sharesBlocks: shares, isFloor: unread, caution: caution(split.unsure, of: newerCount)))
         }
         copy.trashFolder = holdings.folder
         return copy

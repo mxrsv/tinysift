@@ -597,6 +597,8 @@ extension AppState {
         let older = await reading.value
         guard !Task.isCancelled, clean.reportRun == run else { return }
         // A Trash that could not be read may hold older items: the row says so, as for one nobody can date.
+        // One read before for the same run stands.
+        if older == nil, olderTrash?.run == run { return }
         olderTrash = (run: run, older: older ?? FfiTrashOlder(items: 0, bytes: 0, incomplete: true))
     }
 

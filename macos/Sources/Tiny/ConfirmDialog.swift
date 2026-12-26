@@ -84,6 +84,10 @@ struct ConfirmationCopy: Equatable {
         /// The items with a name, largest first; `limit` of them show.
         var items: [Item] = []
         var limit = 4
+        /// Items share blocks, so what the unnamed ones hold by themselves is not known: their line has a count and no size.
+        var sharesBlocks = false
+        /// Something in the box could not be read: the unnamed items' size is a floor.
+        var isFloor = false
         /// An orange last line.
         var caution: String?
         var id: String { title }
@@ -96,6 +100,12 @@ struct ConfirmationCopy: Equatable {
             guard left > 0 else { return nil }
             let named = shown.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
             return (shown.isEmpty ? CleanCopy.items(Int(left)) : "and \(left) more", bytes > named ? bytes - named : 0)
+        }
+
+        /// The size on that line; empty when it is not known.
+        var restAmount: String {
+            guard let rest, !sharesBlocks, rest.bytes > 0 || !isFloor else { return "" }
+            return (isFloor ? "at least " : "") + CleanFigure.sizeText(rest.bytes)
         }
     }
 }

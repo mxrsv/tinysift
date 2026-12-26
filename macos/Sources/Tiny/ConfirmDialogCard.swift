@@ -189,7 +189,7 @@ struct ConfirmDialogCard: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let rest = section.rest { sectionLine(rest.text, CleanFigure.sizeText(rest.bytes), ink: Theme.textSecondary) }
+            if let rest = section.rest { sectionLine(rest.text, section.restAmount, ink: Theme.textSecondary) }
             if let caution = section.caution {
                 Text(verbatim: caution).font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
             }

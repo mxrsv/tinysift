@@ -81,6 +81,10 @@ import TinyEngine
         let shared = confirm([entry("a", 4 * gb, 1), entry("b", 4 * gb, 1), entry("new", 3 * gb, 1_798_000_001)])
         try check(shared.title == "Also delete up to \(size(7_400_000_000)) from before this clean?" && shared.sections[1].amount == "up to \(size(3 * gb))",
                   "ceilings, never more than emptying frees: \(shared.title) \(shared.sections)")
+        let clones = confirm((0..<8).map { entry("clone-\($0)", gb, 1_798_000_001) })
+        try check(clones.sections[0].rest?.text == "and 3 more" && clones.sections[0].restAmount.isEmpty, "clones: a count, never 0 KB: \(clones.sections)")
+        let few = confirm((0..<7).map { entry("item-\($0)", gb, 1_798_000_001) }, isFloor: true)
+        try check(few.sections[0].restAmount == "at least \(CleanFigure.sizeText(2_400_000_000))", "with a folder it could not read, a floor: \(few.sections[0].restAmount)")
         let unread = confirm([new, old], isFloor: true)
         try check(unread.title == "Also delete at least \(size(2 * gb)) from before this clean?", "a folder it could not read makes it a floor: \(unread.title)")
         try check(unread.sections[1].amount == "at least \(size(5_400_000_000))", "on both sides: \(unread.sections[1])")
@@ -232,7 +236,10 @@ import TinyEngine
         await state.readOlderTrash()
         let asked = await trash.asked
         try check(!asked.isEmpty && asked.allSatisfy { $0 == state.clean.runRecorder.current?.startedAt }, "asked for the run's start: \(asked)")
-        try check(state.boardResult(now: Date())?.trashOlder != nil, "the sheet says it")
+        let said = state.boardResult(now: Date())?.trashOlder
+        await trash.fail()
+        await state.readOlderTrash()
+        try check(said != nil && state.boardResult(now: Date())?.trashOlder == said, "the sheet says it, also after a later read that failed")
         let (blind, blindEngine, blindCleanup) = await make(storage: OlderTrashEngine(older: nil))
         defer { blindCleanup() }
         _ = try await clean(blind, blindEngine, moved)
@@ -249,7 +256,8 @@ import TinyEngine
 
     private actor OlderTrashEngine: StorageEngine {
         private(set) var asked: [Date] = []
-        let older: FfiTrashOlder?
+        private var older: FfiTrashOlder?
+        func fail() { older = nil }
         init(older: FfiTrashOlder? = FfiTrashOlder(items: 1, bytes: 500, incomplete: false)) { self.older = older }
         func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport {
             throw FfiError.Unsupported(detail: "no scan")
