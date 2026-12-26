@@ -214,7 +214,7 @@ struct ScanEverythingTotals: Equatable {
         tickedMark = CleanSizeMark.combined(found.filter { $0.ticked > 0 }.map(\.tickedMark))
         total = max(sum, ticked)
         unread = found.contains(where: \.unread)
-        mark = CleanSizeMark.combined(found.filter { $0.bytes > 0 }.map(\.mark) + [CleanSizeMark.floor(unread)])
+        mark = CleanSizeMark.combined(found.filter { $0.bytes > 0 || $0.mark == .atLeast }.map(\.mark) + [CleanSizeMark.floor(unread)])
         self.shared = shared
     }
 

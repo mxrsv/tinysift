@@ -313,16 +313,24 @@ import TinyEngine
 
     /// A group that found something and could not read a folder: Smart Clean's own sheet warns, so this one does.
     private static func smartCleansUnreadFolderIsSaid() async throws {
+        SandboxAndWebCachesSwitch.override = true
+        defer { SandboxAndWebCachesSwitch.override = nil }
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
-        var category = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
-        await rig.clean.useCategories([category])
-        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(state.everythingFound(.smartClean, items: false)?.unread == false, "all of it was read")
-        category.unreadable = [FfiUnreadablePath(path: "/x", entries: 1, detail: "denied")]
-        await rig.clean.useCategories([category])
-        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(state.everythingFound(.smartClean, items: false)?.unread == true, "a folder in it was not")
+        let read = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        var partly = read
+        partly.unreadable = [FfiUnreadablePath(path: "/x", entries: 1, detail: "denied")]
+        let refused = FfiRefusedPath(path: "/Users/alice/Library/Group Containers/group.net.acme/Library/Caches", reason: "it could not be read (denied)")
+        let leftOut = CleanTests.category("group-caches", refused: [refused])
+        let cases: [(String, [FfiCleanCategory], Bool, Bool)] = [
+            ("all of it was read", [read], true, false), ("a folder in it was not", [partly], true, true),
+            ("an app's data was left out", [read, leftOut], true, true), ("sandboxed apps were not scanned", [read], false, true)]
+        for (what, categories, containers, unread) in cases {
+            state.clean.readsContainers = { containers }
+            await rig.clean.useCategories(categories)
+            await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(state.everythingFound(.smartClean, items: false)?.unread == unread, what)
+        }
     }
 
     private static func whatCouldNotBeReadIsSaid() throws {
@@ -333,6 +341,8 @@ import TinyEngine
         let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .duplicates, bytes: 0, unread: true)]), missing: [:], safe: true,
                                          finishedAt: now, now: now))
         try check(empty.unread && empty.total == nil, "and nothing found is not said without it")
+        let measuring = ScanEverythingTotals([found(.largeFiles, [("/m", 5)]), found(.projects, [], mark: .atLeast)])
+        try check(measuring.mark == .atLeast, "worktrees with no size yet leave the total a floor")
     }
 
     private static func offInAReleaseNothingOpens() throws {

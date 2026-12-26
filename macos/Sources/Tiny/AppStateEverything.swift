@@ -37,7 +37,7 @@ extension AppState {
 
     /// Every tool keeps its last result when a scan is stopped, fails or never starts: the scan finished only if `result`, the date or ID of
     /// the scan behind that result, is a new one. `whole` is false while part of it is missing.
-    private static func source<Result: Equatable>(_ state: AppState, isScanning: @escaping @MainActor (AppState) -> Bool,
+    private static func source<Result: Equatable & Sendable>(_ state: AppState, isScanning: @escaping @MainActor (AppState) -> Bool,
                                                   start: @escaping @MainActor (AppState) -> Task<Void, Never>?,
                                                   cancel: @escaping @MainActor (AppState) -> Void, result: @escaping @MainActor (AppState) -> Result?,
                                                   whole: @escaping @MainActor (AppState) -> Bool = { _ in true }) -> ScanEverythingState.Source {
@@ -217,14 +217,15 @@ extension AppState {
         return part
     }
 
-    /// The groups Smart Clean's own sheet warns about (`BoardReview.readGaps`): a folder that could not be read, Safari kept private, a scan that
-    /// failed. What an open app holds is not one of them.
+    /// The groups Smart Clean's own sheet warns about (`BoardReview.readGaps`): a folder that could not be read, Safari kept private, apps'
+    /// data left out, a scan that failed. What an app known to be open holds is not one of them.
     private func everythingSmartCleanUnread(_ layout: SmartCleanCards.Layout) -> Bool {
         if !SmartCleanUnread.groups(categories: clean.categories, rowOrder: [], cards: clean.smartCards).isEmpty { return true }
+        if SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: false) != nil { return true }
         return layout.empty.contains { card in
             switch card.reason {
-            case .unread, .needsAccess, .failed: true
-            case .leftOut, .held, .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: false
+            case .unread, .needsAccess, .leftOut, .failed: true
+            case .held, .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: false
             }
         }
     }
