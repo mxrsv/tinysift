@@ -263,8 +263,10 @@ import TinyEngine
         let line = rig.sheet.line
         try check(rig.sheet.face == .list && line?.action == .showDetails && line?.dismiss == .payoff && line?.title == "Discord uninstalled"
                     && line?.detail?.hasSuffix(" moved to the Trash") == true, "the list shows the result line with Show Details: \(String(describing: line))")
+        rig.sheet.show("/Applications/Safari.app")
         rig.sheet.showDetails()
         try check(rig.sheet.face == .report, "the report takes the list's place")
+        try check(rig.sheet.shownApp == nil, "and lets go of the row Search opened the sheet at")
         rig.sheet.back()
         try check(rig.sheet.face == .list && rig.sheet.line != nil, "Back keeps the line")
         rig.sheet.dismiss(.payoff)
@@ -277,7 +279,9 @@ import TinyEngine
         try check(!rig.sheet.updateAllControl.enabled, "Update All is off before the check has read anything")
         await rig.sheet.cask.loadOutdated()?.value
         try check(rig.sheet.updateAllControl.enabled && AppsTableCopy.updateAll(rig.sheet.updates.count) == "Update All (3)…", "three updates")
+        rig.sheet.show(discord)
         await rig.sheet.updateAllPressed()?.value
+        try check(rig.sheet.shownApp == nil, "the review lets go of the row Search opened the sheet at")
         try check(rig.sheet.face == .updates && rig.sheet.cask.updatePreview != nil, "the update review takes the list's place")
         let executed = await rig.cask.executeCount
         try check(executed == 0, "opening it updates nothing")

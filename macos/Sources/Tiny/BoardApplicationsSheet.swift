@@ -317,6 +317,7 @@ final class BoardApplicationsSheet {
 
     func showDetails() {
         guard uninstall.payoff?.report != nil else { return }
+        shownApp = nil
         reportOpen = true
     }
 
