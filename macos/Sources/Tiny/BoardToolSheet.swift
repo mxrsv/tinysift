@@ -179,8 +179,8 @@ struct BoardToolMenuItem: Identifiable {
 struct BoardToolChips: View {
     let chips: [BoardToolChip]
     let select: (String) -> Void
-    /// The pinned chip: its label and its menu; nil for a sheet with none.
-    var pinned: (label: String, accessibility: String, items: [BoardToolMenuItem])?
+    /// The pinned chips, each with its label and its menu; empty for a sheet with none.
+    var pinned: [BoardToolChipMenu] = []
     /// One gray line after the chips, on their line (Projects' `Sleeping: untouched for 90 days or more`).
     var note: String?
 
@@ -193,31 +193,44 @@ struct BoardToolChips: View {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                     .frame(height: BoardLayout.sheetChip)
             }
-            if let pinned {
-                Menu {
-                    ForEach(pinned.items) { item in
-                        Button { item.run() } label: {
-                            if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: Theme.Space.s1) {
-                        Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                        Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(height: BoardLayout.sheetChip)
-                .background(Theme.Look.Board.button, in: Capsule())
-                .accessibilityLabel(pinned.accessibility)
-                .layoutValue(key: BoardToolChipPinned.self, value: true)
+            if !pinned.isEmpty {
+                HStack(spacing: Theme.Space.s2) { ForEach(pinned) { menu($0) } }
+                    .layoutValue(key: BoardToolChipPinned.self, value: true)
             }
         }
         .accessibilityElement(children: .contain)
     }
+
+    private func menu(_ pinned: BoardToolChipMenu) -> some View {
+        Menu {
+            ForEach(pinned.items) { item in
+                Button { item.run() } label: {
+                    if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                }
+            }
+        } label: {
+            HStack(spacing: Theme.Space.s1) {
+                Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, Theme.Space.s3)
+        .frame(height: BoardLayout.sheetChip)
+        .background(Theme.Look.Board.button, in: Capsule())
+        .accessibilityLabel(pinned.accessibility)
+    }
+}
+
+/// A chip that opens a menu: Large Files' size floor and age.
+struct BoardToolChipMenu: Identifiable {
+    let label: String
+    let accessibility: String
+    let items: [BoardToolMenuItem]
+
+    var id: String { accessibility }
 }
 
 private struct BoardToolChipPinned: LayoutValueKey { static let defaultValue = false }

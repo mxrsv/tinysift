@@ -33,6 +33,7 @@ use crate::progress::ProgressCallback;
 
 use super::archive_beside::extracted_beside;
 use super::discovery::is_dataless;
+use super::packages::{stamp, PackageStamp};
 
 /// One path to move, as the scan recorded it.
 #[derive(Debug, Clone)]
@@ -49,6 +50,10 @@ pub struct PlannedMove {
     /// largest file, so an entry moved or deleted since the scan would
     /// otherwise go unnoticed.
     pub must_stay_unpacked: Option<PathBuf>,
+    /// A document package (LW4): what it held at the scan. Its own
+    /// fingerprint says nothing of a file deep inside, so it is read again
+    /// right before the move and must match.
+    pub package: Option<PackageStamp>,
     /// A folder that is a copy of another: both are listed again right before
     /// the move, and one new, missing or changed entry in either skips it.
     pub folder: Option<FolderCopy>,
@@ -196,6 +201,7 @@ fn move_one(
         home: ctx.home,
         roots: ctx.roots,
         open_files: ctx.open_files,
+        cancel: ctx.cancel,
         policy: ctx.policy,
     };
     let skip = |reason: SkipReason| MoveResult {
@@ -205,12 +211,21 @@ fn move_one(
     // A folder is listed before it is measured, too: measuring walks into
     // whatever it holds now.
     if let Err(reason) = check(planned, &checks).and_then(|()| check_folder(planned, ctx)) {
+        // Stop during a long check: the check then knows nothing of the item.
+        if is_cancelled(ctx) {
+            return stop(StopReason::Cancelled, stopped);
+        }
         return skip(reason);
     }
     let measured = private_allocated_bytes(path);
     // After measuring, which reads the whole folder: a file saved into it
     // meanwhile must not go along.
-    if let Err(reason) = check_folder(planned, ctx) {
+    if let Err(reason) =
+        check_package(planned, ctx.cancel).and_then(|()| check_folder(planned, ctx))
+    {
+        if is_cancelled(ctx) {
+            return stop(StopReason::Cancelled, stopped);
+        }
         return skip(reason);
     }
     // After the slow checks, which can take long enough for the rules to change.
@@ -261,7 +276,18 @@ pub(crate) struct MoveChecks<'a> {
     pub home: &'a Path,
     pub roots: &'a [PathBuf],
     pub open_files: &'a dyn OpenFiles,
+    pub cancel: Option<&'a AtomicBool>,
     pub policy: &'a StoreLease<'a>,
+}
+
+/// A planned document package still holds what the scan saw.
+fn check_package(planned: &PlannedMove, cancel: Option<&AtomicBool>) -> Result<(), SkipReason> {
+    match &planned.package {
+        Some(package) if stamp(&planned.path, cancel).as_ref() != Ok(package) => {
+            Err(SkipReason::Changed)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// A planned folder still holds exactly what the scan compared, and so does
@@ -315,6 +341,7 @@ pub(crate) fn check(planned: &PlannedMove, ctx: &MoveChecks<'_>) -> Result<(), S
     if PathFingerprint::of(&meta) != planned.fingerprint || is_dataless(&meta) {
         return Err(SkipReason::Changed);
     }
+    check_package(planned, ctx.cancel)?;
     if let Some((keeper, fingerprint)) = &planned.must_remain {
         match fs::symlink_metadata(keeper) {
             Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint && !is_dataless(&m) => {

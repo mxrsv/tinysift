@@ -178,6 +178,20 @@ fn other_project_folders(home: &Path, roots: &[PathBuf]) -> Vec<PathBuf> {
     found
 }
 
+/// Whether the top-level home folder that `folder` is in is one the project
+/// providers search when it holds a project.
+pub(crate) fn may_hold_projects_at(folder: &Path, home: &Path) -> bool {
+    let Ok(inside) = folder.strip_prefix(home) else {
+        return false;
+    };
+    inside.starts_with("go/src")
+        || inside
+            .iter()
+            .next()
+            .and_then(|top| top.to_str())
+            .is_some_and(may_hold_projects)
+}
+
 fn may_hold_projects(name: &str) -> bool {
     let name = name.to_lowercase();
     !name.starts_with('.')

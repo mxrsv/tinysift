@@ -20,8 +20,17 @@ enum PageFound: Equatable {
 enum SidebarFoundStore {
     static let defaultsKey = "sidebarFoundTotals"
 
+    /// Set once Large Files' total no longer counts what only another app can remove: one kept by 0.17.0 or before may, so it is dropped.
+    static let movableOnlyKey = "sidebarFoundTotals.largeFilesMovableOnly"
+
     static func load(from defaults: UserDefaults) -> [String: CleanLastScan] {
-        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([String: CleanLastScan].self, from: $0) } ?? [:]
+        var totals = defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode([String: CleanLastScan].self, from: $0) } ?? [:]
+        if !defaults.bool(forKey: movableOnlyKey) {
+            totals[AppState.Screen.largeFiles.rawValue] = nil
+            save(totals, to: defaults)
+            defaults.set(true, forKey: movableOnlyKey)
+        }
+        return totals
     }
 
     static func save(_ totals: [String: CleanLastScan], to defaults: UserDefaults) {
@@ -43,7 +52,7 @@ extension AppState {
             case .scanning: return .scanning
             case .failed: return .lost
             case .cancelled: return .stopped
-            case .found: return .found(Self.total(LargeFilesFigure(files: largeFiles.found)))
+            case .found: return .found(Self.total(largeFiles.foundTotal))
             }
         case .duplicates:
             switch duplicates.phase {

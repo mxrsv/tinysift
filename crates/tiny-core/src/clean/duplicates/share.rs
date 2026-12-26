@@ -439,11 +439,13 @@ fn share_one(
             must_remain: Some((planned.keeper.clone(), planned.keeper_fingerprint.clone())),
             must_stay_unpacked: None,
             folder: None,
+            package: None,
         },
         &MoveChecks {
             home: ctx.home,
             roots: ctx.roots,
             open_files: ctx.open_files,
+            cancel: ctx.cancel,
             policy: ctx.policy,
         },
     )

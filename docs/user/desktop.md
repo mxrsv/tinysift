@@ -236,6 +236,11 @@ another cloud service in Finder's sidebar. The line
 after it shows the space that came back, measured: Time Machine snapshots can hold the rest until macOS removes them. It cannot be
 undone ([rules](../internals/clean.md#share-space)).
 
+Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
+projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
+size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
+the places it leaves out.
+
 ## Permissions
 
 TinySift asks about Full Disk Access at the first Smart Clean scan, never at launch

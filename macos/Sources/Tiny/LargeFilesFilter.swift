@@ -9,7 +9,7 @@ import TinyEngine
 //
 // Public API
 //   LargeFilesLens                  a row's kind for the chips: video, installer or disk image, archive, virtual machine, audio, other
-//   LargeFilesFilter                the kind shown (nil: every kind) and where groups 3 and 4 start; `shows(_:)`, `count(of:in:)`
+//   LargeFilesFilter                the kind shown (nil: every kind), where groups 3 and 4 start and the age; `shows(_:)`, `count(of:in:)`
 //   LargeFilesSummary               the strip's figure: groups 1 to 4 at this size, whatever kind is shown
 //   LargeFilesPickLine              the toolbar's picked line: every pick, and how many of them the filters hide
 
@@ -73,7 +73,8 @@ enum LargeFilesLens: String, CaseIterable, Sendable {
     }
 
     /// The one kind that lives in "Remove these elsewhere": its chip lists group 5's rows too, which are not in the total.
-    static let listedOnlyNote = "listed only, not in the total"
+    static let listedOnlyNote = "listed only, \(notInTotal)"
+    static let notInTotal = "not in the total"
 }
 
 extension FfiLargeFile {
@@ -92,6 +93,24 @@ struct LargeFilesFilter: Equatable, Sendable {
     var kind: LargeFilesLens?
     /// Groups 3 and 4 list from here; the other groups keep the scan's own floors.
     var minBytes: UInt64
+    /// How long ago a file last changed, at least; every group follows it.
+    var age: LargeFilesAge = .any
+    /// `age` measured from when it was picked, so a list never changes by itself.
+    private(set) var newestShown: Int64?
+
+    init(kind: LargeFilesLens?, minBytes: UInt64, age: LargeFilesAge = .any, now: Date = Date()) {
+        self.kind = kind
+        self.minBytes = minBytes
+        self.age = age
+        newestShown = age.newestShown(at: now)
+    }
+
+    /// The same limits with another kind.
+    func with(kind: LargeFilesLens?) -> LargeFilesFilter {
+        var filter = self
+        filter.kind = kind
+        return filter
+    }
 
     /// UR-L2: the size chip's label, the current floor in the words `500 MB or larger`.
     var floorLabel: String { "\(floorShort) or larger" }
@@ -103,6 +122,18 @@ struct LargeFilesFilter: Equatable, Sendable {
     /// every other row is untouched.
     func passesSize(_ file: FfiLargeFile) -> Bool { file.sizeFilterBytes.map { $0 >= minBytes } ?? true }
 
+    /// The age filter alone. A file whose change date is not known stays: hiding it would claim an age nobody checked.
+    func passesAge(_ file: FfiLargeFile) -> Bool {
+        guard let newestShown, let changed = file.lastChanged else { return true }
+        return changed <= newestShown
+    }
+
+    /// Size and age, whatever the kind: what the figure above the list counts.
+    func passesLimits(_ file: FfiLargeFile) -> Bool { passesSize(file) && passesAge(file) }
+
+    /// The empty list's sentence: `No video files at this size`.
+    var emptyTitle: String { "No \(kind?.plural ?? "large files") at this size\(age == .any ? "" : " and age")" }
+
     /// The kind filter alone. "Remove these elsewhere" shows only under every kind and under Virtual machines (section 5), so a chip's
     /// count is the number of rows the list then shows.
     func passesKind(_ file: FfiLargeFile) -> Bool {
@@ -111,18 +142,23 @@ struct LargeFilesFilter: Equatable, Sendable {
         return file.lensKind == kind
     }
 
-    func shows(_ file: FfiLargeFile) -> Bool { passesSize(file) && passesKind(file) }
+    func shows(_ file: FfiLargeFile) -> Bool { passesLimits(file) && passesKind(file) }
 
     /// A chip's count: the rows the list shows at this size when that kind is picked.
     func count(of kind: LargeFilesLens, in files: [FfiLargeFile]) -> Int {
-        let picked = LargeFilesFilter(kind: kind, minBytes: minBytes)
-        return files.filter(picked.shows).count
+        files.filter(with(kind: kind).shows).count
     }
 
     /// The Virtual machines chip says its rows are listed only while none of them can be moved from here.
     static func machinesListedOnly(_ files: [FfiLargeFile], minBytes: UInt64) -> Bool {
         let machines = files.filter(LargeFilesFilter(kind: .virtualMachine, minBytes: minBytes).shows)
         return machines.allSatisfy(\.isElsewhere)
+    }
+
+    /// `· 12 GB, not in the total`: what the listed machines take, so the largest things on a Mac are not only a count.
+    func machinesNote(_ files: [FfiLargeFile]) -> String {
+        let machines = files.filter(with(kind: .virtualMachine).shows)
+        return "· \(LargeFilesFigure(files: machines).text), \(LargeFilesLens.notInTotal)"
     }
 }
 
@@ -132,9 +168,8 @@ struct LargeFilesSummary: Equatable {
     let total: LargeFilesFigure
     let files: Int
 
-    init(found: [FfiLargeFile], minBytes: UInt64) {
-        let size = LargeFilesFilter(kind: nil, minBytes: minBytes)
-        let counted = found.filter { !$0.isElsewhere && size.passesSize($0) }
+    init(found: [FfiLargeFile], filter: LargeFilesFilter) {
+        let counted = found.filter { !$0.isElsewhere && filter.passesLimits($0) }
         total = LargeFilesFigure(files: counted)
         files = counted.count
     }
