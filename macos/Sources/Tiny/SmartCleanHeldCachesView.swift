@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One open app at the list's end (spec 2026-12-25-held-app-caches), while nothing is ticked and Clean's confirmation cannot name it: the
+/// One open app under a list with nothing else in it (spec 2026-12-25-held-app-caches), where no confirmation can name it: the
 /// app, or a spinner while it closes, what it holds and its button.
 struct SmartCleanHeldLineView: View {
     let line: SmartCleanHeldCaches.Line

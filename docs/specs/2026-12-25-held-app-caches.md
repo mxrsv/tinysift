@@ -24,7 +24,7 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
 ## Scope
 
 - Core reports held folders with their size and process, for the eight providers above.
-- The header's figure on the board's Smart Clean sheet, the open apps in Clean's confirmation, their Quit, the wait and the scan that
+- The line for open apps in Clean's confirmation, the apps behind its Show, their Quit, the wait and the scan that
   follows.
 - Stopping the sccache server, the one background tool this spec covers.
 
@@ -43,17 +43,19 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
 | D2 | The held part is not in the total; Clean works without quitting (approved with the picture). | A held folder is never a candidate. | AC1, AC4 |
 | D3 | Once the app is gone, its cache joins the total and is ticked (approved with the picture). | A scan of that group's categories, then the usual tick rule. | AC5 |
 | D5 | Ask once, when Clean is pressed, instead of a line in every group (owner, 2026-12-26, on a second picture). The lines read as warnings that Clean needs the apps closed. | Behaviors 1 to 6. | AC1, AC5, AC10 |
+| D6 | Clean without asking anyone to close an app: people are using them. The list says nothing of open apps, the confirmation has one line, and Quit is behind its Show (owner, 2026-12-26, on a third picture). Replaces D5's header figure and rows. | Behaviors 1 to 6. | AC1, AC5, AC10 |
 | D4 | No `Stop` while a build runs (approved with the picture). | The check under Stopping sccache. | AC7 |
 
 ## Behavior
 
 1. **List.** No group has a line about an open app. A group an app holds whole is not listed, and is never said to hold nothing.
-2. **Header.** `2.7 GB more in 2 open apps` at the right of the total, or `0.6 GB more in 1 open app`; a background tool alone is named,
-   `5.6 GB more in sccache`. Nothing when nothing is held. It counts only categories a scan ticks: Offline Site Data is no reason to quit
-   a browser, since quitting would add nothing.
-3. **Confirmation.** Smart Clean's own, `Clean 6.7 GB?`, says `Open apps are skipped.` and lists them under
-   `Open apps. Quit one to clean its caches too:`, each with its groups, its size and `Quit…`. Clean runs at once and leaves them alone.
-   With nothing ticked that confirmation cannot open, so the list ends with the same apps instead, one line each.
+2. **Header.** Nothing about open apps: the total is what Clean takes now.
+3. **Confirmation.** Smart Clean's own, `Clean 6.7 GB?`, has one quiet line for what it leaves alone, `6 open apps skipped · 1.3 GB`, with
+   `Show`. Clean runs at once and leaves them alone. Show lists each app with its groups, its size and `Quit…`; past five the list scrolls.
+   The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
+   nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
+   alone, and what the other still holds after that comes back as its own row. When a scan found nothing to tick that confirmation cannot
+   open, so the same line and Show stand in the list.
 4. **Quit.** It drops this confirmation and its preview, then asks through the app's one confirmation (`AppQuitControl`), as today. The app
    may show its own save dialog. Meanwhile the footer reads `Adding Browser Caches` with a spinner and `Cancel`, and Clean is held.
 5. **Cancel.** It stops the wait and the scan, not a quit already sent, and Clean asks nothing by itself. An app that is gone since the scan
@@ -78,7 +80,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 - TinySift runs `sccache --stop-server` through the bounded runner. It never sends a signal and never runs through a shell.
 - A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no compiler or build
   tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, it has no
-  row and is not in the header's figure.
+  row and is not in the line's figure.
 - Each compile that goes through the server is a second process named `sccache`, so more than one counts as in use too, whatever the
   compiler is called.
 - The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the row then
@@ -95,7 +97,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
 | A6 | With the switch off, the two providers that said `Linear is running` still do. | A release says no less than before. |
-| A4 | A helper or tool with no app to quit and no stop command is left out of the header and the confirmation. | Nothing can be done about it there. |
+| A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
 
 ## Build
 
@@ -105,7 +107,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
    switch off do not size them.
 2. FFI: `held` on `FfiCleanCategory`, with no candidate ID, so no consent can name it.
 3. FFI: the sccache stop, under the session's write claim. Review level High, as is step 4's Quit.
-4. App: the line, header, wait and scan, then scenes. The header's words need the summary (`smartCleanSummary`) on.
+4. App: the line, wait and scan, then scenes.
 5. `sift clean` names held apps in its notes, and [clean.md](../user/clean.md) says so. The [desktop guide](../user/desktop.md) changes
    when `heldCaches` is turned on for release.
 
@@ -120,13 +122,13 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 6. App logic test: a declined, refused or timed-out quit, and Cancel, start no scan and leave the total as it was.
 7. Core test: the stop command does not run while a compiler or `cargo` runs, or when a probe fails; a server still running is a failure.
 8. Scheduled Clean calls neither Quit nor Stop: only the sheet's line starts `SmartCleanHeldFlow` (read in review, no test).
-9. Scenes for the header, the confirmation before and after a quit, the wait, and the list with nothing ticked; then the owner's eye on the
+9. Scenes for the list, the confirmation before and after a quit and with many apps, before and after Show, the wait, and the list when nothing else was found; then the owner's eye on the
    running app.
-10. App logic test: the confirmation names each app once with its groups; it comes back after a quit and its scan, and not after a Cancel or
+10. App logic test: the confirmation names each app once with its groups, behind Show until it was pressed, and joins one name; it comes back after a quit and its scan, and not after a Cancel or
     a closed sheet; nothing is cleaned by either.
 
 ## Status
 
 - 2026-12-25: picture approved, spec written. Core, FFI and the app built behind `heldCaches`, off for release; not in 0.17.
 - 2026-12-26: the owner found the line in every group noise and chose, on a picture, to be asked once at Clean (D5). Built on that; still
-  behind `heldCaches`, off for release.
+  behind `heldCaches`, off for release. The same day the owner chose the quieter form, one line with Show (D6).

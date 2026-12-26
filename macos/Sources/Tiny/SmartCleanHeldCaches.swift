@@ -2,13 +2,13 @@ import Foundation
 import Observation
 import TinyEngine
 
-// The caches an open app holds back (spec 2026-12-25-held-app-caches): the list says how much in the header alone, and Clean's confirmation
-// names the apps, each with its size and its Quit. Logic only; `ConfirmDialogCard` and `SmartCleanHeldCachesView` draw them and `AppState`
-// keeps the flow, so it outlives the sheet.
+// The caches an open app holds back (spec 2026-12-25-held-app-caches): Clean leaves them alone and the list says nothing of them. One line
+// of Clean's confirmation says how many it skips, and its Show names each app with its size and its Quit. Logic only; `ConfirmDialogCard`
+// and `SmartCleanHeldCachesView` draw them and `AppState` keeps the flow, so it outlives the sheet.
 //
 // Public API
 //   HeldCachesSwitch            on in development and canary builds only
-//   SmartCleanHeldCaches        what a scan left out, per group and per app, the header's `more` words and the confirmation's rows
+//   SmartCleanHeldCaches        what a scan left out, per group and per app, the confirmation's line and rows
 //   SmartCleanHeldFlow          one Quit or Stop at a time: it waits, then scans only what that app held
 
 /// Whether Smart Clean says what open apps hold back: on in development and canary builds, where the Develop menu turns it off and on;
@@ -66,7 +66,10 @@ enum SmartCleanHeldCaches {
         let app: String
         /// What it held at the scan; nil when the scan skipped a whole category, which core does not size.
         let bytes: UInt64?
+        /// Other processes of the same name that hold more (`claude`, which `Claude` runs): one row for them all.
+        var others: [String] = []
         var id: String { process }
+        var processes: [String] { [process] + others }
     }
 
     /// What can be done about a held app now.
@@ -92,7 +95,7 @@ enum SmartCleanHeldCaches {
 
         enum Work: Equatable { case quitting, stopping, scanning }
 
-        /// Something can be done about it now: the header counts it and the confirmation names it.
+        /// Something can be done about it now: the confirmation counts and names it.
         var isOffered: Bool { action == .quit || action == .stop || action == .scan }
 
         /// The row's words.
@@ -203,38 +206,41 @@ enum SmartCleanHeldCaches {
             }
         }
         let folders = Dictionary(grouping: ticked.flatMap(\.held), by: \.process)
-        let apps = order.map { process -> OpenApp in
-            let size = bytes(folders[process] ?? [])
-            return OpenApp(line: line(Held(process: process, app: names[process] ?? process, bytes: size == 0 ? nil : size)),
-                           groups: groups[process] ?? [])
+        func app(_ process: String, others: [String] = []) -> OpenApp {
+            let all = [process] + others
+            let size = bytes(all.flatMap { folders[$0] ?? [] })
+            let cards = all.flatMap { groups[$0] ?? [] }
+            return OpenApp(line: line(Held(process: process, app: names[process] ?? process, bytes: size == 0 ? nil : size, others: others)),
+                           groups: cards.enumerated().filter { cards.firstIndex(of: $0.element) == $0.offset }.map(\.element))
         }
+        var apps: [OpenApp] = [], alike: [String: [String]] = [:]
+        for single in order.map({ app($0) }) {
+            let name = single.line.held.app.lowercased()
+            // Only apps in the same state: a tool of the same name in a terminal is not the app's.
+            guard single.line.action == .quit || single.line.action == .scan else { apps.append(single); continue }
+            alike["\(name) \(single.line.action)", default: []].append(single.id)
+        }
+        for processes in alike.values {
+            let main = processes.first { names[$0] != names[$0]?.lowercased() } ?? processes[0]
+            apps.append(app(main, others: processes.filter { $0 != main }))
+        }
+        // By name between equals: a dictionary's order is not the list's.
+        apps.sort { $0.id < $1.id }
         return apps.enumerated().sorted { ($0.element.line.held.bytes ?? 0, $1.offset) > ($1.element.line.held.bytes ?? 0, $0.offset) }
             .map(\.element)
     }
 
-    /// `2.7 GB more in 2 open apps`, over the apps something can be done about; nil when none has a size.
-    static func more(_ categories: [FfiCleanCategory], apps: [OpenApp]) -> String? {
-        let sized = apps.filter { $0.line.isOffered && $0.line.held.bytes != nil }
-        let processes = Set(sized.map(\.id))
-        let total = bytes(ticked(categories).flatMap(\.held).filter { processes.contains($0.process) })
-        guard total > 0, let first = sized.first else { return nil }
-        let size = CleanCopy.bytes(total)
-        guard sized.count == 1 else {
-            return "\(size) more in \(sized.count) \(sized.allSatisfy { $0.line.action == .quit } ? "open apps" : "apps")"
-        }
-        return first.line.action == .quit ? "\(size) more in 1 open app" : "\(size) more in \(first.line.held.app)"
-    }
-
-    /// Clean's confirmation with the open apps under its message: Clean leaves them alone, and each can be closed first. `added`: what the
-    /// last one closed brought in. `note`: why one did not close.
-    static func confirmation(_ base: ConfirmationCopy, apps: [OpenApp], added: String? = nil, note: String? = nil,
+    /// Clean's confirmation with one line for the open apps it leaves alone; Show lists them, and each can be closed first. `added`: what
+    /// the last one closed brought in. `note`: why one did not close. `open`: it comes back from that list, so the rows show at once.
+    static func confirmation(_ base: ConfirmationCopy, apps: [OpenApp], added: String? = nil, note: String? = nil, open: Bool = false,
                              icon: (String) -> String? = { _ in nil }) -> ConfirmationCopy {
         let offered = apps.filter(\.line.isOffered)
         var copy = base
         copy.added = added
         copy.appsNote = note
         guard !offered.isEmpty else { return copy }
-        copy.message = [copy.message, skipped].filter { !$0.isEmpty }.joined(separator: " ")
+        copy.appsLine = skipped(offered)
+        copy.appsOpen = open
         copy.apps = offered.map { app in
             let state: String? = switch app.line.action {
             case .stop: "Runs in the background"
@@ -249,7 +255,16 @@ enum SmartCleanHeldCaches {
         return copy
     }
 
-    static let skipped = "Open apps are skipped."
+    /// `6 open apps skipped · 1.3 GB`, the one line that says what Clean leaves alone; nil when nothing can be done about any of it. An app
+    /// with no size is counted and adds none.
+    static func skipped(_ apps: [OpenApp]) -> String? {
+        let offered = apps.filter(\.line.isOffered)
+        guard let first = offered.first else { return nil }
+        let words = offered.count > 1 ? "\(offered.count) open apps skipped"
+            : first.line.action == .quit ? "1 open app skipped" : "\(first.line.held.app) skipped"
+        let total = offered.compactMap(\.line.held.bytes).reduce(0) { $0.saturatingAdd($1) }
+        return total > 0 ? "\(words) · \(CleanCopy.bytes(total))" : words
+    }
 
     /// Clean's confirmation comes back once the app is gone and read, and after an answer that left it open. Not after a Cancel, a scan
     /// that did not finish, which the sheet says, or while another question stands.
@@ -271,16 +286,16 @@ enum SmartCleanHeldCaches {
         }
     }
 
-    /// What `process` held in `before` and a scan has ticked since: its own folders, or everything in a category it kept back whole. Other
+    /// What `processes` held in `before` and a scan has ticked since: its own folders, or everything in a category it kept back whole. Other
     /// ticks made meanwhile are not its.
-    static func freed(by process: String, before: [FfiCleanCategory], now: [FfiCleanCategory], ticked: Set<String>) -> UInt64 {
-        let whole = Set(before.filter { $0.status == .appRunning(app: process) }.map(\.id))
-        let paths = Dictionary(before.map { ($0.id, $0.held.filter { $0.process == process }.map(\.path)) }, uniquingKeysWith: { first, _ in first })
+    static func freed(by processes: [String], before: [FfiCleanCategory], now: [FfiCleanCategory], ticked: Set<String>) -> UInt64 {
+        let whole = Set(before.filter { isWhole($0, by: processes) }.map(\.id))
+        let paths = Dictionary(before.map { ($0.id, $0.held.filter { processes.contains($0.process) }.map(\.path)) }, uniquingKeysWith: { first, _ in first })
         return bytes(now.flatMap { category in
             category.candidates.filter { item in
                 ticked.contains(item.id) && (whole.contains(category.id)
                     || (paths[category.id] ?? []).contains { CleanState.contains($0, item.path) || CleanState.contains(item.path, $0) })
-            }.map { FfiHeldCache(path: $0.path, process: process, sizeBytes: $0.sizeBytes) }
+            }.map { FfiHeldCache(path: $0.path, process: "", sizeBytes: $0.sizeBytes) }
         })
     }
 
@@ -302,10 +317,15 @@ enum SmartCleanHeldCaches {
         }
     }
 
-    /// The categories `process` held part of, for the scan once it is gone.
-    static func scope(of process: String, in categories: [FfiCleanCategory]) -> [String] {
+    private static func isWhole(_ category: FfiCleanCategory, by processes: [String]) -> Bool {
+        guard case .appRunning(let app) = category.status else { return false }
+        return processes.contains(app)
+    }
+
+    /// The categories `processes` held part of, for the scan once the app is gone.
+    static func scope(of processes: [String], in categories: [FfiCleanCategory]) -> [String] {
         categories.filter { category in
-            category.status == .appRunning(app: process) || category.held.contains { $0.process == process }
+            isWhole(category, by: processes) || category.held.contains { processes.contains($0.process) }
         }.map(\.id)
     }
 }
@@ -330,6 +350,7 @@ final class SmartCleanHeldFlow {
     struct Work: Equatable {
         fileprivate let id = UUID()
         let process: String
+        fileprivate let processes: [String]
         /// The groups that get what it held, as the footer names them.
         let groups: String
         var stage: SmartCleanHeldCaches.Line.Work
@@ -375,7 +396,7 @@ final class SmartCleanHeldFlow {
         case .scan: stage = .scanning
         case .inUse, .none: return nil
         }
-        let mine = Work(process: process, groups: groups, stage: stage)
+        let mine = Work(process: process, processes: line.held.processes, groups: groups, stage: stage)
         work = mine
         return Task {
             let end = await run(mine, action: line.action, categories: categories, close: close, scan: scan)
@@ -398,7 +419,7 @@ final class SmartCleanHeldFlow {
         guard work?.id == mine.id else { return .cancelled }
         work?.stage = .scanning
         // Read now: another scan may have replaced the results while the app was closing.
-        let scope = SmartCleanHeldCaches.scope(of: process, in: categories())
+        let scope = SmartCleanHeldCaches.scope(of: mine.processes, in: categories())
         guard !scope.isEmpty else { gone.remove(process); return .nothingHeld }
         guard await scan(scope) else { return .notScanned }
         gone.remove(process)

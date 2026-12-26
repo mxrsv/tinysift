@@ -503,7 +503,7 @@ extension AppState {
     private func boardConfirmClean(_ clean: CleanState, _ copy: ConfirmationCopy, _ previewId: String, back: BoardCleanBack?,
                                    decide: @escaping @MainActor (Bool) -> Void) {
         let running = groups, apps = boardOpenApps(in: clean)
-        let named = SmartCleanHeldCaches.confirmation(copy, apps: apps, added: back?.added, note: back?.note,
+        let named = SmartCleanHeldCaches.confirmation(copy, apps: apps, added: back?.added, note: back?.note, open: back != nil,
                                                       icon: { SmartCleanHeldQuitRules.groups(named: [$0], in: running)?.first?.bundlePath })
         // One that comes back stands where it stood: the app that was asked to close, or another, may be in front now, and then TinySift has
         // no key window.
@@ -522,7 +522,8 @@ extension AppState {
 
     /// Quits or stops the app behind `line`, through the app's one confirmation, then scans only what it held. `asksAgain`: it came from
     /// Clean's confirmation, which comes back with a fresh preview, unless the person left the sheet, pressed Cancel or stopped the scan.
-    /// `window` is the one that confirmation covered.
+    /// `window` is the one that confirmation covered. Of several processes in one line only the app itself is asked: what another still
+    /// holds after it stays held, and has its own row then.
     func boardCloseHeld(_ line: SmartCleanHeldCaches.Line, in clean: CleanState, asksAgain: Bool = false, over window: NSWindow? = nil) {
         // Stop takes core's gate alone, as a write does: another feature's scan holds it up.
         if line.working == nil, line.action == .stop, let scan = clean.scanElsewhere() {
@@ -558,7 +559,7 @@ extension AppState {
                 return
             }
             let added = end == .scanned
-                ? SmartCleanHeldCaches.freed(by: line.held.process, before: before, now: clean.categories, ticked: clean.selection) : 0
+                ? SmartCleanHeldCaches.freed(by: line.held.processes, before: before, now: clean.categories, ticked: clean.selection) : 0
             boardRequestClean(back: BoardCleanBack(
                 ask: ask, window: window, added: SmartCleanHeldCaches.added(from: line.held.app, bytes: added),
                 note: end == .notClosed ? SmartCleanHeldCaches.stayedOpen(line.held.app, refused) : nil))

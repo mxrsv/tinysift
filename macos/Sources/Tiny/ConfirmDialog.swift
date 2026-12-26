@@ -25,6 +25,10 @@ struct ConfirmationCopy: Equatable {
     /// Open apps the action leaves alone, one row each with its own button, which answers with the app (`ConfirmResponse.closeApp`). The card
     /// is as wide as with `rows`.
     var apps: [App] = []
+    /// The one line drawn for `apps` until its Show is pressed: how many, and how much they hold.
+    var appsLine: String?
+    /// `apps` are drawn at once, their Show already pressed.
+    var appsOpen = false
     /// Why the last app asked to close did not.
     var appsNote: String?
 

@@ -66,6 +66,8 @@ struct BoardReviewSheetView: View {
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
     @State private var expanded = false
+    /// The open apps under a list with nothing else in it are shown.
+    @State private var showsOpenApps = false
     /// The warning row shows its groups (D255).
     @State private var gapOpen: Bool
     /// The line held under the pointer while the list above it shrinks (`BoardReviewPlaces`); nil once the scroll is set.
@@ -465,24 +467,29 @@ struct BoardReviewSheetView: View {
     /// The items' motion: `base`, none under Reduce Motion.
     private var motion: Animation? { reduceMotion ? nil : Theme.Motion.base }
 
-    /// The open apps that hold caches, one line each, while Clean's confirmation cannot open to name them.
+    /// What open apps hold, when nothing else was found: the confirmation's one line, its Show listing them.
     @ViewBuilder private var openApps: some View {
         if !review.listedApps.isEmpty {
+            // A Quit or Stop under way keeps its row, with its Cancel.
+            let shown = showsOpenApps || review.adding != nil
             VStack(alignment: .leading, spacing: 0) {
-                Text(BoardReview.openAppsLead).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                    .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Theme.Space.s3) {
+                    Text(SmartCleanHeldCaches.skipped(review.listedApps) ?? review.adding ?? "").font(.scaled(.body))
+                        .foregroundStyle(Theme.Look.Board.label).numerals()
+                    Spacer(minLength: Theme.Space.s3)
+                    BoardRowButton(title: shown ? "Hide" : "Show") { showsOpenApps.toggle() }.disabled(review.adding != nil)
+                        .accessibilityLabel(shown ? "Hide the open apps" : "Show the open apps")
+                }
+                .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetItemRow)
+                if shown {
                     ForEach(review.listedApps) { app in
-                        if app.id != review.listedApps.first?.id {
-                            Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                                .padding(.horizontal, BoardLayout.sheetRowInset)
-                        }
+                        Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                            .padding(.horizontal, BoardLayout.sheetRowInset)
                         SmartCleanHeldLineView(line: app.line, locked: review.locked ?? review.adding) { actions.held(app.line) }
                     }
                 }
-                .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
             }
+            .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
             .padding(.top, BoardLayout.sheetRowGap)
         }
     }

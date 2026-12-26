@@ -90,8 +90,6 @@ struct BoardReview: Equatable {
     static let title = "Smart Clean"
     static let keptNote = "These figures are from the last scan. Scan again to choose what to clean."
     static let nothingSelected = "Nothing selected"
-    /// Over the open apps the list ends with when nothing is ticked.
-    static let openAppsLead = "Open apps hold caches. Quit one to add them:"
     /// The groups a scan read and found nothing to clean in.
     static let nothingToClean = BoardClean.nothing
     static let scanAgain = "Scan Again"
@@ -133,8 +131,7 @@ struct BoardReview: Equatable {
     /// What TinySift found and cannot remove (report-only): a size, no tick, one action (D30; Kept → where: "beside the report-only
     /// groups").
     var manual: [SmartCleanManualLine] = []
-    /// What open apps hold back that a Clean would take (`SmartCleanHeldCaches.apps`): the header says how much, and Clean's confirmation
-    /// names them.
+    /// What open apps hold back that a Clean would take (`SmartCleanHeldCaches.apps`): Clean's confirmation says so, never the list.
     var openApps: [SmartCleanHeldCaches.OpenApp] = []
     /// `Quit Slack to scan Chat & Streaming.`; nil when no open app held a group back.
     var heldLine: String?
@@ -175,10 +172,9 @@ struct BoardReview: Equatable {
     var summary: BoardReviewSummary?
     /// The groups the last scan could not read in full (D255); nil when it read them all, while a scan runs, and on a kept scan.
     var gap: BoardReviewGap?
-    /// The open apps the list ends with. Clean's confirmation names them, so only while it cannot open: nothing is ticked, or nothing else
-    /// was found.
+    /// The open apps under a list with nothing to tick in it: no confirmation can open to say what was skipped. Else empty.
     var listedApps: [SmartCleanHeldCaches.OpenApp] {
-        guard body == .groups || body == .nothing, !canClean else { return [] }
+        guard body == .nothing || body == .groups && rows.allSatisfy(\.heldOnly) else { return [] }
         return openApps.filter { $0.line.isOffered || $0.line.working != nil }
     }
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
@@ -269,7 +265,6 @@ struct BoardReview: Equatable {
             // A group an app holds whole is never said to hold nothing.
             let whole = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName)
             review.empty.removeAll { whole[$0.id] != nil }
-            review.summary?.more = SmartCleanHeldCaches.more(clean.heldCategories, apps: review.openApps)
         }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding

@@ -33,6 +33,13 @@ struct ConfirmDialogCard: View {
     static let pathIcon: CGFloat = 16
     let copy: ConfirmationCopy
     let respond: @MainActor (ConfirmResponse) -> Void
+    /// Show or Hide, once one was pressed (`copy.appsOpen` until then).
+    @State private var showsApps: Bool?
+
+    init(copy: ConfirmationCopy, respond: @escaping @MainActor (ConfirmResponse) -> Void) {
+        self.copy = copy
+        self.respond = respond
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog)
@@ -103,19 +110,32 @@ struct ConfirmDialogCard: View {
         .accessibilityAction(.escape) { respond(.cancel) }
     }
 
-    static let appsLead = "Open apps. Quit one to clean its caches too:"
     static let appIcon: CGFloat = 24
+    /// As `rowsShown` and `rowsHeight`, for `apps`.
+    static let appsShown = 5
+    static let appsHeight: CGFloat = 250
 
-    /// The open apps the action leaves alone, a long list scrolling as `rows` does.
+    private var appsAreShown: Bool { showsApps ?? copy.appsOpen }
+
+    /// One quiet line for the open apps the action leaves alone; its Show lists them, a long list scrolling as `rows` does.
     private var apps: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            Text(Self.appsLead).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
-            Group {
+        VStack(alignment: .leading, spacing: 0) {
+            appsRule
+            HStack(spacing: Theme.Space.s3) {
+                Text(verbatim: copy.appsLine ?? "").font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.Space.s2)
+                let spoken = appsAreShown ? "Hide the open apps" : "Show the open apps"
+                rowButton(appsAreShown ? "Hide" : "Show") { showsApps = !appsAreShown }.help(spoken).accessibilityLabel(spoken)
+            }
+            .padding(.vertical, Theme.Space.s2)
+            appsRule
+            if appsAreShown {
                 #if TINY_LOGIC_CHECKS
                 appList
                 #else
-                if copy.apps.count > Self.rowsShown {
-                    appList.lookTableScroll(rows: copy.apps.count).frame(height: Self.rowsHeight)
+                if copy.apps.count > Self.appsShown {
+                    appList.lookTableScroll(rows: copy.apps.count).frame(height: Self.appsHeight)
                 } else {
                     appList
                 }
@@ -126,13 +146,14 @@ struct ConfirmDialogCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var appsRule: some View { Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true) }
+
     private var appList: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(copy.apps) { app in
-                Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true)
                 appLine(app)
+                appsRule
             }
-            Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true)
         }
     }
 
@@ -156,18 +177,18 @@ struct ConfirmDialogCard: View {
             if let size = app.size {
                 Text(verbatim: size).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()
             }
-            appButton(app).help(app.spoken).accessibilityLabel(app.spoken)
+            rowButton(app.button) { respond(.closeApp(app.id)) }.help(app.spoken).accessibilityLabel(app.spoken)
         }
         .padding(.vertical, Theme.Space.s2)
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private func appButton(_ app: ConfirmationCopy.App) -> some View {
+    @ViewBuilder private func rowButton(_ title: String, action: @escaping () -> Void) -> some View {
         // The native checks compile this file without the board's controls.
         #if TINY_LOGIC_CHECKS
-        Button(app.button) { respond(.closeApp(app.id)) }.buttonStyle(.handPlain)
+        Button(title, action: action).buttonStyle(.handPlain)
         #else
-        BoardRowButton(title: app.button) { respond(.closeApp(app.id)) }
+        BoardRowButton(title: title, action: action)
         #endif
     }
 
