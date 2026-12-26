@@ -37,6 +37,8 @@ extension EnvironmentValues {
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
+    /// What a click beside the round Stop does while a scan runs (`BoardTileContent.faceTarget`, D280); `open` is then the Stop's alone.
+    var openFace: (() -> Void)? = nil
     /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
     /// The open sheet's tile shows the same ring behind the dim.
@@ -64,15 +66,24 @@ struct BoardTile: View {
     var body: some View {
         if let open {
             face
+                .overlay {
+                    if openFace != nil {
+                        // Above the tile's own click, so the Stop never opens the sheet.
+                        Color.clear.contentShape(BoardButtonArea()).onTapGesture(perform: open)
+                    }
+                }
                 .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil,
-                                rim: ready ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: open)
+                                rim: ready ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
                 .handCursor(!content.clicksOnButton)
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                 // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
-                .accessibilityAction(.default, open)
+                .accessibilityAction(.default, openFace ?? open)
+                .accessibilityActions {
+                    if openFace != nil { Button(BoardTileContent.stop, action: open) }
+                }
         } else {
             face
                 .accessibilityElement(children: .ignore)
