@@ -820,7 +820,8 @@ indexed and that is not running, or a helper more than six levels inside its app
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
 whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
-on: without it macOS would ask. The list exists only while
+on: without it macOS would ask, and an application Spotlight has inside another app's container without an identifier is not opened but
+counts by its file name; with access its own files give the identifier. The list exists only while
 [`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
 it was for the CLI.
 

@@ -24,6 +24,9 @@ that is removed for good by nature
 Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
 [`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
+A cache no app claims (`OwningAppUnknown`) is never ticked by a scan: a script's work folder in `~/Library/Caches` may hold the only
+copy of something. A click on its category or card leaves it out as well, figure included, unless nothing else there has a size, and
+Select all skips a card of only such folders ([`leavingUnclaimed`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); it stays listed for a tick on its own row.
 It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
@@ -63,6 +66,13 @@ turns a scan button off, and `scanElsewhere` holds up every control that starts 
 gate-taking call needs both sides: a slot or `begin()` in core, and a line in `AppState.runningScans` or `runningWrite`; without
 the Swift line the control stays live and the press ends in core's `Busy` notice. The app's core pin must contain the slot
 change: an older core refuses a second scan as `Busy`, which Storage and Large Files show as their busy message.
+
+**Homebrew is the one write some scans run beside**, behind `DevFlag.waitingStates` in the app
+([spec](../specs/2026-12-24-waiting-states.md)). Core's `ScanSlot::runs_beside_homebrew` and Swift's `RunningScan.runsBesideHomebrew` list
+the same features and change together. A page then asks two things: `writeElsewhere` still holds everything that deletes, and
+`runsBesideWrite` frees its scan alone. `CaskState.holdsGate` covers a preview whose review was closed, since core keeps the gate until
+`brew` answers. A scan left with `Scan When Done` waits in `AppState.queuedScans`
+([`WaitingStates.swift`](../../macos/Sources/Tiny/WaitingStates.swift)), in memory only; nothing but a scan is ever queued.
 
 **On the per-screen Clean screens each Clean control computes its own scope; no tick elsewhere counts.** The round button's, a row's and the Review
 sheet's Clean are three scopes, defined in [AGENTS.md](../../AGENTS.md). The first two come from one query,

@@ -151,9 +151,10 @@ extension CleanState {
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
-    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), newly idle by a
-    /// manifest's age alone, or, while `SmartCleanBuildOutputSwitch` is on, no longer idle (`isIdleUnticked`). A scan's tick and a person's
-    /// are one set, so the tick is not carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
+    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), a cache whose app is
+    /// gone since, newly idle by a manifest's age alone, or, while `SmartCleanBuildOutputSwitch` is on, no longer idle (`isIdleUnticked`). A
+    /// scan's tick and a person's are one set, so the tick is not carried either way: it was made on an item that is no longer there (Fable
+    /// review 2026-11-10, SC1).
     static func needsMoreCare(_ new: FfiCleanCandidate, than old: FfiCleanCandidate) -> Bool {
         let rank = { (risk: FfiRisk) -> Int in
             switch risk {
@@ -162,9 +163,10 @@ extension CleanState {
             case .destructive: 2
             }
         }
+        let inUseAgain = SmartCleanBuildOutputSwitch.isOn && new.risk != .safe && isIdleUnticked(old) && !isIdleUnticked(new)
         return rank(new.risk) > rank(old.risk) || (isSensitive(new) && !isSensitive(old)) || (isIdleUnproven(new) && !isIdleUnproven(old))
             || (isHeldByProcess(new) && !isHeldByProcess(old)) || careMarks(new).contains { !careMarks(old).contains($0) }
-            || (SmartCleanBuildOutputSwitch.isOn && new.risk != .safe && isIdleUnticked(old) && !isIdleUnticked(new))
+            || (isUnclaimed(new) && !isUnclaimed(old)) || inUseAgain
     }
 
     /// CS1 and the consent rules together. A category without an earlier result starts with the existing preselection

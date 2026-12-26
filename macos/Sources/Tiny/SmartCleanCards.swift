@@ -108,6 +108,9 @@ struct SmartCleanCard: Equatable, Identifiable {
     var isInUse = false
     /// No build gives back anything in it (`CleanState.comesBackChanged`), so its row must not say the next one does.
     var isHardToGetBack = false
+    /// All a click takes is caches no app claims (`CleanState.leavingUnclaimed`): Select all neither ticks nor waits for it, since only a
+    /// click on the card itself is about them.
+    var isUnclaimed = false
     var click = Click.open
 
     var isSelected: Bool { mark != .off }
@@ -117,7 +120,9 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// "3.10 GB" when the whole card or none of it is selected; the partial card reads "3.10 GB of 9.30 GB" (SL5).
     var shown: CleanFigure { mark == .mixed || selectedBytes > availableBytes ? selected : available }
     var figure: String { shown.text }
-    var of: String? { mark == .mixed ? "of \(available.text)" : nil }
+    /// Ticked in Review beyond what a click takes: "5 GB", never "5 GB of 300 MB".
+    var isPart: Bool { mark == .mixed && selectedBytes <= availableBytes }
+    var of: String? { isPart ? "of \(available.text)" : nil }
 
     /// VoiceOver's value for the checkbox, the words `CleanCheckbox` uses (SL6: a checkbox with a mixed state).
     var accessibilityValue: String {
@@ -129,7 +134,7 @@ struct SmartCleanCard: Equatable, Identifiable {
     }
 
     var accessibilityLabel: String {
-        if mark == .mixed { return "\(name), \(selected.spoken) of \(available.spoken)" }
+        if isPart { return "\(name), \(selected.spoken) of \(available.spoken)" }
         return "\(name), \(selectedBytes > availableBytes ? selected.spoken : available.spoken)"
     }
 }
@@ -257,6 +262,9 @@ enum SmartCleanCards {
                 }
                 continue
             }
+            let isUnclaimed = entry.card.categoryIDs.contains { id in
+                byID[id]?.candidates.contains { pool.contains($0.id) && CleanState.isUnclaimed($0) } == true
+            }
             // Every ticked item the card holds counts, a private-looking one ticked in Review too, so the mark matches the part the button adds.
             let on = (cardItems[entry.card.id] ?? pool).intersection(ticked)
             let state: SmartCleanCard.Mark = on.isEmpty ? .off : on.isSuperset(of: pool) ? .on : .mixed
@@ -268,6 +276,7 @@ enum SmartCleanCards {
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
                                                  isInUse: isInUse,
                                                  isHardToGetBack: !isInUse && clicked.isEmpty && basis.isHardToGetBack(in: ids, part: entry.part),
+                                                 isUnclaimed: isUnclaimed,
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
         let cards = ranked.sorted {
