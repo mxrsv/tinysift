@@ -28,7 +28,7 @@ extension Main {
 
     /// The real Settings surface over isolated preferences and display-only engines. No scan is needed to inspect rules.
     @MainActor static func renderSettings(_ scene: SnapshotScene, minimum: Bool, long: Bool, markers: URL, to url: URL) async throws {
-        let domain = "tinysift-settings-snapshot-" + UUID().uuidString
+        let domain = "tinysift-snapshot-settings-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         let probes = scene == .settingsPermissionsObserved ? PermissionProbes(

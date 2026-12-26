@@ -39,7 +39,7 @@ import TinyEngine
     /// An app with the switch on. `suite` reuses a store, as a relaunch does.
     private static func make(suite: String? = nil, clock: Clock = Clock()) -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-app-updates-\(UUID().uuidString)")
-        let name = suite ?? "tiny-app-updates-\(UUID().uuidString)"
+        let name = suite ?? "tinysift-app-updates-\(UUID().uuidString)"
         let marker = InFlightMarker(directory: directory)
         let cask = FakeCaskEngine(marker: marker), uninstall = FakeUninstallEngine(marker: marker)
         let state = AppState(uninstallEngine: uninstall, caskEngine: cask, markerDirectory: directory,

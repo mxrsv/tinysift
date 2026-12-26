@@ -40,7 +40,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tiny_core::browsers::privacy::{
     self, PrivacyIssue, PrivacyIssueKind, ProfilePrivacy, UndoStore, UndoStoreError,
 };
-use tiny_core::browsers::{self, extensions, Browser, BrowserKind, BrowserProfile};
+use tiny_core::browsers::{self, ai_model, extensions, Browser, BrowserKind, BrowserProfile};
 use tiny_core::clean::fs_safe::dir_size_checked;
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::providers::browser_caches::{profile_space_folders, SpacePart};
@@ -268,7 +268,11 @@ impl TinySession {
                 );
                 completed += 1;
             }
-            records.push(browser_record(browser, probe, profiles));
+            token.check()?;
+            let model = ai_model::folders(browser).iter().fold(0u64, |sum, dir| {
+                sum.saturating_add(dir_size_checked(dir, &ctx))
+            });
+            records.push(browser_record(browser, probe, profiles, model));
         }
         // A flag set after the last checkpoint still discards the scan.
         token.check()?;
@@ -303,6 +307,7 @@ fn browser_record(
     browser: &Browser,
     probe: &dyn AppProbe,
     profiles: Vec<FfiBrowserProfile>,
+    ai_model_bytes: u64,
 ) -> FfiBrowser {
     FfiBrowser {
         kind: browser.kind.into(),
@@ -310,6 +315,7 @@ fn browser_record(
         bundle_id: browser.bundle_id.clone(),
         running: running(&browser.app_names, probe),
         profiles,
+        ai_model_bytes,
         issue: browser.issue.as_ref().map(Into::into),
     }
 }

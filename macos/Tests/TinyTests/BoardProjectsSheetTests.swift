@@ -23,9 +23,10 @@ import TinyEngine
         try await aRealCleanLeavesItsLineUntilTheNextScan()
         try await theTileOpensTheSheetAndScansNothing()
         try theSheetReadsWorktreesBehindItsSwitch()
+        try theWordsNameWorktreesOnlyBehindTheSwitch()
         try await aLockedLinkedWorktreeListedTwiceKeepsUniqueIDs()
         try await openingTheSheetReadsWorktreesOnlyOnceItHoldsAList()
-        print("PASS: 14 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan and its ×, a ticked row never behind Show more, freed with up to, an emptied Trash ending the Trash part, unique focus ids for a locked linked worktree, worktrees read only once the sheet holds a list, the tile opens the sheet without scanning, worktrees read behind the sheet's switch)")
+        print("PASS: 15 board Projects sheet checks (caption scope and age with no figure, the card's figure and the selection's size, the footer's project and worktree count with the size on the button, hidden picks said, a held Clean says why, state words with no dot and a part tick's share, All with no count and Sleeping with one, ten rows then Show more with a ticked worktree kept, the result line's Trash and for-good parts with Empty Trash and a refusal, a Clean's line until the next scan and its ×, a ticked row never behind Show more, freed with up to, an emptied Trash ending the Trash part, unique focus ids for a locked linked worktree, worktrees read only once the sheet holds a list, the tile opens the sheet without scanning, worktrees read and named behind the sheet's switch)")
     }
 
     // MARK: Fixtures
@@ -316,6 +317,22 @@ import TinyEngine
         try check(state.projectsReadWorktrees, "the board's sheet reads worktrees (D124)")
         AgentWorktreesSwitch.override = false
         try check(state.projectsReadWorktrees == state.agentWorktreesOn, "with the switch off, nothing new is read")
+    }
+
+    /// The words before a scan and after an empty one: a release build, with the switch off, never says it looks at agent worktrees.
+    private static func theWordsNameWorktreesOnlyBehindTheSwitch() throws {
+        let kept = AgentWorktreesSwitch.override
+        defer { AgentWorktreesSwitch.override = kept }
+        AgentWorktreesSwitch.override = false
+        try check(ProjectsModel.Hub.idleTitle == "Find your projects' build output", "the title: \(ProjectsModel.Hub.idleTitle)")
+        try check(ProjectsModel.Hub.idleText == "Checks your project folders for node_modules, target, .next, Pods, build folders and virtualenvs. Nothing is removed until you clean.",
+                  "the text: \(ProjectsModel.Hub.idleText)")
+        try check(ProjectsModel.Hub.emptyText == "Nothing in node_modules, target, .next, Pods, build folders or virtualenvs was found.",
+                  "nothing found: \(ProjectsModel.Hub.emptyText)")
+        AgentWorktreesSwitch.override = true
+        try check(ProjectsModel.Hub.idleTitle == "Find your projects' build output and agent worktrees", "on, the title names them")
+        try check(ProjectsModel.Hub.idleText.contains("virtualenvs and agent worktrees.") && ProjectsModel.Hub.emptyText.contains("virtualenvs or agent worktrees was"),
+                  "on, the texts name them")
     }
 
     /// Core can list a locked linked worktree as a project too: the project row and the worktree row then share a path, and the arrow

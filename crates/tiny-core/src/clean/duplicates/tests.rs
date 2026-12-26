@@ -61,6 +61,7 @@ impl Home {
                 home: &self.root,
                 start,
                 min_bytes,
+                min_photo_or_document_bytes: min_bytes,
                 ignore,
             },
             device,
@@ -169,6 +170,70 @@ fn a_hard_link_outside_the_scan_locks_its_member() {
     assert_eq!(with_c_kept.frees.bytes, 0);
     let with_a_kept = group.evaluate(at(&a), &[at(&c)]);
     assert!(with_a_kept.frees.bytes > 0);
+}
+
+/// A copy at `relative` with a hard link in a folder the scan never enters,
+/// which keeps its blocks.
+fn linked_outside(home: &Home, relative: &str) -> PathBuf {
+    let file = home.file(relative, 64 * KB, 1);
+    let outside = home.root.join(".hidden");
+    fs::create_dir_all(&outside).unwrap();
+    fs::hard_link(&file, outside.join(relative.replace('/', "-"))).unwrap();
+    file
+}
+
+#[test]
+fn a_copy_with_a_link_outside_is_kept_when_only_that_frees_something() {
+    let home = Home::new();
+    // The oldest and the shortest path: K1 keeps it, and moving the others
+    // frees nothing.
+    let own = home.file("Docs/a.bin", 64 * KB, 1);
+    let first = linked_outside(&home, "Pictures/a.bin");
+    linked_outside(&home, "Pictures/longer name.bin");
+    let mut scan = home.scan();
+    assert_eq!(scan.shared_groups, 0);
+    assert_eq!(scan.groups.len(), 1, "the group frees one copy");
+    let group = scan.groups.remove(0);
+    assert_eq!(group.members[group.keeper].path, first);
+    assert_eq!(group.keep_reason.id(), "shares_space_outside");
+    let figures = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+    let at = group.members.iter().position(|m| m.path == own).unwrap();
+    assert_eq!(figures.frees.bytes, group.members[at].allocated);
+    assert_eq!(figures.members[at].lock, None);
+}
+
+#[test]
+fn a_copy_in_downloads_never_replaces_a_well_placed_keeper() {
+    let home = Home::new();
+    home.file("Documents/a.bin", 64 * KB, 1);
+    linked_outside(&home, "Downloads/a.bin");
+    let scan = home.scan();
+    assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+    assert_eq!(scan.shared_groups, 1);
+}
+
+#[test]
+fn a_sparse_copy_is_not_said_to_share_its_space() {
+    let home = Home::new();
+    home.write("Documents/a.img", &vec![0; 256 * KB]);
+    let sparse = home.root.join("Pictures/a.img");
+    fs::create_dir_all(sparse.parent().unwrap()).unwrap();
+    let file = fs::File::create(&sparse).unwrap();
+    file.set_len(256 * KB as u64).unwrap();
+    let scan = home.scan();
+    for group in &scan.groups {
+        assert_ne!(group.keep_reason.id(), "shares_space_outside");
+    }
+}
+
+#[test]
+fn copies_that_all_have_a_link_outside_are_counted_and_not_listed() {
+    let home = Home::new();
+    linked_outside(&home, "Documents/a.bin");
+    linked_outside(&home, "Documents/b.bin");
+    let scan = home.scan();
+    assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+    assert_eq!(scan.shared_groups, 1);
 }
 
 #[test]
@@ -312,6 +377,7 @@ fn a_cancelled_scan_returns_nothing() {
             home: &home.root,
             start: &home.root,
             min_bytes: 1,
+            min_photo_or_document_bytes: 1,
             ignore: &IgnoreRules::default(),
         },
         device,
@@ -390,4 +456,81 @@ fn a_group_frees_its_copies_and_never_counts_the_keeper() {
     let mut picked = group.all_copies(keeper);
     picked.extend([keeper, picked[0], 99]);
     assert_eq!(group.evaluate(keeper, &picked).frees.bytes, 2 * one);
+}
+
+#[test]
+fn the_original_name_is_kept_over_a_name_that_marks_a_copy() {
+    for copy in [
+        "report (1).pdf",
+        "report(1).pdf",
+        "report 2.pdf",
+        "report-1.pdf",
+        "Report copy.pdf",
+        "report copy 2.pdf",
+        "Copy of report.pdf",
+    ] {
+        let home = Home::new();
+        // The copy is the older file, so only its name speaks against it.
+        home.file(&format!("Documents/{copy}"), 64 * KB, 1);
+        let original = home.file("Documents/Work/2024/report.pdf", 64 * KB, 1);
+        let scan = home.scan();
+        let group = &scan.groups[0];
+        assert_eq!(group.members[group.keeper].path, original, "{copy}");
+        assert_eq!(group.keep_reason.id(), "original_name", "{copy}");
+    }
+}
+
+#[test]
+fn a_year_or_a_serial_number_marks_no_copy() {
+    for name in ["Invoice 2024.pdf", "Invoice-2024.pdf", "Invoice (2024).pdf"] {
+        let home = Home::new();
+        home.file(&format!("Documents/{name}"), 64 * KB, 1);
+        home.file("Documents/Taxes/Old invoices/Invoice.pdf", 64 * KB, 1);
+        let scan = home.scan();
+        assert_ne!(
+            scan.groups[0].keep_reason,
+            KeepReason::OriginalName,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_copy_whose_original_is_in_downloads_is_not_ranked_down() {
+    let home = Home::new();
+    home.file("Downloads/a.pdf", 64 * KB, 1);
+    let copy = home.file("Documents/a (1).pdf", 64 * KB, 1);
+    home.file("Documents/Work/Scans/scan.pdf", 64 * KB, 1);
+    let scan = home.scan();
+    let group = &scan.groups[0];
+    assert_eq!(group.members[group.keeper].path, copy);
+    assert_ne!(group.keep_reason, KeepReason::OriginalName);
+}
+
+#[test]
+fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
+    let home = Home::new();
+    for name in ["a.jpg", "b.pdf", "c.bin"] {
+        let seed = name.as_bytes()[0];
+        home.file(&format!("Documents/{name}"), 64 * KB, seed);
+        home.file(&format!("Pictures/{name}"), 64 * KB, seed);
+    }
+    home.file("Documents/d.jpg", 8 * KB, 9);
+    home.file("Pictures/d.jpg", 8 * KB, 9);
+    let scan = scan_duplicates(
+        &DuplicatesWalk {
+            home: &home.root,
+            start: &home.root,
+            min_bytes: 128 * KB as u64,
+            min_photo_or_document_bytes: 32 * KB as u64,
+            ignore: &IgnoreRules::default(),
+        },
+        None,
+        None,
+    )
+    .unwrap();
+    let mut kinds: Vec<Kind> = scan.groups.iter().map(|g| g.kind).collect();
+    kinds.sort_by_key(|k| k.id());
+    assert_eq!(kinds, vec![Kind::Document, Kind::Photo]);
+    assert_eq!(MIN_PHOTO_OR_DOCUMENT_BYTES, 100_000);
 }

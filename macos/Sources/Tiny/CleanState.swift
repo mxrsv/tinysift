@@ -745,15 +745,23 @@ final class CleanState {
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims or a virtualenv, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims, a virtualenv or one that comes back changed, nor an item that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
-        let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) }.map(\.id))
+        let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) || Self.comesBackChanged($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
                 && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
+    }
+
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), by itself or along with an item.
+    var previewComesBackChanged: Bool {
+        let changed = Set(categories.flatMap(\.candidates).filter(Self.comesBackChanged).map(\.id))
+        return preview?.items.contains { item in
+            changed.contains(item.candidateId) || item.covers.contains { changed.contains($0.candidateId) }
+        } == true
     }
 
     /// The hero's Clean can act: a preview with items is held, even an expired one (the click asks for a fresh one), or
