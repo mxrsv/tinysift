@@ -375,7 +375,7 @@ struct BoardReviewSheetView: View {
                 let opened = open == row.id ? items(row.id) : nil
                 BoardReviewRowView(row: row, locked: review.locked, adding: review.adding, held: actions.held,
                                    sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                   tick: { actions.tick(row.id) },
+                                   tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
                         BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
@@ -389,7 +389,7 @@ struct BoardReviewSheetView: View {
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
-    /// or Space ticks every group whole, or clears them all when every one is on (`BoardReview.tickAll`). Locked as the rows' ticks are
+    /// or Space ticks every group as its own box does, or clears them all when that is done (`BoardReview.tickAll`). Locked as the rows' ticks are
     /// (`SmartCleanRefreshTick`), not disabled as the Duplicates line is: it keeps its focus and says why in its tooltip and hint.
     private func selectAll(_ check: ListCheck) -> some View {
         let locked = review.locked
@@ -604,7 +604,7 @@ struct BoardUnreadNotice: View {
     }
 }
 
-/// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, the figure its tick takes (`7.3 of 12.1 GB` when
+/// One group (render "Sift — Review Sheet"): its tick, symbol, name and safety pill, its figure (`7.3 of 12.1 GB` when
 /// partly ticked), and the button that opens its items inside the row (D80; render "TinySift — Review Sheet — App Caches"). A kept scan's
 /// row has no tick and nothing to open.
 private struct BoardReviewRowView<Items: View>: View {
@@ -660,7 +660,8 @@ private struct BoardReviewRowView<Items: View>: View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
-                                      lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason, action: tick)
+                                      lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason,
+                                      hint: row.opensToTick ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
@@ -907,8 +908,7 @@ struct BoardReviewSheetHost: View {
                 }
             },
             scheduleSettings: {
-                SettingsRoute.shared.section = .clean
-                openSettings()
+                state.showSettings(.clean) { openSettings() }
             }
         )
     }
