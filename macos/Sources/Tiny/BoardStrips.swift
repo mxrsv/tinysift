@@ -127,6 +127,7 @@ struct BoardClean: Equatable {
             } else {
                 smart.state = list?.figure.map { .rescanning($0) } ?? .scanning
                 smart.soFar = list?.figure != nil
+                smart.spokenFigure = list?.figure.map(CleanSizeMark.spoken(written:))
                 self.smart = smart
                 foundBytes = nil
             }

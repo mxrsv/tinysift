@@ -51,7 +51,7 @@ struct SmartCleanScanList: Equatable {
             }
         }
 
-        var spoken: String { "\(name), \(words ?? SmartCleanScanList.waitingWord)" }
+        var spoken: String { "\(name), \(words.map(CleanSizeMark.spoken(written:)) ?? SmartCleanScanList.waitingWord)" }
     }
 
     /// In the order the scan reaches them, which does not change while it runs.

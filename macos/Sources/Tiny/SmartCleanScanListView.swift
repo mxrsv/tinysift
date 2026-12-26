@@ -18,6 +18,7 @@ struct SmartCleanScanListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     if let figure = list.figure {
                         Text(figure).font(Theme.number(.hero)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                            .accessibilityLabel(CleanSizeMark.spoken(written: figure))
                         quiet(SmartCleanScanList.foundSoFar)
                     } else {
                         // The figure's height, so the list does not move when the first one comes.

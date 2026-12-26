@@ -59,6 +59,7 @@ import TinyEngine
         try check(state("homebrew", in: made) == .nothing && made.rows.first?.words == "Nothing found", "read, and empty")
         try check(state("trash", in: made) == .checked, "something it could not count: checked, never `Nothing found`")
         try check(state("ed", in: made) == .found(9_000_000, .atLeast), "a figure that leaves something out is a floor: \(made.rows)")
+        try check(made.rows.first { $0.id == "ed" }?.spoken.contains(", at least ") == true, "and VoiceOver says so in words")
         let shared = List(places: [FfiScanPlace(category: "homebrew", foundBytes: 7_000_000, more: false, upperBound: true)],
                           entries: CleanCatalog.smartCards(projectsOn: true))
         try check(state("homebrew", in: shared) == .found(7_000_000, .upTo), "a size that may share its blocks is a ceiling: \(shared.rows)")
