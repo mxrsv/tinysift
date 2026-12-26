@@ -108,7 +108,8 @@ enum EmptyTrashConfirmation {
         }
         let undo = endsUndo ? [undoEnds] : []
         guard scope.emptiesTrash else { return base.saying(([base.message, inTheTrash(holdings.count)] + undo).joined(separator: " ")) }
-        let amount = unbroken(CleanFigure.amount(scope.bytes, mark: scope.mark))
+        // Emptying may free nothing (clones of files outside the Trash) and still delete every item: then the count is the amount.
+        let amount = scope.bytes > 0 ? unbroken(CleanFigure.amount(scope.bytes, mark: scope.mark)) : items(holdings.count)
         let dated = cleanStartedAt.map(holdings.split(at:))
         let ends = undo + [CleanCopy.emptyTrashReach]
         // Core measures an entry's blocks one by one, and what emptying frees with clones and hard links counted once. When the two differ
@@ -116,7 +117,7 @@ enum EmptyTrashConfirmation {
         let shares = holdings.bytes > scope.bytes
         let unread = scope.mark == .atLeast || scope.mark == .both
         guard let split = dated, !split.older.isEmpty else {
-            let message = (["\(items(holdings.count)) · \(amount). \(deletes)"] + ends).joined(separator: " ")
+            let message = (["\(items(holdings.count))\(scope.bytes > 0 ? " · \(amount)" : ""). \(deletes)"] + ends).joined(separator: " ")
             var copy = ConfirmationCopy(title: base.title, message: message, confirmLabel: base.confirmLabel, isDestructive: base.isDestructive,
                                         cancelLabel: base.cancelLabel, detail: base.detail)
             copy.sections = [ConfirmationCopy.Section(title: allTitle, amount: amount, count: holdings.count, bytes: scope.bytes,
@@ -137,7 +138,7 @@ enum EmptyTrashConfirmation {
                                                   items: boxed(split.older, now: now), sharesBlocks: shares, isFloor: unread)]
         if newerCount > 0 {
             copy.sections.append(ConfirmationCopy.Section(
-                title: split.unsure > 0 ? restTitle : newerTitle, amount: about(newerBytes, shares: shares, floor: unread),
+                title: split.unsure > 0 ? restTitle : newerTitle, amount: newerBytes > 0 ? about(newerBytes, shares: shares, floor: unread) : items(newerCount),
                 count: newerCount, bytes: newerBytes, sharesBlocks: shares, isFloor: unread, caution: caution(split.unsure, of: newerCount)))
         }
         copy.trashFolder = holdings.folder

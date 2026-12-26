@@ -35,11 +35,11 @@ import TinyEngine
     static func entry(_ name: String, _ bytes: UInt64, _ added: Int64?) -> FfiEvidence { .trashEntry(name: name, bytes: bytes, addedAt: added) }
 
     static func confirm(_ evidence: [FfiEvidence], cleanStartedAt: Date? = EmptyTrashStepTests.start, endsUndo: Bool = false,
-                        isFloor: Bool = false) -> ConfirmationCopy {
+                        isFloor: Bool = false, bytes: UInt64 = 7_400_000_000) -> ConfirmationCopy {
         let scope = CleanControlScope(name: "the Trash", candidateIDs: ["tr-1"], categoryIDs: ["trash"],
-                                      totals: CleanScopeTotals(count: 1, bytes: 7_400_000_000, isFloor: isFloor))
+                                      totals: CleanScopeTotals(count: 1, bytes: bytes, isFloor: isFloor))
         let base = ConfirmationCopy(title: "Empty the Trash?", message: "base", confirmLabel: "Empty Trash", isDestructive: true)
-        return EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash(evidence)], cleanStartedAt: cleanStartedAt, endsUndo: endsUndo)
+        return EmptyTrashConfirmation.copy(base, scope: scope, categories: [trash(evidence, size: bytes)], cleanStartedAt: cleanStartedAt, endsUndo: endsUndo)
     }
 
     /// The owner lost 50 worktrees to a dialog that named none of them: the count is every item's, the names the five largest.
@@ -85,6 +85,12 @@ import TinyEngine
         try check(clones.sections[0].rest?.text == "and 3 more" && clones.sections[0].restAmount.isEmpty, "clones: a count, never 0 KB: \(clones.sections)")
         let few = confirm((0..<7).map { entry("item-\($0)", gb, 1_798_000_001) }, isFloor: true)
         try check(few.sections[0].restAmount == "at least \(CleanFigure.sizeText(2_400_000_000))", "with a folder it could not read, a floor: \(few.sections[0].restAmount)")
+        let blind = confirm([entry("read", gb, 1_798_000_001), entry("closed", 0, 1_798_000_001)], isFloor: true).sections[0]
+        try check(blind.shown.map(blind.size(of:)) == ["at least \(CleanFigure.sizeText(gb))", ""], "a folder it could not read is never 0 KB: \(blind)")
+        // Clones of files outside the Trash: emptying frees nothing and still deletes them.
+        let nothing = confirm([entry("a", 4 * gb, 1), entry("b", gb, 1_798_000_001)], bytes: 0)
+        try check(nothing.confirmLabel == "Delete All 2 items" && nothing.sections.map(\.amount) == ["1 item", "1 item"], "no 0 KB over what goes: \(nothing)")
+        try check(confirm([entry("b", gb, 1_798_000_001)], bytes: 0).message.hasPrefix("1 item. "), "nor in the message")
         let unread = confirm([new, old], isFloor: true)
         try check(unread.title == "Also delete at least \(size(2 * gb)) from before this clean?", "a folder it could not read makes it a floor: \(unread.title)")
         try check(unread.sections[1].amount == "at least \(size(5_400_000_000))", "on both sides: \(unread.sections[1])")
