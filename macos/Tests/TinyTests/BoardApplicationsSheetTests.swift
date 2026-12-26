@@ -22,7 +22,34 @@ import TinyEngine
         try await aRefusedQuitIsReportedOnTheLineAlone()
         try theFocusIdOfAnActionNamesItsRow()
         try theTileOpensTheSheet()
-        print("PASS: 15 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet)")
+        try await searchShowsAnAppsRowUntilThePersonMovesOn()
+        print("PASS: 16 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, the row Search opened the sheet at)")
+    }
+
+    /// D284: the sheet opened from Search marks that app's row and presses nothing; a filter, a sort, another row or an uninstall lets go of it.
+    private static func searchShowsAnAppsRowUntilThePersonMovesOn() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let sheet = rig.sheet
+        sheet.query = "saf"
+        sheet.show(discord)
+        try check(sheet.query.isEmpty && sheet.shownApp == discord, "an old filter cannot hide the row asked for")
+        try check(sheet.face == .list && !sheet.uninstall.isOpen && rig.quits.sent == 0, "nothing is pressed for the person")
+        sheet.focused(discord + "#uninstall")
+        sheet.focused(nil)
+        try check(sheet.shownApp == discord, "its own actions keep it")
+        sheet.focused("/Applications/Safari.app")
+        try check(sheet.shownApp == nil, "another row takes its place")
+        sheet.show(discord)
+        sheet.query = "d"
+        try check(sheet.shownApp == nil, "a filter lets go of it")
+        sheet.show(discord)
+        sheet.sort = sheet.sort.picking(.name)
+        try check(sheet.shownApp == nil, "so does a sort")
+        sheet.show(discord)
+        guard let row = sheet.rows(running: []).first(where: { $0.app.path == discord }) else { throw CheckFailure(message: "Discord is listed") }
+        await sheet.uninstallPressed(row)?.value
+        try check(sheet.shownApp == nil && sheet.face == .review, "and so does its review")
     }
 
     private static let discord = "/Applications/Discord.app"

@@ -58,9 +58,12 @@ final class BoardApplicationsSheet {
     }
 
     /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
-    var segment = Segment.installed
-    var query = ""
-    var sort = AppsTableSort()
+    /// Picking one, a filter or a sort lets go of the row Search opened the sheet at.
+    var segment = Segment.installed { didSet { if segment != oldValue { shownApp = nil } } }
+    var query = "" { didSet { if query != oldValue { shownApp = nil } } }
+    var sort = AppsTableSort() { didSet { shownApp = nil } }
+    /// The app Search opened the sheet for, by bundle path (D284): its row is scrolled to, focused and drawn as under the pointer.
+    private(set) var shownApp: String?
     /// The bundle path of the app whose quit question or quit is under way (D210).
     private(set) var quitting: String?
     /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
@@ -110,6 +113,21 @@ final class BoardApplicationsSheet {
         if case .reviewing(.updates) = cask.flow { return .updates }
         if reportOpen, uninstall.payoff?.report != nil { return .report }
         return .list
+    }
+
+    /// Search's `Show in Applications`: the list at that app's row, once it is listed. Nothing is pressed for the person. A leftovers move
+    /// keeps the sheet it holds.
+    func show(_ path: String) {
+        guard leftovers?.holdsSheet != true else { return }
+        segment = .installed
+        query = ""
+        shownApp = path
+    }
+
+    /// The keyboard focus went to a row: another one than the shown app's takes its place.
+    func focused(_ id: String?) {
+        guard let id, Self.rowID(of: id) != shownApp else { return }
+        shownApp = nil
     }
 
     // MARK: Segments
@@ -197,6 +215,7 @@ final class BoardApplicationsSheet {
     /// quit. An app whose quit did not happen opens its review at once, with the app-running banner (D216). Returns the work, for checks.
     @discardableResult
     func uninstallPressed(_ row: AppsTableRow) -> Task<Void, Never>? {
+        shownApp = nil
         let control = uninstallControl(row)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -274,6 +293,7 @@ final class BoardApplicationsSheet {
     /// A row's `Update`.
     @discardableResult
     func updatePressed(_ row: AppsTableRow, _ update: CaskUpdate) -> Task<Void, Never>? {
+        shownApp = nil
         let control = rowUpdateControl(row, update)
         guard control.enabled else {
             if control.waits { waitPressed = true }

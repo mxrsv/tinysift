@@ -13,7 +13,23 @@ extension AppState {
         if NavigationSections.listed.contains(.network), case .rows(let rows, _) = self.ports { ports = rows }
         return SearchSources(
             groups: groups, sessions: readsAgents ? agentSessions : [], ports: ports,
-            pages: searchPages, sessionsLocked: locked)
+            pages: searchPages, installed: SearchWordsSwitch.isOn ? searchInstalled : [],
+            settings: SearchWordsSwitch.isOn ? searchSettings : [], words: SearchWordsSwitch.isOn, sessionsLocked: locked)
+    }
+
+    /// The Applications list as last read, by name, without the apps that run: those are under `Apps & processes`. Empty until the running
+    /// apps are known, so no running app is called `Not running`.
+    private var searchInstalled: [SearchSources.InstalledApp] {
+        guard !groups.isEmpty else { return [] }
+        let rows = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: uninstall.sizing != nil, kinds: uninstall.kinds,
+                                       details: uninstall.details, failed: uninstall.detailsFailed, running: runningBundlePaths, updates: [])
+        return rows.filter { !$0.running }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+            .map { SearchSources.InstalledApp(name: $0.app.name, path: $0.app.path, bytes: $0.unread ? nil : $0.size) }
+    }
+
+    private var searchSettings: [SearchWords.Setting] {
+        let listed = SettingsSection.listed(hasAlerts: AlertsSwitch.built)
+        return SearchWords.settings.filter { listed.contains($0.section) }
     }
 
     /// Search lists Applications after Storage and opens it inside that page. Overview is the board itself, so it is no result: opening

@@ -1044,6 +1044,9 @@ struct BoardToolList<Content: View>: View {
     var openRow: String??
     /// What stands over the rows and scrolls away with them (the Browsers sheet's warnings and summary, D267); each part has its own inset.
     var above: AnyView?
+    /// A row to bring into view and focus once the list holds it, and again if it moves while the list settles (Search's
+    /// `Show in Applications`, D284); ↓ and ↑ go on from it.
+    var reveal: String?
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
@@ -1060,7 +1063,29 @@ struct BoardToolList<Content: View>: View {
             .padding(.bottom, Theme.Space.s4)
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
+            .task(id: revealed) {
+                guard let row = revealed?.id else { return }
+                scrollTarget = nil
+                try? await Task.sleep(for: Self.revealStep)
+                guard !Task.isCancelled else { return }
+                scrollTarget = row
+                // A lazy row exists only once the scroll reached it: focus asked for sooner goes nowhere.
+                try? await Task.sleep(for: Self.revealStep)
+                guard !Task.isCancelled else { return }
+                focus.wrappedValue = row
+            }
             .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
+    }
+
+    private struct Revealed: Equatable {
+        let id: String
+        let index: Int
+    }
+
+    private static var revealStep: Duration { .milliseconds(60) }
+
+    private var revealed: Revealed? {
+        reveal.flatMap { id in ids.firstIndex(of: id).map { Revealed(id: id, index: $0) } }
     }
 
     @ViewBuilder private var column: some View {
@@ -1101,7 +1126,7 @@ struct BoardToolList<Content: View>: View {
 
     private func move(_ step: Int) -> KeyPress.Result {
         guard !ids.isEmpty else { return .ignored }
-        let index = focus.wrappedValue.flatMap { ids.firstIndex(of: rowID($0)) }.map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
+        let index = (focus.wrappedValue ?? reveal).flatMap { ids.firstIndex(of: rowID($0)) }.map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
         let next = ids[min(max(index, 0), ids.count - 1)]
         focus.wrappedValue = next
         scrollTarget = next

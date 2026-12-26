@@ -129,17 +129,18 @@ struct BoardApplicationsSheetView: View {
             homebrewLine
             BoardApplicationsColumnTitles(sheet: sheet)
             BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
-                          rowID: BoardApplicationsSheet.rowID(of:), content: {
+                          rowID: BoardApplicationsSheet.rowID(of:), reveal: sheet.shownApp, content: {
                 if rows.isEmpty, !sheet.query.isEmpty {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
                 } else {
                     ForEach(rows) { row in
                         BoardApplicationsRow(sheet: sheet, row: row, group: group(row.app.path), focus: $focus,
-                                             pointed: pointed == row.app.path)
+                                             pointed: pointed == row.app.path || sheet.shownApp == row.app.path)
                             .id(row.app.path)
                     }
                 }
             })
+            .onChange(of: focus) { _, id in sheet.focused(id) }
         }
     }
 
@@ -504,6 +505,12 @@ struct BoardApplicationsSheetHost: View {
             sheet.isShown = { state.boardSheet?.kind == .applications }
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
+        }
+        // Search's `Show in Applications` (D284).
+        .onChange(of: state.boardAppShown, initial: true) { _, path in
+            guard let path else { return }
+            state.boardAppShown = nil
+            sheet.show(path)
         }
         .onDisappear {
             _ = sheet.close()

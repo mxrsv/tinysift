@@ -5,16 +5,21 @@ import TinyEngine
 /// Pure: the modal hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
 enum SearchGroup: Int, CaseIterable, Sendable {
     /// Declaration order is the tie order of two groups with an equally good match.
-    case sessions, apps, ports, pages
+    case sessions, apps, installed, ports, pages, settings
 
     var title: String {
         switch self {
         case .sessions: "Agent sessions"
         case .apps: "Apps & processes"
+        case .installed: "Apps on this Mac"
         case .ports: "Ports"
         case .pages: "Board"
+        case .settings: "Settings"
         }
     }
+
+    /// Listed before anything is typed. Installed apps and settings answer a query only.
+    var showsUnasked: Bool { self != .installed && self != .settings }
 }
 
 /// Where ↵ goes (SR3, SR4): a page, or a page with one item's popover.
@@ -22,12 +27,10 @@ enum SearchLanding: Equatable, Sendable {
     /// A page, or a port, which lands on Network's list with nothing opened (Network is out of scope, SP13).
     case page(AppState.Screen)
     case item(AppState.Screen, StatsOpenRequest.Item)
-
-    var screen: AppState.Screen {
-        switch self {
-        case .page(let screen), .item(let screen, _): screen
-        }
-    }
+    /// The Applications sheet at the app of this bundle path (D284).
+    case installed(path: String)
+    /// Settings at one section (D284).
+    case settings(SettingsSection)
 }
 
 /// The mark in front of a result.
@@ -35,17 +38,24 @@ enum SearchMark: Equatable, Sendable {
     case tool(AgentTool), process, port, page(AppState.Screen)
     /// An application: its own icon, from its bundle.
     case app(bundlePath: String)
+    case settings(SettingsSection)
 }
 
 /// What ⌘K lists for a result (SR5). Quit and Force Quit only ask: `ConfirmDialog` shows first (PO5).
 enum SearchAction: Equatable, Sendable {
     /// `Open in <page>`, named by the page it opens.
     case open(String)
+    /// The same opening in the words of a page, an installed app and a setting (D284): `Open Applications`, `Show in Applications`,
+    /// `Open Settings`.
+    case openPage(String), showIn(String), openSettings
     case quit, forceQuit, copyPID, revealInFinder, openRepo
 
     var title: String {
         switch self {
         case .open(let page): "Open in \(page)"
+        case .openPage(let page): "Open \(page)"
+        case .showIn(let page): "Show in \(page)"
+        case .openSettings: "Open Settings"
         case .quit: "Quit…"
         case .forceQuit: "Force Quit…"
         case .copyPID: "Copy PID"
@@ -72,6 +82,8 @@ struct SearchItem: Identifiable, Equatable, Sendable {
     let title: String
     /// Matched against the query, each at its full strength: the title's own words and any alternate (a session's folder).
     var names: [String] = []
+    /// Everyday words that lead here (`SearchWords`); the row does not show which one matched.
+    var words: [String] = []
     /// `PID 59953`, or the owner of a port.
     var detail: String?
     /// The reading at the row's end: CPU now.
@@ -83,6 +95,8 @@ struct SearchItem: Identifiable, Equatable, Sendable {
     let landing: SearchLanding
     /// The page's name for `Open in <page>`.
     let destination: String
+    /// ↵'s action where its words are not `Open in <page>`.
+    var opening: SearchAction?
     var subject = SearchSubject.none
     /// The PID Copy PID copies.
     var pid: UInt32?
@@ -92,15 +106,21 @@ struct SearchItem: Identifiable, Equatable, Sendable {
     /// the action runs.
     var canQuit = false
 
-    /// What ⌘K lists, `Open in` first.
+    /// What ↵ and a click do.
+    var opens: SearchAction { opening ?? .open(destination) }
+
+    /// What ⌘K lists, ↵'s own first.
     var actions: [SearchAction] {
-        var list: [SearchAction] = [.open(destination)]
+        var list: [SearchAction] = [opens]
         if canQuit { list += [.quit, .forceQuit] }
         if pid != nil { list.append(.copyPID) }
         if revealPath != nil { list.append(.revealInFinder) }
         if repoPath != nil { list.append(.openRepo) }
         return list
     }
+
+    /// Whether ⌘K has more than ↵'s own action. A page or a setting (D284) has none, so the bar names no `Actions` for it.
+    var offersActions: Bool { opening == nil || actions.count > 1 }
 }
 
 /// The ranked, grouped answer to a query: groups with the best match first, at most four items each.
@@ -123,6 +143,19 @@ struct SearchSources {
     var ports: [PortRow] = []
     /// The pages, in sidebar order, with the name the sidebar gives them.
     var pages: [(screen: AppState.Screen, title: String)] = []
+    /// The installed apps that are not running; a running one is in `groups`.
+    var installed: [InstalledApp] = []
+    var settings: [SearchWords.Setting] = []
+    /// Pages say what they are for and answer to everyday words (`SearchWordsSwitch`).
+    var words = false
+
+    struct InstalledApp: Equatable, Sendable {
+        let name: String
+        let path: String
+        /// Nil while it is still being read, or could not be.
+        let bytes: UInt64?
+    }
+
     /// When true, omits agent sessions and the processes they started.
     var sessionsLocked = false
 }
@@ -135,8 +168,11 @@ enum SearchIndex {
     @MainActor static func items(_ sources: SearchSources) -> [SearchItem] {
         let sessions = sources.sessionsLocked ? [] : sources.sessions
         let listed = ResourceTable.withoutSessions(sources.groups, sessions: sessions)
-        return sessionItems(sessions) + appItems(listed) + sessionProcessItems(sessions) + portItems(sources.ports, sessions: sessions)
-            + sources.pages.map(pageItem)
+        var items = sessionItems(sessions) + appItems(listed) + sessionProcessItems(sessions) + portItems(sources.ports, sessions: sessions)
+        items += sources.pages.map { pageItem($0, words: sources.words) }
+        items += sources.installed.map(installedItem)
+        items += sources.settings.map(settingItem)
+        return items
     }
 
     private static func sessionItems(_ sessions: [AgentSession]) -> [SearchItem] {
@@ -190,10 +226,27 @@ enum SearchIndex {
         }
     }
 
-    private static func pageItem(_ page: (screen: AppState.Screen, title: String)) -> SearchItem {
-        SearchItem(
+    private static func pageItem(_ page: (screen: AppState.Screen, title: String), words: Bool) -> SearchItem {
+        let told = words ? SearchWords.page(page.screen) : nil
+        return SearchItem(
             id: "page:\(page.screen.rawValue)", group: .pages, mark: .page(page.screen), title: page.title, names: [page.title],
-            landing: .page(page.screen), destination: page.title)
+            words: told?.words ?? [], detail: told?.line, landing: .page(page.screen), destination: page.title,
+            opening: words ? .openPage(page.title) : nil)
+    }
+
+    private static func installedItem(_ app: SearchSources.InstalledApp) -> SearchItem {
+        let applications = AppState.Screen.apps.title
+        return SearchItem(
+            id: "installed:\(app.path)", group: .installed, mark: .app(bundlePath: app.path), title: app.name, names: [app.name],
+            detail: (["Not running"] + (app.bytes.map { [ResourceFormat.fileBytes($0)] } ?? [])).joined(separator: " · "),
+            landing: .installed(path: app.path), destination: applications, opening: .showIn(applications), revealPath: app.path)
+    }
+
+    private static func settingItem(_ setting: SearchWords.Setting) -> SearchItem {
+        SearchItem(
+            id: "setting:\(setting.section.rawValue):\(setting.title)", group: .settings, mark: .settings(setting.section), title: setting.title,
+            names: [setting.title], words: setting.words, detail: setting.place, landing: .settings(setting.section), destination: "Settings",
+            opening: .openSettings)
     }
 
     /// The process a row's PID describes: the group's oldest, which started the others.
@@ -327,8 +380,9 @@ enum SearchIndex {
     }
 
     private static func rank(_ item: SearchItem, query: String, prepared: Query, typos: Bool) -> Int {
-        guard !query.isEmpty else { return 1 }
+        guard !query.isEmpty else { return item.group.showsUnasked ? 1 : 0 }
         var best = item.names.map { score($0, query: prepared, typos: typos) }.max() ?? 0
+        best = max(best, SearchWords.score(item.words, query: prepared, typos: typos))
         if query.allSatisfy(\.isNumber) {
             let digits = item.pids.map(String.init)
             if digits.contains(where: { $0.hasPrefix(query) }) {

@@ -75,8 +75,9 @@ struct SearchModalView: View {
         HStack(spacing: Theme.Space.s3) {
             Image(systemName: "magnifyingglass").font(.icon(.medium, weight: .medium)).frame(width: 18)
                 .foregroundStyle(Theme.textMuted).accessibilityHidden(true)
-            TextField("Search apps, sessions, ports, pages", text: $query).textFieldStyle(.plain).font(.scaled(.lead))
-                .foregroundStyle(Theme.text).focused($inputFocused).accessibilityLabel("Search apps, sessions, ports and pages")
+            TextField(SearchWordsSwitch.isOn ? "Search apps, sessions, pages, settings" : "Search apps, sessions, ports, pages", text: $query).textFieldStyle(.plain).font(.scaled(.lead))
+                .foregroundStyle(Theme.text).focused($inputFocused)
+                .accessibilityLabel(SearchWordsSwitch.isOn ? "Search apps, sessions, pages and settings" : "Search apps, sessions, ports and pages")
         }
         .padding(.horizontal, Theme.Space.s4).frame(height: Self.inputHeight)
     }
@@ -106,16 +107,18 @@ struct SearchModalView: View {
 
     private func row(_ item: SearchItem) -> some View {
         SearchResultRow(item: item, query: query, selected: item.id == chosen?.id,
-                        choose: { selection.point(at: item.id); run(.open(item.destination), item) }, point: { selection.point(at: item.id) })
+                        choose: { selection.point(at: item.id); run(item.opens, item) }, point: { selection.point(at: item.id) })
     }
 
     private var bar: some View {
         HStack(spacing: Theme.Space.s2) {
             Spacer(minLength: 0)
             if let chosen {
-                SearchBarButton(title: "Open in \(chosen.destination)", keys: ["↵"]) { run(.open(chosen.destination), chosen) }
-                Rectangle().fill(Theme.hairline).frame(width: 1, height: 16)
-                SearchBarButton(title: "Actions", keys: ["⌘", "K"]) { selection.toggleActions(hasResult: true) }
+                SearchBarButton(title: chosen.opens.title, keys: ["↵"]) { run(chosen.opens, chosen) }
+                if chosen.offersActions {
+                    Rectangle().fill(Theme.hairline).frame(width: 1, height: 16)
+                    SearchBarButton(title: "Actions", keys: ["⌘", "K"]) { selection.toggleActions(hasResult: true) }
+                }
             }
         }
         .padding(.leading, Theme.Space.s4).padding(.trailing, 10).frame(height: Self.barHeight)
