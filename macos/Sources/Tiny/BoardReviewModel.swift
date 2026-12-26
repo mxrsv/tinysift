@@ -23,6 +23,14 @@ enum SmartCleanSummarySwitch {
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.smartCleanSummary) }
 }
 
+/// The group's sentence on a Review row, and `After cleaning` in an open group (spec 2026-12-24-kept-lists-and-group-reasons, Part B): on in
+/// a development or canary build (`DevFlag.groupReasons`), off for release.
+enum GroupReasonsSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.groupReasons) }
+}
+
 /// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, a link to one group at its own row.
 enum BoardReviewFocus: Equatable, Sendable {
     case top
@@ -49,6 +57,8 @@ struct BoardReview: Equatable {
         let inUse: String?
         /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens and closes the row.
         var opensToTick = false
+        /// What the group is, the catalogue's sentence; nil while an app in use takes its line.
+        var about: String?
         /// What open apps hold back of it (`SmartCleanHeldCaches`), under its line.
         var held: [SmartCleanHeldCaches.Line] = []
         /// The last scan left sandboxed apps out of it.
@@ -318,7 +328,8 @@ struct BoardReview: Equatable {
         guard let card = entries.first(where: { $0.card.id == id })?.card else { return }
         if !rows.contains(where: { $0.id == id }) {
             rows.append(Row(id: id, name: CleanCatalog.cardNames[id] ?? card.title, symbol: SmartCleanGroupSymbol.of(id), pill: card.pill,
-                            pillWarns: card.tone == .danger, figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil, heldOnly: true))
+                            pillWarns: card.tone == .danger, figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil,
+                            about: GroupReasonsSwitch.isOn ? card.caption : nil, heldOnly: true))
         }
         for index in rows.indices where rows[index].id == id { rows[index].sandboxed = sandboxed }
         empty.removeAll { $0.id == id }
@@ -339,7 +350,8 @@ struct BoardReview: Equatable {
             guard entry.part == .idle, !listed.contains(entry.card.id), !heldLines.isEmpty || !lockedLines.isEmpty else { continue }
             rows.append(Row(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title,
                             symbol: SmartCleanGroupSymbol.of(entry.card.id), pill: entry.card.pill, pillWarns: entry.card.tone == .danger,
-                            figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil, held: heldLines, locked: lockedLines, heldOnly: true))
+                            figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil,
+                            about: GroupReasonsSwitch.isOn ? entry.card.caption : nil, held: heldLines, locked: lockedLines, heldOnly: true))
         }
         empty.removeAll { held[$0.id] != nil || locked[$0.id] != nil }
         summary?.more = SmartCleanHeldCaches.more(categories, lines: rows.flatMap(\.held))
@@ -395,9 +407,10 @@ struct BoardReview: Equatable {
         let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
+            let about: String? = if GroupReasonsSwitch.isOn, case .caption(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
-                       opensToTick: row.groupClick == .nothing && row.check == .off)
+                       opensToTick: row.groupClick == .nothing && row.check == .off, about: about)
         }
         let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
@@ -448,7 +461,7 @@ struct BoardReview: Equatable {
             let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
                        pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
-                       inUse: nil)
+                       inUse: nil, about: GroupReasonsSwitch.isOn ? entry.caption : nil)
         }
         let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let foundText = "\(CleanFigure.amount(found, mark: BoardClean.mark(groups))) found"

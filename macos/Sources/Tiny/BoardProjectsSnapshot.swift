@@ -16,28 +16,39 @@ import TinyEngine
 /// History and no Empty Trash. `board-projects-empty-trash`: the Empty Trash confirmation that names the worktrees in the Trash.
 /// `board-clean-history`: the last runs, a move open on its folders.
 /// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
+/// `board-projects-kept`: the last list after a relaunch, no ticks and Scan Again blue; `-kept-scanning`: a scan over it, at the window's
+/// minimum size (spec 2026-12-24-kept-lists-and-group-reasons).
 /// `board-projects-reasons`: a sleeping project open, one folder ticked and three with why no scan ticks them.
 /// `board-projects-more`: 1,208 projects at the window's minimum width, ten rows and `Show N more`, a 100-character name.
 extension Main {
     static let boardProjectsScenes: Set<SnapshotScene> = [.boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsCleaned, .boardProjectsFreed,
                                                           .boardProjectsSleeping, .boardProjectsWorktree, .boardProjectsWorktreesOff,
-                                                          .boardProjectsNever, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
+                                                          .boardProjectsNever, .boardProjectsKept, .boardProjectsKeptScanning, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
                                                           .boardProjectsReasons, .boardProjectsMore, .boardProjectsMove, .boardProjectsMoved, .boardProjectsEmptyTrash,
                                                           .boardCleanHistory]
 
     @MainActor static func renderBoardProjects(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         AgentWorktreesSwitch.override = scene != .boardProjectsWorktreesOff
         let data: ProjectsFixture.Data = scene == .boardProjectsMore ? .worst : scene == .boardProjectsReasons ? .marked : .board
-        let engine = DisplayProjectsEngine(data: data, empty: scene == .boardProjectsEmpty, stallsScan: scene == .boardProjectsScanning,
+        let engine = DisplayProjectsEngine(data: data, empty: scene == .boardProjectsEmpty, stallsScan: scene == .boardProjectsScanning || scene == .boardProjectsKeptScanning,
                                            failsGrouping: scene == .boardProjectsFailed)
         let state = AppState(cleanEngine: engine, worktreeEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
         let projects = state.projects
         // Settings' Trash switch for rebuilt items: on, as the render's confirmation moves everything to the Trash.
         projects.clean.setTrashesRebuilt(scene != .boardProjectsConfirmForGood)
+        // The kept scenes' list is another launch's finished scan; the sheet itself was not scanned.
+        var kept: KeptList?
+        if scene == .boardProjectsKept || scene == .boardProjectsKeptScanning {
+            let last = DisplayProjectsEngine(data: data)
+            // Projects reads its worktrees through the state, which it holds weakly.
+            let before = AppState(cleanEngine: last, worktreeEngine: last, markerDirectory: markers, cleanDefaults: cleanDefaults)
+            await before.projects.scan()?.value
+            kept = withExtendedLifetime(before) { KeptList(rows: KeptList.rows(of: before.projects), finishedAt: Date()) }
+        }
         var running: Task<Void, Never>?
         switch scene {
-        case .boardProjectsNever: break
-        case .boardProjectsScanning:
+        case .boardProjectsNever, .boardProjectsKept: break
+        case .boardProjectsScanning, .boardProjectsKeptScanning:
             running = projects.scan()
             try await Task.sleep(for: .milliseconds(300))
         default: await projects.scan()?.value
@@ -83,7 +94,7 @@ extension Main {
             for _ in 0..<100 where confirmation == nil { try await Task.sleep(for: .milliseconds(50)) }
         default: break
         }
-        let worst = scene == .boardProjectsMore
+        let worst = scene == .boardProjectsMore || scene == .boardProjectsKeptScanning
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
@@ -99,6 +110,8 @@ extension Main {
                     } else {
                         // Three days after the scan, as the render says.
                         BoardProjectsSheetView(projects: projects, now: Date().addingTimeInterval(3 * 86_400 + 60), finder: .observed("read"),
+                                               saved: kept.map { CleanLastScan(bytes: $0.rows.reduce(0) { $0 + $1.bytes }, isLowerBound: false, finishedAt: $0.finishedAt) },
+                                               kept: kept,
                                                actions: BoardProjectsSheetView.Actions(history: AgentWorktreesSwitch.isOn ? {} : nil))
                     }
                 }
