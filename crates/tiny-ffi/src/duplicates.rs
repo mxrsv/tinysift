@@ -17,9 +17,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use tiny_core::clean::duplicates::drives::{
+    apart, drive_folder, drives, may_be_backup, Drive, DriveFolder,
+};
 use tiny_core::clean::duplicates::{
-    scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock, MIN_FILE_BYTES,
-    MIN_PHOTO_OR_DOCUMENT_BYTES,
+    icloud_drive, scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock,
+    MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
@@ -31,6 +34,7 @@ use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::private_size::PrivateSize;
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
+use tiny_core::runner::RealRunner;
 use tiny_core::scan::ignore::IgnoreRules;
 
 use crate::clean::{protection_error, Scope, PREVIEW_TTL};
@@ -178,6 +182,13 @@ impl Found {
         }
     }
 
+    fn in_icloud_drive(&self, member: usize) -> bool {
+        match self {
+            Self::Files(group) => group.members[member].in_icloud_drive,
+            Self::Folders(group) => group.members[member].in_icloud_drive,
+        }
+    }
+
     /// The moves that take `member` while `keeper` stays, one per link.
     /// `twin` is where a file keeper's bytes stay when its own folder goes.
     fn plan(
@@ -277,10 +288,25 @@ impl TinySession {
             &home,
             None,
             MIN_FILE_BYTES,
-            &FfiDuplicatesOptions::default(),
+            &Asked::default(),
             &token,
             progress.as_ref(),
         )
+    }
+
+    /// The other drives a scan may look at, in name order: never a Time
+    /// Machine drive, a disk image, a network share, a read-only drive or
+    /// one with macOS on it, nor the home's own. Asks `diskutil` once per drive.
+    pub fn duplicates_drives(&self) -> Result<Vec<FfiDuplicatesDrive>, FfiError> {
+        Ok(drives(&self.clean_home()?, &RealRunner)
+            .into_iter()
+            .map(|drive| FfiDuplicatesDrive {
+                path: drive.mount.to_string_lossy().into_owned(),
+                name: drive.name,
+                used_bytes: drive.used,
+                total_bytes: drive.total,
+            })
+            .collect())
     }
 
     /// `duplicates_scan`, or `duplicates_scan_in` when `root` is set, with
@@ -296,11 +322,15 @@ impl TinySession {
         let root = root
             .map(|root| folder_in_home(&home, Path::new(&root), OUTSIDE_HOME))
             .transpose()?;
+        let drives = match &options.drive_folders[..] {
+            [] => Vec::new(),
+            folders => on_drives(folders, &drives(&home, &RealRunner))?,
+        };
         self.scan_duplicates_in(
             &home,
             root.as_deref(),
             MIN_FILE_BYTES,
-            &options,
+            &Asked { options, drives },
             &token,
             progress.as_ref(),
         )
@@ -322,7 +352,7 @@ impl TinySession {
             &home,
             Some(&root),
             MIN_FILE_BYTES,
-            &FfiDuplicatesOptions::default(),
+            &Asked::default(),
             &token,
             progress.as_ref(),
         )
@@ -503,6 +533,26 @@ pub fn duplicates_min_file_bytes() -> u64 {
     MIN_FILE_BYTES
 }
 
+/// What a scan was asked for, its drive folders checked.
+#[derive(Default)]
+pub(crate) struct Asked {
+    options: FfiDuplicatesOptions,
+    drives: Vec<DriveFolder>,
+}
+
+/// The picked folders on `drives`; one that is on none of them refuses all.
+fn on_drives(folders: &[String], drives: &[Drive]) -> Result<Vec<DriveFolder>, FfiError> {
+    folders
+        .iter()
+        .map(|folder| {
+            drive_folder(drives, Path::new(folder)).ok_or_else(|| FfiError::InvalidInput {
+                detail: "that folder is not on a drive Duplicates can look at".into(),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(apart)
+}
+
 /// A selection resolved against the stored scan.
 struct Picked {
     keeper: usize,
@@ -620,13 +670,25 @@ impl TinySession {
         home: &Path,
         within: Option<&Path>,
         min_bytes: u64,
-        options: &FfiDuplicatesOptions,
+        asked: &Asked,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiDuplicatesScan, FfiError> {
         let _gate = self.begin_scan(ScanSlot::Duplicates)?;
         token.check()?;
         let start = within.unwrap_or(home);
+        let options = &asked.options;
+        let drives = if within.is_none() {
+            &asked.drives[..]
+        } else {
+            &[]
+        };
+        let icloud = (options.icloud_drive && within.is_none()).then(|| icloud_drive(home));
+        let roots: Vec<PathBuf> = std::iter::once(start.to_path_buf())
+            .chain(icloud.clone())
+            .collect();
+        // Not iCloud Drive's own: reading a file there may download it. The
+        // home's rules hold there too.
         let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let found = scan_duplicates(
@@ -637,6 +699,8 @@ impl TinySession {
                 min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
                 folders: options.identical_folders,
+                icloud: icloud.as_deref(),
+                drives,
             },
             Some(token.flag()),
             Some(&on_progress),
@@ -661,7 +725,7 @@ impl TinySession {
             let member_ids: Vec<String> = (0..group.len())
                 .map(|m| format!("{group_id}-{m}"))
                 .collect();
-            records.push(group_record(&group_id, &member_ids, &group));
+            records.push(group_record(&group_id, &member_ids, &group, drives));
             groups.insert(
                 group_id,
                 StoredGroup {
@@ -677,11 +741,7 @@ impl TinySession {
             Scope::Home
         };
         let slot = state.slot_mut(scope);
-        slot.scan = Some(StoredScan {
-            id,
-            roots: vec![start.to_path_buf()],
-            groups,
-        });
+        slot.scan = Some(StoredScan { id, roots, groups });
         slot.preview = None;
         // Undo lasts until the next scan (R9).
         slot.undo = None;
@@ -747,6 +807,7 @@ impl TinySession {
                         Lock::InFolderGroup => {
                             "that copy lies in an identical folder and goes only with it"
                         }
+                        Lock::OnAnotherDrive => "that copy is on another drive and is not moved",
                         Lock::SharesBlocksWithKept | Lock::SharesBlocksOutside => {
                             "that copy shares its blocks with what stays, so moving it frees nothing"
                         }
@@ -975,10 +1036,18 @@ impl TinySession {
     }
 }
 
-fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateGroup {
+fn group_record(
+    id: &str,
+    member_ids: &[String],
+    group: &Found,
+    drives: &[DriveFolder],
+) -> FfiDuplicateGroup {
     let evaluation = group.suggested();
     let member = |i: usize, created: Option<SystemTime>, modified: Option<SystemTime>| {
         let figure = &evaluation.members[i];
+        let drive = (drives.iter())
+            .find(|d| group.path(i).starts_with(&d.path))
+            .map(|d| &d.drive);
         FfiDuplicateMember {
             id: member_ids[i].clone(),
             path: group.path(i).to_string_lossy().into_owned(),
@@ -991,6 +1060,9 @@ fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateG
             modified: modified.map(unix_seconds),
             frees_bytes: figure.frees,
             lock: figure.lock.map(Into::into),
+            in_icloud_drive: group.in_icloud_drive(i),
+            drive: drive.map(|d| d.name.clone()),
+            may_be_backup: drive.is_some_and(|d| may_be_backup(group.path(i), d)),
         }
     };
     let (bytes, kind, files, keep_reason) = match group {
