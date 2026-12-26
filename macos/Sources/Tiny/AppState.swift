@@ -145,6 +145,8 @@ final class AppState {
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
     @ObservationIgnored var usage: UsageSharing?
+    /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
+    @ObservationIgnored var windowHeldHidden: () -> Bool = { false }
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -274,7 +276,7 @@ final class AppState {
             reconcile()
             if visible && !oldValue {
                 acknowledgeAppsIfShown()
-                usageOpened()
+                if !windowHeldHidden() { usageOpened() }
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
             }

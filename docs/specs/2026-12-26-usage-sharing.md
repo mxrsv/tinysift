@@ -19,8 +19,9 @@ only the download count and the total of bytes freed are known.
 | Rule | Why |
 | --- | --- |
 | The Mac remembers what was reached and sends each signal once; no ID is ever made. | The site never has to recognise a Mac to count who came back. |
-| Weeks count from the day sharing was turned on: week 2 is days 7 to 13, week 5 days 28 to 34. "Opened" is the window or the menu bar popover on screen. | An app that starts at login in the menu bar only is not use. |
-| A Clean counts when the person confirmed it and it removed something, on Smart Clean, Projects or Browsers. A scheduled scan or Clean does not count. | The question is what people do, not what the schedule does. |
+| Weeks count from the day sharing was first turned on: week 2 is days 7 to 13, week 5 days 28 to 34. "Opened" is the window or the menu bar popover on screen. | An app that starts at login in the menu bar only is not use. |
+| A Clean is a run the person confirmed that removed caches, build output or anything else core's Clean lists, from Smart Clean, Projects or Browsers. A scheduled scan or Clean does not count, nor does emptying the Trash alone, moving worktrees, clearing only cookies or history, or a move from Large Files, Duplicates or Applications. | The question is what people do, not what the schedule does, and one Clean followed by Empty Trash is one Clean. |
+| Months are UTC's, as the site's days are. | A signal lands in the month it is about. |
 | Off, nothing is recorded, and what waits is dropped. On again repeats nothing. | The person's choice holds at once. |
 | A signal that fails waits for a later use of the app, an hour at the soonest. A lost answer can make the site count one twice. | Being offline must not read as leaving. |
 | Reset all settings leaves the switch. | As with the cleaned total. |
@@ -34,7 +35,8 @@ What it cannot tell: who downloads and never opens, who does not share, and whet
 - The website's route, its table and the updated privacy page are live.
 - The onboarding cards are on too, or only Settings asks.
 - In the commit that turns it on: the README's "No account and no analytics" and the path to the cleaned-total switch, which moves from
-  Settings › Clean to General; the [desktop guide](../user/desktop.md); and the words of Reset all settings, which name what stays.
+  Settings › Clean to General; the [desktop guide](../user/desktop.md); and the words of Reset all settings, which name what stays. On the website, the path to
+  the cleaned-total switch (home page, privacy page).
 
 ## Status
 

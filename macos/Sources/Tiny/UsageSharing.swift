@@ -25,10 +25,10 @@ enum UsageSignal: String, Codable, CaseIterable, Sendable {
     case firstClean = "first-clean"
     /// A Clean on a later day than the first.
     case cleanedAgain = "cleaned-again"
-    /// Opened 7 to 13 days, and 28 to 34 days, after sharing was turned on.
+    /// Opened 7 to 13 days, and 28 to 34 days, after sharing was first turned on.
     case openedWeek2 = "opened-week-2"
     case openedWeek5 = "opened-week-5"
-    /// The calendar month's first, second and fifth Clean.
+    /// The calendar month's (UTC) first, second and fifth Clean.
     case monthClean1 = "month-clean-1"
     case monthClean2 = "month-clean-2"
     case monthClean5 = "month-clean-5"
@@ -119,12 +119,9 @@ enum UsageSignal: String, Codable, CaseIterable, Sendable {
                 memory.firstCleanAt = now
             }
             memory.monthCleans += 1
-            switch memory.monthCleans {
-            case 1: Self.reach(.monthClean1, in: &memory)
-            case 2: Self.reach(.monthClean2, in: &memory)
-            case 5: Self.reach(.monthClean5, in: &memory)
-            default: break
-            }
+            // Every step up to the count, so a fifth never stands without the first: one dropped when sharing went off comes again.
+            let steps: [(Int, UsageSignal)] = [(1, .monthClean1), (2, .monthClean2), (5, .monthClean5)]
+            for (count, signal) in steps where memory.monthCleans >= count { Self.reach(signal, in: &memory) }
         }
     }
 
@@ -134,6 +131,8 @@ enum UsageSignal: String, Codable, CaseIterable, Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(CleanStatsReporter.userAgent, forHTTPHeaderField: "User-Agent")
+        // Replaces URLSession's own, which names the Mac's languages.
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
         request.httpBody = Data(#"{"signal":"\#(signal.rawValue)"}"#.utf8)
         return request
     }
@@ -147,7 +146,8 @@ enum UsageSignal: String, Codable, CaseIterable, Sendable {
         let now = now()
         var memory = stored() ?? Memory(startedAt: now)
         // A new month starts its own count; last month's signals would be dated wrong by the site, so they go.
-        let parts = calendar.dateComponents([.year, .month], from: now)
+        // Months are UTC's, as the site's days are.
+        let parts = calendar.dateComponents(in: .gmt, from: now)
         let month = "\(parts.year ?? 0)-\(parts.month ?? 0)"
         if memory.month != month {
             memory.month = month
@@ -213,7 +213,7 @@ enum UsageSharingCopy {
     static let sentTitle = "Sent"
     static let neverTitle = "Never sent"
     /// The card's short list; `once` and `monthly` name every signal.
-    static let sentShort = ["Sharing is on", "Full Disk Access is on", "First scan, first two Cleans", "Opened in weeks 2 and 5", "1, 2 or 5 Cleans a month"]
+    static let sentShort = ["Sharing is on", "Full Disk Access is on", "First scan and Clean", "A Clean on another day", "Opened in weeks 2 and 5", "1, 2 or 5 Cleans a month"]
     static let never = ["File names or paths", "App names", "An ID for your Mac", "Your name or email"]
 
     static let listTitle = "What is sent"

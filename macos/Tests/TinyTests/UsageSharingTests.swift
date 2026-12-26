@@ -70,7 +70,7 @@ private actor SiteStub {
         guard let request = requests.first, requests.count == 1 else { throw CheckFailure(message: "turning on sends one request") }
         try check(request.url == URL(string: "https://tinysift.app/api/usage") && request.httpMethod == "POST"
                   && request.value(forHTTPHeaderField: "User-Agent") == "TinySift"
-                  && request.httpBody == Data(#"{"signal":"sharing-on"}"#.utf8), "it holds the signal's name and nothing else")
+                  && request.value(forHTTPHeaderField: "Accept-Language") == "en" && request.httpBody == Data(#"{"signal":"sharing-on"}"#.utf8), "it holds the signal's name and nothing else")
     }
 
     private static func nothingIsKeptOrSentWhileOffOrOutsideARelease() async throws {
@@ -196,5 +196,7 @@ private actor SiteStub {
         try check(scans == 0, "a scheduled scan does not count")
         await state.clean.scan()?.value
         try check(scans == 1, "a scan the person started does")
+        await state.clean.startScan(request: [], keepingFeedback: true)?.value
+        try check(scans == 1, "the scan that is a step of Empty Trash does not")
     }
 }
