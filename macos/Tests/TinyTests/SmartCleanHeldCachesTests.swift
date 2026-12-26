@@ -238,7 +238,7 @@ import TinyEngine
     private static func cleanComesBackAfterTheScanUnlessTheSheetClosed() async throws {
         for closes in [false, true] {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-held-\(UUID().uuidString)")
-            let suite = "tiny-held-\(UUID().uuidString)"
+            let suite = "tinysift-held-\(UUID().uuidString)"
             guard let defaults = UserDefaults(suiteName: suite) else { throw CheckFailure("no defaults") }
             defer {
                 defaults.removePersistentDomain(forName: suite)
