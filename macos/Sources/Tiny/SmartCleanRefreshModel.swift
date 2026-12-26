@@ -163,7 +163,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let line: Line
     /// The largest things the tick takes; nil when the group names none (the Trash, whose figure counts its top-level items).
     let found: SmartCleanFound?
-    /// What the figure counts: the paths a tick takes, or the Trash's top-level items.
+    /// What the figure counts: the paths, or the Trash's top-level items.
     let itemCount: Int
     /// "1.86 GB" without its mark; the selected part when the group is partly ticked.
     let value: String
@@ -176,6 +176,10 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let isInUse: Bool
     /// Select all neither ticks nor waits for the group: projects in use, or nothing but caches no app claims (`SmartCleanCard.isUnclaimed`).
     let skipsSelectAll: Bool
+    /// Where a click on the group stands (`SmartCleanCard.Click`).
+    let groupClick: SmartCleanCard.Click
+    /// Everything Select all would tick of it is ticked.
+    var isDone: Bool { check == .on || groupClick != .open }
 
     /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
     let figure: String
@@ -201,6 +205,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
         isInUse = card.isInUse
         skipsSelectAll = card.isInUse || card.isUnclaimed
+        groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -251,12 +256,13 @@ struct SmartCleanRefreshResults: Equatable {
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// Something Select all may tick is listed (`skipsSelectAll`).
-    var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll } }
+    /// Something Select all may tick is listed: a group it does not skip (`skipsSelectAll`) that its own click ticks something of.
+    var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when every row but those it skips is, off when none has anything ticked, mixed otherwise.
+    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `Not in git`), off when nothing is ticked,
+    /// mixed otherwise.
     var allCheck: ListCheck {
-        if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.check == .on }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.isDone }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -354,19 +360,17 @@ extension SmartCleanRefreshResults {
         }
     }
 
-    /// Tick-all (SC-F30): when every row is on it clears them all; otherwise every row ends selecting what its figure counts. Made of the
-    /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected. Projects in
-    /// use and a group of nothing but caches no app claims (`skipsSelectAll`) are only ever cleared by it.
+    /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
+    /// (`fill(card:)`). Projects in use, `Not in git` and a group of nothing but caches no app claims
+    /// (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
-        for row in rows where clearing || !row.skipsSelectAll {
-            switch (row.check, clearing) {
-            case (.on, true), (.mixed, true), (.off, false): clean.toggle(card: row.id)
-            case (.mixed, false):
-                clean.toggle(card: row.id)
-                clean.toggle(card: row.id)
-            case (.on, false), (.off, true): continue
+        for row in rows {
+            if clearing {
+                if row.check != .off { clean.toggle(card: row.id) }
+            } else if !row.skipsSelectAll, !row.isDone {
+                clean.fill(card: row.id)
             }
         }
     }

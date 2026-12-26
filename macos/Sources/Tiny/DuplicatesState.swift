@@ -242,7 +242,7 @@ final class DuplicatesState {
     /// The copies the last move took (`group/member`) that Undo has not put back.
     @ObservationIgnored private var movedOut: Set<String> = []
     /// The preview whose confirmation is open: only it can run, and only once.
-    @ObservationIgnored private var previewed: FfiDuplicatesPreview?
+    private var previewed: FfiDuplicatesPreview?
 
     init(engine: any DuplicatesEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -252,7 +252,11 @@ final class DuplicatesState {
 
     var isScanning: Bool { phase == .scanning }
     var isBusy: Bool { isScanning || isWorking }
-    var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    var scanBlocked: Bool { runsBesideWrite() ? isBusy : writeBlocked }
+    /// A move and an Undo wait for every write and for this page's own work.
+    var writeBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
@@ -516,7 +520,7 @@ final class DuplicatesState {
     var heroFigure: LargeFilesFigure { tickedGroups.isEmpty ? foundFigure : tickedFigure }
     var heroLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.foundLabel : DuplicatesCopy.selectedLabel }
     var moveLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.moveDisabled : DuplicatesCopy.move(tickedFigure.text) }
-    var canMove: Bool { !tickedGroups.isEmpty && canEdit && !scanBlocked && scanElsewhere() == nil }
+    var canMove: Bool { !tickedGroups.isEmpty && canEdit && !writeBlocked && scanElsewhere() == nil }
 
     // MARK: Move to Trash (R8)
 

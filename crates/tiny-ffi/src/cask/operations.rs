@@ -131,7 +131,7 @@ impl TinySession {
         token: &str,
         seams: &Seams<'_>,
     ) -> Result<FfiCaskPreview, FfiCaskError> {
-        let _gate = self.begin()?;
+        let _gate = self.begin_homebrew()?;
         let path = brew_path(seams)?;
         // Read again for this preview: the Mac may have changed since the list.
         let installed = installed_apps(seams)?;
@@ -146,7 +146,7 @@ impl TinySession {
         tokens: &[String],
         seams: &Seams<'_>,
     ) -> Result<FfiCaskPreview, FfiCaskError> {
-        let _gate = self.begin()?;
+        let _gate = self.begin_homebrew()?;
         let path = brew_path(seams)?;
         let listing =
             self.cask_state()
@@ -215,7 +215,7 @@ impl TinySession {
         token: &CancellationToken,
         progress: &dyn CaskProgressListener,
     ) -> Result<FfiCaskReport, FfiCaskError> {
-        let _gate = self.begin()?;
+        let _gate = self.begin_homebrew()?;
         token.check()?;
         let path = brew_path(seams)?;
         let (action, items) = self.select_items(preview_id, selected_tokens)?;

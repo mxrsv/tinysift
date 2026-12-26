@@ -10,7 +10,7 @@ import TinyEngine
 //   SmartCleanCard                               one card: family, figure, the selected part, its mark (on, off, mixed)
 //   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, the groups an open app held back and
 //                                                the scanned groups with nothing to clean, each with why (`SmartCleanEmptyCard`)
-//   CleanState.toggle(card:)                     a click on a card: select what its figure counts, or clear all of its items (FG4)
+//   CleanState.toggle(card:)                     a click on a card: select its `cardClick`, or clear all of its items (FG4)
 
 extension CleanCatalog {
     /// The names a Smart Clean card shows (the spec's group table, shortened as the approved mock shows them). The card screens keep
@@ -86,12 +86,17 @@ extension CleanCatalog {
 struct SmartCleanCard: Equatable, Identifiable {
     enum Mark: Equatable { case on, off, mixed }
 
+    /// Where a click on the whole card stands. Project Output's leaves `Not in git` to that line's own tick, so it can be done while the
+    /// card is partly ticked, or have nothing to take at all.
+    enum Click: Equatable { case open, done, nothing }
+
     /// The catalogue group's ID.
     let id: String
     let name: String
     let family: CleanCatalog.Screen
     let categoryIDs: [String]
-    /// What a click on the card selects (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone.
+    /// What the card's ticks take (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone. A click on the
+    /// card selects all of it but `Not in git` (`CleanHeadroomBasis.cardClick`).
     let available: CleanFigure
     let availableBytes: UInt64
     /// The part of the round button's scope inside this card (x), from the same pass as the button.
@@ -104,6 +109,7 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// All a click takes is caches no app claims (`CleanState.leavingUnclaimed`): Select all neither ticks nor waits for it, since only a
     /// click on the card itself is about them.
     var isUnclaimed = false
+    var click = Click.open
 
     var isSelected: Bool { mark != .off }
     /// The card's part of what a scan found, as the found figure, its bar and Last scan count it.
@@ -233,10 +239,10 @@ enum SmartCleanCards {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
             let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
-            // FG4: the figure is exactly what a click selects, so a click never shows less than the card promised.
-            let click = basis.ownClean(in: ids, part: entry.part)
-            let pool = click.candidateIDs
-            let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
+            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `Not in git` apart.
+            let own = basis.ownClean(in: ids, part: entry.part)
+            let pool = own.candidateIDs
+            let (bytes, mark) = CleanCardsAdapter.amount(own.totals)
             guard !pool.isEmpty, bytes > 0 else {
                 // Nobody works in a project: there is nothing to say, and Project Output says what the same categories could not read.
                 if isInUse { continue }
@@ -260,12 +266,14 @@ enum SmartCleanCards {
             // Every ticked item the card holds counts, a private-looking one ticked in Review too, so the mark matches the part the button adds.
             let on = (cardItems[entry.card.id] ?? pool).intersection(ticked)
             let state: SmartCleanCard.Mark = on.isEmpty ? .off : on.isSuperset(of: pool) ? .on : .mixed
+            let clicked = basis.cardClick(in: ids, part: entry.part)
             let part = selectedByGroup[entry.card.id] ?? CleanScopeTotals()
             let (partBytes, partMark) = CleanCardsAdapter.amount(part)
             ranked.append((index, SmartCleanCard(id: entry.card.id, name: name, family: entry.family, categoryIDs: entry.card.categoryIDs,
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
-                                                 isInUse: isInUse, isUnclaimed: isUnclaimed)))
+                                                 isInUse: isInUse, isUnclaimed: isUnclaimed,
+                                                 click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
         let cards = ranked.sorted {
             if $0.card.isInUse != $1.card.isInUse { return $1.card.isInUse }
@@ -374,12 +382,20 @@ extension SmartCleanCards {
 extension CleanState {
     /// SL6, FG4: a click (or Space) on a card. Anything of the card selected clears all of its items; otherwise it selects what the card's
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
-    /// in use only on Recent Projects.
+    /// in use only on Recent Projects. Project Output's leaves `Not in git` out (`cardClick`).
     func toggle(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
         let members = basis.members(of: ids, part: entry.part)
-        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.ownClean(in: ids, part: entry.part).candidateIDs : [])
+        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part) : [])
+    }
+
+    /// Select all on one card: it ends with exactly what its click ticks, and a tick on `Not in git` stays as the user left it.
+    func fill(card id: String) {
+        guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
+        let ids = Set(entry.card.categoryIDs)
+        let basis = cachedHeadroomBasis
+        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.outsideGit(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
     }
 }

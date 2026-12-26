@@ -94,6 +94,8 @@ struct SmartCleanScanTracker: Equatable {
     /// interleave; it names each place before checking it.
     private(set) var checkedIDs: Set<String> = []
     private(set) var currentID: String?
+    /// Every category of the scan in core's order, with what each held once it was read; empty before the first update.
+    private(set) var places: [FfiScanPlace] = []
 
     init(total: Int = SmartCleanPlaces.placeCount) { self.total = max(total, 1) }
 
@@ -114,6 +116,10 @@ struct SmartCleanScanTracker: Equatable {
         if let reported = progress.total, reported > 0 { total = Int(reported) }
         completed = min(Int(clamping: progress.completed), total)
         place = progress.message.isEmpty ? place : progress.message
+        // Each update carries all of them, so a dropped one loses nothing; one that arrives late never takes a finished place back.
+        if !progress.places.isEmpty, Self.read(progress.places) >= Self.read(places) {
+            places = progress.places
+        }
         // The place named before this one is done, and so is the one core says it finished last (an update can be dropped on the way
         // to the main actor); the last update names none: every place is checked.
         if let finished = progress.category { checkedIDs.insert(finished) }
@@ -136,6 +142,8 @@ struct SmartCleanScanTracker: Equatable {
             found = reported
         }
     }
+
+    private static func read(_ places: [FfiScanPlace]) -> Int { places.filter { $0.foundBytes != nil }.count }
 
     /// Each screen's share of the whole bar (0...1), in screen order; zero-width parts left out. A screen's part is its share of the
     /// bytes found within the places checked, so the bar is as full as the ring.

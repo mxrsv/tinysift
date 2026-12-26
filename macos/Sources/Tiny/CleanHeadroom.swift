@@ -11,7 +11,8 @@ import TinyEngine
 //   struct CleanBytesSplit                        bytes deleted for good vs moved to the Trash
 //   struct CleanRemoval                           what one control's Clean removes: IDs, unique-path totals, split, per screen
 //   CleanState.ownClean(in: Set<String>)          a row, group, tile or category list: every item but the ones the app never chooses
-//   CleanHeadroomBasis.ownClean(in:part:) / members(of:part:)   a Smart Clean card's click and every item it holds (HC29)
+//   CleanHeadroomBasis.ownClean(in:part:) / members(of:part:)   a Smart Clean card's figure and every item it holds (HC29)
+//   CleanHeadroomBasis.cardClick(in:part:)       that card's click: its figure, less build output outside git
 //   CleanState.roundButton(screens:)              the round button's scope (CS1 categories with results, as IDs and bytes)
 //   CleanHeadroomBasis.roundButton(screens:within:) / roundBytesByGroup(screens:)   the part of the round button in some categories, per group (a tile's bar)
 //   CleanState.headroom(screens:capacity:freeBytes:)   the reading for one screen (CR1) or all three (SM3)
@@ -151,6 +152,7 @@ struct CleanRemoval: Equatable {
 
     private final class CardMemo {
         var own: [CardKey: CleanRemoval] = [:]
+        var clicks: [CardKey: Set<String>] = [:]
         var members: [CardKey: Set<String>] = [:]
     }
 
@@ -179,7 +181,7 @@ struct CleanRemoval: Equatable {
 
     /// A row's, group's, tile's or category list's Clean (CS2): every item of its categories except those the app never chooses
     /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`;
-    /// Project Output's click takes it while `SmartCleanBuildOutputSwitch` is on), private-looking items,
+    /// while `SmartCleanBuildOutputSwitch` is on Project Output's figure counts it and `cardClick` leaves it out), private-looking items,
     /// items a running process holds (`isHeldByProcess`), Kept paths, report-only categories, and caches no app claims beside ones an
     /// app does (`CleanState.leavingUnclaimed`).
     /// Review risk alone does not exclude (App Caches is Review and is in CS1); your files and the Trash are included.
@@ -190,6 +192,24 @@ struct CleanRemoval: Equatable {
         let own = removal(of: resolved(ownItems(in: categoryIDs, part: part)), scope: categoryIDs)
         cardMemo.own[key] = own
         return own
+    }
+
+    /// What a click on a whole card ticks: its `ownClean`, less `outsideGit`, which a closed row would tick unseen.
+    func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
+        let key = CardKey(ids: categoryIDs, part: part)
+        if let kept = cardMemo.clicks[key] { return kept }
+        let apart = outsideGit(in: categoryIDs)
+        let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
+            : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
+        cardMemo.clicks[key] = click
+        return click
+    }
+
+    /// Project Output's `Not in git` while `SmartCleanBuildOutputSwitch` is on: ticked only on that line or one by one, never with the
+    /// group or by Select all.
+    func outsideGit(in categoryIDs: Set<String>) -> Set<String> {
+        Set(live.filter { categoryIDs.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+            .filter(CleanState.isIdleUnproven).map(\.id))
     }
 
     /// Every item a card holds, whatever a click takes of it (Kept, private-looking): what clearing the card unticks and the part of the

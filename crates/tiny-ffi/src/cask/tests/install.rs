@@ -142,6 +142,24 @@ fn a_preview_and_a_run_wait_for_a_scan_elsewhere() {
 }
 
 #[test]
+fn a_preview_and_a_run_go_on_beside_a_scan_homebrew_cannot_disturb() {
+    use crate::session::ScanSlot;
+    let world = installable();
+    install_ok(&world);
+    let scan = world.session.begin_scan(ScanSlot::Duplicates).unwrap();
+    let preview = preview_install(&world);
+    assert!(world
+        .exec(&preview.preview_id, &["ghostty"], &token())
+        .is_ok());
+    assert!(
+        world.session.begin().is_err(),
+        "homebrew ending leaves the scan holding every write"
+    );
+    drop(scan);
+    assert!(!world.session.is_busy());
+}
+
+#[test]
 fn a_brew_env_setting_that_undoes_ours_is_carried_in_the_preview() {
     let world = installable();
     let env = world.root.join("prefix/etc/homebrew/brew.env");
