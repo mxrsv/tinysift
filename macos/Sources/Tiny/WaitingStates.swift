@@ -239,17 +239,23 @@ extension AppState {
 
     // MARK: The queue
 
-    /// Smart Clean's first scan asks about Full Disk Access before it queues, under its tile (D32); every other question is on the sheet.
+    /// Smart Clean's first scan asks about Full Disk Access before it queues, under its tile (D32) or, with
+    /// `ScanInSheetSwitch`, in its sheet; every other question is on the sheet.
     private func askThenQueue(_ own: RunningScan) {
         if own == .clean, smartCleanFolder == nil, boardScanAsks {
-            boardSheet = nil
-            boardScanAsking = true
+            if ScanInSheetSwitch.isOn {
+                openScanSheet()
+                boardScanAskInSheet = true
+            } else {
+                boardSheet = nil
+                boardScanAsking = true
+            }
         } else {
             queueScan(own)
         }
     }
 
-    /// `Scan Without It` under Smart Clean's tile: the scan, or its place in the queue with the Review sheet saying what runs.
+    /// `Scan Without It`, under Smart Clean's tile or in its sheet: the scan, or its place in the queue with the Review sheet saying what runs.
     func boardScanAnswered() {
         leaveSmartCleanFolder()
         if scanJob(for: .clean) != nil { queueScan(.clean) }
@@ -357,7 +363,7 @@ extension AppState {
                 folder.clean.scan()
             } else if !boardScanAsks {
                 // The question was answered before the scan was queued; one that stands again is asked by the next press, never from here.
-                boardScanSmartClean()
+                boardScanSmartClean(opensSheet: false)
             }
         case .storage: breakdown.measure()
         case .largeFiles: (largeFilesFolder?.files ?? largeFiles).scan()

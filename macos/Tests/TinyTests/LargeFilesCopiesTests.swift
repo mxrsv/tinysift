@@ -11,7 +11,7 @@ import TinyEngine
                              sameFolder: Bool = false, megabytes: UInt64 = 920) -> FfiLargeFile {
         let goes = sameFolder ? "\(set)/Raw" : "\(set)/Backup_MKV"
         return FfiLargeFile(id: "l1-\(index)", path: "\(goes)/\(stem).\(row)", name: stem, group: "copies",
-                            reason: "Same length and resolution as \(stem).\(stays)", freesBytes: megabytes * megabyte, freesIsExact: true, matchedAppPath: nil,
+                            reason: "Same content as \(stem).\(stays)", freesBytes: megabytes * megabyte, freesIsExact: true, matchedAppPath: nil,
                             keeperPath: "\(set)/Raw/\(stem).\(stays)", keeperBytes: 1_000 * megabyte, keepRule: rule, durationMs: 1_195_333,
                             keeperDurationMs: 1_195_300, width: 1920, height: 1080, audioTracks: 1)
     }
@@ -26,7 +26,7 @@ import TinyEngine
         try theRowIsNamedByItsDateAndFramedWithItsLength()
         try everySentenceComesFromCoresFacts()
         try await theConfirmationNamesTheRecording()
-        print("PASS: 4 Large Files copies checks (Copies first with Pick all; the date-time name from the folder and a real date only; the frame and length, the file that stays framing an MKV; the row's line, panel sentences and both files' lengths from core's facts, .mov and larger-file rules said; the confirmation names the recording)")
+        print("PASS: 4 Large Files copies checks (Copies first with Pick all; the date-time name from the folder and a real date only; the frame and length, the file that stays framing an MKV; the row's line, panel sentences and both files' lengths from core's facts, .mov and either-file rules said; the confirmation names the recording)")
     }
 
     private static func theGroupComesFirstWithPickAll() async throws {
@@ -64,13 +64,13 @@ import TinyEngine
         try check(copy(0, stem: "Day 43").title == "Day 43" && installer().title == "Cap installer", "a stem that is not a date stays; other groups keep their name")
         try check(LargeFilesCopiesCopy.length(1_195_300) == "19:55" && LargeFilesCopiesCopy.length(3_723_000) == "1:02:03"
                   && LargeFilesCopiesCopy.length(59_600) == "1:00", "lengths read m:ss, h:mm:ss past an hour, rounded to the second")
-        // macOS has no thumbnail for an MKV: the frame is the file that stays (same length and resolution); an app picture wins.
-        let mkv = copy(0), mov = copy(1, row: "mov", stays: "mkv", rule: "larger")
+        // macOS has no thumbnail for an MKV: the frame is the file that stays (the same bytes); an app picture wins.
+        let mkv = copy(0), mov = copy(1, row: "mov", stays: "mkv", rule: "either")
         try check(mkv.listIcon == .timed(.thumbnail("\(set)/Raw/2026-07-13 11-57-38.mp4"), length: "19:55"), "an MKV row shows its MP4's frame with the length")
         try check(mov.listIcon == .timed(.thumbnail(mov.path), length: "19:55"), "a row Quick Look can read shows its own frame")
         try check(LargeFilesDetails(file: mkv, modified: nil).file.isCopy && installer().lengthText == nil && !installer().isCopy, "only group 1 carries a length")
         let picture = FfiLargeFile(id: "l1-5", path: "\(set)/Backup_MKV/a.mkv", name: "a", group: "copies", reason: "", freesBytes: 1, freesIsExact: true,
-                                   matchedAppPath: nil, previewPath: "/tmp/frame.png", keeperPath: "\(set)/Raw/a.mkv", keepRule: "larger", durationMs: 5_000)
+                                   matchedAppPath: nil, previewPath: "/tmp/frame.png", keeperPath: "\(set)/Raw/a.mkv", keepRule: "either", durationMs: 5_000)
         try check(picture.frameSource == .thumbnail("/tmp/frame.png"), "a picture core gives wins")
     }
 
@@ -87,10 +87,10 @@ import TinyEngine
         let mov = LargeFilesDetails(file: copy(1, row: "mkv", stays: "mov", rule: "mov"), modified: nil)
         try check(mov.whatItIs.hasSuffix("There is no .mp4 in the pair, so the .mov stays.") && mov.ifRemoved.hasPrefix("The .mov stays, so the recording is not lost."),
                   "a non-mp4 pair says which file stays and why: \(mov.whatItIs)")
-        let larger = LargeFilesDetails(file: copy(2, row: "mkv", stays: "mkv", rule: "larger"), modified: nil)
-        try check(larger.whatItIs.hasSuffix("Both are .mkv, so the larger file stays.") && larger.ifRemoved.hasPrefix("The larger .mkv stays, so the recording is not lost."),
-                  "two files of one kind: the larger stays: \(larger.whatItIs) / \(larger.ifRemoved)")
-        let bare = FfiLargeFile(id: "l1-7", path: "\(set)/a.mkv", name: "a", group: "copies", reason: "Same length and resolution as a.mp4", freesBytes: 1,
+        let either = LargeFilesDetails(file: copy(2, row: "mkv", stays: "mkv", rule: "either"), modified: nil)
+        try check(either.whatItIs.hasSuffix("Both are .mkv with the same contents, so either could stay.") && either.ifRemoved.hasPrefix("The other .mkv stays, so the recording is not lost."),
+                  "two files of one kind: either could stay: \(either.whatItIs) / \(either.ifRemoved)")
+        let bare = FfiLargeFile(id: "l1-7", path: "\(set)/a.mkv", name: "a", group: "copies", reason: "Same content as a.mp4", freesBytes: 1,
                                 freesIsExact: true, matchedAppPath: nil)
         try check(!bare.isCopy && bare.displayReason == bare.reason && LargeFilesDetails(file: bare, modified: nil).goes == nil,
                   "without core's facts no sentence is made up")

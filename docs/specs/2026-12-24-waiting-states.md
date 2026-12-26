@@ -76,7 +76,8 @@ elsewhere: a held control still says why on the sheet.
    bar, then `Show <job>` and a blue `Scan When Done`. No dimmed Scan. A bar shows only where the code knows a total.
 2. **Queued.** Pressing it changes the body to `Your scan is next` with `Cancel Scan`. Closing the sheet keeps the scan queued. It starts
    once nothing it waits for runs, whether the job finished, failed or was stopped. Several features can be queued; they start together.
-3. **Queue rules.** Full Disk Access is asked before queueing, never after. A queued scan waits behind an open confirmation on its own
+3. **Queue rules.** Full Disk Access is asked before queueing, never after: under Smart Clean's tile, or in its
+   sheet with `ScanInSheetSwitch` ([onboarding](2026-12-24-onboarding-and-tour.md)). A queued scan opens no sheet when it starts. A queued scan waits behind an open confirmation on its own
    sheet. Starting that scan by hand uses up the queued one, and so does a Clean, a move or an Undo of the same feature, whose result a
    new scan would take away. A start the feature refuses drops it, and the sheet offers its Scan again. The queue lives in memory: quitting drops it, and nothing starts at launch.
 4. **Show.** It follows to the sheet that owns the job, with the crumb back (widget-board D154). Stop is there, as today.

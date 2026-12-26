@@ -17,13 +17,15 @@ import TinyEngine
         try await theFeaturesOwnCleanUsesTheQueuedScanUp()
         try await aQueuedScanWaitsForAConfirmationOnItsWay()
         try await onlyTheScanStarts()
+        try await aQueuedScanOpensNoSheet()
+        try await theFirstScansQuestionComesBeforeTheQueueInTheSheet()
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
         try await dockersScanWaitsForDockersOwnUpdate()
         try await tilesSayWhatRunsAndWhatIsNext()
         WaitingStatesSwitch.override = false
         try await withTheSwitchOffNothingChanges()
         try await turningTheSwitchOffEmptiesTheQueue()
-        print("PASS: 15 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a closed review holds the gate, Docker's own update, the tiles, the switch)")
+        print("PASS: 17 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, the switch)")
     }
 
     private struct Rig {
@@ -36,7 +38,7 @@ import TinyEngine
 
     private static let ghostty = CaskRunReport(done: ["ghostty", "cursor"], failed: [], skipped: [])
 
-    private static func make() async -> Rig {
+    private static func make(permissions: PermissionsState? = nil) async -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-waiting-\(UUID().uuidString)")
         let suite = "tinysift-waiting-\(UUID().uuidString)"
         let clean = FakeCleanEngine(), largeFiles = FakeLargeFilesEngine()
@@ -46,7 +48,7 @@ import TinyEngine
                                            matchedAppPath: "/Applications/Cap.app")])
         let state = AppState(cleanEngine: clean, largeFilesEngine: largeFiles, caskEngine: cask,
                              browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()),
-                             markerDirectory: directory, cleanDefaults: UserDefaults(suiteName: suite)!)
+                             markerDirectory: directory, permissions: permissions, cleanDefaults: UserDefaults(suiteName: suite)!)
         return Rig(state: state, clean: clean, cask: cask, largeFiles: largeFiles, cleanup: {
             try? FileManager.default.removeItem(at: directory)
             UserDefaults.standard.removePersistentDomain(forName: suite)
@@ -299,6 +301,49 @@ import TinyEngine
         try await Task.sleep(for: .milliseconds(30))
         let scans = await rig.clean.discoveryCount
         try check(scans == 1 && rig.state.queuedScans.isEmpty && clean.report != nil, "no scan follows the Clean, and its result stays")
+    }
+
+    /// With Smart Clean's scan in its sheet, a scan that starts by itself still leaves the open sheet alone.
+    private static func aQueuedScanOpensNoSheet() async throws {
+        ScanInSheetSwitch.override = true
+        defer { ScanInSheetSwitch.override = nil }
+        let rig = await make()
+        defer { rig.cleanup() }
+        let run = try await startUpdates(rig)
+        rig.state.queueScan(.clean)
+        rig.state.boardSheet = .projects
+        await rig.cask.release(report: ghostty)
+        await run?.value
+        try await waitFor("the queued scan") { await rig.clean.discoveryCount == 1 }
+        try check(rig.state.boardSheet?.kind == .projects, "the sheet in use stays")
+    }
+
+    private static func theFirstScansQuestionComesBeforeTheQueueInTheSheet() async throws {
+        ScanInSheetSwitch.override = true
+        defer { ScanInSheetSwitch.override = nil }
+        let name = "tinysift-waiting-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let permissions = PermissionsState(
+            defaults: defaults,
+            probes: PermissionProbes(fullDiskAccess: { .blocked("blocked") }, finderAutomation: { .observed("allowed") }),
+            open: { _ in true })
+        permissions.beginLaunch()
+        let rig = await make(permissions: permissions)
+        defer { rig.cleanup() }
+        let state = rig.state
+        let run = try await startUpdates(rig)
+        state.openReviewSheet()
+        state.boardHold(for: .clean)?.queue?()
+        try check(state.queuedScans.isEmpty && state.boardSheet?.kind == .review && state.boardAsksInSheet && !state.boardScanAsking,
+                  "Scan When Done asks first, in the sheet that is open")
+        permissions.scanWithoutAccess()
+        state.boardScanAnswered()
+        try check(state.queuedScans == [.clean] && state.boardSheet?.kind == .review && state.boardHold(for: .clean)?.queued == true,
+                  "the answer queues the scan and the sheet says it is next")
+        await rig.cask.release(report: ghostty)
+        await run?.value
+        try await waitFor("the queued scan") { await rig.clean.discoveryCount == 1 }
     }
 
     /// AC6: ticks, a review and an update offer are all there when the queue runs, and none of them is acted on.

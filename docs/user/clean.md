@@ -206,6 +206,8 @@ along. Those overlapping selections are retained and explained in the final repo
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out
   just the folders of apps that are running, and a note names each app. Quit the app and run again
   to see them.
+- `streaming-caches` never lists Spotify's folders: they may hold songs you downloaded for offline listening.
+  Clear Spotify's cache in Spotify's own settings.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
   and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in
