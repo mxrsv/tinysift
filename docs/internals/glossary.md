@@ -177,7 +177,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
 - **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
-  (outside Downloads, Desktop and copy-named folders; the original name; oldest; shortest path; path order), or a copy whose blocks are held outside the
+  (on the home's drive; outside Downloads, Desktop and copy-named folders; the original name; oldest; in iCloud Drive; shortest path; path order), or a copy whose blocks are held outside the
   scan when only that frees something, with its reason; the user may pick another
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
 - **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
@@ -198,6 +198,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
+- **Wider rules** (`FfiLargeFilesScanOptions::wider`, `LargeFilesWiderSwitch`) — The scan that also searches git
+  projects, lists files of any age and document packages. Off in a release
+  ([rules](clean.md#large-files)).
+- **Document package** (`PackageStamp`) — A document macOS keeps as a folder and shows as one item, such as a Logic
+  project: one row, moved whole. Not: an app or a media library.
 - **Scan floor** (`SCAN_FLOOR_BYTES`) — 100 MB: nothing smaller is listed by any group.
 - **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB (the
   default), 500 MB or 1 GB, that groups 3 and 4 list from; no other group follows it.

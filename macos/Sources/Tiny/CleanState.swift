@@ -103,6 +103,8 @@ final class CleanState {
     /// reads the line itself: `scanCancelled` stays set until the next operation, and a later failure (a preview, kept
     /// paths) must still warn.
     var stoppedScanSaid: Bool { scanCancelled && error?.message == CleanCopy.scanStoppedMessage }
+    /// The last scan that asked for other apps' containers ran without Full Disk Access, so core read none (`SandboxedAppsLine`).
+    private(set) var containersLeftOut = false
     /// How many places a scan checks; nil until known, and for good when the engine cannot say.
     private(set) var placeCount: Int?
     private(set) var preview: FfiPreview?
@@ -215,6 +217,9 @@ final class CleanState {
     /// Told what each finished run freed for good, as core measured it, and whether that is only an upper bound. The app hands it
     /// to `CleanStatsReporter`; everywhere else it does nothing.
     @ObservationIgnored var runFreed: @MainActor (_ bytes: UInt64, _ isUpperBound: Bool) -> Void = { _, _ in }
+    /// Full Disk Access is on, so a scan may read other apps' containers without macOS asking the person. Set by `AppState` on the whole
+    /// home's state; everywhere else none is read.
+    @ObservationIgnored var readsContainers: @MainActor () -> Bool = { false }
     /// Another state that follows the same Settings switches is busy: Smart Clean's folder state (
     /// FS9), shown or left while it scanned. The switches wait for it too, so a mode or idle-day change never lands under its scan, Clean
     /// or rule change. Set by `AppState`; everywhere else nothing else is busy.
@@ -487,6 +492,8 @@ final class CleanState {
         // Read once, so a scan and its result agree. Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
         let showsHeld = HeldCachesSwitch.isOn
         options.measureHeld = showsHeld && recordsLastScan
+        options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
+        options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
         let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
         options.everyPnpmStore = showsLeftovers
         options.headlessChrome = showsLeftovers
@@ -508,6 +515,7 @@ final class CleanState {
                 runOutcomes = runOutcomes?.removing(categories: replaced, candidates: dropped)
                 discoveryVersion += 1
                 discovery = found
+                if recordsLastScan, SandboxAndWebCaches.containerIDs.contains(where: replaced.contains) { containersLeftOut = !options.appContainers }
                 for id in options.categories.isEmpty ? found.categories.map(\.id) : Array(replaced) { scannedIdleDays[id] = Int(options.buildOutputSafeDays) }
                 scopeLedger.finish(covering: (options.categories.isEmpty ? Self.fullScanIDs : replaced)
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)

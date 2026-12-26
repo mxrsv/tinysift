@@ -33,6 +33,7 @@ struct BoardReviewSheetView: View {
         var emptyTrash: () -> Void = {}
         /// A held app's button: Quit, Stop or Scan, or Cancel while it works.
         var held: (SmartCleanHeldCaches.Line) -> Void = { _ in }
+        var sandboxed: (SandboxedAppsLine) -> Void = { _ in }
         /// The Full Disk Access guide, from the unread line.
         var allowAccess: () -> Void = {}
         /// The header's `Auto:` menu: a step picked, and Settings › Clean.
@@ -303,7 +304,8 @@ struct BoardReviewSheetView: View {
             ForEach(review.rows) { row in
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, adding: review.adding, held: actions.held, open: opened != nil, faded: fading == row.id, places: places,
+                BoardReviewRowView(row: row, locked: review.locked, adding: review.adding, held: actions.held,
+                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
                                    tick: { actions.tick(row.id) },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
@@ -513,6 +515,7 @@ private struct BoardReviewRowView<Items: View>: View {
     /// Another held line waits: this one's button does too.
     let adding: String?
     let held: (SmartCleanHeldCaches.Line) -> Void
+    let sandboxed: (SandboxedAppsLine) -> Void
     let open: Bool
     /// Its items fade out in place before the group closes for one below it.
     let faded: Bool
@@ -534,6 +537,11 @@ private struct BoardReviewRowView<Items: View>: View {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
                 SmartCleanLockedLineView(line: cache)
+            }
+            if let sandboxed = row.sandboxed {
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                    .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+                SandboxedAppsLineView(line: sandboxed, locked: locked ?? adding) { self.sandboxed(sandboxed) }
             }
             if open {
                 VStack(alignment: .leading, spacing: 0) {
@@ -670,7 +678,8 @@ struct BoardReviewSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
-                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil)
+                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil,
+                                          containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed)
             let heldTools = review.rows.flatMap(\.held).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
@@ -771,6 +780,13 @@ struct BoardReviewSheetHost: View {
             leaveFolder: { state.leaveSmartCleanFolder() },
             emptyTrash: { state.boardEmptyTrash() },
             held: { act(on: $0, in: clean) },
+            sandboxed: { line in
+                switch line {
+                case .allowAccess: state.permissions.showGuide(.fullDiskAccess)
+                // Only what that scan left out: every other result and tick stays.
+                case .scan: _ = clean.scan(categoryIDs: SandboxAndWebCaches.containerIDs)
+                }
+            },
             allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
             pickSchedule: { schedule in
                 if let alerts {

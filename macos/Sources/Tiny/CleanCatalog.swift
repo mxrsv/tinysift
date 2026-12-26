@@ -44,7 +44,27 @@ enum CleanCatalog {
     }
 
     /// The cards of each screen, in the order shown before a scan (after a scan they sort by size).
-    static let cards: [Screen: [Card]] = [
+    static var cards: [Screen: [Card]] { SandboxAndWebCachesSwitch.isOn ? withSandboxAndWebCaches : releasedCards }
+
+    /// `releasedCards` with what `SandboxAndWebCachesSwitch` adds. The cut-over moves these into that table.
+    static let withSandboxAndWebCaches: [Screen: [Card]] = {
+        var cards = releasedCards
+        cards[.cachesLogs] = (cards[.cachesLogs] ?? []).flatMap { old -> [Card] in
+            guard old.id == "user-caches" else { return [old] }
+            return [card(old.id, old.title, old.pill, old.tone, old.caption, old.categoryIDs + ["sandbox-caches"]),
+                    // No single app owns a shared folder, so none can be asked to quit: never ticked ahead.
+                    card("group-caches", "Shared App Caches", "Review first", .warn, "Caches that several apps of one developer share")]
+        }
+        cards[.filesTrash] = (cards[.filesTrash] ?? []).flatMap { old -> [Card] in
+            guard old.id == "browser-offline-data" else { return [old] }
+            // As a site's offline copy: it can hold what the person saved to read offline.
+            return [old, card("app-offline-data", "Offline App Data", "Your files", .warn, "Copies apps keep to work offline · moves to the Trash")]
+        }
+        return cards
+    }()
+
+    /// What a release offers; `scripts/export-site-metadata.mjs` reads this table.
+    static let releasedCards: [Screen: [Card]] = [
         .cachesLogs: [
             // Wave A (CE-A6): Electron apps' caches in Application Support join App Caches.
             card("user-caches", "App Caches", "Rebuilds itself", .ok, "Apps recreate these when needed", ["user-caches", "electron-app-caches"]),
@@ -111,6 +131,7 @@ enum CleanCatalog {
         "device-updates": "iPhone and iPad updates", "macos-installers": "macOS installers",
         "huggingface": "Hugging Face models", "lmstudio-models": "LM Studio models", "ollama-models": "Ollama models", "codex-runtimes": "Codex install leftovers", "codex-releases": "Codex old versions", "puppeteer": "Puppeteer browsers",
         "chat-caches": "Chat apps", "streaming-caches": "Streaming apps",
+        "sandbox-caches": "Sandboxed app caches", "group-caches": "Shared app caches", "app-offline-data": "Offline app data",
     ]
 
     /// Categories that show a size and Reveal in Finder but can never be selected or cleaned (SC3). `app-orphans` is listed
@@ -128,7 +149,7 @@ enum CleanCatalog {
     /// toolchains (I3), device updates and installers are not. Simulator runtimes no simulator used: only the Safe ones, those installed
     /// more than 90 days ago (`ticksSafeItemsOnly`).
     static let tickedAhead: Set<String> = [
-        "user-caches", "electron-app-caches", "browser-profiles", "browser-caches", "chat-caches", "streaming-caches", "user-logs",
+        "user-caches", "electron-app-caches", "sandbox-caches", "browser-profiles", "browser-caches", "chat-caches", "streaming-caches", "user-logs",
         "crash-reports", "agent-logs", "font-quicklook-caches",
         "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches", "vscode",
         "jetbrains", "xcode-derived", "xcode-caches", "xcode-previews", "homebrew", "ios-simulators", "simulator-devices", "agent-releases",
