@@ -102,6 +102,7 @@ import TinyEngine
             try await BoardSessionPopoverTests.run()
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()
+            try await SmartCleanScanListTests.run()
             try await GuidedCleanTests.run()
             try BoardReviewSummaryTests.run()
             try await BoardReviewTests.run()
