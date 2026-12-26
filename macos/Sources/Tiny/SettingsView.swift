@@ -134,7 +134,8 @@ struct SettingsView: View {
 
     private var content: some View {
         layout
-        // A kept-path dialog covers navigation too; changing sections cannot abandon an open rule operation.
+        // A kept-path dialog covers the sections too; changing sections cannot abandon an open rule operation. In the main window the
+        // `Board` tab waits while a rule is written (`BoardTopBarHost`).
         .protectionPanels(clean: clean, panel: $protectionPanel, focus: $protectionFocus)
         .font(.scaled(.body))
         .tint(Theme.accentFill)

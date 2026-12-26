@@ -40,11 +40,16 @@ extension AppState {
         mainTab = .settings
     }
 
-    func showBoard() { mainTab = .board }
+    /// A permission guide opened from Settings goes with it: the view that presents it is gone, and it would open again by itself on the
+    /// next visit.
+    func showBoard() {
+        if mainTab == .settings { permissions.dismiss(in: .settings) }
+        mainTab = .board
+    }
 
     /// A closed window opens again as a new one would: on the board, and Settings on its first section.
     func mainWindowClosed() {
-        mainTab = .board
+        showBoard()
         SettingsRoute.shared.section = nil
         SettingsRoute.shared.last = .initial
     }

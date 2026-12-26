@@ -48,10 +48,12 @@ import TinyEngine
         let (state, cleanup) = make()
         defer { cleanup() }
         state.showSettings(.clean) {}
+        state.permissions.showGuide(.fullDiskAccess, host: .settings)
         SettingsRoute.shared.last = .clean
         state.mainWindowClosed()
         try check(!state.settingsShowing && SettingsRoute.shared.section == nil && SettingsRoute.shared.last == .initial,
                   "the next open is the board, and Settings' first section")
+        try check(state.permissions.sheet == nil, "a guide opened from Settings goes with it")
     }
 
     private static func make() -> (AppState, () -> Void) {

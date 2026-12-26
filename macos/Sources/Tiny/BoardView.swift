@@ -173,6 +173,8 @@ private struct BoardTopBarHost: View {
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
                     openSettings: openSettings, tab: SettingsTabSwitch.isOn ? state.mainTab : nil,
+                    // A Kept rule being written says a refusal in its panel, which goes with Settings.
+                    boardWaits: state.settingsShowing && state.clean.protection.isWriting,
                     pickTab: { if $0 == .settings { openSettings() } else { state.showBoard() } },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
                     welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
@@ -840,6 +842,8 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// The picked tab (D280); nil draws no tabs, as with `SettingsTabSwitch` off.
     var tab: MainWindowTab? = nil
+    /// `Board` cannot be picked now.
+    var boardWaits = false
     var pickTab: (MainWindowTab) -> Void = { _ in }
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
@@ -862,8 +866,9 @@ private struct BoardTopBar: View {
                     .accessibilityHidden(tab == .settings)
             }
             if let tab {
-                LookSegmented(items: MainWindowTab.allCases.map { LookSegmented<MainWindowTab>.Item(id: $0, title: $0.rawValue) }, picked: tab,
-                              label: "Page", minWidth: BoardLayout.tabStep, compact: true, pick: pickTab)
+                LookSegmented(items: MainWindowTab.allCases.map {
+                    LookSegmented<MainWindowTab>.Item(id: $0, title: $0.rawValue, enabled: $0 != .board || !boardWaits)
+                }, picked: tab, label: "Page", minWidth: BoardLayout.tabStep, compact: true, pick: pickTab)
                     .fixedSize()
             }
         }

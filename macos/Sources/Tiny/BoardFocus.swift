@@ -35,6 +35,9 @@ private enum BoardFocusSpace {
 }
 
 private struct BoardArrowKeys: ViewModifier {
+    /// Off while Settings or an onboarding card stands over the board.
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.boardOpenTiles) private var openTiles
     @FocusState private var focused: String?
     @State private var frames: [String: CGRect] = [:]
 
@@ -48,6 +51,12 @@ private struct BoardArrowKeys: ViewModifier {
             .focusEffectDisabled()
             .focused($focused, equals: BoardFocusSpace.strips)
             .onAppear { focused = BoardFocusSpace.strips }
+            // Back from Settings the strips take the arrows again, as when the board opens; an open sheet keeps the keys. They are enabled
+            // only after this update.
+            .onChange(of: enabled) { _, on in
+                guard on, openTiles.isEmpty else { return }
+                Task { @MainActor in focused = BoardFocusSpace.strips }
+            }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
                 else { return .ignored }
