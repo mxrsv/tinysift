@@ -147,7 +147,7 @@ struct CleanCardsLiveEngine: CleanEngine {
     }
 }
 
-private extension FfiEvidence {
-    var isPrivateLooking: Bool { if case .sensitive = self { true } else { false } }
+extension FfiEvidence {
+    fileprivate var isPrivateLooking: Bool { if case .sensitive = self { true } else { false } }
 }
 #endif
