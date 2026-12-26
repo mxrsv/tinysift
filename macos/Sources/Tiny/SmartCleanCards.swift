@@ -106,6 +106,8 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// Recent Projects while `SmartCleanBuildOutputSwitch` is on: projects someone works in, listed last. The found figure counts only what
     /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
     var isInUse = false
+    /// No build gives back anything in it (`CleanState.comesBackChanged`), so its row must not say the next one does.
+    var isHardToGetBack = false
     var click = Click.open
 
     var isSelected: Bool { mark != .off }
@@ -265,6 +267,7 @@ enum SmartCleanCards {
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
                                                  isInUse: isInUse,
+                                                 isHardToGetBack: !isInUse && clicked.isEmpty && basis.isHardToGetBack(in: ids, part: entry.part),
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
         let cards = ranked.sorted {
@@ -313,12 +316,15 @@ enum SmartCleanCards {
     }
 
     /// SL8, HC29: when a Clean takes Recent Projects' items, the projects it names, largest first: "app, kit and 3 more rebuild on their
-    /// next install or build." A project is the folder holding the build output. One whose folders do not come back as they were is not named.
+    /// next install or build." A project is the folder holding the build output. While `SmartCleanBuildOutputSwitch` is on, one that loses a
+    /// folder no build gives back as it was is not named: that folder was ticked by itself, under words that say so.
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
+        let taken = categories.flatMap(\.candidates).filter { recent.contains($0.id) }
+        let changed = SmartCleanBuildOutputSwitch.isOn ? Set(taken.filter(CleanState.comesBackChanged).map { projectFolder(of: $0.path) }) : []
         var bytes: [String: UInt64] = [:]
-        for item in categories.flatMap(\.candidates) where recent.contains(item.id) && !CleanState.comesBackChanged(item) {
+        for item in taken where !changed.contains(projectFolder(of: item.path)) {
             bytes[projectName(of: item.path), default: 0] += item.sizeBytes
         }
         guard !bytes.isEmpty else { return nil }
@@ -331,10 +337,12 @@ enum SmartCleanCards {
 
     /// The project a build output folder belongs to: the folder holding it, or the one above `target` when core offers a Rust target's
     /// children because its `deploy/` holds a program keypair (CE-A2).
-    nonisolated static func projectName(of path: String) -> String {
+    nonisolated static func projectFolder(of path: String) -> URL {
         let holder = URL(fileURLWithPath: path).deletingLastPathComponent()
-        return holder.lastPathComponent == "target" ? holder.deletingLastPathComponent().lastPathComponent : holder.lastPathComponent
+        return holder.lastPathComponent == "target" ? holder.deletingLastPathComponent() : holder
     }
+
+    nonisolated static func projectName(of path: String) -> String { projectFolder(of: path).lastPathComponent }
 
     /// What the round button's Clean confirms (HC27, SL8): its items, the figure the button shows (the selected cards added up, HC32) and
     /// the projects Recent Projects takes.

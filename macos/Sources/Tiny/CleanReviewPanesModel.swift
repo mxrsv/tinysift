@@ -268,8 +268,10 @@ import TinyEngine
     /// beside, which keeps the rule every other project folder has.
     private static func projectFact(_ candidate: FfiCleanCandidate, now: Date) -> String? {
         let evidence = candidate.evidence, marks = CleanState.careMarks(candidate)
-        if marks.contains(.editedInside) { return ProjectsModel.whyUnticked(.editedInside) }
-        if marks.contains(.hardToRestore) { return ProjectsModel.whyUnticked(.hardToRestore) }
+        if let why: FfiUntickedReason = marks.contains(.editedInside) ? .editedInside : marks.contains(.hardToRestore) ? .hardToRestore : nil {
+            let project = evidence.contains(.workedIn) ? "in use" : evidence.contains(.notGitRepo) ? "not in git" : nil
+            return [ProjectsModel.whyUnticked(why), project].compactMap { $0 }.joined(separator: " · ")
+        }
         if evidence.contains(.workedIn) { return "In use by a running program" }
         if marks.contains(.jobMayNeedIt) { return ProjectsModel.whyUnticked(.jobMayNeedIt) }
         guard !evidence.contains(.venvMarker) else { return nil }

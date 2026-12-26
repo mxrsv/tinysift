@@ -200,7 +200,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         id = card.id
         name = card.name
         family = card.family
-        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
+        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
+            : card.isHardToGetBack ? SmartCleanBuildOutputCopy.hardToGetBack : entry.pill
         isInUse = card.isInUse
         groupClick = card.click
         outcomeWarns = entry.tone == .danger

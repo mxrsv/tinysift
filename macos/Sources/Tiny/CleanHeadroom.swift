@@ -269,6 +269,11 @@ struct CleanRemoval: Equatable {
         return (removal(of: all, scope: scope), groups.mapValues { removal(of: all, items: $0).totals })
     }
 
+    /// Every item a card's figure counts is one no build gives back as it was.
+    func isHardToGetBack(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Bool {
+        ownItems(in: categoryIDs, part: part).allSatisfy(CleanState.comesBackChanged)
+    }
+
     // MARK: Item sets
 
     private func ownItems(in ids: Set<String>, part: CleanBuildOutputPart = .idle) -> [FfiCleanCandidate] {

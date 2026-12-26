@@ -175,9 +175,11 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds what a scan leaves to the person though nobody works on it: its open row lists `Merged or idle`, `Not in git` and
   `Hard to get back`, each with its own tick (`BoardReviewItems.parts`). Core says a marked folder's project is idle with
-  `Evidence::IdleProject`; without it the folder stays in Recent Projects, whose click leaves it out as well. Only a line's tick, or a
+  `Evidence::IdleProject`; one in use stays in Recent Projects, whose click leaves it out as well. Only a line's tick, or a
   folder's own, takes the last two: the group's box and Select all never do, Select all is on without them, and in a group that holds nothing
   else the box opens and closes the row until something in it is ticked (`BoardReview.Row.opensToTick`), then clears it.
+  A group with nothing but such folders says `Hard to get back` in place of `Next build restores it` (`SmartCleanCard.isHardToGetBack`),
+  and the confirmation names no project that loses one as one that rebuilds (`rebuildNote`).
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

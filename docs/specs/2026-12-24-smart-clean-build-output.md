@@ -62,7 +62,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | Settings › Clean's `Build output is idle after` (7, 14 or 30 days) keeps deciding main checkouts. The 4 hours and the 1 day are fixed. | Agent's choice: no new setting |
 | A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git. The new rule must agree as well, so it is in use while a process works in its project or another checkout runs on it. | Agent's choice |
 | A folder's Smart Clean, which already has both groups, follows the same rule. | One rule in core |
-| Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
+| Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`), but one that also loses a folder no build gives back as it was. A group with nothing but such folders reads `Hard to get back`. | The approved picture; existing copy. The exceptions: review, 2026-12-26 |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
 | Select all leaves Recent Projects out; clearing it clears a hand tick there too. | Agent's choice: "not counted" would otherwise turn into 20 GB with one click |
 | Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name; agreed by the owner, 2026-12-26 |
@@ -80,15 +80,17 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | The project | Risk | Where it shows |
   | --- | --- | --- |
   | A process works in it, or git or a time could not be read | Review | Recent Projects |
+  | In git, and a background job may need the folder | Review | Recent Projects |
+  | Outside git or idle by one of the next lines, and no build gives the folder back as it was | Review | Project Output, `Hard to get back` |
   | Outside git | Review | Project Output, `Not in git` |
   | Linked worktree, merged, last activity over 4 hours ago | Safe | Project Output, `Merged or idle` |
   | Linked worktree, last activity over 1 day ago | Safe | Project Output, `Merged or idle` |
   | Main checkout, last activity over the chosen days ago | Safe | Project Output, `Merged or idle` |
-  | Any of these but the first, and no build gives the folder back as it was | Review | Project Output, `Hard to get back` |
   | Anything else | Review | Recent Projects |
 
 - Never offered, as today: a folder holding a file git tracks, or a program keypair.
-- Right before each item goes, `recheck_idle` judges the project again by the same rule, the working processes included. One that is in
+- Right before each item listed as idle goes, `recheck_idle` judges the project again by the same rule, the working processes included. What
+  the person ticked under `Not in git` or in Recent Projects goes as ticked, a virtualenv apart, whose project no process may work in. One that is in
   use again is skipped with "its project was used since the scan" and shows under Stayed.
 - Cancel and recovery: as every Smart Clean. A stopped run keeps what went before the stop.
 - States:
