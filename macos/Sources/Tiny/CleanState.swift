@@ -756,9 +756,10 @@ final class CleanState {
         }
     }
 
-    /// The preview takes build output that does not come back as it was (`comesBackChanged`), by itself or along with an item.
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv while `isVirtualenv` tells one
+    /// apart (behind `SmartCleanBuildOutputSwitch`), by itself or along with an item.
     var previewComesBackChanged: Bool {
-        let changed = Set(categories.flatMap(\.candidates).filter(Self.comesBackChanged).map(\.id))
+        let changed = Set(categories.flatMap(\.candidates).filter { Self.comesBackChanged($0) || Self.isVirtualenv($0) }.map(\.id))
         return preview?.items.contains { item in
             changed.contains(item.candidateId) || item.covers.contains { changed.contains($0.candidateId) }
         } == true

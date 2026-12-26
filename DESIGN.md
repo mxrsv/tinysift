@@ -872,6 +872,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) sit indented under it, their ticks in one column under its symbol; a row that
   cannot be ticked has a lock in the tick's place and says why on hover and keyboard focus; a row's state is gray words, no dot (D114; scenes `board-projects*`).
+  Under an open project's folder that core leaves unticked, neither kept nor in use, the line that says why is in the value colour, not caption gray, so it reads before
+  the lines that say how a folder comes back (owner, 2026-12-26; scene `board-projects-reasons`).
   A tool sheet whose rows have nothing to open draws no chevron and keeps its column; a row that cannot be ticked shows a lock, or
   nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
   what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again
