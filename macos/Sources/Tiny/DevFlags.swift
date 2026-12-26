@@ -44,6 +44,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case cleanHighlight = "TinyDevCleanHighlight"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
+    /// Settings as a tab of the main window (`SettingsTabSwitch`).
+    case settingsTab = "TinyDevSettingsTab"
     /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
     case scanEverything = "TinyDevScanEverything"
 
@@ -71,6 +73,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .cleanHighlight: "Smart Clean Highlight"
         case .smartCleanScanList: "Smart Clean Scan List"
+        case .settingsTab: "Settings Tab"
         case .scanEverything: "Scan Everything"
         }
     }
