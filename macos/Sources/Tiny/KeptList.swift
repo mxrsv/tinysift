@@ -73,10 +73,22 @@ struct KeptList: Codable, Equatable, Sendable {
 
     /// The Projects list, whatever its chip shows: each project's folder, its output and what its Clean could take.
     @MainActor static func rows(of projects: ProjectsState) -> [Row] {
-        ProjectsModel.rows(projects.shownProjects, ticked: [], filter: .all, worktrees: projects.attached)
-            .filter { $0.bytes > 0 }.enumerated().map { index, row in
-                Row(id: index, name: row.name, reason: BoardProjectsSheet.caption(row), path: row.id, bytes: row.bytes)
-            }
+        rows(of: ProjectsModel.rows(projects.shownProjects, ticked: [], filter: .all, worktrees: projects.attached))
+    }
+
+    /// A row counts what the tile's figure does (`ProjectsModel.totals`): the project's build folders and the worktrees that can be
+    /// ticked under it. It says how many worktrees are in its size, never how many were ticked: a kept list ticks nothing.
+    static func rows(of projects: [ProjectsModel.Row]) -> [Row] {
+        let sized = projects.map { project in
+            let worktrees = project.worktrees.filter { !$0.locked && ($0.bytes ?? 0) > 0 }
+            let count = worktrees.isEmpty ? "" : " · \(worktrees.count) worktree\(worktrees.count == 1 ? "" : "s")"
+            return (project: project, reason: project.detail + count, bytes: worktrees.reduce(project.bytes) { $0 + ($1.bytes ?? 0) })
+        }
+        let order = sized.enumerated().filter { $0.element.bytes > 0 }
+            .sorted { a, b in a.element.bytes != b.element.bytes ? a.element.bytes > b.element.bytes : a.offset < b.offset }
+        return order.enumerated().map { index, item in
+            Row(id: index, name: item.element.project.name, reason: item.element.reason, path: item.element.project.id, bytes: item.element.bytes)
+        }
     }
 
     // MARK: What is still there

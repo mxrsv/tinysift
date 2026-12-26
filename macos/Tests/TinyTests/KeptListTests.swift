@@ -19,10 +19,11 @@ import TinyEngine
         try await staleDamagedAndForeignFilesAreDeleted()
         try await resetDeletesEveryListAndFigure()
         try await theFileHoldsOnlyWhatARowDrawsForThePersonAlone()
+        try aProjectsRowCountsTheWorktreesItsFigureDoes()
         try theLargest500RowsStayInTheirOrder()
         try onlyAPathThatIsGoneIsLeftOut()
         try await switchedOffItKeepsNothingAndDeletesWhatWasKept()
-        print("PASS: 11 kept list checks (a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
+        print("PASS: 12 kept list checks (a project's row counts its worktrees that are not locked, a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
               + "scan and after a stop or a failure, a new scan replaces them and an empty one drops them, a stale, damaged or foreign file is "
               + "deleted, Reset deletes all and a later tick writes none back, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
               + "off keeps nothing)")
@@ -36,7 +37,7 @@ import TinyEngine
 
     /// One Mac: its preferences and its folder outlive each `launch`, as they do the app.
     @MainActor private final class Rig {
-        let suite = "tiny-kept-lists-\(UUID().uuidString)"
+        let suite = "tinysift-kept-lists-\(UUID().uuidString)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-kept-lists-\(UUID().uuidString)")
         let clock = Clock()
         let clean = FakeCleanEngine(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
@@ -294,6 +295,28 @@ import TinyEngine
         try check(values.isExcludedFromBackup == true, "left out of backups")
         let browsers = try String(contentsOf: rig.store.file(.browsers), encoding: .utf8)
         try check(!browsers.contains("me@example.com") && !browsers.contains("\"path\""), "no account and no path of a browser: \(browsers)")
+    }
+
+    /// Behavior 4: a row holds what the tile's figure does. Worktrees that can be ticked count, a locked or unmeasured one does not, and
+    /// the largest row comes first with them in it.
+    private static func aProjectsRowCountsTheWorktreesItsFigureDoes() throws {
+        func worktree(_ id: String, _ bytes: UInt64?, locked: Bool = false) -> ProjectsModel.WorktreeRow {
+            ProjectsModel.WorktreeRow(id: id, project: "p", repo: "p", title: id, tool: nil, status: "", lockReason: locked ? "Used today" : nil,
+                                      bytes: bytes, locked: locked, unmeasurable: false, ticked: false)
+        }
+        func project(_ name: String, _ bytes: UInt64, _ worktrees: [ProjectsModel.WorktreeRow]) -> ProjectsModel.Row {
+            ProjectsModel.Row(id: "/c/\(name)", name: name, detail: "~/c/\(name)", when: "", mark: .sleeping, kinds: "", bytes: bytes, tickedBytes: 0,
+                              tick: .off, candidateIDs: [], worktrees: worktrees, sleeping: true)
+        }
+        let rows = KeptList.rows(of: [
+            project("plain", 500, []),
+            project("both", 300, [worktree("a", 400), worktree("b", 200), worktree("c", 9_000, locked: true), worktree("d", nil)]),
+            project("trees", 0, [worktree("e", 100)]),
+            project("locked", 0, [worktree("f", 700, locked: true)]),
+        ])
+        try check(rows.map(\.name) == ["both", "plain", "trees"] && rows.map(\.bytes) == [900, 500, 100] && rows.map(\.id) == [0, 1, 2],
+                  "what each could take, largest first: \(rows)")
+        try check(rows.map(\.reason) == ["~/c/both · 2 worktrees", "~/c/plain", "~/c/trees · 1 worktree"], "and how many are in it: \(rows.map(\.reason))")
     }
 
     private static func theLargest500RowsStayInTheirOrder() throws {
