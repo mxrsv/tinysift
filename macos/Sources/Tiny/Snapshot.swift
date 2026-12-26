@@ -73,6 +73,8 @@ extension Main {
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
+             boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
+             boardReviewOfflineApps = "board-review-offline-apps",
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
@@ -88,7 +90,7 @@ extension Main {
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
-             boardLargeFilesFromDisk = "board-large-files-from-disk",
+             boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesLeftOut = "board-large-files-left-out",
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",

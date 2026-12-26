@@ -10,6 +10,7 @@
 
 pub mod app_version;
 pub mod archive_beside;
+mod build_folders;
 mod copies;
 pub(crate) mod discovery;
 pub mod elsewhere;
@@ -21,6 +22,8 @@ pub mod move_run;
 mod name_match;
 pub mod owned;
 pub(crate) mod package_dir;
+pub mod packages;
+pub mod repos;
 mod row_words;
 pub mod undo;
 pub mod video_facts;
@@ -46,6 +49,7 @@ pub use installers::{
     scan_installers, scan_installers_above, InstallerRoots, InstallerScan, INSTALLER_EXTENSIONS,
     INSTALLER_MIN_BYTES,
 };
+pub use packages::PackageStamp;
 
 /// How sure a removal is (GR1), in the order the groups are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +121,12 @@ pub struct LargeFile {
     /// The site the file was downloaded from (its where-from attribute),
     /// for the rows whose reason states it (groups 3 and 4).
     pub downloaded_from: Option<String>,
+    /// When it last changed, for the age filter; group 5 keeps its own date
+    /// in `elsewhere`.
+    pub changed: Option<SystemTime>,
+    /// Set for a document package (LW4): what it held at the scan. It moves
+    /// only while it holds the same.
+    pub package: Option<PackageStamp>,
 }
 
 /// The facts behind a "Remove these elsewhere" row. `LargeFile::matched_app`
@@ -177,3 +187,6 @@ mod copies_tests;
 
 #[cfg(test)]
 mod boundary_tests;
+
+#[cfg(test)]
+mod wide_tests;

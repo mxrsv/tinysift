@@ -359,6 +359,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
@@ -564,6 +565,7 @@ SOURCES=(
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
   "$ROOT/macos/Sources/Tiny/LargeFilesFilter.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesWider.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesPageStatus.swift"
   # Large Files' hub while the page has no list: each state's ring, words, actions and foot
   "$ROOT/macos/Sources/Tiny/LookLargeFilesHubModel.swift"
@@ -745,6 +747,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LargeFilesWiderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
@@ -822,6 +825,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \

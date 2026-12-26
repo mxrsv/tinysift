@@ -119,12 +119,25 @@ impl World {
         options: &FfiDuplicatesOptions,
         listener: &Listener,
     ) -> FfiDuplicatesScan {
+        self.scan_beside(within, options, &[], listener)
+    }
+
+    fn scan_beside(
+        &self,
+        within: Option<&Path>,
+        options: &FfiDuplicatesOptions,
+        drives: &[DriveFolder],
+        listener: &Listener,
+    ) -> FfiDuplicatesScan {
         self.session
             .scan_duplicates_in(
                 &self.home,
                 within,
                 1,
-                options,
+                &Asked {
+                    options: options.clone(),
+                    drives: drives.to_vec(),
+                },
                 &CancellationToken::default(),
                 listener,
             )
@@ -472,7 +485,7 @@ fn a_second_duplicates_scan_is_busy_while_one_runs() {
         &world.home,
         None,
         1,
-        &FfiDuplicatesOptions::default(),
+        &Asked::default(),
         &CancellationToken::default(),
         &Listener::default(),
     );
@@ -487,6 +500,7 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
         include_str!("records.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/mod.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/matcher.rs"),
+        include_str!("../../../tiny-core/src/clean/duplicates/drives.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/figures.rs"),
         include_str!("../../../tiny-core/src/clean/duplicates/folders.rs"),
         include_str!("../../../tiny-core/src/clean/folder_listing.rs"),
@@ -498,6 +512,98 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
             assert!(!source.contains(banned), "{banned} in duplicates code");
         }
     }
+}
+
+#[test]
+fn a_copy_in_icloud_drive_is_marked_and_can_move() {
+    let world = World::new();
+    let kept = world.file("Documents/a.pdf", 1);
+    let synced = world.file(
+        "Library/Mobile Documents/com~apple~CloudDocs/Downloads/a.pdf",
+        1,
+    );
+    let options = FfiDuplicatesOptions {
+        icloud_drive: true,
+        ..Default::default()
+    };
+    let scan = world.scan_for(None, &options, &Listener::default());
+    let group = &scan.groups[0];
+    assert!(member(group, &synced).in_icloud_drive);
+    assert!(!member(group, &kept).in_icloud_drive);
+    let preview = world
+        .session
+        .duplicates_preview(vec![all_copies(group)])
+        .unwrap();
+    assert_eq!(world.run(&preview.preview_id).unwrap().moved_count, 1);
+    assert!(kept.exists() && !synced.exists());
+    // A scan of one folder stays in it.
+    let folder = world.home.join("Documents");
+    assert!(world
+        .scan_for(Some(&folder), &options, &Listener::default())
+        .groups
+        .is_empty());
+}
+
+#[test]
+fn a_copy_on_another_drive_is_named_and_never_moved() {
+    use std::os::unix::fs::MetadataExt;
+    let world = World::new();
+    let near = world.file("Movies/w.mov", 1);
+    world.file("../T7/Backup/w.mov", 1);
+    let mount = world.home.with_file_name("T7");
+    let far = mount.join("Backup/w.mov");
+    let drive = Drive {
+        device: fs::metadata(&mount).unwrap().dev(),
+        name: "T7".into(),
+        total: 0,
+        used: None,
+        mount: mount.clone(),
+    };
+    let picked = |path: &Path| {
+        on_drives(
+            &[path.to_string_lossy().into_owned()],
+            std::slice::from_ref(&drive),
+        )
+    };
+    assert!(picked(&world.home).is_err());
+    let drives = picked(&mount).unwrap();
+    let scan = |within: Option<&Path>| {
+        let options = FfiDuplicatesOptions::default();
+        world.scan_beside(within, &options, &drives, &Listener::default())
+    };
+    assert!(scan(Some(&world.home.join("Movies"))).groups.is_empty());
+    let scan = scan(None);
+    let group = &scan.groups[0];
+    assert_eq!((group.frees_bytes, &*group.keep_reason), (0, "on_this_mac"));
+    let copy = member(group, &far);
+    assert_eq!(copy.drive.as_deref(), Some("T7"));
+    assert!(copy.may_be_backup);
+    assert_eq!(copy.lock, Some(FfiDuplicateLock::OnAnotherDrive));
+    let kept = member(group, &near);
+    assert_eq!((kept.drive.as_deref(), kept.may_be_backup), (None, false));
+    let pick = |keeper: &FfiDuplicateMember, goes: &FfiDuplicateMember| {
+        world
+            .session
+            .duplicates_preview(vec![FfiDuplicatesSelection {
+                group_id: group.id.clone(),
+                keeper_id: keeper.id.clone(),
+                member_ids: vec![goes.id.clone()],
+            }])
+    };
+    assert!(matches!(
+        pick(kept, copy),
+        Err(FfiError::InvalidInput { .. })
+    ));
+    // The drive's copy stays instead; without it the home's does not move.
+    let preview = pick(copy, kept).unwrap();
+    let away = mount.with_file_name("unplugged");
+    fs::rename(&mount, &away).unwrap();
+    assert_eq!(world.run(&preview.preview_id).unwrap().moved_count, 0);
+    assert!(near.exists());
+    fs::rename(&away, &mount).unwrap();
+    let preview = pick(copy, kept).unwrap();
+    assert_eq!(world.run(&preview.preview_id).unwrap().moved_count, 1);
+    assert!(!near.exists() && far.exists());
 }
 
 mod folder_groups {
@@ -515,6 +621,7 @@ mod folder_groups {
         fn scan_folders(&self) -> FfiDuplicatesScan {
             let options = FfiDuplicatesOptions {
                 identical_folders: true,
+                ..Default::default()
             };
             self.scan_for(None, &options, &Listener::default())
         }

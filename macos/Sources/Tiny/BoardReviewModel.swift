@@ -49,6 +49,8 @@ struct BoardReview: Equatable {
         let inUse: String?
         /// What open apps hold back of it (`SmartCleanHeldCaches`), under its line.
         var held: [SmartCleanHeldCaches.Line] = []
+        /// The last scan left sandboxed apps out of it.
+        var sandboxed: SandboxedAppsLine?
         /// What the scan measured in it and does not offer (`SmartCleanLockedCaches`), under the held lines.
         var locked: [SmartCleanLockedCaches.Line] = []
         /// Everything of it is held back or locked: its box is off and there is nothing to open.
@@ -59,7 +61,10 @@ struct BoardReview: Equatable {
         /// Its items open inside the row (D80); a kept scan's row has none to show.
         var discloses: Bool { check != nil && !heldOnly }
         /// Why its box is off when `heldOnly`.
-        var heldOnlyReason: String { held.isEmpty ? SmartCleanLockedCaches.lockedOnlyReason : BoardReview.heldOnlyReason }
+        var heldOnlyReason: String {
+            if !held.isEmpty { return BoardReview.heldOnlyReason }
+            return sandboxed != nil ? SandboxedAppsLine.onlyReason : SmartCleanLockedCaches.lockedOnlyReason
+        }
     }
 
     enum Body: Equatable {
@@ -227,11 +232,12 @@ struct BoardReview: Equatable {
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
                                 xcode: XcodePresence = .system, folder: String? = nil,
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
-                                adding: String? = nil) -> BoardReview {
+                                adding: String? = nil, containersReadable: Bool = false) -> BoardReview {
         let held = HeldCachesSwitch.isOn
             ? SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
         let locked = SmartCleanLockedCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards)
-        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held, locked: locked)
+        var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, held: held, locked: locked,
+                           sandboxed: SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: containersReadable))
         if let adding, review.body == .groups {
             review.adding = adding
             review.cleanHeld = adding
@@ -249,7 +255,7 @@ struct BoardReview: Equatable {
 
     @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence,
                                          folder: String?, held: [String: [SmartCleanHeldCaches.Line]],
-                                         locked: [String: [SmartCleanLockedCaches.Line]]) -> BoardReview {
+                                         locked: [String: [SmartCleanLockedCaches.Line]], sandboxed: SandboxedAppsLine?) -> BoardReview {
         let status = SmartCleanStatus.of(clean)
         let age = clean.lastScan.map { "scanned \($0.age(at: now))" }
         switch status.mode {
@@ -261,7 +267,7 @@ struct BoardReview: Equatable {
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
-            if results.rows.isEmpty, held.isEmpty, locked.isEmpty {
+            if results.rows.isEmpty, held.isEmpty, locked.isEmpty, scanning || sandboxed == nil {
                 let emptyLead = folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing
                 var review = BoardReview(body: scanning ? .scanning : .nothing,
                                          subtitle: scanning ? BoardTileContent.scanning : [emptyLead, age].compactMap { $0 }.joined(separator: " · "),
@@ -290,8 +296,22 @@ struct BoardReview: Equatable {
                 review.heldLine = nil
             }
             review.place(held, locked, categories: clean.heldCategories, entries: clean.smartCards)
+            if let sandboxed { review.place(sandboxed, entries: clean.smartCards) }
             return review
         }
+    }
+
+    /// Puts the line about sandboxed apps in App Caches, under its row or as a row of its own when nothing else of it was found.
+    @MainActor private mutating func place(_ sandboxed: SandboxedAppsLine, entries: [CleanCatalog.SmartEntry]) {
+        let id = SandboxedAppsLine.cardID
+        guard let card = entries.first(where: { $0.card.id == id })?.card else { return }
+        if !rows.contains(where: { $0.id == id }) {
+            rows.append(Row(id: id, name: CleanCatalog.cardNames[id] ?? card.title, symbol: SmartCleanGroupSymbol.of(id), pill: card.pill,
+                            pillWarns: card.tone == .danger, figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil, heldOnly: true))
+        }
+        for index in rows.indices where rows[index].id == id { rows[index].sandboxed = sandboxed }
+        empty.removeAll { $0.id == id }
+        emptySections = emptySections.compactMap { $0.without(id) }
     }
 
     /// Puts the held and locked lines in their groups: under the row a group has, or as a row of its own after the others when that is all
@@ -325,6 +345,7 @@ struct BoardReview: Equatable {
             let cause: BoardReviewGap.Cause? = switch card.reason {
             case .unread: .unread
             case .needsAccess: .needsAccess
+            case .leftOut(let apps): .leftOut(apps)
             case .held(let process): .held(app: appName(process), process: process)
             case .failed: .failed
             case .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: nil
@@ -349,7 +370,7 @@ struct BoardReview: Equatable {
             case .nothingFound, .nothingToClean: .nothing
             case .cleaned: .cleaned
             case .needsAdministrator: .administrator
-            case .unread, .needsAccess, .held, .failed: nil
+            case .unread, .needsAccess, .leftOut, .held, .failed: nil
             }
             guard let reason, !missed.contains(card.id) else { return nil }
             return (id: card.id, name: card.name, reason: reason)

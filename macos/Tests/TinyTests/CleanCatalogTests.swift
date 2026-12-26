@@ -74,7 +74,8 @@ import Foundation
     }
 
     private static func tickedAheadFollowsTheRule() throws {
-        try check(C.tickedAhead.isSubset(of: C.offeredIDs), "only offered categories are ticked ahead")
+        // `sandbox-caches` is offered only while its switch is on (`SandboxAndWebCachesTests`).
+        try check(C.tickedAhead.subtracting(["sandbox-caches"]).isSubset(of: C.offeredIDs), "only offered categories are ticked ahead")
         let files = (C.cards[.filesTrash] ?? []).flatMap(\.categoryIDs)
         try check(C.tickedAhead.isDisjoint(with: files), "nothing in Files & Trash is ticked ahead (personal files)")
         let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives", "xcode-devicesupport",
