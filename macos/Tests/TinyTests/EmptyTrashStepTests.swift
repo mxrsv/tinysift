@@ -233,6 +233,11 @@ import TinyEngine
         let asked = await trash.asked
         try check(!asked.isEmpty && asked.allSatisfy { $0 == state.clean.runRecorder.current?.startedAt }, "asked for the run's start: \(asked)")
         try check(state.boardResult(now: Date())?.trashOlder != nil, "the sheet says it")
+        let (blind, blindEngine, blindCleanup) = await make(storage: OlderTrashEngine(older: nil))
+        defer { blindCleanup() }
+        _ = try await clean(blind, blindEngine, moved)
+        await blind.readOlderTrash()
+        try check(blind.boardResult(now: Date())?.trashOlder?.title == BoardResult.mayHoldOlderTitle, "a Trash that cannot be read is not called this clean's alone")
         let other = OlderTrashEngine()
         let (freed, freedEngine, freedCleanup) = await make(storage: other)
         defer { freedCleanup() }
@@ -244,13 +249,15 @@ import TinyEngine
 
     private actor OlderTrashEngine: StorageEngine {
         private(set) var asked: [Date] = []
+        let older: FfiTrashOlder?
+        init(older: FfiTrashOlder? = FfiTrashOlder(items: 1, bytes: 500, incomplete: false)) { self.older = older }
         func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport {
             throw FfiError.Unsupported(detail: "no scan")
         }
         func diskCapacity() async -> FfiDiskCapacity? { nil }
         func trashOlder(than date: Date) async -> FfiTrashOlder? {
             asked.append(date)
-            return FfiTrashOlder(items: 1, bytes: 500, incomplete: false)
+            return older
         }
     }
 
