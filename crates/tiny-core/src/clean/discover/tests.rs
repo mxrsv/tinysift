@@ -436,6 +436,65 @@ mod checked {
     }
 
     #[test]
+    fn every_event_says_where_each_category_stands_in_scan_order() {
+        use std::sync::Mutex;
+        let root = fixture_root("places");
+        let missing = std::env::temp_dir().join("tiny-discover-places-missing");
+        let mut broken = Fixture::new("broken", &root);
+        broken.fail = true;
+        let mut open = Fixture::new("open", &root);
+        open.app = Some("Slack");
+        // "twin" lists what "first" already counted.
+        let providers: Vec<Box<dyn CleanProvider>> = vec![
+            Box::new(Fixture::new("first", &root)),
+            Box::new(Fixture::new("twin", &root)),
+            Box::new(Fixture::new("empty", &missing)),
+            Box::new(broken),
+            Box::new(open),
+        ];
+        let events = Mutex::new(Vec::new());
+        let record = |p: crate::progress::Progress| events.lock().unwrap().push(p);
+        let probe = MockChecker::with_running(["Slack"]);
+        let ctx = ScanContext::new(None, &probe);
+        discover_checked(&providers, &ctx, Some(&record));
+        let events = events.into_inner().unwrap();
+        let ids = ["first", "twin", "empty", "broken", "open"];
+        for (done, event) in events.iter().enumerate() {
+            assert!(event.places.iter().map(|p| p.category.as_str()).eq(ids));
+            for (index, place) in event.places.iter().enumerate() {
+                assert_eq!(
+                    place.found_bytes.is_some(),
+                    index < done,
+                    "{done} {place:?}"
+                );
+            }
+        }
+        let last = events.last().unwrap();
+        let sum: u64 = last.places.iter().filter_map(|p| p.found_bytes).sum();
+        assert_eq!(Some(sum), last.found_bytes);
+        assert!(sum > 0 && last.places[0].found_bytes == Some(sum));
+        // Only "empty" may be called empty: "twin" holds counted files, and the others were not read.
+        let more: Vec<bool> = last.places.iter().map(|p| p.more).collect();
+        assert_eq!(more, [false, true, false, true, true]);
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn a_category_left_out_of_the_figure_is_not_called_empty() {
+        use std::sync::Mutex;
+        let root = fixture_root("places-uncounted");
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("asked", &root))];
+        let last = Mutex::new(None);
+        let record = |p: crate::progress::Progress| *last.lock().unwrap() = Some(p);
+        let ctx = ScanContext::unchecked();
+        discover_checked_counting(&providers, &ctx, Some(&record), &|_| false);
+        let last = last.into_inner().unwrap().unwrap();
+        assert_eq!(last.places[0].found_bytes, Some(0));
+        assert!(last.places[0].more);
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
     fn a_category_that_finds_nothing_is_still_reported() {
         let missing = std::env::temp_dir().join("tiny-discover-nothing-here-missing");
         let providers: Vec<Box<dyn CleanProvider>> =

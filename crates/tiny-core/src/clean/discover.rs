@@ -22,6 +22,7 @@ use super::scan_context::{LockedCache, ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
 use crate::options::CleanOptions as CleanOpts;
+use crate::progress::ScanPlace;
 use crate::runner::CommandRunner;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -459,7 +460,7 @@ fn discover_each(
 ) -> Discovering {
     let total = providers.len() as u64;
     let mut categories = Vec::new();
-    let mut so_far = FoundSoFar::default();
+    let mut so_far = FoundSoFar::new(providers);
     let mut sent = false;
     for (index, provider) in providers.iter().enumerate() {
         if ctx.is_cancelled() {
@@ -488,6 +489,9 @@ fn discover_each(
                 cancelled: true,
             };
         }
+        // An open app's folders are named here and sized later, so the category's
+        // figure is not all it holds.
+        let mut holds_back = false;
         let outcome = match outcome {
             Some(Ok(items)) => {
                 let protected = |path: &Path| {
@@ -496,6 +500,7 @@ fn discover_each(
                 };
                 let mut folders = std::mem::take(&mut findings.held);
                 folders.retain(|path, _| protected(path).is_none());
+                holds_back = !folders.is_empty();
                 let held = if ctx.measures_held() {
                     if !folders.is_empty() {
                         sent = true;
@@ -509,9 +514,20 @@ fn discover_each(
                 found(items, findings, held, protected)
             }
             Some(Err(outcome)) => outcome,
-            None => continue,
+            None => {
+                so_far.skip(index);
+                continue;
+            }
         };
-        so_far.add(provider.id(), &outcome, counts(provider.as_ref()));
+        let missing_tool =
+            matches!(outcome, CategoryOutcome::Unavailable { .. }) && !provider.available();
+        so_far.add(
+            index,
+            &outcome,
+            counts(provider.as_ref()),
+            holds_back,
+            missing_tool,
+        );
         // Empty categories stay: the desktop lists what was checked and found nothing.
         categories.push(CheckedCategory {
             id: provider.id().to_string(),
@@ -533,23 +549,79 @@ fn discover_each(
 /// progress. A path listed by several categories counts once; a path inside
 /// another listed path counts in both, so this can exceed what a Clean
 /// would free.
-#[derive(Default)]
 struct FoundSoFar {
     bytes: u64,
     paths: std::collections::HashSet<PathBuf>,
     last_category: Option<String>,
+    /// One per provider, in scan order.
+    places: Vec<ScanPlace>,
 }
 
 impl FoundSoFar {
-    fn add(&mut self, id: &str, outcome: &CategoryOutcome, counted: bool) {
-        if let CategoryOutcome::Found { items, .. } = outcome {
-            for checked in items.iter().filter(|_| counted) {
-                if self.paths.insert(checked.item.path.clone()) {
-                    self.bytes = self.bytes.saturating_add(checked.item.size);
-                }
-            }
+    fn new(providers: &[Box<dyn CleanProvider>]) -> Self {
+        let places = providers
+            .iter()
+            .map(|provider| ScanPlace {
+                category: provider.id().to_string(),
+                found_bytes: None,
+                more: false,
+            })
+            .collect();
+        Self {
+            bytes: 0,
+            paths: std::collections::HashSet::new(),
+            last_category: None,
+            places,
         }
-        self.last_category = Some(id.to_string());
+    }
+
+    /// The category at `index` does not apply on this Mac: read, and empty.
+    fn skip(&mut self, index: usize) {
+        self.places[index].found_bytes = Some(0);
+    }
+
+    /// `holds_back`: an open app keeps some of the category's folders.
+    /// `missing_tool`: the category's tool is not on this Mac, so there is
+    /// nothing of it to find.
+    fn add(
+        &mut self,
+        index: usize,
+        outcome: &CategoryOutcome,
+        counted: bool,
+        holds_back: bool,
+        missing_tool: bool,
+    ) {
+        let before = self.bytes;
+        let mut more = holds_back;
+        match outcome {
+            CategoryOutcome::Found {
+                items,
+                unreadable,
+                refused,
+                locked,
+                ..
+            } => {
+                for checked in items {
+                    if counted && self.paths.insert(checked.item.path.clone()) {
+                        self.bytes = self.bytes.saturating_add(checked.item.size);
+                        more |= checked.unreadable.is_some();
+                    } else {
+                        more = true;
+                    }
+                }
+                more |= !unreadable.is_empty()
+                    || !locked.is_empty()
+                    || refused
+                        .iter()
+                        .any(|(_, reason)| refusal_needs_access(reason));
+            }
+            CategoryOutcome::Unavailable { .. } => more |= !missing_tool,
+            CategoryOutcome::AppRunning { .. } | CategoryOutcome::Failed { .. } => more = true,
+        }
+        let place = &mut self.places[index];
+        place.found_bytes = Some(self.bytes - before);
+        place.more = more;
+        self.last_category = Some(place.category.clone());
     }
 
     fn report(
@@ -568,6 +640,7 @@ impl FoundSoFar {
             self.bytes,
             self.last_category.as_deref(),
             current,
+            &self.places,
         );
     }
 }

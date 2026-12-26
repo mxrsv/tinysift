@@ -159,6 +159,26 @@ impl From<tiny_core::error::Error> for FfiError {
     }
 }
 
+/// One category of a running scan.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiScanPlace {
+    pub category: String,
+    /// What the category added to the scan's `found_bytes`; `None` until it is read.
+    pub found_bytes: Option<u64>,
+    /// The category holds, or may hold, something `found_bytes` leaves out.
+    pub more: bool,
+}
+
+impl From<tiny_core::progress::ScanPlace> for FfiScanPlace {
+    fn from(place: tiny_core::progress::ScanPlace) -> Self {
+        Self {
+            category: place.category,
+            found_bytes: place.found_bytes,
+            more: place.more,
+        }
+    }
+}
+
 /// Progress update for the call that started the operation.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiProgress {
@@ -172,6 +192,10 @@ pub struct FfiProgress {
     pub category: Option<String>,
     /// Scan only: the ID of the category being scanned now; `None` once all are done.
     pub current_category: Option<String>,
+    /// Scan only: every category this scan reads, in the order it reads them.
+    /// Each event carries them all, so a client that misses one loses nothing.
+    #[uniffi(default = [])]
+    pub places: Vec<FfiScanPlace>,
 }
 
 impl From<tiny_core::progress::Progress> for FfiProgress {
@@ -184,6 +208,7 @@ impl From<tiny_core::progress::Progress> for FfiProgress {
             found_bytes: progress.found_bytes,
             category: progress.category,
             current_category: progress.current_category,
+            places: progress.places.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -225,6 +250,11 @@ mod tests {
             found_bytes: Some(7),
             category: Some("xcode-derived".into()),
             current_category: Some("npm".into()),
+            places: vec![tiny_core::progress::ScanPlace {
+                category: "xcode-derived".into(),
+                found_bytes: Some(7),
+                more: true,
+            }],
         };
         assert_eq!(
             FfiProgress::from(progress),
@@ -236,6 +266,11 @@ mod tests {
                 found_bytes: Some(7),
                 category: Some("xcode-derived".into()),
                 current_category: Some("npm".into()),
+                places: vec![FfiScanPlace {
+                    category: "xcode-derived".into(),
+                    found_bytes: Some(7),
+                    more: true,
+                }],
             }
         );
     }

@@ -31,10 +31,13 @@ import TinyEngine
                   && (first.middleCaption! as NSString).size(withAttributes: [.font: font]).width <= room,
                   "where the words do not fit, the place and the count do, beside Stop: \(String(describing: first.middleCaption))")
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
-        try check(first.graphic == .stop && first.target == .smartCleanStop && first.spoken.contains(BoardTileContent.stop),
+        try check(first.graphic == .stop && first.target == .smartCleanStop && (!first.clicksOnButton || first.spoken.contains(BoardTileContent.stop)),
                   "the arrow becomes Stop, and the tile stops the scan")
-        // D265: a click beside Stop leaves the scan running.
-        try check(first.clicksOnButton, "only the round Stop takes a click")
+        // D265: a click beside Stop leaves the scan running. (`SmartCleanScanListTests`: with D280 on it opens the sheet.)
+        SmartCleanScanListSwitch.override = false
+        defer { SmartCleanScanListSwitch.override = nil }
+        try check(BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart.clicksOnButton,
+                  "only the round Stop takes a click")
         let area = BoardLayout.buttonFrame(in: CGSize(width: first.width.points, height: BoardLayout.tileHeight))
         try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileSideInset
                   && area.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "and that is where it is drawn: \(area)")

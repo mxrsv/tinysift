@@ -59,6 +59,8 @@ struct BoardReviewSheetView: View {
     var ticked: Set<String> = []
     var actions = Actions()
     @State private var target: String?
+    /// The list keeps the group being checked in view until the person scrolls it themselves (D280).
+    @State private var follows = true
     /// The one group open at a time (D80): a link to a group opens the sheet with it open (D79).
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
@@ -121,6 +123,7 @@ struct BoardReviewSheetView: View {
             // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let notice = review.notice { noticeLine(notice) }
+            if let rescan = review.rescan { SmartCleanRescanLine(line: rescan, share: review.scanShare) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
@@ -134,14 +137,25 @@ struct BoardReviewSheetView: View {
                         .padding(.horizontal, BoardLayout.sheetInset)
                 }
                 .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count + (review.scanList?.rows.count ?? 0),
+                                 target: target, anchor: review.scanList == nil ? .top : nil)
+                // A finished scan's groups are another list: it starts at its top, with the figure in view.
+                .id(review.scanList != nil)
+                .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
             }
             if !alone { footer }
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
-            target = review.row(for: focus)
+            target = review.scanList == nil ? review.row(for: focus) : review.scanList?.currentID
             if let id = review.opened(by: focus), id != open { disclose(id) }
+        }
+        .onChange(of: review.scanList?.currentID) { _, id in
+            if follows, let id { target = id }
+        }
+        .onChange(of: review.scanList != nil) { _, listed in
+            follows = listed
+            if !listed { target = nil }
         }
     }
 
@@ -150,6 +164,7 @@ struct BoardReviewSheetView: View {
         if summarized, let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+                .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         }
         if let lastClean { lastCleanLine(lastClean) }
         if summarized, let gap = review.gap {
@@ -268,7 +283,8 @@ struct BoardReviewSheetView: View {
         // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
         if summarized, review.gap?.heldOnly == false { return false }
         switch review.body {
-        case .scanning, .never: return true
+        case .scanning: return review.scanList == nil
+        case .never: return true
         case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
         case .groups, .kept: return false
         }
@@ -321,10 +337,14 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var listBody: some View {
         switch review.body {
         case .groups, .kept:
-            groups
-            leftovers
+            groups.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+            leftovers.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         case .scanning:
-            scanningBody
+            if let list = review.scanList {
+                SmartCleanScanListView(list: list, line: review.scan, share: review.scanShare)
+            } else {
+                scanningBody
+            }
         case .nothing:
             if summarized, review.gap != nil {
                 message(BoardReviewGap.nothingInTheRest)
@@ -529,6 +549,8 @@ struct BoardReviewSheetView: View {
                 // where it must.
                 BoardActionButton(title: review.folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle,
                                   action: actions.scanAgain).disabled(review.locked != nil)
+            case .scanning where review.scanList != nil:
+                BoardActionButton(title: review.cleanTitle, action: {}).disabled(true).help(CleanCopy.waitForScan)
             case .scanning, .nothing:
                 EmptyView()
             }
