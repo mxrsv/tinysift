@@ -441,7 +441,7 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
                         if editor?.editing == true { tray().layoutValue(key: BoardUnderRows.self, value: true) }
                     }
                     .frame(maxWidth: .infinity)
-                    .boardArrowKeys()
+                    .boardArrowKeys(takesBack: true)
                 }
             }
             // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
@@ -842,7 +842,7 @@ private struct BoardTopBar: View {
     let openSettings: () -> Void
     /// The picked tab (D280); nil draws no tabs, as with `SettingsTabSwitch` off.
     var tab: MainWindowTab? = nil
-    /// `Board` cannot be picked now.
+    /// Nothing here leaves Settings now: neither `Board` nor the chip.
     var boardWaits = false
     var pickTab: (MainWindowTab) -> Void = { _ in }
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
@@ -856,7 +856,7 @@ private struct BoardTopBar: View {
             HStack(spacing: Theme.Space.s3) {
                 BoardWordmark().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if let chip { BoardChipView(words: chip, open: openChip) }
+                if let chip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
                 LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
                     .help("More")
                     .padding(.trailing, Theme.Space.s4)

@@ -35,11 +35,15 @@ private enum BoardFocusSpace {
 }
 
 private struct BoardArrowKeys: ViewModifier {
+    /// The strips take the arrows back once nothing stands over them: the board's own do, a sheet's leave its scroll where it was.
+    let takesBack: Bool
     /// Off while Settings or an onboarding card stands over the board.
     @Environment(\.isEnabled) private var enabled
     @Environment(\.boardOpenTiles) private var openTiles
     @FocusState private var focused: String?
     @State private var frames: [String: CGRect] = [:]
+    /// The strips lost the arrows to what covered the board, and have not taken them back.
+    @State private var owed = false
 
     func body(content: Content) -> some View {
         content
@@ -51,12 +55,12 @@ private struct BoardArrowKeys: ViewModifier {
             .focusEffectDisabled()
             .focused($focused, equals: BoardFocusSpace.strips)
             .onAppear { focused = BoardFocusSpace.strips }
-            // Back from Settings the strips take the arrows again, as when the board opens; an open sheet keeps the keys. They are enabled
-            // only after this update.
+            // Back from Settings the strips take the arrows again, as when the board opens; an open sheet keeps the keys until it closes.
             .onChange(of: enabled) { _, on in
-                guard on, openTiles.isEmpty else { return }
-                Task { @MainActor in focused = BoardFocusSpace.strips }
+                if !on { owed = takesBack }
+                takeBack()
             }
+            .onChange(of: openTiles.isEmpty) { takeBack() }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
                 else { return .ignored }
@@ -64,6 +68,13 @@ private struct BoardArrowKeys: ViewModifier {
                 focused = next
                 return .handled
             }
+    }
+
+    private func takeBack() {
+        guard owed, enabled, openTiles.isEmpty else { return }
+        owed = false
+        // They are enabled only after this update.
+        Task { @MainActor in focused = BoardFocusSpace.strips }
     }
 
     private static func direction(_ key: KeyEquivalent) -> BoardFocusMove.Direction? {
@@ -114,7 +125,7 @@ private struct BoardTileFocus: ViewModifier {
 }
 
 extension View {
-    func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
+    func boardArrowKeys(takesBack: Bool = false) -> some View { modifier(BoardArrowKeys(takesBack: takesBack)) }
 
     func boardTileFocus(id: String, clickArea: AnyShape? = nil, rim: Color = Theme.Look.Board.focusRim, open: @escaping () -> Void) -> some View {
         modifier(BoardTileFocus(id: id, clickArea: clickArea, rim: rim, open: open))
