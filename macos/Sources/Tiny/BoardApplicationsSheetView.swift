@@ -78,7 +78,10 @@ struct BoardApplicationsSheetView: View {
             LookSegmented(items: BoardApplicationsSheet.Segment.allCases.map {
                 LookSegmented<BoardApplicationsSheet.Segment>.Item(id: $0, title: $0 == .installed ? "Installed" : "Leftovers",
                                                                    count: sheet.count($0).map { "\($0)" })
-            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) { sheet.segment = $0 }
+            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) {
+                sheet.dropAsk()
+                sheet.segment = $0
+            }
                 .fixedSize().padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         }
     }
@@ -506,12 +509,13 @@ struct BoardApplicationsSheetHost: View {
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
         }
-        // The disk sheet's Uninstall… waits for the app names (D283).
-        .onChange(of: state.boardUninstallAsk != nil && sheet.canAnswer, initial: true) { _, ready in
-            guard ready, let ask = state.boardUninstallAsk else { return }
+        // The disk sheet's Uninstall… waits in the sheet for the app names and for what holds it (D283).
+        .onChange(of: state.boardUninstallAsk, initial: true) { _, ask in
+            guard let ask else { return }
             state.boardUninstallAsk = nil
-            sheet.answer(ask, running: state.runningBundlePaths)
+            sheet.ask(ask)
         }
+        .onChange(of: sheet.canAnswer, initial: true) { _, ready in if ready { sheet.answer(running: state.runningBundlePaths) } }
         .onDisappear {
             _ = sheet.close()
             state.leftovers.leave()

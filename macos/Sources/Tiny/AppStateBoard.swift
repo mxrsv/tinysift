@@ -338,7 +338,7 @@ extension AppState {
         }
     }
 
-    /// The Applications sheet, which answers the ask as its own `Uninstall…` press (`BoardApplicationsSheet.answer`): a running app is
+    /// The Applications sheet, which answers the ask as its own `Uninstall…` press (`BoardApplicationsSheet.ask`): a running app is
     /// asked to quit first, and nothing moves before the review is confirmed.
     func boardUninstall(_ ask: BoardUninstallAsk) {
         boardFollow(.applications)

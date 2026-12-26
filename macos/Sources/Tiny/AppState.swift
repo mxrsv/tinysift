@@ -193,7 +193,7 @@ final class AppState {
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []
-    /// The disk sheet's `Uninstall…`, until the Applications sheet it opened has the app names to answer it; leaving that sheet drops it.
+    /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
     var boardUninstallAsk: BoardUninstallAsk?
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {

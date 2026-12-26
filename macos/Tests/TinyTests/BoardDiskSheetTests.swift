@@ -297,11 +297,14 @@ import TinyEngine
             return rows
         }
         DiskToolsSwitch.override = false
-        try check(try rows(.applications).allSatisfy { $0.uninstall == nil }, "off for release")
+        let off = try rows(.applications)
+        try check(off.allSatisfy { $0.uninstall == nil }, "off for release")
         DiskToolsSwitch.override = true
-        try check(try rows(.applications).map { $0.uninstall?.ask.name } == ["Cursor", "Safari", "Ghost", nil, nil],
+        let unread = try rows(.applications)
+        try check(unread.map { $0.uninstall?.ask.name } == ["Cursor", "Safari", "Ghost", nil, nil],
                   "before the names are in, every bundle and no folder or smaller apps")
-        try check(try rows(.systemData).allSatisfy { $0.uninstall == nil }, "an app's container is not the app")
+        let containers = try rows(.systemData)
+        try check(containers.allSatisfy { $0.uninstall == nil }, "an app's container is not the app")
         read.installed = BoardDiskSheet.Installed([app("/Applications/Cursor.app"),
                                                    app("/Applications/Safari.app", blocked: "system app (com.apple.Safari) — refuse")])
         let listed = try rows(.applications)
