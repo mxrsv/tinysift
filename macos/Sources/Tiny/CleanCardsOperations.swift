@@ -15,6 +15,8 @@ struct CleanRowsHooks {
     var restoresTicksWithoutRun = false
     /// A Clean was asked for but no confirmation appeared (the preview failed or something held the engine): nothing was staged.
     var noConfirmation: @MainActor () -> Void = {}
+    /// Empty Trash's own scan of the Trash row ended without reading it: nothing asks.
+    var trashNotRead: @MainActor () -> Void = {}
 }
 
 /// A confirmed Clean: which control, what it was to remove, and the run to wait on (nil when the run could not start).
@@ -219,7 +221,8 @@ struct CleanConfirmed {
             let base = CleanCardsConfirmation.copy(copy, scope: taken)
             // Core may have left the Trash row out of this preview: then nothing is said of it.
             let named = EmptyTrashSwitch.isOn && clean.previewEmptiesTrash
-                ? EmptyTrashConfirmation.copy(base, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt) : base
+                ? EmptyTrashConfirmation.copy(base, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt,
+                                              endsUndo: clean.trashHoldsUndo()) : base
             let trash = clean.categories.filter { $0.desktopAction == .emptyTrash }.flatMap(\.candidates)
                 .filter { scope.candidateIDs.contains($0.id) }
             guard !trash.isEmpty, let worktrees = clean.trashedWorktrees else {
@@ -274,11 +277,12 @@ struct CleanConfirmed {
                 // Nothing to take: the press is answered, not swallowed, and only from this scan's own outcome (`lastScanRead`; `error`
                 // may already be gone, cleared by a scan that waited behind this one). A scan that could not start waits its turn, and
                 // one that failed has its own line.
-                guard let step, clean.lastScanRead == step else { return }
+                guard let step, clean.lastScanRead == step else { hooks.trashNotRead(); return }
                 switch readEmpty ? .nothingFound : clean.reading(of: Self.trashID) {
                 case .nothingFound:
                     // Read, and nothing in it (emptied in Finder since the run).
                     clean.trashFoundEmptyAfter = clean.reportRun
+                    if EmptyTrashSwitch.isOn { clean.trashFoundEmpty() }
                     clean.actions.post(ActionNotice(tone: .info, text: CleanCopy.trashAlreadyEmpty))
                 case .scanning, .notScanned:
                     break

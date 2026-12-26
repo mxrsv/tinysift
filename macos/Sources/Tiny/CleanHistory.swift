@@ -201,17 +201,29 @@ enum CleanHistory {
                                         caption: caption, warning: ignoredLine(item.worktree.ignored),
                                         reveal: item.place == .inTrash ? item.worktree.trashPath : nil)
         }
-        if trashed.contains(where: { $0.place != .inTrash }) {
-            // One that may be gone already: no figure is right for the rest.
-            rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse))
-        } else if let bytes, trashBytes > bytes {
-            rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse, trailing: CleanFigure.sizeText(trashBytes - bytes)))
+        // Empty Trash's own boxes already count everything there, with the largest by name.
+        if copy.sections.isEmpty {
+            if trashed.contains(where: { $0.place != .inTrash }) {
+                // One that may be gone already: no figure is right for the rest.
+                rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse))
+            } else if let bytes, trashBytes > bytes {
+                rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse, trailing: CleanFigure.sizeText(trashBytes - bytes)))
+            }
         }
         var named = copy
         named.rows = rows
         // Empty Trash's own list of the largest names (`EmptyTrashConfirmation`): a worktree with a row is not said twice.
         let rowed = Set(rows.compactMap(\.reveal))
-        named.paths = copy.paths.filter { !rowed.contains($0) }
+        for index in named.sections.indices {
+            // The one box over the whole Trash becomes what else is there, so the two never read as a sum. Two boxes keep their totals: the
+            // dialog's title says the older one's.
+            if named.sections.count == 1, named.sections[index].title == EmptyTrashConfirmation.allTitle {
+                named.sections[index] = named.sections[index].without(rowed, title: EmptyTrashConfirmation.restTitle)
+            }
+            named.sections[index].items.removeAll { rowed.contains($0.path) }
+            named.sections[index].limit = EmptyTrashConfirmation.listedUnderRows
+        }
+        named.sections.removeAll { $0.count == 0 }
         return named
     }
 }

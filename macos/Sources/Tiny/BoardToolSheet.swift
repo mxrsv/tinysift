@@ -740,6 +740,8 @@ struct BoardToolResult: View {
     let mark: BoardToolMark
     let title: String
     var detail: String?
+    /// The title says what was freed: the board's green (D72).
+    var titleIsCleanable = false
     /// With a detail line, the mark stays on the title's line (Duplicates); false keeps the mark centred on the buttons whatever the
     /// detail (Large Files).
     var markFollowsTitle = false
@@ -765,7 +767,8 @@ struct BoardToolResult: View {
             // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
             // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                    .numerals().fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
@@ -783,6 +786,30 @@ struct BoardToolResult: View {
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, Theme.Space.s3)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// What an Empty Trash pressed on the sheet freed, in the move's place (spec 2026-12-24-empty-trash-step), with a ×.
+struct BoardTrashFreedLine: View {
+    let freed: TrashFreed
+    let dismiss: () -> Void
+
+    var body: some View {
+        BoardToolResult(mark: .symbol("checkmark"), title: freed.title, detail: freed.detail, titleIsCleanable: true,
+                        markFollowsTitle: true, dismiss: dismiss)
+    }
+}
+
+extension View {
+    /// On a tool sheet's host, which stays while its faces change: a scan started there ends the freed line, as it ends the tool's own.
+    func scanEndsTrashFreed(_ state: AppState, scanning: Bool) -> some View {
+        onChange(of: scanning) { _, now in if now { state.emptiedTrash = nil } }
+    }
+}
+
+extension AppState {
+    func trashFreedLine(on place: BoardSheet.Kind) -> BoardTrashFreedLine? {
+        trashFreed(on: place).map { freed in BoardTrashFreedLine(freed: freed, dismiss: { self.emptiedTrash = nil }) }
     }
 }
 

@@ -186,11 +186,18 @@ final class AppState {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
             dropCleansOfClosedSheets()
+            if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()
             if boardSheet != nil { guidedGivesWay() }
         }
     }
+    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
+    var emptiedTrash: EmptiedTrash?
+    /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
+    var olderTrash: (run: UUID, older: FfiTrashOlder)?
+    /// The reading under way: a next one waits for it, so walks of a large Trash never pile up.
+    @ObservationIgnored var olderTrashReading: Task<FfiTrashOlder?, Never>?
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []
@@ -563,6 +570,8 @@ final class AppState {
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
         actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
+        actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
@@ -573,6 +582,8 @@ final class AppState {
             return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
         }
         clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
+        clean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
         storage.writeElsewhere = { [weak self] in self?.runningWrite(besides: .storage) != nil || self?.breakdown.holdsSlot == true }
@@ -669,9 +680,23 @@ final class AppState {
     /// ends, Browsers', Large Files' and Duplicates' (the last two on the home's list and a folder's). Any other report changes nothing.
     func trashEmptied(by report: FfiRemovalReport) {
         guard report.results.contains(where: { $0.outcome == .trashEmptied }) else { return }
-        browsers.trashEmptied(by: report)
+        browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
+        if EmptyTrashSwitch.isOn { noTrashToEmpty() }
+    }
+
+    /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:
+    /// the scan reads the home's Trash, and a file from iCloud Drive or another disk goes to its own.
+    func noTrashToEmpty() {
+        projects.noteTrashEmptied()
+        uninstall.noteTrashEmptied()
+    }
+
+    /// An Undo that a tool still offers and that puts back from the Trash.
+    var trashHoldsUndo: Bool {
+        browsers.undoStands || [largeFiles, largeFilesFolder?.files].contains { $0?.lastMove?.moveID != nil }
+            || [duplicates, duplicatesFolder?.state].contains { $0?.lastRun?.moveID != nil }
     }
 
     /// Storage Explorer shows `Find large files` (LF4): the disk reading is not normal

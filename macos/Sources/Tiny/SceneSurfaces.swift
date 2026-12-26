@@ -105,7 +105,7 @@ enum SceneSurface: Equatable {
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
-                                             "board-large-files-from-disk"]),
+                                             "board-large-files-from-disk", "board-large-files-emptied"]),
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),
         (.view("BoardDuplicatesSheetView"), ["board-duplicates", "board-duplicates-moved", "board-duplicates-skipped", "board-duplicates-family",
                                              "board-duplicates-more", "board-duplicates-never", "board-duplicates-scanning", "board-duplicates-none",
@@ -138,7 +138,7 @@ enum SceneSurface: Equatable {
         (.view("BoardProcessesLevelView"), ["board-processes-detail", "board-processes-detail-memory", "board-processes-session",
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
-        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
+        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
                                           "board-result-stayed-open", "board-result-unread"]),
     ])
 

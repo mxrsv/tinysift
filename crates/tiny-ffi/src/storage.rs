@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use tiny_core::clean::providers::trash::{older_in_trash, TrashOlder};
 use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 use tiny_core::sys::{self, DiskCapacity};
 
@@ -110,6 +111,35 @@ impl From<SpaceReport> for FfiStorageReport {
 #[uniffi::export]
 pub fn disk_capacity() -> Option<FfiDiskCapacity> {
     sys::startup_capacity_live().map(Into::into)
+}
+
+/// What the home's Trash already held at a moment.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiTrashOlder {
+    /// Top-level items that arrived before it.
+    pub items: u64,
+    pub bytes: u64,
+    /// An item has no date or something could not be read: there may be more.
+    pub incomplete: bool,
+}
+
+impl From<TrashOlder> for FfiTrashOlder {
+    fn from(older: TrashOlder) -> Self {
+        Self {
+            items: older.items,
+            bytes: older.bytes,
+            incomplete: older.incomplete,
+        }
+    }
+}
+
+/// What arrived in the home's Trash before `before` (Unix seconds); `None`
+/// when the Trash cannot be read. Read-only: it bypasses the operation gate
+/// and grants no authority to empty it. Takes as long as walking the Trash.
+#[uniffi::export]
+pub fn trash_older_than(before: i64) -> Option<FfiTrashOlder> {
+    let home = std::env::var_os("HOME")?;
+    older_in_trash(Path::new(&home), before).map(Into::into)
 }
 
 #[uniffi::export]
