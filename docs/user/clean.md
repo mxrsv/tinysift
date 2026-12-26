@@ -78,10 +78,13 @@ along. Those overlapping selections are retained and explained in the final repo
   repository's: `ios/Pods` serves the app beside it, however long `ios/` went untouched. `downloads-old` lists files directly in `~/Downloads`
   neither modified nor opened for `N` days, `screenshots-old` lists screenshots not modified
   for `N` days, and `android-sdk` uses it for emulator system images.
-- Project caches are searched under `~/Documents`, `~/Projects`, `~/Code`, `~/Developer` and
-  `~/Workspace`, and where coding agents keep copies of a project: `~/scratch`,
-  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees`, `~/.superset/worktrees` and `~/.t3/worktrees`
-  ([`dev_search_roots`](../../crates/tiny-core/src/clean/providers/mod.rs)). A root that is a
+- Project caches are searched under `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`,
+  `~/Workspace` and `~/go/src`, where coding agents keep copies of a project (`~/scratch`,
+  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`,
+  `~/.claude/worktrees` and `~/.cursor/worktrees`), and in any other folder of your home that holds a project at
+  most three folders deep. Hidden folders, `~/Desktop`, `~/Downloads`, macOS's own folders, cloud folders such as Dropbox or
+  OneDrive, and SDKs such as Flutter or Conda are not searched
+  ([`dev_search_roots`](../../crates/tiny-core/src/clean/providers/project_roots.rs)). A root that is a
   symlink, or is reached through a symlinked folder in your home folder, is not searched: Clean
   could not move what it found there. Nothing inside a `node_modules` folder is listed on its own: `python-caches`
   and `rust-targets` do not look inside one, and `node-modules` lists it whole
@@ -91,13 +94,26 @@ along. Those overlapping selections are retained and explained in the final repo
   needs only folders, so a folder it can list but not open counts as not fully read for each
   subfolder it lists, never for its files: one that lists files only holds no project cache to
   miss ([`read_kinds`](../../crates/tiny-core/src/clean/fs_safe.rs)).
-- `build-folders` lists only folders a manifest beside them proves are generated: `.next` beside
-  `package.json`, `Pods` beside a `Podfile`, `build` beside `build.gradle` or
-  `build.gradle.kts`, and `build` or `dist` when `package.json` names it in `main`, `module`,
-  `types`, `typings`, `browser`, `bin`, `exports` or `files`, or, beside a `package.json`,
-  `tsconfig.json`'s `outDir` is `dist` ([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)).
-  A `build` or `dist` folder without such proof is never listed: many projects keep sources
-  there.
+- `build-folders` lists a folder only when its project or its tool proves it is generated
+  ([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)):
+  - JavaScript: `.next`, `.turbo`, `.nuxt`, `.svelte-kit`, `.angular`, `.parcel-cache`, `.astro`, `.output`, `.vite`,
+    `.docusaurus`, `storybook-static`, `coverage`, and `build` or `dist` when `package.json` names it in `main`, `module`,
+    `types`, `typings`, `browser`, `bin`, `exports` or `files`, or `tsconfig.json`'s `outDir` is `dist`
+  - Apple: `Pods`, SwiftPM's `.build` and scratch folders, `DerivedData` inside a project
+  - Python: `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`
+  - JVM, Android and Dart: Gradle's `build`, `.gradle` and `.cxx`, `target` of Maven and sbt, Flutter's `build` and `.dart_tool`
+  - .NET, C and Zig: `obj`, `bin`, `cmake-build-*`, `.zig-cache`
+  - Elixir, Haskell, Elm and Clojure: `_build`, `.stack-work`, `dist-newstyle`, `elm-stuff`, `.cpcache`
+  - Slow to restore, so never selected for you: Unity's `Library`, Unreal's `Intermediate` and `DerivedDataCache`, Godot's
+    `.godot`, PHP's `vendor`, Elixir's `deps`, Bundler's `vendor/bundle`, Zig's `zig-out`, `.terraform`
+
+  A `build` or `dist` folder without such proof is never listed: many projects keep sources there.
+- `rust-targets` also lists a target folder of another name (`CARGO_TARGET_DIR`), known by the files cargo writes into it
+  ([`is_cargo_written`](../../crates/tiny-core/src/clean/providers/rust_targets.rs)).
+- Project output is also kept when a background job in `~/Library/LaunchAgents`, `/Library/LaunchAgents` or
+  `/Library/LaunchDaemons` runs from it, when a command in
+  `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` links into it (for `node_modules` and a virtualenv, into its project), and when it holds a git repository of its own
+  ([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs)).
 - A `node_modules`, `target/` or build folder that holds a file git tracks is never listed or
   removed, and neither is one whose tracked files git cannot list (for example without the
   Command Line Tools). Nor is one whose `deploy/` folder holds a Solana program keypair
@@ -192,7 +208,9 @@ along. Those overlapping selections are retained and explained in the final repo
   to see them.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
-  and `GPUCache`; Safari's `com.apple.Safari` cache; Firefox's `cache2`. Never cookies, logins, preferences,
+  and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in
+  `~/Library/Caches/com.apple.Safari` and in its container (without Full Disk Access macOS keeps Safari's folders
+  private, and the scan says so); Firefox's `cache2`. Never cookies, logins, preferences,
   history, extensions, site storage or a service worker's scripts and registrations (`Service Worker/ScriptCache`,
   `Service Worker/Database`), which no category offers. A browser counts only when its profile list (`Local State`,
   Firefox's `profiles.ini`) can be read; otherwise `browser-caches` offers none of its folders. `user-caches`

@@ -1,6 +1,7 @@
 use super::home;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use crate::browsers::{discover, Browser, BrowserFamily, BrowserKind, BrowserProfile};
 use crate::error::Result;
@@ -27,7 +28,23 @@ const LABEL: &str = "Browser caches";
 const CHROMIUM_CACHE_FOLDERS: &[&str] = &["Cache", "Code Cache", "Storage"];
 /// Inside a Chromium profile's data folder (`Application Support`).
 const CHROMIUM_DATA_FOLDERS: &[&str] = &["Cache", "Code Cache", "GPUCache"];
-const SAFARI_CACHE: &str = "Library/Caches/com.apple.Safari";
+/// Safari's cache folders. Safari 27.4 has its network cache in the one
+/// outside its container; the container is where a sandboxed app's
+/// defaults put it.
+const SAFARI_CACHE_ROOTS: &[&str] = &[
+    "Library/Containers/com.apple.Safari/Data/Library/Caches",
+    "Library/Caches/com.apple.Safari",
+];
+/// The network cache inside [`SAFARI_CACHE_ROOTS`], under each name Safari
+/// and WebKit give it. Named one by one, never the folder around them:
+/// WebKit's defaults put `ServiceWorkers`, `CacheStorage` (offline copies
+/// of sites) and `HSTS` beside `NetworkCache`, and those are not cache.
+const SAFARI_NETWORK_CACHES: &[&str] = &[
+    "com.apple.Safari/WebKitCache",
+    "com.apple.Safari/WebKit/NetworkCache",
+    "WebKit/NetworkCache",
+    "WebKitCache",
+];
 /// Firefox keeps its disk cache at `<profile>/cache2`, the profile under
 /// either root (`Caches` on current versions).
 const FIREFOX_CACHE: &str = "cache2";
@@ -49,22 +66,61 @@ pub(super) struct ProfileFolder {
 
 /// Where `kind` keeps its disk caches, relative to the home folder: its
 /// data root moved from `Application Support` to `Caches` (Chromium and
-/// Firefox), or Safari's `com.apple.Safari`.
-fn cache_root(kind: BrowserKind) -> String {
+/// Firefox), or [`SAFARI_CACHE_ROOTS`].
+fn cache_roots(kind: BrowserKind) -> Vec<String> {
     match kind.family() {
-        BrowserFamily::WebKit => SAFARI_CACHE.to_string(),
-        _ => match kind.data_root().strip_prefix(APPLICATION_SUPPORT) {
+        BrowserFamily::WebKit => SAFARI_CACHE_ROOTS.iter().map(|r| r.to_string()).collect(),
+        _ => vec![match kind.data_root().strip_prefix(APPLICATION_SUPPORT) {
             Some(rest) => format!("{CACHES}{rest}"),
             None => kind.data_root().to_string(),
-        },
+        }],
     }
+}
+
+/// Safari's network cache folders that exist under `home`.
+fn safari_caches(home: &Path) -> Vec<PathBuf> {
+    SAFARI_CACHE_ROOTS
+        .iter()
+        .flat_map(|root| {
+            SAFARI_NETWORK_CACHES
+                .iter()
+                .map(move |cache| format!("{root}/{cache}"))
+        })
+        .filter_map(|relative| real_folder(home, &relative))
+        .collect()
+}
+
+pub(super) const SAFARI_REFUSED: &str =
+    "macOS keeps Safari's data private without Full Disk Access";
+
+/// The [`SAFARI_CACHE_ROOTS`] holding a network cache macOS refuses to look
+/// into, which is Safari's without Full Disk Access. macOS still answers for
+/// the folder itself and refuses only its contents, so the folder is opened.
+fn refused_safari_roots(home: &Path) -> Vec<PathBuf> {
+    let denied = |error: io::Error| error.kind() == io::ErrorKind::PermissionDenied;
+    SAFARI_CACHE_ROOTS
+        .iter()
+        .filter_map(|root| real_folder(home, root))
+        .filter(|root| {
+            SAFARI_NETWORK_CACHES.iter().any(|cache| {
+                let cache = root.join(cache);
+                match fs::symlink_metadata(&cache) {
+                    Ok(meta) if meta.is_dir() => fs::read_dir(&cache).is_err_and(denied),
+                    Ok(_) => false,
+                    Err(error) => denied(error),
+                }
+            })
+        })
+        .collect()
 }
 
 /// The browser whose folders hold `path`, by its data root or cache root.
 pub(super) fn browser_of(home: &Path, path: &Path) -> Option<BrowserKind> {
     BrowserKind::ALL.into_iter().find(|&kind| {
         path.starts_with(home.join(kind.data_root()))
-            || path.starts_with(home.join(cache_root(kind)))
+            || cache_roots(kind)
+                .iter()
+                .any(|root| path.starts_with(home.join(root)))
     })
 }
 
@@ -83,7 +139,8 @@ pub(super) fn gate_apps(path: &Path) -> Vec<String> {
 
 /// Every folder `browser-caches` offers under `home`, a running browser's
 /// too. `user-caches` offers what is left of `~/Library/Caches` around
-/// them, so one byte is never offered by both and none is left to neither.
+/// them, so one byte is never offered by both and none is left to neither, but
+/// for what sits beside Safari's network cache: no category offers that.
 pub(super) fn claimed_folders(ctx: &ScanContext<'_>, home: &Path) -> Vec<PathBuf> {
     cache_folders(ctx, home)
         .into_iter()
@@ -139,7 +196,7 @@ pub(super) fn real_folder(base: &Path, relative: &str) -> Option<PathBuf> {
 /// splits it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpacePart {
-    /// Chromium's `Cache`, Safari's cache, Firefox's `cache2`.
+    /// Chromium's `Cache`, Safari's network cache, Firefox's `cache2`.
     Cache,
     /// Chromium's `Code Cache`.
     CodeCache,
@@ -200,7 +257,11 @@ pub fn profile_space_folders(
                 real_folder(&profile.data_dir, CACHE_STORAGE),
             );
         }
-        BrowserFamily::WebKit => push(SpacePart::Cache, real_folder(home, SAFARI_CACHE)),
+        BrowserFamily::WebKit => {
+            for cache in safari_caches(home) {
+                push(SpacePart::Cache, Some(cache));
+            }
+        }
         BrowserFamily::Gecko => {
             // `firefox_cache_dirs`' rule: `cache2` in a profile folder
             // that sits directly in one of the two roots.
@@ -255,12 +316,9 @@ pub(super) fn cache_folders(ctx: &ScanContext<'_>, home: &Path) -> Vec<ProfileFo
         }
     }
     let safari = BrowserKind::Safari;
-    push(
-        real_folder(home, SAFARI_CACHE),
-        safari,
-        "",
-        safari.display_name(),
-    );
+    for cache in safari_caches(home) {
+        push(Some(cache), safari, "", safari.display_name());
+    }
     let firefox = browsers.iter().any(|b| b.kind == BrowserKind::Firefox);
     for cache2 in FIREFOX_PROFILES_ROOTS
         .iter()
@@ -302,7 +360,14 @@ impl BrowserCaches {
     }
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
-        offer(ctx, cache_folders(ctx, home), ID, LABEL)
+        // Refused, not unreadable: the other browsers' figures and Clean stand.
+        let refused = refused_safari_roots(home);
+        for root in &refused {
+            ctx.note_refused(root, SAFARI_REFUSED.into());
+        }
+        let mut folders = cache_folders(ctx, home);
+        folders.retain(|folder| !refused.iter().any(|root| folder.path.starts_with(root)));
+        offer(ctx, folders, ID, LABEL)
     }
 }
 

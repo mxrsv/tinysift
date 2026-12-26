@@ -1,20 +1,30 @@
 //! Which copy of a group stays (R5, rule K1), and the reason shown for it.
 //! The first rule that separates the keeper from the next best copy names
 //! the reason: (a) outside Downloads, Desktop and a folder named like a copy
-//! beats inside; (b) the oldest creation date; (c) the shortest path;
-//! (d) path order.
+//! beats inside; (b) the original name beats one that marks a copy of it
+//! (`report (1).pdf` beside `report.pdf`); (c) the oldest creation date;
+//! (d) the shortest path; (e) path order. When that keeper frees nothing because the other copies'
+//! blocks are also held outside the scan, the first of those copies is kept
+//! instead, unless it lies in a worse place by rule (a).
 
-use super::Member;
+use super::{DuplicateGroup, Lock, Member};
+use std::collections::HashMap;
 use std::path::{Component, Path};
+use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepReason {
     /// Not in Downloads, Desktop or a backup folder, unlike the others.
     NotInDownloadsOrBackup,
+    /// The next best is named as a copy of it.
+    OriginalName,
     OldestCopy,
     ShortestPath,
     /// Nothing else separated them: the first in path order.
     FirstByPath,
+    /// Its blocks stay whatever moves (a hard link or a clone of it lies
+    /// outside the scan), so keeping it is what lets the others free space.
+    SharesSpaceOutside,
 }
 
 impl KeepReason {
@@ -22,33 +32,112 @@ impl KeepReason {
     pub fn id(self) -> &'static str {
         match self {
             Self::NotInDownloadsOrBackup => "not_in_downloads_or_backup",
+            Self::OriginalName => "original_name",
             Self::OldestCopy => "oldest_copy",
             Self::ShortestPath => "shortest_path",
             Self::FirstByPath => "first_by_path",
+            Self::SharesSpaceOutside => "shares_space_outside",
         }
     }
 }
 
+/// What K1 compares, best first: a low place, a copy's name, the creation
+/// date (an unknown one after every known one), the path's length, the path.
+type Rank<'a> = (bool, bool, (bool, Option<SystemTime>), usize, &'a Path);
+
+/// Every member's rank, in `members` order.
+fn ranks<'a>(members: &'a [Member], home: &Path) -> Vec<Rank<'a>> {
+    // Whether every member of a name lies in a low place: a copy ranks below
+    // its original, unless the original itself is only in a worse place.
+    let mut names: HashMap<String, bool> = HashMap::new();
+    for m in members {
+        let low = in_low_place(&m.path, home);
+        names
+            .entry(name_of(&m.path))
+            .and_modify(|all| *all &= low)
+            .or_insert(low);
+    }
+    members
+        .iter()
+        .map(|m| {
+            let low = in_low_place(&m.path, home);
+            let is_copy = original_name(&name_of(&m.path))
+                .and_then(|name| names.get(&name))
+                .is_some_and(|&original_is_low| low || !original_is_low);
+            (
+                low,
+                is_copy,
+                (m.created.is_none(), m.created),
+                m.path.as_os_str().len(),
+                m.path.as_path(),
+            )
+        })
+        .collect()
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
+/// The name a lower-case `name` marks itself a copy of: `a (1).pdf`,
+/// `a(1).pdf`, `a 2.pdf`, `a-1.pdf`, `a copy.pdf`, `a copy 2.pdf` and `copy of a.pdf`
+/// give `a.pdf`. A number of three digits or more is a year, a date or a
+/// serial number, never a copy's.
+fn original_name(name: &str) -> Option<String> {
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if dot > 0 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    if let Some(rest) = stem.strip_prefix("copy of ") {
+        return Some(format!("{rest}{extension}"));
+    }
+    let digits = |s: &str| matches!(s.len(), 1..=2) && s.bytes().all(|b| b.is_ascii_digit());
+    let unnumbered = stem
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once('('))
+        .or_else(|| stem.rsplit_once(' '))
+        .filter(|(_, number)| digits(number))
+        .or_else(|| stem.rsplit_once('-').filter(|(_, number)| digits(number)))
+        .map(|(rest, _)| rest.trim_end());
+    let rest = unnumbered.unwrap_or(stem);
+    let rest = rest.strip_suffix(" copy").or(unnumbered)?;
+    (!rest.is_empty()).then(|| format!("{rest}{extension}"))
+}
+
+/// The keeper to suggest in place of `group`'s own when that one frees
+/// nothing: the first copy in K1's order whose blocks are held outside the
+/// scan, if its stay frees something. Never a copy in Downloads, on the
+/// Desktop or in a backup folder in place of one that is not: the user's
+/// well-placed file would go. Any such copy frees the same bytes, so only
+/// the first is measured.
+pub(crate) fn suggest_shared_outside(group: &DuplicateGroup, home: &Path) -> Option<usize> {
+    let low = |i: usize| in_low_place(&group.members[i].path, home);
+    let keeper_is_low = low(group.keeper);
+    let locks = group.evaluate(group.keeper, &[]).members;
+    let ranks = ranks(&group.members, home);
+    let other = (0..group.members.len())
+        .filter(|&i| locks[i].lock == Some(Lock::SharesBlocksOutside))
+        .filter(|&i| keeper_is_low || !low(i))
+        .min_by_key(|&i| ranks[i])?;
+    let frees = group.evaluate(other, &group.all_copies(other)).frees;
+    (frees.bytes > 0).then_some(other)
+}
+
 /// The suggested keeper of `members` (at least two) and why.
 pub(crate) fn suggest(members: &[Member], home: &Path) -> (usize, KeepReason) {
+    let ranks = ranks(members, home);
     let mut order: Vec<usize> = (0..members.len()).collect();
-    let key = |i: usize| {
-        let m = &members[i];
-        (
-            in_low_place(&m.path, home),
-            // An unknown date sorts after every known one.
-            (m.created.is_none(), m.created),
-            m.path.as_os_str().len(),
-            m.path.clone(),
-        )
-    };
-    order.sort_by_key(|&i| key(i));
-    let (first, second) = (key(order[0]), key(order[1]));
+    order.sort_by_key(|&i| ranks[i]);
+    let (first, second) = (ranks[order[0]], ranks[order[1]]);
     let reason = if first.0 != second.0 {
         KeepReason::NotInDownloadsOrBackup
     } else if first.1 != second.1 {
-        KeepReason::OldestCopy
+        KeepReason::OriginalName
     } else if first.2 != second.2 {
+        KeepReason::OldestCopy
+    } else if first.3 != second.3 {
         KeepReason::ShortestPath
     } else {
         KeepReason::FirstByPath

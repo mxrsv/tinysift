@@ -17,7 +17,7 @@ use super::freed_size::SharedBlocks;
 use super::fs_safe::dir_size_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
-use super::providers::{all_providers, all_providers_with, CleanProvider};
+use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
 use super::scan_context::{ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
@@ -261,11 +261,17 @@ fn cli_discovery(
                 if partial > 0 {
                     note(true, format!("{partial} paths could not be fully read"));
                 }
-                if !refused.is_empty() {
+                let (private, unsafe_paths): (Vec<_>, Vec<_>) = refused
+                    .iter()
+                    .partition(|(_, reason)| refusal_needs_access(reason));
+                if !unsafe_paths.is_empty() {
                     note(
                         false,
-                        format!("{} paths refused by safety checks", refused.len()),
+                        format!("{} paths refused by safety checks", unsafe_paths.len()),
                     );
+                }
+                if let Some((_, reason)) = private.first() {
+                    note(false, format!("some folders left out: {reason}"));
                 }
             }
             _ => {}

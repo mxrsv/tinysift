@@ -7,11 +7,11 @@ struct DiskSample: Codable, Equatable, Sendable {
     let total: UInt64
 }
 
-/// How free space moved from the oldest sample within the last day to the newest.
+/// How free space moved from the oldest sample within the last day to the newest reading.
 struct DiskChange: Equatable, Sendable {
     /// Bytes: negative when free space fell.
     let delta: Int64
-    /// The real distance between the two samples; Overview states it when it is short of a day.
+    /// The real distance between the two readings; Overview states it when it is short of a day.
     let span: TimeInterval
 
     /// The span reaches the full day, within the gap between two samples.
@@ -33,9 +33,11 @@ struct DiskRecord: Equatable, Sendable {
     private static let secondsPerDay: TimeInterval = 86_400
 
     private(set) var samples: [DiskSample] = []
+    /// The newest plausible reading, kept as a sample or not: the change ends here, so a clean shows in it at once. Not on file.
+    private(set) var latest: DiskSample?
 
     /// Keeps `sample` when the disk reading is plausible (a total, no more free than total) and `sampleInterval` has passed since
-    /// the newest. Returns whether it was kept. Samples older than `retention` before the newest are dropped.
+    /// the newest; one in between only becomes `latest`. Returns whether it was kept. Samples older than `retention` before the newest are dropped.
     @discardableResult
     mutating func append(_ sample: DiskSample) -> Bool {
         guard sample.total > 0, sample.free <= sample.total else { return false }
@@ -43,6 +45,7 @@ struct DiskRecord: Equatable, Sendable {
         if let last = samples.last, last.at.timeIntervalSince(sample.at) > Self.sampleInterval {
             samples.removeAll { $0.at > sample.at }
         }
+        latest = sample
         if let last = samples.last, sample.at.timeIntervalSince(last.at) < Self.sampleInterval { return false }
         samples.append(sample)
         samples = Self.pruned(samples)
@@ -57,7 +60,7 @@ struct DiskRecord: Equatable, Sendable {
 
     /// The change over the last day, or `nil` with less than `minimumSpan` of samples to compare.
     var change: DiskChange? {
-        guard let newest = samples.last else { return nil }
+        guard let newest = latest else { return nil }
         let cutoff = newest.at.addingTimeInterval(-Self.changeWindow)
         guard let oldest = samples.first(where: { $0.at >= cutoff }) else { return nil }
         let span = newest.at.timeIntervalSince(oldest.at)
@@ -68,7 +71,7 @@ struct DiskRecord: Equatable, Sendable {
 
     /// Days until free space runs out at the pace of `change`; only while it is falling and the answer is under `fullHorizonDays`.
     var daysToFull: Double? {
-        guard let change, change.delta < 0, let newest = samples.last else { return nil }
+        guard let change, change.delta < 0, let newest = latest else { return nil }
         let bytesPerDay = Double(-change.delta) / change.span * Self.secondsPerDay
         let days = Double(newest.free) / bytesPerDay
         return days.isFinite && days < Self.fullHorizonDays ? days : nil
@@ -88,6 +91,7 @@ extension DiskRecord {
             kept.append(sample)
         }
         self.samples = Self.pruned(kept)
+        latest = self.samples.last
     }
 }
 

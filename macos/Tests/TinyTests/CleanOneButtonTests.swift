@@ -29,7 +29,10 @@ import TinyEngine
         let categories = [
             T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b")]),
             T.category("build", risk: .review, candidates: [T.candidate("b-idle", path: "/p/idle/target"),
-                                                            T.candidate("b-active", risk: .review, path: "/p/active/target")],
+                                                            T.candidate("b-active", risk: .review, path: "/p/active/target"),
+                                                            T.candidate("b-hard", risk: .review, path: "/p/game/Library", evidence: [.hardToRestore]),
+                                                            T.candidate("b-edited", risk: .review, path: "/p/web/node_modules", evidence: [.editedInside]),
+                                                            T.candidate("b-job", risk: .review, path: "/p/bot/target", evidence: [.jobMayNeedIt])],
                        comesBack: .rebuild(command: "cargo build"), section: .buildOutput),
             T.category("old", risk: .review, candidates: [T.candidate("f-safe", path: "/u/Downloads/a"),
                                                           T.candidate("f-review", risk: .review, path: "/u/Downloads/b")], comesBack: .trashOnly),
@@ -44,6 +47,14 @@ import TinyEngine
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories)
         try check(CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
         try check(CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"], "a held idle project is not ticked either")
+        let ticked = T.candidate("b", risk: .review)
+        try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.editedInside]), than: ticked), "a tick is not carried onto a folder edited since")
+        try check(!CleanState.needsMoreCare(ticked, than: ticked), "nor lost when nothing changed")
+        let hard = T.candidate("b", risk: .review, evidence: [.hardToRestore])
+        try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.hardToRestore, .jobMayNeedIt]), than: hard), "one mark does not stand for another")
+        try check(!CleanState.needsMoreCare(hard, than: hard), "the same mark keeps the tick")
+        try check(CleanState.comesBackChanged(hard) && !CleanState.comesBackChanged(T.candidate("b", evidence: [.jobMayNeedIt])),
+                  "only what no tool restores as it was drops \"make these again\"")
     }
 
     /// SC24: a virtualenv is idle by its manifest's age alone outside git, so no scan ticks it; one in an idle repository and

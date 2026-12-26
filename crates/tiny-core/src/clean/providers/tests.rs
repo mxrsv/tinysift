@@ -513,7 +513,7 @@ fn search_roots_cover_project_and_agent_folders_that_exist() {
         ".superset/worktrees",
         ".t3/worktrees",
     ]);
-    let rel: Vec<_> = dev_search_roots_in(&home)
+    let rel: Vec<_> = project_roots::dev_search_roots_in(&home)
         .into_iter()
         .map(|r| r.strip_prefix(&home).unwrap().to_path_buf())
         .collect();
@@ -537,7 +537,10 @@ fn search_roots_cover_project_and_agent_folders_that_exist() {
 fn search_roots_skip_files_and_missing_folders() {
     let (_tmp, home) = home_with(&["Documents", "conductor"]);
     std::fs::write(home.join("scratch"), b"not a folder").unwrap();
-    assert_eq!(dev_search_roots_in(&home), [home.join("Documents")]);
+    assert_eq!(
+        project_roots::dev_search_roots_in(&home),
+        [home.join("Documents")]
+    );
 }
 
 /// A symlinked root is never walked, so it must not hide the real folder it
@@ -552,7 +555,7 @@ fn a_symlinked_root_is_left_out_and_its_target_kept() {
     link("Documents/scratch", "scratch");
     link(".", "Workspace");
     assert_eq!(
-        dev_search_roots_in(&home),
+        project_roots::dev_search_roots_in(&home),
         [home.join("Documents"), home.join("Code")]
     );
 }
@@ -564,7 +567,10 @@ fn an_agent_root_under_a_symlinked_folder_is_left_out() {
     let (_tmp, home) = home_with(&["Documents", "dotfiles/codex/worktrees"]);
     std::os::unix::fs::symlink(home.join("dotfiles/codex"), home.join(".codex")).unwrap();
     assert!(home.join(".codex/worktrees").is_dir());
-    assert_eq!(dev_search_roots_in(&home), [home.join("Documents")]);
+    assert_eq!(
+        project_roots::dev_search_roots_in(&home),
+        [home.join("Documents")]
+    );
 }
 
 /// Only folders below the home folder are checked: a home path that passes
@@ -574,7 +580,7 @@ fn a_home_reached_through_a_symlink_keeps_its_roots() {
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(tmp.path().join("scratch")).unwrap();
     assert_eq!(
-        dev_search_roots_in(tmp.path()),
+        project_roots::dev_search_roots_in(tmp.path()),
         [tmp.path().join("scratch")]
     );
 }

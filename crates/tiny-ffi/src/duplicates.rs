@@ -18,7 +18,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::duplicates::{
-    scan_duplicates, DuplicateGroup, DuplicatesWalk, MIN_FILE_BYTES,
+    scan_duplicates, DuplicateGroup, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
@@ -161,7 +161,8 @@ struct MovedLink {
 
 #[uniffi::export]
 impl TinySession {
-    /// Scans the home for files with identical bytes, 1 MB and up, with
+    /// Scans the home for files with identical bytes, 1 MB and up
+    /// (100 KB for photos and documents), with
     /// Large Files' walk rules and `.tinyignore`. Read-only: listing, then
     /// comparing (partial hashes), then reading (full hashes); progress
     /// reports `list`, `compare` and `read`. Holds the Duplicates scan slot:
@@ -370,7 +371,8 @@ impl TinySession {
     }
 }
 
-/// The smallest file Duplicates lists, for the page's empty state.
+/// The smallest file of any kind Duplicates lists; photos and documents are listed from
+/// `MIN_PHOTO_OR_DOCUMENT_BYTES`.
 #[uniffi::export]
 pub fn duplicates_min_file_bytes() -> u64 {
     MIN_FILE_BYTES
@@ -431,7 +433,8 @@ impl TinySession {
     }
 
     /// The scan of `home`, or of `within` when it is set; `min_bytes` is
-    /// the floor (the test seam).
+    /// the floor (the test seam); photos and documents have their own when it
+    /// is lower.
     pub(crate) fn scan_duplicates_in(
         &self,
         home: &Path,
@@ -450,6 +453,7 @@ impl TinySession {
                 home,
                 start,
                 min_bytes,
+                min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
             },
             Some(token.flag()),
