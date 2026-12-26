@@ -7,6 +7,7 @@
 //! emptying the Trash would free: an APFS clone or a hard link that keeps
 //! the blocks elsewhere frees nothing, and is never counted as a copy.
 
+pub mod drives;
 mod figures;
 mod folders;
 mod keeper;
@@ -122,6 +123,8 @@ pub struct Member {
     pub in_folder_group: bool,
     /// A link of it is in iCloud Drive. Told only by a scan that looked there.
     pub in_icloud_drive: bool,
+    /// It is on another drive than the home: shown, never moved.
+    pub on_another_drive: bool,
     pub(crate) sharing: Sharing,
     pub(crate) device: u64,
     /// Its length in bytes, the same for every member of a group.
