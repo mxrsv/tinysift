@@ -408,11 +408,12 @@ struct BoardReview: Equatable {
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse, about: about)
         }
-        // A group ticked in Review beyond what its click takes counts whole, so "selected" never exceeds "found".
-        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd(max($1.foundBytes, $1.selectedBytes)) }
+        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
-        let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText
+        // Found is what the groups' clicks take, on the tile too; more ticked by hand in Review is never "of" it.
+        let joins = results.band.bytes > found ? " selected · " : " selected of "
+        let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.allCheck = results.offersSelectAll ? results.allCheck : nil
         review.empty = results.empty

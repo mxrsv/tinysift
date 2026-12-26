@@ -224,6 +224,8 @@ import TinyEngine
             two.setTicks(in: ["user-caches", "electron-app-caches"], to: ["uc-release"])
             try check(card(two)?.mark == .mixed && card(two)?.of == nil && card(two)?.selectedBytes == 5_000,
                       "ticked alone by hand it reads its own size, never 5 KB of 200 bytes")
+            let sheet = BoardReview.make(clean: two, busy: false, now: Date(), xcode: .absent)
+            try check(sheet.subtitle.contains(" selected · ") && !sheet.subtitle.contains(" selected of "), "nor does the sheet's line: \(sheet.subtitle)")
         }
     }
 
