@@ -787,7 +787,8 @@ final class AppState {
     func resumeScan(_ scan: PendingScan) -> Task<Void, Never>? {
         switch scan {
         case .smartClean, .boardSmartClean:
-            // The person already asked for this scan: held, it is next.
+            // The person already asked for this scan: held, it is next. A folder's sheet goes first, since leaving it drops a queued scan.
+            leaveSmartCleanFolder()
             if scanJob(for: .clean) != nil { queueScan(.clean) }
             // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
             return findSpaceToClean()

@@ -38,6 +38,15 @@ struct BoardWaitingBody: View {
             Text(hold.text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let job = hold.job { card(job) }
+            // The first scan's question comes before it queues: the two buttons under it answer these words.
+            if hold.ask != nil, !hold.queued {
+                VStack(spacing: Theme.Space.s1) {
+                    Text(PermissionKind.fullDiskAccess.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                    Text(PermissionCopy.sheetScanAsk).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.label)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, Theme.Space.s2)
+            }
             HStack(spacing: Theme.Space.s2) {
                 if let show = hold.show, let title = hold.job?.showTitle { BoardSheetButton(title: title, action: show) }
                 if let ask = hold.ask, !hold.queued {

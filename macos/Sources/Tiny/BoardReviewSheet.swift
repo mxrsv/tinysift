@@ -870,7 +870,8 @@ struct BoardReviewSheetHost: View {
                 switch line {
                 case .allowAccess: state.permissions.showGuide(.fullDiskAccess)
                 // Only what that scan left out: every other result and tick stays.
-                case .scan: _ = clean.scan(categoryIDs: SandboxAndWebCaches.containerIDs)
+                case .scan:
+                    if clean.scan(categoryIDs: SandboxAndWebCaches.containerIDs) == nil { state.actions.post(BoardNotYet.cannotScan) }
                 }
             },
             allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
