@@ -260,7 +260,7 @@ struct BoardDiskSheet: Equatable {
 
     @MainActor init(inputs: Inputs, level requested: Level = .disk, apps: LookDiskApps = .system,
                     isPackage: (String) -> Bool = FolderScopePath.isPackage) {
-        // D283: a new measurement keeps the last one on the sheet until it finishes.
+        // D291: a new measurement keeps the last one on the sheet until it finishes.
         let keeps = RunningStatesSwitch.isOn && inputs.measuring && inputs.report != nil
         let report = inputs.measuring && !keeps ? nil : inputs.report
         // A disk-breakdown level below the disk needs a result to show; without one (a new measurement started) the sheet is back at the

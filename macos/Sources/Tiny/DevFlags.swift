@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
+    case waitingStates = "TinyDevWaitingStates"
     /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
@@ -42,6 +44,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case runningStates = "TinyDevRunningStates"
     /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
     case cleanHighlight = "TinyDevCleanHighlight"
+    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
+    case smartCleanScanList = "TinyDevSmartCleanScanList"
 
     var id: String { rawValue }
 
@@ -54,6 +58,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
@@ -66,6 +71,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .runningStates: "Running Work on Tiles and Lists"
         case .cleanHighlight: "Smart Clean Highlight"
+        case .smartCleanScanList: "Smart Clean Scan List"
         }
     }
 }

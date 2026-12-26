@@ -293,7 +293,7 @@ import TinyEngine
         try check(fresh.state.phase == .notScanned, "a first scan stopped goes back to not scanned")
     }
 
-    /// D283: while a scan runs again the sheet keeps the earlier groups to look at, with their ticks locked; a failure keeps them too.
+    /// D291: while a scan runs again the sheet keeps the earlier groups to look at, with their ticks locked; a failure keeps them too.
     private static func aRescanKeepsTheListToLookAt() async throws {
         RunningStatesSwitch.override = true
         defer { RunningStatesSwitch.override = nil }

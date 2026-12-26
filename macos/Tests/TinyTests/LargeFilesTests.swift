@@ -231,7 +231,7 @@ import TinyEngine
                   "then the page shows the list core holds: \(rig.state.found.map(\.id))")
     }
 
-    /// D283: while a scan runs again the sheet keeps the earlier list to look at, with its ticks locked and one line over it.
+    /// D291: while a scan runs again the sheet keeps the earlier list to look at, with its ticks locked and one line over it.
     private static func aRescanKeepsTheListToLookAt() async throws {
         RunningStatesSwitch.override = true
         defer { RunningStatesSwitch.override = nil }

@@ -264,7 +264,7 @@ import TinyEngine
                   "before the volume's count is known there is no share, so no bar: \(counting.body)")
     }
 
-    /// D283: Measure Again keeps the last measurement on the sheet, dated, with the walk's line and bar over it.
+    /// D291: Measure Again keeps the last measurement on the sheet, dated, with the walk's line and bar over it.
     private static func measuringAgainKeepsTheMeasurement() throws {
         RunningStatesSwitch.override = true
         defer { RunningStatesSwitch.override = nil }

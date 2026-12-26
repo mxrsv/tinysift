@@ -33,7 +33,7 @@ import TinyEngine
         return tile
     }
 
-    /// D282: a tool that cleans, moves or puts back says it on its tile, with a bar only where the total is known; the Disk measuring
+    /// D290: a tool that cleans, moves or puts back says it on its tile, with a bar only where the total is known; the Disk measuring
     /// keeps its live figure undimmed.
     private static func aToolAtWorkSaysSo() throws {
         RunningStatesSwitch.override = true

@@ -78,6 +78,11 @@ struct BoardTileContent: Equatable, Identifiable {
     var state: State
     /// What a click opens; nil for a tile that opens nothing yet.
     var target: BoardTarget? = nil
+    /// What a click beside the round Stop opens, and Return, Space and VoiceOver on the tile: a running scan's sheet (D280). Nil where only
+    /// the Stop takes a click.
+    var faceTarget: BoardTarget?
+    /// The dimmed figure is what the running scan found so far, not the last scan's.
+    var soFar = false
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
@@ -117,8 +122,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var lead = false
 
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
-    /// still act on the tile, which is one control named Stop.
-    var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop }
+    /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
+    var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
 
     /// Smart Clean's arrow or Stop, which its bar ends before.
     var hasRoundButton: Bool { graphic == .go || graphic == .stop }
@@ -165,10 +170,11 @@ struct BoardTileContent: Equatable, Identifiable {
         var parts = [spokenLabel ?? label]
         if let shown = figure {
             let said = spokenFigure ?? shown
-            parts.append(dimmed ? "last \(said)" : said)
+            parts.append(soFar ? "\(said) \(SmartCleanScanList.foundSoFar)" : dimmed ? "last \(said)" : said)
         }
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
-        if graphic == .stop, target == .smartCleanStop { parts.append(BoardTileContent.stop) }
+        // With a face of its own, Stop is the tile's named action instead.
+        if clicksOnButton { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
@@ -283,7 +289,7 @@ struct BoardSystem: Equatable {
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
         disk.target = .diskSheet
-        // D282: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
+        // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
         if let measuring, case .value = disk.state {
             disk.caption = measuring.caption
             disk.shortCaption = measuring.short

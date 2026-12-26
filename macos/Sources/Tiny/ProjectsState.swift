@@ -48,6 +48,8 @@ final class ProjectsState {
     private(set) var scannedAt: Date?
     /// A Clean or a worktree move is under way, from its confirmation until it has ended.
     private(set) var cleaning = false
+    /// Clean's or the move's dialog is up: a queued scan waits for its answer.
+    private(set) var confirming = false
     /// Stop was pressed during the Clean: its run ends where it is.
     private(set) var stopping = false
     /// The confirmed worktrees are moving.
@@ -56,6 +58,8 @@ final class ProjectsState {
     private(set) var movedWorktrees = 0
     /// Move was pressed and git is asked what it ignores in the worktrees, before the dialog; nil otherwise.
     private var asking: UUID?
+    /// A Clean's or a move's question is open or on its way.
+    var isAsking: Bool { confirming || asking != nil }
     /// What the last Clean took, until the next scan.
     private(set) var cleanedBytes: UInt64?
     /// The part of `cleanedBytes` that went to the Trash (build output the run moved, and worktrees); the rest was removed for good.
@@ -156,7 +160,7 @@ final class ProjectsState {
         ProjectsModel.hiddenWorktreePicks(shownProjects, filter: filter, worktrees: attached, tickedWorktrees: tickedWorktrees)
     }
     var isScanning: Bool { phase == .scanning }
-    /// The running scan keeps the last list on the sheet, to look at only, until its own is grouped (D283).
+    /// The running scan keeps the last list on the sheet, to look at only, until its own is grouped (D291).
     private(set) var keepsList = false
     @ObservationIgnored private var keptSelection: Set<String> = []
     @ObservationIgnored private var goneBeforeScan: Set<String> = []
@@ -435,6 +439,8 @@ final class ProjectsState {
         if totals.unmeasurableWorktrees { return ProjectsCleanCopy.unmeasurable }
         if totals.unmeasuredWorktrees { return ProjectsCleanCopy.measuring }
         if actions.isRunning || worktrees?.isMoving == true || clean.previewLoading || clean.pendingConfirmation != nil { return CleanCopy.waitForAction }
+        // A write elsewhere (Homebrew's, beside which this page may scan) holds core's gate alone.
+        if clean.writeElsewhere() { return clean.heldBy().map(RunningScan.waitFor) ?? CleanCopy.waitForAction }
         // Core refuses a worktree move while any scan runs.
         return worktrees?.scanElsewhere().map { "\($0). \(CleanCopy.waitForIt)" }
     }
@@ -467,7 +473,9 @@ final class ProjectsState {
                 ProjectsCleanCopy.confirmation(ProjectsCleanCopy.Output(projects: projectCount, selected: $0.bytesSelected, split: clean.selectionSplit,
                                                                         comesBack: !clean.previewComesBackChanged))
             }
+            self?.confirming = true
             present(words ?? copy) { confirmed in
+                self?.confirming = false
                 // A scan elsewhere holds the run up without Clean calling back: its words, read before the answer clears them.
                 let held = clean.scanElsewhere()
                 // Clean's own answer first: a confirmed preview starts its run (or is refused) right here, a cancel restores the ticks.
@@ -496,7 +504,9 @@ final class ProjectsState {
             let ignored = await worktrees.ignored(in: pressed)
             guard asking == mine else { return }
             asking = nil
+            confirming = true
             present(ProjectsCleanCopy.moveConfirmation(pressed, ignored: ignored)) { [weak self] confirmed in
+                self?.confirming = false
                 if confirmed { self?.runMove(pressed) }
             }
         }

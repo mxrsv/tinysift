@@ -46,8 +46,12 @@ final class DockerState {
 
     /// A removal failed after the dialog, which spends core's scan: only a new scan opens Clean again.
     private(set) var spent = false
+    /// Clean's dialog is up: a queued scan waits for its answer.
+    private(set) var confirming = false
 
     @ObservationIgnored var writeElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A removal still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
     /// Picks a run never reached, ticked again on the next scan of the same engine. Objects, not rows: a row of many objects can hold
     /// others by then.
@@ -66,7 +70,7 @@ final class DockerState {
     }
 
     var isScanning: Bool { phase == .scanning }
-    /// The report the running scan will replace, to look at only (D283); nil with `RunningStatesSwitch` off and over no list.
+    /// The report the running scan will replace, to look at only (D291); nil with `RunningStatesSwitch` off and over no list.
     private var kept: FfiDockerReport?
     var keepsList: Bool { isScanning && kept != nil }
 
@@ -74,7 +78,7 @@ final class DockerState {
     var scanHeld: String? {
         if isScanning { return "Scanning…" }
         if cleaning { return "Wait for the removal to finish." }
-        return writeElsewhere().map(RunningScan.waitFor)
+        return runsBesideWrite() ? nil : writeElsewhere().map(RunningScan.waitFor)
     }
 
     /// Why Clean is off, apart from having nothing ticked.
@@ -176,7 +180,9 @@ final class DockerState {
     func requestClean(confirm: (ConfirmationCopy, @escaping @MainActor (Bool) -> Void) -> Void) {
         let picked = picked
         guard cleanHeld == nil, !cleaning, let report, !picked.isEmpty else { return }
+        confirming = true
         confirm(DockerModel.confirmation(picked)) { [weak self] yes in
+            self?.confirming = false
             if yes { self?.remove(picked, generation: report.generation) }
         }
     }
@@ -231,6 +237,7 @@ final class DockerState {
     }
 
     func confirmationUnavailable() {
+        confirming = false
         problem = ActionCopy.confirmationUnavailable.text
     }
 

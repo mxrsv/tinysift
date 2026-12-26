@@ -10,7 +10,7 @@ import TinyEngine
 /// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
-/// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D282).
+/// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D290).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), a third limit running low, at the minimum width, where AGENTS wraps below SYSTEM (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -225,7 +225,7 @@ extension BoardFixture {
         return content
     }
 
-    /// `board-running`: tools at work, with a bar where the total is known (D282).
+    /// `board-running`: tools at work, with a bar where the total is known (D290).
     static func running() -> BoardContent {
         var content = busy()
         let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)

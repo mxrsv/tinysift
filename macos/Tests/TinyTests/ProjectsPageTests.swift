@@ -112,7 +112,7 @@ import TinyEngine
         try check(smartClean.selection.isDisjoint(with: state.ticked), "Smart Clean's ticks are not the page's")
     }
 
-    /// D283: a scan has two halves, and the first one gives every folder a new ID. Stopped or failed while git is read, the list stays with
+    /// D291: a scan has two halves, and the first one gives every folder a new ID. Stopped or failed while git is read, the list stays with
     /// its ticks on the IDs core knows now, so Clean can still take them; a folder that is gone leaves it.
     private static func aRescanKeepsTheListAndItsTicks() async throws {
         RunningStatesSwitch.override = true

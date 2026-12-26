@@ -126,7 +126,7 @@ import TinyEngine
         try check(third.sidebarValue(of: .largeFiles) == nil, "and the kept total is forgotten")
     }
 
-    /// Widget-board D280: Stop gives the earlier list back, so its kept total keeps that scan's date, never the time of Stop.
+    /// Widget-board D289: Stop gives the earlier list back, so its kept total keeps that scan's date, never the time of Stop.
     private static func aStoppedRescanKeepsTheTotalsDate() async throws {
         let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }

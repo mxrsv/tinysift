@@ -68,7 +68,7 @@ final class LargeFilesState {
     private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
     private(set) var stopping = false
-    /// The running scan keeps the last list on the page, to look at only, until it finishes (D283): off with `RunningStatesSwitch`, on a
+    /// The running scan keeps the last list on the page, to look at only, until it finishes (D291): off with `RunningStatesSwitch`, on a
     /// first scan, over an empty list, and for another folder.
     private(set) var keepsList = false
     /// Entries the running scan has looked at, from core's progress (status-display SR7); 0 before the first report.
@@ -94,6 +94,8 @@ final class LargeFilesState {
     /// Another feature's running scan, in the words the Move button shows ("Clean is scanning"); nil when none. A move and an
     /// Undo are writes, and core refuses a write while any scan runs (PR10). Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var token: CancellationToken?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -113,18 +115,22 @@ final class LargeFilesState {
     var isScanning: Bool { phase == .scanning }
     /// A scan, a preview, a move or an Undo of this screen is running, or core still ends the scan Stop was pressed on.
     var isBusy: Bool { isScanning || isWorking || isEndingScan }
-    var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
+    var scanBlocked: Bool { runsBesideWrite() ? isBusy : writeBlocked }
+    /// A move and an Undo wait for every write and for this screen's own work.
+    var writeBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// The write on another screen holding the scan up, by name (`AppState.runningWrite`).
     @ObservationIgnored var heldBy: () -> String? = { nil }
     /// A held Scan says why in its tooltip (SR6).
-    var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
+    var scanHeldReason: String? { runsBesideWrite() ? nil : writeHeldReason }
+    /// The write a move waits for, by name.
+    var writeHeldReason: String? { heldBy().map(RunningScan.waitFor) }
     /// Why Move to Trash waits although files are picked: another feature's scan runs. Nil when nothing holds it up.
     var moveBlockedReason: String? { scanElsewhere() }
     /// The groups the list shows under both filters; an empty group is not drawn.
     var sections: [LargeFilesSection] { LargeFilesSection.sections(of: found.filter(filter.shows), picked: picked) }
     /// Every pick, whether a filter shows it or not: exactly what Move to Trash takes (`requestMove`).
     var pickedFiles: [FfiLargeFile] { found.filter { picked.contains($0.id) } }
-    var canMove: Bool { !picked.isEmpty && phase == .found && !isWorking && !scanBlocked && moveBlockedReason == nil }
+    var canMove: Bool { !picked.isEmpty && phase == .found && !isWorking && !writeBlocked && moveBlockedReason == nil }
 
     // MARK: Scan
 
@@ -426,7 +432,7 @@ final class LargeFilesState {
     @discardableResult
     func requestMove(only id: String? = nil, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         let asked = id.map { [$0] } ?? pickedFiles.map(\.id)
-        guard !asked.isEmpty, phase == .found, !isWorking, !scanBlocked, moveBlockedReason == nil, asked.allSatisfy({ ask in found.contains { $0.id == ask && !$0.isElsewhere } })
+        guard !asked.isEmpty, phase == .found, !isWorking, !writeBlocked, moveBlockedReason == nil, asked.allSatisfy({ ask in found.contains { $0.id == ask && !$0.isElsewhere } })
         else { return nil }
         // A copy and what it needs to stay in one move: core refuses the whole preview, so the page names the pair first.
         let askedFiles = found.filter { asked.contains($0.id) }
@@ -456,7 +462,7 @@ final class LargeFilesState {
     }
 
     /// The preview whose confirmation is open: only it can run, and only once.
-    @ObservationIgnored private var previewed: FfiLargeFilesPreview?
+    private var previewed: FfiLargeFilesPreview?
     /// A preview, a move or an Undo runs, or a move's confirmation is open: a folder's list in any of these stays on its page
     /// (FS8), so the answer never reaches a list the page no longer draws.
     var holdsFolderPage: Bool { isWorking || previewed != nil }

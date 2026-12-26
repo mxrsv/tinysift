@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// The one way a tool says that it is at work (widget-board D282, D283): its tile names the work and how far it is, and its sheet keeps the
+/// The one way a tool says that it is at work (widget-board D290, D291): its tile names the work and how far it is, and its sheet keeps the
 /// list with one progress line over it. On in development and canary builds only until the maintainer turns it on for release
 /// (`DevFlags`). Checks set `override`.
 enum RunningStatesSwitch {
@@ -32,7 +32,7 @@ struct BoardRun: Equatable {
     static let puttingBack = BoardRun(caption: "Putting back…")
 }
 
-/// A scan over the list it will replace, as the line on top of that list says it (D283): `Scanning again · 41,203 checked`.
+/// A scan over the list it will replace, as the line on top of that list says it (D291): `Scanning again · 41,203 checked`.
 struct BoardRescan: Equatable {
     let words: String
     /// The share done, 0 to 1; nil draws a spinner alone.

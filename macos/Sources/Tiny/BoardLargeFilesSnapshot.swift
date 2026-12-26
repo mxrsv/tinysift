@@ -9,7 +9,7 @@ import TinyEngine
 /// `board-large-files`: a scan from 2 days ago, three files ticked, the first Copies row open with its facts and buttons.
 /// `board-large-files-moved`: right after the move: the result line with Undo and Empty Trash, nothing ticked, no group of Copies left.
 /// `board-large-files-never` (D94): the sheet before any scan, what it looks at and Scan. `board-large-files-scanning`: a scan with its
-/// count. `board-large-files-rescanning` (D283): Scan Again over the list of `board-large-files`. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
+/// count. `board-large-files-rescanning` (D291): Scan Again over the list of `board-large-files`. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
 /// `board-large-files-left-out`: `See what and why`, the places the scan leaves out.

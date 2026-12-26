@@ -72,7 +72,7 @@ extension AppState {
                 return .found(Self.total(bytes: totals.pickedBytes.saturatingAdd(totals.staysBytes), mark: .exact))
             }
         case .browsers:
-            // A scan that failed over an earlier list leaves that list and its total (D283).
+            // A scan that failed over an earlier list leaves that list and its total (D291).
             if browsers.showsEarlierList { return .found(browsers.foundTotal) }
             // Only this page's own scan hides the figure (status-display SR1); Smart Clean's scans are never this page's (IS1).
             if browsers.ownScanRunning { return .scanning }

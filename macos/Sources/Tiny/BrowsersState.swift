@@ -126,6 +126,10 @@ final class BrowsersState {
     @ObservationIgnored private let now: () -> Date
     /// The name of a write running on another page, which holds core's gate alone: no scan starts beside it.
     @ObservationIgnored var writeElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A Clean still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    /// The write a scan waits for, by name.
+    var scanWaitsFor: String? { runsBesideWrite() ? nil : writeElsewhere() }
     /// Whether Safari's own data can be read (R11); the app passes its permission probes' own, checks a fake.
     @ObservationIgnored var safariData: @Sendable () -> PermissionObservation = { PermissionProbes.safariData() }
     @ObservationIgnored private var operation: UUID?
@@ -165,10 +169,10 @@ final class BrowsersState {
     /// A scan pressed on this page runs: core's Browsers scan or the Clean scan of its categories (status-display SR1).
     var ownScanRunning: Bool { ownScan != nil }
 
-    /// This page's own scan runs over the last report, which the sheet keeps to look at only (D283).
+    /// This page's own scan runs over the last report, which the sheet keeps to look at only (D291).
     var keepsList: Bool { RunningStatesSwitch.isOn && report != nil && (ownScanRunning || phase == .scanning) }
 
-    /// The last scan failed and the list from the one before it stays (D283).
+    /// The last scan failed and the list from the one before it stays (D291).
     var showsEarlierList: Bool {
         guard RunningStatesSwitch.isOn, report != nil, !ownScanRunning, case .failed = phase else { return false }
         return true
@@ -177,6 +181,9 @@ final class BrowsersState {
     /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
+
+    /// The confirmation of a Clean that takes cookies or history alone is up: a queued scan waits for its answer.
+    private(set) var confirming = false
 
     /// The profiles of `settledPage`: what the sidebar's found total sums.
     var settledProfiles: [BrowserProfileModel] { settledPage.profiles }
@@ -202,7 +209,7 @@ final class BrowsersState {
     @discardableResult
     func scan(endingUndo: Bool = false) -> Task<Void, Never>? {
         let undoHolds = notice?.backupGone == true ? false : endingUndo ? offersUndoRetry : offersUndo
-        guard !ownScanRunning, phase != .scanning, !cleaning, !undoHolds, writeElsewhere() == nil else { return nil }
+        guard !ownScanRunning, phase != .scanning, !cleaning, !undoHolds, scanWaitsFor == nil else { return nil }
         let cleanScan = clean.scan(categoryIDs: BrowsersPageModel.categoryIDs)
         let id = UUID()
         let token = CancellationToken()
@@ -429,7 +436,9 @@ final class BrowsersState {
         cleanStartedFrom = profile
         let generation = report?.generation ?? 0
         guard !plan.itemIDs.isEmpty else {
+            confirming = true
             present(BrowsersCopy.confirmation(nil, plan: plan)) { [weak self] confirmed in
+                self?.confirming = false
                 if confirmed { self?.run(plan, generation: generation, caches: nil) }
             }
             return .asking
@@ -471,7 +480,7 @@ final class BrowsersState {
         quitThenClean = nil
         guard rescan != nil else {
             notice = BrowsersNotice(mark: .warning, title: BrowsersCopy.cleaned(bytes: 0, cookies: 0),
-                                    detail: writeElsewhere().map(RunningScan.waitFor) ?? ActionCopy.busy.text)
+                                    detail: scanWaitsFor.map(RunningScan.waitFor) ?? ActionCopy.busy.text)
             return
         }
         if page.groups.contains(where: { $0.browser.kind == browser.kind && $0.browser.isRunning }) {

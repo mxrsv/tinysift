@@ -134,7 +134,7 @@ import TinyEngine
         try check(other == start, "nor anything on another engine: \(other)")
     }
 
-    /// D283: Scan Again keeps the list with its ticks until the engine answers, and nothing can be ticked or removed meanwhile.
+    /// D291: Scan Again keeps the list with its ticks until the engine answers, and nothing can be ticked or removed meanwhile.
     private static func aRescanKeepsTheListToLookAt() async throws {
         RunningStatesSwitch.override = true
         defer { RunningStatesSwitch.override = nil }

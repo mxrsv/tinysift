@@ -85,7 +85,7 @@ extension Main {
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
-             boardReviewScanning = "board-review-scanning", boardDiskHeld = "board-disk-held"
+             boardReviewScanning = "board-review-scanning", boardReviewRescanning = "board-review-rescanning", boardDiskHeld = "board-disk-held"
         case boardReviewFromDisk = "board-review-from-disk", boardReviewFolder = "board-review-folder",
              boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
@@ -98,6 +98,8 @@ extension Main {
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardWaiting = "board-waiting", boardWaitingNext = "board-waiting-next", boardWaitingFooter = "board-waiting-footer",
+             boardWaitingStop = "board-waiting-stop", boardWaitingTiles = "board-waiting-tiles",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",
@@ -211,6 +213,10 @@ extension Main {
         }
         if boardDuplicatesScenes.contains(scene) {
             try await renderBoardDuplicates(scene, markers: markers, to: url)
+            return
+        }
+        if waitingScenes.contains(scene) {
+            try await renderWaiting(scene, markers: markers, to: url)
             return
         }
         if boardProjectsScenes.contains(scene) {
