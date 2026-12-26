@@ -262,7 +262,7 @@ enum SmartCleanHeldCaches {
         guard let first = offered.first else { return nil }
         let words = offered.count > 1 ? "\(offered.count) open apps skipped"
             : first.line.action == .quit ? "1 open app skipped" : "\(first.line.held.app) skipped"
-        let total = offered.compactMap(\.line.held.bytes).reduce(0) { $0.saturatingAdd($1) }
+        let total = offered.compactMap(\.line.held.bytes).reduce(UInt64(0)) { $0.saturatingAdd($1) }
         return total > 0 ? "\(words) · \(CleanCopy.bytes(total))" : words
     }
 
