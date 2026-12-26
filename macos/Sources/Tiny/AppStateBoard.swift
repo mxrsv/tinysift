@@ -145,7 +145,7 @@ extension AppState {
         let status = SmartCleanStatus.of(clean)
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
-                          heldTicks: clean.holdsUnshownStart, locked: clean.locksCleanTile, freed: BoardFreed.of(clean), now: now)
+                          heldTicks: clean.holdsUnshownStart, locked: clean.locksCleanTile, freed: BoardFreed.of(clean), list: SmartCleanScanList.of(clean), now: now)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
@@ -218,9 +218,10 @@ extension AppState {
     /// the relaunch after `Allow Full Disk Access`). It never opens a page (D68). While the first-scan question stands it opens the Full
     /// Disk Access popover under Smart Clean's tile instead (D32). A folder's Smart Clean goes first, as its ✕ takes it, and one still
     /// stopping is waited for. A press while Clean scans or cleans waits for it as the page's press does (SN6), and the tile says so
-    /// (D34). A scan that cannot start (an open Clean confirmation, a write elsewhere) says so in a toast.
+    /// (D34). A scan that cannot start (an open Clean confirmation, a write elsewhere) says so in a toast. `opensSheet` is false for a
+    /// queued scan, which starts by itself: it never opens a sheet over what the person does now.
     @discardableResult
-    func boardScanSmartClean() -> Task<Void, Never>? {
+    func boardScanSmartClean(opensSheet: Bool = true) -> Task<Void, Never>? {
         if boardScanAsks {
             if ScanInSheetSwitch.isOn {
                 // The sheet shows the whole home's question, so a folder's Smart Clean goes first, as below.
@@ -242,7 +243,7 @@ extension AppState {
             return nil
         }
         if smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard {
-            openScanSheet()
+            if opensSheet { openScanSheet() }
             return Task { [weak self] in
                 await settling.value
                 guard let self, smartCleanFolder == nil else { return }
@@ -250,17 +251,22 @@ extension AppState {
             }
         }
         let runs = clean.phase == .scanning || clean.phase == .executing
+        if !runs, !clean.reviewing, scanJob(for: .clean) != nil {
+            // The Review sheet says what runs and offers `Scan When Done`, which a toast could not.
+            if boardSheet?.kind != .review { openReviewSheet() }
+            return nil
+        }
         if !runs, clean.scanBlocked || clean.reviewing {
             actions.post(BoardNotYet.cannotScan)
             return nil
         }
-        openScanSheet()
+        if opensSheet { openScanSheet() }
         return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
     }
 
     /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
     /// sheet leaves the scan running, on the tile.
-    private func openScanSheet() {
+    func openScanSheet() {
         guard ScanInSheetSwitch.isOn, boardSheet?.kind != .review else { return }
         openReviewSheet(.top)
     }

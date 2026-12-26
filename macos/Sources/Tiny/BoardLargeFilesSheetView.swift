@@ -39,6 +39,10 @@ struct BoardLargeFilesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
+    /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
+    var checksFiles = false
     var actions = Actions()
     /// The groups whose `Show N more` was opened.
     @State private var expanded: Set<LargeFilesGroup> = []
@@ -55,6 +59,9 @@ struct BoardLargeFilesSheetView: View {
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
     private var listed: Bool { files.phase == .found && !files.found.isEmpty }
+    /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
+    private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
+    private var problem: String? { if case .failed(let message) = files.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
@@ -69,7 +76,7 @@ struct BoardLargeFilesSheetView: View {
     private func page(_ sheet: BoardLargeFilesSheet) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
-                            offersScan: files.phase != .idle, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+                            offersScan: files.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.largeFilesPickHelp)
@@ -90,6 +97,9 @@ struct BoardLargeFilesSheetView: View {
                 .padding(.bottom, Theme.Space.s3)
                 list
                 footer(sheet)
+            } else if let shownKept {
+                BoardKeptListView(list: shownKept, scanning: files.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
+                                  picture: .file)
             } else {
                 BoardSheetCentred {
                     body(files)
@@ -333,7 +343,7 @@ struct BoardLargeFilesSheetView: View {
     private func footer(_ sheet: BoardLargeFilesSheet) -> some View {
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: files.canMove,
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
-                        action: actions.move) {
+                        nothingSelected: sheet.footerWords == BoardLargeFilesSheet.nothingSelected, action: actions.move) {
             if sheet.hiddenPicks != nil {
                 BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind\(files.listedWider ? " and age" : ""), at a size that shows every selected file")
             }
@@ -455,7 +465,10 @@ struct BoardLargeFilesSheetHost: View {
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         kept: state.keptList(.largeFiles, now: context.date),
+                                         checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                          actions: actions(files))
+                    .boardHold(state.boardHold(for: .largeFiles, ask: ask(files)))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(files))
             }
@@ -465,6 +478,12 @@ struct BoardLargeFilesSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
+
+    /// The first scan's Full Disk Access question (R7), asked before a held scan is queued: its answer queues it.
+    private func ask(_ files: LargeFilesState) -> ScanAccessAsk? {
+        guard files.root == nil else { return nil }
+        return ScanAccessAsk.of(permissions, pending: .largeFilesHome) { state.queueScan(.largeFiles) }
+    }
 
     private func actions(_ files: LargeFilesState) -> BoardLargeFilesSheetView.Actions {
         BoardLargeFilesSheetView.Actions(

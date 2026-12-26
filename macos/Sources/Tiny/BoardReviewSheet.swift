@@ -59,6 +59,8 @@ struct BoardReviewSheetView: View {
     var ticked: Set<String> = []
     var actions = Actions()
     @State private var target: String?
+    /// The list keeps the group being checked in view until the person scrolls it themselves (D280).
+    @State private var follows = true
     /// The one group open at a time (D80): a link to a group opens the sheet with it open (D79).
     @State private var open: String?
     /// `Show N more` pressed on the open group (D81); opening another group starts at its ten again.
@@ -74,6 +76,7 @@ struct BoardReviewSheetView: View {
     /// Where each line sits in the list's viewport, read without redrawing.
     @State private var places = BoardReviewPlaces()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.boardHold) private var hold
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
          folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
@@ -121,6 +124,7 @@ struct BoardReviewSheetView: View {
             // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let notice = review.notice { noticeLine(notice) }
+            if let rescan = review.rescan { SmartCleanRescanLine(line: rescan, share: review.scanShare) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
@@ -134,14 +138,25 @@ struct BoardReviewSheetView: View {
                         .padding(.horizontal, BoardLayout.sheetInset)
                 }
                 .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count, target: target, anchor: .top)
+                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count + (review.scanList?.rows.count ?? 0),
+                                 target: target, anchor: review.scanList == nil ? .top : nil)
+                // A finished scan's groups are another list: it starts at its top, with the figure in view.
+                .id(review.scanList != nil)
+                .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
             }
             if !alone { footer }
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
-            target = review.row(for: focus)
+            target = review.scanList == nil ? review.row(for: focus) : review.scanList?.currentID
             if let id = review.opened(by: focus), id != open { disclose(id) }
+        }
+        .onChange(of: review.scanList?.currentID) { _, id in
+            if follows, let id { target = id }
+        }
+        .onChange(of: review.scanList != nil) { _, listed in
+            follows = listed
+            if !listed { target = nil }
         }
     }
 
@@ -150,6 +165,7 @@ struct BoardReviewSheetView: View {
         if summarized, let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+                .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         }
         if let lastClean { lastCleanLine(lastClean) }
         if summarized, let gap = review.gap {
@@ -197,7 +213,7 @@ struct BoardReviewSheetView: View {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
             let scanned = summarized ? review.caption : review.releasedCaption
             if let caption = !alone ? scanned : ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : scanned {
-                Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                Text(WaitingCopy.caption(caption, queued: hold?.queued == true && !waitsInBody)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         } buttons: {
             if let schedule, !alone {
@@ -209,10 +225,7 @@ struct BoardReviewSheetView: View {
                 BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan")
             } else if review.body != .never && review.body != .kept {
                 // A kept scan's Scan Again is its footer's one button.
-                BoardSheetButton(title: BoardReview.scanAgain, action: actions.scanAgain)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(review.locked != nil)
-                    .help(review.locked ?? "Scan every place again")
+                BoardScanAgainButton(title: BoardReview.scanAgain, held: review.locked, help: "Scan every place again", scan: actions.scanAgain)
             }
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
                 .keyboardShortcut(.cancelAction)
@@ -268,7 +281,8 @@ struct BoardReviewSheetView: View {
         // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
         if summarized, review.gap?.heldOnly == false { return false }
         switch review.body {
-        case .scanning, .never: return true
+        case .scanning: return review.scanList == nil
+        case .never: return true
         case .nothing: return review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
         case .groups, .kept: return false
         }
@@ -321,10 +335,14 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var listBody: some View {
         switch review.body {
         case .groups, .kept:
-            groups
-            leftovers
+            groups.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+            leftovers.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         case .scanning:
-            scanningBody
+            if let list = review.scanList {
+                SmartCleanScanListView(list: list, line: review.scan, share: review.scanShare)
+            } else {
+                scanningBody
+            }
         case .nothing:
             if summarized, review.gap != nil {
                 message(BoardReviewGap.nothingInTheRest)
@@ -507,16 +525,43 @@ struct BoardReviewSheetView: View {
 
     // MARK: Footer
 
+    /// The sheet has no list and its scan waits: `BoardSheetCentred` draws the waiting body.
+    private var waitsInBody: Bool { centred && hold?.waits == true }
+
+    /// The job the footer's button waits for; nil while that button can act.
+    private var footerHold: BoardHold? {
+        guard let hold else { return nil }
+        return switch review.body {
+        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
+        case .groups where review.footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
+        case .groups: !review.canClean || review.cleanHeld != nil ? hold : nil
+        case .kept: hold.waits ? hold : nil
+        case .never, .scanning, .nothing: nil
+        }
+    }
+
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
-        HStack(spacing: Theme.Space.s4) {
-            if review.adding != nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
+        let held = footerHold
+        return HStack(spacing: Theme.Space.s4) {
+            if review.adding != nil, held?.job == nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
             // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
-            Text(summarized ? review.countWords : review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                .fixedSize(horizontal: false, vertical: true)
+            // A job elsewhere takes the words' place, with its count and the way to it.
+            if let job = held?.job {
+                BoardHeldLine(job: job)
+            } else if !waitsInBody {
+                Text(summarized ? review.countWords : review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Spacer(minLength: Theme.Space.s4)
+            if let held { BoardHeldButton(hold: held) }
             switch review.body {
+            // The waiting body holds the job, the way to it and the scan's button.
+            case .never where waitsInBody:
+                EmptyView()
+            case .kept where held != nil:
+                if let held { BoardHeldScanButton(hold: held) }
             case .groups:
                 BoardActionButton(title: review.cleanTitle, action: actions.clean)
                     .disabled(!review.canClean || review.cleanHeld != nil)
@@ -529,6 +574,8 @@ struct BoardReviewSheetView: View {
                 // where it must.
                 BoardActionButton(title: review.folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle,
                                   action: actions.scanAgain).disabled(review.locked != nil)
+            case .scanning where review.scanList != nil:
+                BoardActionButton(title: review.cleanTitle, action: {}).disabled(true).help(CleanCopy.waitForScan)
             case .scanning, .nothing:
                 EmptyView()
             }
@@ -625,6 +672,8 @@ private struct BoardReviewRowView<Items: View>: View {
                 }
                 if let inUse = row.inUse {
                     Text(inUse).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).lineLimit(1).mayCutOff()
+                } else if let about = row.about {
+                    Text(about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(about)
                 }
             }
             Spacer(minLength: Theme.Space.s3)
@@ -740,6 +789,7 @@ struct BoardReviewSheetHost: View {
                                      schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
                                      ticked: activeClean.selection, actions: actions(folder: folder, clean: activeClean),
                                      ask: folder == nil ? ask : nil)
+                    .boardHold(state.boardHold(for: .clean, ask: folder == nil ? ask : nil))
                     // Each state draws its own sheet: opened groups and scroll never carry between a folder and the whole Mac.
                     .id(ObjectIdentifier(activeClean))
             }
@@ -770,10 +820,11 @@ struct BoardReviewSheetHost: View {
 
     private func close() { state.boardSheet = nil }
 
-    /// The first scan's question while it stands in this sheet: `Scan Without It` scans here, `Allow Full Disk Access` keeps the scan.
+    /// The first scan's question while it stands in this sheet: `Scan Without It` scans here or, while a job holds the scan, leaves
+    /// it to start by itself; `Allow Full Disk Access` keeps the scan.
     private var ask: ScanAccessAsk? {
         guard state.boardAsksInSheet else { return nil }
-        return ScanAccessAsk.of(state.permissions, pending: .boardSmartClean, scan: { state.boardScanSmartClean() })
+        return ScanAccessAsk.of(state.permissions, pending: .boardSmartClean, scan: { state.boardScanAnswered() })
     }
 
     /// A held line's button. Its Quit and Stop ask through the app's one confirmation; the scan covers only what that app held.
@@ -843,7 +894,8 @@ struct BoardReviewSheetHost: View {
                 switch line {
                 case .allowAccess: state.permissions.showGuide(.fullDiskAccess)
                 // Only what that scan left out: every other result and tick stays.
-                case .scan: _ = clean.scan(categoryIDs: SandboxAndWebCaches.containerIDs)
+                case .scan:
+                    if clean.scan(categoryIDs: SandboxAndWebCaches.containerIDs) == nil { state.actions.post(BoardNotYet.cannotScan) }
                 }
             },
             allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
