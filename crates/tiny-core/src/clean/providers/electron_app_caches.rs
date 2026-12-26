@@ -167,9 +167,12 @@ pub(super) fn discover_app_folders(
         // `LarkShell`) is found by what it holds.
         let holder = match named {
             Some(name) => Some(name.to_string()),
-            None => open_files
-                .holder_inside(&app)
-                .map(|process| without_helper(&process).to_string()),
+            None => open_files.holder_inside(&app).map(|process| {
+                // Only an app that runs under that name can be quit by it.
+                let app = without_helper(&process);
+                let known = app != process && ctx.known_running(app);
+                if known { app } else { &process }.to_string()
+            }),
         };
         if let Some(process) = holder {
             for folder in &folders {
@@ -508,8 +511,8 @@ mod tests {
         assert!(!refused.contains_key(&held));
         assert_eq!(
             findings.held[&held.join("GPUCache")],
-            "Cursor",
-            "the app, not its helper"
+            "Cursor Helper",
+            "no process is named Cursor, so its helper is"
         );
         assert!(!refused.contains_key(&named));
         assert_eq!(findings.held[&named.join("GPUCache")], "Linear");

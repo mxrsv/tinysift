@@ -121,9 +121,14 @@ import TinyEngine
         let quiet = Set(sheet.emptySections.flatMap(\.groups).map(\.id))
         try check(quiet.isDisjoint(with: reasons.keys) && quiet.contains("logs"), "only what was read is said to hold nothing: \(quiet)")
         try check(SandboxAndWebCaches.couldNotCheck(["Lark", "Notion"]) == "Could not check Lark and Notion", "two are both named")
+        var kept = found[1]
+        kept.candidates = [T.candidate("oa-1", risk: .review, size: 70, path: "\(library)/Application Support/Figma/Service Worker/CacheStorage")]
+        try check(SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .leftOut(["Deck", "Lark", "Notion"]),
+                  "nor nothing to clean, when all it has is Kept")
         SandboxAndWebCachesSwitch.override = false
         defer { SandboxAndWebCachesSwitch.override = true }
-        try check(SandboxAndWebCaches.leftOut(found).isEmpty, "a release reads as before")
+        try check(SandboxAndWebCaches.leftOut(found).isEmpty && SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .nothingToClean,
+                  "a release reads as before")
     }
 
     private static func onlyAppCachesAreTickedByAScan() async throws {

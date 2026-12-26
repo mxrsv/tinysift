@@ -216,8 +216,8 @@ mod tests {
         let cache = write(h, "LarkShell/GPUCache");
         let copies = write(h, "LarkShell/Service Worker/CacheStorage");
         let open = HeldPaths::new([(cache.join("data"), "Lark Helper (Renderer)".to_string())]);
-        let idle = MockChecker::none();
-        let ctx = ScanContext::new(None, &idle);
+        let running = MockChecker::with_running(["Lark"]);
+        let ctx = ScanContext::new(None, &running);
         let provider = AppOfflineData::new(Arc::new(open));
         assert!(provider.discover_in(&ctx, h).is_empty());
         let findings = ctx.take_findings();

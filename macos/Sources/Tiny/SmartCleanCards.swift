@@ -144,7 +144,7 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case unread
         /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
         case needsAccess
-        /// It found nothing, and left these apps' data out because it could not read or check it (`SandboxAndWebCaches.leftOut`).
+        /// It offers nothing, and left these apps' data out because it could not read or check it (`SandboxAndWebCaches.leftOut`).
         case leftOut([String])
         /// The scan of one of its categories failed.
         case failed
@@ -283,10 +283,11 @@ enum SmartCleanCards {
         let unread = found.contains { category in
             !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
         }
-        if !left.isEmpty { return unread ? .unread : .nothingToClean }
+        // Said before "nothing to clean" too: what is there may be Kept while another app's data was left out.
+        let leftOut = SandboxAndWebCaches.leftOut(found)
+        if !left.isEmpty { return unread ? .unread : leftOut.isEmpty ? .nothingToClean : .leftOut(leftOut) }
         if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
         if needsAccess(found) { return .needsAccess }
-        let leftOut = SandboxAndWebCaches.leftOut(found)
         return leftOut.isEmpty ? .nothingFound : .leftOut(leftOut)
     }
 
