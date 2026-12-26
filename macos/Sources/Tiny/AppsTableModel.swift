@@ -71,6 +71,8 @@ enum AppsTableCopy {
     static func review(_ name: String) -> String { "Review what uninstalling \(name) moves to the Trash" }
     static func quitDone(_ name: String) -> String { "\(name) quit. Press Uninstall… to review" }
     static func quitRefused(_ name: String) -> String { "\(name) didn’t quit. It may be asking to save a document." }
+    static func notListed(_ name: String) -> String { "\(name) is not in the list of apps TinySift can uninstall." }
+    static func opensAfter(_ name: String) -> String { "The review of \(name) opens after that." }
     static func updateTo(_ name: String, _ version: String) -> String { "Update \(name) to \(version)" }
     static func noMatch(_ query: String) -> String { "No app matches “\(query)”" }
     static func updateAll(_ count: Int) -> String { count > 0 ? "Update All (\(count))…" : "Update All…" }

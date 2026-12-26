@@ -39,7 +39,7 @@ final class BoardApplicationsSheet {
         /// What the line's × clears; nil draws no ×.
         var dismiss: Dismiss?
 
-        enum Dismiss: Equatable { case wait, quit, payoff }
+        enum Dismiss: Equatable { case wait, quit, payoff, ask }
     }
 
     static let title = "Applications"
@@ -58,9 +58,10 @@ final class BoardApplicationsSheet {
     }
 
     /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
-    var segment = Segment.installed
-    var query = ""
-    var sort = AppsTableSort()
+    /// Picking one, a filter, a sort or a held press (`waitPressed`) drops an ask from another sheet: the person has moved on (D283).
+    var segment = Segment.installed { didSet { if segment != oldValue { asked = nil } } }
+    var query = "" { didSet { if query != oldValue { asked = nil } } }
+    var sort = AppsTableSort() { didSet { asked = nil } }
     /// The bundle path of the app whose quit question or quit is under way (D210).
     private(set) var quitting: String?
     /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
@@ -68,7 +69,13 @@ final class BoardApplicationsSheet {
     /// What the result line says about a quit that did not happen (D216).
     private(set) var quitLine: String?
     /// A press on a control held by other work: the result line names the wait while it lasts.
-    var waitPressed = false
+    var waitPressed = false { didSet { if waitPressed { asked = nil } } }
+    /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
+    private(set) var returnsOnBack = false
+    /// Another sheet's `Uninstall…`, until it can be answered.
+    private(set) var asked: BoardUninstallAsk?
+    /// Counts the asks and the times the sheet closed: a quit under way opens its review only while this has not moved.
+    @ObservationIgnored private var generation = 0
     /// Show Details was pressed: the report takes the sheet's place while the run's result stands (D213).
     private(set) var reportOpen = false
 
@@ -84,6 +91,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored var finishRun: () -> Task<Void, Never>? = { nil }
     /// A row's `Update` while a finished run's result still stands (`AppsFlows.updateAfterRun`). Set by the host.
     @ObservationIgnored var updateAfterRun: (String) -> Task<Void, Never>? = { _ in nil }
+    /// Back to the sheet this one was opened from. Set by the host.
+    @ObservationIgnored var leave: () -> Void = {}
     /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
@@ -197,6 +206,58 @@ final class BoardApplicationsSheet {
     /// quit. An app whose quit did not happen opens its review at once, with the app-running banner (D216). Returns the work, for checks.
     @discardableResult
     func uninstallPressed(_ row: AppsTableRow) -> Task<Void, Never>? {
+        returnsOnBack = false
+        asked = nil
+        return startUninstall(row)
+    }
+
+    /// Another sheet's `Uninstall…` (D283). It waits here until it can be answered, with a line that says for what; the person moving on in
+    /// this sheet, its × or leaving drops it. A newer ask also ends one whose app is still quitting: that app's review does not open.
+    func ask(_ ask: BoardUninstallAsk) {
+        generation += 1
+        returnsOnBack = false
+        segment = .installed
+        asked = ask
+    }
+
+    private var namesAreIn: Bool {
+        guard !uninstall.isReplacingListing else { return false }
+        if case .loaded = uninstall.listing { return true }
+        return sizing
+    }
+
+    private func listed(_ path: String) -> FfiInstalledApp? { (uninstall.sizing ?? uninstall.apps).first { $0.path == path } }
+
+    /// The ask can be answered now: at once for an app that cannot be uninstalled, else once nothing holds the list's own press.
+    var canAnswer: Bool {
+        guard let asked else { return false }
+        if case .failed = uninstall.listing { return true }
+        guard namesAreIn else { return false }
+        guard let app = listed(asked.path), app.blockedReason == nil else { return true }
+        return face == .list && wait == nil && !uninstallBusy
+    }
+
+    /// Answers the ask as this list's own press on that app; one that can never open says why on the result line. A list that could not be
+    /// read says that itself.
+    @discardableResult
+    func answer(running: Set<String>) -> Task<Void, Never>? {
+        guard canAnswer, let ask = asked else { return nil }
+        asked = nil
+        if case .failed = uninstall.listing { return nil }
+        query = ""
+        guard let row = rows(running: running).first(where: { $0.app.path == ask.path }) else {
+            quitLine = AppsTableCopy.notListed(ask.name)
+            return nil
+        }
+        if let reason = row.app.blockedReason {
+            quitLine = UninstallCopy.blocked(reason)
+            return nil
+        }
+        returnsOnBack = true
+        return startUninstall(row)
+    }
+
+    private func startUninstall(_ row: AppsTableRow) -> Task<Void, Never>? {
         let control = uninstallControl(row)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -208,15 +269,16 @@ final class BoardApplicationsSheet {
         guard isLive(target), !failedQuits.contains(path) else { return openReview(path: path, name: row.app.name) }
         quitting = path
         let name = row.app.name
+        let started = generation
         return Task {
             defer { quitting = nil }
             let resolution = await resolveQuit(target, name)
-            guard isShown() else { return }
+            guard isShown(), generation == started else { return }
             if wait != nil { waitPressed = true; return }
             switch await AppQuitControl.quit(resolution, actions: actions, postsRefusal: false,
                                                   ask: ActionCopy.requestBeforeUninstall(app:)) {
             case .gone:
-                guard isShown() else { return }
+                guard isShown(), generation == started else { return }
                 // `uninstallBusy` counts this very quit; the review's own guards decide whether it can open.
                 quitting = nil
                 await openReview(path: path, name: name)?.value
@@ -254,6 +316,7 @@ final class BoardApplicationsSheet {
     /// `Update All (N)…`: after a finished run it closes the result as Done does, then opens the review of what is still outdated.
     @discardableResult
     func updateAllPressed() -> Task<Void, Never>? {
+        asked = nil
         let control = updateAllControl
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -274,6 +337,7 @@ final class BoardApplicationsSheet {
     /// A row's `Update`.
     @discardableResult
     func updatePressed(_ row: AppsTableRow, _ update: CaskUpdate) -> Task<Void, Never>? {
+        asked = nil
         let control = rowUpdateControl(row, update)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -295,7 +359,12 @@ final class BoardApplicationsSheet {
     func back() {
         switch face {
         case .list: break
-        case .review: uninstall.close()
+        case .review:
+            uninstall.close()
+            if returnsOnBack {
+                returnsOnBack = false
+                leave()
+            }
         case .updates: cask.close()
         case .report: reportOpen = false
         }
@@ -308,12 +377,21 @@ final class BoardApplicationsSheet {
         if uninstall.isOpen { uninstall.close() }
         if case .reviewing = cask.flow { cask.close() }
         reportOpen = false
+        asked = nil
+        generation += 1
         return true
     }
 
     // MARK: Result line
 
     var line: Line? {
+        // Over rows on screen: a list still being read says so itself.
+        if let asked, sizing || !uninstall.apps.isEmpty, !canAnswer {
+            // What holds it keeps its own Stop.
+            let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) } else { nil }
+            return Line(mark: .running, title: "\(wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
+                        dismiss: .ask)
+        }
         if waitPressed, let wait {
             return Line(mark: .running, title: "\(wait.text).", action: wait == .measurement ? .stopMeasurement : nil, dismiss: .wait)
         }
@@ -347,6 +425,7 @@ final class BoardApplicationsSheet {
     func dismiss(_ what: Line.Dismiss) {
         switch what {
         case .wait: waitPressed = false
+        case .ask: asked = nil
         case .quit: quitLine = nil
         case .payoff: uninstall.dismissPayoff()
         }

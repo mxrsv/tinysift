@@ -46,6 +46,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// Settings as a tab of the main window (`SettingsTabSwitch`).
     case settingsTab = "TinyDevSettingsTab"
+    /// The way from a group of the Startup disk sheet to the tool that cleans it (`DiskToolsSwitch`).
+    case diskTools = "TinyDevDiskTools"
 
     var id: String { rawValue }
 
@@ -72,6 +74,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .cleanHighlight: "Smart Clean Highlight"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .settingsTab: "Settings Tab"
+        case .diskTools: "Tools on the Disk Sheet"
         }
     }
 }
