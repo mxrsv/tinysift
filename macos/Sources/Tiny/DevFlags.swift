@@ -36,6 +36,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
     case cleanHighlight = "TinyDevCleanHighlight"
+    /// Settings as a tab of the main window (`SettingsTabSwitch`).
+    case settingsTab = "TinyDevSettingsTab"
 
     var id: String { rawValue }
 
@@ -57,6 +59,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .cleanHighlight: "Smart Clean Highlight"
+        case .settingsTab: "Settings Tab"
         }
     }
 }

@@ -10,6 +10,8 @@ import SwiftUI
 //       one tile per listed pane in `SettingsSection` order, centred under the title bar; ← → move between panes (the ends hold) and
 //       the pane takes keyboard focus. At a width the tiles do not fit (the 720 pt minimum with every pane listed
 //       and a larger type factor) the same row scrolls sideways, keeping the picked pane in view.
+//   LookSettingsSideList(sections:selected:focus:select:)
+//       the same panes as a list, for Settings in the main window's tab (D280): its symbol beside its name, ↑ ↓ between panes
 //   View.lookSettingsTitle(_:)   the window title names the pane (the mock's title bar)
 
 /// The window's title is the pane's name (mock `.tl b`); the page does not repeat it above its groups.
@@ -95,6 +97,60 @@ private struct LookSettingsPaneTile: View {
         .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.stepInk(material))
         .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s2)
         .background { if selected { selectedFill(shape) } }
+        .background { if !selected && hovering { shape.fill(Theme.Look.hover(material)) } }
+        .contentShape(shape)
+        .onHover { hovering = $0 }
+        .statsActivatable(cornerRadius: Theme.Radius.control, focusTint: Theme.Look.focus(material), focus: focus, id: section, action: action)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(section.title)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The sections as a list beside the page, in the main window's Settings tab (D280): 34 pt rows, the picked one filled and semibold.
+struct LookSettingsSideList: View {
+    let sections: [SettingsSection]
+    let selected: SettingsSection
+    var focus: FocusState<SettingsSection?>.Binding
+    let select: (SettingsSection) -> Void
+
+    var body: some View {
+        VStack(spacing: SettingsStyle.noteGap) {
+            ForEach(sections, id: \.self) { section in
+                LookSettingsSideRow(section: section, selected: section == selected, focus: focus) { select(section) }
+            }
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Settings sections")
+        .onMoveCommand(perform: move)
+    }
+
+    private func move(_ direction: MoveCommandDirection) {
+        guard direction == .up || direction == .down,
+              let next = SettingsSection.neighbour(of: focus.wrappedValue ?? selected, in: sections, forward: direction == .down) else { return }
+        select(next)
+    }
+}
+
+/// One row, activated and focused as a pane tile is (`LookSettingsPaneTile`).
+private struct LookSettingsSideRow: View {
+    let section: SettingsSection
+    let selected: Bool
+    var focus: FocusState<SettingsSection?>.Binding
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.lookMaterial) private var material
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        HStack(spacing: Theme.Space.s2) {
+            Image(systemName: section.symbol).font(.icon(.medium, .value)).frame(width: SettingsStyle.rowIcon)
+            Text(section.title).font(.scaled(.label, selected ? .title : .text)).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(selected ? Theme.Look.ink : Theme.Look.stepInk(material))
+        .padding(.horizontal, Theme.Space.s2)
+        .frame(height: Theme.LookSize.sidebarRow)
+        .background { if selected { shape.fill(Theme.Look.pickFill) } }
         .background { if !selected && hovering { shape.fill(Theme.Look.hover(material)) } }
         .contentShape(shape)
         .onHover { hovering = $0 }

@@ -5,4 +5,6 @@ import SwiftUI
 @MainActor final class SettingsRoute: ObservableObject {
     static let shared = SettingsRoute()
     @Published var section: SettingsSection?
+    /// The section Settings was left on, for the main window's tab: going to the board and back keeps the place (D280).
+    var last = SettingsSection.initial
 }

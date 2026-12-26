@@ -24,7 +24,7 @@ extension Main {
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
         // Look v2 region settings
-        .settingsPanes, .settingsGeneralApproval]
+        .settingsPanes, .settingsGeneralApproval, .settingsTab]
 
     /// The real Settings surface over isolated preferences and display-only engines. No scan is needed to inspect rules.
     @MainActor static func renderSettings(_ scene: SnapshotScene, minimum: Bool, long: Bool, markers: URL, to url: URL) async throws {
@@ -66,7 +66,7 @@ extension Main {
         case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
         case .settingsUpdates, .settingsUpdatesReady, .settingsUpdatesChecking: .updates
         case .settingsAbout: .about
-        case .settingsGeneral, .settingsPanes, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
+        case .settingsGeneral, .settingsPanes, .settingsTab, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
         case .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide: .menuBar
         case .settingsMonitor: .monitor
         case .settingsAgents: .agents
@@ -76,7 +76,7 @@ extension Main {
         // General shows its login rows only with a login item; the scene gives it one that is on. `-login-off` gives it one
         // that is off, which leaves the menu-bar-only switch on and unable to change: every state of the switch on one page.
         let shortcutScene = scene == .settingsGeneralShortcut || scene == .settingsGeneralRecording || scene == .settingsGeneralShortcutSet
-        let loginItem = scene == .settingsGeneral || scene == .settingsPanes || shortcutScene ? LaunchAtLogin(item: SnapshotLoginItem(on: true))
+        let loginItem = scene == .settingsGeneral || scene == .settingsPanes || scene == .settingsTab || shortcutScene ? LaunchAtLogin(item: SnapshotLoginItem(on: true))
             : scene == .settingsGeneralLoginOff ? LaunchAtLogin(item: SnapshotLoginItem(on: false))
             // macOS lists the login item and waits for the person to allow it (map cell Settings General / Permission): the warning row.
             : scene == .settingsGeneralApproval ? LaunchAtLogin(item: SnapshotLoginItem(status: .requiresApproval)) : nil
@@ -95,10 +95,20 @@ extension Main {
         }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
-                                scanStore: scanStore)
+                                scanStore: scanStore, embedded: scene == .settingsTab)
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
+        if scene == .settingsTab {
+            // The main window on its Settings tab (D280), at the board's own size or the window's least.
+            let least = NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
+            let own = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {}, tab: .settings, page: AnyView(view))
+                                                .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
+                                           size: minimum ? least : NSSize(width: own.width, height: own.height), to: url)
+            print("Rendered \(scene.rawValue) with synthetic state and no scan to \(url.path)")
+            return
+        }
         let size = NSSize(width: minimum ? SettingsView.minimumWidth : SettingsView.defaultWidth,
                           height: minimum ? SettingsView.minimumHeight : SettingsView.defaultHeight)
         try await render(view, size: size, to: url)

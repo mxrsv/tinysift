@@ -269,7 +269,7 @@ extension AppState {
     /// "⌘R on the board"). Never a first scan, which is the tile's own press, and never while Clean scans or cleans.
     var boardRescans: Bool {
         // `isBusy`: a scan, a run (whose mode stays `results`) or a Kept rule being saved; Search draws over the board.
-        guard boardSheet == nil, !statsSearchOpen, smartCleanFolder == nil, !clean.isBusy else { return false }
+        guard boardSheet == nil, !settingsShowing, !statsSearchOpen, smartCleanFolder == nil, !clean.isBusy else { return false }
         switch SmartCleanStatus.of(clean).mode {
         case .results: return true
         case .idle: return clean.lastScan?.freshCards(at: Date()) != nil

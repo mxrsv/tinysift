@@ -18,6 +18,8 @@ enum BoardLayout {
     static let labelGap: CGFloat = 8
     /// The top bar: the wordmark, `Board · Agents` and the `…` button (D2).
     static let topBar: CGFloat = 52
+    /// A step of the top bar's `Board | Settings` at its least, so both are one width (D280).
+    static let tabStep: CGFloat = 72
     /// The top bar's leading room for the window's close, minimise and zoom buttons.
     static let windowButtons: CGFloat = 84
     /// The close button's leading edge once the three stand on the top bar's middle (D262, `MainWindowButtons`).

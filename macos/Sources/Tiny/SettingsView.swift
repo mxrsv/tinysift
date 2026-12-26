@@ -24,6 +24,8 @@ enum SettingsStyle {
     static let pickedRing: CGFloat = 2
     /// A draggable row's grip.
     static let gripWidth: CGFloat = 10
+    /// The main window's Settings tab (D280): the board's three rows are this wide, and the list of sections is this much of it.
+    static let tabWidth: CGFloat = 810, sideList: CGFloat = 172
     /// The slim switch (`LookSwitchFace`): a 38 × 22 track; OFF a small dot, ON a round knob.
     static let switchSize = CGSize(width: 38, height: 22)
     static let switchKnobOn: CGFloat = 18
@@ -49,6 +51,9 @@ struct SettingsView: View {
     let launchAtLogin: LaunchAtLogin?
     /// What the scan schedule remembers, for Clean's status lines; a scene gives its own.
     let scanStore: ScheduledScanStore
+    /// Drawn in the main window's Settings tab (D280), not in a window of its own: its sections are a list at the leading edge, since a
+    /// second row of tabs would stand under the first, and the window's size, look and title are the main window's.
+    let embedded: Bool
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
     /// The app's alerts; without them there is no Alerts section.
@@ -63,7 +68,8 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore()) {
+         scanStore: ScheduledScanStore = ScheduledScanStore(), embedded: Bool = false) {
+        self.embedded = embedded
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
@@ -92,25 +98,54 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// A bar of panes above the pane (LV-N1).
-    private var layout: some View {
-        VStack(spacing: 0) {
-            LookSettingsPaneBar(sections: sections, selected: section, focus: $navigationFocus) { picked in
-                section = picked
-                navigationFocus = picked
+    /// A bar of panes above the pane (LV-N1); in the main window, a list of them beside it.
+    @ViewBuilder private var layout: some View {
+        if embedded {
+            HStack(alignment: .top, spacing: 0) {
+                LookSettingsSideList(sections: sections, selected: section, focus: $navigationFocus, select: pick)
+                    .frame(width: SettingsStyle.sideList)
+                pane
             }
-            pane.modifier(SettingsPane())
+            // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.
+            .padding(.leading, SettingsStyle.pageInset)
+            .frame(maxWidth: SettingsStyle.tabWidth + 2 * SettingsStyle.pageInset)
+            .padding(.top, SettingsStyle.pageInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            VStack(spacing: 0) {
+                LookSettingsPaneBar(sections: sections, selected: section, focus: $navigationFocus, select: pick)
+                pane.modifier(SettingsPane())
+            }
         }
     }
 
+    private func pick(_ picked: SettingsSection) {
+        section = picked
+        navigationFocus = picked
+    }
+
     var body: some View {
+        if embedded {
+            content.onChange(of: section, initial: true) { _, now in route.last = now }
+        } else {
+            window
+        }
+    }
+
+    private var content: some View {
         layout
         // A kept-path dialog covers navigation too; changing sections cannot abandon an open rule operation.
         .protectionPanels(clean: clean, panel: $protectionPanel, focus: $protectionFocus)
-        .frame(minWidth: Self.minimumWidth, idealWidth: Self.defaultWidth,
-               minHeight: Self.minimumHeight, idealHeight: Self.defaultHeight)
         .font(.scaled(.body))
         .tint(Theme.accentFill)
+        .onAppear(perform: takeRoute)
+        .onChange(of: route.section, takeRoute)
+    }
+
+    private var window: some View {
+        content
+        .frame(minWidth: Self.minimumWidth, idealWidth: Self.defaultWidth,
+               minHeight: Self.minimumHeight, idealHeight: Self.defaultHeight)
         // The page's colour behind the whole window. Liquid Glass: the main window's shell. TinySift draws dark only, so a render in the
         // light appearance draws the same palette (the Look has no light column, WL-U07).
         .lookAppearance()
@@ -118,8 +153,6 @@ struct SettingsView: View {
         .background { Color.clear.lookSurface(.shell, in: Rectangle()).ignoresSafeArea() }
         .lookMaterialRoot(settings)
         .lookSettingsTitle(section.title)
-        .onAppear(perform: takeRoute)
-        .onChange(of: route.section, takeRoute)
     }
 
     private func takeRoute() {
