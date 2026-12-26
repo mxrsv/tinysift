@@ -52,6 +52,10 @@ import TinyEngine
         try check(copy.message == "\(amount(900 * mb)) of build output from 2 projects. Apps and tools make these again. "
                   + "6 worktrees, \(amount(600 * mb)). Git forgets them.",
                   "build output first, then the worktrees: \(copy.message)")
+        var changed = ProjectsCleanCopy.Output(projects: 1, bytes: 900 * mb)
+        changed.comesBack = false
+        try check(!ProjectsCleanCopy.confirmation(output: changed, worktrees: nil, home: home).message.contains(ProjectsCleanCopy.rebuilds),
+                  "an edited node_modules does not come back as it was")
         try check(copy.paths == ["~/wt/w1", "~/wt/w2", "~/wt/w3", "~/wt/w4"] && copy.pathsMore == "and 2 more",
                   "four worktree folders, then the rest counted: \(copy.paths) \(copy.pathsMore ?? "nil")")
     }

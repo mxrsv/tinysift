@@ -46,11 +46,14 @@ enum SmartCleanUnread {
 
     /// The same groups with their IDs, for a line per group (widget-board D255).
     static func groups(categories: [FfiCleanCategory], rowOrder: [String], cards: [CleanCatalog.SmartEntry]) -> [(id: String, name: String)] {
-        let unread = Set(categories.filter(CleanCopy.isLowerBound).map(\.id))
+        // Safari kept private leaves the other browsers' figures exact, and is still a part that was not read.
+        let unread = Set(categories.filter { CleanCopy.isLowerBound($0) || SmartCleanCards.needsAccess([$0]) }.map(\.id))
         guard !unread.isEmpty else { return [] }
         var seen: Set<String> = []
         let groups = cards.compactMap { entry -> (id: String, name: String)? in
             guard !unread.isDisjoint(with: entry.card.categoryIDs), seen.insert(entry.card.id).inserted else { return nil }
+            // Project Output reads the same categories and says it for both.
+            if entry.part == .recent, SmartCleanBuildOutputSwitch.isOn { return nil }
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
         }
         let rank = Dictionary(rowOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })

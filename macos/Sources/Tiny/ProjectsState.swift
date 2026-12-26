@@ -408,7 +408,8 @@ final class ProjectsState {
         var operations = operations(hooks)
         operations.showConfirmation = { [weak self] clean, _, _, decide in
             let output = clean.preview.map {
-                ProjectsCleanCopy.Output(projects: projectCount, selected: $0.bytesSelected, split: clean.selectionSplit)
+                ProjectsCleanCopy.Output(projects: projectCount, selected: $0.bytesSelected, split: clean.selectionSplit,
+                                         comesBack: !clean.previewComesBackChanged)
             }
             present(ProjectsCleanCopy.confirmation(output: output, worktrees: worktreePart)) { confirmed in
                 // A scan elsewhere holds the run up without Clean calling back: its words, read before the answer clears them.

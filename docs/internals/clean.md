@@ -130,10 +130,28 @@ activity is asked once per scan too, so a `package.json` judged for `node_module
 again for `.next` or `dist`.
 
 `node-modules`, `rust-targets` and `build-folders` list build output inside projects.
-`build-folders` offers `.next`, `.turbo` (beside a `turbo.json` in the folder or above), `.nuxt`
-(`nuxt.config.*`), `.svelte-kit` (`svelte.config.*`), SwiftPM's `.build` (`Package.swift`), `Pods`,
-`build` and `dist` only beside the manifest that proves them generated, and its `check_item` repeats that proof
-([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). The CLI offers only projects
+`build-folders` offers a folder by its name plus proof: the project file that names its tool beside it, the
+tool's own files inside it, or both, and its `check_item` repeats that proof. `RULES` holds the plain cases and
+`named_proof` the ones that ask for more
+([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)). A new rule goes in the table and in
+the `PROVEN` test, which takes each piece of proof away in turn. Never add a folder by name alone, because git
+ignores it (`out` often holds sources and videos), or one that holds results a build does not give back (Unity's
+`Build`, Unreal's `Saved` and `Binaries`).
+
+Some folders are known by what their tool writes, whatever their name: cargo's target (`CACHEDIR.TAG` naming cargo and
+`.rustc_info.json`), SwiftPM's scratch folder (its tag) and a virtualenv (`pyvenv.cfg` and nothing at the top but a virtualenv's
+own entries, since `python -m venv .` turns the project folder into one). The walk sees the file in a listing it reads anyway
+(`marked_for`). A tag in a folder that holds a manifest or `.git` marks nothing, and a tag alone proves nothing, as any
+program may write one (`cache_tag`).
+
+A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
+engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
+virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
+beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+these and the ones the guards below mark out of the start ticks.
+
+The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
 Review default would hide most of the disk: an item is Safe when the project is in a git work tree
 and its manifest, last commit and working tree are all older than `build_output_safe_days` (the
@@ -143,12 +161,48 @@ tree's, asked once per repository per scan from its root (`repository_activity`)
 of a repository in use still serves the rest of it. The category stays Review, so Swift preselects exactly
 the Safe items by risk. Do not add a separate "preselected" flag that bypasses risk.
 
+With `quiet_worktrees` on top (Smart Clean behind `DevFlag.smartCleanBuildOutput`; the Projects page and the CLI never set it) Safe
+asks instead when the work on the project stopped
+([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs),
+[spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges
+included, after 4 hours, any other linked worktree after a day, a main checkout after `build_output_safe_days`. The last activity is
+the newest of the commit, the checkout, the manifest and every uncommitted file, so an old uncommitted change no longer keeps a
+project in use for good. A process working in the project, an unreadable time or git without an answer makes it Review, and so does a
+checkout at work on another one's output (`borrowers`). Repositories inside the project, submodules too, are asked themselves. Its test for
+a squash merge never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses work, here
+it costs a rebuild. A path git lists never becomes an argument of a later call, except the folder after `-C`, and a commit only when it is
+an object's name: a path on the base can read `--output=<file>`, which empties that file. No build brings a virtualenv back, so one is Safe only when both rules say so; a
+`__pycache__` follows this one.
+
 A folder that holds a file git tracks is never offered, and `check_item` repeats the test through
 `refuse_tracked` right before acting, in the CLI executor too. When git cannot list the tracked
 files (no Command Line Tools), the folder is not offered either, and `FfiCleanCategory.refused`
 says why with git's first stderr line. A folder that holds tracked files is noted as refused too
-(`git tracks files inside it`), so the Projects page can show it as kept. A git repository nested inside `node_modules` is not
-detected ([`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs)).
+(`git tracks files inside it`), so the Projects page can show it as kept.
+
+More guards protect what no build brings back
+([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs),
+[`launch_agents.rs`](../../crates/tiny-core/src/clean/providers/launch_agents.rs)):
+
+- A folder a LaunchAgent or LaunchDaemon runs from is refused (`LaunchAgents::run_from`): the job names the folder or runs in the
+  project folder around it, and for `node_modules` names any file of that project. The job may not run during the scan, so no
+  process shows it. A job that names anything else in the same repository may start the program through a script, and a linked
+  command may load the project's `dist`, so there the folder is Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
+  searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
+  too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
+  the recheck of a Safe item repeats `may_need`.
+- A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
+  CMake's `_deps` are the tools' own clones and pass.
+- A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
+  `.yarn-state.yml`) by over a minute is Review with `Evidence::EditedInside`; dot folders are tools' caches and do not count.
+  A workspace package is judged by the workspace's record. Without one (Bun, npm before 7) an edit cannot be told. The scan sees
+  both while it sizes the folder.
+- A .NET `bin` or a `.dart_tool` holding a database is Review with `Evidence::HardToRestore`: a program run from there wrote it.
+  The recheck of a Safe one looks again (`refuse_if_database`).
+
+The walk leaves out a folder kept only in iCloud (`is_dataless`), whose listing would download it, one on another volume, and an
+installed Conda, Emscripten or Flutter (`is_installed_tool`), wherever it lies. The CLI never lists output whose only manifest is
+the tool's own file inside it: that file does not say when the project was last used.
 
 A name does not prove a folder rebuildable: `anchor build` and `cargo build-sbf` write
 `target/deploy/<program>-keypair.json` once and reuse it as the program's on-chain id, git
@@ -460,7 +514,7 @@ by hand. `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm
 Finder-launched app has a minimal `PATH`. `pip-cache` names its `pip3` by absolute path instead
 (Homebrew's, then the Command Line Tools'), never the `/usr/bin` shim. Every tool runs with `COREPACK_ENABLE_NETWORK=0` and
 `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` so a Corepack shim never downloads a package manager or waits
-for an answer ([`runner.rs`](../../crates/tiny-core/src/runner.rs)).
+for an answer, and pnpm runs in the account's home, ignoring a pnpm version pinned there ([`runner.rs`](../../crates/tiny-core/src/runner.rs)).
 
 **The Trash row** lists `~/.Trash` as one `Destructive` item. Its fingerprint also holds the
 directory's mtime (`PathFingerprint::of_listing`), so a Trash that changed since discovery is
@@ -482,7 +536,13 @@ modification time of the files its size walk counted (`size_all_newest_checked`)
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins
 that no cookie, login, preference, history, extension or site-storage file lies at or under an offered path.
 `Service Worker/CacheStorage` is its own category, Review and `TrashOnly`, because it can hold what a user saved
-for offline reading; the app leaves it out of its ticked-ahead set. A Chromium browser or Firefox whose profile list
+for offline reading; the app leaves it out of its ticked-ahead set. Safari's rule names the network cache itself
+(`SAFARI_NETWORK_CACHES`) in `~/Library/Caches/com.apple.Safari`, where Safari 27.4 has it, and in its container, never the folder around it:
+WebKit's defaults keep `ServiceWorkers`, `CacheStorage` and `HSTS` beside `NetworkCache`, and no category offers those. Without
+Full Disk Access macOS answers `lstat` for that cache and refuses its contents (`EPERM`), so `refused_safari_roots` opens it; a root
+it refuses is noted as refused and its cache not offered, so it does not read as empty and the other browsers stand;
+`refusal_needs_access` tells it from a safety check's refusal, and Smart Clean then lists Browser Caches as needing Full Disk Access
+([WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/WebsiteData/Cocoa/WebsiteDataStoreCocoa.mm)). A Chromium browser or Firefox whose profile list
 `discover` cannot read (a `DiscoveryIssue`, or no `profiles.ini`) gets no folders. `user-caches` offers
 `~/Library/Caches` around `claimed_folders`, the same list `browser-caches` offers: a child with no claimed folder
 in it is offered whole, one with claimed folders inside is listed child by child (`unclaimed`), so a deleted
@@ -693,7 +753,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 **Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
 name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of
 `~/Library/Application Support`, `Caches` or `Logs` whose whole name equals the bundle's
-`CFBundleDisplayName` or `CFBundleName`, letter case aside. No other variant is tried, and nothing is
+`CFBundleDisplayName` or `CFBundleName`, letter case aside, and the folders the app's own files name (`declared_folders`:
+Chromium's, JetBrains' and electron-updater's keys, one or two levels deep). No other variant is tried, and nothing is
 looked up by name without a valid bundle id. Such an item is `Ownership::Named`, which only
 `Consent::PerItem` (the desktop's review) may remove: `Consent::Explicit`, the CLI menu's one answer
 for everything, and `-y` never do. It becomes report-only when another app in the inventory claims
@@ -707,14 +768,28 @@ program starts using it after that. A command-line tool that uses the same name 
 asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
 is on, so a release build does not look.
 
+**The app's other entries and its parts.** With `by_name`, [`family.rs`](../../crates/tiny-core/src/uninstall/family.rs) also looks for the
+app's own identifier in the places the exact rule leaves out, which are its data like the rest, and for identifiers that extend it
+(`<id>.Share`). One of those is report-only when another installed app has it, itself or in a helper inside it (`OtherParts`), or when the next word names an
+edition; the app's when only its bundle holds a helper with it (or for `Caches/<id>.ShipIt`), which `sift` (`NameSearch::Narrow`) never concludes, since it sees only the top level of `/Applications`; and `Ownership::Named` otherwise. A launch agent under another name that runs a
+program inside the bundle is report-only. A run rechecks every selected leftover against a fresh inventory (`LeftoverClaims`) and refuses with
+`NameClaimed` when an app that has the identifier was installed since the preview. Each path is listed once, and an item inside another that can be
+removed is not listed beside it; one that holds a kept item is kept too (`settle_nested`).
+
 **Leftovers of apps that are gone.** [`uninstall_gone_apps`](../../crates/tiny-ffi/src/uninstall/gone.rs) lists what apps no longer on
 this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The scan is read-only. It holds a scan slot of its own (`ScanSlot::GoneApps`). Core
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
-hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder shares its first two labels;
+hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
+first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
-unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. So an app
-whose vendor still has something on the Mac is missed on purpose. Identifiers that share their first three labels are one row (four
+unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
+name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
+`notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
+running program, tool or launch job's program is inside it
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+`Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
+can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
 fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
@@ -730,7 +805,7 @@ spending nothing, for an unknown, held or empty selection and for a list only fo
 place could not be listed, or an app on the Mac could not be identified); a changed rule set drops the listing (`ProtectionChanged`). Under
 the gate and the rules lease it then spends the listing and scans again. A new scan that cannot tell enough refuses the whole run
 (`ClaimsUnknown`, `Io` or `Operation`), and Stop during it is `Cancelled`. Before each item the scan is repeated if it ended longer ago than
-`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway keeps the rest
+`RESCAN_AFTER`, since Finder can hold one item for minutes. An app the latest scan does not list with the same items, sizes and last change, or one of whose items a program has open, keeps everything; one that comes back halfway, or whose plain folder something new goes by, keeps the rest
 ([`execute_checked_leftovers`](../../crates/tiny-core/src/uninstall/checked/leftovers.rs)); every item then passes the uninstall's own
 rule, identity, folder and volume checks right before Finder moves it to the Trash. There is no permanent route. The reply is the
 uninstall's per-item report.
@@ -1028,6 +1103,12 @@ finds under the same home, as `FfiDiscoveredBrowser` (`kind`, `name`, `bundle_id
 reads `Local State` and `profiles.ini` only, never a profile's database, ends no Undo, stores nothing and holds no slot
 of the gate, so the page can draw the browsers it will scan while a scan or a write runs.
 
+**On-device AI model.** `FfiBrowser.ai_model_bytes` is the size of Chrome's `OptGuideOnDeviceModel` folders, in its data root and
+its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
+them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
+On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
+(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
+
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same
 [`profile_space_folders`](../../crates/tiny-core/src/clean/providers/browser_caches.rs) the two providers use and sized
@@ -1106,12 +1187,31 @@ A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the wri
   run when the same context or socket no longer leads to it.
 - The scan is the consent: an id it did not list, a running container, or an image or volume whose
   containers are not all selected refuses the run before any command.
-- Order: containers, images, volumes, build cache. An image or volume stays when one of its
+- Order: containers, images, volumes, build caches. An image or volume stays when one of its
   containers was not removed.
 - Right before removal an image's tags and a volume's creation time and labels must match the scan,
   and no container may have been made from a tagged image, or the row ends `Changed`.
 - No `rm` is forced and `container rm` keeps anonymous volumes. The build cache goes through
-  `builder prune --filter until=168h` only.
+  `builder prune --filter until=168h` only, and a builder's own through the same `buildx prune`.
+- An image is old when it has a tag, no container is made from it, and `LastTagTime` (its last pull, build or tag on this Mac,
+  not the publisher's `Created`) is 30 days back or more. Docker's older image store does not note a pull, so there only an
+  image that came from no registry is dated. `docker run` does not move that time, so an old image is only suggested, never ticked ([`is_old_and_unused`](../../crates/tiny-core/src/docker/inventory.rs)).
+- A `docker-container` builder keeps its cache in the volume `buildx_buildkit_<node>_state`, which Docker counts as a volume.
+  [`builders.rs`](../../crates/tiny-core/src/docker/builders.rs) reads which builders exist from buildx's own folder
+  (`buildx ls` would connect to every builder, remote ones too). A running builder whose nodes are all on this engine is listed
+  with `buildx du`, starts ticked like the engine's own old cache, and is pruned with `buildx prune --filter until=168h` after its
+  saved nodes are read again. A stopped builder's volume is named as cache and waits for its container; the volume of a builder
+  that is gone is offered, unticked. When the folder is missing or any file in it cannot be read, or the volume has a label or another
+  container, it stays an ordinary volume. The engine's own cache is left alone when a saved builder has, or may have, the context's name,
+  because buildx would prune that builder instead.
+- Picks a run did not reach are ticked again after the next scan only for the same daemon and the same objects
+  ([`carriedRows`](../../macos/Sources/Tiny/DockerState.swift)).
+- While the engine is off, the sheet shows the size of its disk file and of every other runtime's on this Mac
+  ([`runtime_disks`](../../crates/tiny-core/src/docker.rs)); none of them is started.
+- Build cache is counted without the records it shares with images
+  ([`read_sizes`](../../crates/tiny-core/src/docker/inventory.rs)): Docker counts those bytes in both, and removing
+  an image would then read as freed while the cache still holds its layers. The two `system df` reads run one after
+  the other, because Engine 20.10 refuses a second while one runs.
 
 ## Desktop persistent protection
 

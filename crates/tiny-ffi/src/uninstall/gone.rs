@@ -19,7 +19,7 @@ use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::runner::CommandRunner;
 use tiny_core::uninstall::{
     execute_checked_leftovers, find_gone_apps, present_apps, CheckedLeftovers, GoneApp, GoneApps,
-    LeftoversContext, PresentApps, StillGone, StopReason,
+    LeftoversContext, PresentApps, StillGone, StopReason, UnsureLeftovers, UnsureWhy,
 };
 
 use super::catalog::{AppCatalog, SystemCatalog};
@@ -34,6 +34,8 @@ pub struct FfiGoneApp {
     /// Opaque; valid only for the listing that returned it.
     pub app_id: String,
     pub bundle_id: String,
+    /// What it was called, when something it left says so.
+    pub name: Option<String>,
     /// Largest first, for display and Show in Finder; never accepted back.
     pub paths: Vec<String>,
     pub size_bytes: u64,
@@ -44,11 +46,37 @@ pub struct FfiGoneApp {
     pub held_by: Option<FfiProtectionGuard>,
 }
 
+/// Why something is only shown.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiUnsureWhy {
+    /// Something else of the vendor named here is on this Mac: `adobe`.
+    VendorPresent { vendor: String },
+    /// A folder nothing on this Mac goes by, with nothing that proves an app.
+    NameOnly,
+}
+
+/// What may be left over, for looking only: it has no ID, so no call can name it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiUnsureLeftovers {
+    /// What it was called, or its identifier.
+    pub name: String,
+    /// `None` for a folder known only by its name.
+    pub bundle_id: Option<String>,
+    /// Largest first.
+    pub paths: Vec<String>,
+    pub size_bytes: u64,
+    /// In seconds since 1970.
+    pub last_changed_at: i64,
+    pub why: FfiUnsureWhy,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiGoneApps {
     pub listing_id: String,
     /// Largest first.
     pub apps: Vec<FfiGoneApp>,
+    /// Largest first; never moved.
+    pub unsure: Vec<FfiUnsureLeftovers>,
     /// Folders that could not be read in full, so apps may be missing.
     pub unread_places: Vec<String>,
     /// The names of apps on this Mac whose identifier, or a helper's, could not be read: what
@@ -224,6 +252,7 @@ impl TinySession {
                 .zip(held)
                 .map(|((app, app_id), held_by)| record(app, app_id, held_by))
                 .collect(),
+            unsure: found.unsure.into_iter().map(unsure).collect(),
             unread_places: found.unread_places.iter().map(|p| lossy(p)).collect(),
             unidentified_apps: present
                 .unidentified
@@ -357,10 +386,26 @@ fn record(app: GoneApp, app_id: String, held_by: Option<FfiProtectionGuard>) -> 
     FfiGoneApp {
         app_id,
         bundle_id: app.bundle_id,
+        name: app.name,
         paths: app.items.iter().map(|item| lossy(&item.path)).collect(),
         size_bytes: app.size,
         last_changed_at: app.last_changed,
         held_by,
+    }
+}
+
+fn unsure(found: UnsureLeftovers) -> FfiUnsureLeftovers {
+    let name = found.name.or_else(|| found.bundle_id.clone());
+    FfiUnsureLeftovers {
+        name: name.unwrap_or_default(),
+        bundle_id: found.bundle_id,
+        paths: found.items.iter().map(|item| lossy(&item.path)).collect(),
+        size_bytes: found.size,
+        last_changed_at: found.last_changed,
+        why: match found.why {
+            UnsureWhy::VendorPresent(vendor) => FfiUnsureWhy::VendorPresent { vendor },
+            UnsureWhy::NameOnly => FfiUnsureWhy::NameOnly,
+        },
     }
 }
 
@@ -447,6 +492,42 @@ mod tests {
         assert!(found.unread_places.is_empty());
         assert!(!world.session.is_busy());
         assert!(list(&world, false, KNOWN).unwrap().apps.is_empty());
+    }
+
+    /// What may still be in use is told with its reason and has no ID to name it by.
+    #[test]
+    fn a_gone_app_of_a_vendor_still_here_is_only_shown() {
+        let world = world();
+        old_file(&world.lib("Containers/zz.kept.Other/Data/blob"), b"1234");
+        old_file(
+            &world.lib("Application Support/TinySift Test Folder/blob"),
+            &[1; 10_000_001],
+        );
+        let found = list(&world, true, KNOWN).unwrap();
+        assert_eq!(found.apps.len(), 1);
+        let shown: Vec<_> = found
+            .unsure
+            .iter()
+            .map(|one| (one.name.as_str(), one.bundle_id.as_deref(), one.why.clone()))
+            .collect();
+        let vendor = "kept".to_string();
+        assert_eq!(
+            shown,
+            [
+                ("TinySift Test Folder", None, FfiUnsureWhy::NameOnly),
+                (
+                    "zz.kept.Other",
+                    Some("zz.kept.Other"),
+                    FfiUnsureWhy::VendorPresent { vendor }
+                ),
+            ]
+        );
+        let trash = FakeTrash::default();
+        for id in ["zz.kept.Other", "TinySift Test Folder", "g1-1"] {
+            let refused = move_apps(&world, &trash, &found.listing_id, &[id], KNOWN);
+            assert!(matches!(refused, Err(FfiError::InvalidInput { .. })));
+        }
+        assert!(trash.moved_names().is_empty());
     }
 
     #[test]

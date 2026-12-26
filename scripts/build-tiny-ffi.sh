@@ -47,6 +47,7 @@ bridge_key() {
         if [ -f "$file" ]; then shasum -a 256 "$file"; fi
       done <<< "$files"
       printf '%s\n' "$toolchain"
+      printf 'universal %s\n' "${TINY_UNIVERSAL:-0}"
       cc --version 2>/dev/null || true
       xcrun --show-sdk-version 2>/dev/null || true
       env | grep -E '^(RUSTC|RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_(BUILD|PROFILE|TARGET)_|MACOSX_DEPLOYMENT_TARGET|SDKROOT|((HOST|TARGET)_)?(CC|CXX|CFLAGS|AR)|LIBSQLITE3_|SQLITE_)' |
@@ -93,7 +94,11 @@ prune_newest() { # <directory> <entries to keep>
 }
 # CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 on a hit (ci.yml), so an unchanged core
 # is not compiled again (~3 min a job). A distribution build always compiles: it must come from the exact tree it names.
-if [ "${TINY_FFI_REUSE:-0}" = 1 ] && [ "${TINY_DISTRIBUTION:-0}" != 1 ] &&
+# A bridge for one processor is never reused for a universal app.
+holds_every_arch() {
+  [ "${TINY_UNIVERSAL:-0}" != 1 ] || lipo "$GENERATED/libtiny_ffi.a" -verify_arch arm64 x86_64
+}
+if [ "${TINY_FFI_REUSE:-0}" = 1 ] && [ "${TINY_DISTRIBUTION:-0}" != 1 ] && holds_every_arch &&
   [ -s "$GENERATED/libtiny_ffi.a" ] && [ -s "$GENERATED/tiny_ffi.swift" ] && [ -s "$GENERATED/module.modulemap" ]; then
   printf 'Reusing the cached native bridge in %s\n' "$GENERATED"
 elif [ -n "$CACHE" ]; then

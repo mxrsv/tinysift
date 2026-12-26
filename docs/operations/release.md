@@ -49,7 +49,10 @@ What the release pipeline enforces ([`release-policy.py`](../../scripts/release-
    helpers and `TinySift.app` with hardened runtime and embeds `SUFeedURL` / `SUPublicEDKey` from
    `macos/Resources/Updates.plist` (never from shell overrides). `package-dmg.sh` bundles
    `TinySift.app`, `LICENSE`, and `THIRD-PARTY-NOTICES.md` (Rust FFI crates + Sparkle license),
-   signs, notarizes and staples the DMG. Verify manually if needed:
+   signs, notarizes and staples the DMG. The app is universal (Apple silicon and Intel), so the
+   signing Mac needs `rustup target add x86_64-apple-darwin`, which `doctor` checks. `prepare` starts
+   the Intel half under Rosetta when the Mac has it; that does not replace a check on an Intel Mac.
+   Verify manually if needed:
 
    ```bash
    codesign --verify --deep --strict --verbose=2 TinySift-<version>.dmg
@@ -59,7 +62,8 @@ What the release pipeline enforces ([`release-policy.py`](../../scripts/release-
 
 3. **Mounted DMG verification.** `verify_dmg` mounts the DMG read-only and confirms `LICENSE`,
    `THIRD-PARTY-NOTICES.md`, `CFBundleShortVersionString`, `SUFeedURL`, `SUPublicEDKey`, and
-   `TinySift.app/Contents/Resources/core-revision` match the exact prepared commit SHA.
+   `TinySift.app/Contents/Resources/core-revision` match the exact prepared commit SHA, and that the
+   app holds both `arm64` and `x86_64`.
 4. **Real install check.** Install the DMG on a Mac other than the build machine and confirm it
    launches without a Gatekeeper warning; for an update release, verify an installed previous
    version updates to it in-app.
@@ -68,10 +72,12 @@ What the release pipeline enforces ([`release-policy.py`](../../scripts/release-
    Source link (`https://github.com/mxrsv/tinysift/tree/app-v<version>`) and SHA-256 in the notes.
    Never change the DMG bytes after signing or publishing the checksum.
 6. **Sparkle feed & changelog.** `publish` generates the signed Sparkle `appcast.xml` with phased
-   rollout (`86400` s), refreshes `releases.json` via `$TINY_SITE_PATH/scripts/sync-releases.mjs`,
+   rollout (`86400` s) and no `hardwareRequirements`, which would hide the update from Intel Macs, embeds `notes.md` in it as Markdown for the app's update window
+   (a feed without those exact notes stops the publish), refreshes `releases.json` via `$TINY_SITE_PATH/scripts/sync-releases.mjs`,
    and pushes both atomically to the site repository.
 7. **Homebrew cask.** `publish` updates `Casks/tinysift.rb` in
-   [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap) with the new `version` and `sha256`.
+   [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap) with the new `version` and `sha256`,
+   and drops its `depends_on arch: :arm64` line.
    `brew livecheck --cask mxrsv/tap/tinysift` reports when the tap is behind the appcast.
 
 ## The command-line tool
@@ -122,6 +128,10 @@ the CLI does not update itself. `brew livecheck --cask mxrsv/tap/tinysift-cli` r
 is behind the newest `cli-v` tag.
 
 ## Release notes
+
+Items 1 to 4 are `notes.md`; `publish` adds 5 and 6 on GitHub only. The app's update window shows `notes.md` as Markdown,
+so keep it to paragraphs, bullets, bold and links. Do not edit it once the GitHub release exists: a rerun of `publish`
+does not update the notes there, so the two would differ.
 
 Write in English, in this order:
 

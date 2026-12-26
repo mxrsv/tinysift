@@ -363,5 +363,8 @@ import TinyEngine
         try check(ProjectsModel.age(days: 200) == "7 months ago" && ProjectsModel.age(days: 400) == "1 year ago", "months and a year")
         try check(ProjectsModel.abbreviate("/Users/alice/Code/x", home: "/Users/alice") == "~/Code/x", "the home folder is a tilde")
         try check(ProjectsModel.initialTicks([]) .isEmpty, "nothing found ticks nothing")
+        var hard = project("game", daysAgo: 200, sleeping: true, outputs: [("hard", "Library", 900), ("easy", "node_modules", 100)])
+        hard.outputs[0].unticked = true
+        try check(ProjectsModel.initialTicks([hard]) == ["easy"], "a folder core never ticks stays unticked in a sleeping project")
     }
 }
