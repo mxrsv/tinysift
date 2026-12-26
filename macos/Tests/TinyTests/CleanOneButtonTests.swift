@@ -27,7 +27,8 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         let categories = [
-            T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b")]),
+            T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b"),
+                                                              T.candidate("r-unclaimed", path: "/c/release", evidence: [.owningAppUnknown])]),
             T.category("build", risk: .review, candidates: [T.candidate("b-idle", path: "/p/idle/target"),
                                                             T.candidate("b-active", risk: .review, path: "/p/active/target"),
                                                             T.candidate("b-hard", risk: .review, path: "/p/game/Library", evidence: [.hardToRestore]),
@@ -43,7 +44,7 @@ import TinyEngine
         await engine.useCategories(categories)
         await clean.scan()?.value
         try check(clean.selection == ["r-safe", "r-review", "b-idle", "b-active", "p-ok"],
-                  "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row or a private-looking item")
+                  "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row, a private-looking item or a cache no app claims")
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories)
         try check(CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
         try check(CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"], "a held idle project is not ticked either")
@@ -53,6 +54,10 @@ import TinyEngine
         let hard = T.candidate("b", risk: .review, evidence: [.hardToRestore])
         try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.hardToRestore, .jobMayNeedIt]), than: hard), "one mark does not stand for another")
         try check(!CleanState.needsMoreCare(hard, than: hard), "the same mark keeps the tick")
+        let unclaimed = T.candidate("b", risk: .review, evidence: [.owningAppUnknown])
+        try check(CleanState.needsMoreCare(unclaimed, than: ticked) && !CleanState.needsMoreCare(unclaimed, than: unclaimed),
+                  "a scan's tick is not carried onto a cache whose app is gone, and one made on an unclaimed cache stays")
+        try check(clean.clickAdds(categories[0]) == ["r-safe", "r-review"], "a click on the row leaves the unclaimed cache out")
         try check(CleanState.comesBackChanged(hard) && !CleanState.comesBackChanged(T.candidate("b", evidence: [.jobMayNeedIt])),
                   "only what no tool restores as it was drops \"make these again\"")
     }

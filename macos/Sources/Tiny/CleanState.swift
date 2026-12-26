@@ -686,13 +686,17 @@ final class CleanState {
     }
 
     /// What a click on an unticked row adds: a Safe row only what a scan ticks for it (`safeSelection`), a Review row (build output too, so
-    /// active projects) every item that does not look private and that no running process holds. Empty when nothing is left to add: then
-    /// the row opens its review.
+    /// active projects) every item that does not look private and that no running process holds; either way a cache no app claims only when
+    /// nothing else is left (`leavingUnclaimed`). Empty when nothing is left to add: then the row opens its review.
     func clickAdds(_ category: FfiCleanCategory) -> Set<String> {
         let ids = Set(category.candidates.map(\.id))
         let held = protection.heldIDs.union(cleanedIDs)
-        if category.risk == .safe { return safeSelection.subtracting(held).intersection(ids) }
-        return Set(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) }.map(\.id))
+        if category.risk == .safe {
+            let own = safeSelection.subtracting(held).intersection(ids)
+            return Set(Self.leavingUnclaimed(category.candidates.filter { own.contains($0.id) }).map(\.id))
+        }
+        return Set(Self.leavingUnclaimed(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) })
+            .map(\.id))
     }
 
     func toggle(candidate id: String) {
