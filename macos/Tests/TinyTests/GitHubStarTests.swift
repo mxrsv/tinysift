@@ -52,7 +52,7 @@ private actor ToolRuns {
     }
 
     private static func freshDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "tinysift.star-checks.\(UUID().uuidString)")!
+        UserDefaults(suiteName: "tinysift-star-checks-\(UUID().uuidString)")!
     }
 
     private static func theInviteAsksOnce() async throws {

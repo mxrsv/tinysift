@@ -158,11 +158,15 @@ fn every_category_carries_its_desktop_section() {
     remove(&dir);
 }
 
-/// `<root>/<name>/<manifest>`, `days` old, beside `<output>/file`.
+/// `<root>/<name>/<manifest>`, `days` old, beside `<output>/file`, with its
+/// packages locked.
 pub(super) fn project(root: &Path, name: &str, manifest: &str, output: &str, days: u64) -> PathBuf {
     let dir = root.join(name);
     std::fs::create_dir_all(dir.join(output)).unwrap();
     std::fs::write(dir.join(output).join("file"), b"x").unwrap();
+    if manifest == "package.json" {
+        std::fs::write(dir.join("package-lock.json"), b"{}").unwrap();
+    }
     let manifest = dir.join(manifest);
     std::fs::write(&manifest, b"{}").unwrap();
     let when = SystemTime::now() - Duration::from_secs(days * 86_400);
@@ -372,6 +376,7 @@ fn a_worktree_edited_since_the_scan_keeps_its_build_output() {
     fixture_git(&main, &["init", "-q", "-b", "main"]);
     std::fs::write(main.join(".gitignore"), "node_modules\n").unwrap();
     std::fs::write(main.join("package.json"), "{}").unwrap();
+    std::fs::write(main.join("package-lock.json"), "{}").unwrap();
     fixture_git(&main, &["add", "-A"]);
     fixture_git(&main, &["commit", "-q", "-m", "start"]);
     let worktree = |name: &str| {

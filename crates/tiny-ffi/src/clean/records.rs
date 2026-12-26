@@ -197,6 +197,12 @@ pub enum FfiEvidence {
     /// A running process works in the project.
     WorkedIn,
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    EditedInside,
+    /// A background job or a linked command may need the folder.
+    JobMayNeedIt,
     LastOpened {
         at: i64,
     },
@@ -396,6 +402,10 @@ pub struct FfiRefusedPath {
     pub path: String,
     /// English diagnostic text.
     pub reason: String,
+    /// macOS keeps the path private, and Full Disk Access lifts that; false
+    /// when a safety check refused it.
+    #[uniffi(default = false)]
+    pub needs_access: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -626,6 +636,9 @@ impl From<Evidence> for FfiEvidence {
             Evidence::MergedBranch => Self::MergedBranch,
             Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::HardToRestore => Self::HardToRestore,
+            Evidence::EditedInside => Self::EditedInside,
+            Evidence::JobMayNeedIt => Self::JobMayNeedIt,
             Evidence::LastOpened { at } => Self::LastOpened { at },
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,

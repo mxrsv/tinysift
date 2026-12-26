@@ -21,11 +21,14 @@ use crate::clean::large_files::discovery::{walk_home_files, HomeWalker};
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::keeper::suggest;
+use super::keeper::{suggest, suggest_shared_outside, KeepReason};
 use super::{DuplicateGroup, DuplicateScan, Kind, Member};
 
 /// 1 MB, decimal: smaller copies are many and free little (D6).
 pub const MIN_FILE_BYTES: u64 = 1_000_000;
+/// 100 KB, decimal, for a photo or a document: saved and received ones are
+/// often under 1 MB, and few belong to a tool that needs its copy.
+pub const MIN_PHOTO_OR_DOCUMENT_BYTES: u64 = 100_000;
 /// The head and the tail read for the partial hash.
 const EDGE_BYTES: u64 = 16 * 1024;
 const CHUNK_BYTES: usize = 1024 * 1024;
@@ -42,8 +45,19 @@ pub struct DuplicatesWalk<'a> {
     pub start: &'a Path,
     /// Files shorter than this are not listed.
     pub min_bytes: u64,
+    /// The same for a photo or a document, when it is less.
+    pub min_photo_or_document_bytes: u64,
     /// `.tinyignore` rules.
     pub ignore: &'a IgnoreRules,
+}
+
+impl DuplicatesWalk<'_> {
+    fn lists(&self, path: &Path, length: u64) -> bool {
+        length > 0
+            && (length >= self.min_bytes
+                || (length >= self.min_photo_or_document_bytes
+                    && matches!(Kind::of_path(path), Kind::Photo | Kind::Document)))
+    }
 }
 
 /// A regular file the walk kept.
@@ -89,7 +103,7 @@ pub(super) fn scan_duplicates_on(
         cancel,
         progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),
         &mut |path, meta| {
-            if meta.len() >= walk.min_bytes.max(1) {
+            if walk.lists(path, meta.len()) {
                 by_size.entry(meta.len()).or_default().push(Seen {
                     path: path.to_path_buf(),
                     meta: meta.clone(),
@@ -156,7 +170,7 @@ pub(super) fn scan_duplicates_on(
             member.sharing = sharing_of(&member.path);
         }
         let (keeper, keep_reason) = suggest(&members, walk.home);
-        let group = DuplicateGroup {
+        let mut group = DuplicateGroup {
             bytes: members[0].length,
             kind: Kind::of_path(&members[0].path),
             members,
@@ -165,10 +179,14 @@ pub(super) fn scan_duplicates_on(
         };
         let frees = group.evaluate(keeper, &group.all_copies(keeper)).frees;
         if frees.bytes == 0 {
-            scan.shared_groups += 1;
-        } else {
-            scan.groups.push(group);
+            let Some(other) = suggest_shared_outside(&group, walk.home) else {
+                scan.shared_groups += 1;
+                continue;
+            };
+            group.keeper = other;
+            group.keep_reason = KeepReason::SharesSpaceOutside;
         }
+        scan.groups.push(group);
     }
     scan.groups.sort_by_cached_key(|g| {
         (

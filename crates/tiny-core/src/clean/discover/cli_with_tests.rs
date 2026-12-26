@@ -227,6 +227,16 @@ fn every_category_that_fails_the_read_is_named_and_no_other() {
                 "refusing",
                 found(Vec::new(), vec![(PathBuf::from("/x"), "protected".into())]),
             ),
+            category(
+                "private",
+                found(
+                    Vec::new(),
+                    vec![(
+                        PathBuf::from("/safari"),
+                        "macOS keeps Safari's data private without Full Disk Access".into(),
+                    )],
+                ),
+            ),
         ],
         cancelled: false,
     };
@@ -244,8 +254,16 @@ fn every_category_that_fails_the_read_is_named_and_no_other() {
     }
     assert_eq!(
         result.diagnostics.len(),
-        4,
-        "the refusal is reported, not failed"
+        5,
+        "the refusals are reported, not failed"
+    );
+    assert_eq!(
+        result.diagnostics[3..],
+        [
+            "refusing: 1 paths refused by safety checks",
+            "private: some folders left out: macOS keeps Safari's data private without Full Disk Access"
+        ],
+        "a folder macOS keeps private says so, and no safety check is blamed"
     );
 
     let clean = cli_discovery(

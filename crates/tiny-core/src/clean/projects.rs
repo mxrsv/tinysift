@@ -18,6 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::clean::providers::build_folders::manifest_of;
 use crate::clean::providers::project_activity::{full_activity, ActivitySource as Act};
 use crate::clean::providers::{project_manifest_dir, project_manifest_in, repository_root_of};
 use crate::clean::scan_context::ScanContext;
@@ -69,6 +70,8 @@ pub struct OutputInput {
     pub size: u64,
     /// The process that held the folder at the scan, if any.
     pub in_use_by: Option<String>,
+    /// Core found a reason never to tick it for the user.
+    pub unticked: bool,
     pub source: Source,
 }
 
@@ -85,6 +88,8 @@ pub struct ProjectOutput {
     /// Why core will not move it, for a kept folder.
     pub kept: Option<String>,
     pub in_use_by: Option<String>,
+    /// Not ticked for the user even while the project sleeps.
+    pub unticked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,6 +150,7 @@ fn build_at(
                     size: o.size,
                     kept: None,
                     in_use_by: o.in_use_by,
+                    unticked: o.unticked,
                 },
             ),
             (_, Some((path, why))) => (
@@ -157,6 +163,7 @@ fn build_at(
                     size: 0,
                     kept: Some(why),
                     in_use_by: None,
+                    unticked: true,
                 },
             ),
             _ => continue,
@@ -164,7 +171,16 @@ fn build_at(
         let mut output = output;
         let (root, manifest_dir) = match source {
             Source::BuildFolder => {
-                let Some(manifest_dir) = project_manifest_dir(&path) else {
+                // Output its tool proves may have no project manifest beside or
+                // above it (a removed worktree's, a Unity project's).
+                let Some(manifest_dir) = project_manifest_dir(&path)
+                    .filter(|dir| inside_repository(dir, &path))
+                    .or_else(|| {
+                        // Loose scripts each have a cache, and are no project.
+                        let own = output.key.is_some() && !path.ends_with("__pycache__");
+                        path.parent().filter(|_| own).map(Path::to_path_buf)
+                    })
+                else {
                     continue;
                 };
                 output.kind = path
@@ -203,8 +219,9 @@ fn build_at(
         });
         let manifest = outs
             .iter()
-            .find_map(|(_, dir)| dir.as_deref())
-            .and_then(project_manifest_in);
+            .filter_map(|(_, dir)| dir.as_deref())
+            .find_map(project_manifest_in)
+            .or_else(|| outs.iter().find_map(|(o, _)| manifest_of(&o.path)));
         let activity = match &manifest {
             Some(manifest) => Some(full_activity(runner, manifest, ctx)?),
             None => None,
@@ -234,6 +251,15 @@ fn build_at(
             .then(a.root.cmp(&b.root))
     });
     Ok(projects)
+}
+
+/// Whether the manifest folder `dir` belongs to the same project as `output`
+/// below it: not above the repository that holds the output, nor the home.
+fn inside_repository(dir: &Path, output: &Path) -> bool {
+    let home = crate::clean::providers::home();
+    let project = output.parent().unwrap_or(output);
+    home.is_none_or(|home| dir != home)
+        && repository_root_of(project).is_none_or(|root| dir.starts_with(root))
 }
 
 fn source_of(source: Act) -> ActivitySource {
@@ -356,6 +382,7 @@ mod tests {
             path,
             size,
             in_use_by: None,
+            unticked: false,
             source: Source::BuildFolder,
         }
     }
@@ -560,6 +587,7 @@ mod tests {
             path,
             size,
             in_use_by: None,
+            unticked: false,
             source: Source::DerivedData(workspace.map(Path::to_path_buf)),
         }
     }
@@ -619,6 +647,37 @@ mod tests {
         assert!(projects
             .iter()
             .all(|p| p.activity_source == ActivitySource::Unknown));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn output_with_no_manifest_around_it_is_a_project_of_its_folder() {
+        let root = tempdir("nomanifest");
+        let gone = root.join("gone");
+        let mut library = output(&gone, "Library", 7);
+        library.unticked = true;
+        let kept = vec![(root.join("other/dist"), "why".to_string())];
+        let runner = MockRunner::new();
+        let loose = output(&root.join("scripts"), "__pycache__", 1);
+        let projects = build(
+            vec![library, loose],
+            kept,
+            &runner,
+            &ScanContext::unchecked(),
+        )
+        .unwrap();
+        assert_eq!(
+            projects.len(),
+            1,
+            "a kept folder or a loose cache makes no project"
+        );
+        assert_eq!(
+            (projects[0].root.as_path(), projects[0].total_bytes),
+            (gone.as_path(), 7)
+        );
+        assert_eq!(projects[0].outputs[0].kind, "Library");
+        assert!(projects[0].outputs[0].unticked);
+        assert!(!projects[0].sleeping);
         let _ = fs::remove_dir_all(&root);
     }
 }
