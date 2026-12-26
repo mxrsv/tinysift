@@ -6,7 +6,7 @@ import TinyEngine
 //
 // Public API
 //   CleanHighlightSwitch   on in development and canary builds only
-//   CleanState.locksCleanTile   the results stand but cannot be cleaned right now
+//   CleanState.locksCleanTile   the results cannot be cleaned as they stand
 //   BoardFreed             what Smart Clean's own last Clean deleted for good, for its tile
 
 /// Whether Smart Clean's tile turns blue when there is something to clean and says what a Clean freed: on in development and canary

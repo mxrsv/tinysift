@@ -84,7 +84,7 @@ struct BoardClean: Equatable {
     /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
     /// (`SmartCleanMode.results`), which its Review can clean: the caption then says `Review and clean` (B13, D260).
     /// `heldTicks`: a scheduled scan ticked nothing yet and holds what opening the Review will tick (`CleanState.holdsUnshownStart`).
-    /// `locked`: these results cannot be cleaned right now (`CleanState.locksCleanTile`), so the tile does not stand out.
+    /// `locked`: these results cannot be cleaned as they stand (`CleanState.locksCleanTile`), so the tile does not stand out.
     /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
