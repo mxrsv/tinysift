@@ -2,15 +2,16 @@ import Foundation
 import Observation
 import TinyEngine
 
-// The caches an open app holds back (spec 2026-12-25-held-app-caches): a line in the group they belong to, with the app, its size and the
-// way to get it. Logic only; `SmartCleanHeldCachesView` draws it and `AppState` keeps the flow, so it outlives the sheet.
+// The caches an open app holds back (spec 2026-12-25-held-app-caches): the list says how much in the header alone, and Clean's confirmation
+// names the apps, each with its size and its Quit. Logic only; `ConfirmDialogCard` and `SmartCleanHeldCachesView` draw them and `AppState`
+// keeps the flow, so it outlives the sheet.
 //
 // Public API
 //   HeldCachesSwitch            on in development and canary builds only
-//   SmartCleanHeldCaches        what a scan left out per group, the line each app gets, and the header's `more` words
+//   SmartCleanHeldCaches        what a scan left out, per group and per app, the header's `more` words and the confirmation's rows
 //   SmartCleanHeldFlow          one Quit or Stop at a time: it waits, then scans only what that app held
 
-/// Whether a group lists what an open app holds back: on in development and canary builds, where the Develop menu turns it off and on;
+/// Whether Smart Clean says what open apps hold back: on in development and canary builds, where the Develop menu turns it off and on;
 /// off in a release until the owner says it is on. Checks and scenes set `override`.
 enum HeldCachesSwitch {
     nonisolated(unsafe) static var override: Bool?
@@ -91,6 +92,9 @@ enum SmartCleanHeldCaches {
 
         enum Work: Equatable { case quitting, stopping, scanning }
 
+        /// Something can be done about it now: the header counts it and the confirmation names it.
+        var isOffered: Bool { action == .quit || action == .stop || action == .scan }
+
         /// The row's words.
         var text: String {
             switch working {
@@ -170,23 +174,119 @@ enum SmartCleanHeldCaches {
         return kept.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
     }
 
-    /// `2.8 GB more if you quit Google Chrome`, over the held folders that have a button; nil when none has.
-    static func more(_ categories: [FfiCleanCategory], lines: [Line]) -> String? {
-        var seen: Set<String> = []
-        let offered = lines.filter { ($0.action == .quit || $0.action == .stop || $0.action == .scan) && seen.insert($0.id).inserted }
-        let processes = Set(offered.map(\.id))
-        let total = bytes(categories.flatMap(\.held).filter { processes.contains($0.process) })
-        let named = offered.filter { $0.held.bytes != nil }
-        guard total > 0, let first = named.first else { return nil }
-        let size = CleanCopy.bytes(total)
-        if named.count == 1 {
-            switch first.action {
-            case .stop: return "\(size) more if you stop \(first.held.app)"
-            case .scan: return "\(size) more if you scan again"
-            default: return "\(size) more if you quit \(first.held.app)"
+    /// One open app with everything it holds that a Clean would take, in every group.
+    struct OpenApp: Equatable, Identifiable {
+        let line: Line
+        /// The groups its caches are in, in the list's order.
+        let groups: [String]
+        var id: String { line.id }
+    }
+
+    /// The categories whose items a scan ticks. What an app holds in another (Offline Site Data) is no reason to quit it: nothing of it
+    /// would join the total.
+    static func ticked(_ categories: [FfiCleanCategory]) -> [FfiCleanCategory] {
+        categories.filter { CleanCatalog.startsSelected.contains($0.id) && !CleanCatalog.ticksSafeItemsOnly.contains($0.id) }
+    }
+
+    /// The open apps that hold back something a Clean would take, largest first; one with no size comes last.
+    @MainActor static func apps(categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry], appName: OpenAppName,
+                                line: (Held) -> Line) -> [OpenApp] {
+        let shown = Set(entries.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
+        let ticked = ticked(categories).filter { shown.contains($0.id) }
+        let cards = byCard(categories: ticked, entries: entries, appName: appName)
+        var groups: [String: [String]] = [:], names: [String: String] = [:], order: [String] = []
+        for entry in entries where entry.part == .idle {
+            for held in cards[entry.card.id] ?? [] {
+                if groups[held.process] == nil { order.append(held.process) }
+                groups[held.process, default: []].append(CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
+                names[held.process] = held.app
             }
         }
-        return "\(size) more if you \(named.allSatisfy { $0.action == .quit } ? "quit" : "close") \(named.count) apps"
+        let folders = Dictionary(grouping: ticked.flatMap(\.held), by: \.process)
+        let apps = order.map { process -> OpenApp in
+            let size = bytes(folders[process] ?? [])
+            return OpenApp(line: line(Held(process: process, app: names[process] ?? process, bytes: size == 0 ? nil : size)),
+                           groups: groups[process] ?? [])
+        }
+        return apps.enumerated().sorted { ($0.element.line.held.bytes ?? 0, $1.offset) > ($1.element.line.held.bytes ?? 0, $0.offset) }
+            .map(\.element)
+    }
+
+    /// `2.7 GB more in 2 open apps`, over the apps something can be done about; nil when none has a size.
+    static func more(_ categories: [FfiCleanCategory], apps: [OpenApp]) -> String? {
+        let sized = apps.filter { $0.line.isOffered && $0.line.held.bytes != nil }
+        let processes = Set(sized.map(\.id))
+        let total = bytes(ticked(categories).flatMap(\.held).filter { processes.contains($0.process) })
+        guard total > 0, let first = sized.first else { return nil }
+        let size = CleanCopy.bytes(total)
+        guard sized.count == 1 else {
+            return "\(size) more in \(sized.count) \(sized.allSatisfy { $0.line.action == .quit } ? "open apps" : "apps")"
+        }
+        return first.line.action == .quit ? "\(size) more in 1 open app" : "\(size) more in \(first.line.held.app)"
+    }
+
+    /// Clean's confirmation with the open apps under its message: Clean leaves them alone, and each can be closed first. `added`: what the
+    /// last one closed brought in. `note`: why one did not close.
+    static func confirmation(_ base: ConfirmationCopy, apps: [OpenApp], added: String? = nil, note: String? = nil,
+                             icon: (String) -> String? = { _ in nil }) -> ConfirmationCopy {
+        let offered = apps.filter(\.line.isOffered)
+        var copy = base
+        copy.added = added
+        copy.appsNote = note
+        guard !offered.isEmpty else { return copy }
+        copy.message = [copy.message, skipped].filter { !$0.isEmpty }.joined(separator: " ")
+        copy.apps = offered.map { app in
+            let state: String? = switch app.line.action {
+            case .stop: "Runs in the background"
+            case .scan: "Closed since the scan"
+            case .quit, .inUse, .none: nil
+            }
+            return ConfirmationCopy.App(id: app.id, name: app.line.held.app,
+                                        caption: ([state].compactMap { $0 } + [SmartCleanCards.list(app.groups)]).joined(separator: " · "),
+                                        size: app.line.held.bytes.map(CleanCopy.bytes), button: app.line.button ?? "",
+                                        spoken: app.line.buttonSpoken ?? "", icon: icon(app.id))
+        }
+        return copy
+    }
+
+    static let skipped = "Open apps are skipped."
+
+    /// Clean's confirmation comes back once the app is gone and read, and after an answer that left it open. Not after a Cancel, a scan
+    /// that did not finish, which the sheet says, or while another question stands.
+    static func asksAgain(after end: SmartCleanHeldFlow.End, refused: AppQuitResult?) -> Bool {
+        switch end {
+        case .scanned, .nothingHeld: true
+        case .notClosed: refused != .blocked
+        case .notScanned, .cancelled: false
+        }
+    }
+
+    /// Why the app is still open, under the rows; nil when the person answered Cancel.
+    static func stayedOpen(_ app: String, _ result: AppQuitResult?) -> String? {
+        switch result {
+        case .stillOpen?: "\(app) is still open. It may be asking you something."
+        case .unconfirmed?: "\(app) is still open."
+        case .refused(let why)?: why
+        case .gone?, .declined?, .blocked?, nil: nil
+        }
+    }
+
+    /// What `process` held in `before` and a scan has ticked since: its own folders, or everything in a category it kept back whole. Other
+    /// ticks made meanwhile are not its.
+    static func freed(by process: String, before: [FfiCleanCategory], now: [FfiCleanCategory], ticked: Set<String>) -> UInt64 {
+        let whole = Set(before.filter { $0.status == .appRunning(app: process) }.map(\.id))
+        let paths = Dictionary(before.map { ($0.id, $0.held.filter { $0.process == process }.map(\.path)) }, uniquingKeysWith: { first, _ in first })
+        return bytes(now.flatMap { category in
+            category.candidates.filter { item in
+                ticked.contains(item.id) && (whole.contains(category.id)
+                    || (paths[category.id] ?? []).contains { CleanState.contains($0, item.path) || CleanState.contains(item.path, $0) })
+            }.map { FfiHeldCache(path: $0.path, process: process, sizeBytes: $0.sizeBytes) }
+        })
+    }
+
+    /// `Added 2.1 GB from Google Chrome`; nil when nothing it held was ticked.
+    static func added(from app: String, bytes: UInt64) -> String? {
+        bytes > 0 ? "Added \(CleanCopy.bytes(bytes)) from \(app)" : nil
     }
 
     /// What a held process can be asked now. `running`: the app groups of the last process sample; empty before the first one.
@@ -210,9 +310,23 @@ enum SmartCleanHeldCaches {
     }
 }
 
-/// One Quit or Stop from a held line, then the scan of what that app held. It never cleans: the person still presses Clean.
+/// One Quit or Stop, then the scan of what that app held. It never cleans: the person still presses Clean.
 @MainActor @Observable
 final class SmartCleanHeldFlow {
+    /// How one ended, for the confirmation that comes back after it.
+    enum End: Equatable {
+        /// Still open: declined, refused or timed out. Nothing was scanned.
+        case notClosed
+        /// The app is gone and what it held was scanned.
+        case scanned
+        /// Gone, and another scan had already read what it held.
+        case nothingHeld
+        /// Gone, but its scan could not start, failed or was stopped.
+        case notScanned
+        /// The person pressed Cancel.
+        case cancelled
+    }
+
     struct Work: Equatable {
         fileprivate let id = UUID()
         let process: String
@@ -246,11 +360,12 @@ final class SmartCleanHeldFlow {
     }
 
     /// The line's button. `close` asks and ends the app or tool, and answers whether it is gone; `scan` scans the given categories, and
-    /// answers whether a scan finished.
+    /// answers whether a scan finished. `ended` runs last, with the line free again.
     @discardableResult
     func start(_ line: SmartCleanHeldCaches.Line, groups: String, categories: @escaping @MainActor () -> [FfiCleanCategory],
                close: @escaping @MainActor (SmartCleanHeldCaches.Action) async -> Bool,
-               scan: @escaping @MainActor ([String]) async -> Bool) -> Task<Void, Never>? {
+               scan: @escaping @MainActor ([String]) async -> Bool,
+               ended: @escaping @MainActor (End) -> Void = { _ in }) -> Task<Void, Never>? {
         guard work == nil else { return nil }
         let process = line.held.process
         let stage: SmartCleanHeldCaches.Line.Work
@@ -263,23 +378,32 @@ final class SmartCleanHeldFlow {
         let mine = Work(process: process, groups: groups, stage: stage)
         work = mine
         return Task {
-            defer { if work?.id == mine.id { work = nil } }
-            if line.action != .scan {
-                // A Cancel during the wait takes back no quit already sent: when it lands, the line offers Scan.
-                guard await close(line.action) else { return }
-                gone.insert(process)
-                tools[process] = nil
-            }
-            guard work?.id == mine.id else { return }
-            work?.stage = .scanning
-            // Read now: another scan may have replaced the results while the app was closing.
-            let scope = SmartCleanHeldCaches.scope(of: process, in: categories())
-            guard !scope.isEmpty else { gone.remove(process); return }
-            if await scan(scope) {
-                gone.remove(process)
-                tools[process] = nil
-            }
+            let end = await run(mine, action: line.action, categories: categories, close: close, scan: scan)
+            // A Cancel, or a later line after one, means this end is nobody's any more.
+            let isMine = work?.id == mine.id
+            if isMine { work = nil }
+            ended(isMine ? end : .cancelled)
         }
+    }
+
+    private func run(_ mine: Work, action: SmartCleanHeldCaches.Action, categories: @MainActor () -> [FfiCleanCategory],
+                     close: @MainActor (SmartCleanHeldCaches.Action) async -> Bool, scan: @MainActor ([String]) async -> Bool) async -> End {
+        let process = mine.process
+        if action != .scan {
+            // A Cancel during the wait takes back no quit already sent: when it lands, the line offers Scan.
+            guard await close(action) else { return .notClosed }
+            gone.insert(process)
+            tools[process] = nil
+        }
+        guard work?.id == mine.id else { return .cancelled }
+        work?.stage = .scanning
+        // Read now: another scan may have replaced the results while the app was closing.
+        let scope = SmartCleanHeldCaches.scope(of: process, in: categories())
+        guard !scope.isEmpty else { gone.remove(process); return .nothingHeld }
+        guard await scan(scope) else { return .notScanned }
+        gone.remove(process)
+        tools[process] = nil
+        return .scanned
     }
 
     /// The line's Cancel: nothing more happens for it. `stopScan` ends the scan it started.

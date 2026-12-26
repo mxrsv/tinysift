@@ -28,7 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case guidedClean = "TinyDevGuidedClean"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
-    /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
+    /// What open apps hold back, named in Smart Clean's confirmation (`HeldCachesSwitch`).
     case heldCaches = "TinyDevHeldCaches"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"

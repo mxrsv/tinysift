@@ -68,7 +68,16 @@ struct ConfirmDialogCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.Space.s3)
             }
+            if let added = copy.added {
+                Label(added, systemImage: "checkmark").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.cleanable).numerals()
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, Theme.Space.s3)
+            }
             if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
+            if !copy.apps.isEmpty { apps.padding(.top, Theme.Space.s3) }
+            if let note = copy.appsNote {
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let warning = copy.warning {
                 Text(warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -85,13 +94,81 @@ struct ConfirmDialogCard: View {
             .padding(.top, Theme.Space.s4)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty ? Self.width : Self.rowsWidth)
+        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && copy.apps.isEmpty ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
         .lookCastShadow(radius: 24, y: 12)
         .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { respond(.cancel) }
+    }
+
+    static let appsLead = "Open apps. Quit one to clean its caches too:"
+    static let appIcon: CGFloat = 24
+
+    /// The open apps the action leaves alone, a long list scrolling as `rows` does.
+    private var apps: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            Text(Self.appsLead).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+            Group {
+                #if TINY_LOGIC_CHECKS
+                appList
+                #else
+                if copy.apps.count > Self.rowsShown {
+                    appList.lookTableScroll(rows: copy.apps.count).frame(height: Self.rowsHeight)
+                } else {
+                    appList
+                }
+                #endif
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var appList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(copy.apps) { app in
+                Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true)
+                appLine(app)
+            }
+            Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true)
+        }
+    }
+
+    private func appLine(_ app: ConfirmationCopy.App) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            Group {
+                if let icon = app.icon {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: icon)).resizable()
+                } else {
+                    Image(systemName: "terminal").font(.icon(.medium)).foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(width: Self.appIcon, height: Self.appIcon).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: app.name).font(.scaled(.caption, .value)).foregroundStyle(Theme.text)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(app.name)
+                Text(verbatim: app.caption).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1).truncationMode(.tail).mayCutOff().help(app.caption)
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let size = app.size {
+                Text(verbatim: size).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()
+            }
+            appButton(app).help(app.spoken).accessibilityLabel(app.spoken)
+        }
+        .padding(.vertical, Theme.Space.s2)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func appButton(_ app: ConfirmationCopy.App) -> some View {
+        // The native checks compile this file without the board's controls.
+        #if TINY_LOGIC_CHECKS
+        Button(app.button) { respond(.closeApp(app.id)) }.buttonStyle(.handPlain)
+        #else
+        BoardRowButton(title: app.button) { respond(.closeApp(app.id)) }
+        #endif
     }
 
     @ViewBuilder private var rows: some View {

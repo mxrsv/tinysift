@@ -664,9 +664,18 @@ fn discover_one(
         match ctx.app_running(app) {
             Ok(false) => {}
             Ok(true) => {
+                if ctx.measures_held() {
+                    let folders = provider.folders_while_open();
+                    if !folders.is_empty() {
+                        for folder in &folders {
+                            ctx.note_held(folder, app);
+                        }
+                        return Some(Ok(Vec::new()));
+                    }
+                }
                 return Some(Err(CategoryOutcome::AppRunning {
                     app: app.to_string(),
-                }))
+                }));
             }
             Err(e) => {
                 return Some(Err(CategoryOutcome::Unavailable {

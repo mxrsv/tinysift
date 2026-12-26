@@ -28,7 +28,9 @@ import TinyEngine
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
 /// It and `board-review-never` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
-/// a build uses holding part of App Caches. `board-review-held-quitting`: Chrome closing, Clean waiting, and sccache ready to stop.
+/// a build uses holding part of App Caches, said in the header alone. `board-review-held-only`: nothing ticked, so the list ends with the
+/// open apps. `board-review-held-quitting`: Chrome closing and Clean waiting. `board-review-open-apps`: Clean's confirmation over that list,
+/// with the apps it skips. `board-review-open-apps-added`: the same after Chrome quit and what it held was scanned.
 /// `board-review-app-caches` (spec 2026-12-25-sandbox-chromium-caches): App Caches open with one row per app, WhatsApp holding its part, and
 /// the two new groups unticked. `board-review-no-containers`: the same Mac without Full Disk Access. `board-review-offline-apps`: Offline
 /// App Data open with one of its two apps ticked.
@@ -42,7 +44,8 @@ extension Main {
                                                         .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
                                                         .boardReviewFromDisk, .boardReviewFolder,
                                                         .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
-                                                        .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewLocked,
+                                                        .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly,
+                                                        .boardReviewOpenApps, .boardReviewOpenAppsAdded, .boardReviewLocked,
                                                         .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
@@ -73,7 +76,8 @@ extension Main {
         case .boardReviewNothing: []
         case .boardReviewBuildOutput: BoardFixture.buildOutput
         case .boardReviewUnread: BoardFixture.unread
-        case .boardReviewHeldCaches, .boardReviewHeldQuitting: BoardFixture.heldCaches
+        case .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly, .boardReviewOpenApps: BoardFixture.heldCaches
+        case .boardReviewOpenAppsAdded: BoardFixture.heldCachesAfterQuit
         case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
         case .boardReviewNoContainers: BoardFixture.sandboxAndWebCaches(readable: false)
         case .boardReviewLocked: BoardFixture.lockedCaches
@@ -100,6 +104,7 @@ extension Main {
             if let lark = BoardReviewItems(clean: clean, cardID: "app-offline-data", home: ReviewFixture.home)?.items.first {
                 BoardReviewItems.toggle(lark, in: clean)
             }
+        case .boardReviewHeldOnly: clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         default: break
         }
@@ -148,6 +153,15 @@ extension Main {
             let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
             confirmation = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean),
                                                        scope: BoardReviewClean.scope(removal: removal, clean: clean))
+        }
+        if scene == .boardReviewOpenApps || scene == .boardReviewOpenAppsAdded {
+            let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+            let copy = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean),
+                                                   scope: BoardReviewClean.scope(removal: removal, clean: clean))
+            confirmation = SmartCleanHeldCaches.confirmation(
+                copy, apps: review.openApps,
+                added: scene == .boardReviewOpenAppsAdded ? SmartCleanHeldCaches.added(from: "Google Chrome", bytes: 2_800_000_000) : nil,
+                icon: { _ in "/System/Applications/Utilities/Terminal.app" })
         }
         let heldQuit = SmartCleanHeldQuit(groups: { LookSmartCleanScene.running(held: ["Code"], tools: []) }, actions: actions)
         let listed = NavigationSections.listed
@@ -258,6 +272,16 @@ extension BoardFixture {
             default: break
             }
             return category
+        }
+    }
+
+    /// `heldCaches` once Chrome has quit: its folder is an item again.
+    static var heldCachesAfterQuit: [FfiCleanCategory] {
+        let caches = "\(ReviewFixture.home)/Library/Caches"
+        return heldCaches.map { category in
+            guard category.id == "browser-caches" else { return category }
+            return DisplayCleanEngine.category("browser-caches", "Browser caches", "Sample", .safe, .appRecreates, [
+                DisplayCleanEngine.item("bc-chrome", "\(caches)/Google/Chrome", 2_800_000_000, .safe, [])])
         }
     }
 
