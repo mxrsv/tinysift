@@ -283,6 +283,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
+  "$ROOT/macos/Sources/Tiny/WaitingStates.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
@@ -717,6 +718,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesCopiesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ParallelScansTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WaitingStatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \

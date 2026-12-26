@@ -37,7 +37,7 @@ enum BoardTarget: Equatable, Sendable {
 /// Smart Clean's 2x tile in the CLEAN strip (D258), where Projects stands before it: the found total, one green bar of its groups and the
 /// arrow to its Review, which lists every group.
 struct BoardClean: Equatable {
-    let smart: BoardTileContent
+    var smart: BoardTileContent
     /// The sum of every found group: Smart Clean's value.
     let foundBytes: UInt64?
     /// How old the scan is (`scanned 2 days ago`); nil with no scan kept.
@@ -263,7 +263,7 @@ struct BoardClean: Equatable {
 /// are each page's found total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
 struct BoardTools: Equatable {
     /// The TOOLS strip's.
-    let tiles: [BoardTileContent]
+    var tiles: [BoardTileContent]
     /// CLEAN's Projects tile; nil where its page is not listed.
     let projects: BoardTileContent?
 
@@ -418,14 +418,26 @@ struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
 
     static let label = "Apps"
+    /// The Applications tile's caption when an app's name does not fit.
+    static let updating = "Updating…"
+    static let installing = "Installing…"
 
     /// A list read on its own: not read yet, failed, or its count.
     enum Count: Equatable {
         case reading, failed, count(Int)
     }
 
-    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet).
-    init(installed: Count, updates: Int?, loginItemsOn: Count) {
+    /// Homebrew changes apps now: `3 of 11`, `Updating Slack…` and how far it is. No count or level for one app.
+    struct Run: Equatable {
+        var count: String?
+        let caption: String
+        var level: Double?
+        var short = BoardApps.updating
+    }
+
+    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
+    /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil) {
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: "applications", label: apps.title, glyph: .symbol(apps.icon), width: .two,
                                             state: .warming, target: .screen(.apps))
@@ -439,6 +451,16 @@ struct BoardApps: Equatable {
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
             applications.caption = updates.map { $0 > 0 ? "\(noun) · \($0) \($0 == 1 ? "update" : "updates")" : noun } ?? noun
+        }
+        if let run {
+            if let count = run.count { applications.state = .value(count) }
+            applications.caption = run.caption
+            applications.shortCaption = run.short
+            applications.target = .screen(.apps)
+            applications.progress = run.level
+            applications.barLane = true
+            // A list not read yet has no value to stand over the caption.
+            if run.count == nil, applications.figure == nil { applications.state = .value(run.short) }
         }
         let login = AppState.Screen.loginItems
         var items = BoardTileContent(id: "login-items", label: login.title, glyph: .symbol(login.icon), width: .one, state: .warming,
