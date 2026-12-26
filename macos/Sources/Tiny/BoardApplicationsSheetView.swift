@@ -502,8 +502,15 @@ struct BoardApplicationsSheetHost: View {
         .onChange(of: sheet.wait == nil) { _, free in if free { sheet.waitPressed = false } }
         .onAppear {
             sheet.isShown = { state.boardSheet?.kind == .applications }
+            sheet.leave = { state.boardBack() }
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
+        }
+        // The disk sheet's Uninstall… waits for the app names (D283).
+        .onChange(of: state.boardUninstallAsk != nil && sheet.canAnswer, initial: true) { _, ready in
+            guard ready, let ask = state.boardUninstallAsk else { return }
+            state.boardUninstallAsk = nil
+            sheet.answer(ask, running: state.runningBundlePaths)
         }
         .onDisappear {
             _ = sheet.close()

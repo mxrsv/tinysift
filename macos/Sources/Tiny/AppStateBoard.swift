@@ -16,6 +16,8 @@ import TinyEngine
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
+//   AppState.boardOpenTool(_:)       the Startup disk sheet's way on: the tool for the group shown (D283)
+//   AppState.boardUninstall(_:)      a Startup disk app row's Uninstall…: the Applications sheet, on that app's review (D283)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
 //   AppState.boardRequestClean()     the Review sheet's Clean, dropped when the sheet goes before its confirmation is up
@@ -54,6 +56,13 @@ enum BoardNotYet {
 struct BoardAfterDisk: Equatable {
     let run: UUID
     let sheet: BoardSheet
+}
+
+/// An app whose uninstall review another sheet asks the Applications sheet to open (D283).
+struct BoardUninstallAsk: Equatable {
+    /// Its bundle path.
+    let path: String
+    let name: String
 }
 
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
@@ -301,7 +310,8 @@ extension AppState {
         if next.kind == .docker, !DockerPageSwitch.isOn { return }
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
         // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
-        if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }
+        // The disk sheet's other tools (D283) ask for something else too.
+        if [.review, .largeFiles, .duplicates, .projects, .applications].contains(next.kind) { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
             boardSheet = next
             return
@@ -312,6 +322,27 @@ extension AppState {
             boardTrail.append(current)
         }
         boardSheet = next
+    }
+
+    /// The disk sheet's button for a group's tool: its sheet in the disk sheet's place, which waits at that group for Back. Scans nothing.
+    func boardOpenTool(_ tool: BoardDiskSheet.Tool) {
+        switch tool {
+        case .applications: boardFollow(.applications)
+        case .largeFiles: boardFollow(.largeFiles)
+        case .duplicates: boardFollow(.duplicates)
+        case .projects: boardFollow(.projects)
+        case .smartClean:
+            // The whole home's, as the summary's Review.
+            leaveSmartCleanFolder()
+            boardFollow(.review(.top))
+        }
+    }
+
+    /// The Applications sheet, which answers the ask as its own `Uninstall…` press (`BoardApplicationsSheet.answer`): a running app is
+    /// asked to quit first, and nothing moves before the review is confirmed.
+    func boardUninstall(_ ask: BoardUninstallAsk) {
+        boardFollow(.applications)
+        boardUninstallAsk = ask
     }
 
     /// A sheet that has nothing left to show (the Result sheet once the next scan drops its report): open, it closes with its trail, as it
@@ -573,12 +604,14 @@ extension AppState {
                                                   scannedAt: storage.scannedAt, scanHeld: storage.scanHeldReason,
                                                   parentGroup: parentGroup, cleanInsideHeld: smartCleanFolderHeldReason,
                                                   largeFilesHeld: largeFilesFolderHeldReason)
+        let listed: [FfiInstalledApp]? = if let sizing = uninstall.sizing { sizing } else if case .loaded(let apps) = uninstall.listing { apps } else { nil }
         return BoardDiskSheet.Inputs(diskName: boardDiskName, report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
-                                     now: now, folder: folder, sort: sort, query: query)
+                                     now: now, folder: folder, sort: sort, query: query,
+                                     installed: DiskToolsSwitch.isOn ? listed.map(BoardDiskSheet.Installed.init) : nil)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

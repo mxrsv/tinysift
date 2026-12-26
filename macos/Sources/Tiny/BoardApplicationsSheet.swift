@@ -69,6 +69,8 @@ final class BoardApplicationsSheet {
     private(set) var quitLine: String?
     /// A press on a control held by other work: the result line names the wait while it lasts.
     var waitPressed = false
+    /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
+    private(set) var returnsOnBack = false
     /// Show Details was pressed: the report takes the sheet's place while the run's result stands (D213).
     private(set) var reportOpen = false
 
@@ -84,6 +86,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored var finishRun: () -> Task<Void, Never>? = { nil }
     /// A row's `Update` while a finished run's result still stands (`AppsFlows.updateAfterRun`). Set by the host.
     @ObservationIgnored var updateAfterRun: (String) -> Task<Void, Never>? = { _ in nil }
+    /// Back to the sheet this one was opened from. Set by the host.
+    @ObservationIgnored var leave: () -> Void = {}
     /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
@@ -197,6 +201,42 @@ final class BoardApplicationsSheet {
     /// quit. An app whose quit did not happen opens its review at once, with the app-running banner (D216). Returns the work, for checks.
     @discardableResult
     func uninstallPressed(_ row: AppsTableRow) -> Task<Void, Never>? {
+        returnsOnBack = false
+        return startUninstall(row)
+    }
+
+    /// The app names are in, or could not be read: an ask from another sheet can be answered.
+    var canAnswer: Bool {
+        guard !uninstall.isReplacingListing else { return false }
+        return switch uninstall.listing {
+        case .loaded, .failed: true
+        case .loading: sizing
+        case .idle, .waiting: false
+        }
+    }
+
+    /// The disk sheet's `Uninstall…` (D283), as this list's own press on that app. What cannot open says why on the result line, over the
+    /// list; a list that could not be read says that itself.
+    @discardableResult
+    func answer(_ ask: BoardUninstallAsk, running: Set<String>) -> Task<Void, Never>? {
+        returnsOnBack = false
+        if case .failed = uninstall.listing { return nil }
+        if leftovers?.holdsSheet != true { segment = .installed }
+        query = ""
+        guard let row = rows(running: running).first(where: { $0.app.path == ask.path }) else {
+            quitLine = AppsTableCopy.notListed(ask.name)
+            return nil
+        }
+        let control = uninstallControl(row)
+        guard control.enabled || control.waits else {
+            quitLine = row.app.blockedReason.map(UninstallCopy.blocked) ?? "\(control.help)."
+            return nil
+        }
+        returnsOnBack = control.enabled
+        return startUninstall(row)
+    }
+
+    private func startUninstall(_ row: AppsTableRow) -> Task<Void, Never>? {
         let control = uninstallControl(row)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -295,7 +335,12 @@ final class BoardApplicationsSheet {
     func back() {
         switch face {
         case .list: break
-        case .review: uninstall.close()
+        case .review:
+            uninstall.close()
+            if returnsOnBack {
+                returnsOnBack = false
+                leave()
+            }
         case .updates: cask.close()
         case .report: reportOpen = false
         }

@@ -22,7 +22,9 @@ import TinyEngine
         try await aRefusedQuitIsReportedOnTheLineAlone()
         try theFocusIdOfAnActionNamesItsRow()
         try theTileOpensTheSheet()
-        print("PASS: 15 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet)")
+        try await anAskFromTheDiskSheetOpensThatReviewAndBackLeaves()
+        try await anAskThatCannotOpenSaysWhy()
+        print("PASS: 17 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, an ask from the disk sheet opening that review with Back to the disk, an ask that cannot open saying why)")
     }
 
     private static let discord = "/Applications/Discord.app"
@@ -162,6 +164,53 @@ import TinyEngine
         await task?.value
         let previews = await rig.uninstall.previewCount
         try check(previews == 0 && rig.sheet.uninstall.phase == .closed, "a quit that ends after the sheet left opens no review behind it")
+    }
+
+    /// D283: the disk sheet's Uninstall… is this list's own press on that app: a review, nothing moved, and Back leaves the sheet; a review
+    /// opened from the list goes back to the list.
+    private static func anAskFromTheDiskSheetOpensThatReviewAndBackLeaves() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        var left = 0
+        rig.sheet.leave = { left += 1 }
+        rig.sheet.query = "zzz"
+        try check(rig.sheet.canAnswer, "the names are in")
+        await rig.sheet.answer(BoardUninstallAsk(path: discord, name: "Discord"), running: [])?.value
+        let executed = await rig.uninstall.executeCount
+        try check(rig.sheet.face == .review && rig.sheet.uninstall.app?.path == discord && rig.sheet.returnsOnBack && executed == 0, "that app's review, nothing moved")
+        rig.sheet.back()
+        try check(rig.sheet.uninstall.phase == .closed && left == 1 && !rig.sheet.returnsOnBack, "Back drops the review and leaves")
+        await rig.sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        rig.sheet.back()
+        try check(left == 1 && rig.sheet.face == .list, "a review from the list goes back to the list")
+
+        let live = await make(live: true)
+        defer { live.cleanup() }
+        let task = live.sheet.answer(BoardUninstallAsk(path: discord, name: "Discord"), running: [discord])
+        try await until("the question") { live.actions.pending != nil }
+        live.actions.cancel()
+        await task?.value
+        let previews = await live.uninstall.previewCount
+        try check(live.quits.sent == 0 && previews == 0 && live.sheet.face == .list, "a running app is asked first; Cancel changes nothing")
+    }
+
+    private static func anAskThatCannotOpenSaysWhy() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let safari = rig.sheet.answer(BoardUninstallAsk(path: "/Applications/Safari.app", name: "Safari"), running: [])
+        try check(safari == nil && rig.sheet.line?.title == "Part of macOS. TinySift never uninstalls it.", "a system app: \(String(describing: rig.sheet.line))")
+        let gone = rig.sheet.answer(BoardUninstallAsk(path: "/Applications/Gone.app", name: "Gone"), running: [])
+        try check(gone == nil && rig.sheet.line?.title == "Gone is not in the list of apps TinySift can uninstall.", "an app not listed")
+        let held = await make(measuring: true)
+        defer { held.cleanup() }
+        let waiting = held.sheet.answer(BoardUninstallAsk(path: discord, name: "Discord"), running: [])
+        try check(waiting == nil && held.sheet.waitPressed && !held.sheet.returnsOnBack, "a hold is named, as for the list's own press")
+        let idle = UninstallState(engine: rig.uninstall, actions: rig.actions)
+        let unread = BoardApplicationsSheet(uninstall: idle, cask: rig.sheet.cask, actions: rig.actions, measuring: { false },
+                                            isLive: { _ in false }, resolveQuit: { _, _ in .ready(target) })
+        try check(!unread.canAnswer, "no answer before the names are in")
+        let previews = await rig.uninstall.previewCount
+        try check(previews == 0, "nothing was previewed")
     }
 
     private static func aBlockedAppSaysWhyAndOpensNothing() async throws {
