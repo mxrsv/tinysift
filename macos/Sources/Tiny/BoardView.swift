@@ -636,8 +636,8 @@ private struct BoardTilesStrip<Reason: View>: View {
             .onChange(of: tiles) { _, now in
                 if let open = shown, !now.contains(where: { $0.id == open && $0.opensPopover }) { shown = nil }
             }
+            .onChange(of: enabled) { _, on in if !on { shown = nil } }
         }
-        .onChange(of: enabled) { _, on in if !on { shown = nil } }
     }
 
     /// Open while its tile still fails: a scan or a read started elsewhere closes it.
