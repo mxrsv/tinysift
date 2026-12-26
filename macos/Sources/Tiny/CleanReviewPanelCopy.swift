@@ -9,6 +9,7 @@ import TinyEngine
 // Public API
 //   CleanReviewFact                      one line of the box: an SF Symbol, the sentence, and whether it cannot be undone
 //   CleanCopy.reviewFacts(cardID:...)    the box's lines for one card, the for-good warning first when Clean deletes its items for good
+//   CleanCopy.afterCleaning(_:categories:)   the board's one line on what follows from cleaning a group that needs a decision
 //   CleanCopy.trashAdded(_:now:)         "Added 12 days ago", "Added today"; nil without a date
 
 struct CleanReviewFact: Hashable, Sendable {
@@ -131,6 +132,53 @@ extension CleanCopy {
         case .rebuild: CleanReviewFact(symbol: rebuildSymbol, text: "Made again on the next build.")
         case .trashOnly: CleanReviewFact(symbol: undoSymbol, text: reviewMovesToTrash)
         case .notRecoverable: .warning(reviewNotRecoverable)
+        }
+    }
+
+    static let afterCleaningLead = "After cleaning:"
+    static let afterTestBrowsers = "Tests that need them stop working until you run the tool’s install command again."
+    static let afterGatekeeper = "macOS asks once more before it opens a download you approved."
+    static let afterSharedCaches = "The apps that share them make them again when needed."
+    static let afterYourFiles = "They wait in the Trash until you empty it."
+    static let afterXcodeRest = "Xcode makes or downloads most of it again when needed."
+    static let afterRuntimes = "Simulator systems come back only when you download them again in Xcode."
+    static let afterSimulators = "Data inside a deleted simulator is gone."
+    /// No build writes a virtualenv again (`CleanState.isVirtualenv`).
+    static let afterVirtualenvs = "Python environments come back only when you create them again."
+    static let afterTrash = "They’re gone for good."
+
+    /// The pills of a group that needs a decision: Recent Projects has the last one while Smart Clean offers build output.
+    static let decidingPills: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", SmartCleanBuildOutputCopy.notCounted]
+
+    /// What follows from cleaning `card`, for a group that needs a decision (`decidingPills`); nil for one that rebuilds itself, downloads
+    /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
+    /// only what follows for the kinds found, and a project group's names Python environments only where it holds one.
+    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
+        guard decidingPills.contains(card.pill) else { return nil }
+        switch card.id {
+        case "trash": return afterTrash
+        case "adv": return afterGatekeeper
+        case "test-browsers": return afterTestBrowsers
+        case "tools": return reviewToolchainsByHand
+        case "group-caches": return afterSharedCaches
+        case "models": return CleanModelNames.reviewComesBack
+        case "out", "recent":
+            let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
+            let virtualenvs = found.filter { $0.evidence.contains(.venvMarker) }
+            if virtualenvs.isEmpty { return reviewProjectComesBack }
+            return virtualenvs.count == found.count ? afterVirtualenvs : "\(reviewProjectComesBack) \(afterVirtualenvs)"
+        case "xc":
+            // What Clean cannot take (a report-only category) has nothing to follow.
+            let found = Set(categories.filter { CleanState.isActionable($0) && !$0.candidates.isEmpty }.map(\.id))
+            let runtimes: Set<String> = ["simulator-runtimes", "simulator-runtime-images"]
+            var lines: [String] = []
+            if found.contains("xcode-derived") { lines.append(reviewXcodeRebuilds) }
+            if found.isEmpty || !found.subtracting(runtimes.union([xcodeArchivesID, "xcode-derived", "simulator-devices"])).isEmpty { lines.append(afterXcodeRest) }
+            if !found.isDisjoint(with: runtimes) { lines.append(afterRuntimes) }
+            if found.contains("simulator-devices") { lines.append(afterSimulators) }
+            if found.contains(xcodeArchivesID) { lines.append(reviewArchivesLost) }
+            return lines.joined(separator: " ")
+        default: return card.pill == "Your files" ? afterYourFiles : nil
         }
     }
 
