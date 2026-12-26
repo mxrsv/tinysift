@@ -22,7 +22,9 @@ use crate::clean::checked_execute::{
 };
 use crate::clean::failure_cause::{skip_failure, trash_failure, Failure};
 use crate::clean::finder_trash::{Trash, TrashError};
+use crate::clean::folder_listing::FolderListing;
 use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::no_download::NoDownloads;
 use crate::clean::open_files::OpenFiles;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::protection_store::StoreLease;
@@ -47,6 +49,17 @@ pub struct PlannedMove {
     /// largest file, so an entry moved or deleted since the scan would
     /// otherwise go unnoticed.
     pub must_stay_unpacked: Option<PathBuf>,
+    /// A folder that is a copy of another: both are listed again right before
+    /// the move, and one new, missing or changed entry in either skips it.
+    pub folder: Option<FolderCopy>,
+}
+
+/// A folder to move and the identical one that stays.
+#[derive(Debug, Clone)]
+pub struct FolderCopy {
+    pub listing: FolderListing,
+    pub keeper: PathBuf,
+    pub keeper_listing: FolderListing,
 }
 
 /// Everything a run needs besides the plan.
@@ -125,6 +138,9 @@ impl MoveReport {
 /// remaining paths are reported as not attempted. Every other refusal stays
 /// with its own item.
 pub fn move_to_trash(plan: &[PlannedMove], ctx: &MoveContext<'_>) -> MoveReport {
+    // Measuring lists a folder, and moving what iCloud took off this Mac
+    // since the scan would first download it.
+    let _no_downloads = NoDownloads::on_this_thread();
     let total = plan.len() as u64;
     let mut stopped = None;
     let mut results = Vec::with_capacity(plan.len());
@@ -182,14 +198,21 @@ fn move_one(
         open_files: ctx.open_files,
         policy: ctx.policy,
     };
-    if let Err(reason) = check(planned, &checks) {
-        let failure = skip_failure(&reason);
-        return MoveResult {
-            failure,
-            ..untouched(planned, MoveOutcome::Skipped(reason))
-        };
+    let skip = |reason: SkipReason| MoveResult {
+        failure: skip_failure(&reason),
+        ..untouched(planned, MoveOutcome::Skipped(reason))
+    };
+    // A folder is listed before it is measured, too: measuring walks into
+    // whatever it holds now.
+    if let Err(reason) = check(planned, &checks).and_then(|()| check_folder(planned, ctx)) {
+        return skip(reason);
     }
     let measured = private_allocated_bytes(path);
+    // After measuring, which reads the whole folder: a file saved into it
+    // meanwhile must not go along.
+    if let Err(reason) = check_folder(planned, ctx) {
+        return skip(reason);
+    }
     // After the slow checks, which can take long enough for the rules to change.
     if let Err(reason) = policy_unchanged(ctx.policy) {
         return stop(reason, stopped);
@@ -241,6 +264,31 @@ pub(crate) struct MoveChecks<'a> {
     pub policy: &'a StoreLease<'a>,
 }
 
+/// A planned folder still holds exactly what the scan compared, and so does
+/// the identical one that stays. The folder that goes is listed last, so only
+/// a change in the moment between its listing and the move goes unseen.
+fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    let Some(folder) = &planned.folder else {
+        return Ok(());
+    };
+    let device = home_device(Some(ctx.home))?;
+    let still = |path: &Path, listing: &FolderListing| {
+        FolderListing::read(path, ctx.home, device, None).as_ref() == Some(listing)
+    };
+    // The keeper must be another folder, by place and by identity.
+    if folder.keeper.starts_with(&planned.path)
+        || folder.keeper_listing.entries()[0].fingerprint == planned.fingerprint
+        || !ancestors_are_real_dirs(&folder.keeper)
+        || !still(&folder.keeper, &folder.keeper_listing)
+    {
+        return Err(SkipReason::KeeperChanged);
+    }
+    if !still(&planned.path, &folder.listing) {
+        return Err(SkipReason::Changed);
+    }
+    Ok(())
+}
+
 /// The per-item validator, run immediately before each move, and before
 /// Duplicates' Share Space replaces a copy.
 pub(crate) fn check(planned: &PlannedMove, ctx: &MoveChecks<'_>) -> Result<(), SkipReason> {
@@ -261,11 +309,12 @@ pub(crate) fn check(planned: &PlannedMove, ctx: &MoveChecks<'_>) -> Result<(), S
     if meta.file_type().is_symlink() {
         return Err(SkipReason::Symlink);
     }
-    if PathFingerprint::of(&meta) != planned.fingerprint {
+    // An iCloud eviction leaves the fingerprint as it was, so the bytes being
+    // on this Mac are checked apart, here and for the keeper. Without them
+    // the move frees nothing.
+    if PathFingerprint::of(&meta) != planned.fingerprint || is_dataless(&meta) {
         return Err(SkipReason::Changed);
     }
-    // An iCloud eviction leaves the fingerprint as it was, so the keeper's
-    // bytes being on this Mac is checked apart.
     if let Some((keeper, fingerprint)) = &planned.must_remain {
         match fs::symlink_metadata(keeper) {
             Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint && !is_dataless(&m) => {

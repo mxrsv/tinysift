@@ -148,7 +148,7 @@ pub(super) fn claimed_folders(ctx: &ScanContext<'_>, home: &Path) -> Vec<PathBuf
         .collect()
 }
 
-/// Items for `folders`, leaving out the folders of a running browser.
+/// Items for `folders`; a running browser's are noted as held.
 pub(super) fn offer(
     ctx: &ScanContext<'_>,
     folders: Vec<ProfileFolder>,
@@ -157,7 +157,8 @@ pub(super) fn offer(
 ) -> Vec<CleanItem> {
     let mut items = Vec::new();
     for folder in folders {
-        if folder.kind.app_names().iter().any(|a| ctx.known_running(a)) {
+        if let Some(app) = ctx.first_running(folder.kind.app_names()) {
+            ctx.note_held(&folder.path, app);
             continue;
         }
         let evidence = Evidence::BrowserProfile {

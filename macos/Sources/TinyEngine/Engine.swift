@@ -243,6 +243,18 @@ public actor Engine {
         return await Self.onQueue(Self.ioQueue) { session.cleanPlaces(options: options) }
     }
 
+    /// Whether the background tool behind `process` can be stopped now. Read-only and ungated.
+    public nonisolated func cleanToolState(_ process: String) async -> FfiToolState {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.cleanToolState(process: process) }
+    }
+
+    /// Stops that tool with its own command, unless a build uses it. Takes the write gate; cleans nothing.
+    public nonisolated func cleanStopTool(_ process: String) async throws -> FfiToolStop {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanStopTool(process: process) }
+    }
+
     /// Builds the trusted preview from discovered candidate IDs. `mode` decides whether Rebuilt automatically and Project
     /// build output are deleted for good or moved to the Trash; Rust freezes it in the preview. No gate.
     public nonisolated func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview {
@@ -347,6 +359,25 @@ public actor Engine {
     public nonisolated func worktreeSizes() async -> [FfiWorktreeSize] {
         let session = self.session
         return await Self.onQueue(Self.ioQueue) { session.worktreeSizes() }
+    }
+
+    /// What git ignores in each of these listed worktrees and no build brings back, asked before a move is confirmed. Runs inspect-only
+    /// git. Read-only and ungated.
+    public nonisolated func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.worktreeIgnored(paths: paths) }
+    }
+
+    /// The last 20 runs of the Projects sheet, newest first. Reads one small file. Ungated.
+    public nonisolated func cleanHistory() async throws -> [FfiCleanRun] {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanHistory() }
+    }
+
+    /// Writes down a run that cleaned build output; worktrees are written by core as they move. Ungated; a failed write loses the line only.
+    public nonisolated func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {
+        let session = self.session
+        _ = await Self.onQueue(Self.ioQueue) { try? session.cleanHistoryAddBuildOutput(folders: folders, projects: projects, bytes: bytes) }
     }
 
     /// Read-only scan of the installed browsers and their profiles: names, accounts, privacy counts and extensions. Core reads the

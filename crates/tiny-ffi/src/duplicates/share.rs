@@ -12,7 +12,6 @@ use tiny_core::clean::duplicates::share::{
     share_space, startup_free_bytes, PlannedShare, ShareContext, ShareJournal, ShareOutcome,
     ShareReport, ShareSkip, ShareVolume, SystemVolume,
 };
-use tiny_core::clean::duplicates::Member;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 
 use super::records::*;
@@ -25,7 +24,8 @@ use crate::{lossy, FfiError, ProgressListener, TinySession};
 impl TinySession {
     /// `duplicates_preview` for Share Space: the copies that will use their
     /// keeper's space, with the same refusals. A copy with another hard link
-    /// is left out too (`hard_linked_ids`). Replaces any earlier preview.
+    /// is left out too (`hard_linked_ids`); a group of folders, or one whose
+    /// keeper is on another drive, is refused. Replaces any earlier preview.
     pub fn duplicates_share_preview(
         &self,
         selections: Vec<FfiDuplicatesSelection>,
@@ -186,15 +186,7 @@ impl TinySession {
                 continue;
             };
             for stored in scan.groups.values_mut() {
-                let touched = |m: &Member| m.links().any(|link| replaced.contains(link));
-                if !stored.group.members.iter().any(touched) {
-                    continue;
-                }
-                for member in 0..stored.group.members.len() {
-                    if !stored.gone[member] {
-                        stored.group.refresh_sharing(member);
-                    }
-                }
+                stored.group.refresh_sharing(&stored.gone, &replaced);
             }
         }
         drop(state);

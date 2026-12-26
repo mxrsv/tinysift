@@ -45,6 +45,35 @@ pub struct ScanFindings {
     /// Paths found but never offered because a safety check could not
     /// answer, with why.
     pub refused: BTreeMap<PathBuf, String>,
+    /// Cache folders left out only because their app runs, with the process
+    /// name that was found running. Unlike `refused`, a scan after that app
+    /// quits offers them.
+    pub held: BTreeMap<PathBuf, String>,
+    /// Caches found and measured that nothing can clean safely now.
+    pub locked: Vec<LockedCache>,
+}
+
+/// A cache a scan names but does not offer, with why. Unlike `refused`, it is
+/// one a person would look for, so a client lists it with its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedCache {
+    pub path: PathBuf,
+    pub reason: LockReason,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockReason {
+    /// No installed pnpm names this store as its own.
+    NoMatchingPnpm,
+    /// A project that uses the store is on a drive that is not connected.
+    DriveDisconnected { drive: String },
+    /// Chrome runs without a window.
+    HeadlessChromeRunning,
+    /// Something in it changed less than a day ago.
+    UsedRecently,
+    /// A safety check gave no answer.
+    Unknown { detail: String },
 }
 
 impl ScanFindings {
@@ -62,6 +91,8 @@ impl ScanFindings {
         self.size_upper_bound.extend(other.size_upper_bound);
         self.shared.extend(other.shared);
         self.refused.extend(other.refused);
+        self.held.extend(other.held);
+        self.locked.extend(other.locked);
     }
 }
 
@@ -88,6 +119,8 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
+    /// Whether held folders are measured (`CleanOptions::measure_held`).
+    measures_held: bool,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -115,6 +148,7 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
+            measures_held: false,
             activities: RefCell::default(),
             repositories: RefCell::default(),
             quiet: QuietAnswers::default(),
@@ -143,6 +177,18 @@ impl<'a> ScanContext<'a> {
             skips_packages: skips,
             ..self
         }
+    }
+
+    /// Give held folders their size (`CleanOptions::measure_held`).
+    pub fn measuring_held(self, measures: bool) -> Self {
+        Self {
+            measures_held: measures,
+            ..self
+        }
+    }
+
+    pub(crate) fn measures_held(&self) -> bool {
+        self.measures_held
     }
 
     pub(crate) fn skips_packages(&self) -> bool {
@@ -235,6 +281,33 @@ impl<'a> ScanContext<'a> {
             .borrow_mut()
             .refused
             .insert(path.to_path_buf(), reason);
+    }
+
+    /// The first of `apps` known to be running, which holds a path back
+    /// during discovery ([`Self::known_running`]).
+    pub fn first_running<'n>(&self, apps: &[&'n str]) -> Option<&'n str> {
+        apps.iter().copied().find(|app| self.known_running(app))
+    }
+
+    /// Records a folder the provider would offer if `process` did not run.
+    /// Its size is read beside the rest of the scan (`discover::sized_held`).
+    pub fn note_held(&self, path: &Path, process: &str) {
+        self.findings
+            .borrow_mut()
+            .held
+            .insert(path.to_path_buf(), process.to_string());
+    }
+
+    /// Records a cache nothing can clean safely now. An empty one is not worth
+    /// a line.
+    pub fn note_locked(&self, path: &Path, reason: LockReason, size: u64) {
+        if size > 0 {
+            self.findings.borrow_mut().locked.push(LockedCache {
+                path: path.to_path_buf(),
+                reason,
+                size,
+            });
+        }
     }
 
     pub fn note_size_upper_bound(&self, item: &Path) {

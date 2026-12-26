@@ -81,7 +81,9 @@ unavailable or refuses the move, while per-path discovery keeps the path for tha
 it. Its `check_item` also asks `command_line_running`, a `pgrep -f` on the command line anchored
 on a path component, so `pnpm-lock.yaml` and the store path do not match. `puppeteer` gates per
 path: each build folder names its browser (`item_apps`), and an unrecognised path is gated on
-every browser. `playwright` gates the same way, per build, and offers only builds holding
+every browser. With `CleanOptions::headless_chrome`, `user-caches` lists `Google/Chrome-headless` as an item no open Chrome holds:
+`check_item` refuses it while a Chrome runs with `--headless` or a file in it is less than a day old
+([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)). `playwright` gates the same way, per build, and offers only builds holding
 Playwright's `INSTALLATION_COMPLETE` marker; while `ms-playwright/__dirlock` was touched in the last
 minute (an install holds it and touches it every 5 s) it offers nothing, and `check_item` refuses
 ([`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)). `cypress`
@@ -149,7 +151,8 @@ engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundle
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
 lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
 beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
-these and the ones the guards below mark out of the start ticks.
+these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
+([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
 
 The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
@@ -391,6 +394,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
+| `RunTool(Remove)` | every pnpm store with `CleanOptions::every_pnpm_store`, both modes: other folders link into a store, so moving it breaks them | `store prune` of the pnpm that names the store ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)) |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
 | `EmptyTrash` | the `trash` row, both modes, only with `include_trash` | Finder |
 | `DeleteAsAdministrator` | none at present: `needs_admin` categories are report-only on the desktop | [`elevated_delete`](#deletion-as-administrator) |
@@ -1025,6 +1029,7 @@ one thing: a copy's old inode, after a clone with the same bytes took its place.
 | --- | --- | --- |
 | `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
+| `duplicates_scan_with(root, options, token, progress)` | Duplicates scan slot | Either of the two above with `FfiDuplicatesOptions`; all are off by default. `identical_folders` adds [folder groups](#identical-folders) and a fourth stage, `folders` (sets of candidate folders). `icloud_drive` looks in [iCloud Drive](#icloud-drive) too; a scan of one folder ignores it. The app does not call it yet. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
 | `duplicates_preview(selections)` | none | One `FfiDuplicatesSelection` per group (`group_id`, `keeper_id`, `member_ids`). Refuses an empty pick, unknown IDs, the keeper among the copies, a group twice and a locked copy; a copy a saved rule holds goes to `held_ids`. Returns the copies, each group's keeper (`suggested` or the user's pick) and the figure. |
@@ -1048,7 +1053,7 @@ member of the family goes. A group that frees nothing with its suggested keeper 
 **Keeper** ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs), K1). First rule that separates the
 keeper from the next copy: outside `~/Downloads`, `~/Desktop` and a folder named like a copy (`Old`, or holding `copy` or
 `backup`); the original name over one that marks a copy of it (`report (1).pdf`, `report copy.pdf`), when both are in the group and the original is not in a worse place;
-the oldest creation date; the shortest path; path order. `keep_reason` names the rule that decided. When that
+the oldest creation date; a copy in iCloud Drive; the shortest path; path order. `keep_reason` names the rule that decided. When that
 keeper frees nothing because other copies' blocks are also held outside the scan, the first of those copies is suggested
 instead (`shares_space_outside`), but never one in Downloads, on the Desktop or in a backup folder in place of one that is not.
 
@@ -1082,6 +1087,10 @@ the second one with `safe_to_delete` false: it may hold the only copy of an edit
 keeps that word, and after a crash calls only the untouched clone safe. A change made at the path after the swap stays, since the path
 is the clone by then; a clone that must give the path back is deleted only when its metadata is still what the run gave it.
 
+**Files only, on the home's drive.** The preview refuses a [folder group](#identical-folders), a copy that goes only with its folder, and
+any copy or keeper on [another drive](#other-drives): a clone cannot leave its volume. The run holds the policy that never downloads from
+iCloud, as a move does, and checks again that both files are on this Mac.
+
 **Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one that iCloud
 Drive (its Desktop and Documents included) or a File Provider service syncs, one stored compressed or with a resource fork, a volume
 that cannot clone or swap, a document with saved versions (`UF_TRACKED`: its ID cannot be given to another file), and a file whose
@@ -1094,6 +1103,64 @@ calls only the second one freed.
 
 **What it cannot see:** a write through a memory map can leave the times as they were, and a map with no open descriptor is not listed
 as a holder. The parent folder's modification date changes, and a backup or sync tool may copy the file again.
+
+### Identical folders
+
+[`folders.rs`](../../crates/tiny-core/src/clean/duplicates/folders.rs) runs only when the scan is asked for it. Two folders match
+when they hold the same names at the same places, at any depth, and every file has the same bytes. Candidates come from the
+files the scan already hashed; a folder with a listed file that has no copy is out. Each candidate is then listed whole
+([`folder_listing.rs`](../../crates/tiny-core/src/clean/folder_listing.rs)) and its files under the size floor are read.
+
+- **Never offered:** a folder holding anything the walk passes over (a symlink, a hidden item, a package, build output, a virtual
+  machine, another volume, an iCloud placeholder, a file with a resource fork, which its bytes do not show, an unreadable item, a file
+  `.tinyignore` names), the home's own folders
+  (`~/Documents`, `~/Pictures` and the like), the folder the scan started at, and a folder of one file, which stays a file
+  group. `.DS_Store` alone is allowed and not compared, since Finder writes it in any folder it shows.
+  A folder whose listed file is only a hard link of the other folder's, with no third copy, has no match either.
+- **Keeper.** Rule K1, with the folder's own name judged too: `Work backup` loses to `Work`.
+- **One group per file.** Folders with more matched files are compared first, and no folder lies in two groups. A file group
+  wholly inside folder groups is dropped. One with a copy elsewhere keeps that copy and the file in the suggested keeper folder,
+  which is locked (`InFolderGroup`): it goes only with its folder. When the only copy elsewhere is in a better place than
+  those folders, the group is dropped as well. What is dropped, copies inside one folder included, shows after the next scan.
+- **Records.** A folder group is an `FfiDuplicateGroup` with `kind` `folder` and `files_in_each`, and is evaluated, previewed, moved and
+  undone by the same calls. Its figure counts hard links and clone families over the whole folder
+  ([`freed_size.rs`](../../crates/tiny-core/src/clean/freed_size.rs)); a copy Finder made on APFS is all clones, frees nothing and
+  is not listed.
+- **Before a folder moves**, the file checks run, then, after its size is measured, both it and the keeper folder are listed
+  again, the one that goes last (`FolderCopy` in [`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)). One new, missing, replaced or edited
+  entry in it skips it as `Changed`, in the keeper as `KeeperChanged`. A saved "always keep" rule on anything inside holds the
+  folder. A picked file whose keeper lies in a folder that goes too, or went earlier, stands on the same file in the folder that
+  stays, and the preview names that one. Undo puts back a folder as it is in the Trash, even if something in it was removed there.
+
+### iCloud Drive
+
+With `icloud_drive` the scan also walks `~/Library/Mobile Documents/com~apple~CloudDocs`, never the other apps' folders beside it. The
+same rules hold there, for a scan of one folder inside it too: its own `Desktop` and `Downloads` are low places for a keeper, and
+its top folders of the home's names are never offered whole. The home's `.tinyignore` applies there; one inside iCloud Drive is not read. A copy there, or in the
+home's Desktop or Documents when iCloud Drive holds a way to that folder, is marked `in_icloud_drive`: moving it takes it off the
+user's other devices too, so with all else equal it is the one kept (`in_icloud_drive`). macOS may later take a kept copy off this Mac
+and leave it in iCloud only. A folder or file reached by two paths counts once.
+
+**Nothing is downloaded.** The walk skips what iCloud took off this Mac (`SF_DATALESS`), and every thread of a Duplicates scan, of the
+home too, and the move hold macOS's policy that makes reading such a file fail
+([`no_download.rs`](../../crates/tiny-core/src/clean/no_download.rs)), for one evicted between the walk and the read. A copy evicted
+since the scan is skipped as `Changed`: moving it would free nothing. When macOS refuses the policy for the walk, or that folder is a
+symlink, iCloud Drive is not opened and is listed in `unreadable_folders`.
+
+### Other drives
+
+`duplicates_drives()` lists the drives a scan may look at and `drive_folders` names the picked ones, or folders on them
+([`drives.rs`](../../crates/tiny-core/src/clean/duplicates/drives.rs)). The home is always looked at too.
+
+- **Never listed:** a network share, a read-only volume, one macOS keeps out of Finder, a mount outside `/Volumes`, a disk image, a
+  Time Machine drive, a drive with macOS on it, and the volume the home is on. A drive `diskutil` says nothing about is left out as well.
+- **Shown, never moved.** A copy there is locked (`OnAnotherDrive`), because Finder may delete at once on a drive with no Trash. Its
+  record names the `drive`, and `may_be_backup` says that a folder above it is named like a backup. So every figure is about the
+  home's drive alone. A group is listed even when its only other copy is on a drive and the figure is 0.
+- **Keeper.** A copy on the home's drive is suggested before any on another one (`on_this_mac`). The user may keep the drive's
+  instead and move the home's; if the drive is unplugged by then, the move is skipped as `KeeperChanged`.
+- **Folders** are matched on the home's drive only. A drive that is gone, or whose place another disk took, is not read and is
+  listed in `unreadable_folders`.
 
 ## Browsers
 

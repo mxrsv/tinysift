@@ -24,9 +24,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   (or manifest folder) that made it, with its last activity and whether it sleeps. A view over
   `node-modules`, `rust-targets`, `build-folders` and `python-caches` candidates, not a category.
   A linked git worktree is never a project: the Projects page lists it as a row under its project.
-- **Worktree** (Projects page) — An agent's linked git worktree, shown under its project and ticked with it unless locked
-  (uncommitted, unpushed, active session, managed, ...). Moved to the Trash by the same `Clean` as build output
-  ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
+- **Worktree** (Projects page) — An agent's linked git worktree, a whole folder with code, shown under its project and ticked only by its
+  own box unless locked (uncommitted, unpushed, used in the last 7 days, an app running from inside it, managed, ...). Moved to the Trash by
+  `Move Worktrees`, never by `Clean` ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
+- **Clean History** — The Projects sheet's last 20 runs, each moved worktree with its branch and commit
+  ([`history.rs`](../../crates/tiny-core/src/worktrees/history.rs)). Not: Last scan, a run report.
 - **Sleeping** — A project with no manifest edit, commit or uncommitted change for 90 days
   (`PROJECT_SLEEP_DAYS`), with git's answer in hand. Not: idle (the `idle_days` setting).
 - **Provider** — The `CleanProvider` behind one category: id, label, risk, discovery, execution
@@ -175,17 +177,20 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
 - **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
-  (outside Downloads, Desktop and copy-named folders; the original name; oldest; shortest path; path order), or a copy whose blocks are held outside the
+  (on the home's drive; outside Downloads, Desktop and copy-named folders; the original name; oldest; in iCloud Drive; shortest path; path order), or a copy whose blocks are held outside the
   scan when only that frees something, with its reason; the user may pick another
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
 - **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
   the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all
   of them go, so the page ticks them together.
 - **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
+- **Folder group** (`FolderGroup`, `kind` `folder`) — Folders with the same names and bytes at every depth, one of them the keeper. It takes the
+  place of the groups of the files inside. Rules: [Identical folders](clean.md#identical-folders).
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
-  keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
+  keeper, or a link or clone of it lies outside the group, and moving it frees nothing; or it lies in a folder group and goes only
+  with its folder.
 - **Share Space** (`duplicates_share`, `ShareSpaceSwitch`) — The other thing to do with picked copies: each stays where it is and becomes
-  an APFS clone of the keeper, so they use the space of one. Not a **shared group**, which already does.
+  an APFS clone of the keeper, so they use the space of one. Files only, never a **folder group**. Not a **shared group**, which already does.
   Rules: [Share Space](clean.md#share-space).
 - **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
   counted, never listed.

@@ -9,22 +9,65 @@
 //! [`share`] is the other way to free the same bytes: every file stays, and
 //! each picked copy becomes an APFS clone of its keeper.
 
+pub mod drives;
 mod figures;
+mod folders;
 mod keeper;
 mod kind;
 mod matcher;
 pub mod share;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::freed_size::Sharing;
 use super::fs_safe::PathFingerprint;
 
 pub use figures::{Evaluation, Lock, MemberFigure};
+pub use folders::{FolderGroup, FolderMember};
 pub use keeper::KeepReason;
 pub use kind::Kind;
 pub use matcher::{scan_duplicates, DuplicatesWalk, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES};
+
+/// iCloud Drive's own folder. The other apps' folders beside it hold their
+/// documents, and are never looked into.
+pub fn icloud_drive(home: &Path) -> PathBuf {
+    home.join("Library/Mobile Documents/com~apple~CloudDocs")
+}
+
+/// The folders whose files are in iCloud Drive.
+pub(crate) struct Synced(Vec<PathBuf>);
+
+impl Synced {
+    /// Its own folder, and the home's Desktop and Documents when iCloud
+    /// Drive syncs them: it then holds a way to each.
+    fn of(home: &Path) -> Self {
+        let drive = icloud_drive(home);
+        let identity = |path: PathBuf| {
+            let meta = std::fs::metadata(path).ok()?;
+            Some(PathFingerprint::of(&meta).identity())
+        };
+        let mut folders: Vec<PathBuf> = ["Desktop", "Documents"]
+            .into_iter()
+            .filter(|name| {
+                let synced = identity(drive.join(name));
+                synced.is_some() && synced == identity(home.join(name))
+            })
+            .map(|name| home.join(name))
+            .collect();
+        folders.push(drive);
+        Self(folders)
+    }
+
+    /// None, for a scan that was not asked about iCloud Drive.
+    fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    fn holds(&self, path: &Path) -> bool {
+        self.0.iter().any(|folder| path.starts_with(folder))
+    }
+}
 
 /// What one scan found.
 #[derive(Debug, Clone, Default)]
@@ -32,6 +75,9 @@ pub struct DuplicateScan {
     /// Groups whose copies free something with the suggested keeper,
     /// largest figure first.
     pub groups: Vec<DuplicateGroup>,
+    /// Folders with the same contents, largest figure first; empty unless
+    /// the scan was asked for them. No file in one can be picked in `groups`.
+    pub folder_groups: Vec<FolderGroup>,
     /// Groups of identical files that free nothing with the suggested keeper
     /// (every copy shares its blocks with what stays, or with a file outside
     /// the scan, and none of those can stay instead): counted, never listed.
@@ -76,9 +122,14 @@ pub struct Member {
     pub modified: Option<SystemTime>,
     /// Allocated bytes, 512-byte blocks.
     pub allocated: u64,
+    /// It lies in a folder group, so it goes only with its folder.
+    pub in_folder_group: bool,
+    /// A link of it is in iCloud Drive. Told only by a scan that looked there.
+    pub in_icloud_drive: bool,
+    /// It is on another drive than the home: shown, never moved.
+    pub on_another_drive: bool,
     pub(crate) sharing: Sharing,
     pub(crate) device: u64,
-    pub(crate) inode: u64,
     /// Its length in bytes, the same for every member of a group.
     pub(crate) length: u64,
 }

@@ -20,6 +20,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// Share Space beside Move to Trash on the board's Duplicates sheet (`ShareSpaceSwitch`).
     case shareSpace = "TinyDevShareSpace"
+    /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
+    case heldCaches = "TinyDevHeldCaches"
+    /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
+    case toolLeftovers = "TinyDevToolLeftovers"
     /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
     case browserAIModel = "TinyDevBrowserAIModel"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
@@ -37,6 +41,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .shareSpace: "Share Space for Duplicates"
+        case .heldCaches: "Caches Held by Open Apps"
+        case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }

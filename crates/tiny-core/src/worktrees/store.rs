@@ -14,31 +14,23 @@
 //! two callers at once (the app passing sessions while a listing runs) never
 //! drop each other's entries.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use super::json_file::{JsonFile, HOME_RELATIVE};
 use super::repo::{locate, normalized};
 use super::{Sighting, REMEMBER_DAYS, SECS_PER_DAY};
 
-const HOME_RELATIVE: &str = "Library/Application Support/Tiny";
 const FILE_NAME: &str = "agent-repos.json";
-const TEMP_SUFFIX: &str = ".tmp";
-const LOCK_SUFFIX: &str = ".lock";
 const VERSION: u32 = 1;
-const MAX_BYTES: u64 = 1 << 20;
 /// A sighting this soon after the last one changes nothing on disk, so a
 /// session seen at every sample writes at most once an hour.
 const REFRESH_SECS: i64 = 3_600;
 /// Bounds on the file; the oldest entries go first.
 const MAX_REPOS: usize = 1_000;
 const MAX_FOLDERS: usize = 4_000;
-const DIR_MODE: u32 = 0o700;
-const FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Document {
@@ -64,7 +56,7 @@ struct FolderEntry {
 /// The remembered list on disk.
 #[derive(Debug, Clone)]
 pub struct RepoMemory {
-    file: PathBuf,
+    file: JsonFile,
 }
 
 /// What was remembered within the last [`REMEMBER_DAYS`].
@@ -93,7 +85,9 @@ impl Remembered {
 
 impl RepoMemory {
     pub fn at(file: PathBuf) -> Self {
-        Self { file }
+        Self {
+            file: JsonFile { path: file },
+        }
     }
 
     /// The list for the account whose home is `home`.
@@ -102,7 +96,7 @@ impl RepoMemory {
     }
 
     pub fn file(&self) -> &Path {
-        &self.file
+        &self.file.path
     }
 
     /// Adds the repositories and work trees of the sessions whose folder is
@@ -126,11 +120,11 @@ impl RepoMemory {
         if updated(&self.read(), &seen, now).is_none() {
             return Ok(false);
         }
-        let _lock = self.lock()?;
+        let _lock = self.file.lock()?;
         let Some(document) = updated(&self.read(), &seen, now) else {
             return Ok(false);
         };
-        self.write(&document)?;
+        self.file.write(&document)?;
         Ok(true)
     }
 
@@ -157,81 +151,9 @@ impl RepoMemory {
     }
 
     fn read(&self) -> Document {
-        let Ok(file) = File::open(&self.file) else {
-            return Document::default();
-        };
-        let mut bytes = Vec::new();
-        if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err()
-            || bytes.len() as u64 > MAX_BYTES
-        {
-            return Document::default();
-        }
-        match serde_json::from_slice::<Document>(&bytes) {
-            Ok(document) if document.version == VERSION => document,
-            _ => Document::default(),
-        }
-    }
-
-    /// The folder, made owner-only when missing.
-    fn dir(&self) -> io::Result<&Path> {
-        let dir = self
-            .file
-            .parent()
-            .ok_or_else(|| io::Error::other("the list has no folder"))?;
-        DirBuilder::new()
-            .recursive(true)
-            .mode(DIR_MODE)
-            .create(dir)?;
-        Ok(dir)
-    }
-
-    /// `path` with `suffix` added to its name.
-    fn sibling(&self, suffix: &str) -> PathBuf {
-        let mut name = self.file.as_os_str().to_os_string();
-        name.push(suffix);
-        PathBuf::from(name)
-    }
-
-    /// The exclusive lock for a read, edit and write; held until dropped.
-    fn lock(&self) -> io::Result<File> {
-        self.dir()?;
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(FILE_MODE)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(self.sibling(LOCK_SUFFIX))?;
-        file.lock()?;
-        Ok(file)
-    }
-
-    fn write(&self, document: &Document) -> io::Result<()> {
-        self.dir()?;
-        // A temporary file of this write's own: a writer that does not hold
-        // the lock can only lose its own change, never tear the file.
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let temp = self.sibling(&format!(
-            ".{}.{}{TEMP_SUFFIX}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let bytes = serde_json::to_vec_pretty(document).map_err(io::Error::other)?;
-        let written = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(FILE_MODE)
-            .open(&temp)
-            .and_then(|mut file| {
-                file.write_all(&bytes)?;
-                file.sync_all()
-            })
-            .and_then(|()| fs::rename(&temp, &self.file));
-        if written.is_err() {
-            let _ = fs::remove_file(&temp);
-        }
-        written
+        let read = self.file.read::<Document>().ok().flatten();
+        read.filter(|document| document.version == VERSION)
+            .unwrap_or_default()
     }
 }
 
@@ -313,6 +235,7 @@ fn bound(document: &mut Document) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn a_missing_or_malformed_file_reads_as_empty() {
@@ -379,7 +302,7 @@ mod tests {
         let leftovers: Vec<_> = fs::read_dir(file.parent().unwrap())
             .unwrap()
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|name| name.ends_with(TEMP_SUFFIX))
+            .filter(|name| name.ends_with(".tmp"))
             .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
     }

@@ -43,6 +43,7 @@ use std::time::Duration;
 use crate::clean::checked_execute::{policy_unchanged, SkipReason, StopReason};
 use crate::clean::fs_safe::{open_parent, remove_file_at, FileIdentity, PathFingerprint};
 use crate::clean::large_files::move_run::{check, MoveChecks, PlannedMove};
+use crate::clean::no_download::NoDownloads;
 use crate::clean::open_files::OpenFiles;
 use crate::clean::protection_store::StoreLease;
 use crate::progress::ProgressCallback;
@@ -230,6 +231,9 @@ impl ShareReport {
 /// Replaces each planned copy, in plan order. Stops on cancellation or a
 /// change in the saved rules; every other refusal stays with its own copy.
 pub fn share_space(plan: &[PlannedShare], ctx: &ShareContext<'_>) -> ShareReport {
+    // A file iCloud took off this Mac since the scan would be downloaded to
+    // be compared; its read fails instead.
+    let _no_downloads = NoDownloads::on_this_thread();
     let total = plan.len() as u64;
     let before = (ctx.free_bytes)();
     let mut stopped = None;
@@ -434,6 +438,7 @@ fn share_one(
             fingerprint: planned.fingerprint.clone(),
             must_remain: Some((planned.keeper.clone(), planned.keeper_fingerprint.clone())),
             must_stay_unpacked: None,
+            folder: None,
         },
         &MoveChecks {
             home: ctx.home,
