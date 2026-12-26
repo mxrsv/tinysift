@@ -1,5 +1,5 @@
 use super::home;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::error::Result;
 
@@ -40,6 +40,32 @@ impl Default for ChatCaches {
     }
 }
 
+/// The folders of `CHAT_PATHS` under `home`; a running app's are noted as held.
+fn discover_in(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
+    let mut items = Vec::new();
+    for (rel, app) in CHAT_PATHS {
+        let path = home.join(rel);
+        if !is_dir_safe(&path) {
+            continue;
+        }
+        if ctx.known_running(app) {
+            ctx.note_held(&path, app);
+            continue;
+        }
+        items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
+    }
+    // Telegram: glob resolution.
+    let telegram_running = ctx.known_running(TELEGRAM_APP);
+    for tg_media in telegram_media_dirs(ctx, &home.join(TELEGRAM_GROUP_CONTAINERS)) {
+        if telegram_running {
+            ctx.note_held(&tg_media, TELEGRAM_APP);
+            continue;
+        }
+        items.extend(root_as_item(ctx, &tg_media, ID, LABEL, RiskLevel::Review));
+    }
+    items
+}
+
 impl CleanProvider for ChatCaches {
     fn id(&self) -> &'static str {
         ID
@@ -77,30 +103,7 @@ impl CleanProvider for ChatCaches {
         })
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let h = match home() {
-            Some(h) => h,
-            None => return Ok(Vec::new()),
-        };
-        let mut items = Vec::new();
-        for (rel, app) in CHAT_PATHS {
-            let path = h.join(rel);
-            if !is_dir_safe(&path) {
-                continue;
-            }
-            if ctx.known_running(app) {
-                continue;
-            }
-            items.extend(root_as_item(ctx, &path, ID, LABEL, RiskLevel::Review));
-        }
-        // Telegram: glob resolution.
-        let telegram_running = ctx.known_running(TELEGRAM_APP);
-        for tg_media in telegram_media_dirs(ctx, &h.join(TELEGRAM_GROUP_CONTAINERS)) {
-            if telegram_running {
-                continue;
-            }
-            items.extend(root_as_item(ctx, &tg_media, ID, LABEL, RiskLevel::Review));
-        }
-        Ok(items)
+        Ok(home().map(|h| discover_in(ctx, &h)).unwrap_or_default())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_per_item(items, action, ID)
@@ -180,6 +183,36 @@ mod tests {
                 s
             );
         }
+    }
+
+    #[test]
+    fn a_running_chat_app_holds_its_folders_and_no_other() {
+        let home = tempfile::tempdir().unwrap();
+        let slack = home.path().join("Library/Application Support/Slack/Cache");
+        let discord = home
+            .path()
+            .join("Library/Application Support/discord/Cache");
+        let media = home
+            .path()
+            .join(TELEGRAM_GROUP_CONTAINERS)
+            .join("X.ru.keepcoder.Telegram/account-1/postbox/media");
+        for folder in [&slack, &discord, &media] {
+            fs::create_dir_all(folder).unwrap();
+            fs::write(folder.join("f"), b"x").unwrap();
+        }
+        let running = MockChecker::with_running(["Slack", "Telegram"]);
+        let ctx = ScanContext::new(None, &running);
+        let items = discover_in(&ctx, home.path());
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].path, discord);
+        let held: Vec<_> = ctx.take_findings().held.into_iter().collect();
+        assert_eq!(
+            held,
+            [
+                (slack, "Slack".to_string()),
+                (media, "Telegram".to_string())
+            ]
+        );
     }
 
     #[test]

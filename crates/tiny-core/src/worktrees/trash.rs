@@ -11,6 +11,9 @@
 //! another worktree whose folder is missing (on a disk that is not plugged
 //! in, or moved by hand) keeps its `HEAD`, index and reflog.
 //!
+//! Each worktree is written into [`History`] before it moves, and a
+//! repository is not pruned when how its moves went could not be written.
+//!
 //! Nothing here deletes: the only route is [`Trash`]. A failure stays with
 //! its own worktree and is never retried another way.
 
@@ -21,8 +24,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::history::{History, MovedWorktree, Moves, State};
+use super::ignored;
 use super::repo::{self, Entry};
-use super::status::{self, BusyFolders, Context, WorktreeStatus};
+use super::status::{self, BusyFolders, Context, RunningPrograms, WorktreeStatus};
 use crate::clean::checked_execute::{
     ancestors_are_real_dirs, home_device, policy_unchanged, protection_skip, SkipReason, StopReason,
 };
@@ -51,6 +56,8 @@ pub struct PlannedWorktree {
     pub head: String,
     /// The folder's device and inode when it was listed.
     pub folder: (u64, u64),
+    /// Its size as the confirmation showed it, for the history.
+    pub bytes: Option<u64>,
 }
 
 impl PlannedWorktree {
@@ -64,6 +71,7 @@ impl PlannedWorktree {
             branch,
             head,
             folder: (meta.dev(), meta.ino()),
+            bytes: None,
         })
     }
 }
@@ -73,6 +81,8 @@ impl PlannedWorktree {
 pub trait Machine {
     /// The working directory of every process that can be read.
     fn working_directories(&self) -> Vec<PathBuf>;
+    /// The program file of every process that can be read.
+    fn running_programs(&self) -> Vec<PathBuf>;
     /// Whether an agent session runs whose folder cannot be read.
     fn unreadable_session(&self) -> bool;
 }
@@ -86,6 +96,7 @@ pub struct MoveInputs<'a> {
     pub machine: &'a dyn Machine,
     /// The saved rules, locked for the whole run.
     pub policy: &'a StoreLease<'a>,
+    pub history: &'a History,
     pub cancel: Option<&'a AtomicBool>,
     pub progress: ProgressCallback<'a>,
     /// Unix seconds, for a Last change row's age.
@@ -154,6 +165,7 @@ pub fn move_to_trash(plan: &[PlannedWorktree], inputs: &MoveInputs<'_>) -> MoveR
     let mut prune_failures = Vec::new();
     let mut stopped = None;
     let mut step = 0u64;
+    let history = inputs.history.moves(inputs.now);
     for git_dir in repositories(plan) {
         if stopped.is_some() {
             break;
@@ -162,6 +174,7 @@ pub fn move_to_trash(plan: &[PlannedWorktree], inputs: &MoveInputs<'_>) -> MoveR
         let mut moved_any = false;
         // The `worktrees/` entries of the worktrees that moved.
         let mut moved_entries = HashSet::new();
+        let mut unwritten = None;
         for (index, planned) in plan.iter().enumerate() {
             if planned.git_dir != git_dir || stopped.is_some() {
                 continue;
@@ -172,8 +185,12 @@ pub fn move_to_trash(plan: &[PlannedWorktree], inputs: &MoveInputs<'_>) -> MoveR
                 planned,
                 base.as_deref(),
                 inputs,
-                &mut stopped,
-                &mut moved_entries,
+                &history,
+                &mut Progressed {
+                    stopped: &mut stopped,
+                    entries: &mut moved_entries,
+                    unwritten: &mut unwritten,
+                },
             );
             if outcomes[index] == MoveOutcome::Moved {
                 moved_any = true;
@@ -181,7 +198,11 @@ pub fn move_to_trash(plan: &[PlannedWorktree], inputs: &MoveInputs<'_>) -> MoveR
             }
         }
         if moved_any {
-            if let Err(detail) = prune(inputs.runner, &git_dir, &moved_entries) {
+            let pruned = match unwritten {
+                Some(why) => Err(format!("its history could not be written: {why}")),
+                None => prune(inputs.runner, &git_dir, &moved_entries),
+            };
+            if let Err(detail) = pruned {
                 prune_failures.push(PruneFailure { git_dir, detail });
             }
         }
@@ -217,15 +238,24 @@ fn repositories(plan: &[PlannedWorktree]) -> Vec<PathBuf> {
     order
 }
 
+/// What one repository's moves leave behind for the run.
+struct Progressed<'a> {
+    stopped: &'a mut Option<StopReason>,
+    /// The `worktrees/` entries of the worktrees that moved.
+    entries: &'a mut HashSet<String>,
+    /// Why the history lacks how a move went.
+    unwritten: &'a mut Option<String>,
+}
+
 fn move_one(
     planned: &PlannedWorktree,
     base: Option<&str>,
     inputs: &MoveInputs<'_>,
-    stopped: &mut Option<StopReason>,
-    moved_entries: &mut HashSet<String>,
+    history: &Moves<'_>,
+    run: &mut Progressed<'_>,
 ) -> MoveOutcome {
     let mut stop = |reason| {
-        *stopped = Some(reason);
+        *run.stopped = Some(reason);
         MoveOutcome::NotAttempted
     };
     if is_cancelled(inputs) {
@@ -235,6 +265,11 @@ fn move_one(
     if let Err(reason) = policy_unchanged(inputs.policy) {
         return stop(reason);
     }
+    if let Err(refusal) = check_path(planned, inputs) {
+        return MoveOutcome::Refused(refusal);
+    }
+    // Before the checks below, so none of them is old when it moves.
+    let ignored = ignored::of(inputs.runner, &planned.path);
     if let Err(refusal) = check(planned, base, inputs) {
         return MoveOutcome::Refused(refusal);
     }
@@ -247,19 +282,41 @@ fn move_one(
     }
     // Read while the folder is here: the prune may forget only these.
     let entry = admin_entry(&planned.path);
+    let written = history.about_to_move(MovedWorktree {
+        path: planned.path.clone(),
+        git_dir: planned.git_dir.clone(),
+        branch: planned.branch.clone(),
+        head: planned.head.clone(),
+        bytes: planned.bytes,
+        ignored,
+        state: State::Moving,
+    });
+    if let Err(error) = written {
+        let why = format!("the history could not be written: {error}");
+        return MoveOutcome::Refused(Refusal::Unsafe(why));
+    }
     // One route: a failure is reported, never retried another way.
-    match inputs.trash.move_to_trash(&planned.path) {
-        Ok(()) => {
-            moved_entries.extend(entry);
+    match inputs.trash.move_to_trash_reporting(&planned.path) {
+        Ok(to) => {
+            run.entries.extend(entry);
+            if let Err(error) = history.moved(&planned.path, to) {
+                run.unwritten.get_or_insert(error.to_string());
+            }
             MoveOutcome::Moved
         }
         Err(error) => {
+            let source_present = fs::symlink_metadata(&planned.path).is_ok();
+            // One that left its place all the same stays written down. Left
+            // as it is, an entry shows only once the folder is gone.
+            if source_present {
+                let _ = history.stayed(&planned.path);
+            }
             if matches!(error, TrashError::AutomationDenied(_)) {
-                *stopped = Some(StopReason::AutomationDenied);
+                *run.stopped = Some(StopReason::AutomationDenied);
             }
             MoveOutcome::Failed {
                 error,
-                source_present: fs::symlink_metadata(&planned.path).is_ok(),
+                source_present,
             }
         }
     }
@@ -286,6 +343,7 @@ fn check(
         runner: inputs.runner,
         home: inputs.home,
         busy: BusyFolders::new(&inputs.machine.working_directories()),
+        running: RunningPrograms::new(&inputs.machine.running_programs()),
         unreadable_session: inputs.machine.unreadable_session(),
         now: inputs.now,
     };

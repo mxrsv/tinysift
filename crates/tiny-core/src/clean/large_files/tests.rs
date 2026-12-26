@@ -360,6 +360,8 @@ impl Run {
                 fingerprint: crate::clean::fs_safe::fingerprint(path).unwrap(),
                 must_remain: None,
                 must_stay_unpacked: None,
+                package: None,
+                folder: None,
             })
             .collect()
     }
@@ -394,6 +396,89 @@ impl Run {
         };
         move_to_trash(plan, &ctx)
     }
+}
+
+/// LW4: a package moves whole, and only while it holds what the scan saw,
+/// however deep the change.
+#[test]
+fn a_package_moves_only_while_it_holds_what_the_scan_saw() {
+    let run = Run::new();
+    let packages = ["Kept.logicx", "Edited.logicx"].map(|name| {
+        let media = run.fixture.home.join("Downloads").join(name).join("Media");
+        fs::create_dir_all(&media).unwrap();
+        fs::write(media.join("take.wav"), vec![7u8; 2 * MB]).unwrap();
+        media.parent().unwrap().to_path_buf()
+    });
+    let mut plan = run.plan(&[&packages[0], &packages[1]]);
+    for planned in &mut plan {
+        planned.package = super::packages::stamp(&planned.path, None).ok();
+        assert!(planned.package.is_some());
+    }
+    fs::write(packages[1].join("Media/take.wav"), vec![7u8; MB]).unwrap();
+    let trash = FakeTrash::new(&run.fixture);
+    let report = run.run(&plan, &trash, None);
+    assert!(matches!(
+        report.results[0].outcome,
+        MoveOutcome::Moved { .. }
+    ));
+    assert_eq!(
+        report.results[1].outcome,
+        MoveOutcome::Skipped(SkipReason::Changed)
+    );
+    assert!(!packages[0].exists() && packages[1].exists());
+    let back = undo_moves(&[UndoItem {
+        original: packages[0].clone(),
+        trashed: run.fixture.trash_dir().join("Kept.logicx"),
+        fingerprint: report.results[0].fingerprint.clone().unwrap(),
+    }]);
+    assert_eq!(back, [UndoOutcome::Restored]);
+    assert!(packages[0].join("Media/take.wav").exists());
+}
+
+/// Saves a take into the package when asked who holds it: after the first
+/// look at what it holds, before the move.
+struct SavesWhenAsked<'a> {
+    /// Stop is pressed at the same moment.
+    stop: Option<&'a AtomicBool>,
+}
+
+impl crate::clean::open_files::OpenFiles for SavesWhenAsked<'_> {
+    fn holder_inside(&self, path: &Path) -> Option<String> {
+        fs::write(path.join("Media/new.wav"), "x").unwrap();
+        if let Some(stop) = self.stop {
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        }
+        None
+    }
+    fn running_from(&self, _path: &Path) -> crate::clean::open_files::Running {
+        crate::clean::open_files::Running::Nobody
+    }
+    fn held_by(&self, _path: &Path, _names: &[&str]) -> crate::clean::open_files::Running {
+        crate::clean::open_files::Running::Nobody
+    }
+}
+
+#[test]
+fn a_package_saved_into_during_the_checks_stays() {
+    let run = Run::new();
+    let package = run.fixture.home.join("Downloads/Song.logicx");
+    fs::create_dir_all(package.join("Media")).unwrap();
+    fs::write(package.join("Media/take.wav"), vec![7u8; MB]).unwrap();
+    let mut plan = run.plan(&[&package]);
+    plan[0].package = super::packages::stamp(&package, None).ok();
+    let trash = FakeTrash::new(&run.fixture);
+    let report = run.run_holding(&plan, &trash, &SavesWhenAsked { stop: None }, None);
+    assert_eq!(
+        report.results[0].outcome,
+        MoveOutcome::Skipped(SkipReason::Changed)
+    );
+    // Stopped there, nothing is known of the package.
+    plan[0].package = super::packages::stamp(&package, None).ok();
+    let stop = AtomicBool::new(false);
+    let holding = SavesWhenAsked { stop: Some(&stop) };
+    let report = run.run_holding(&plan, &trash, &holding, Some(&stop));
+    assert_eq!(report.results[0].outcome, MoveOutcome::NotAttempted);
+    assert!(package.exists());
 }
 
 #[test]

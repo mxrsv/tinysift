@@ -85,6 +85,7 @@ import TinyEngine
             try await ProjectsPageTests.run()
             try await SmartCleanBuildOutputTests.run()
             try await ProjectsWorktreeTests.run()
+            try await CleanHistoryTests.run()
             try ProjectsCleanCopyTests.run()
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
@@ -100,6 +101,7 @@ import TinyEngine
             try await BoardSessionPopoverTests.run()
             try await BoardDiskSheetTests.run()
             try await BoardScanTests.run()
+            try await GuidedCleanTests.run()
             try BoardReviewSummaryTests.run()
             try await BoardReviewTests.run()
             try await BoardReviewItemsTests.run()
@@ -138,6 +140,9 @@ import TinyEngine
             try AlertLevelEntryTests.run()
             try await AppQuitControlTests.run()
             try await SmartCleanHeldQuitTests.run()
+            try await SmartCleanHeldCachesTests.run()
+            try await SandboxAndWebCachesTests.run()
+            try await SmartCleanLockedCachesTests.run()
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
             try await RunOutAlertTests.run()
@@ -176,6 +181,7 @@ import TinyEngine
             // End of look v2 region settings
             // Look v2 region large-files
             try await LargeFilesFilterTests.run()
+            try await LargeFilesWiderTests.run()
             // End of look v2 region large-files
             try TypeScaleTests.run()
             try NewLookTests.run()

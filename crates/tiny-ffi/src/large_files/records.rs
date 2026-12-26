@@ -55,7 +55,7 @@ pub struct FfiLargeFile {
     /// library ("UTM's Windows VM"); `None` when it was not found there.
     #[uniffi(default = None)]
     pub shared_with: Option<String>,
-    /// Group 5: the newest change in the item, in seconds since 1970.
+    /// The newest change in the file or item, in seconds since 1970.
     #[uniffi(default = None)]
     pub last_changed: Option<i64>,
     /// Group 1 (CP1): the file that stays when this copy goes.
@@ -63,11 +63,11 @@ pub struct FfiLargeFile {
     pub keeper_path: Option<String>,
     #[uniffi(default = None)]
     pub keeper_bytes: Option<u64>,
-    /// Why that file stays: "mp4", "mov" or "larger".
+    /// Why that file stays: "mp4", "mov" or "either".
     #[uniffi(default = None)]
     pub keep_rule: Option<String>,
     /// Group 1: this file's length in milliseconds, its picture size and its
-    /// audio-track count; the file that stays has the same size and count.
+    /// audio-track count; the file that stays holds the same bytes.
     #[uniffi(default = None)]
     pub duration_ms: Option<u64>,
     #[uniffi(default = None)]
@@ -115,6 +115,11 @@ pub struct FfiLargeFilesScanOptions {
     /// else `InvalidInput`. Other groups keep their own floors.
     #[uniffi(default = 100000000)]
     pub groups_3_4_min_bytes: u64,
+    /// Search git projects for files git does not track, list files of any
+    /// age and document packages, and skip a build folder only on evidence.
+    /// Off keeps the rules without them.
+    #[uniffi(default = false)]
+    pub wider: bool,
 }
 
 /// The sizes the Large Files page offers (LV-L5), so the app types none.
@@ -136,6 +141,10 @@ pub struct FfiLargeFilesScan {
     /// Folders that exist but could not be listed: nothing found there does
     /// not mean nothing is there.
     pub unreadable_folders: Vec<String>,
+    /// Git projects with large files git could not answer for (`wider`):
+    /// those files are not listed.
+    #[uniffi(default = [])]
+    pub unchecked_projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -247,7 +256,10 @@ pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
             .map(|p| p.to_string_lossy().into_owned()),
         shared_bytes: facts.and_then(|e| e.shared_bytes),
         shared_with: facts.and_then(|e| e.shared_with.clone()),
-        last_changed: facts.and_then(|e| e.last_changed).map(unix_seconds),
+        last_changed: facts
+            .and_then(|e| e.last_changed)
+            .or(file.changed)
+            .map(unix_seconds),
         keeper_path: copy.map(|c| c.keeper.to_string_lossy().into_owned()),
         keeper_bytes: copy.map(|c| c.keeper_bytes),
         keep_rule: copy.map(|c| c.keep_rule.id().to_string()),

@@ -55,6 +55,15 @@ pub enum Evidence {
     WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
+    /// Nothing brings the folder back quickly or exactly: an import that takes
+    /// hours, or packages no lockfile names. Never offered as Safe.
+    HardToRestore,
+    /// Files of a `node_modules` changed after the install that wrote it.
+    /// Never offered as Safe.
+    EditedInside,
+    /// A background job or a linked command leads into the project, or the
+    /// user's jobs cannot all be read, so one may need it. Never offered as Safe.
+    JobMayNeedIt,
     /// Spotlight's last-opened date.
     LastOpened { at: i64 },
     /// The app that owns the path; it was not running at scan time.
@@ -102,6 +111,9 @@ pub enum Evidence {
     /// component (`tiny-cli`), decoded from the agent's folder for it. Absent
     /// when that folder's name cannot be traced back to a folder on disk.
     AgentProject { name: String },
+    /// The version of the installed tool that will prune this cache (`12.18`),
+    /// where more than one can be installed.
+    PrunedBy { version: String },
 }
 
 /// How a category's items come back after they are moved to the Trash.

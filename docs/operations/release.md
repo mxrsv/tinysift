@@ -72,7 +72,8 @@ What the release pipeline enforces ([`release-policy.py`](../../scripts/release-
    Source link (`https://github.com/mxrsv/tinysift/tree/app-v<version>`) and SHA-256 in the notes.
    Never change the DMG bytes after signing or publishing the checksum.
 6. **Sparkle feed & changelog.** `publish` generates the signed Sparkle `appcast.xml` with phased
-   rollout (`86400` s) and no `hardwareRequirements`, which would hide the update from Intel Macs, refreshes `releases.json` via `$TINY_SITE_PATH/scripts/sync-releases.mjs`,
+   rollout (`86400` s) and no `hardwareRequirements`, which would hide the update from Intel Macs, embeds `notes.md` in it as Markdown for the app's update window
+   (a feed without those exact notes stops the publish), refreshes `releases.json` via `$TINY_SITE_PATH/scripts/sync-releases.mjs`,
    and pushes both atomically to the site repository.
 7. **Homebrew cask.** `publish` updates `Casks/tinysift.rb` in
    [mxrsv/homebrew-tap](https://github.com/mxrsv/homebrew-tap) with the new `version` and `sha256`,
@@ -127,6 +128,10 @@ the CLI does not update itself. `brew livecheck --cask mxrsv/tap/tinysift-cli` r
 is behind the newest `cli-v` tag.
 
 ## Release notes
+
+Items 1 to 4 are `notes.md`; `publish` adds 5 and 6 on GitHub only. The app's update window shows `notes.md` as Markdown,
+so keep it to paragraphs, bullets, bold and links. Do not edit it once the GitHub release exists: a rerun of `publish`
+does not update the notes there, so the two would differ.
 
 Write in English, in this order:
 

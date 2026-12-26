@@ -11,5 +11,5 @@ crates/tiny-core/src/cask/refresh.rs 1  # the log of the brew update this code j
 crates/tiny-core/src/focus.rs 1  # the focus log's temporary file after a failed save
 crates/tiny-core/src/login_items/records.rs 1  # the login item record's temporary file, made with create_new
 crates/tiny-core/src/runner.rs 1  # a command's log file, removed before it is written fresh
-crates/tiny-core/src/worktrees/store.rs 1  # the worktree store's temporary file after a failed save
+crates/tiny-core/src/worktrees/json_file.rs 1  # the worktree lists' own temporary file after a failed save
 crates/tiny/src/tui/settings.rs 1  # the settings temporary file after a failed save

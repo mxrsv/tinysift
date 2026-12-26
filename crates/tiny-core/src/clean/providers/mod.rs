@@ -9,17 +9,21 @@ use super::scan_context::ScanContext;
 use super::trash_plan::inside_system;
 use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 
+pub(crate) use project_roots::dev_search_roots;
 pub use tool_command::DesktopTool;
 
 pub mod agent_releases;
 pub mod agent_transcripts;
 pub mod ai_models;
 pub mod android_sdk;
+pub mod app_containers;
+pub mod app_offline_data;
 pub mod app_orphans;
 pub mod browser_caches;
 pub mod browser_offline_data;
 pub mod browser_profiles;
 pub mod build_folders;
+pub(crate) mod build_guards;
 pub mod chat_caches;
 pub mod codex_releases;
 pub mod crash_reports;
@@ -33,15 +37,19 @@ pub mod electron_app_caches;
 pub mod font_quicklook_caches;
 pub mod go_cache;
 pub mod gradle_maven;
+mod headless_chrome;
 pub mod homebrew;
 pub mod ios_simulators;
 pub mod jetbrains;
+pub(crate) mod launch_agents;
 pub mod mail_attachments;
 mod never_cache;
 pub mod node_modules;
 pub mod ollama_models;
+mod pnpm_stores;
 pub mod project_activity;
 pub(crate) mod project_quiet;
+pub(crate) mod project_roots;
 pub mod project_walk;
 pub mod purged_caches;
 pub mod python_caches;
@@ -61,6 +69,7 @@ pub mod trash;
 pub mod user_caches;
 pub mod user_logs;
 pub mod vscode;
+mod web_profiles;
 pub mod xcode;
 
 /// Top-level grouping for the hierarchical picker. Source of truth lives in
@@ -122,11 +131,19 @@ pub fn category_family(category_id: &str) -> Family {
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
         "electron-app-caches" => Family::System,
+        "sandbox-caches" | "group-caches" => Family::System,
+        "app-offline-data" => Family::UserStorage,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
         "macos-installers" => Family::System,
         other => panic!("unknown category id: {}", other),
     }
+}
+
+/// Whether a refusal's `reason` is one Full Disk Access lifts, so a client can
+/// offer it: macOS keeps that folder private, and no safety check refused it.
+pub fn refusal_needs_access(reason: &str) -> bool {
+    reason == browser_caches::SAFARI_REFUSED
 }
 
 /// How a category's items come back after a move to Trash. `None` for an
@@ -162,6 +179,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
             Some(ComesBack::AppRecreates)
         }
         "electron-app-caches" => Some(ComesBack::AppRecreates),
+        "sandbox-caches" | "group-caches" => Some(ComesBack::AppRecreates),
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
@@ -179,7 +197,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "app-orphans" => Some(ComesBack::TrashOnly),
         // Sites download their offline copies again, but files a user
         // saved for offline reading are gone: only the Trash restores them.
-        "browser-offline-data" => Some(ComesBack::TrashOnly),
+        "browser-offline-data" | "app-offline-data" => Some(ComesBack::TrashOnly),
         "time-machine-local" | "trash" | "docker-volumes" => Some(ComesBack::NotRecoverable),
         _ => None,
     }
@@ -252,6 +270,13 @@ pub trait CleanProvider {
     /// `None` means no app gating.
     fn requires_app_quit(&self) -> Option<&'static str> {
         None
+    }
+
+    /// False when a scan with `opts` must not run this category, named or
+    /// not: it reads what macOS asks the person about, or what a client has
+    /// not said it shows.
+    fn allowed_by(&self, _opts: &crate::options::CleanOptions) -> bool {
+        true
     }
 
     /// Every process name that must NOT be running before discover/execute:
@@ -427,18 +452,40 @@ pub fn all_providers_with(
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
     let pins = toolchains::PinWalk::new(dev_search_roots());
+    // One pass over the running processes for the categories of apps' own folders.
+    let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
+    // One question to Spotlight for the two categories of containers.
+    let installed = app_containers::InstalledApps::new(runner.clone());
+    let stores = pnpm_stores::SharedStores::default();
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
-        Box::new(user_caches::UserCaches::with_runner(runner.clone())),
-        Box::new(electron_app_caches::ElectronAppCaches::new()),
+        Box::new(user_caches::UserCaches::with_options(
+            opts,
+            runner.clone(),
+            stores.clone(),
+        )),
+        Box::new(electron_app_caches::ElectronAppCaches::with_options(
+            opts,
+            open_files.clone(),
+        )),
+        Box::new(app_offline_data::AppOfflineData::new(open_files.clone())),
+        Box::new(app_containers::SandboxCaches::new(
+            installed.clone(),
+            open_files.clone(),
+        )),
+        Box::new(app_containers::GroupCaches::new(installed, open_files)),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
         Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
-        Box::new(dev_caches::PnpmStore::with_runner(runner.clone())),
+        Box::new(dev_caches::PnpmStore::with_options(
+            opts,
+            runner.clone(),
+            stores,
+        )),
         Box::new(dev_caches::YarnCache::with_runner(runner.clone())),
         Box::new(dev_caches::UvCache::with_runner(runner.clone())),
         Box::new(purged_caches::BunCache::with_runner(runner.clone())),
@@ -567,6 +614,9 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-derived",
         "user-caches",
         "electron-app-caches",
+        "app-offline-data",
+        "sandbox-caches",
+        "group-caches",
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",
@@ -629,22 +679,6 @@ pub fn known_category_ids() -> &'static [&'static str] {
     ]
 }
 
-/// Project folders under the home folder that the walking providers search.
-const PROJECT_ROOTS: &[&str] = &["Documents", "Projects", "Code", "Developer", "Workspace"];
-
-/// Where coding agents keep their copies of a project: a scratch folder and
-/// the worktree folders of agent apps (Conductor, Orca, the Codex app,
-/// Superset, T3 Code). Their build output is offered by the same rules as a
-/// project's.
-const AGENT_ROOTS: &[&str] = &[
-    "scratch",
-    "conductor/workspaces",
-    "orca/workspaces",
-    ".codex/worktrees",
-    ".superset/worktrees",
-    ".t3/worktrees",
-];
-
 /// Whether a scan of one folder (`CleanOptions::root`) may start at
 /// `folder`, inside `home` (FS15, the owner's decision of 2026-11-30): never
 /// in `Library` or a hidden folder of the home, at any depth, and never in or
@@ -691,14 +725,6 @@ pub(crate) fn refuse_every_item(
     })
 }
 
-/// Canonical set of dev project roots scanned by walking providers
-/// (`node_modules`, `rust_targets`, `python_caches`, `build_folders`). Only
-/// roots that exist are returned. Order is stable so test discovery is
-/// deterministic.
-pub(crate) fn dev_search_roots() -> Vec<std::path::PathBuf> {
-    home().map_or_else(Vec::new, |h| dev_search_roots_in(&h))
-}
-
 /// Where the walking providers search with `opts`: the one folder it names
 /// (`CleanOptions::root`), else the home's project folders.
 pub(crate) fn search_roots(opts: &crate::options::CleanOptions) -> Vec<std::path::PathBuf> {
@@ -711,28 +737,6 @@ pub(crate) fn search_roots(opts: &crate::options::CleanOptions) -> Vec<std::path
 /// The user's home folder from `HOME`, as every provider resolves it.
 pub(crate) fn home() -> Option<std::path::PathBuf> {
     std::env::var_os("HOME").map(std::path::PathBuf::from)
-}
-
-/// `dev_search_roots` for the home folder `home`: the roots that are real
-/// folders, reached from `home` through real folders only. A symlinked root
-/// is never walked (`project_walk`), and an item below a symlinked folder is
-/// refused at clean time (`checked_execute::same_file`), so such a root
-/// would only list what Clean cannot take. With no symlink below `home`, two
-/// roots cannot be the same folder or overlap.
-fn dev_search_roots_in(home: &Path) -> Vec<std::path::PathBuf> {
-    let real_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir());
-    PROJECT_ROOTS
-        .iter()
-        .chain(AGENT_ROOTS)
-        .filter(|rel| {
-            let mut path = home.to_path_buf();
-            Path::new(rel).components().all(|part| {
-                path.push(part);
-                real_dir(&path)
-            })
-        })
-        .map(|rel| home.join(rel))
-        .collect()
 }
 
 /// Whether a process runs from `path`, asked for it as spelled and at its
@@ -767,6 +771,29 @@ pub(crate) fn pid_alive(pid: i32) -> bool {
 /// provider already lists it whole.
 pub(crate) fn is_node_modules(dir: &std::path::Path) -> bool {
     dir.file_name().and_then(|n| n.to_str()) == Some("node_modules")
+}
+
+/// The file build tools leave in a folder of theirs so that backups skip it.
+pub(crate) const CACHE_TAG: &str = "CACHEDIR.TAG";
+/// How every such file starts (<https://bford.info/cachedir/>).
+const CACHE_TAG_SIGNATURE: &str = "Signature: 8a477f597d28d172789f06886806bc55";
+const CACHE_TAG_BYTES: u64 = 1_024;
+
+/// The text of `folder`'s cache tag, or `None` without a valid one and in a
+/// project's own folder, which a build may be told to write into. The tag
+/// alone proves no build output, as any program may write it: the caller
+/// looks for its tool's name in it.
+pub(crate) fn cache_tag(folder: &Path) -> Option<String> {
+    use std::io::Read;
+    let path = folder.join(CACHE_TAG);
+    if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+        return None;
+    }
+    let mut text = Vec::new();
+    let file = std::fs::File::open(path).ok()?;
+    file.take(CACHE_TAG_BYTES).read_to_end(&mut text).ok()?;
+    let text = String::from_utf8_lossy(&text).into_owned();
+    (text.starts_with(CACHE_TAG_SIGNATURE) && !is_project(folder)).then_some(text)
 }
 
 /// True iff `manifest_path` exists and was modified more than `idle_days`
@@ -961,7 +988,8 @@ pub(crate) fn move_to_trash(path: &Path) -> Result<()> {
 mod tests;
 
 /// Project manifests, in the order that names a folder's project: a JS, Rust, Python,
-/// Swift, CocoaPods or Gradle project's own file.
+/// Swift, CocoaPods, JVM, Dart, Go, PHP, Ruby, Elixir, C, Zig, Haskell, Elm, Clojure or
+/// Godot project's own file.
 const PROJECT_MANIFESTS: &[&str] = &[
     "package.json",
     "Cargo.toml",
@@ -972,6 +1000,22 @@ const PROJECT_MANIFESTS: &[&str] = &[
     "Podfile",
     "build.gradle",
     "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "pom.xml",
+    "build.sbt",
+    "pubspec.yaml",
+    "go.mod",
+    "composer.json",
+    "Gemfile",
+    "mix.exs",
+    "CMakeLists.txt",
+    "build.zig",
+    "stack.yaml",
+    "cabal.project",
+    "elm.json",
+    "deps.edn",
+    "project.godot",
 ];
 
 /// The nearest folder of `output`'s parent and its ancestors that holds a project
@@ -990,6 +1034,11 @@ pub(crate) fn project_manifest_in(dir: &Path) -> Option<std::path::PathBuf> {
         .iter()
         .map(|name| dir.join(name))
         .find(|file| file.is_file())
+}
+
+/// Whether `dir` is a project's own folder: a manifest or a repository in it.
+pub(crate) fn is_project(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir.join(".git")).is_ok() || project_manifest_in(dir).is_some()
 }
 
 /// The top of the git work tree holding `dir`, if any.

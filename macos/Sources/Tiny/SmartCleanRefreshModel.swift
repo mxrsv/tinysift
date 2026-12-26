@@ -449,7 +449,7 @@ struct SmartCleanSelectedToClean: Equatable {
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
         let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
             [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
+                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
         }
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))

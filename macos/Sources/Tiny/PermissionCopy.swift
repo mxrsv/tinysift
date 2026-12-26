@@ -189,6 +189,8 @@ enum PermissionCopy {
     /// visible words, so a spoken command finds it (WCAG 2.5.3, label in name).
     static let scanWithoutItHint = "Scans without Full Disk Access"
     static let allowFullDisk = "Allow Full Disk Access"
+    /// The same question's line in the Smart Clean sheet (spec 2026-12-24-onboarding-and-tour).
+    static let sheetScanAsk = "Without it, some folders are left out. Scanning only reads."
     /// The board's first-scan popover under Smart Clean's tile (widget-board D32, the first-scan draft).
     static let boardScanAsk = "Without it, some folders may be left out and scan totals can be incomplete. Scanning only reads."
 

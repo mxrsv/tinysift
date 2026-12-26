@@ -72,7 +72,11 @@ extension Main {
              boardEmptyTrash = "board-empty-trash"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
-             boardReviewSummaryOff = "board-review-summary-off", boardResultUnread = "board-result-unread"
+             boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
+             boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
+             boardReviewOfflineApps = "board-review-offline-apps",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
+             boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
@@ -86,7 +90,7 @@ extension Main {
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
              boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
-             boardLargeFilesFromDisk = "board-large-files-from-disk",
+             boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesLeftOut = "board-large-files-left-out",
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
@@ -96,7 +100,10 @@ extension Main {
              boardProjectsSleeping = "board-projects-sleeping",
              boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
              boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
-             boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more"
+             boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more",
+             boardProjectsMove = "board-projects-move", boardProjectsMoved = "board-projects-moved",
+             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history",
+             boardProjectsReasons = "board-projects-reasons"
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
              boardDockerFailed = "board-docker-failed", boardDockerMore = "board-docker-more"
@@ -120,6 +127,11 @@ extension Main {
              boardApplicationsUninstallNamed = "board-applications-uninstall-named",
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report",
              boardApplicationsLeftovers = "board-applications-leftovers"
+        // The onboarding cards over the board, and the Full Disk Access question in Smart Clean's sheet
+        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean",
+             onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
+             onboardingAccessNote = "onboarding-access-note"
+        case boardReviewAsk = "board-review-ask"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
@@ -179,6 +191,10 @@ extension Main {
         }
         if boardDiskScenes.contains(scene) {
             try await renderBoardDisk(scene, to: url)
+            return
+        }
+        if onboardingScenes.contains(scene) {
+            try await renderOnboarding(scene, to: url)
             return
         }
         if boardReviewScenes.contains(scene) {

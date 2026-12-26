@@ -11,8 +11,10 @@ import TinyEngine
         try await keptTotalsLastSevenDaysAndAFailedScanDropsThem()
         try await duplicatesShowsItsOwnFoundTotal()
         try await aScanThatFoundNothingIsKeptAtZero()
+        try await largeFilesCountsOnlyWhatItCanMove()
+        try await anOldLargeFilesTotalIsDroppedOnce()
         print(
-            "PASS: 4 sidebar figure checks (a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
+            "PASS: 6 sidebar figure checks (Large Files counts only what it can move, a total kept by an older version is dropped once, a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
         )
     }
 
@@ -33,7 +35,7 @@ import TinyEngine
     }
 
     private static func figuresFollowTheirOwnPageScan() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine()
@@ -52,8 +54,54 @@ import TinyEngine
         }
     }
 
+    /// The tile added virtual machines, which only their app can remove, and named the sheet's size filter without following it.
+    private static func largeFilesCountsOnlyWhatItCanMove() async throws {
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let clock = Clock(), largeFiles = FakeLargeFilesEngine()
+        let state = make(UserDefaults(suiteName: suite)!, clock: clock, storage: FakeStorageEngine(), largeFiles: largeFiles)
+        let machine = FfiLargeFile(id: "vm", path: "/Users/alice/Parallels/linux.pvm", name: "linux", group: LargeFilesGroup.elsewhere.rawValue,
+                                   reason: "Remove it in Parallels Desktop, not here", freesBytes: 46 * gigabyte, freesIsExact: true, matchedAppPath: nil,
+                                   kind: "Virtual machine", lens: "virtual_machine")
+        let film = FfiLargeFile(id: "film", path: "/Users/alice/Movies/film.mov", name: "film", group: LargeFilesGroup.onlyCopy.rawValue,
+                                reason: "Video", freesBytes: 200_000_000, freesIsExact: true, matchedAppPath: nil, lens: "video")
+        await largeFiles.use([machine, file(1, bytes: 1_800_000_000), film])
+        await state.largeFiles.scan()?.value
+        state.recordFound()
+        let sheet = state.largeFiles.summary.total
+        for filtered in [false, true] {
+            if filtered { state.largeFiles.setSizeFilter(gigabyte) }
+            try check(state.pageFound(.largeFiles) == .found(FoundTotal(bytes: 2 * gigabyte, mark: .exact)),
+                      "the machine is not in the tile, and a filter does not change it")
+            try check(state.largeFiles.floorShort == "100\u{00A0}MB", "the caption names the scan's floor: \(state.largeFiles.floorShort)")
+        }
+        try check(sheet == state.largeFiles.foundTotal && state.foundTotals[AppState.Screen.largeFiles.rawValue]?.bytes == 2 * gigabyte,
+                  "the sheet, the tile and the kept total say the same")
+        await largeFiles.use([machine])
+        await state.largeFiles.scan()?.value
+        try check(state.pageFound(.largeFiles) == .found(nil), "with only a machine there is nothing to clean here")
+    }
+
+    /// 0.17.0 kept a Large Files total with virtual machines in it: it goes once, and no other page's does.
+    private static func anOldLargeFilesTotalIsDroppedOnce() async throws {
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults(suiteName: suite)!
+        let clock = Clock(), storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine()
+        let kept = CleanLastScan(bytes: 48 * gigabyte, isLowerBound: false, finishedAt: clock.date)
+        SidebarFoundStore.save([AppState.Screen.largeFiles.rawValue: kept, AppState.Screen.duplicates.rawValue: kept], to: defaults)
+        let updated = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
+        try check(updated.sidebarValue(of: .largeFiles) == nil && updated.sidebarValue(of: .duplicates) == "48 GB",
+                  "only the Large Files total is dropped")
+        await largeFiles.use([file(1, bytes: 2 * gigabyte)])
+        await updated.largeFiles.scan()?.value
+        updated.recordFound()
+        let relaunched = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
+        try check(relaunched.sidebarValue(of: .largeFiles) == "2 GB", "a total kept since stays")
+    }
+
     private static func keptTotalsLastSevenDaysAndAFailedScanDropsThem() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()
@@ -80,7 +128,7 @@ import TinyEngine
     /// Duplicates' row: nothing before its scan, what its scan found after it (one extra copy per group), and the total kept across a
     /// relaunch; no other page's row takes it.
     private static func duplicatesShowsItsOwnFoundTotal() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()
@@ -106,7 +154,7 @@ import TinyEngine
     /// Widget-board D251: a scan that found nothing is kept at zero, so after a relaunch its tile says `Nothing to clean`, never `not
     /// scanned yet`; the sidebar's row stays blank, as it reads only a total above zero. Before: the record was dropped.
     private static func aScanThatFoundNothingIsKeptAtZero() async throws {
-        let suite = "tiny-sidebar-found-\(UUID().uuidString)"
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let defaults = UserDefaults(suiteName: suite)!
         let clock = Clock()

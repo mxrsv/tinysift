@@ -24,9 +24,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   (or manifest folder) that made it, with its last activity and whether it sleeps. A view over
   `node-modules`, `rust-targets`, `build-folders` and `python-caches` candidates, not a category.
   A linked git worktree is never a project: the Projects page lists it as a row under its project.
-- **Worktree** (Projects page) — An agent's linked git worktree, shown under its project and ticked with it unless locked
-  (uncommitted, unpushed, active session, managed, ...). Moved to the Trash by the same `Clean` as build output
-  ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
+- **Worktree** (Projects page) — An agent's linked git worktree, a whole folder with code, shown under its project and ticked only by its
+  own box unless locked (uncommitted, unpushed, used in the last 7 days, an app running from inside it, managed, ...). Moved to the Trash by
+  `Move Worktrees`, never by `Clean` ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). Not: a project, a category.
+- **Clean History** — The Projects sheet's last 20 runs, each moved worktree with its branch and commit
+  ([`history.rs`](../../crates/tiny-core/src/worktrees/history.rs)). Not: Last scan, a run report.
 - **Sleeping** — A project with no manifest edit, commit or uncommitted change for 90 days
   (`PROJECT_SLEEP_DAYS`), with git's answer in hand. Not: idle (the `idle_days` setting).
 - **Provider** — The `CleanProvider` behind one category: id, label, risk, discovery, execution
@@ -80,9 +82,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   work) or **Your
   files**. Derived by `category_section` from `comes_back`; report-only categories are grouped by
   their desktop action instead. Not: family, risk.
-- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`,
+- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`, `~/go/src`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
-  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`: the folders the project-cache providers walk.
+  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`, `~/.claude/worktrees`, `~/.cursor/worktrees`, and any other
+  visible home folder with a project at most three folders deep
+  ([`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs)): the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
 - **App gating** — Not acting while the owning app runs: per category (`quit_apps()`), per path
@@ -169,18 +173,22 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Duplicates
 
-- **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up with identical bytes, one of them
+- **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up (100 KB for photos and documents) with identical bytes, one of them
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
 - **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
-  (outside Downloads, Desktop and copy-named folders; oldest; shortest path; path order) with its reason, the user may pick another
+  (on the home's drive; outside Downloads, Desktop and copy-named folders; the original name; oldest; in iCloud Drive; shortest path; path order), or a copy whose blocks are held outside the
+  scan when only that frees something, with its reason; the user may pick another
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
 - **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
   the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all
   of them go, so the page ticks them together.
 - **Member** (`Member`) — One file of a group: an inode with every hard link the scan met. A move takes every link.
+- **Folder group** (`FolderGroup`, `kind` `folder`) — Folders with the same names and bytes at every depth, one of them the keeper. It takes the
+  place of the groups of the files inside. Rules: [Identical folders](clean.md#identical-folders).
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
-  keeper, or a link or clone of it lies outside the group. Either way moving it frees nothing.
+  keeper, or a link or clone of it lies outside the group, and moving it frees nothing; or it lies in a folder group and goes only
+  with its folder.
 - **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
   counted, never listed.
 
@@ -190,6 +198,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
+- **Wider rules** (`FfiLargeFilesScanOptions::wider`, `LargeFilesWiderSwitch`) — The scan that also searches git
+  projects, lists files of any age and document packages. Off in a release
+  ([rules](clean.md#large-files)).
+- **Document package** (`PackageStamp`) — A document macOS keeps as a folder and shows as one item, such as a Logic
+  project: one row, moved whole. Not: an app or a media library.
 - **Scan floor** (`SCAN_FLOOR_BYTES`) — 100 MB: nothing smaller is listed by any group.
 - **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB (the
   default), 500 MB or 1 GB, that groups 3 and 4 list from; no other group follows it.

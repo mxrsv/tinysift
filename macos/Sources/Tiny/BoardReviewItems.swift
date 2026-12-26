@@ -28,10 +28,18 @@ import TinyEngine
         var note: String?
         /// The Trash's items never tick, whatever the panel's row says: the Trash empties whole (RP10).
         var inTrash = false
+        /// Every candidate its tick moves: its own, or each part of one app's caches (`SandboxAndWebCaches.app`).
+        var ids: [String]
 
         var id: String { row.id }
         /// No tick: a held or report-only item, one a Kept path holds, or the Trash's.
         var tickable: Bool { row.showsCheckbox && !inTrash }
+
+        /// Its box: mixed when only some of an app's parts are ticked.
+        func mark(_ ticked: Set<String>) -> ListCheck {
+            let on = ids.filter(ticked.contains).count
+            return on == 0 ? .off : on == ids.count ? .on : .mixed
+        }
     }
 
     /// One kind of Project Output's build output, all of it on one tick (spec 2026-12-24-smart-clean-build-output, D4).
@@ -72,12 +80,12 @@ import TinyEngine
                 let candidate = candidates[row.id]
                 return Item(row: row, bytes: candidate?.sizeBytes ?? 0, warns: held || candidate?.inUseBy != nil,
                             keep: CleanReviewKeepOffer.of(candidate: row.id, in: clean), upperBound: candidate?.sizeIsUpperBound == true,
-                            note: section.note?.isEmpty == false ? section.note : nil, inTrash: cardID == CleanCardsOperations.trashID)
+                            note: section.note?.isEmpty == false ? section.note : nil, inTrash: cardID == CleanCardsOperations.trashID, ids: [row.id])
             }
         }
         // What Clean can take is one list, largest first across the group's categories (D81's ten largest); what an app holds and what is
         // report only follow in the panel's order (build line, "Items inside a Review row").
-        let tickable = ordered.filter { $0.kind == .tickable }.flatMap(listed)
+        let tickable = ordered.filter { $0.kind == .tickable }.flatMap { Self.byApp(listed($0), of: $0, candidates: candidates, in: clean) }
             .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.row.name < $1.row.name }
         let rest = ordered.filter { $0.kind != .tickable }.flatMap(listed)
         self.cardID = cardID
@@ -85,6 +93,46 @@ import TinyEngine
         items = tickable + rest
         showsTool = panel.sections.count > 1
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
+    }
+
+    /// One row per app for the categories that list parts of an app's data, under the app's name. An item the group's click leaves out
+    /// (kept, private-looking) or a process had open keeps its own row, so no tick takes it unseen.
+    private static func byApp(_ items: [Item], of section: CleanReviewPanelModel.Section, candidates: [String: FfiCleanCandidate],
+                              in clean: CleanState) -> [Item] {
+        var apps: [SandboxAndWebCaches.App: [Item]] = [:]
+        var order: [SandboxAndWebCaches.App] = []
+        var rest: [Item] = []
+        let owners = items.reduce(into: [String: SandboxAndWebCaches.App]()) { found, item in
+            found[item.id] = candidates[item.id].flatMap { SandboxAndWebCaches.app(of: $0, in: section.id) }
+        }
+        for item in items {
+            guard item.tickable, !item.warns, section.pool.contains(item.id),
+                  let own = owners[item.id] else { rest.append(item); continue }
+            let app = own.row(among: owners.values)
+            if apps[app] == nil { order.append(app) }
+            apps[app, default: []].append(item)
+        }
+        let names = Dictionary(grouping: order, by: \.name)
+        return rest + order.compactMap { app in
+            guard let parts = apps[app], let first = parts.first else { return nil }
+            let bytes = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            let upperBound = parts.contains(where: \.upperBound)
+            let category = clean.categories.first { $0.id == section.id }
+            let forGood = parts.contains { part in
+                guard let category, let candidate = candidates[part.id] else { return false }
+                return CleanState.isPermanent(candidate, in: category, mode: clean.deleteMode)
+            }
+            let fact = [parts.count == 1 ? nil : "\(parts.count) items", forGood ? "Deleted for good" : "To Trash"].compactMap { $0 }
+            let row = CleanReviewPanelModel.Row(
+                id: first.id, name: app.name, fact: fact.joined(separator: " · "),
+                // Two apps of one name are told apart by their folders.
+                folder: (names[app.name]?.count ?? 0) > 1 ? app.folder : nil,
+                size: parts.count == 1 ? first.row.size : (upperBound ? CleanSizeMark.upTo : .exact).write(CleanCopy.bytes(bytes)),
+                path: SandboxAndWebCaches.commonFolder(parts.compactMap(\.row.path)), showsCheckbox: true, icon: first.row.icon, tool: first.row.tool)
+            // A rule covers one path, so only an app with one part offers `Always keep…`.
+            return Item(row: row, bytes: bytes, warns: false, keep: parts.count == 1 ? first.keep : .none, upperBound: upperBound,
+                        note: first.note, ids: parts.map(\.id))
+        }
     }
 
     /// Project Output by whether a scan ticks it: what nobody works on, then what no git tells about.
@@ -136,7 +184,7 @@ import TinyEngine
     /// clean runs (`lockReason`), as the group's own tick does.
     static func toggle(_ item: Item, in clean: CleanState) {
         guard item.tickable, CleanReviewPanelModel.lockReason(clean) == nil else { return }
-        clean.setTicks(of: [item.id], to: clean.selection.contains(item.id) ? [] : [item.id])
+        clean.setTicks(of: Set(item.ids), to: item.mark(clean.selection) == .off ? Set(item.ids) : [])
     }
 
     /// One part's tick, as a group's: anything of it ticked clears it, otherwise it ticks what its figure counts.

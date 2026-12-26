@@ -32,7 +32,7 @@ import TinyEngine
 
     private static func make() async -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-parallel-\(UUID().uuidString)")
-        let suite = "tiny-parallel-\(UUID().uuidString)"
+        let suite = "tinysift-parallel-\(UUID().uuidString)"
         let clean = FakeCleanEngine(), storage = FakeStorageEngine(), largeFiles = FakeLargeFilesEngine()
         let uninstall = FakeUninstallEngine(marker: InFlightMarker(directory: directory))
         await storage.use(root, report: StorageTests.report(root, children: []))
