@@ -29,7 +29,7 @@ extension Main {
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
         case .boardEdit, .boardEditReset:
-            let suite = "tiny-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
+            let suite = "tinysift-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
             guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
             defer { defaults.removePersistentDomain(forName: suite) }
             let editor = BoardEditor(defaults: defaults)

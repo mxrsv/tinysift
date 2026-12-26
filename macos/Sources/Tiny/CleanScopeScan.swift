@@ -85,7 +85,9 @@ extension CleanState {
         }
         let summary = summary(of: category, gone: gone)
         if isReportOnly(category) { return summary.bytes > 0 ? .reportOnly(summary) : .nothingFound }
-        if category.candidates.isEmpty { return category.unreadable.isEmpty ? .nothingFound : .noPermission }
+        if category.candidates.isEmpty {
+            return category.unreadable.isEmpty && !SmartCleanCards.needsAccess([category]) ? .nothingFound : .noPermission
+        }
         return .results(summary)
     }
 
@@ -133,7 +135,7 @@ extension CleanState {
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
-    /// private-looking, newly held by a running process, or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
+    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
     /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
     static func needsMoreCare(_ new: FfiCleanCandidate, than old: FfiCleanCandidate) -> Bool {
         let rank = { (risk: FfiRisk) -> Int in
@@ -144,7 +146,7 @@ extension CleanState {
             }
         }
         return rank(new.risk) > rank(old.risk) || (isSensitive(new) && !isSensitive(old)) || (isIdleUnproven(new) && !isIdleUnproven(old))
-            || (isHeldByProcess(new) && !isHeldByProcess(old))
+            || (isHeldByProcess(new) && !isHeldByProcess(old)) || careMarks(new).contains { !careMarks(old).contains($0) }
     }
 
     /// CS1 and the consent rules together. A category without an earlier result starts with the existing preselection

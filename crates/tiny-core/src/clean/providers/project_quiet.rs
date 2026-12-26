@@ -148,6 +148,16 @@ impl<'a> Project<'a> {
         })
     }
 
+    /// The project that made `output`. A manifest the tool wrote inside
+    /// `output` speaks for the folder around it.
+    pub(crate) fn of_output(output: &'a Path, manifest: &'a Path) -> Option<Self> {
+        let mut project = Self::of_manifest(manifest)?;
+        if project.folder.starts_with(output) {
+            project.folder = output.parent()?;
+        }
+        Some(project)
+    }
+
     pub(crate) fn holding(folder: &'a Path) -> Self {
         Self {
             folder,

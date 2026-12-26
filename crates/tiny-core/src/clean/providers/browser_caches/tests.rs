@@ -42,6 +42,24 @@ const SERVICE_WORKER_STATE: &[&str] = &[
     "Service Worker/Database/CURRENT",
 ];
 
+const SAFARI_CONTAINER_CACHES: &str = "Library/Containers/com.apple.Safari/Data/Library/Caches";
+
+/// What WebKit keeps in a cache folder that is not cache.
+const SAFARI_STATE: &[&str] = &[
+    "ServiceWorkers/ServiceWorkerRegistrations-8.sqlite3",
+    "CacheStorage/salt",
+    "HSTS/HSTS.plist",
+];
+
+/// The Safari folders `fixture_home` holds that are cache.
+fn safari_caches_expected() -> Vec<String> {
+    vec![
+        format!("{SAFARI_CONTAINER_CACHES}/com.apple.Safari/WebKitCache"),
+        format!("{SAFARI_CONTAINER_CACHES}/WebKit/NetworkCache"),
+        "Library/Caches/com.apple.Safari/WebKitCache".to_string(),
+    ]
+}
+
 /// Lowercase names no browser-caches folder may contain.
 const FORBIDDEN: &[&str] = &[
     "cookies",
@@ -54,6 +72,8 @@ const FORBIDDEN: &[&str] = &[
     "indexeddb",
     "cachestorage",
     "service worker",
+    "serviceworkers",
+    "hsts",
     "scriptcache",
     "passwords",
     "bookmarks",
@@ -132,7 +152,20 @@ fn fixture_home(label: &str) -> PathBuf {
             .join(FIREFOX_PROFILE)
             .join("cache2/entries/A"),
     );
-    file(&home.join("Library/Caches/com.apple.Safari/Cache.db"));
+    for root in [SAFARI_CONTAINER_CACHES, "Library/Caches"] {
+        let own = home.join(root).join("com.apple.Safari");
+        file(&own.join("WebKitCache/Version 17/Records/a"));
+        file(&own.join("Cache.db"));
+        for state in SAFARI_STATE {
+            file(&own.join(state));
+            file(&own.join("WebKit").join(state));
+        }
+    }
+    let shared = home.join(SAFARI_CONTAINER_CACHES).join("WebKit");
+    file(&shared.join("NetworkCache/Version 17/Records/a"));
+    for state in SAFARI_STATE {
+        file(&shared.join(state));
+    }
     file(&home.join("Library/Safari/History.db"));
     file(&home.join("Library/Caches/Homebrew/downloads/x.tar.gz"));
     home
@@ -182,7 +215,8 @@ fn browser_does_not_touch_cookies_or_login() {
     let folders = CHROMIUM_CACHE_FOLDERS
         .iter()
         .chain(CHROMIUM_DATA_FOLDERS)
-        .chain([&SAFARI_CACHE, &FIREFOX_CACHE]);
+        .chain(SAFARI_NETWORK_CACHES)
+        .chain([&FIREFOX_CACHE]);
     for rel in folders {
         let lower = rel.to_lowercase();
         for forbidden in FORBIDDEN {
@@ -223,7 +257,7 @@ fn every_profile_of_every_browser_is_covered_and_user_state_never_offered() {
         }
     }
     expected.push(format!("Library/Caches/Firefox/{FIREFOX_PROFILE}/cache2"));
-    expected.push(SAFARI_CACHE.to_string());
+    expected.extend(safari_caches_expected());
     expected.sort();
     assert_eq!(relative(&home, &items), expected);
 
@@ -331,6 +365,88 @@ fn a_running_browser_keeps_its_folders_and_not_the_others() {
 }
 
 #[test]
+fn a_running_safari_keeps_its_caches() {
+    let home = fixture_home("safari");
+    let m = MockChecker::with_running(["Safari"]);
+    let items = BrowserCaches::new().discover_in(&ScanContext::new(None, &m), &home);
+    assert!(!items.is_empty());
+    assert!(items
+        .iter()
+        .all(|i| !i.path.display().to_string().contains("com.apple.Safari")));
+    cleanup(&home);
+}
+
+/// Without Full Disk Access macOS refuses Safari's folders: the scan says so
+/// instead of reading as a Safari with no cache.
+#[test]
+fn a_refused_safari_folder_is_noted_and_a_missing_one_is_not() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture_home("safari-refused");
+    let m = MockChecker::none();
+    let noted = || {
+        let ctx = ScanContext::new(None, &m);
+        let items = BrowserCaches::new().discover_in(&ctx, &home);
+        let found = ctx.take_findings();
+        assert!(found.unreadable.is_empty(), "the other browsers stand");
+        assert!(
+            items
+                .iter()
+                .all(|item| !found.refused.keys().any(|root| item.path.starts_with(root))),
+            "a refused cache is not offered"
+        );
+        assert!(found
+            .refused
+            .values()
+            .all(|reason| super::super::refusal_needs_access(reason)));
+        found.refused.into_keys().collect::<Vec<_>>()
+    };
+    assert!(noted().is_empty());
+
+    let container = home.join(SAFARI_CONTAINER_CACHES);
+    // macOS 27.4 answers for the cache folder and refuses only its contents.
+    let cache = container.join("com.apple.Safari/WebKitCache");
+    for closed in [&container, &cache] {
+        let mode = |bits| fs::set_permissions(closed, fs::Permissions::from_mode(bits)).unwrap();
+        mode(0o000);
+        let refused = noted();
+        mode(0o755);
+        assert_eq!(refused, std::slice::from_ref(&container), "{closed:?}");
+    }
+
+    fs::remove_dir_all(home.join("Library/Containers")).unwrap();
+    assert!(noted().is_empty());
+    cleanup(&home);
+}
+
+#[test]
+fn a_symlinked_safari_cache_is_not_followed() {
+    let home = fixture_home("safari-link");
+    let own = home.join(SAFARI_CONTAINER_CACHES).join("com.apple.Safari");
+    fs::rename(own.join("WebKitCache"), home.join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(home.join("elsewhere"), own.join("WebKitCache")).unwrap();
+    let caches = safari_caches(&home);
+    assert_eq!(caches.len(), 2, "{caches:?}");
+    assert!(!caches.contains(&own.join("WebKitCache")));
+    cleanup(&home);
+}
+
+#[test]
+fn a_refusal_behind_a_symlinked_safari_folder_is_not_noted() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = fixture_home("safari-link-refused");
+    let own = home.join("Library/Caches/com.apple.Safari");
+    let elsewhere = home.join("elsewhere");
+    fs::rename(&own, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &own).unwrap();
+    let mode = |bits| fs::set_permissions(&elsewhere, fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o000);
+    let refused = refused_safari_roots(&home);
+    mode(0o755);
+    assert!(refused.is_empty(), "{refused:?}");
+    cleanup(&home);
+}
+
+#[test]
 fn each_folder_is_gated_on_its_own_browser() {
     let home = Path::new("/Users/someone");
     let of = |rel: &str| browser_of(home, &home.join(rel));
@@ -354,7 +470,9 @@ fn each_folder_is_gated_on_its_own_browser() {
         of(&format!("Library/Caches/Firefox/{FIREFOX_PROFILE}/cache2")),
         Some(BrowserKind::Firefox)
     );
-    assert_eq!(of(SAFARI_CACHE), Some(BrowserKind::Safari));
+    for cache in safari_caches_expected() {
+        assert_eq!(of(&cache), Some(BrowserKind::Safari), "{cache}");
+    }
     assert_eq!(
         of("Library/Caches/Google"),
         None,
@@ -584,7 +702,9 @@ fn profile_space_folders_are_what_the_categories_offer() {
         part(&format!("Library/Caches/Firefox/{FIREFOX_PROFILE}/cache2")),
         Some(SpacePart::Cache)
     );
-    assert_eq!(part(SAFARI_CACHE), Some(SpacePart::Cache));
+    for cache in safari_caches_expected() {
+        assert_eq!(part(&cache), Some(SpacePart::Cache), "{cache}");
+    }
 
     // A running browser is still listed: the page shows what it holds.
     let running = MockChecker::with_running(["Google Chrome"]);

@@ -80,9 +80,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   work) or **Your
   files**. Derived by `category_section` from `comes_back`; report-only categories are grouped by
   their desktop action instead. Not: family, risk.
-- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`,
+- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`, `~/go/src`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
-  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`: the folders the project-cache providers walk.
+  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`, `~/.claude/worktrees`, `~/.cursor/worktrees`, and any other
+  visible home folder with a project at most three folders deep
+  ([`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs)): the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
 - **App gating** — Not acting while the owning app runs: per category (`quit_apps()`), per path

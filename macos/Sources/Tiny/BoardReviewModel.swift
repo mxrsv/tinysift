@@ -274,6 +274,7 @@ struct BoardReview: Equatable {
         for card in results.layout.empty {
             let cause: BoardReviewGap.Cause? = switch card.reason {
             case .unread: .unread
+            case .needsAccess: .needsAccess
             case .held(let process): .held(app: appName(process), process: process)
             case .failed: .failed
             case .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: nil
@@ -281,8 +282,11 @@ struct BoardReview: Equatable {
             guard let cause else { continue }
             gaps.append(BoardReviewGap.Group(id: card.id, name: card.name, cause: cause, alsoUnread: unread.contains { $0.id == card.id }))
         }
+        let floors = Set(clean.categories.filter(CleanCopy.isLowerBound).map(\.id))
         for group in unread where !gaps.contains(where: { $0.id == group.id }) {
-            gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: .partly))
+            // With no floor among its categories, all it lacks is Safari.
+            let partly = clean.smartCards.contains { $0.card.id == group.id && !floors.isDisjoint(with: $0.card.categoryIDs) }
+            gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: partly ? .partly : .needsAccess))
         }
         gap = BoardReviewGap(gaps, heldLine: results.heldLine)
         let missed = Set(gaps.map(\.id))
@@ -291,7 +295,7 @@ struct BoardReview: Equatable {
             case .nothingFound, .nothingToClean: .nothing
             case .cleaned: .cleaned
             case .needsAdministrator: .administrator
-            case .unread, .held, .failed: nil
+            case .unread, .needsAccess, .held, .failed: nil
             }
             guard let reason, !missed.contains(card.id) else { return nil }
             return (id: card.id, name: card.name, reason: reason)

@@ -32,7 +32,7 @@ import TinyEngine
     /// AC11: the tile's click opens the sheet over the board; nothing reaches the engine and the breakdown stays idle.
     private static func openingTheSheetMeasuresNothing() async throws {
         let engine = FakeDiskEngine()
-        let suite = "BoardDiskSheetTests.\(UUID().uuidString)"
+        let suite = "tinysift-board-disk-\(UUID().uuidString)"
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
         defer {
             try? FileManager.default.removeItem(at: markers)

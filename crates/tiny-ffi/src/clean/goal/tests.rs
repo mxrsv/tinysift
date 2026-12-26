@@ -54,6 +54,7 @@ fn project_of(discovery: &FfiDiscovery, sleeping: bool) -> FfiProject {
             size_bytes: 80_000,
             kept_reason: None,
             in_use_by: None,
+            unticked: false,
         }],
         total_bytes: 80_000,
         last_activity_at: Some(1),
