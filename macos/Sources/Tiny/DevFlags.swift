@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// A file per scan, and per change of the user's files (`ScanLogSwitch`, `EngineLog`).
+    case scanLog = "TinyDevScanLog"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
     /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
@@ -57,6 +59,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
+        case .scanLog: "Scan and Clean Logs"
         case .leftovers: "Leftovers of Removed Apps"
         case .waitingStates: "Waiting States"
         case .emptyTrashStep: "Empty Trash Step"

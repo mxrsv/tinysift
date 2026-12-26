@@ -13,7 +13,8 @@ enum AgentWorktreesSwitch {
 
     /// The board's Projects sheet lists and moves worktrees (widget-board D124), behind its own switch: on in development and canary
     /// builds, where the Develop menu turns it off and on at once (`DevFlags`), off in a release. The Agents page stays on `built`.
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.agentWorktrees) }
+    /// Trial build only: off whatever the Develop menu says, since ticking a project also took its worktrees (2026-12-25).
+    static var isOn: Bool { override ?? false }
 }
 
 /// What the worktrees card asks of core; `Engine` in the app, a fake in checks. Core runs git, never Swift (UG-W7).

@@ -254,6 +254,12 @@ final class CleanState {
     /// False for Smart Clean's folder state (FS11): Last scan, and so the menu bar, the sidebar,
     /// Overview and `Scan automatically`, stays the whole home's. Such a state neither reads, writes nor forgets the saved figure.
     @ObservationIgnored let recordsLastScan: Bool
+    /// Where each scan's log goes while `ScanLogSwitch` is on; nil writes none.
+    @ObservationIgnored var scanLogs: CleanScanLogStore?
+    /// The latest log's write, so a check can wait for it.
+    @ObservationIgnored private(set) var scanLogging: Task<Void, Never>?
+    /// When each category of the running scan was reported done, in seconds from its start.
+    @ObservationIgnored private var doneAfter: [String: Double] = [:]
     /// A page's own state (Projects, Browsers), not Smart Clean's whole home or folder.
     @ObservationIgnored private let isPage: Bool
 
@@ -515,6 +521,7 @@ final class CleanState {
         return Task { [options] in
             do {
                 var found = try await engine.cleanDiscover(options, token: token, progress: relay)
+                let appsHeld = Dictionary(found.categories.map { ($0.id, $0.held) }, uniquingKeysWith: +)
                 if !showsHeld { found.categories = SmartCleanHeldCaches.withoutHeld(found.categories) }
                 guard operation == id else { return }
                 // Still scanning: Move stays unavailable until Rust has said what the saved rules hold.
@@ -534,11 +541,12 @@ final class CleanState {
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
+                let cleared = clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
+                    .union(options.quietWorktrees ? clearedBuildOutput : [])
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
-                                       cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
-                                           .union(options.quietWorktrees ? clearedBuildOutput : []))
+                                       cleared: cleared)
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
                 let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
@@ -555,6 +563,8 @@ final class CleanState {
                 }
                 // The new reading answers an error that only a rescan could (CS5): it must not outlive the scan that fixed it.
                 if error?.needsRescan == true { error = nil }
+                logScan(options, scheduled: !selecting, found: found.categories, context: CleanScanContext(
+                    ticked: started, carried: carried.mapValues { Set($0.keys) }, released: released, cleared: cleared, held: appsHeld))
                 scanCancelled = false
                 scanFailure = nil
                 lastScanRead = id
@@ -562,12 +572,29 @@ final class CleanState {
             } catch {
                 guard operation == id else { return }
                 scopeLedger.fail()
+                logScan(options, scheduled: !selecting, error: String(describing: error))
                 let failure = CleanCopy.error(error, during: .scan)
                 self.error = failure
                 if case .Cancelled? = error as? FfiError { scanCancelled = true } else { scanFailure = failure.message }
                 finish(discovery == nil ? .idle : .ready)
             }
         }
+    }
+
+    /// Writes what this scan found and why it left what it left, off the main actor; nothing in a release (`ScanLogSwitch`).
+    private func logScan(_ options: FfiCleanOptions, scheduled: Bool, found: [FfiCleanCategory] = [], context: CleanScanContext = .init(),
+                         error: String? = nil) {
+        guard ScanLogSwitch.isOn, let scanLogs, let scanStartedAt else { return }
+        var context = context
+        context.mode = deleteMode
+        context.kept = protection.heldIDs
+        context.rulesRead = protection.status == .available
+        context.doneAfter = doneAfter
+        let log = CleanScanLog(startedAt: scanStartedAt, seconds: now().timeIntervalSince(scanStartedAt), requested: options.categories,
+                               deleteMode: "\(deleteMode)", scheduled: scheduled, switches: DevFlag.allCases.filter(DevFlags.shared.isOn).map(\.rawValue), error: error,
+                               categories: CleanScanLog.categories(found, asked: Set(options.categories), context: context),
+                               unanswered: error == nil ? options.categories.filter { id in !found.contains { $0.id == id } } : [])
+        scanLogging = Task.detached(priority: .utility) { scanLogs.write(log) }
     }
 
     /// CA2: the user is on a Clean surface now. A scheduled scan left nothing ticked; the first time this runs after it, and only while
@@ -1154,7 +1181,10 @@ final class CleanState {
         guard operation == id else { return }
         if let current = progress, current.operation == update.operation, update.completed < current.completed { return }
         progress = update
-        if phase == .scanning { scanTracker.observe(update) }
+        if phase == .scanning {
+            scanTracker.observe(update)
+            if let id = update.category, doneAfter[id] == nil, let scanStartedAt { doneAfter[id] = now().timeIntervalSince(scanStartedAt) }
+        }
         if phase == .executing { runMeter = runMeter?.folding(update) }
     }
 
@@ -1168,6 +1198,7 @@ final class CleanState {
         token = CancellationToken()
         progress = nil
         scanTracker = SmartCleanScanTracker()
+        doneAfter = [:]
         // A Stop belongs to the scan it ended, so a queued one never inherits it.
         scanCancelled = false
         if !keepingFeedback { error = nil }

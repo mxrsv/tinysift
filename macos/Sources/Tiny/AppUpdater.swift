@@ -217,13 +217,14 @@ import TinyEngine
         let fresh = GuidedClean.isFreshInstall(storedKeys: Set(domain.keys))
         // Default when no look is stored (I2).
         FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
-        let engine = Engine()
+        let engine = Engine(log: EngineLog.standard())
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         ConfirmDialog.settings = state.settings
         if fresh, GuidedCleanSwitch.isOn { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
+        state.clean.scanLogs = CleanScanLogStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }

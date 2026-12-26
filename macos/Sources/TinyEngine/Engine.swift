@@ -47,7 +47,10 @@ public actor Engine {
     private let sampleClock = SampleClock()
     private static let minimumSampleInterval: TimeInterval = 0.25
 
-    public init() {}
+    /// Files what a scan found and what a change of the user's files did; nil in a release.
+    private let log: EngineLog?
+
+    public init(log: EngineLog? = nil) { self.log = log }
 
     private nonisolated static func onQueue<T: Sendable>(
         _ queue: DispatchQueue,
@@ -67,6 +70,16 @@ public actor Engine {
                 do { continuation.resume(returning: try work()) }
                 catch { continuation.resume(throwing: error) }
             }
+        }
+    }
+
+    /// `work` on `ioQueue`, through the log when there is one. Every method that changes the user's files, or lists what can be changed,
+    /// goes through here.
+    private nonisolated func logged<T: Sendable>(_ call: EngineLog.Call, _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let log = self.log
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            guard let log else { return try work() }
+            return try log.run(call, work)
         }
     }
 
@@ -179,7 +192,7 @@ public actor Engine {
     public nonisolated func cleanDiscoverIn(_ root: String, options: FfiCleanOptions, token: CancellationToken,
                                             progress: any ProgressListener) async throws -> FfiDiscovery {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.scan("cleanDiscoverIn", ["root": root])) {
             try session.cleanDiscoverIn(root: root, options: options, token: token, progress: progress)
         }
     }
@@ -189,7 +202,7 @@ public actor Engine {
     public nonisolated func cleanDiscoverPage(_ page: FfiCleanPage, options: FfiCleanOptions, token: CancellationToken,
                                               progress: any ProgressListener) async throws -> FfiDiscovery {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.scan("cleanDiscoverPage", ["page": page])) {
             try session.cleanDiscoverPage(page: page, options: options, token: token, progress: progress)
         }
     }
@@ -213,7 +226,7 @@ public actor Engine {
     /// each with its last-touched date and sleeping flag. Read-only; call it after the page's scan (`cleanDiscoverPage(.projects, ...)`).
     public nonisolated func cleanProjects(token: CancellationToken) async throws -> [FfiProject] {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanProjects(token: token) }
+        return try await logged(.scan("cleanProjects")) { try session.cleanProjects(token: token) }
     }
 
     /// `cleanProtection` about the folder scan's candidates. Read-only and ungated.
@@ -252,14 +265,14 @@ public actor Engine {
     /// Stops that tool with its own command, unless a build uses it. Takes the write gate; cleans nothing.
     public nonisolated func cleanStopTool(_ process: String) async throws -> FfiToolStop {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanStopTool(process: process) }
+        return try await logged(.write("cleanStopTool", ["process": process])) { try session.cleanStopTool(process: process) }
     }
 
     /// Builds the trusted preview from discovered candidate IDs. `mode` decides whether Rebuilt automatically and Project
     /// build output are deleted for good or moved to the Trash; Rust freezes it in the preview. No gate.
     public nonisolated func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.preview("cleanPreview", ["mode": mode])) {
             try session.cleanPreviewWithMode(candidateIds: candidateIds, mode: mode)
         }
     }
@@ -267,7 +280,7 @@ public actor Engine {
     /// What a scheduled Clean may take from the home's last scan, picked by core and always bound for the Trash; nil when that is nothing.
     public nonisolated func cleanPreviewUnattended() async throws -> FfiPreview? {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended() }
+        return try await logged(.preview("cleanPreviewUnattended")) { try session.cleanPreviewUnattended() }
     }
 
     /// Saved "always keep" rules, their revision and what they say about each discovered
@@ -301,7 +314,7 @@ public actor Engine {
     public nonisolated func cleanRemove(_ previewId: String, token: CancellationToken,
                                         progress: any ProgressListener) async throws -> FfiRemovalReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("cleanRemove", plan: previewId)) {
             try session.cleanRemove(previewId: previewId, token: token, progress: progress)
         }
     }
@@ -336,7 +349,7 @@ public actor Engine {
     public nonisolated func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken,
                                            progress: any ProgressListener) async throws -> FfiLargeFilesScan {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.scan("largeFilesScan", ["root": root ?? "home", "groups34MinBytes": groups34MinBytes, "wider": wider])) {
             try session.largeFilesScanWith(options: FfiLargeFilesScanOptions(root: root, groups34MinBytes: groups34MinBytes, wider: wider),
                                            token: token, progress: progress)
         }
@@ -353,7 +366,7 @@ public actor Engine {
     /// inspect-only git in core, so it stays off the main actor and this one. Read-only and ungated.
     public nonisolated func worktreeList(_ sessions: [FfiAgentProcess]) async throws -> FfiWorktreeList {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.worktreeList(sessions: sessions) }
+        return try await logged(.scan("worktreeList")) { try session.worktreeList(sessions: sessions) }
     }
 
     /// The sizes of the last listing's worktrees, measuring only those whose HEAD or index changed. Walks folders. Read-only.
@@ -386,7 +399,7 @@ public actor Engine {
     /// a write or another Browsers scan); off this actor so sampling continues. A cancelled scan throws `cancelled` and changes nothing.
     public nonisolated func browsersScan(token: CancellationToken, progress: any ProgressListener) async throws -> FfiBrowsersReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.scan("browsersScan")) {
             try session.browsersScan(token: token, progress: progress)
         }
     }
@@ -404,7 +417,7 @@ public actor Engine {
     public nonisolated func browsersCleanPrivacy(generation: UInt64, kind: FfiBrowserKind,
                                                  profileId: String) async throws -> FfiBrowserPrivacyReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("browsersCleanPrivacy", plan: "browsersScan-\(generation)", ["browser": kind, "profileId": profileId])) {
             try session.browsersCleanPrivacy(generation: generation, kind: kind, profileId: profileId)
         }
     }
@@ -413,7 +426,7 @@ public actor Engine {
     public nonisolated func browsersUndoPrivacy(kind: FfiBrowserKind, profileId: String,
                                                 undoId: String) async throws -> FfiBrowserUndoReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("browsersUndoPrivacy", ["browser": kind, "profileId": profileId, "undoId": undoId])) {
             try session.browsersUndoPrivacy(kind: kind, profileId: profileId, undoId: undoId)
         }
     }
@@ -452,7 +465,7 @@ public actor Engine {
     public nonisolated func worktreeMove(_ items: [FfiWorktreeMoveItem], sessions: [FfiAgentProcess], token: CancellationToken,
                                          progress: any ProgressListener) async throws -> FfiWorktreeMoveReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("worktreeMove", ["worktrees": items])) {
             try session.worktreeMove(items: items, sessions: sessions, token: token, progress: progress)
         }
     }
@@ -460,14 +473,14 @@ public actor Engine {
     /// Builds the one-use preview from file IDs of the current scan. Read-only; it never moves anything. No gate.
     public nonisolated func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.largeFilesPreview(fileIds: fileIds) }
+        return try await logged(.preview("largeFilesPreview")) { try session.largeFilesPreview(fileIds: fileIds) }
     }
 
     /// Moves a confirmed preview's files to the Trash, once. Takes the gate.
     public nonisolated func largeFilesMove(_ previewId: String, token: CancellationToken,
                                            progress: any ProgressListener) async throws -> FfiLargeFilesMoveReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("largeFilesMove", plan: previewId)) {
             try session.largeFilesMove(previewId: previewId, token: token, progress: progress)
         }
     }
@@ -481,7 +494,7 @@ public actor Engine {
     /// Puts the files of a move back where they were; nothing is replaced. Takes the gate.
     public nonisolated func largeFilesUndo(_ moveId: String) async throws -> FfiLargeFilesUndoReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.largeFilesUndo(moveId: moveId) }
+        return try await logged(.write("largeFilesUndo", ["moveId": moveId])) { try session.largeFilesUndo(moveId: moveId) }
     }
 
     /// Files with identical bytes, 1 MB and up, in the home (`root` nil) or one folder of it. Read-only: listing, comparing, then
@@ -490,7 +503,7 @@ public actor Engine {
     public nonisolated func duplicatesScan(root: String?, token: CancellationToken,
                                            progress: any ProgressListener) async throws -> FfiDuplicatesScan {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.scan("duplicatesScan", ["root": root ?? "home"])) {
             if let root { return try session.duplicatesScanIn(root: root, token: token, progress: progress) }
             return try session.duplicatesScan(token: token, progress: progress)
         }
@@ -505,14 +518,14 @@ public actor Engine {
     /// A single-use preview of the picked copies, each group's keeper named; replaces any earlier one. Ungated.
     public nonisolated func duplicatesPreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesPreview(selections: selections) }
+        return try await logged(.preview("duplicatesPreview")) { try session.duplicatesPreview(selections: selections) }
     }
 
     /// Moves a confirmed preview's copies to the Trash, once, each only while its keeper is still the file the scan saw. Takes the gate.
     public nonisolated func duplicatesMove(_ previewId: String, token: CancellationToken,
                                            progress: any ProgressListener) async throws -> FfiDuplicatesMoveReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("duplicatesMove", plan: previewId)) {
             try session.duplicatesMove(previewId: previewId, token: token, progress: progress)
         }
     }
@@ -520,20 +533,20 @@ public actor Engine {
     /// Puts the copies of a move back where they were; nothing is replaced. Takes the gate.
     public nonisolated func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesUndo(moveId: moveId) }
+        return try await logged(.write("duplicatesUndo", ["moveId": moveId])) { try session.duplicatesUndo(moveId: moveId) }
     }
 
     /// A single-use preview of the picked copies for Share Space, never for a move; replaces any earlier one. Ungated.
     public nonisolated func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.duplicatesSharePreview(selections: selections) }
+        return try await logged(.preview("duplicatesSharePreview")) { try session.duplicatesSharePreview(selections: selections) }
     }
 
     /// Replaces a confirmed preview's copies with clones of their keepers, once, each compared in full first. Takes the gate.
     public nonisolated func duplicatesShare(_ previewId: String, token: CancellationToken,
                                             progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("duplicatesShare", plan: previewId)) {
             try session.duplicatesShare(previewId: previewId, token: token, progress: progress)
         }
     }
@@ -553,14 +566,14 @@ public actor Engine {
     /// The images, containers, volumes and build cache of the Docker engine on this Mac. Read-only; takes the Docker scan slot.
     public nonisolated func dockerScan() async throws -> FfiDockerScan {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.dockerScan() }
+        return try await logged(.scan("dockerScan")) { try session.dockerScan() }
     }
 
     /// Removes the objects picked from the scan `generation`, one at a time. Takes the gate; the scan is spent once.
     public nonisolated func dockerRemove(generation: UInt64, objects: [FfiDockerObject], token: CancellationToken,
                                          listener: any DockerRemovalListener) async throws -> FfiDockerRemoval {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("dockerRemove", plan: "dockerScan-\(generation)", ["objects": objects])) {
             try session.dockerRemove(generation: generation, objects: objects, token: token, listener: listener)
         }
     }
@@ -569,14 +582,14 @@ public actor Engine {
     /// so an overlap gets `busy`. It replaces the earlier listing and any uninstall preview.
     public nonisolated func uninstallListApps() async throws -> [FfiInstalledApp] {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallListApps() }
+        return try await logged(.scan("uninstallListApps")) { try session.uninstallListApps() }
     }
 
     /// The names-first listing for the Applications table: the same records with size 0, each with its kind; the gate is free once
     /// names are read.
     public nonisolated func uninstallListAppNames() async throws -> [FfiNamedApp] {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallListAppNames() }
+        return try await logged(.scan("uninstallListAppNames")) { try session.uninstallListAppNames() }
     }
 
     /// One listed app's size and last use. Read-only, outside the gate; it keeps the listing and any preview.
@@ -589,21 +602,23 @@ public actor Engine {
     /// Access, or macOS asks the person.
     public nonisolated func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallGoneApps(withContainers: withContainers, token: token) }
+        return try await logged(.scan("uninstallGoneApps", ["withContainers": withContainers])) {
+            try session.uninstallGoneApps(withContainers: withContainers, token: token)
+        }
     }
 
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
     /// folders the app keeps under its own name.
     public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
+        return try await logged(.preview("uninstallPreview", ["byName": byName])) { try session.uninstallPreview(appId: appId, byName: byName) }
     }
 
     /// Moves what the chosen apps of a listing left to the Trash. Core scans again first and spends the listing.
     public nonisolated func uninstallMoveLeftovers(_ listingId: String, appIds: [String], token: CancellationToken,
                                                    progress: any ProgressListener) async throws -> FfiUninstallReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("uninstallMoveLeftovers", plan: listingId, ["appIds": appIds])) {
             try session.uninstallMoveLeftovers(listingId: listingId, appIds: appIds, token: token, progress: progress)
         }
     }
@@ -612,7 +627,7 @@ public actor Engine {
     public nonisolated func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                                              progress: any ProgressListener) async throws -> FfiUninstallReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("uninstallExecute", plan: previewId, ["itemIds": itemIds])) {
             try session.uninstallExecute(previewId: previewId, selectedItemIds: itemIds, token: token, progress: progress)
         }
     }
@@ -645,13 +660,13 @@ public actor Engine {
     /// Builds the one-use install preview for a catalogue token. Read-only; it installs nothing.
     public nonisolated func caskInstallPreview(_ token: String) async throws -> FfiCaskPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.caskInstallPreview(token: token) }
+        return try await logged(.preview("caskInstallPreview")) { try session.caskInstallPreview(token: token) }
     }
 
     /// Builds the one-use update preview for tokens from the last `caskOutdated`. Read-only.
     public nonisolated func caskUpdatePreview(_ tokens: [String]) async throws -> FfiCaskPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.caskUpdatePreview(tokens: tokens) }
+        return try await logged(.preview("caskUpdatePreview")) { try session.caskUpdatePreview(tokens: tokens) }
     }
 
     /// Runs the confirmed preview's tokens through `brew`, one at a time in the preview's order. Takes the gate. A refusal
@@ -660,7 +675,7 @@ public actor Engine {
     public nonisolated func caskExecute(_ previewId: String, tokens: [String], token: CancellationToken,
                                         progress: any CaskProgressListener) async throws -> FfiCaskReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) {
+        return try await logged(.write("caskExecute", plan: previewId, ["tokens": tokens])) {
             try session.caskExecute(previewId: previewId, selectedTokens: tokens, token: token, progress: progress)
         }
     }

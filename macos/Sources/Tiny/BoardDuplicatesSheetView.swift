@@ -109,7 +109,7 @@ struct BoardDuplicatesSheetView: View {
         guard folder == nil else { return nil }
         return switch page.phase {
         case .notScanned, .scanning, .failed: kept
-        case .results, .empty, .confirming, .moving, .done: nil
+        case .results, .empty, .confirming, .moving, .sharing, .done: nil
         }
     }
     private var problem: String? { if case .failed(let message) = page.phase { message } else { nil } }
