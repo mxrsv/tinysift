@@ -180,7 +180,8 @@ struct CleanRemoval: Equatable {
     /// A row's, group's, tile's or category list's Clean (CS2): every item of its categories except those the app never chooses
     /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`;
     /// Project Output's click takes it while `SmartCleanBuildOutputSwitch` is on), private-looking items,
-    /// items a running process holds (`isHeldByProcess`), Kept paths, and report-only categories.
+    /// items a running process holds (`isHeldByProcess`), Kept paths, report-only categories, and caches no app claims beside ones an
+    /// app does (`CleanState.leavingUnclaimed`).
     /// Review risk alone does not exclude (App Caches is Review and is in CS1); your files and the Trash are included.
     /// `part: .recent` is Recent Projects' click: the build output of projects in use, which no other Clean takes (HC29).
     func ownClean(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> CleanRemoval {
@@ -253,10 +254,10 @@ struct CleanRemoval: Equatable {
     private func ownItems(in ids: Set<String>, part: CleanBuildOutputPart = .idle) -> [FfiCleanCandidate] {
         live.filter { ids.contains($0.id) && isCleanable($0) }.flatMap { category -> [FfiCleanCandidate] in
             let covered = SmartCleanBuildOutputSwitch.covers(category.id)
-            return part.items(of: category).filter { candidate in
+            return CleanState.leavingUnclaimed(part.items(of: category).filter { candidate in
                 !held.contains(candidate.id) && !CleanState.isSensitive(candidate) && (covered || !CleanState.isIdleUnproven(candidate))
                     && !CleanState.isHeldByProcess(candidate)
-            }
+            })
         }
     }
 

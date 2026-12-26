@@ -11,9 +11,10 @@ import TinyEngine
     static func run() async throws {
         for (name, universe) in [("traps", traps()), ("busy Mac", busyMac()), ("owner's Mac", ownerMac()), ("browser profiles", browserProfiles())] {
         }
+        try await anUnclaimedCacheWaitsForItsOwnTick()
         try await reviewTicksAndTheConfirmationKeepTheSum()
         print(
-            "PASS: 7 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a Review tick outside a click and the confirmation keep the button's figure)"
+            "PASS: 8 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a cache no app claims waits for its own tick; a Review tick outside a click and the confirmation keep the button's figure)"
         )
     }
 
@@ -170,6 +171,37 @@ import TinyEngine
     /// partial card its part.
     private static func shownBytes(_ cards: [SmartCleanCard]) -> UInt64 {
         cards.reduce(UInt64(0)) { $0 + ($1.mark == .on ? max($1.availableBytes, $1.selectedBytes) : $1.mark == .mixed ? $1.selectedBytes : 0) }
+    }
+
+    /// A cache no app claims (a release script's work folder in ~/Library/Caches) may be the only copy of something: a scan never ticks it
+    /// and a click on App Caches leaves it out, its figure too. It stays listed for a tick by hand, and alone it keeps the card.
+    private static func anUnclaimedCacheWaitsForItsOwnTick() async throws {
+        let claimed = T.candidate("uc-app", size: 300, path: "/c/app", evidence: [.owningApp(name: "Figma")])
+        let release = T.candidate("uc-release", size: 5_000, path: "/c/tinysift-release", evidence: [.owningAppUnknown])
+        func card(_ clean: CleanState) -> SmartCleanCard? {
+            SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == "user-caches" }
+        }
+        for risk in [FfiRisk.safe, .review] {
+            let (clean, cleanup) = await scanned([T.category("user-caches", risk: risk, candidates: [claimed, release])])
+            defer { cleanup() }
+            try check(clean.selection == ["uc-app"] && card(clean)?.availableBytes == 300 && card(clean)?.mark == .on,
+                      "a scan ticks the claimed cache alone: \(clean.selection.sorted())")
+            clean.toggle(card: "user-caches")
+            clean.toggle(card: "user-caches")
+            try check(clean.selection == ["uc-app"], "so does a click on the card: \(clean.selection.sorted())")
+            clean.toggle(candidate: "uc-release")
+            try check(clean.selection == ["uc-app", "uc-release"] && card(clean)?.selectedBytes == 5_300, "a tick on its own row takes it, and the card says so")
+            clean.toggle(card: "user-caches")
+            try check(clean.selection.isEmpty, "a click on the ticked card clears it too")
+
+            let (alone, end) = await scanned([T.category("user-caches", risk: risk, candidates: [release])])
+            defer { end() }
+            try check(alone.selection.isEmpty && card(alone)?.availableBytes == 5_000 && card(alone)?.mark == .off,
+                      "alone it is unticked, and its card is still listed")
+            try check(alone.clickAdds(alone.categories[0]) == ["uc-release"], "its row's click is about it")
+            alone.toggle(card: "user-caches")
+            try check(alone.selection == ["uc-release"], "and so is its card's")
+        }
     }
 
     /// A private-looking item ticked in Review is in the card's part, so the card shows it and the cards still add up to the button; the

@@ -63,6 +63,14 @@ extension CleanState {
         candidate.evidence.contains(.owningAppUnknown)
     }
 
+    /// What a click on a whole row or card takes of one category's items. A cache no app claims may be the only copy of something (a
+    /// script's work folder in ~/Library/Caches), so it waits for a tick on its own row, unless the category holds nothing else: then
+    /// the click is about it, and without it the card would call the category clean.
+    nonisolated static func leavingUnclaimed(_ candidates: [FfiCleanCandidate]) -> [FfiCleanCandidate] {
+        let claimed = candidates.filter { !isUnclaimed($0) }
+        return claimed.isEmpty ? candidates : claimed
+    }
+
     /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
     /// confirmation holding one says so.
     nonisolated static func isVirtualenv(_ candidate: FfiCleanCandidate) -> Bool {
@@ -100,11 +108,11 @@ extension CleanState {
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
     /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
     /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, build output core
-    /// leaves to the person (`staysUnticked`), items a rule holds and items a running
+    /// leaves to the person (`staysUnticked`), caches no app claims (`isUnclaimed`), items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
-    /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
-    /// same click. With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
+    /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files and caches
+    /// no app claims for the same click (`clickAdds` puts those last). With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
     /// either, so the default selection only moves to the Trash.
     /// Core leaves out a path that would carry an unselected item (one inside it, or a Review or private-looking one at the
     /// same path), so such a path is not preselected. One pass is enough: an item dropped here holds an unticked item, and
@@ -119,7 +127,7 @@ extension CleanState {
                 let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
                 return category.candidates.filter { candidate in
                     guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
-                          !staysUnticked(candidate) else { return false }
+                          !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }
                     if safeOnly, candidate.risk != .safe { return false }
                     switch group(of: category) {
                     // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).
