@@ -588,6 +588,7 @@ final class AppState {
         duplicates.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicatesFolderScanning == true ? RunningScan.duplicates.holdsUp : nil)
         }
+        duplicates.sharedPaths = { [weak self] in self?.duplicatesFolder?.state.forget(sharedElsewhere: $0) }
         browsers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .browsers) }
         browsers.safariData = self.permissions.safariData
         docker.writeElsewhere = { [weak self] in self?.runningWrite(besides: .docker) }

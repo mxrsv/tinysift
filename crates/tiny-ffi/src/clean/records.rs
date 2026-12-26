@@ -841,7 +841,7 @@ impl From<ItemOutcome> for FfiItemOutcome {
     }
 }
 
-pub(super) fn skip_reason(reason: SkipReason) -> (FfiSkipReason, Option<String>) {
+pub(crate) fn skip_reason(reason: SkipReason) -> (FfiSkipReason, Option<String>) {
     match reason {
         SkipReason::ReportOnly => (FfiSkipReason::ReportOnly, None),
         SkipReason::UnknownCategory => (FfiSkipReason::UnknownCategory, None),

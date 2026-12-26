@@ -1054,7 +1054,8 @@ sort by what they free, or share. Tests use fixture libraries, `clonefile` pairs
 [`tiny-ffi/src/duplicates.rs`](../../crates/tiny-ffi/src/duplicates.rs) is the app's Duplicates page, built on
 [`tiny-core/src/clean/duplicates/`](../../crates/tiny-core/src/clean/duplicates/mod.rs). It follows Large Files' consent
 contract and moves through the same [`move_run`](../../crates/tiny-core/src/clean/large_files/move_run.rs): Swift names
-group, member, preview and move IDs, never a path to act on. Nothing here deletes for good.
+group, member, preview and move IDs, never a path to act on. A move deletes nothing for good. [Share Space](#share-space) deletes
+one thing: a copy's old inode, after a clone with the same bytes took its place.
 
 | Call | Gate | What it does |
 | --- | --- | --- |
@@ -1092,6 +1093,48 @@ instead (`shares_space_outside`), but never one in Downloads, on the Desktop or 
 this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is
 skipped as `KeeperChanged` (cause `ChangedSinceScan`), so a keeper that moved, changed or vanished keeps every copy of its
 group.
+
+### Share Space
+
+Each picked copy keeps its path, name and metadata and becomes an APFS clone of its group's keeper, so both use the blocks of one
+([`share.rs`](../../crates/tiny-core/src/clean/duplicates/share.rs), [`tiny-ffi`](../../crates/tiny-ffi/src/duplicates/share.rs),
+[spec](../specs/2026-12-25-duplicates-share-space.md)). The app offers it behind
+[`ShareSpaceSwitch`](../../macos/Sources/Tiny/DuplicatesShare.swift): off in a release.
+
+| Call | Gate | What it does |
+| --- | --- | --- |
+| `duplicates_share_preview(selections)` | none | `duplicates_preview` with the same refusals, for sharing only: a preview runs the action it was built for and refuses the other without being spent. A copy with another hard link goes to `hard_linked_ids`, since the link would keep the old blocks. |
+| `duplicates_share(preview_id, token, progress)` | takes it | Spends the preview, then replaces each copy. One result per copy, progress `share` (copies done of all). Replaced copies leave the scan's list, and the other scope's list reads their groups' sharing again; there is no Undo. |
+| `duplicates_interrupted_shares()` | none | Files a stopped run left beside the user's own, while they are there, each with `safe_to_delete`. Reads only: nothing is replayed or deleted at launch. |
+
+**One copy, in order.** Large Files' checks, then the refusals of `ShareSkip`; write the clone's name to the
+[journal](../../crates/tiny-core/src/clean/duplicates/share/journal.rs); clone the keeper from its open descriptor to that hidden
+name in the copy's folder; read the clone and the copy to the end and compare every byte (the scan's hash is never trusted); give the
+clone the copy's metadata and read it back; check that the copy is still the same inode, length and times in the folder its path names
+and that no process holds it; write both files' marks to the journal and look once more; swap the names in one step (`RENAME_SWAP`);
+check the old file again under the temporary name, and swap back if its contents, metadata or folder changed or it is held; delete it,
+pinned to its inode ([`remove_file_at`](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs)). The path is never without a file. A failure
+before the swap deletes the clone and leaves the copy as it was. If both files changed around the swap, both stay and the report names
+the second one with `safe_to_delete` false: it may hold the only copy of an edit, so the app never says that it can go. The journal
+keeps that word, and after a crash calls only the untouched clone safe. A change made at the path after the swap stays, since the path
+is the clone by then; a clone that must give the path back is deleted only when its metadata is still what the run gave it.
+
+**Files only, on the home's drive.** The preview refuses a [folder group](#identical-folders), a copy that goes only with its folder, and
+any copy or keeper on [another drive](#other-drives): a clone cannot leave its volume. The run holds the policy that never downloads from
+iCloud, as a move does, and checks again that both files are on this Mac.
+
+**Left as they were, each with its reason:** a hard-linked, locked or immutable file, one of another owner, one that iCloud
+Drive (its Desktop and Documents included) or a File Provider service syncs, one stored compressed or with a resource fork, a volume
+that cannot clone or swap, a document with saved versions (`UF_TRACKED`: its ID cannot be given to another file), and a file whose
+dates, tags or permissions could not be kept. The keeper is held to the same rules but the versions, and the reason then says that it
+is the keeper's. A sync client that is not a File Provider, such as Syncthing, is not recognized.
+
+**The figure is measured.** `bytes_shared` is what the replaced files held alone. `bytes_freed_now` is what the startup volume's free
+space rose by, at most `bytes_shared`; a Time Machine local snapshot can hold the rest, and other writes move the number too. The app
+calls only the second one freed.
+
+**What it cannot see:** a write through a memory map can leave the times as they were, and a map with no open descriptor is not listed
+as a holder. The parent folder's modification date changes, and a backup or sync tool may copy the file again.
 
 ### Identical folders
 

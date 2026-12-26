@@ -155,6 +155,17 @@ impl FolderGroup {
         Some((other.path.join(relative), fingerprint.clone()))
     }
 
+    /// Measures `member` again, as [`DuplicateGroup::refresh_sharing`] does
+    /// for a file: a file in it may share its blocks with a new clone. One
+    /// that cannot be measured keeps its figure.
+    pub fn refresh_sharing(&mut self, member: usize) {
+        if let Some(member) = self.members.get_mut(member) {
+            if let Ok((size, shared)) = member.listing.measure(&member.path) {
+                (member.size, member.shared) = (size, shared);
+            }
+        }
+    }
+
     /// What moving the folders at `which` together frees.
     fn freed(&self, which: &[usize]) -> PrivateSize {
         let (shared, upper_bound) = union_bytes(which.iter().map(|&i| &self.members[i].shared));

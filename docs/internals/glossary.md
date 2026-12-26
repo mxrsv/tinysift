@@ -189,6 +189,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Lock** (`Lock`, `FfiDuplicateLock`) — Why a copy cannot be picked with the chosen keeper: it is an APFS clone of the
   keeper, or a link or clone of it lies outside the group, and moving it frees nothing; or it lies in a folder group and goes only
   with its folder.
+- **Share Space** (`duplicates_share`, `ShareSpaceSwitch`) — The other thing to do with picked copies: each stays where it is and becomes
+  an APFS clone of the keeper, so they use the space of one. Files only, never a **folder group**. Not a **shared group**, which already does.
+  Rules: [Share Space](clean.md#share-space).
 - **Shared group** (`shared_group_count`) — A group of identical files that frees nothing with its suggested keeper:
   counted, never listed.
 

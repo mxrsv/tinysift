@@ -172,6 +172,7 @@ extension AppState {
         state.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
         }
+        state.sharedPaths = { [weak self] in self?.duplicates.forget(sharedElsewhere: $0) }
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
         boardShowFolderSheet(.duplicates)
         duplicatesFolderScan = state.scan(in: path)
