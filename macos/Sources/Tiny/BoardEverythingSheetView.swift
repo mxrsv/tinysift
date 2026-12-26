@@ -133,7 +133,8 @@ struct BoardEverythingSheetView: View {
                 Text(amount).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             }
             .frame(height: BoardLayout.sheetItemRow)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(ScanEverythingTool.smartClean.title), \(CleanSizeMark.spoken(written: amount))")
             Spacer(minLength: 0)
             BoardActionButton(title: BoardEverythingSheet.review) { actions.open(.smartClean) }
         }

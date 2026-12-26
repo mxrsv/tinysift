@@ -392,7 +392,9 @@ struct BoardEverythingSheet: Equatable {
         var notes: [String] = []
         if !missing.isEmpty { notes.append(missingLine) }
         if totals.unread { notes.append(unreadLine) }
-        if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(totals.total > 0 ? floorLine : unknownLine) }
+        // A tool with no size yet has no row, so its `+` may stand nowhere: the line then says it in words.
+        let plus = totals.total > 0 && (mark == .atLeast || totals.found.contains { $0.bytes > 0 && $0.mark == .atLeast })
+        if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(plus ? floorLine : unknownLine) }
         let tools = ScanEverythingTool.allCases.count
         let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
                               toCheck: amount(totals.toCheck, mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
