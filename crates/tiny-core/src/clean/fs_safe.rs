@@ -8,11 +8,15 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::thread::{Scope, ScopedJoinHandle};
 use std::time::SystemTime;
 
 use super::freed_size::FreedBytes;
 use super::large_files::discovery::is_dataless;
-use super::scan_context::ScanContext;
+use super::list_folder::{list_folder, Buffer, Entry, SeenFile};
+use super::scan_context::{ScanContext, ScanFindings};
 
 mod remove_tree;
 
@@ -288,11 +292,13 @@ pub fn is_dir_safe(path: &Path) -> bool {
 /// following symlinks. Returns 0 if `root` does not exist. Uninstall's
 /// measure; cleanup sizes use `dir_size_checked`, which also knows clones.
 pub fn dir_size_safe(root: &Path) -> u64 {
-    let mut total = 0u64;
-    walk_files(root, &ScanContext::unchecked(), &mut |_, meta| {
-        total = total.saturating_add(crate::space_lens::allocated(meta));
-    });
-    total
+    fold_files(
+        root,
+        &ScanContext::unchecked(),
+        || 0u64,
+        |total, _, file| *total = total.saturating_add(file.allocated),
+        |total, more| *total = total.saturating_add(more),
+    )
 }
 
 /// The bytes deleting `root` would free, by the [rule](super::freed_size),
@@ -302,11 +308,11 @@ pub fn dir_size_safe(root: &Path) -> u64 {
 /// files share, `root` is recorded as an upper bound. The walk stops early
 /// once `ctx` is cancelled.
 pub fn dir_size_checked(root: &Path, ctx: &ScanContext<'_>) -> u64 {
-    freed_size(root, ctx, FreedBytes::default())
+    freed_size(root, ctx, FreedBytes::default)
 }
 
-/// Sizes `paths` on a shared 4-thread pool (kept separate from Rayon's global
-/// pool) and folds each worker's findings into `ctx` in deterministic order.
+/// Sizes `paths` on the calling thread and the free [`Helper`] threads, and
+/// folds each one's findings into `ctx` in the order of `paths`.
 pub(crate) fn size_all_checked(paths: &[&Path], ctx: &ScanContext<'_>) -> Vec<u64> {
     size_all_with(paths, ctx, dir_size_checked)
 }
@@ -323,13 +329,71 @@ pub(crate) fn size_all_newest_checked(
 
 /// `dir_size_checked`, with the newest modification time of the files it counted.
 pub(crate) fn dir_size_newest_checked(root: &Path, ctx: &ScanContext<'_>) -> (u64, Option<i64>) {
-    let mut freed = FreedBytes::default();
-    let mut newest: Option<i64> = None;
-    walk_files(root, ctx, &mut |path, meta| {
-        freed.add_file(path, meta);
-        newest = Some(newest.map_or(meta.mtime(), |n| n.max(meta.mtime())));
-    });
+    let (freed, newest) = fold_files(
+        root,
+        ctx,
+        || (FreedBytes::default(), None::<i64>),
+        |(freed, newest), path, file| {
+            freed.add_file(path, file);
+            *newest = (*newest).max(Some(file.mtime));
+        },
+        |(freed, newest), (more, later)| {
+            freed.merge(more);
+            *newest = (*newest).max(later);
+        },
+    );
     (finish_freed(root, ctx, freed), newest)
+}
+
+/// Threads that may still join the ones that ask for sizes, over every scan at
+/// once. Three beside the caller: eight threads were no faster than four on an
+/// M4 Pro (82,000 files).
+static HELPERS: AtomicUsize = AtomicUsize::new(3);
+
+/// Leave to run one helping thread, given back when dropped.
+struct Helper;
+
+impl Helper {
+    fn take() -> Option<Self> {
+        let mut free = HELPERS.load(Ordering::Acquire);
+        while free > 0 {
+            let taken =
+                HELPERS.compare_exchange_weak(free, free - 1, Ordering::AcqRel, Ordering::Acquire);
+            match taken {
+                Ok(_) => return Some(Self),
+                Err(now) => free = now,
+            }
+        }
+        None
+    }
+
+    /// Runs `work` beside the caller; `None` when every helper is busy or the
+    /// thread could not start, and the caller goes on alone.
+    fn start<'scope, T: Send + 'scope>(
+        scope: &'scope Scope<'scope, '_>,
+        work: impl FnOnce() -> T + Send + 'scope,
+    ) -> Option<ScopedJoinHandle<'scope, T>> {
+        let helper = Self::take()?;
+        std::thread::Builder::new()
+            .name("tiny-clean-size".into())
+            .spawn_scoped(scope, move || {
+                let _helper = helper;
+                work()
+            })
+            .ok()
+    }
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        HELPERS.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+fn joined<T>(helper: ScopedJoinHandle<'_, T>) -> T {
+    helper
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// `size_all_checked` with another `measure` of each path.
@@ -338,41 +402,48 @@ pub(crate) fn size_all_with<T: Send>(
     ctx: &ScanContext<'_>,
     measure: fn(&Path, &ScanContext<'_>) -> T,
 ) -> Vec<T> {
-    use rayon::prelude::*;
-    use std::sync::OnceLock;
-
-    if paths.len() <= 1 {
-        return paths.iter().map(|path| measure(path, ctx)).collect();
-    }
-    static SIZING_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
-    let pool = SIZING_POOL.get_or_init(|| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(4)
-            .thread_name(|i| format!("tiny-clean-size-{i}"))
-            .build()
-            .ok()
-    });
     let cancel = ctx.cancel_flag();
-    let size_one = |path: &Path| {
-        let worker = ScanContext::worker(cancel);
-        let measured = measure(path, &worker);
-        (measured, worker.take_findings())
+    let next = AtomicUsize::new(0);
+    // Sizes the paths nobody took yet, calling `before` ahead of each.
+    let size_rest = |before: &mut dyn FnMut()| {
+        let mut sized = Vec::new();
+        loop {
+            before();
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(path) = paths.get(index) else {
+                return sized;
+            };
+            let worker = ScanContext::worker(cancel);
+            let measured = measure(path, &worker);
+            sized.push((index, measured, worker.take_findings()));
+        }
     };
-    let sized: Vec<(T, crate::clean::scan_context::ScanFindings)> = match pool {
-        Some(pool) => pool.install(|| paths.par_iter().map(|path| size_one(path)).collect()),
-        None => paths.iter().map(|path| size_one(path)).collect(),
-    };
+    let mut sized = std::thread::scope(|scope| {
+        let mut helpers = Vec::new();
+        let mut sized = size_rest(&mut || {
+            // One path stays for this thread; helpers join as they come free.
+            while next.load(Ordering::Relaxed) + 1 < paths.len() {
+                match Helper::start(scope, || size_rest(&mut || ())) {
+                    Some(helper) => helpers.push(helper),
+                    None => break,
+                }
+            }
+        });
+        sized.extend(helpers.into_iter().flat_map(joined));
+        sized
+    });
+    sized.sort_by_key(|(index, ..)| *index);
     sized
         .into_iter()
-        .map(|(measured, findings)| {
+        .map(|(_, measured, findings)| {
             ctx.absorb(findings);
             measured
         })
         .collect()
 }
 
-fn freed_size(root: &Path, ctx: &ScanContext<'_>, mut freed: FreedBytes) -> u64 {
-    walk_files(root, ctx, &mut |path, meta| freed.add_file(path, meta));
+fn freed_size(root: &Path, ctx: &ScanContext<'_>, start: impl Fn() -> FreedBytes + Sync) -> u64 {
+    let freed = fold_files(root, ctx, start, FreedBytes::add_file, FreedBytes::merge);
     finish_freed(root, ctx, freed)
 }
 
@@ -388,17 +459,9 @@ pub(crate) fn finish_freed(root: &Path, ctx: &ScanContext<'_>, freed: FreedBytes
     bytes
 }
 
-/// Calls `file` for `root` itself or for every regular file under it on
-/// `root`'s device. A folder on another device (a volume mounted inside
-/// `root`) is not entered, as the app's and uninstall's deletion
-/// (`remove_recursive_one_device`) never enters one, so no size counts bytes
-/// they leave. The CLI's `--hard` (`remove_recursive_safe`) does not stop
-/// there yet.
-pub(crate) fn walk_files(
-    root: &Path,
-    ctx: &ScanContext<'_>,
-    file: &mut dyn FnMut(&Path, &fs::Metadata),
-) {
+/// The serial walk `fold_files` must agree with, kept as the tests' reference.
+#[cfg(test)]
+fn walk_files(root: &Path, ctx: &ScanContext<'_>, file: &mut dyn FnMut(&Path, &fs::Metadata)) {
     let meta = match fs::symlink_metadata(root) {
         Ok(m) => m,
         Err(e) => return ctx.note_unreadable(root, &e),
@@ -414,8 +477,7 @@ pub(crate) fn walk_files(
     }
 }
 
-/// `walk_files` below `dir`, entering only folders on `device`. The entries'
-/// metadata is an `lstat`, so a mount point shows the mounted volume's.
+#[cfg(test)]
 fn visit_files(
     walk_root: &Path,
     dir: &Path,
@@ -436,6 +498,243 @@ fn visit_files(
         } else if ft.is_dir() && meta.dev() == device {
             visit_files(walk_root, &path, device, ctx, file);
         }
+    }
+}
+
+/// Gives `file` `root` itself or every regular file under it on `root`'s
+/// device. A folder on another device (a volume mounted inside `root`) is not
+/// entered, as the app's and uninstall's deletion
+/// (`remove_recursive_one_device`) never enters one, so no size counts bytes
+/// they leave; a mount point shows the mounted volume's device to `lstat`.
+/// The CLI's `--hard` (`remove_recursive_safe`) does not stop there yet.
+///
+/// Folders are read by the calling thread and, once enough of them wait, by
+/// free [`Helper`] threads. Each thread's files go to an accumulator of its
+/// own made by `start`, and `merge` joins them, so `merge` must give the same
+/// result in any order. What cannot be read is recorded in `ctx` under `root`,
+/// as one serial walk would record it. Once `ctx` is cancelled the result
+/// covers only part of `root`.
+pub(crate) fn fold_files<A: Send>(
+    root: &Path,
+    ctx: &ScanContext<'_>,
+    start: impl Fn() -> A + Sync,
+    file: impl Fn(&mut A, &Path, &SeenFile) + Sync,
+    merge: impl Fn(&mut A, A),
+) -> A {
+    let mut all = start();
+    let meta = match fs::symlink_metadata(root) {
+        Ok(m) => m,
+        Err(e) => {
+            ctx.note_unreadable(root, &e);
+            return all;
+        }
+    };
+    let ft = meta.file_type();
+    if ft.is_file() {
+        file(&mut all, root, &SeenFile::from(&meta));
+    } else if ft.is_dir() {
+        let walk = FoldWalk {
+            root,
+            device: meta.dev(),
+            cancel: ctx.cancel_flag(),
+            start,
+            file,
+        };
+        let (found, findings) = walk.run(merge);
+        ctx.absorb(findings);
+        return found;
+    }
+    all
+}
+
+/// How many folders must wait before another thread is worth its start.
+const FOLDERS_WORTH_A_HELPER: usize = 8;
+
+struct FoldWalk<'a, S, F> {
+    root: &'a Path,
+    /// Only folders on this device are entered.
+    device: u64,
+    cancel: Option<&'a AtomicBool>,
+    start: S,
+    file: F,
+}
+
+/// What a walk recorded at each folder that has findings, by its place.
+type Noted = Vec<(Vec<u32>, ScanFindings)>;
+
+impl<S, F> FoldWalk<'_, S, F> {
+    /// The walk keeps its own list of folders to read, never a stack frame per
+    /// folder: the app calls from threads with small stacks, and a thread that
+    /// takes on other folders while it waits (as Rayon's do) nests a frame for
+    /// each, without a bound.
+    fn run<A: Send>(&self, merge: impl Fn(&mut A, A)) -> (A, ScanFindings)
+    where
+        S: Fn() -> A + Sync,
+        F: Fn(&mut A, &Path, &SeenFile) + Sync,
+    {
+        let folders = Folders::from(self.root);
+        let (found, mut noted) = std::thread::scope(|scope| {
+            let mut helpers = Vec::new();
+            let (mut found, mut noted) = self.read_waiting(&folders, &mut |waiting| {
+                if waiting >= FOLDERS_WORTH_A_HELPER {
+                    helpers.extend(Helper::start(scope, || {
+                        self.read_waiting(&folders, &mut |_| ())
+                    }));
+                }
+            });
+            for (more, theirs) in helpers.into_iter().map(joined) {
+                merge(&mut found, more);
+                noted.extend(theirs);
+            }
+            (found, noted)
+        });
+        // In the listings' order, so the first error stays the same.
+        noted.sort_by(|(a, _), (b, _)| a.cmp(b));
+        let mut findings = ScanFindings::default();
+        for (_, theirs) in noted {
+            findings.absorb(theirs);
+        }
+        (found, findings)
+    }
+
+    /// Reads folders until none waits and none is being read. `before` hears
+    /// how many wait each time one is taken.
+    fn read_waiting<A>(&self, folders: &Folders, before: &mut dyn FnMut(usize)) -> (A, Noted)
+    where
+        S: Fn() -> A,
+        F: Fn(&mut A, &Path, &SeenFile),
+    {
+        let mut found = (self.start)();
+        let mut noted = Noted::new();
+        let mut buffer = Buffer::default();
+        while let Some((mut reading, waiting)) = folders.next() {
+            before(waiting);
+            let ctx = ScanContext::worker(self.cancel);
+            let deeper = self.read(&reading.folder.path, &ctx, &mut buffer, &mut found);
+            reading.found(deeper);
+            let findings = ctx.take_findings();
+            if findings != ScanFindings::default() {
+                noted.push((reading.folder.place.clone(), findings));
+            }
+        }
+        (found, noted)
+    }
+
+    /// Gives `file` the files in `dir` itself and returns the folders to
+    /// enter, in the listing's order: none once cancelled.
+    fn read<A>(
+        &self,
+        dir: &Path,
+        ctx: &ScanContext<'_>,
+        buffer: &mut Buffer,
+        found: &mut A,
+    ) -> Vec<PathBuf>
+    where
+        F: Fn(&mut A, &Path, &SeenFile),
+    {
+        let mut folders = Vec::new();
+        if ctx.is_cancelled() {
+            return folders;
+        }
+        for (path, entry) in list_folder(self.root, dir, self.device, ctx, buffer) {
+            if ctx.is_cancelled() {
+                return Vec::new();
+            }
+            match entry {
+                Entry::File(file) => (self.file)(found, &path, &file),
+                Entry::Folder { dev } if dev == self.device => folders.push(path),
+                Entry::Folder { .. } | Entry::Other => {}
+            }
+        }
+        folders
+    }
+}
+
+struct Folder {
+    path: PathBuf,
+    /// Its index in its parent's listing, after its parent's place.
+    place: Vec<u32>,
+}
+
+/// The folders of one walk that its threads share.
+struct Folders {
+    state: Mutex<FoldersState>,
+    changed: Condvar,
+}
+
+struct FoldersState {
+    waiting: Vec<Folder>,
+    /// How many are being read, each of which may add more.
+    reading: usize,
+}
+
+impl Folders {
+    fn from(root: &Path) -> Self {
+        Self {
+            state: Mutex::new(FoldersState {
+                waiting: vec![Folder {
+                    path: root.to_path_buf(),
+                    place: Vec::new(),
+                }],
+                reading: 0,
+            }),
+            changed: Condvar::new(),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, FoldersState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The next folder and how many still wait, once there is one; `None`
+    /// when the walk is over.
+    fn next(&self) -> Option<(Reading<'_>, usize)> {
+        let mut state = self.state();
+        loop {
+            if let Some(folder) = state.waiting.pop() {
+                state.reading += 1;
+                let reading = Reading {
+                    folders: self,
+                    folder,
+                    deeper: Vec::new(),
+                };
+                return Some((reading, state.waiting.len()));
+            }
+            if state.reading == 0 {
+                return None;
+            }
+            state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+/// A folder being read. Dropping it hands over the folders found in it, also
+/// when the read panicked, so no other thread waits for it forever.
+struct Reading<'a> {
+    folders: &'a Folders,
+    folder: Folder,
+    deeper: Vec<Folder>,
+}
+
+impl Reading<'_> {
+    fn found(&mut self, deeper: Vec<PathBuf>) {
+        let place = &self.folder.place;
+        let folder = |(index, path)| Folder {
+            path,
+            place: place.iter().copied().chain([index]).collect(),
+        };
+        self.deeper = (0..).zip(deeper).map(folder).collect();
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        let mut state = self.folders.state();
+        // The last one is taken first.
+        state.waiting.extend(self.deeper.drain(..).rev());
+        state.reading -= 1;
+        drop(state);
+        self.folders.changed.notify_all();
     }
 }
 
@@ -544,6 +843,59 @@ mod tests {
         let _ = remove_recursive_safe(&dir);
     }
 
+    /// The side-by-side walk sees what the serial one sees: every file once,
+    /// links to nothing, no other device, and the same findings.
+    #[test]
+    fn the_parallel_walk_finds_what_the_serial_walk_finds() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir("fold");
+        for a in 0..12 {
+            for b in 0..6 {
+                let deep = dir.join(format!("{a}/{b}/deep"));
+                fs::create_dir_all(&deep).unwrap();
+                write_file(&deep.join("file"), &vec![1u8; 5000 * (a + b + 1)]);
+                write_file(&dir.join(format!("{a}/{b}-beside")), b"x");
+            }
+            // One inode with a link in every folder: complete only once merged.
+            let link = dir.join(format!("{a}/link"));
+            match a {
+                0 => write_file(&link, &[2u8; 9000]),
+                _ => fs::hard_link(dir.join("0/link"), link).unwrap(),
+            }
+        }
+        std::os::unix::fs::symlink(&dir, dir.join("3/loop")).unwrap();
+        let locked = dir.join("5/2");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let serial_ctx = ScanContext::unchecked();
+        let mut serial = Vec::new();
+        let mut freed = FreedBytes::default();
+        walk_files(&dir, &serial_ctx, &mut |path, meta| {
+            serial.push(path.to_path_buf());
+            freed.add_file(path, &meta.into());
+        });
+        let bytes = finish_freed(&dir, &serial_ctx, freed);
+
+        let mut seen = fold_files(
+            &dir,
+            &ScanContext::unchecked(),
+            Vec::new,
+            |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
+            |seen, more| seen.extend(more),
+        );
+        let ctx = ScanContext::unchecked();
+        let size = dir_size_checked(&dir, &ctx);
+        let findings = ctx.take_findings();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+
+        serial.sort();
+        seen.sort();
+        assert_eq!(seen, serial);
+        assert_eq!(size, bytes);
+        assert_eq!(findings, serial_ctx.take_findings());
+        let _ = remove_recursive_safe(&dir);
+    }
+
     /// A folder on another device than the walk's (a volume mounted inside
     /// it) is not entered, as `remove_recursive_one_device` never enters
     /// one. Mounting needs root, so the walk is told another device: every
@@ -555,25 +907,215 @@ mod tests {
         fs::create_dir_all(dir.join("mounted/deeper")).unwrap();
         write_file(&dir.join("mounted/b"), b"world");
         write_file(&dir.join("mounted/deeper/c"), b"again");
-        let device = fs::symlink_metadata(&dir).unwrap().dev();
         let walk = |device| {
-            let mut seen = Vec::new();
-            let ctx = ScanContext::unchecked();
-            visit_files(&dir, &dir, device, &ctx, &mut |path, _| {
-                seen.push(path.strip_prefix(&dir).unwrap().to_path_buf())
-            });
+            let walk = FoldWalk {
+                root: &dir,
+                device,
+                cancel: None,
+                start: Vec::new,
+                file: |seen: &mut Vec<PathBuf>, path: &Path, _: &SeenFile| {
+                    seen.push(path.strip_prefix(&dir).unwrap().to_path_buf())
+                },
+            };
+            let mut seen = walk.run(|seen, more| seen.extend(more)).0;
             seen.sort();
             seen
         };
+        let device = fs::symlink_metadata(&dir).unwrap().dev();
         let all = ["a", "mounted/b", "mounted/deeper/c"].map(PathBuf::from);
         assert_eq!(walk(device), all);
         assert_eq!(walk(device + 1), [PathBuf::from("a")]);
-        let on_root_device = dir_size_safe(&dir);
         assert_eq!(
-            on_root_device,
+            dir_size_safe(&dir),
             all.iter().map(|rel| on_disk(&dir.join(rel))).sum::<u64>(),
             "one device: the walk counts everything"
         );
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// An unreadable folder is recorded only when the walk tries to read it.
+    #[test]
+    fn a_walk_reads_no_folder_after_a_cancel() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir("fold-cancel");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let cancel = AtomicBool::new(false);
+        let unreadable = || {
+            let ctx = ScanContext::worker(Some(&cancel));
+            assert_eq!(dir_size_checked(&dir, &ctx), 0);
+            ctx.take_findings().unreadable.len()
+        };
+        let before = unreadable();
+        cancel.store(true, Ordering::Release);
+        let after = unreadable();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!((before, after), (1, 0));
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// No thread stacks one folder's read on another's: a walk that did
+    /// overflowed 16 MB on a large folder. Each file notes where its thread's
+    /// stack is, and one thread's places stay close together, at every depth.
+    #[test]
+    fn a_walk_keeps_the_same_stack_depth_however_many_folders() {
+        let dir = tempdir("fold-depth");
+        for a in 0..20 {
+            for b in 0..20 {
+                for c in 0..5 {
+                    let folder = dir.join(format!("{a}/{b}/{c}"));
+                    fs::create_dir_all(&folder).unwrap();
+                    write_file(&folder.join("file"), b"x");
+                }
+                write_file(&dir.join(format!("{a}/{b}/file")), b"x");
+            }
+            write_file(&dir.join(format!("{a}/file")), b"x");
+        }
+        type Depths = std::collections::HashMap<std::thread::ThreadId, (usize, usize)>;
+        let widen = |depths: &mut Depths, thread, (low, high)| {
+            let (lowest, highest) = depths.entry(thread).or_insert((low, high));
+            *lowest = low.min(*lowest);
+            *highest = high.max(*highest);
+        };
+        for _ in 0..5 {
+            let depths = fold_files(
+                &dir,
+                &ScanContext::unchecked(),
+                Depths::new,
+                |depths, _, _| {
+                    let here = 0u8;
+                    let at = std::hint::black_box(&raw const here) as usize;
+                    widen(depths, std::thread::current().id(), (at, at));
+                },
+                |depths, more| {
+                    for (thread, range) in more {
+                        widen(depths, thread, range);
+                    }
+                },
+            );
+            let spread = depths.values().map(|(low, high)| high - low).max();
+            assert!(spread.unwrap() < 4096, "{depths:?}");
+        }
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// The calling thread needs no more stack for a deep tree or for many
+    /// folders (a GCD worker has 512 KB).
+    #[test]
+    fn a_walk_on_a_small_stack_survives_a_deep_and_wide_tree() {
+        let dir = tempdir("fold-stack");
+        for a in 0..40 {
+            for b in 0..40 {
+                fs::create_dir_all(dir.join(format!("wide/{a}/{b}"))).unwrap();
+            }
+        }
+        let mut deep = dir.clone();
+        for _ in 0..200 {
+            deep.push("d");
+        }
+        fs::create_dir_all(&deep).unwrap();
+        for folder in [&dir, &dir.join("d/d"), &deep] {
+            write_file(&folder.join("file"), b"hello");
+        }
+        let mut serial = Vec::new();
+        walk_files(&dir, &ScanContext::unchecked(), &mut |path, _| {
+            serial.push(path.to_path_buf())
+        });
+        let root = dir.clone();
+        let alone = std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                fold_files(
+                    &root,
+                    &ScanContext::unchecked(),
+                    Vec::new,
+                    |seen: &mut Vec<PathBuf>, path, _| seen.push(path.to_path_buf()),
+                    |seen, more| seen.extend(more),
+                )
+            });
+        let mut alone = alone.unwrap().join().unwrap();
+        serial.sort();
+        alone.sort();
+        assert_eq!(alone, serial);
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// The threads that read `dir`'s files.
+    fn readers(dir: &Path) -> std::collections::HashSet<std::thread::ThreadId> {
+        fold_files(
+            dir,
+            &ScanContext::unchecked(),
+            Default::default,
+            |threads: &mut std::collections::HashSet<_>, _, _| {
+                std::thread::sleep(std::time::Duration::from_micros(200));
+                threads.insert(std::thread::current().id());
+            },
+            |threads, more| threads.extend(more),
+        )
+    }
+
+    /// While another scan has every helper, a walk still starts at once on its
+    /// own thread, and it gets help again once they are given back.
+    #[test]
+    fn a_walk_never_waits_for_a_busy_helper() {
+        let dir = tempdir("fold-busy");
+        for folder in 0..64 {
+            fs::create_dir(dir.join(folder.to_string())).unwrap();
+            write_file(&dir.join(format!("{folder}/file")), b"hello");
+        }
+        let alone = [std::thread::current().id()].into();
+        // Other tests' walks have helpers for a moment.
+        let mut held = Vec::new();
+        while held.len() < 3 {
+            match Helper::take() {
+                Some(helper) => held.push(helper),
+                None => std::thread::yield_now(),
+            }
+        }
+        assert!(Helper::take().is_none(), "three helpers over all scans");
+        for _ in 0..3 {
+            assert_eq!(readers(&dir), alone);
+        }
+        drop(held);
+        assert!((0..1000).any(|_| readers(&dir).len() > 1), "helped again");
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    /// A panic in one thread's read ends the walk instead of leaving the
+    /// others waiting for the folder it had.
+    #[test]
+    fn a_panic_in_a_walk_reaches_the_caller() {
+        let dir = tempdir("fold-panic");
+        for folder in 0..64 {
+            fs::create_dir(dir.join(folder.to_string())).unwrap();
+            write_file(&dir.join(format!("{folder}/file")), b"hello");
+        }
+        let walked = std::panic::catch_unwind(|| {
+            fold_files(
+                &dir,
+                &ScanContext::unchecked(),
+                || (),
+                |_, path, _| assert!(!path.ends_with("40/file"), "the test's panic"),
+                |_, _| (),
+            )
+        });
+        assert!(walked.is_err());
+        let _ = remove_recursive_safe(&dir);
+    }
+
+    #[test]
+    fn a_list_is_sized_in_its_order_with_and_without_helpers() {
+        let dir = tempdir("list-order");
+        let paths: Vec<PathBuf> = (0..50).map(|i| dir.join(i.to_string())).collect();
+        for (i, path) in paths.iter().enumerate() {
+            fs::create_dir(path).unwrap();
+            write_file(&path.join("file"), &vec![1u8; 4096 * (i + 1)]);
+        }
+        let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
+        let ctx = ScanContext::unchecked();
+        let one_by_one: Vec<u64> = paths.iter().map(|p| dir_size_checked(p, &ctx)).collect();
+        assert_eq!(size_all_checked(&paths, &ctx), one_by_one);
+        assert_eq!(size_all_checked(&paths[..1], &ctx), one_by_one[..1]);
+        assert!(size_all_checked(&[], &ctx).is_empty());
         let _ = remove_recursive_safe(&dir);
     }
 
@@ -828,13 +1370,13 @@ mod tests {
         let dir = tempdir("upper-bound");
         write_file(&dir.join("a"), &[7u8; 10_000]);
         let ctx = ScanContext::unchecked();
-        let size = freed_size(&dir, &ctx, FreedBytes::with_query(|_| Sharing::Unknown));
+        let size = freed_size(&dir, &ctx, || FreedBytes::with_query(|_| Sharing::Unknown));
         assert_eq!(size, allocated(&dir.join("a")));
         let findings = ctx.take_findings();
         assert!(findings.size_upper_bound.contains(&dir));
         assert!(findings.unreadable.is_empty());
 
-        let size = freed_size(&dir, &ctx, FreedBytes::with_query(|_| Sharing::Unshared));
+        let size = freed_size(&dir, &ctx, || FreedBytes::with_query(|_| Sharing::Unshared));
         assert_eq!(size, allocated(&dir.join("a")));
         assert!(ctx.take_findings().size_upper_bound.is_empty());
         let _ = remove_recursive_safe(&dir);
