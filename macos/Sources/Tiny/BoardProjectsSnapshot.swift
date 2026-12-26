@@ -13,16 +13,17 @@ import TinyEngine
 /// `board-projects-freed`: a Clean that removed build output for good, `up to` an upper estimate, beside what went to the Trash.
 /// `board-projects-worktrees-off` (D124): the same scan with `AgentWorktreesSwitch` off.
 /// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
+/// `board-projects-reasons`: a sleeping project open, one folder ticked and three with why no scan ticks them.
 /// `board-projects-more`: 1,208 projects at the window's minimum width, ten rows and `Show N more`, a 100-character name.
 extension Main {
     static let boardProjectsScenes: Set<SnapshotScene> = [.boardProjects, .boardProjectsConfirm, .boardProjectsConfirmForGood, .boardProjectsCleaned, .boardProjectsFreed,
                                                           .boardProjectsSleeping, .boardProjectsWorktree, .boardProjectsWorktreesOff,
                                                           .boardProjectsNever, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
-                                                          .boardProjectsMore]
+                                                          .boardProjectsReasons, .boardProjectsMore]
 
     @MainActor static func renderBoardProjects(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         AgentWorktreesSwitch.override = scene != .boardProjectsWorktreesOff
-        let data: ProjectsFixture.Data = scene == .boardProjectsMore ? .worst : .board
+        let data: ProjectsFixture.Data = scene == .boardProjectsMore ? .worst : scene == .boardProjectsReasons ? .marked : .board
         let engine = DisplayProjectsEngine(data: data, empty: scene == .boardProjectsEmpty, stallsScan: scene == .boardProjectsScanning,
                                            failsGrouping: scene == .boardProjectsFailed)
         let state = AppState(cleanEngine: engine, worktreeEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
@@ -47,6 +48,7 @@ extension Main {
         var confirmation: ConfirmationCopy?
         switch scene {
         case .boardProjects: projects.select(ProjectsFixture.root("tiny", .board))
+        case .boardProjectsReasons: projects.select(ProjectsFixture.root("shop", .marked))
         case .boardProjectsWorktree: projects.openWorktree(ProjectsFixture.worktreePath("b2", .board))
         case .boardProjectsSleeping: projects.setFilter(.sleeping)
         case .boardProjectsFreed:

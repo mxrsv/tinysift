@@ -149,7 +149,8 @@ engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundle
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
 lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
 beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
-these and the ones the guards below mark out of the start ticks.
+these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
+([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
 
 The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
