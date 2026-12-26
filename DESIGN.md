@@ -840,7 +840,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
   confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. A held control says why in the footer's words, in the split's place (spec D152):
+  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence stands under the name in
+  caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
+  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
+  runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button

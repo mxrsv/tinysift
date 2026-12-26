@@ -403,7 +403,7 @@ final class AppSettings {
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days"
                 + (namesForGood ? ", deleting your files for good" : "") + " and automatic scans return to "
-                + "their defaults. Kept paths, permissions, Open at login, "
+                + "their defaults. " + (KeptListsSwitch.isOn ? "The lists kept from your last scans are deleted. " : "") + "Kept paths, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

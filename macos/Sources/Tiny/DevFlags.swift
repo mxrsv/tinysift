@@ -22,6 +22,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case emptyTrashStep = "TinyDevEmptyTrashStep"
     /// The tick on Smart Clean's confirmation that deletes your files for good (`DeleteForGoodSwitch`).
     case deleteForGood = "TinyDevDeleteForGood"
+    /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
+    case groupReasons = "TinyDevGroupReasons"
+    /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
+    case keptLists = "TinyDevKeptLists"
     /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
     case scanInSheet = "TinyDevScanInSheet"
     /// The onboarding cards (`GuidedCleanSwitch`).
@@ -56,6 +60,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .leftovers: "Leftovers of Removed Apps"
         case .emptyTrashStep: "Empty Trash Step"
         case .deleteForGood: "Delete for Good Tick"
+        case .groupReasons: "Smart Clean Group Reasons"
+        case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
         case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
