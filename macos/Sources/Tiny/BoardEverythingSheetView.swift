@@ -126,14 +126,14 @@ struct BoardEverythingSheetView: View {
             cardHead(amount, tone: safe ? Theme.Look.Board.cleanable : Theme.Look.Board.value,
                      title: safe ? BoardEverythingSheet.safeTitle : BoardEverythingSheet.chosenTitle,
                      line: safe ? BoardEverythingSheet.safeLine : BoardEverythingSheet.chosenLine)
-            // The approved picture's row: which tool the figure is from. The card's head already speaks it.
+            // The approved picture's row: which tool the figure is from.
             HStack(spacing: Theme.Space.s2) {
                 Text(ScanEverythingTool.smartClean.title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Spacer(minLength: Theme.Space.s3)
                 Text(amount).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             }
             .frame(height: BoardLayout.sheetItemRow)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             BoardActionButton(title: BoardEverythingSheet.review) { actions.open(.smartClean) }
         }

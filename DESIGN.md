@@ -952,8 +952,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Scan Everything** (spec D285 to D288; `ScanEverythingSwitch`, development and canary builds until it is on for release; scenes `board-everything*`): the
   top bar's one blue button, gray once pressed. Its sheet lists the five tools as 52 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green with the
-  sheet's one blue button, and what to check, white, a 36 pt row a tool with a chevron. A footnote in caption gray says what the total
-  counts once.
+  sheet's one blue button, and what to check, white, a 36 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row.
+  Footnotes in caption gray say what the total counts once and why there may be more.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").

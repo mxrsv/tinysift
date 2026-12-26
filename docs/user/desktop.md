@@ -12,7 +12,7 @@ GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-
 bar runs the Smart Clean, Projects, Large Files, Duplicates and Browsers scans one after the other and adds them up. A file two of them
 list counts once in the total. It deletes nothing: **Review and Clean…** opens Smart Clean's review, and each other row opens its tool. You
 can close the sheet while it scans; **Stop** keeps what the finished tools found,
-and the total then ends in `+`, because the other tools may hold more.
+and the sheet then says how many it scanned and that there may be more.
 
 ## Build
 

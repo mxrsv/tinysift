@@ -348,6 +348,11 @@ import TinyEngine
         let sheet = BoardEverythingSheet.results(measuring, missing: [:], safe: true, finishedAt: now, now: now)
         let whole = try results(sheet)
         try check(whole.notes == [BoardEverythingSheet.floorLine] && sheet.caption == "scanned just now", "a + is always explained: \(sheet)")
+        let ceiling = ScanEverythingTotals([found(.smartClean, [("/c", 9)], mark: .upTo), found(.browsers, [("/b", 5)], mark: .atLeast)])
+        let mixed = try results(.results(ceiling, missing: [:], safe: true, finishedAt: now, now: now))
+        try check(mixed.notes == [BoardEverythingSheet.floorLine], "a row's + is explained when the total reads about: \(mixed)")
+        let unsized = try results(.results(ScanEverythingTotals([found(.projects, [], mark: .atLeast)]), missing: [:], safe: true, finishedAt: now, now: now))
+        try check(unsized.total == nil && unsized.notes == [BoardEverythingSheet.unknownLine], "nothing found is not said flat while sizes are unknown: \(unsized)")
         let stopped = BoardEverythingSheet.results(ScanEverythingTotals([]), missing: [.smartClean: "", .projects: "", .largeFiles: "", .duplicates: "", .browsers: ""],
                                                    safe: true, finishedAt: now, now: now)
         let none = try results(stopped)

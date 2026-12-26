@@ -303,7 +303,7 @@ struct BoardEverythingSheet: Equatable {
         let toCheck: String?
         let rows: [ResultRow]
         let footnote: String?
-        /// Why there may be more than the figures say; `unreadLine` also when nothing was found.
+        /// Why there may be more than the figures say, also when nothing was found.
         let notes: [String]
         /// What stands where the total would, when no tool that finished found anything.
         let noTotal: String
@@ -339,6 +339,7 @@ struct BoardEverythingSheet: Equatable {
     static let scanningNow = "Scanning…"
     static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
     static let missingLine = "Not every tool finished, so there may be more."
+    static let unknownLine = "Some sizes are not known yet, so there may be more."
     static let floorLine = "A size with + is at least that much."
     static let next = "Next"
     static let waiting = "Waiting"
@@ -391,7 +392,7 @@ struct BoardEverythingSheet: Equatable {
         var notes: [String] = []
         if !missing.isEmpty { notes.append(missingLine) }
         if totals.unread { notes.append(unreadLine) }
-        if notes.isEmpty, totals.total > 0, mark == .atLeast { notes.append(floorLine) }
+        if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(totals.total > 0 ? floorLine : unknownLine) }
         let tools = ScanEverythingTool.allCases.count
         let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
                               toCheck: amount(totals.toCheck, mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
