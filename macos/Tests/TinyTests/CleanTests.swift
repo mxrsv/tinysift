@@ -184,11 +184,14 @@ import TinyEngine
         try check(clean.finishConfirmation(true, previewId: preview.previewId) == nil, "a cancelled confirmation cannot execute later")
         var freed: [(UInt64, Bool)] = []
         clean.runFreed = { freed.append(($0, $1)) }
+        var removed = 0
+        clean.runRemoved = { removed += 1 }
         _ = clean.requestMove()
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         try check(clean.finishConfirmation(true, previewId: preview.previewId) == nil, "a confirmed preview cannot run again")
         try check(freed.count == 1 && freed.first?.0 == clean.report?.bytesFreed && freed.first?.1 == clean.report?.bytesFreedIsUpperBound,
                   "the finished run tells what core measured it freeing, once")
+        try check(removed == 1, "and that it removed something")
         let executed = await engine.executed
         try check(executed == [preview.previewId], "execute runs exactly once with the preview ID")
         try check(clean.phase == .ready && clean.report != nil && clean.preview == nil && !clean.reviewing, "the list stays; report kept; preview consumed")

@@ -59,7 +59,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-processes board-processes-memory board-processes-detail board-processes-detail-memory board-processes-session board-processes-fold
   board-processes-refused board-processes-ended board-processes-first board-processes-unavailable board-processes-nomatch board-processes-worst)
 # The onboarding cards; the last card's three buttons also at the smallest window.
-ONBOARDING_SCENES=(onboarding-welcome onboarding-scan onboarding-clean onboarding-access onboarding-access-reopen
+ONBOARDING_SCENES=(onboarding-welcome onboarding-scan onboarding-clean onboarding-share onboarding-access onboarding-access-reopen
   onboarding-access-reopen-1024 onboarding-access-note onboarding-welcome-glass)
 SCENE_GROUPS=(search settings popover blocks board onboarding)
 ALL_SCENES=("${SEARCH_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}"

@@ -922,7 +922,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   release; scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
   `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
-  way on. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
+  way on. The anonymous usage card (`UsageSharingSwitch`; scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
+  Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
 - **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes

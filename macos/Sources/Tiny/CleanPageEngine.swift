@@ -113,5 +113,7 @@ extension AppState {
         // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
         Self.recordRuns(state.runRecorder, as: clean.runRecorder)
         state.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
+        state.scanFinished = { [weak self] in self?.clean.scanFinished() }
+        state.runRemoved = { [weak self] in self?.clean.runRemoved() }
     }
 }

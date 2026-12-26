@@ -6,13 +6,14 @@ import SwiftUI
 /// `onboarding-access-reopen`: the last card after System Settings was opened, with its three buttons. `onboarding-access-note`: the pane
 /// did not open, so the card says where to go, its longest words.
 extension Main {
-    static let onboardingScenes: Set<SnapshotScene> = [.onboardingWelcome, .onboardingScan, .onboardingClean, .onboardingAccess,
+    static let onboardingScenes: Set<SnapshotScene> = [.onboardingWelcome, .onboardingScan, .onboardingClean, .onboardingShare, .onboardingAccess,
                                                        .onboardingAccessReopen, .onboardingAccessNote]
 
     @MainActor static func renderOnboarding(_ scene: SnapshotScene, to url: URL) async throws {
         let card: GuidedClean.Card = switch scene {
         case .onboardingScan: .scan
         case .onboardingClean: .clean
+        case .onboardingShare: .share
         case .onboardingAccess, .onboardingAccessReopen, .onboardingAccessNote: .access
         default: .welcome
         }
@@ -22,7 +23,7 @@ extension Main {
                 .overlay {
                     GuidedCardView(card: card, cards: GuidedClean.Card.allCases, relaunches: scene == .onboardingAccessReopen,
                                    note: scene == .onboardingAccessNote ? PermissionCopy.openedSettingsFallback(.fullDiskAccess) : nil,
-                                   skip: {}, next: {}, openSettings: {}, reopen: {})
+                                   skip: {}, next: {}, share: {}, openSettings: {}, reopen: {})
                 }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: NSSize(width: window.width, height: window.height), to: url, pageScrolls: true)

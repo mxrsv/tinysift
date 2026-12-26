@@ -31,17 +31,10 @@ struct CleanSettingsView: View {
                     .help(CleanCopy.trashesRebuiltReach)
                 keptPaths
             }
-            SettingsGroup("Sharing") {
-                SettingsSwitchRow(title: Self.cleanedTotalTitle, isOn: Binding(
-                    get: { settings.addsToCleanedTotal }, set: { settings.addsToCleanedTotal = $0 }),
-                    icon: .symbol("chart.bar"), note: Self.cleanedTotalNote)
-            }
+            // With usage sharing, everything the app sends stands in one group, on General (`SharingSettings`).
+            if !UsageSharingSwitch.isOn { SettingsGroup("Sharing") { CleanedTotalRow() } }
         }
     }
-
-    static let cleanedTotalTitle = "Add to the total cleaned on tinysift.app"
-    /// What `CleanStatsReporter` sends, and only that.
-    static let cleanedTotalNote = "After each Clean, TinySift sends how much space it freed, as one number, with no Mac ID, path or file name."
 
     private var keptPaths: some View {
         let count = clean.protection.rules.count

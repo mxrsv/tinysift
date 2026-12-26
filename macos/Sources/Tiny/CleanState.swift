@@ -211,6 +211,10 @@ final class CleanState {
     /// Told what each finished run freed for good, as core measured it, and whether that is only an upper bound. The app hands it
     /// to `CleanStatsReporter`; everywhere else it does nothing.
     @ObservationIgnored var runFreed: @MainActor (_ bytes: UInt64, _ isUpperBound: Bool) -> Void = { _, _ in }
+    /// Told when a scan the person started finished, and when a Clean they confirmed removed something; a scheduled one tells neither. The
+    /// app hands both to `UsageSharing`; everywhere else they do nothing.
+    @ObservationIgnored var scanFinished: @MainActor () -> Void = {}
+    @ObservationIgnored var runRemoved: @MainActor () -> Void = {}
     /// Full Disk Access is on, so a scan may read other apps' containers without macOS asking the person. Set by `AppState` on the whole
     /// home's state; everywhere else none is read.
     @ObservationIgnored var readsContainers: @MainActor () -> Bool = { false }
@@ -543,6 +547,7 @@ final class CleanState {
                 scanFailure = nil
                 lastScanRead = id
                 finish(.ready)
+                if selecting { scanFinished() }
             } catch {
                 guard operation == id else { return }
                 scopeLedger.fail()
@@ -936,6 +941,7 @@ final class CleanState {
                     reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)
+                    if id != unattendedRun, report.deletedCount + report.movedCount > 0 || report.bytesFreed > 0 || report.bytesRequested > 0 { runRemoved() }
                     // Clears the run's ticks, so Last scan follows them (HC27) and never offers what the run took.
                     keepList(after: report, of: preview, scope: runScope, run: id)
                 }
