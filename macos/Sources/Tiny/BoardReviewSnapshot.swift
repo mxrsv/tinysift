@@ -122,7 +122,7 @@ extension Main {
         } else if !kept, folderScope == nil {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
             board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
-                                     now: BoardFixture.now)
+                                     cleanable: SmartCleanStatus.of(clean).mode == .results, locked: clean.locksCleanTile, now: BoardFixture.now)
         }
         if scene == .boardReviewHeld {
             board.tools = BoardTools(listed: NavigationSections.listed,

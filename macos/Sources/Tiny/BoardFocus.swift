@@ -6,7 +6,7 @@ import SwiftUI
 //
 // Public API
 //   View.boardArrowKeys()        on the board's strips: owns the focus and answers the arrows
-//   View.boardTileFocus(id:clickArea:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere;
+//   View.boardTileFocus(id:clickArea:rim:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere;
 //                                a click counts only in `clickArea` when it has one
 
 private struct BoardFocusKey: EnvironmentKey {
@@ -71,9 +71,10 @@ private struct BoardArrowKeys: ViewModifier {
 private struct BoardTileFocus: ViewModifier {
     let id: String
     let clickArea: AnyShape?
+    let rim: Color
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
-    /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`).
+    /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`, or `rim`).
     @State private var focusShown = false
 
     func body(content: Content) -> some View {
@@ -97,7 +98,7 @@ private struct BoardTileFocus: ViewModifier {
     @ViewBuilder private var focusRim: some View {
         if focusShown {
             RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
-                .strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1)
+                .strokeBorder(rim, lineWidth: 1)
                 .allowsHitTesting(false)
         }
     }
@@ -106,7 +107,7 @@ private struct BoardTileFocus: ViewModifier {
 extension View {
     func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
 
-    func boardTileFocus(id: String, clickArea: AnyShape? = nil, open: @escaping () -> Void) -> some View {
-        modifier(BoardTileFocus(id: id, clickArea: clickArea, open: open))
+    func boardTileFocus(id: String, clickArea: AnyShape? = nil, rim: Color = Theme.Look.Board.focusRim, open: @escaping () -> Void) -> some View {
+        modifier(BoardTileFocus(id: id, clickArea: clickArea, rim: rim, open: open))
     }
 }
