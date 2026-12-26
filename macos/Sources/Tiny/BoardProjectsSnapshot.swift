@@ -86,9 +86,21 @@ extension Main {
             })
             confirmation = ProjectsCleanCopy.moveConfirmation(worktrees, ignored: ignored)
         case .boardProjectsEmptyTrash:
-            let base = ConfirmationCopy(title: "Empty the Trash?", message: "16.2 GB can’t be put back.", confirmLabel: "Empty Trash", isDestructive: true)
+            // As `EmptyTrashConfirmation.copy` words it on a tool's sheet.
+            let now = Date(), day: Int64 = 86_400
+            let trash = [("tray-icon", 1.1, 0), ("menu-order", 0.7, 0), ("Screen Recording 2026-11-30.mov", 6.2, 26), ("Xcode_26.xip", 3.4, 40)]
+            let items = trash.map { name, gb, days in
+                ConfirmationCopy.Section.Item(path: "/Users/fixture/.Trash/\(name)", bytes: UInt64(gb * 1e9),
+                                              caption: EmptyTrashConfirmation.since(Int64(now.timeIntervalSince1970) - 60 - Int64(days) * day, now: now))
+            }
+            var base = ConfirmationCopy(title: "Empty the Trash?",
+                                        message: "9 items · 16.2 GB. \(EmptyTrashConfirmation.deletes) \(CleanCopy.emptyTrashReach)",
+                                        confirmLabel: "Empty Trash", isDestructive: true)
+            base.sections = [ConfirmationCopy.Section(title: EmptyTrashConfirmation.allTitle, amount: "16.2 GB", count: 9, bytes: 16_200_000_000,
+                                                      items: items, limit: EmptyTrashConfirmation.listed)]
+            base.trashFolder = "/Users/fixture/.Trash"
             confirmation = CleanHistory.naming(CleanHistory.trashed(ProjectsFixture.history(now: Date())) { _ in true }, in: base,
-                                               trashBytes: 16_200_000_000, now: Date())
+                                               trashBytes: 16_200_000_000, now: now)
         case .boardProjectsConfirm, .boardProjectsConfirmForGood:
             projects.requestClean { copy, _ in confirmation = copy }
             for _ in 0..<100 where confirmation == nil { try await Task.sleep(for: .milliseconds(50)) }
