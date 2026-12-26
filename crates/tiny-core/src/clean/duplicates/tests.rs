@@ -64,6 +64,7 @@ impl Home {
                 min_photo_or_document_bytes: min_bytes,
                 ignore,
                 folders: false,
+                icloud: None,
             },
             device,
             cancel,
@@ -381,6 +382,7 @@ fn a_cancelled_scan_returns_nothing() {
             min_photo_or_document_bytes: 1,
             ignore: &IgnoreRules::default(),
             folders: false,
+            icloud: None,
         },
         device,
         Some(&cancel),
@@ -527,6 +529,7 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
             min_photo_or_document_bytes: 32 * KB as u64,
             ignore: &IgnoreRules::default(),
             folders: false,
+            icloud: None,
         },
         None,
         None,
@@ -560,6 +563,10 @@ mod folder_groups {
         }
 
         fn scan_folders_with(&self, ignore: &IgnoreRules) -> DuplicateScan {
+            self.scan_places(ignore, None)
+        }
+
+        fn scan_places(&self, ignore: &IgnoreRules, icloud: Option<&Path>) -> DuplicateScan {
             let device = std::os::unix::fs::MetadataExt::dev(&fs::metadata(&self.root).unwrap());
             scan_duplicates_on(
                 &DuplicatesWalk {
@@ -569,6 +576,7 @@ mod folder_groups {
                     min_photo_or_document_bytes: FLOOR as u64,
                     ignore,
                     folders: true,
+                    icloud,
                 },
                 device,
                 None,
@@ -963,5 +971,93 @@ mod folder_groups {
         assert!(scan.folder_groups.is_empty());
         assert_eq!(scan.groups.len(), 1);
         assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
+
+    const DRIVE: &str = "Library/Mobile Documents/com~apple~CloudDocs";
+
+    #[test]
+    fn icloud_drive_is_looked_into_only_when_asked() {
+        let home = Home::new();
+        let local = home.file("Documents/contract.pdf", 64 * KB, 1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let synced = home.file(&format!("{DRIVE}/Work/contract.pdf"), 64 * KB, 1);
+        // Another app's iCloud folder is that app's.
+        home.file("Library/Mobile Documents/com~apple~Pages/c.pdf", 64 * KB, 1);
+        assert!(home.scan_folders().groups.is_empty());
+        let drive = icloud_drive(&home.root);
+        assert_eq!(drive, home.root.join(DRIVE));
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert_eq!(scan.groups.len(), 1);
+        let group = &scan.groups[0];
+        assert_eq!(paths(group), vec![local, synced]);
+        assert_eq!(
+            (group.keeper, group.keep_reason),
+            (0, KeepReason::OldestCopy)
+        );
+    }
+
+    #[test]
+    fn folders_match_across_the_home_and_icloud_drive() {
+        let home = Home::new();
+        home.album("Documents/Hue");
+        home.album(&format!("{DRIVE}/Documents/Hue"));
+        // Its own top folders are never offered whole.
+        home.album(&format!("{DRIVE}/Hue"));
+        let drive = icloud_drive(&home.root);
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert_eq!(scan.folder_groups.len(), 1);
+        assert_eq!(scan.folder_groups[0].members.len(), 3);
+        assert!(scan.groups.is_empty());
+    }
+
+    #[test]
+    fn a_synced_downloads_folder_is_as_low_as_the_home_s() {
+        let home = Home::new();
+        home.file(&format!("{DRIVE}/Downloads/a.pdf"), 64 * KB, 1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let kept = home.file(&format!("{DRIVE}/Work/long name/a.pdf"), 64 * KB, 1);
+        let drive = icloud_drive(&home.root);
+        let group = &home
+            .scan_places(&IgnoreRules::default(), Some(&drive))
+            .groups[0];
+        assert_eq!(group.members[group.keeper].path, kept);
+        assert_eq!(group.keep_reason, KeepReason::NotInDownloadsOrBackup);
+    }
+
+    #[test]
+    fn a_synced_documents_folder_is_in_icloud_drive() {
+        let home = Home::new();
+        home.file("Documents/a.pdf", 64 * KB, 1);
+        home.file("Music/a.pdf", 64 * KB, 1);
+        let drive = icloud_drive(&home.root);
+        fs::create_dir_all(&drive).unwrap();
+        let marks = || -> Vec<bool> {
+            let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+            let members = scan.groups[0].members.iter();
+            members.map(|m| m.in_icloud_drive).collect()
+        };
+        assert_eq!(marks(), [false, false]);
+        std::os::unix::fs::symlink(home.root.join("Documents"), drive.join("Documents")).unwrap();
+        assert_eq!(marks(), [true, false]);
+        // A scan that was not asked says nothing and suggests as before.
+        let plain = home.scan_folders();
+        assert!(plain.groups[0].members.iter().all(|m| !m.in_icloud_drive));
+    }
+
+    #[test]
+    fn an_icloud_drive_that_is_a_symlink_or_absent_is_not_followed() {
+        let home = Home::new();
+        home.file("Documents/a.pdf", 64 * KB, 1);
+        let drive = icloud_drive(&home.root);
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert!(scan.unreadable.is_empty());
+        let outside = home._dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::copy(home.root.join("Documents/a.pdf"), outside.join("a.pdf")).unwrap();
+        fs::create_dir_all(drive.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside, &drive).unwrap();
+        let scan = home.scan_places(&IgnoreRules::default(), Some(&drive));
+        assert!(scan.groups.is_empty());
+        assert_eq!(scan.unreadable, vec![drive]);
     }
 }
