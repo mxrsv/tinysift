@@ -439,7 +439,7 @@ final class CleanState {
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
     /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
-    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
+    /// the person had unticked it before (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -456,7 +456,7 @@ final class CleanState {
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
         let released = Set(categories.flatMap(\.held).map(\.path))
-        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
+        let stale = staleIdleDayIDs
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -518,7 +518,7 @@ final class CleanState {
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
-                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped)
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
                                            .union(options.quietWorktrees ? clearedBuildOutput : []))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.

@@ -143,11 +143,13 @@ extension CleanState {
         }
     }
 
-    /// What an app held at the last scan (a folder, or a whole category in `skipped`) and the person had unticked before: listed again, it
-    /// stays unticked. Every other category without a result starts as in a first scan.
-    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, skipped: Set<String>) -> Set<String> {
+    /// What the person had unticked before it left the results (its app held it, a tool was in use, a scan failed): listed again, it stays
+    /// unticked, whether its folder was held (`released`) or its category had no item left to carry a tick. A category in `stale` starts as
+    /// in a first scan (CA1), and one with items follows its own carried ticks.
+    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, carried: Set<String>, stale: Set<String>) -> Set<String> {
         guard !personCleared.isEmpty else { return [] }
-        return personCleared.intersection(released.union(found.filter { skipped.contains($0.id) }.flatMap(\.candidates).map(\.path)))
+        let again = found.filter { !carried.contains($0.id) && !stale.contains($0.id) }.flatMap(\.candidates).map(\.path)
+        return personCleared.intersection(released.union(again))
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly

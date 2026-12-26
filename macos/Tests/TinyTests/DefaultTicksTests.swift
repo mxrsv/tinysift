@@ -14,8 +14,8 @@ import TinyEngine
         try await theButtonIsTheSelectedCardsAdded()
         try await theConfirmationNamesWhatYouInstallAgain()
         try await trashModeAndARescanKeepTheirRules()
-        try await aClearedTickStaysClearedWhileItsAppRan()
-        print("PASS: 5 default-tick checks (the six groups ticked and never a Node version, Android's SDK, device support, a device update, an installer, a Review runtime or release, a model, your files, the Trash, a private, held or idle-unproven item; the button, the cards and the headroom one figure; the confirmation names each kind you install again with its command; the Trash setting leaves the toolchains and a rescan ticks nothing you cleared, nor after its app ran)")
+        try await aClearedTickStaysClearedAfterItWasInUse()
+        print("PASS: 5 default-tick checks (the six groups ticked and never a Node version, Android's SDK, device support, a device update, an installer, a Review runtime or release, a model, your files, the Trash, a private, held or idle-unproven item; the button, the cards and the headroom one figure; the confirmation names each kind you install again with its command; the Trash setting leaves the toolchains and a rescan ticks nothing you cleared, nor after it was in use)")
     }
 
     // MARK: Fixture
@@ -108,21 +108,26 @@ import TinyEngine
         try check(clean.selection == added.subtracting(["playwright"]), "D9: a rescan never ticks again what you cleared: \(clean.selection.sorted())")
     }
 
-    /// The agent runs at the next scan, so its category is skipped with no items; once it quits, the release is listed again as cleared.
-    /// Holds in a release too, where what an open app holds is not shown (`HeldCachesSwitch` off).
-    private static func aClearedTickStaysClearedWhileItsAppRan() async throws {
+    /// The next scan finds each in use, so its category has no items: Codex's is skipped, Cypress's holds its version and rustup's refuses
+    /// the toolchain. Free again, each is listed as cleared. Holds in a release too, where what an open app holds is not shown
+    /// (`HeldCachesSwitch` off).
+    private static func aClearedTickStaysClearedAfterItWasInUse() async throws {
         HeldCachesSwitch.override = false
         defer { HeldCachesSwitch.override = nil }
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
-        let skipped = universe().map { $0.id == "codex-releases" ? T.category("codex-releases", status: .appRunning(app: "codex")) : $0 }
+        var cypress = T.category("cypress")
+        cypress.held = [FfiHeldCache(path: "/t/cypress", process: "Cypress", sizeBytes: 4)]
+        let busy = ["codex-releases": T.category("codex-releases", status: .appRunning(app: "codex")), "cypress": cypress,
+                    "rustup-toolchains": T.category("rustup-toolchains", desktop: .removeWithTool)]
+        let inUse = universe().map { busy[$0.id] ?? $0 }
         await engine.useCategories(universe())
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        clean.toggle(candidate: "codex-releases")
-        for found in [skipped, universe()] {
+        for id in busy.keys { clean.toggle(candidate: id) }
+        for found in [inUse, universe()] {
             await engine.useCategories(found)
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         }
-        try check(clean.selection == added.subtracting(["codex-releases"]), "cleared before Codex ran, still cleared after: \(clean.selection.sorted())")
+        try check(clean.selection == added.subtracting(busy.keys), "cleared before each was in use, still cleared after: \(clean.selection.sorted())")
     }
 }

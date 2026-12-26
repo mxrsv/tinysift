@@ -107,7 +107,7 @@ Result sheet says what was taken, group by group, and a history of past cleans a
 ## Acceptance criteria
 
 1. A native test over a discovery fixture holding every D2 id and every excluded id: the start selection holds the eight ids'
-   items, and none of `nvm-versions`, `android-sdk`, a Review simulator runtime, `macos-installers`, an `agent-releases` Review item,
+   items (six as built, see Status), and none of `nvm-versions`, `android-sdk`, a Review simulator runtime, `macos-installers`, an `agent-releases` Review item,
    `quarantine`, the models, Your files, the Trash, a private-looking item or an idle-unproven build folder.
 2. For the same fixture, the round button's figure equals the sum of the selected cards' figures and `CleanHeadroom`'s round figure.
 3. A `BoardResult` test per run fixture (all freed; one item held by a process; Trash-bound items; a requested runtime; a stopped
