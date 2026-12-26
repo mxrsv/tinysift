@@ -81,6 +81,13 @@ Things that are not obvious from reading one file.
   would also autoremove formulae its dry run never sizes; `TOOL_ENV` in
   [`runner.rs`](../../crates/tiny-core/src/runner.rs) sets `HOMEBREW_NO_AUTOREMOVE` for every
   non-isolated `brew`.
+- **A scan's own tool can look like the person's app.** Homebrew's dry run and the search for pinned
+  Node and Rust versions start beside the first category (`CleanProvider::head_start`), and
+  `user-caches` leaves Homebrew's cache out while `brew` runs. So `homebrew` asks for `brew` before its
+  own starts, and the scan remembers that answer. A new head start that runs a tool a category waits
+  for must do the same. The scan waits for the work, so it must stop on the cancel flag: `brew` runs through
+  `CommandRunner::stream`, not `output`
+  ([`homebrew.rs`](../../crates/tiny-core/src/clean/providers/homebrew.rs)).
 - **Docker's freed bytes are Docker's, not the Mac's.** The prune is measured as its kind's
   Reclaimable before minus after (`docker system df`), and Reclaimable also counts data newer
   than the `until=168h` filter keeps, so the figure is only a ceiling. The images live in Docker
@@ -122,7 +129,13 @@ Things that are not obvious from reading one file.
   directory entry records for files ([`read_kinds`](../../crates/tiny-core/src/clean/fs_safe.rs)),
   which halved the project walk; folders still get an `lstat`, because a folder that can be listed
   but not entered still lists its subfolders as folders. Merging `lstat` into the `getattrlist`
-  call saved nothing: syscalls are not the cost.
+  call of one file saved nothing, but one call for many files does: on 2026-12-25
+  `getattrlistbulk` read a `node_modules` of 153,400 files in 0.80 s against 2.46 s on one thread, and
+  227,000 files of `~/Library/Caches` in 3.3 s against 4.7 s. The size walks list a folder with it
+  ([`list_folder.rs`](../../crates/tiny-core/src/clean/list_folder.rs)) and read the whole folder
+  the old way when any entry of it fails. Only APFS is asked: elsewhere the kernel may emulate the call
+  and leave out entries it cannot read without a word. At a mount point the listing shows the folder
+  underneath, so that entry takes an `lstat`.
 
 ## Administrator deletion
 

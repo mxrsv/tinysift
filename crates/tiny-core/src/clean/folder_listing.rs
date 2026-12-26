@@ -144,7 +144,7 @@ impl FolderListing {
         let mut freed = FreedBytes::default();
         for entry in self.entries.iter().filter(|e| e.length.is_some()) {
             let path = folder.join(&entry.relative);
-            freed.add_file(&path, &fs::symlink_metadata(&path)?);
+            freed.add_file(&path, &(&fs::symlink_metadata(&path)?).into());
         }
         let (bytes, upper_bound, shared) = freed.finish_shared();
         Ok((

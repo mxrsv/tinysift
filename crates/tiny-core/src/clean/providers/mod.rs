@@ -2,6 +2,7 @@ use crate::engine_error;
 use crate::error::Result;
 use crate::runner::{CommandOutcome, CommandRunner, RealRunner, TOOL_TIMEOUT};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use super::fs_safe::{dir_size_checked, list_children, remove_recursive_safe};
@@ -253,6 +254,11 @@ pub fn category_section(category_id: &str) -> Option<Section> {
     })
 }
 
+/// Work a provider does ahead of its turn, on a thread of its own
+/// ([`CleanProvider::head_start`]). It gets the scan's cancel flag and must
+/// end soon after the flag is raised: the scan waits for it.
+pub type HeadStart = Box<dyn FnOnce(Option<&AtomicBool>) + Send>;
+
 pub trait CleanProvider {
     /// A provider-owned tool identifier, never an arbitrary relative filesystem path.
     fn owns_tool_id(&self, _path: &Path) -> bool {
@@ -301,6 +307,15 @@ pub trait CleanProvider {
     /// Walks and running-app checks go through `ctx`, so they observe
     /// cancellation and record what could not be read.
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>>;
+
+    /// The slow, read-only part of `discover` that needs nothing from the
+    /// categories before it. A scan starts it beside the first category, and
+    /// `discover` waits for its answer. `None` when there is nothing slow to
+    /// do. Called on the scan's thread, so it must return at once; `ctx` is
+    /// for app probes only, never for findings: no category is running yet.
+    fn head_start(&self, _ctx: &ScanContext<'_>) -> Option<HeadStart> {
+        None
+    }
 
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport>;
 
