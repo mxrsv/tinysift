@@ -99,6 +99,7 @@ extension Main {
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
              boardWaiting = "board-waiting", boardWaitingNext = "board-waiting-next", boardWaitingFooter = "board-waiting-footer",
              boardWaitingStop = "board-waiting-stop", boardWaitingTiles = "board-waiting-tiles",
+             boardDuplicatesShare = "board-duplicates-share", boardDuplicatesSharing = "board-duplicates-sharing", boardDuplicatesShared = "board-duplicates-shared",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",

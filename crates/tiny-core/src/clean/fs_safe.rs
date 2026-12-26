@@ -23,6 +23,7 @@ mod remove_tree;
 #[cfg(test)]
 pub(crate) use remove_tree::changed as entry_changed;
 pub use remove_tree::{is_entry_changed, EntryFailure, FileIdentity, TreeRemoval};
+pub(crate) use remove_tree::{open_parent, remove_file_at};
 
 /// Yields every entry under `root` without descending into symlinks. Symlink
 /// entries themselves are yielded (so callers can remove them), but their
