@@ -1,4 +1,5 @@
-//! Superseded toolchains (I3), Review and never ticked ahead by the app.
+//! Superseded toolchains (I3), Review. The app ticks the Rust ones ahead, never
+//! the Node versions.
 //!
 //! `nvm-versions`: Node versions in `~/.nvm/versions/node` that neither the
 //! `default` alias, `~/.nvm/current`, a `.nvmrc` or `.node-version` under the

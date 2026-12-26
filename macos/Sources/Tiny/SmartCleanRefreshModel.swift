@@ -453,12 +453,15 @@ struct SmartCleanSelectedToClean: Equatable {
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
         let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
             [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
+                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.notMadeAgain.contains(categoryOf[$0.id] ?? "")
         }
+        let left = clean.protection.heldIDs.union(clean.goneIDs)
+        let taken = Set(categories.filter { $0.candidates.contains { removal.candidateIDs.contains($0.id) && !left.contains($0.id) } }.map(\.id))
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
-        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll, models: models)
+        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
+                                      byHand: CleanCopy.installedAgain(taken), models: models)
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review
@@ -485,6 +488,7 @@ struct SmartCleanSelectedToClean: Equatable {
         if line.hasSuffix("can’t be put back.") { return .warning(line) }
         let symbol = switch line {
         case CleanCopy.rebuildsAgain: "arrow.clockwise"
+        case _ where line.hasPrefix(CleanCopy.installedAgainOpening): "arrow.down.circle"
         case CleanCopy.emptyTrashReach: "macwindow"
         case CleanCopy.passwordPrompt: "lock"
         case _ where line.hasSuffix("next install or build."): "arrow.clockwise"
