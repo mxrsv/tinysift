@@ -67,7 +67,7 @@ import TinyEngine
         if !page.isWorking, !moving, page.phase != .confirming {
             if let scan = page.scanElsewhere() {
                 waiting = ActionCopy.waitsForScan(scan)
-            } else if page.scanBlocked {
+            } else if page.writeBlocked {
                 waiting = held ?? waitForOperation
             }
         }
@@ -315,7 +315,7 @@ import TinyEngine
             if run?.moveID != nil { actions.append(.undo(enabled: page.canUndo && settled)) }
             if moved {
                 actions.append(blocked || refused ? .openAutomation
-                               : .emptyTrash(enabled: settled && !page.isWorking && !page.scanBlocked && page.scanElsewhere() == nil))
+                               : .emptyTrash(enabled: settled && !page.isWorking && !page.writeBlocked && page.scanElsewhere() == nil))
             }
             var lines = problemLines(page.problem)
             if moved, blocked, !refused { lines.append(PermissionCopy.finderTurnedOff) }

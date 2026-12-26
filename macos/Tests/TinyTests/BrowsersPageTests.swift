@@ -224,11 +224,13 @@ import TinyEngine
         var asked: [ConfirmationCopy] = []
         var answer: (@MainActor (Bool) -> Void)?
         try check(state.requestClean { copy, decide in asked.append(copy); answer = decide } == .asking, "Clean asks")
+        try check(state.confirming, "the page knows its question is open, so a queued scan waits for the answer")
         try check(asked.count == 1 && asked[0].message.contains("420 cookies") && asked[0].message.contains(BrowsersCopy.staysSignedIn),
                   "the ConfirmDialog names the cookies and that the person stays signed in: \(asked.first?.message ?? "")")
         let calls = await engine.callLog
         try check(!calls.contains("preview"), "Privacy alone builds no Clean preview")
         answer?(true)
+        try check(!state.confirming, "and that it was answered")
         try await settle(state)
         let cleaned = await browsers.cleaned
         try check(cleaned == ["7 chrome Default"], "the write names the scan's generation and the profile: \(cleaned)")
