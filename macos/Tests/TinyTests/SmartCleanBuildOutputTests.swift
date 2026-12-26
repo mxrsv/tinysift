@@ -15,16 +15,18 @@ import TinyEngine
         try await aScanTicksExactlyTheSafeFolders()
         try await projectsInUseComeLastAndCountOnlyWhatIsTicked()
         try await projectOutputIsTwoLinesWithATickEach()
-        try await selectAllLeavesProjectsInUseOut()
+        try await selectAllLeavesProjectsInUseAndNotInGitOut()
+        try await aGroupOutsideGitOpensInsteadOfTicking()
         try await onlyProjectsInUseFindNothing()
         try await whatAnotherScreenTookLeavesTheGroups()
         try await aRescanTicksWhatBecameQuiet()
         try await whatARunSkippedIsNotCleared()
         try await noConfirmationSaysAVirtualenvComesBack()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 11 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
+        print("PASS: 12 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
               + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
-              + "idle and Not in git tick apart and add up to the group; Select all leaves projects in use out; a scan that found only those "
+              + "idle and Not in git tick apart and add up to the group, whose click leaves Not in git out; Select all leaves that and projects in use "
+              + "out and keeps a tick made there; a group with nothing else opens instead of ticking; a scan that found only projects in use "
               + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
               + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
     }
@@ -124,7 +126,7 @@ import TinyEngine
         try check(BoardReview.kept(kept, age: nil).rows.last?.pill == "In use", "after a relaunch it reads as counted")
     }
 
-    /// D4: the two lines add up to the group; a scan never ticks the second, a click on the group takes both.
+    /// D4: the two lines add up to the group; neither a scan nor a click on the group ticks the second.
     private static func projectOutputIsTwoLinesWithATickEach() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
@@ -142,20 +144,47 @@ import TinyEngine
         try check(clean.selection == ["nm-loose", "pc-loose", "uc-1"], "the first clears its own: \(clean.selection.sorted())")
         clean.toggle(card: "out")
         clean.toggle(card: "out")
-        try check(clean.selection == ["nm-idle", "pc-idle", "nm-loose", "pc-loose", "uc-1"], "the group's click takes its figure: \(clean.selection.sorted())")
+        try check(clean.selection == ["nm-idle", "pc-idle", "uc-1"], "the group's click leaves Not in git to its own tick: \(clean.selection.sorted())")
         let caches = BoardReviewItems(clean: clean, cardID: "user-caches", home: "/u")
         try check(caches?.parts.isEmpty == true && caches?.shown(expanded: false).count == 1, "any other group lists its items")
     }
 
-    private static func selectAllLeavesProjectsInUseOut() async throws {
+    private static func selectAllLeavesProjectsInUseAndNotInGitOut() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
+        try check(review(clean).allCheck == .on, "the scan ticked all that Select all takes")
         BoardReview.tickAll(in: clean)
-        try check(clean.selection == ["nm-idle", "pc-idle", "nm-loose", "pc-loose", "uc-1"], "every group but it: \(clean.selection.sorted())")
-        try check(review(clean).allCheck == .on, "which is all Select all has")
+        try check(clean.selection.isEmpty && review(clean).allCheck == .off, "so a click clears: \(clean.selection.sorted())")
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == ["nm-idle", "pc-idle", "uc-1"], "every group but those: \(clean.selection.sorted())")
+        // A tick made on Not in git stays when Select all fills in the rest of its group and the others.
+        clean.toggle(candidate: "nm-loose")
+        for id in ["pc-idle", "uc-1"] { clean.toggle(candidate: id) }
+        try check(review(clean).allCheck == .mixed, "something Select all takes is left")
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == ["nm-idle", "pc-idle", "nm-loose", "uc-1"], "the rest, and the user's own tick: \(clean.selection.sorted())")
         clean.toggle(candidate: "nm-busy")
         BoardReview.tickAll(in: clean)
-        try check(clean.selection.isEmpty, "clearing clears it too: \(clean.selection.sorted())")
+        try check(clean.selection.isEmpty, "clearing clears those too: \(clean.selection.sorted())")
+    }
+
+    /// Nothing in the group but folders outside git: its box would tick them unseen, or do nothing, so it opens the row.
+    private static func aGroupOutsideGitOpensInsteadOfTicking() async throws {
+        var categories = universe()
+        for index in categories.indices { categories[index].candidates.removeAll { !$0.id.hasSuffix("loose") } }
+        let (clean, _, cleanup) = await scanned(categories)
+        defer { cleanup() }
+        let sheet = review(clean)
+        try check(sheet.rows.map(\.id) == ["out"] && sheet.rows.first?.check == .off && sheet.allCheck == nil, "it is listed, with no Select all")
+        try check(sheet.rows.first?.opensToTick == true, "its box opens it")
+        clean.toggle(card: "out")
+        try check(clean.selection.isEmpty, "and ticks nothing: \(clean.selection.sorted())")
+        guard let line = BoardReviewItems(clean: clean, cardID: "out", home: "/u")?.parts.first else { throw CheckFailure(message: "no line") }
+        BoardReviewItems.toggle(line, in: clean)
+        try check(line.title == "Not in git" && clean.selection == ["nm-loose", "pc-loose"], "the line ticks them: \(clean.selection.sorted())")
+        try check(review(clean).rows.first?.check == .on && review(clean).rows.first?.opensToTick == false, "then the box clears")
+        clean.toggle(card: "out")
+        try check(clean.selection.isEmpty, "as every group's does: \(clean.selection.sorted())")
     }
 
     private static func onlyProjectsInUseFindNothing() async throws {

@@ -43,25 +43,29 @@ struct BoardShownPopover: Equatable {
 /// never recomputing Smart Clean, Tools, Apps or the top bar; `TimelineView` clocks stay scoped to the strips that show scan ages.
 struct BoardWindow: View {
     let state: AppState
+    /// Settings, for the top bar's second tab (`SettingsTabSwitch`).
+    var settingsPage: (() -> AnyView)? = nil
     @Environment(\.openSettings) private var openSettings
     /// Notes a scan started from Smart Clean's tile, for its Stop.
     @State private var stopGuard = StopClickGuard()
 
     var body: some View {
+        let onSettings = state.settingsShowing
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
-            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil,
+            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil && !onSettings,
             openSearch: { state.statsSearchOpen = true },
-            topBar: { BoardTopBarHost(state: state, openChip: { open(.diskSheet) }, openSearch: { state.statsSearchOpen = true },
-                                      openSettings: { openSettings() }) },
+            topBar: { BoardTopBarHost(state: state, openChip: { state.showBoard(); open(.diskSheet) },
+                                      openSearch: { state.statsSearchOpen = true }, openSettings: { state.showSettings { openSettings() } }) },
             storage: { BoardStorageHost(state: state, open: open) },
             clean: { BoardCleanHost(state: state, open: open) },
             tools: { BoardToolsHost(state: state, open: open) },
             apps: { BoardAppsHost(state: state, open: open) },
             system: { BoardSystemHost(state: state, open: open) },
             agents: { BoardAgentsHost(state: state, open: open) },
-            tray: { BoardTrayHost(state: state) }
+            tray: { BoardTrayHost(state: state) },
+            page: onSettings ? (settingsPage?() ?? AnyView(EmptyView())) : nil
         )
         // The open sheet's tile shows the ring an open popover's does.
         .environment(\.boardOpenTiles, state.boardSheet?.tiles ?? [])
@@ -71,7 +75,8 @@ struct BoardWindow: View {
         .overlay {
             ZStack {
                 ForEach(state.boardTrail + (state.boardSheet.map { [$0] } ?? []), id: \.kind) { sheet in
-                    let shown = sheet.kind == state.boardSheet?.kind
+                    // On the Settings tab the open sheet waits like one of the trail: hidden and inert, its level and scroll kept (D282).
+                    let shown = sheet.kind == state.boardSheet?.kind && !onSettings
                     sheetHost(sheet)
                         .opacity(shown ? 1 : 0)
                         .allowsHitTesting(shown)
@@ -85,14 +90,14 @@ struct BoardWindow: View {
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
         // An onboarding card covers the board: neither Tab nor VoiceOver reaches what is dimmed behind it.
-        .disabled(state.guidedCard != nil)
-        .accessibilityHidden(state.guidedCard != nil)
-        .overlay { if GuidedCleanSwitch.isOn { GuidedCleanHost(state: state) } }
+        .disabled(state.guidedCard != nil && !onSettings)
+        .accessibilityHidden(state.guidedCard != nil && !onSettings)
+        .overlay { if GuidedCleanSwitch.isOn, !onSettings { GuidedCleanHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
-        // Edit Board closes when the window goes elsewhere: another page, a sheet, the first-scan question or a popover asked from outside.
+        // Edit Board closes when the window goes elsewhere: Settings, another page, a sheet, the first-scan question or a popover asked from outside.
         .onDisappear { state.boardEditor.done() }
-        .onChange(of: state.boardSheet != nil || state.boardScanAsking || state.boardPopoverAsked != nil) { _, away in
+        .onChange(of: state.boardSheet != nil || state.boardScanAsking || state.boardPopoverAsked != nil || onSettings) { _, away in
             if away { state.boardEditor.done() }
         }
         // A popover asked from outside (a notification) whose tiles are all hidden has nothing to hang from: a toast says where they are.
@@ -170,7 +175,11 @@ private struct BoardTopBarHost: View {
                                       level: state.settings.alertLevels[.diskFull])
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
-                    openSettings: openSettings, edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
+                    openSettings: openSettings, tab: SettingsTabSwitch.isOn ? state.mainTab : nil,
+                    // A Kept rule being written says a refusal in its panel, which goes with Settings.
+                    boardWaits: state.settingsShowing && state.clean.protection.isWriting,
+                    pickTab: { if $0 == .settings { openSettings() } else { state.showBoard() } },
+                    edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
                     welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
     }
 }
@@ -253,8 +262,8 @@ private struct BoardCleanHost: View {
         // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the strip reads it four times a second while it runs.
         TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
             BoardCleanStrip(tiles: state.boardCleanTiles(now: context.date), asking: Bindable(state).boardScanAsking, open: open) { close in
-                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
-                                 blockedReason: state.clean.scanBlockedReason, close: close)
+                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanAnswered() },
+                                 blockedReason: state.scanJob(for: .clean) == nil ? state.clean.scanBlockedReason : nil, close: close)
             } reason: { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
@@ -268,7 +277,7 @@ private struct BoardToolsHost: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardTilesStrip(strip: .tools, tiles: state.boardTools(now: context.date).tiles, open: open) { tile, close in
+            BoardTilesStrip(strip: .tools, tiles: state.marked(state.boardTools(now: context.date).tiles), open: open) { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
@@ -293,7 +302,8 @@ private struct BoardAgentsHost: View {
     var body: some View {
         BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, arrows: false, open: open) { tile, close in
             if let limit = tile.limit {
-                AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) })
+                AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) },
+                                   settings: { state.showSettings(.agents, window: $0) })
             }
         }
     }
@@ -322,7 +332,7 @@ private struct BoardTrayHost: View {
 
     var body: some View {
         let now = Date(), system = state.boardSystem
-        BoardTray(tiles: [.storage: [system.disk], .clean: state.boardCleanTiles(now: now), .tools: state.boardTools(now: now).tiles,
+        BoardTray(tiles: [.storage: [system.disk], .clean: state.boardCleanTiles(now: now), .tools: state.marked(state.boardTools(now: now).tiles),
                           .apps: state.boardAppTiles, .system: system.tiles, .agents: state.boardAgentTiles], editor: state.boardEditor)
     }
 }
@@ -357,7 +367,7 @@ extension AppState {
 
     /// CLEAN's strip (D258): Projects, then Smart Clean.
     fileprivate func boardCleanTiles(now: Date) -> [BoardTileContent] {
-        [boardTools(now: now).projects].compactMap { $0 } + [boardClean(now: now).smart]
+        marked([boardTools(now: now).projects].compactMap { $0 }) + [marked(boardClean(now: now).smart, for: .clean)]
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -378,7 +388,7 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on).tiles
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun).tiles
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
@@ -407,6 +417,9 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
+    /// What stands under the top bar in place of the strips: Settings (`MainWindowTab`). The strips stay, hidden and inert, so the board is
+    /// where it was on the way back.
+    var page: AnyView? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -431,7 +444,7 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
                         if editor?.editing == true { tray().layoutValue(key: BoardUnderRows.self, value: true) }
                     }
                     .frame(maxWidth: .infinity)
-                    .boardArrowKeys()
+                    .boardArrowKeys(takesBack: true)
                 }
             }
             // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
@@ -444,6 +457,11 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
                     Rectangle()
                 }
             }
+            .opacity(page == nil ? 1 : 0)
+            .allowsHitTesting(page == nil)
+            .disabled(page != nil)
+            .accessibilityHidden(page != nil)
+            .overlay { if let page { page } }
         }
         .background(Theme.Look.Board.window)
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
@@ -542,8 +560,9 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
                           Agents == AnyView, Tray == AnyView {
     /// Snapshot and plain-value entry point: draws all six strips from one `BoardContent` value.
     init(content: BoardContent, editor: BoardEditor? = nil, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
-         openSearch: @escaping () -> Void, openSettings: @escaping () -> Void) {
+         openSearch: @escaping () -> Void, openSettings: @escaping () -> Void, tab: MainWindowTab? = nil, page: AnyView? = nil) {
         self.editor = editor
+        self.page = page
         self.searchable = searchable
         tray = {
             guard let editor else { return AnyView(EmptyView()) }
@@ -553,7 +572,7 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         }
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
-                                       openSearch: openSearch, openSettings: openSettings, edit: editor.map { editor in { editor.begin() } })) }
+                                       openSearch: openSearch, openSettings: openSettings, tab: tab, edit: editor.map { editor in { editor.begin() } })) }
         storage = { AnyView(BoardStorageStrip(tile: content.system.disk, open: open)) }
         system = {
             AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
@@ -595,6 +614,8 @@ private struct BoardTilesStrip<Reason: View>: View {
     /// A scene's open popover: the tile it hangs from.
     var inline: String? = nil
     @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
+    /// Off while Settings or an onboarding card stands over the board: a popover is a window of its own and would stay above it.
+    @Environment(\.isEnabled) private var enabled
     @State private var shown: String?
 
     var body: some View {
@@ -618,6 +639,7 @@ private struct BoardTilesStrip<Reason: View>: View {
             .onChange(of: tiles) { _, now in
                 if let open = shown, !now.contains(where: { $0.id == open && $0.opensPopover }) { shown = nil }
             }
+            .onChange(of: enabled) { _, on in if !on { shown = nil } }
         }
     }
 
@@ -641,6 +663,8 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
     var inline: String? = nil
     @ViewBuilder let popover: (_ close: @escaping () -> Void) -> Popover
     @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
+    /// Off while Settings or an onboarding card stands over the board: a popover is a window of its own and would stay above it.
+    @Environment(\.isEnabled) private var enabled
     /// The tile whose failed scan's reason is open.
     @State private var explaining: String?
 
@@ -670,6 +694,7 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
         .onChange(of: tiles) { _, now in
             if let open = explaining, !now.contains(where: { $0.id == open && $0.target == .reason }) { explaining = nil }
         }
+        .onChange(of: enabled) { _, on in if !on { explaining = nil } }
     }
 
     /// The first-scan question hangs from Smart Clean's tile alone.
@@ -710,6 +735,8 @@ private struct BoardSystemStrip<Popover: View>: View {
     /// A scene's open popover: the tile it hangs from, which shows the selected ring and hands its bounds to `BoardView`.
     var inline: String? = nil
     @ViewBuilder let popover: (BoardPopoverKind, _ close: @escaping () -> Void) -> Popover
+    /// Off while Settings or an onboarding card stands over the board: a popover is a window of its own and would stay above it.
+    @Environment(\.isEnabled) private var enabled
     @State private var shown: String?
 
     var body: some View {
@@ -727,6 +754,7 @@ private struct BoardSystemStrip<Popover: View>: View {
             }
             .onChange(of: asked.wrappedValue, initial: true) { openAsked(in: tiles) }
         }
+        .onChange(of: enabled) { _, on in if !on { shown = nil } }
     }
 
     /// Opens the asked popover under the first of its tiles that is shown; with all of them hidden `BoardWindow` opens the page.
@@ -807,13 +835,19 @@ struct BoardWordmark: View {
 }
 
 /// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the logo and the TinySift wordmark after the window's buttons, then the disk chip and the
-/// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment: the bar has no `Board · Agents` control.
+/// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment. With `SettingsTabSwitch` on, `Board | Settings` stands in the
+/// middle and Settings… leaves the menu (D282).
 private struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool
     let openChip: () -> Void
     let openSearch: () -> Void
     let openSettings: () -> Void
+    /// The picked tab (D282); nil draws no tabs, as with `SettingsTabSwitch` off.
+    var tab: MainWindowTab? = nil
+    /// Nothing here leaves Settings now: neither `Board` nor the chip.
+    var boardWaits = false
+    var pickTab: (MainWindowTab) -> Void = { _ in }
     /// Opens Edit Board; nil on a board with no editor (a scene of something else).
     var edit: (() -> Void)? = nil
     /// `Show Welcome`; nil leaves it out of the menu.
@@ -825,10 +859,20 @@ private struct BoardTopBar: View {
             HStack(spacing: Theme.Space.s3) {
                 BoardWordmark().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if let chip { BoardChipView(words: chip, open: openChip) }
+                if let chip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
                 LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
                     .help("More")
                     .padding(.trailing, Theme.Space.s4)
+                    // Edit Board and Search belong to the board. It keeps its room, so the chip stands still between the tabs.
+                    .opacity(tab == .settings ? 0 : 1)
+                    .disabled(tab == .settings)
+                    .accessibilityHidden(tab == .settings)
+            }
+            if let tab {
+                LookSegmented(items: MainWindowTab.allCases.map {
+                    LookSegmented<MainWindowTab>.Item(id: $0, title: $0.rawValue, enabled: $0 != .board || !boardWaits)
+                }, picked: tab, label: "Page", minWidth: BoardLayout.tabStep, compact: true, pick: pickTab)
+                    .fixedSize()
             }
         }
         .frame(height: BoardLayout.topBar)
@@ -836,8 +880,9 @@ private struct BoardTopBar: View {
 
     private var menu: [LookMenuItem] {
         [LookMenuItem(title: "Edit Board", enabled: edit != nil, action: { edit?() }),
-         LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch),
-         LookMenuItem(title: "Settings…", key: ",", action: openSettings)]
+         LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch)]
+            // With the tabs, Settings is one of them.
+            + (tab == nil ? [LookMenuItem(title: "Settings…", key: ",", action: openSettings)] : [])
             + (welcome.map { [LookMenuItem(title: "Show Welcome", enabled: $0.enabled, action: $0.start)] } ?? [])
     }
 }

@@ -329,6 +329,7 @@ import TinyEngine
     private func startMenuBar() {
         let actions = PopoverActions(
             openApp: { [weak self] id in
+                self?.state.showBoard()
                 self?.state.openFromPopover(id)
                 self?.menuBar?.openMainWindow()
             },
@@ -336,6 +337,7 @@ import TinyEngine
             quitApp: { [weak self] group in self?.quitFromPopover(group) },
             openSettings: { [weak self] in self?.openSettings() },
             openTarget: { [weak self] target in
+                self?.state.showBoard()
                 self?.state.openFromPopoverBoard(target)
                 self?.menuBar?.openMainWindow()
             })
@@ -356,7 +358,10 @@ import TinyEngine
             return placement.contentSize
         }
         // Closing the window hides it like covering it: no sampling, and the next show starts the chart again.
-        controller.onMainWindowClose = { [weak self] in self?.state.visible = false }
+        controller.onMainWindowClose = { [weak self] in
+            self?.state.visible = false
+            self?.state.mainWindowClosed()
+        }
         controller.onPopoverOpenChange = { [weak self] open in self?.state.popoverOpen = open }
         controller.menuActions = menuActions()
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
@@ -450,6 +455,7 @@ import TinyEngine
     }
 
     private func openAlertWindow(_ open: () -> Void) {
+        state.showBoard()
         open()
         mainWindowWillShow()
         menuBar?.openMainWindow()
@@ -492,6 +498,7 @@ import TinyEngine
         case .openApp: menuBar?.openMainWindow()
         case .smartClean:
             // Clean opens without scanning (RC4).
+            state.showBoard()
             state.openCleanReview()
             menuBar?.openMainWindow()
         case .settings: openSettings()
@@ -503,11 +510,14 @@ import TinyEngine
         }
     }
 
-    /// Settings in front even while the app has no window and no Dock icon (RC3).
-    private func openSettings(_ section: SettingsSection? = nil) {
-        if let section { SettingsRoute.shared.section = section }
-        NSApp.activate()
-        openSettingsAction()
+    /// Settings in front even while the app has no window and no Dock icon (RC3): the main window on its Settings tab, or Settings' own
+    /// window while `SettingsTabSwitch` is off.
+    func openSettings(_ section: SettingsSection? = nil) {
+        state.showSettings(section) {
+            NSApp.activate()
+            openSettingsAction()
+        }
+        if state.settingsShowing { menuBar?.openMainWindow() }
     }
 
     /// RC5: a login item waiting for approval goes to System Settings; a change that fails shows its words in Settings › General.
