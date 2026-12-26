@@ -13,9 +13,10 @@ import TinyEngine
         try await onlyAppCachesAreTickedByAScan()
         try await anAppIsOneRowAndItsTickTakesItsParts()
         try theAppAndItsFolderAreReadFromThePath()
-        print("PASS: 6 sandboxed and web app cache checks (the switch adds its categories and nothing else, containers read only with Full Disk "
+        try await aGroupWhoseAppsWereLeftOutNeverSaysNothing()
+        print("PASS: 7 sandboxed and web app cache checks (the switch adds its categories and nothing else, containers read only with Full Disk "
               + "Access, a scan without it says so and offers the way, shared and offline data never ticked by a scan, one row and one tick per "
-              + "app, names and folders from the path)")
+              + "app, names and folders from the path, a group whose apps were left out never said to hold nothing)")
     }
 
     private typealias T = CleanTests
@@ -104,6 +105,25 @@ import TinyEngine
                   && sheet.rows[0].heldOnlyReason == SandboxedAppsLine.onlyReason && !sheet.empty.contains { $0.id == "user-caches" }
                   && !sheet.emptySections.contains { $0.groups.contains { $0.id == "user-caches" } } && !sheet.canClean,
                   "with nothing else found the group still says what was not read: \(sheet.rows)")
+    }
+
+    private static func aGroupWhoseAppsWereLeftOutNeverSaysNothing() async throws {
+        let unread = FfiRefusedPath(path: "\(library)/Group Containers/group.net.acme/Library/Caches", reason: "it could not be read (denied)")
+        let locks = ["Notion", "Lark", "Deck"].map { FfiRefusedPath(path: "\(library)/Application Support/\($0)", reason: "it is open on Other-Mac.local") }
+        let found = [T.category("group-caches", refused: [unread, unread]), T.category("app-offline-data", refused: locks), T.category("user-logs")]
+        let (clean, _, done) = await scanned(readable: true, found)
+        defer { done() }
+        let sheet = review(clean, readable: true)
+        let reasons = Dictionary(uniqueKeysWithValues: (sheet.gap?.groups ?? []).map { ($0.id, $0.cause.reason) })
+        try check(reasons == ["group-caches": "Could not check group.net.acme", "app-offline-data": "Could not check Deck, Lark and 1 more"],
+                  "each names what it left out, once: \(reasons)")
+        try check(sheet.gap?.accessHelps == false && sheet.gap?.heldOnly == false, "Full Disk Access is on, and there is no app to quit")
+        let quiet = Set(sheet.emptySections.flatMap(\.groups).map(\.id))
+        try check(quiet.isDisjoint(with: reasons.keys) && quiet.contains("logs"), "only what was read is said to hold nothing: \(quiet)")
+        try check(SandboxAndWebCaches.couldNotCheck(["Lark", "Notion"]) == "Could not check Lark and Notion", "two are both named")
+        SandboxAndWebCachesSwitch.override = false
+        defer { SandboxAndWebCachesSwitch.override = true }
+        try check(SandboxAndWebCaches.leftOut(found).isEmpty, "a release reads as before")
     }
 
     private static func onlyAppCachesAreTickedByAScan() async throws {

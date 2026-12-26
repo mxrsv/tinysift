@@ -6,7 +6,7 @@ import TinyEngine
 // Public API
 //   SandboxAndWebCachesSwitch   on in development and canary builds only
 //   SandboxedAppsLine           the line App Caches carries when the last scan left other apps' containers alone
-//   SandboxAndWebCaches         the app an item belongs to, so the sheet lists one row per app
+//   SandboxAndWebCaches         the app an item belongs to, so the sheet lists one row per app, and the apps a scan left out
 
 /// Whether Smart Clean looks in other apps' containers and in the web profiles inside their data folders: on in development and canary
 /// builds, where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks and scenes set `override`.
@@ -63,12 +63,31 @@ enum SandboxAndWebCaches {
 
     /// The app `candidate` belongs to. Nil for a category not listed by app, a path outside those folders, or while the switch is off.
     static func app(of candidate: FfiCleanCandidate, in categoryID: String) -> App? {
-        guard SandboxAndWebCachesSwitch.isOn, listedByApp.contains(categoryID) else { return nil }
+        guard SandboxAndWebCachesSwitch.isOn, listedByApp.contains(categoryID), let folder = folder(of: candidate.path) else { return nil }
+        for case .owningApp(let name) in candidate.evidence { return App(folder: folder, name: name) }
+        return App(folder: folder, name: folder)
+    }
+
+    /// The apps, by their folders' names, whose data a scan left out of categories that offer nothing: one it could not read, or one only
+    /// a lock says is open. An app known to be open is held instead. Empty while the switch is off.
+    static func leftOut(_ categories: [FfiCleanCategory]) -> [String] {
+        guard SandboxAndWebCachesSwitch.isOn else { return [] }
+        let paths = categories.filter { listedByApp.contains($0.id) }.flatMap(\.refused).map(\.path)
+        return Set(paths.compactMap(folder(of:))).sorted()
+    }
+
+    /// `Could not check Lark, Notion and 3 more`.
+    static func couldNotCheck(_ apps: [String]) -> String {
+        let named = apps.prefix(2)
+        let more = apps.count - named.count
+        return "Could not check " + (more > 0 ? "\(named.joined(separator: ", ")) and \(more) more" : named.joined(separator: " and "))
+    }
+
+    /// The folder in one of those three that holds `path`.
+    private static func folder(of path: String) -> String? {
         for root in ["/Library/Application Support/", "/Library/Containers/", "/Library/Group Containers/"] {
-            guard let range = candidate.path.range(of: root) else { continue }
-            guard let folder = candidate.path[range.upperBound...].split(separator: "/").first.map(String.init) else { return nil }
-            for case .owningApp(let name) in candidate.evidence { return App(folder: folder, name: name) }
-            return App(folder: folder, name: folder)
+            guard let range = path.range(of: root) else { continue }
+            return path[range.upperBound...].split(separator: "/").first.map(String.init)
         }
         return nil
     }

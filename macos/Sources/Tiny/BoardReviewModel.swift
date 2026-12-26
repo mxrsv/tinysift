@@ -345,6 +345,7 @@ struct BoardReview: Equatable {
             let cause: BoardReviewGap.Cause? = switch card.reason {
             case .unread: .unread
             case .needsAccess: .needsAccess
+            case .leftOut(let apps): .leftOut(apps)
             case .held(let process): .held(app: appName(process), process: process)
             case .failed: .failed
             case .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: nil
@@ -369,7 +370,7 @@ struct BoardReview: Equatable {
             case .nothingFound, .nothingToClean: .nothing
             case .cleaned: .cleaned
             case .needsAdministrator: .administrator
-            case .unread, .needsAccess, .held, .failed: nil
+            case .unread, .needsAccess, .leftOut, .held, .failed: nil
             }
             guard let reason, !missed.contains(card.id) else { return nil }
             return (id: card.id, name: card.name, reason: reason)

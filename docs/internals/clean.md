@@ -582,7 +582,8 @@ toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or vers
 `Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
 and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
 (`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
-`SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
+`SingletonLock`), or when a process has the folder's name (`item_apps`). At scan the last
+two hold the folders under the app's name (`note_held`, a helper named by its app), and a lock alone refuses them. Browser data roots, and the paths
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the

@@ -144,6 +144,8 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case unread
         /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
         case needsAccess
+        /// It found nothing, and left these apps' data out because it could not read or check it (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         /// The scan of one of its categories failed.
         case failed
 
@@ -157,6 +159,7 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
             case .held(let app): "Quit \(appName(app)) to scan"
             case .unread: "Could not be read"
             case .needsAccess: Self.needsAccessText
+            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
             case .failed: "Scan failed"
             }
         }
@@ -282,7 +285,9 @@ enum SmartCleanCards {
         }
         if !left.isEmpty { return unread ? .unread : .nothingToClean }
         if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
-        return needsAccess(found) ? .needsAccess : .nothingFound
+        if needsAccess(found) { return .needsAccess }
+        let leftOut = SandboxAndWebCaches.leftOut(found)
+        return leftOut.isEmpty ? .nothingFound : .leftOut(leftOut)
     }
 
     /// Core left a folder out because macOS keeps it private without Full Disk Access. It is refused, not unreadable, so what else the

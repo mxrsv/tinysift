@@ -93,6 +93,8 @@ struct BoardReviewGap: Equatable {
         case partly
         /// macOS keeps Safari's folders private: what else the group holds was read (`SmartCleanCards.needsAccess`).
         case needsAccess
+        /// It offers nothing, and these apps' data could not be read or checked (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         /// Its app is open, so the scan skipped it: the app as the sheet names it, and core's process name for Quit.
         case held(app: String, process: String)
         case failed
@@ -102,8 +104,9 @@ struct BoardReviewGap: Equatable {
             case .unread: 0
             case .partly: 1
             case .needsAccess: 2
-            case .held: 3
-            case .failed: 4
+            case .leftOut: 3
+            case .held: 4
+            case .failed: 5
             }
         }
 
@@ -112,6 +115,7 @@ struct BoardReviewGap: Equatable {
             case .unread: "Could not be read"
             case .partly: "Part of it could not be read"
             case .needsAccess: SmartCleanEmptyCard.Reason.needsAccessText
+            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
             case .held(let app, _): "Quit \(app), then scan again"
             case .failed: "Scan failed"
             }

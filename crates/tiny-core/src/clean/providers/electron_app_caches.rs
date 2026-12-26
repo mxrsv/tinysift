@@ -132,8 +132,18 @@ fn in_use(open_files: &dyn OpenFiles, app: &Path) -> Option<String> {
         .map(|process| format!("a running process uses it ({process})"))
 }
 
+/// The app a Chromium helper process belongs to, by the name Chromium gives
+/// it (`Lark Helper (Renderer)`); any other process is its own.
+fn without_helper(process: &str) -> &str {
+    match process.split_once(" Helper") {
+        Some((app, kind)) if !app.is_empty() && (kind.is_empty() || kind.starts_with(" (")) => app,
+        _ => process,
+    }
+}
+
 /// Items for the folders `offered` names in each app's data folder, for the
-/// two categories that read them. A running app's are held or refused.
+/// two categories that read them. A running app's are held, or refused when only
+/// its lock says it runs.
 pub(super) fn discover_app_folders(
     open_files: &dyn OpenFiles,
     ctx: &ScanContext<'_>,
@@ -152,13 +162,22 @@ pub(super) fn discover_app_folders(
         if folders.is_empty() {
             continue;
         }
-        if let Some(name) = app_name(&app).filter(|name| ctx.known_running(name)) {
+        let named = app_name(&app).filter(|name| ctx.known_running(name));
+        // An app whose process is not called what its folder is (Lark keeps
+        // `LarkShell`) is found by what it holds.
+        let holder = match named {
+            Some(name) => Some(name.to_string()),
+            None => open_files
+                .holder_inside(&app)
+                .map(|process| without_helper(&process).to_string()),
+        };
+        if let Some(process) = holder {
             for folder in &folders {
-                ctx.note_held(folder, name);
+                ctx.note_held(folder, &process);
             }
             continue;
         }
-        if let Some(why) = in_use(open_files, &app) {
+        if let Some(why) = singleton_lock_in_use(&app) {
             ctx.note_refused(&app, why);
             continue;
         }
@@ -486,7 +505,12 @@ mod tests {
         let refused = findings.refused;
         assert!(refused[&locked].contains(&format!("pid {me}")));
         assert!(refused[&elsewhere].contains("Other-Mac.local"));
-        assert!(refused[&held].contains("Cursor Helper"));
+        assert!(!refused.contains_key(&held));
+        assert_eq!(
+            findings.held[&held.join("GPUCache")],
+            "Cursor",
+            "the app, not its helper"
+        );
         assert!(!refused.contains_key(&named));
         assert_eq!(findings.held[&named.join("GPUCache")], "Linear");
         // The same answers right before the removal.
@@ -518,6 +542,15 @@ mod tests {
         assert_eq!(offered(&items, &code), ["Code Cache", "GPUCache"]);
         assert!(offered(&items, &chrome).is_empty());
         assert!(offered(&items, &vivaldi).is_empty());
+    }
+
+    #[test]
+    fn a_helper_is_named_by_its_app() {
+        assert_eq!(without_helper("Lark Helper (Renderer)"), "Lark");
+        assert_eq!(without_helper("Lark Helper"), "Lark");
+        for own in ["Lark", "node", "Mail Helpers", " Helper"] {
+            assert_eq!(without_helper(own), own);
+        }
     }
 
     /// macOS refuses another app's folder without Full Disk Access (Discord's,

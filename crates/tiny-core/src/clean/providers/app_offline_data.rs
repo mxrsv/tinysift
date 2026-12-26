@@ -208,6 +208,24 @@ mod tests {
         assert!(provider.check_in(h, &scripts).is_err());
     }
 
+    /// Lark's process is `Lark` and its folder `LarkShell`.
+    #[test]
+    fn an_open_app_not_named_as_its_folder_is_held_with_its_name() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let cache = write(h, "LarkShell/GPUCache");
+        let copies = write(h, "LarkShell/Service Worker/CacheStorage");
+        let open = HeldPaths::new([(cache.join("data"), "Lark Helper (Renderer)".to_string())]);
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        let provider = AppOfflineData::new(Arc::new(open));
+        assert!(provider.discover_in(&ctx, h).is_empty());
+        let findings = ctx.take_findings();
+        assert_eq!(findings.held[&copies], "Lark");
+        assert!(findings.refused.is_empty());
+        assert!(provider.check_in(h, &copies).is_err());
+    }
+
     #[test]
     fn a_running_apps_copies_are_held_and_refused_right_before_removal() {
         let home = tempfile::tempdir().unwrap();

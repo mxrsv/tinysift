@@ -91,6 +91,8 @@ macOS protects other apps' containers, and since macOS 15 group containers too; 
   it only while Full Disk Access reads as observed, as the Leftovers scan does.
 - Without it, App Caches carries one line, `Sandboxed apps were not scanned`, with `Allow Full Disk Access`. No size is guessed. Parts 3
   and 4 need no new access.
+- A group that offers nothing because its apps were left out never reads `Nothing found`. An open app is held under its own name, and one
+  that could not be read or checked is named in the sheet's warning row (`Could not check Lark and Notion`).
 - `sift clean` reads the two categories only when `--category` names them, so a plain run never makes macOS ask for the terminal.
 
 ## Scan time
