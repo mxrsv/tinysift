@@ -13,8 +13,9 @@ import TinyEngine
         try await aScanThatFoundNothingIsKeptAtZero()
         try await largeFilesCountsOnlyWhatItCanMove()
         try await anOldLargeFilesTotalIsDroppedOnce()
+        try await aStoppedRescanKeepsTheTotalsDate()
         print(
-            "PASS: 6 sidebar figure checks (Large Files counts only what it can move, a total kept by an older version is dropped once, a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
+            "PASS: 7 sidebar figure checks (a stopped rescan keeps the date of the scan whose list came back, Large Files counts only what it can move, a total kept by an older version is dropped once, a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
         )
     }
 
@@ -123,6 +124,33 @@ import TinyEngine
         try check(relaunched.sidebarValue(of: .largeFiles) == nil, "a stopped scan leaves the row blank")
         let third = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
         try check(third.sidebarValue(of: .largeFiles) == nil, "and the kept total is forgotten")
+    }
+
+    /// Widget-board D289: Stop gives the earlier list back, so its kept total keeps that scan's date, never the time of Stop.
+    private static func aStoppedRescanKeepsTheTotalsDate() async throws {
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let clock = Clock(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
+        await largeFiles.use([file(1, bytes: 3 * gigabyte)])
+        await duplicates.use([
+            DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: ["/Users/alice/Movies/film.mov", "/Users/alice/Downloads/film.mov"]),
+        ])
+        let state = make(UserDefaults(suiteName: suite)!, clock: clock, storage: FakeStorageEngine(), largeFiles: largeFiles, duplicates: duplicates)
+        await state.largeFiles.scan()?.value
+        await state.duplicates.scan()?.value
+        state.recordFound()
+        let scannedAt = clock.date
+        clock.date = scannedAt.addingTimeInterval(18 * 60 * 60)
+        let rescans = [state.largeFiles.scan(), state.duplicates.scan()]
+        state.recordFound()
+        state.largeFiles.cancel()
+        state.duplicates.cancel()
+        state.recordFound()
+        for rescan in rescans { await rescan?.value }
+        for screen in [AppState.Screen.largeFiles, .duplicates] {
+            try check(state.foundTotals[screen.rawValue]?.finishedAt == scannedAt,
+                      "\(screen.rawValue) keeps its scan's date: \(String(describing: state.foundTotals[screen.rawValue]))")
+        }
     }
 
     /// Duplicates' row: nothing before its scan, what its scan found after it (one extra copy per group), and the total kept across a

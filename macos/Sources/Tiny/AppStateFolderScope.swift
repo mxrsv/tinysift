@@ -121,8 +121,7 @@ extension AppState {
         } else {
             boardShowFolderSheet(.largeFiles)
         }
-        largeFilesFolderScan = files.scan(in: path)
-        return largeFilesFolderScan
+        return files.scan(in: path)
     }
 
     /// ✕ on Large Files' chip (FS8): the folder's list, picks and Undo go, and the page shows the whole home's list as it was left, with
@@ -131,10 +130,9 @@ extension AppState {
     func leaveLargeFilesFolder() {
         guard let folder = largeFilesFolder, !folder.files.holdsFolderPage else { return }
         cancelQueuedScan(.largeFiles)
-        let stopping = folder.files.isScanning ? largeFilesFolderScan : nil
+        let stopping = folder.files.scanInCore
         folder.files.cancel()
         largeFilesFolder = nil
-        largeFilesFolderScan = nil
         if let stopping {
             largeFilesFolderLeaving = stopping
             Task { [weak self] in

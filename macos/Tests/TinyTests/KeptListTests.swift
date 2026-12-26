@@ -270,6 +270,16 @@ import TinyEngine
         await scan?.value
         state.recordFound()
         try check(exists(rig.store.file(.duplicates)) && !exists(rig.store.file(.largeFiles)), "a new scan keeps its own list again")
+        // Reset while a scan runs over a list, then Stop: the list is back on the page, and nothing of it is stored again.
+        await rig.scanEverything(state)
+        let stopped = state.largeFiles.scan()
+        state.recordFound()
+        state.forgetKeptLists()
+        state.largeFiles.cancel()
+        await stopped?.value
+        state.recordFound()
+        try check(state.largeFiles.phase == .found && state.foundTotals[Screen.largeFiles.rawValue] == nil && !exists(rig.store.file(.largeFiles)),
+                  "a list Stop gives back after Reset stays deleted")
         try check(AppSettings.resetCopy(namesLook: false).message.contains("The lists kept from your last scans are deleted."), "Reset's question says so")
     }
 
@@ -373,7 +383,11 @@ import TinyEngine
         await rig.largeFiles.failScan(FfiError.Cancelled)
         await state.largeFiles.scan()?.value
         state.recordFound()
-        try check(state.foundTotals[Screen.largeFiles.rawValue] == nil, "and a stopped scan forgets the figure")
+        try check(state.foundTotals[Screen.largeFiles.rawValue] != nil, "a stopped scan gives this session's list back with its figure (D289)")
+        let next = rig.launch()
+        await next.largeFiles.scan()?.value
+        next.recordFound()
+        try check(next.foundTotals[Screen.largeFiles.rawValue] == nil, "and with no list to give back it forgets the figure")
         try check(!AppSettings.resetCopy(namesLook: false).message.contains("lists kept"), "Reset names no lists")
     }
 }

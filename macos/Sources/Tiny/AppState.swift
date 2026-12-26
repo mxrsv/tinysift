@@ -403,7 +403,6 @@ final class AppState {
     @ObservationIgnored var folderDiscard: Task<Void, Never>?
     /// The running folder scan of each page, for the work that must wait for it to end in core.
     @ObservationIgnored var smartCleanFolderScan: Task<Void, Never>?
-    @ObservationIgnored var largeFilesFolderScan: Task<Void, Never>?
     @ObservationIgnored var duplicatesFolderScan: Task<Void, Never>?
     /// A folder's Smart Clean state left with ✕ while it scanned: core holds Smart Clean's scan slot until that scan ends, when its
     /// `phase` leaves `.scanning`.

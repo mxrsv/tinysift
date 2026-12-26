@@ -296,6 +296,16 @@ import TinyEngine
         try check(state.openLargeFiles(folder: folderPath, fromStorage: false) == nil && state.largeFilesFolder == nil,
                   "Find Large Files Here and the rows start nothing then")
         await scan?.value
+        // A folder left right after Stop on its Scan Again: core still ends that scan, so the slot stays held until it has.
+        await state.openLargeFiles(folder: folderPath, fromStorage: false)?.value
+        let files = try unwrap(state.largeFilesFolder?.files)
+        let rescan = files.scan()
+        files.cancel()
+        try check(rescan != nil && files.phase == .found, "Stop gives the folder's list back")
+        state.leaveLargeFilesFolder()
+        try check(state.largeFilesFolder == nil && state.largeFilesFolderBusy, "the folder is gone and its scan still holds the slot")
+        await rescan?.value
+        try await waitUntil("the slot is free once core has ended the scan") { !state.largeFilesFolderBusy }
     }
 
     // MARK: Rig
