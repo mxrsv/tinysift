@@ -165,6 +165,10 @@ struct BoardReview: Equatable {
     /// While a scan runs with nothing to list yet, its place and count, as Smart Clean's tile draws them (D153); nil before core's first
     /// count, when the body says `Scanning…` over an empty bar.
     var scan: SmartCleanScanLine?
+    /// While a scan runs with nothing of an earlier one to list: every group and where it stands (D280); nil with its switch off.
+    var scanList: SmartCleanScanList?
+    /// While a scan runs over an earlier one's groups, its place and count (D281); nil with the switch off or before core's first count.
+    var rescan: SmartCleanScanLine?
     /// `scanned 2 days ago`; nil for a folder's Smart Clean, which keeps no scan.
     var age: String?
     /// The figure over the list (D254); nil when no group is listed.
@@ -188,8 +192,8 @@ struct BoardReview: Equatable {
     var releasedCaption: String { afterStop(subtitle) ?? subtitle }
 
     /// The whole Mac's sheet before its first results stands on its own body, with its button there: no footer, no schedule
-    /// (`ScanInSheetSwitch`). A folder's keeps the released drawing.
-    var standsAlone: Bool { ScanInSheetSwitch.isOn && folder == nil && (body == .never || body == .scanning) }
+    /// (`ScanInSheetSwitch`). A folder's keeps the released drawing, and a scan that lists its groups (D280) is a list.
+    var standsAlone: Bool { ScanInSheetSwitch.isOn && folder == nil && (body == .never || body == .scanning && scanList == nil) }
     /// The header's words over that body: only a stop, which the body does not say, or where it stands.
     var aloneCaption: String { stopped ? Self.scanStopped : body == .scanning ? BoardTileContent.scanning : BoardTools.notScannedYet }
     /// `Scanning Xcode`, or `Scanning…` before core names a place.
@@ -221,7 +225,7 @@ struct BoardReview: Equatable {
     /// scan's own title (FS9).
     var scanWords: String { folder != nil ? FolderScopeCopy.scanningTitle : BoardClean.scanningCaption(scan) }
     /// The scanning body's bar: places checked of the places the scan names (D34, D153); 0 before core's first count.
-    var scanShare: Double { scan.map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
+    var scanShare: Double { (scan ?? rescan).map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
 
     /// The row the sheet scrolls to as it opens: none at the top, a group's own row.
     func row(for focus: BoardReviewFocus) -> String? {
@@ -293,6 +297,7 @@ struct BoardReview: Equatable {
                 review.scanning = scanning
                 // `scanTracker` is not observed; the sheet's host reads `progress` so each of core's updates redraws it.
                 review.scan = scanning && clean.progress != nil ? clean.scanTracker.line : nil
+                review.scanList = scanning ? SmartCleanScanList.of(clean) : nil
                 review.empty = scanning ? [] : results.empty
                 if !scanning { review.readGaps(results, clean: clean, appName: appName) }
                 review.manual = scanning ? [] : SmartCleanManual.lines(clean: clean, xcode: xcode)
@@ -309,6 +314,7 @@ struct BoardReview: Equatable {
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
+            if scanning, SmartCleanScanListSwitch.isOn, clean.progress != nil { review.rescan = clean.scanTracker.line }
             if HeldCachesSwitch.isOn {
                 // The lines say what the one over the list did (A1).
                 review.heldLine = nil
