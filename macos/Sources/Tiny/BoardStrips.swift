@@ -268,12 +268,18 @@ struct BoardTools: Equatable {
         case unavailable(String)
     }
 
-    /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol.
-    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String, now: Date) {
+    /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol. `runs`: the tools at
+    /// work now (`AppState.boardRuns`), whose tiles say so in place of their standing (D282).
+    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String,
+         runs: [AppState.Screen: BoardRun] = [:], now: Date) {
         var tiles: [BoardTileContent] = []
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
-                if let docker { tiles.append(Self.docker(docker, app: dockerApp)) }
+                if var tile = docker.map({ Self.docker($0, app: dockerApp) }) {
+                    tile.barLane = RunningStatesSwitch.isOn
+                    if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
+                    tiles.append(tile)
+                }
                 continue
             }
             var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: .symbol(screen.icon),
@@ -339,6 +345,8 @@ struct BoardTools: Equatable {
                     tile.caption = Self.notScannedYet
                 }
             }
+            tile.barLane = RunningStatesSwitch.isOn
+            if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
             tiles.append(tile)
         }
         projects = tiles.first { $0.id == AppState.Screen.projects.rawValue }

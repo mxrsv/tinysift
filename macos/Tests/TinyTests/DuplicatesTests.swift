@@ -19,10 +19,11 @@ import TinyEngine
         try await theConfirmationListsTheKeepersAndTheHeroFigure()
         try await aMoveReportsSkippedGroupsAndUndoPutsCopiesBack()
         try await stopKeepsThePreviousList()
+        try await aRescanKeepsTheListToLookAt()
         try await scanFailuresAndEmptyResults()
         try await aFolderScanKeepsTheHomeList()
         print(
-            "PASS: 10 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list, busy and empty, folder scope)"
+            "PASS: 11 Duplicates checks (the sidebar row shows a scan and a failure while another page is open, no scan on init, keeper and reason before any tick, keeper switch leaves the old keeper unticked, group and copy ticks, clone family together, chips with Select all and hidden ticks, confirmation keepers and figure, skipped groups and Undo, Stop keeps the list and Undo waits for core, a rescan keeps the list to look at, busy and empty, folder scope)"
         )
     }
 
@@ -272,8 +273,17 @@ import TinyEngine
         let rescan = state.scan()
         try check(state.phase == .scanning && state.groups.map(\.id) == ["a"], "a scan keeps the list on screen until it answers")
         state.cancel()
+        try check(state.phase == .results && state.scanBlocked && state.scanInCore != nil, "and holds core's slot until core has ended the scan")
         await rescan?.value
-        try check(state.phase == .results && state.groups.map(\.id) == ["a"], "Stop puts the previous list back (R10)")
+        try check(state.phase == .results && state.groups.map(\.id) == ["a"] && !state.scanBlocked, "Stop puts the previous list back (R10)")
+        // Stop that reaches core after it finished: core holds only the new list, so the page shows that one.
+        await rig.engine.resumeScans()
+        await rig.engine.use([spec("b", "photo", 40)])
+        await rig.engine.finishDespiteStop()
+        let late = state.scan()
+        state.cancel()
+        await late?.value
+        try check(state.phase == .results && state.groups.map(\.id) == ["b"] && !state.scanBlocked, "the page shows the list core holds: \(state.groups.map(\.id))")
         let fresh = await make([spec("a", "video", 900)])
         defer { fresh.cleanup() }
         await fresh.engine.stallScans()
@@ -281,6 +291,32 @@ import TinyEngine
         fresh.state.cancel()
         await first?.value
         try check(fresh.state.phase == .notScanned, "a first scan stopped goes back to not scanned")
+    }
+
+    /// D283: while a scan runs again the sheet keeps the earlier groups to look at, with their ticks locked; a failure keeps them too.
+    private static func aRescanKeepsTheListToLookAt() async throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        let rig = await make([spec("a", "video", 900)])
+        defer { rig.cleanup() }
+        let state = rig.state
+        await state.scan()?.value
+        state.toggleGroup("a")
+        await rig.engine.stallScans()
+        let rescan = state.scan()
+        try check(state.keepsList && BoardDuplicatesSheet.lists(state) && state.rescan?.words.hasPrefix("Scanning again") == true, "the groups stay under one line")
+        state.toggleGroup("a")
+        let sheet = BoardDuplicatesSheet.make(page: state, folder: nil, now: Date())
+        try check(state.group("a")?.isTicked == true && !state.canMove && sheet.footerWords == CleanCopy.waitForScan && !sheet.caption.contains("scanning"),
+                  "ticked as they were, and the footer says what Move waits for: \(sheet.caption), \(sheet.footerWords)")
+        state.cancel()
+        await rescan?.value
+        try check(state.phase == .results && !state.keepsList && state.canMove, "Stop gives the list back to act on")
+        await rig.engine.resumeScans()
+        await rig.engine.failScan(.Unsupported(detail: "The disk went away"))
+        await state.scan()?.value
+        try check(state.phase == .results && state.groups.map(\.id) == ["a"] && state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
+                  "a failed scan keeps the list and says so: \(state.phase)")
     }
 
     private static func scanFailuresAndEmptyResults() async throws {
@@ -359,6 +395,9 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     /// The next scans wait for Stop.
     func stallScans() { stalls = true }
     func resumeScans() { stalls = false }
+    private var finishesDespiteStop = false
+    /// The next scans have finished in core when Stop reaches them.
+    func finishDespiteStop() { finishesDespiteStop = true }
     /// The keeper of `group` changes before the move: every copy of it is skipped as core's must_remain check does.
     func keeperChanges(in group: String) { keeperChangedGroups.insert(group) }
     func movesOnlyOneLink(in group: String) { partlyMoved.insert(group) }
@@ -400,7 +439,7 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         report("read", 300, 300)
         repeat {
             try await Task.sleep(nanoseconds: 20_000_000)
-            if token.isCancelled() { throw FfiError.Cancelled }
+            if token.isCancelled(), !finishesDespiteStop { throw FfiError.Cancelled }
         } while stalls
         if let scanError { throw scanError }
         let groups = specs.map { spec in

@@ -62,6 +62,7 @@ struct BoardDuplicatesSheetView: View {
                 }
             }
             if let result = BoardDuplicatesSheet.Result.of(page, finder: finder) { resultLine(result) }
+            if let rescan = page.rescan { BoardToolRescan(rescan: rescan) }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
                     if let review = actions.reviewPermissions { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: review) }
@@ -75,7 +76,8 @@ struct BoardDuplicatesSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(page.keepsList)
+                list.boardKept(page.keepsList)
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
                                 action: actions.move) { EmptyView() }
             } else {

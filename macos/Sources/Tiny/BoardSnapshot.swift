@@ -10,6 +10,7 @@ import TinyEngine
 /// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
+/// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D282).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), a third limit running low, at the minimum width, where AGENTS wraps below SYSTEM (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -20,7 +21,7 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardRunning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
@@ -59,6 +60,7 @@ extension Main {
             case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
+            case .boardRunning: BoardFixture.running()
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
@@ -217,6 +219,20 @@ extension BoardFixture {
                                    pills: pills, cleaning: BoardClean.Cleaning(processed: CleanFigure.amount(4_210_000_000, mark: .exact), caption: "Cleaning… 3 of 12 · 25%", level: 0.25,
                                                                  stopHeld: false),
                                    now: now)
+        return content
+    }
+
+    /// `board-running`: tools at work, with a bar where the total is known (D282).
+    static func running() -> BoardContent {
+        var content = busy()
+        let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5), sampling: false,
+                                     awaitsDisk: false, measuring: BoardRun(caption: BoardDiskSheet.measuringWords(walk), short: "Measuring", share: 0.14))
+        content.tools = BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
+                                                          .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
+                                   docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
+                                   runs: [.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .duplicates: .puttingBack,
+                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], now: now)
         return content
     }
 

@@ -34,6 +34,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case browserAIModel = "TinyDevBrowserAIModel"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
+    /// What a tool does while it works, on its board tile and over its sheet's list (`RunningStatesSwitch`).
+    case runningStates = "TinyDevRunningStates"
 
     var id: String { rawValue }
 
@@ -54,6 +56,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
+        case .runningStates: "Running Work on Tiles and Lists"
         }
     }
 }

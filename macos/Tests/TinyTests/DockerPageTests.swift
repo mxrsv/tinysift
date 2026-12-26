@@ -16,7 +16,8 @@ import TinyEngine
         try setsOldImagesApart()
         try listsEveryBuildersCacheAsCache()
         try await ticksAgainOnlyWhatWasPicked()
-        print("PASS: 9 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures, old images by their last pull or build, builders' caches under Build cache, only picked objects ticked again after a failed run)")
+        try await aRescanKeepsTheListToLookAt()
+        print("PASS: 10 Docker page checks (starting ticks, locks, the empty untagged row, volumes named, only ticked objects after a yes, unsized and ceiling figures, old images by their last pull or build, builders' caches under Build cache, only picked objects ticked again after a failed run, a rescan keeps the list to look at)")
     }
 
     private static func row(_ id: String, _ ticks: Set<String> = []) -> DockerModel.Row? {
@@ -131,6 +132,31 @@ import TinyEngine
         try check(grown == start.union(["v:es-data"]), "a row that holds more than was picked is not: \(grown)")
         let other = try await ticks { $0.engine = "another" }
         try check(other == start, "nor anything on another engine: \(other)")
+    }
+
+    /// D283: Scan Again keeps the list with its ticks until the engine answers, and nothing can be ticked or removed meanwhile.
+    private static func aRescanKeepsTheListToLookAt() async throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: markers) }
+        let actions = ActionState(terminate: { _, _ in throw CancellationError() }, quitApp: { _ in fatalError() },
+                                  marker: InFlightMarker(directory: markers))
+        let state = DockerState(engine: ScansThenFails([report]), actions: actions)
+        let first = state.scan()
+        try check(!state.keepsList && state.report == nil, "a first scan has no list to keep")
+        await first?.value
+        let ticks = state.ticks, scannedAt = state.scannedAt
+        let rescan = state.scan()
+        state.toggle("v:es-data")
+        state.toggle(kind: .images)
+        try check(state.keepsList && state.report != nil && state.ticks == ticks && state.scannedAt == scannedAt, "the list, its ticks and its date stay")
+        let sheet = BoardDockerSheet.make(docker: state, now: Date())
+        guard case .list(let list) = sheet.body else { throw CheckFailure(message: "the sheet keeps its list") }
+        try check(sheet.caption.contains("scanned") && list.footer.words == CleanCopy.waitForScan && !list.footer.enabled, "dated, and the footer waits: \(sheet.caption)")
+        try check(state.remove(state.picked, generation: 1) == nil, "a dialog left open removes nothing")
+        await rescan?.value
+        try check(!state.keepsList && state.ticks == ticks && state.cleanHeld == nil, "the new list takes over")
     }
 
     private static func removesOnlyWhatIsTickedAfterAYes() async throws {

@@ -83,7 +83,9 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         }
         let held = cleanHeld(browsers: browsers, page: page, profile: nil, refusal: refusal)
         let words: String
-        if let held {
+        if browsers.keepsList {
+            words = CleanCopy.waitForScan
+        } else if let held {
             words = held
         } else if plan.isEmpty {
             words = nothing && !browsers.isScanning ? empty : nothingSelected
@@ -125,13 +127,14 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let count = page.groups.count
         let scope = count == 0 ? nil : "\(count) \(count == 1 ? "browser" : "browsers")"
         let age: String
+        let scanned = browsers.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         switch browsers.phase {
         case .idle:
             age = BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
-        case .scanning: age = "scanning…"
+        case .scanning: age = browsers.keepsList ? scanned : "scanning…"
         case .failed: age = "scan failed"
         case .ready:
-            age = browsers.isScanning ? "scanning…" : browsers.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
+            age = browsers.isScanning && !browsers.keepsList ? "scanning…" : scanned
         }
         return [scope, age].compactMap { $0 }.joined(separator: " · ")
     }
@@ -311,6 +314,9 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             if let run = browsers.runNotice {
                 return Result(mark: .running, title: run.title, detail: nil,
                               actions: [.stop(title: run.stopTitle, enabled: run.canStop, help: run.stopHelp)], dismissable: false)
+            }
+            if RunningStatesSwitch.isOn, browsers.cleaning {
+                return Result(mark: .running, title: BoardRun.puttingBack.caption, detail: nil, actions: [], dismissable: false)
             }
             guard let notice = browsers.notice else { return nil }
             let free = !browsers.isWorking && !browsers.actions.isRunning

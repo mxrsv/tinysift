@@ -124,7 +124,9 @@ final class ProjectsState {
     }
 
     /// The ticked project folders: Clean's selection inside the shown projects, never a kept, held or folded one.
-    var ticked: Set<String> { clean.selection.intersection(shownCandidateIDs).subtracting(clean.goneIDs) }
+    /// While a scan runs under the kept list they stay as they were at its start: Clean's own start selection stands for a moment before
+    /// the new list's.
+    var ticked: Set<String> { (keepsList ? keptSelection : clean.selection).intersection(shownCandidateIDs).subtracting(clean.goneIDs) }
 
     /// The worktrees that can be ticked here now: listed, under a project row, not locked.
     private var tickable: [String: ProjectsModel.Attached] {
@@ -151,6 +153,16 @@ final class ProjectsState {
         ProjectsModel.hiddenWorktreePicks(shownProjects, filter: filter, worktrees: attached, tickedWorktrees: tickedWorktrees)
     }
     var isScanning: Bool { phase == .scanning }
+    /// The running scan keeps the last list on the sheet, to look at only, until its own is grouped (D283).
+    private(set) var keepsList = false
+    @ObservationIgnored private var keptSelection: Set<String> = []
+
+    /// A scan ended with no list of its own while the last one stands: that one is back, and a failure says why on its line.
+    private func keepList(failure: String? = nil) {
+        if keepsList, let failure { problem = LargeFilesState.rescanFailed(failure) }
+        keepsList = false
+        phase = .ready
+    }
     var selectedProject: FfiProject? { projects.first { $0.root == selected } }
 
     // MARK: Scan
@@ -162,9 +174,12 @@ final class ProjectsState {
         guard phase != .scanning, !cleaning else { return nil }
         // A scoped hand scan: `group` sets the start ticks (a `selecting: false` scan would leave Clean's start for later, which once
         // ticked every project's output).
+        let kept = clean.selection
         guard let task = clean.scan(categoryIDs: Self.categoryIDs) else { return nil }
         generation += 1
         let mine = generation
+        keptSelection = kept
+        keepsList = RunningStatesSwitch.isOn && phase == .ready && !projects.isEmpty
         phase = .scanning
         asking = nil
         clearResult()
@@ -176,9 +191,10 @@ final class ProjectsState {
                 await group(generation: mine)
             } else if clean.scanCancelled {
                 // The person's Stop is not a failure: the page goes back to what it showed before.
-                phase = projects.isEmpty ? .idle : .ready
+                if projects.isEmpty { phase = .idle } else { keepList() }
             } else {
-                phase = projects.isEmpty ? .failed(clean.error?.message ?? CleanCopy.scanStoppedMessage) : .ready
+                let failure = clean.error?.message ?? CleanCopy.scanStoppedMessage
+                if projects.isEmpty { phase = .failed(failure) } else { keepList(failure: failure) }
             }
             await listing?.value
         }
@@ -267,11 +283,14 @@ final class ProjectsState {
             // D15: a scan ticks no worktree.
             setWorktreeTicks([:])
             if selected.map({ root in !found.contains { $0.root == root } }) == true { selected = nil }
+            keepsList = false
             phase = .ready
         } catch {
             guard generation == mine else { return }
             if case .Cancelled? = error as? FfiError {
-                phase = projects.isEmpty ? .idle : .ready
+                if projects.isEmpty { phase = .idle } else { keepList() }
+            } else if keepsList {
+                keepList(failure: CleanCopy.error(error, during: .scan).message)
             } else {
                 phase = .failed(CleanCopy.error(error, during: .scan).message)
             }
@@ -289,7 +308,7 @@ final class ProjectsState {
     /// The ticks wait while the Clean runs and while its preview loads (release 0.17 B11): a tick then drops that preview, no dialog
     /// appears, and the press puts the build-output ticks from before it back, so a folder just unticked would be ticked again. They wait
     /// too while a pressed Move asks git about its worktrees: its dialog lists the ones ticked at the press.
-    var ticksLocked: Bool { cleaning || clean.previewLoading || asking != nil }
+    var ticksLocked: Bool { cleaning || isScanning || clean.previewLoading || asking != nil }
 
     private var canTick: Bool { phase == .ready && !ticksLocked }
 

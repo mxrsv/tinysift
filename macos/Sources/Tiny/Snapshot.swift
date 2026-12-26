@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardRunning = "board-running"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
@@ -88,7 +89,8 @@ extension Main {
              boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
-             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
+             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesRescanning = "board-large-files-rescanning",
+             boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
              boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesLeftOut = "board-large-files-left-out",
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",

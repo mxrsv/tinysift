@@ -165,6 +165,9 @@ final class BrowsersState {
     /// A scan pressed on this page runs: core's Browsers scan or the Clean scan of its categories (status-display SR1).
     var ownScanRunning: Bool { ownScan != nil }
 
+    /// This page's own scan runs over the last report, which the sheet keeps to look at only (D283).
+    var keepsList: Bool { RunningStatesSwitch.isOn && report != nil && (ownScanRunning || phase == .scanning) }
+
     /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
@@ -173,7 +176,7 @@ final class BrowsersState {
     var settledProfiles: [BrowserProfileModel] { settledPage.profiles }
 
     /// `page` as the last finished scans left it: a category another page is scanning reads its last result, not `.scanning`.
-    private var settledPage: BrowsersPageModel {
+    var settledPage: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: false, categories: clean.categories, state: settledState,
                                 basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
     }
@@ -204,7 +207,8 @@ final class BrowsersState {
         scanning = ""
         reading = nil
         // Undo of a privacy write lasts until the next scan (B25); the new counts are core's.
-        session = BrowsersPageModel.Session()
+        // A kept list keeps what the last Clean took from it until the new report shows.
+        if !keepsList { session = BrowsersPageModel.Session() }
         notice = nil
         unfinishedUndo = false
         let probe = safariData
@@ -215,7 +219,10 @@ final class BrowsersState {
                 let found = try await engine.browsersScan(token: token, progress: relay)
                 guard operation == id else { return }
                 // Before the report shows, so Safari never reads as readable for a moment.
-                if case .blocked = await safariAccess.value { session.noAccess.insert(.safari) }
+                var next = BrowsersPageModel.Session()
+                if case .blocked = await safariAccess.value { next.noAccess.insert(.safari) }
+                guard operation == id else { return }
+                session = next
                 report = found
                 scannedAt = now()
                 phase = .ready

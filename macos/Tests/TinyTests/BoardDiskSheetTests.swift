@@ -16,8 +16,9 @@ import TinyEngine
         try folderLevelWalksAndFilters()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
+        try measuringAgainKeepsTheMeasurement()
         try aMeasurementFromBeforeTheCleanSaysSo()
-        print("PASS: 11 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean)")
+        print("PASS: 12 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, measuring again over the last one, a measurement from before the clean)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -261,6 +262,24 @@ import TinyEngine
         let counting = BoardDiskSheet(inputs: measuring, apps: apps)
         try check(counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
                   "before the volume's count is known there is no share, so no bar: \(counting.body)")
+    }
+
+    /// D283: Measure Again keeps the last measurement on the sheet, dated, with the walk's line and bar over it.
+    private static func measuringAgainKeepsTheMeasurement() throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        var again = inputs()
+        let settled = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
+        again.measuring = true
+        again.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        let sheet = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
+        try check(sheet.level == .group(.developer) && sheet.body == settled.body && sheet.free == settled.free && sheet.status == "Measured 2 days ago",
+                  "the level, its rows, the figures and the age stay: \(sheet.status)")
+        try check(sheet.measure == .stop && sheet.rescan == BoardRescan(words: "Measuring again · \(LookDiskRows.walked(again.progress!))", share: 1_300_000.0 / 9_500_000.0),
+                  "Stop, and the walk over the list: \(String(describing: sheet.rescan))")
+        var first = inputs(report: nil)
+        first.measuring = true
+        try check(BoardDiskSheet(inputs: first, apps: apps).rescan == nil, "a first measurement has nothing to keep")
     }
 
     /// D159: opened after a clean whose report stands, the sheet measures nothing; a measurement from before that clean says so in place of

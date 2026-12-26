@@ -172,8 +172,7 @@ extension AppState {
         }
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
         boardShowFolderSheet(.duplicates)
-        duplicatesFolderScan = state.scan(in: path)
-        return duplicatesFolderScan
+        return state.scan(in: path)
     }
 
     /// ✕ on Duplicates' folder chip: the folder's list, ticks and Undo go, and the page shows the whole home's list as it was left, with
@@ -181,10 +180,9 @@ extension AppState {
     /// confirmation keeps the folder.
     func leaveDuplicatesFolder() {
         guard let folder = duplicatesFolder, !folder.state.holdsFolderPage else { return }
-        let stopping = folder.state.isScanning ? duplicatesFolderScan : nil
+        let stopping = folder.state.scanInCore
         folder.state.cancel()
         duplicatesFolder = nil
-        duplicatesFolderScan = nil
         if let stopping {
             duplicatesFolderLeaving = stopping
             Task { [weak self] in

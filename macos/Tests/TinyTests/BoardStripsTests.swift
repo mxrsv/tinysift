@@ -20,10 +20,49 @@ import TinyEngine
         try aToolWithNoFigureIsADoor()
         try aFirstScanSaysWhatToPress()
         try theLoginItemsTileCountsItemsOn()
-        print("PASS: 14 board strip checks (the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
+        try aToolAtWorkSaysSo()
+        print("PASS: 15 board strip checks (a tool at work says so on its tile, the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
+
+    private static func unwrap(_ tile: BoardTileContent?) throws -> BoardTileContent {
+        guard let tile else { throw CheckFailure(message: "the tile stands on the board") }
+        return tile
+    }
+
+    /// D282: a tool that cleans, moves or puts back says it on its tile, with a bar only where the total is known; the Disk measuring
+    /// keeps its live figure undimmed.
+    private static func aToolAtWorkSaysSo() throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        let found = BoardTools.Found(page: .found(FoundTotal(bytes: 8_400_000_000, mark: .exact)), kept: nil)
+        func tools(_ runs: [AppState.Screen: BoardRun]) -> BoardTools {
+            BoardTools(listed: [.largeFiles, .duplicates, .projects], found: [.largeFiles: found, .duplicates: found, .projects: found], docker: nil,
+                       largeFilesFloor: "100 MB", runs: runs, now: now)
+        }
+        let moving = BoardRun.counted(BoardRun.moving, separator: " ", done: 2, of: 3)
+        let shown = tools([.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .largeFiles: moving, .duplicates: .puttingBack])
+        let projects = try unwrap(shown.projects)
+        try check(projects.dimmed && projects.captionText == "Cleaning · 3 of 12" && projects.progress == 0.25 && projects.target == .screen(.projects),
+                  "Projects counts its Clean over a bar and opens its sheet: \(projects)")
+        try check(!projects.hasRoundButton, "with no Stop of its own, so the bar takes the tile's width")
+        let large = try unwrap(shown.tiles.first { $0.id == AppState.Screen.largeFiles.rawValue })
+        try check(large.captionText == "Moving 2 of 3" && large.shortCaption == "2 of 3", "Large Files counts its move: \(large)")
+        let back = try unwrap(shown.tiles.first { $0.id == AppState.Screen.duplicates.rawValue })
+        try check(back.captionText == "Putting back…" && back.progress == nil, "an Undo has no count, so no bar: \(back)")
+        let idle = try unwrap(tools([:]).projects)
+        try check(!idle.dimmed && idle.progress == nil, "and an idle tool reads as before")
+        try check(BoardRun.counted(BoardRun.moving, done: 0, of: 0).share == nil && BoardRun.counted(BoardRun.moving, done: 9, of: 3).share == 1,
+                  "no total draws no bar, and a count never passes its total")
+        let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 69_500_000_000)
+        func disk(_ run: BoardRun?) -> BoardTileContent {
+            BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, measuring: run).disk
+        }
+        let measuring = disk(BoardRun(caption: "Measuring · 1.3M of 9.5M files", short: "Measuring", share: 0.14))
+        try check(measuring.figure == disk(nil).figure && !measuring.dimmed && measuring.progress == 0.14 && measuring.captionText.hasPrefix("Measuring"),
+                  "the Disk keeps its figure while it measures: \(measuring)")
+    }
 
     /// AC5, D258: Smart Clean is one 2x tile whose figure is every found group's sum; its groups are in its Review.
     private static func smartCleanShowsTheFoundTotal() throws {

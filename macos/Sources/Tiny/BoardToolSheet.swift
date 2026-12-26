@@ -785,6 +785,36 @@ struct BoardToolResult: View {
     }
 }
 
+/// The one line over a list kept from the last scan while the next one runs (D283): what the scan is through, and a bar where the total is
+/// known. Stop is the header's.
+struct BoardToolRescan: View {
+    let rescan: BoardRescan
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.Space.s3) {
+                ProgressView().progressViewStyle(.circular).controlSize(.small)
+                    .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+                Text(rescan.words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetButton, alignment: .leading)
+            }
+            if let share = rescan.share { BoardBar(share: share).padding(.bottom, Theme.Space.s1) }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, Theme.Space.s3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rescan.words)
+    }
+}
+
+extension View {
+    /// A list from the last scan while the next one runs: dimmed as a kept figure is, still to scroll and open.
+    func boardKept(_ kept: Bool) -> some View { opacity(kept ? Theme.Look.Board.dimmedFigure : 1) }
+}
+
 /// A warning under the header (a folder that could not be read, a move held): the orange line triangle, a sentence that wraps, and the
 /// tool's own buttons.
 struct BoardToolNotice<Actions: View>: View {

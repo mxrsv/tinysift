@@ -231,6 +231,11 @@ only with Full Disk Access, and without it nothing can be moved. An app on a dri
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
+In development and canary builds only, a tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
+**Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
+Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes
+([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
+
 Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
 projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
 size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names

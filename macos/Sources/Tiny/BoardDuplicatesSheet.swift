@@ -50,7 +50,8 @@ import TinyEngine
     static func lists(_ page: DuplicatesState) -> Bool {
         switch page.phase {
         case .results, .confirming, .moving, .done: !page.groups.isEmpty
-        case .notScanned, .scanning, .empty, .failed: false
+        case .scanning: page.keepsList
+        case .notScanned, .empty, .failed: false
         }
     }
 
@@ -64,7 +65,9 @@ import TinyEngine
         let whole = page.groups.reduce(UInt64(0)) { $0 &+ ($1.isTicked ? $1.frees : $1.extra) }
         let moving = page.phase == .moving
         var waiting: String?
-        if !page.isWorking, !moving, page.phase != .confirming {
+        if page.keepsList {
+            waiting = CleanCopy.waitForScan
+        } else if !page.isWorking, !moving, page.phase != .confirming {
             if let scan = page.scanElsewhere() {
                 waiting = ActionCopy.waitsForScan(scan)
             } else if page.scanBlocked {
@@ -96,9 +99,9 @@ import TinyEngine
     static func age(_ page: DuplicatesState, now: Date, saved: CleanLastScan? = nil) -> String {
         switch page.phase {
         case .notScanned: saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
-        case .scanning: "scanning…"
+        case .scanning where !page.keepsList: "scanning…"
         case .failed(let message): message == DuplicatesCopy.busyMessage ? "another operation is running" : "scan failed"
-        case .empty, .results, .confirming, .moving, .done:
+        case .scanning, .empty, .results, .confirming, .moving, .done:
             page.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         }
     }
@@ -304,6 +307,9 @@ import TinyEngine
             if page.isScanning { return nil }
             if page.phase == .moving {
                 return Result(mark: .running, title: movingLine(page), actions: [.stop(enabled: !page.stopping)], dismissable: false)
+            }
+            if RunningStatesSwitch.isOn, page.holdsActionGuard {
+                return Result(mark: .running, title: BoardRun.puttingBack.caption, actions: [], dismissable: false)
             }
             let run = page.lastRun
             let settled = page.phase != .confirming

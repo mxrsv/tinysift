@@ -43,6 +43,7 @@ struct BoardDockerSheetView: View {
             switch sheet.body {
             case .list(let list):
                 if let result = list.result { resultLine(result) }
+                if let rescan = docker.rescan { BoardToolRescan(rescan: rescan) }
                 if let problem = list.problem {
                     BoardToolNotice(text: problem) { EmptyView() }
                 }
@@ -50,7 +51,8 @@ struct BoardDockerSheetView: View {
                                  showsBar: list.summary.showsBar, note: list.summary.disk, spoken: list.summary.spoken)
                     .padding(.horizontal, BoardLayout.sheetInset)
                     .padding(.bottom, Theme.Space.s3)
-                groups(list.groups)
+                    .boardKept(docker.keepsList)
+                groups(list.groups).boardKept(docker.keepsList)
                 footer(list.footer)
             case .message(let message):
                 BoardSheetCentred { body(message) }
@@ -100,7 +102,7 @@ struct BoardDockerSheetView: View {
         return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             BoardToolGroupHeader(name: group.kind.title, figure: group.figure,
                                  tick: group.tick.map { mark in
-                                     BoardToolTick(mark: mark, label: "All \(group.kind.title)") { docker.toggle(kind: group.kind) }
+                                     BoardToolTick(mark: mark, label: "All \(group.kind.title)", locked: docker.ticksLocked) { docker.toggle(kind: group.kind) }
                                  },
                                  kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
                                              captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
