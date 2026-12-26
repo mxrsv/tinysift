@@ -43,13 +43,9 @@ struct BoardClean: Equatable {
     /// How old the scan is (`scanned 2 days ago`); nil with no scan kept.
     let age: String?
 
-    /// The found figure without the tile's word after it (`39.92 GB`, `up to 13.6 MB`), for a line that says `found` itself; nil while the
-    /// tile shows no total to clean.
-    var foundAmount: String? {
-        guard smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
-        let word = " \(Self.found)"
-        return figure.hasSuffix(word) ? String(figure.dropLast(word.count)) : figure
-    }
+    /// The found figure without the tile's word after it (`39.92 GB`, `up to 13.6 MB`), for a line that says `found` itself; nil while there
+    /// is no total to clean. After a Clean it is what is left, whatever the tile leads with (D272).
+    private(set) var foundAmount: String?
 
     static let label = "Clean"
     /// The groups with a part of their own in the green bar; the rest share one.
@@ -87,9 +83,12 @@ struct BoardClean: Equatable {
     /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6). `cleaning` is
     /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
     /// (`SmartCleanMode.results`), which its Review can clean: the caption then says `Review and clean` (B13, D260).
+    /// `heldTicks`: a scheduled scan ticked nothing yet and holds what opening the Review will tick (`CleanState.holdsUnshownStart`).
+    /// `locked`: these results cannot be cleaned as they stand (`CleanState.locksCleanTile`), so the tile does not stand out.
+    /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
-         now: Date) {
+         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .two,
                                      state: .neverScanned, target: .smartClean)
@@ -160,6 +159,18 @@ struct BoardClean: Equatable {
         let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
         let total = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         foundBytes = total
+        let amount = CleanFigure.amount(total, mark: Self.mark(groups))
+        if total > 0 { foundAmount = amount }
+        if let freed {
+            // D272: after a Clean the tile leads with what it freed, then what is left, so the rest never reads as a Clean that failed.
+            smart.state = .value("\(CleanFigure.amount(freed.bytes, mark: freed.mark)) \(BoardResult.freedWord)")
+            smart.valueTone = .cleanable
+            smart.emphasis = .done
+            smart.caption = total > 0 ? "\(amount) \(Self.leftToReview)" : Self.nothingLeft
+            smart.shortCaption = total > 0 ? "\(amount) \(Self.left)" : nil
+            self.smart = smart
+            return
+        }
         guard total > 0 else {
             // D37: Smart Clean alone, "Nothing to clean".
             smart.state = .value(Self.nothing)
@@ -168,7 +179,7 @@ struct BoardClean: Equatable {
             return
         }
         // P2 Tidy (owner, 2026-12-21, D250): `found` follows the figure as the Startup disk's `free` does, the caption keeps the age.
-        smart.state = .value("\(CleanFigure.amount(total, mark: Self.mark(groups))) \(Self.found)")
+        smart.state = .value("\(amount) \(Self.found)")
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
@@ -177,6 +188,8 @@ struct BoardClean: Equatable {
         if cleanable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
+            // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
+            if CleanHighlightSwitch.isOn, !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
         self.smart = smart
     }
@@ -231,6 +244,10 @@ struct BoardClean: Equatable {
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"
+    /// The caption after a Clean (D272): what its scan still lists.
+    static let leftToReview = "left to review"
+    static let left = "left"
+    static let nothingLeft = "Nothing left to clean"
     static let smartCleanID = "smart-clean"
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
     static let reviewAndClean = "Review and clean"
