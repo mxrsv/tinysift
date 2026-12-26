@@ -67,6 +67,10 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The value's colour: white, or green for Smart Clean's found total only (D8).
     enum Tone: Equatable { case plain, cleanable }
 
+    /// How far Smart Clean's tile stands out (D271, D272): `ready` fills it with blue, all its words and marks white; `done` turns its
+    /// arrow gray after a Clean, since the work is over.
+    enum Emphasis: Equatable { case none, ready, done }
+
     let id: String
     let label: String
     var glyph: Glyph
@@ -78,6 +82,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var caption: String?
     var graphic: Graphic?
     var valueTone: Tone = .plain
+    /// Only the board's Smart Clean tile sets it; the menu bar popover's stays `none`.
+    var emphasis: Emphasis = .none
     /// What VoiceOver calls the tile when its label is a short form ; nil says the label.
     var spokenLabel: String?
     /// What VoiceOver says for the figure when the tile writes it short (`2.1 MB max` is `up to 2.1 MB`); nil says the figure.

@@ -40,6 +40,8 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
     var actions = Actions()
     @State private var segment: BoardBrowsersSegment
     /// The lists whose `N more` was opened, by their id.
@@ -55,12 +57,13 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.kept = kept
         self.actions = actions
         _segment = State(initialValue: segment)
     }
@@ -69,10 +72,12 @@ struct BoardBrowsersSheetView: View {
         let page = browsers.keepsList ? browsers.settledPage : browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
+        let shownKept = listed || browsers.phase == .ready ? nil : kept
+        let scanning = browsers.ownScanRunning || browsers.phase == .scanning
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: browsers.ownScanRunning || browsers.phase == .scanning,
-                            offersScan: BoardBrowsersSheet.headerScans(browsers), scanHeld: BoardBrowsersSheet.scanHeld(browsers),
-                            scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: scanning,
+                            offersScan: BoardBrowsersSheet.headerScans(browsers) || shownKept != nil, scanLeads: shownKept != nil,
+                            scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
                 if segment != .tabs, let rescan = browsers.rescan { BoardToolRescan(rescan: rescan) }
@@ -81,6 +86,9 @@ struct BoardBrowsersSheetView: View {
                 case .extensions: extensionsSegment(page).boardKept(browsers.keepsList)
                 case .tabs: tabsSegment(page)
                 }
+            } else if let shownKept {
+                // Its rows are profiles, not files: nothing on disk is looked at.
+                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none)
             } else {
                 BoardSheetCentred { hub }
             }
@@ -97,6 +105,8 @@ struct BoardBrowsersSheetView: View {
     }
 
     // MARK: Scan
+
+    private var problem: String? { if case .failed(let message) = browsers.phase { message } else { nil } }
 
     /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202).
     private func scan() {
@@ -674,7 +684,8 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], actions: actions)
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue],
+                                       kept: state.keptList(.browsers, now: context.date), actions: actions)
             }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
