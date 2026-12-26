@@ -22,7 +22,37 @@ import TinyEngine
         try await aRefusedQuitIsReportedOnTheLineAlone()
         try theFocusIdOfAnActionNamesItsRow()
         try theTileOpensTheSheet()
-        print("PASS: 15 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet)")
+        try await searchShowsAnAppsRowUntilThePersonMovesOn()
+        print("PASS: 16 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, the row Search opened the sheet at)")
+    }
+
+    /// D284: the sheet opened from Search marks that app's row and presses nothing; a filter, a sort, another row or an uninstall lets go of it.
+    private static func searchShowsAnAppsRowUntilThePersonMovesOn() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let sheet = rig.sheet
+        sheet.query = "saf"
+        sheet.show(discord)
+        try check(sheet.query.isEmpty && sheet.shownApp == discord, "an old filter cannot hide the row asked for")
+        try check(sheet.revealing, "the list has the row to bring into view")
+        sheet.revealed()
+        try check(!sheet.revealing && sheet.shownApp == discord, "once it has, it scrolls and takes the focus for it no more; the mark stays")
+        try check(sheet.face == .list && !sheet.uninstall.isOpen && rig.quits.sent == 0, "nothing is pressed for the person")
+        sheet.focused(discord + "#uninstall")
+        sheet.focused(nil)
+        try check(sheet.shownApp == discord, "its own actions keep it")
+        sheet.focused("/Applications/Safari.app")
+        try check(sheet.shownApp == nil, "another row takes its place")
+        sheet.show(discord)
+        sheet.query = "d"
+        try check(sheet.shownApp == nil, "a filter lets go of it")
+        sheet.show(discord)
+        sheet.sort = sheet.sort.picking(.name)
+        try check(sheet.shownApp == nil, "so does a sort")
+        sheet.show(discord)
+        guard let row = sheet.rows(running: []).first(where: { $0.app.path == discord }) else { throw CheckFailure(message: "Discord is listed") }
+        await sheet.uninstallPressed(row)?.value
+        try check(sheet.shownApp == nil && sheet.face == .review, "and so does its review")
     }
 
     private static let discord = "/Applications/Discord.app"
@@ -233,8 +263,10 @@ import TinyEngine
         let line = rig.sheet.line
         try check(rig.sheet.face == .list && line?.action == .showDetails && line?.dismiss == .payoff && line?.title == "Discord uninstalled"
                     && line?.detail?.hasSuffix(" moved to the Trash") == true, "the list shows the result line with Show Details: \(String(describing: line))")
+        rig.sheet.show("/Applications/Safari.app")
         rig.sheet.showDetails()
         try check(rig.sheet.face == .report, "the report takes the list's place")
+        try check(rig.sheet.shownApp == nil, "and lets go of the row Search opened the sheet at")
         rig.sheet.back()
         try check(rig.sheet.face == .list && rig.sheet.line != nil, "Back keeps the line")
         rig.sheet.dismiss(.payoff)
@@ -247,7 +279,9 @@ import TinyEngine
         try check(!rig.sheet.updateAllControl.enabled, "Update All is off before the check has read anything")
         await rig.sheet.cask.loadOutdated()?.value
         try check(rig.sheet.updateAllControl.enabled && AppsTableCopy.updateAll(rig.sheet.updates.count) == "Update All (3)…", "three updates")
+        rig.sheet.show(discord)
         await rig.sheet.updateAllPressed()?.value
+        try check(rig.sheet.shownApp == nil, "the review lets go of the row Search opened the sheet at")
         try check(rig.sheet.face == .updates && rig.sheet.cask.updatePreview != nil, "the update review takes the list's place")
         let executed = await rig.cask.executeCount
         try check(executed == 0, "opening it updates nothing")

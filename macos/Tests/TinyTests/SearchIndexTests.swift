@@ -5,7 +5,7 @@ import TinyEngine
 /// their order for the mock's `tiny`, PID and owner matches, the four-item limit, where each item lands, which actions it offers,
 /// the keys' state, the open request, and the off path where a release has no modal and a 0.5.1 list keeps its field.
 @MainActor enum SearchIndexTests {
-    static func run() throws {
+    static func run() async throws {
         try theMockQueryGroupsAndOrdersAsTheMockDoes()
         try anAppResultCarriesItsOwnIcon()
         try theBestGroupComesFirstAndTheCountPerGroupIsFour()
@@ -15,8 +15,11 @@ import TinyEngine
         try theKeysMoveTheChoiceAndEscapeClosesLayersInOrder()
         try theOffPathHasNoModalAndKeepsTheOldList()
         try initialsTyposAndSeveralWordsMatch()
+        try everydayWordsFindPagesAndSettings()
+        try installedAppsAnswerAQueryAndOpenTheirRow()
+        try await theAppsOwnListIsSearchedWithoutTheRunningOnes()
         print(
-            "PASS: 9 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words)"
+            "PASS: 12 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words, everyday words and settings, installed apps, the app list without running apps)"
         )
     }
 
@@ -100,6 +103,92 @@ import TinyEngine
         try check(titles(results("xcde"), .apps).first == "Xcode", "the window finds Xcode through a typo")
     }
 
+    private static func everydayWordsFindPagesAndSettings() throws {
+        let items = SearchIndex.items(SearchSampleData.sources(words: true))
+        func found(_ query: String) -> SearchResults { SearchIndex.results(for: items, query: query) }
+        let leads: [(query: String, screen: AppState.Screen)] = [
+            ("uninstall", .apps), ("cache", .smartClean), ("trash", .smartClean), ("node_modules", .projects), ("disk space", .storage),
+            ("free up space", .smartClean), ("unistall", .apps),
+        ]
+        for (query, screen) in leads {
+            let first = found(query).sections.first { $0.group == .pages }?.items.first
+            try check(first?.landing == .page(screen), "“\(query)” leads to \(screen.title)")
+        }
+        for name in ["code", "activity monitor", "chrome"] {
+            try check(found(name).sections.allSatisfy { $0.group != .pages }, "“\(name)” is an app’s name, so it leads to no page")
+        }
+        try check(results("cache").sections.allSatisfy { $0.group != .pages }, "with the switch off a page answers to its name only")
+        let schedule = found("schedule")
+        try check(schedule.sections.map(\.group) == [.settings], "a setting is found by an everyday word")
+        for name in ["tiny", "app"] {
+            try check(found(name).sections.allSatisfy { $0.group != .settings }, "“\(name)” leads to no setting: every setting is the app’s")
+        }
+        let scan = schedule.items.first
+        try check(scan?.title == "Scan automatically" && scan?.detail == "Settings › Clean" && scan?.landing == .settings(.clean),
+                  "named as Settings names it, with its section, where it lands")
+        try check(scan?.actions == [.openSettings] && scan?.offersActions == false && scan?.opens.title == "Open Settings",
+                  "a setting can only be opened: nothing is changed from search")
+        let page = items.first { $0.id == "page:Smart Clean" }
+        try check(page?.opens.title == "Open Smart Clean" && page?.offersActions == false && page?.detail != nil, "a page says what it is for")
+        try check(found("").sections.allSatisfy { $0.group.showsUnasked }, "installed apps and settings wait for a query")
+        let query = SearchIndex.Query("cache")
+        try check(SearchWords.score(["cache"], query: query) == 4 && SearchWords.score(["web cache"], query: query) == 2, "a whole word leads, a part follows")
+        try check(SearchWords.score(["cache"], query: SearchIndex.Query("ca")) == 0, "two letters start no everyday word")
+        try check(SearchWords.score(["cache"], query: SearchIndex.Query("cahce")) == 0
+                  && SearchWords.score(["cache"], query: SearchIndex.Query("cahce"), typos: true) == 1, "a typo counts only when asked")
+        for screen in AppState.Screen.listed where screen != .overview {
+            try check(SearchWords.page(screen) != nil, "\(screen.title) has its line and words")
+        }
+        try check(Set(SearchWords.settings.map(\.title)).count == SearchWords.settings.count, "no setting is listed twice")
+    }
+
+    private static func installedAppsAnswerAQueryAndOpenTheirRow() throws {
+        let items = SearchIndex.items(SearchSampleData.sources(words: true))
+        let notion = try require(SearchIndex.results(for: items, query: "notion").items.first, "an app that is not running is found")
+        try check(notion.group == .installed && notion.detail == "Not running · \(ResourceFormat.fileBytes(1_100_000_000))", "with its state and size")
+        try check(notion.landing == .installed(path: "/Applications/Notion.app"), "it lands on its row in Applications")
+        try check(notion.actions == [.showIn("Applications"), .revealInFinder] && notion.subject == .none, "shown there or in Finder, never uninstalled or quit")
+        try check(items.first { $0.title == "Sketch" }?.detail == "Not running", "a size still being read is left out, not drawn as 0")
+        let state = AppState()
+        state.statsSearchOpen = true
+        state.open(notion.landing)
+        try check(!state.statsSearchOpen && state.boardSheet == .applications && state.boardAppShown == "/Applications/Notion.app",
+                  "the Applications sheet opens and is told which app")
+        state.boardSheet = .largeFiles
+        try check(state.boardAppShown == nil, "a request the sheet never took goes with it")
+        SettingsRoute.shared.section = nil
+        state.open(.settings(.clean))
+        let asked = SettingsRoute.shared.section
+        SettingsRoute.shared.section = nil
+        try check(asked == .clean && state.boardSheet == .largeFiles, "a setting asks for its section and leaves the board as it is")
+    }
+
+    private static func theAppsOwnListIsSearchedWithoutTheRunningOnes() async throws {
+        SearchWordsSwitch.override = true
+        defer { SearchWordsSwitch.override = nil }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-search-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let state = AppState(uninstallEngine: FakeUninstallEngine(marker: InFlightMarker(directory: directory)), markerDirectory: directory)
+        state.searchRunning = { SearchRunning() }
+        await state.uninstall.list()?.value
+        try check(state.searchSources().installed.isEmpty, "until the running apps are known none is called not running")
+        let safari = FfiProcessInfo(pid: 7, name: "Safari", user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10, cpuPercent: 1,
+                                    cpuMeasured: true, memoryBytes: 1024, executablePath: "/Applications/Safari.app/Contents/MacOS/Safari", refusal: nil)
+        state.apply(snapshot([safari]))
+        try check(state.searchSources().installed.map(\.name) == ["Discord"], "Safari runs, so it is under Apps & processes only")
+        state.searchRunning = { SearchRunning(apps: [.init(id: "com.hnc.Discord", path: "/Elsewhere/Discord.app")]) }
+        try check(state.searchSources().installed.isEmpty, "an app macOS runs from another path is running too")
+        state.searchRunning = { SearchRunning(apps: [.init(id: nil, path: "/Applications/Discord.app")]) }
+        try check(state.searchSources().installed.isEmpty, "so is one it runs from the listed path")
+        state.searchRunning = { SearchRunning(apps: [.init(id: "com.hnc.Discord", path: "/Applications/Safari.app")]) }
+        try check(state.searchSources().installed.map(\.name) == ["Discord"], "another listed app with the same bundle id is not this one")
+        state.searchRunning = { SearchRunning() }
+        try check(state.searchSources().settings.contains { $0.section == .clean } && state.searchSources().words, "settings and words come with the switch")
+        SearchWordsSwitch.override = false
+        let off = state.searchSources()
+        try check(off.installed.isEmpty && off.settings.isEmpty && !off.words, "with the switch off search is as it was")
+    }
+
     private static func aPIDMatchesDigitsAndAnOwnerMatchRanksBelowARealHit() throws {
         try check(titles(results("601"), .apps) == ["node (mcp: playwright)"], "digits match the start of a PID")
         try check(titles(results("59953"), .sessions) == ["tinysift (2)"], "a session is found by its PID")
@@ -175,12 +264,16 @@ import TinyEngine
         let state = AppState()
         state.statsRegions = regions
         state.statsSearchOpen = true
-        state.apply(FfiProcessSnapshot(processes: SearchSampleData.processes, sampledAt: 100, cpuMeasured: true,
-                                       systemUsage: FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil,
-                                                                   memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [],
-                                                                   cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil,
-                                                                   swapTotalBytes: nil, memoryPressure: nil)))
+        state.apply(snapshot(SearchSampleData.processes))
         return state
+    }
+
+    private static func snapshot(_ processes: [FfiProcessInfo]) -> FfiProcessSnapshot {
+        FfiProcessSnapshot(processes: processes, sampledAt: 100, cpuMeasured: true,
+                           systemUsage: FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: nil, memoryTotalBytes: nil,
+                                                       memoryAppsBytes: nil, memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [],
+                                                       cpuBrand: nil, logicalCores: nil, loadAverage: nil, swapUsedBytes: nil,
+                                                       swapTotalBytes: nil, memoryPressure: nil))
     }
 
     private static func theOffPathHasNoModalAndKeepsTheOldList() throws {

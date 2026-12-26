@@ -10,7 +10,7 @@ import TinyEngine
     @discardableResult
     static func perform(_ action: SearchAction, on item: SearchItem, state: AppState) -> Bool {
         switch action {
-        case .open:
+        case .open, .openPage, .showIn, .openSettings:
             state.open(item.landing)
             return true
         case .quit, .forceQuit:

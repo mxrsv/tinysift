@@ -1,4 +1,29 @@
-import Foundation
+import AppKit
+import TinyEngine
+
+/// The apps macOS says are running. A process's own path is not enough: macOS runs Safari from its own volume while `/Applications` holds
+/// the entry, and an app can start a copy of itself from elsewhere. Those keep the bundle id.
+struct SearchRunning {
+    struct App {
+        var id: String?
+        var path: String?
+    }
+
+    var apps: [App] = []
+
+    @MainActor static func now() -> SearchRunning {
+        SearchRunning(apps: NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+            .map { App(id: $0.bundleIdentifier, path: $0.bundleURL?.standardizedFileURL.path) })
+    }
+
+    /// By path, else by bundle id, unless the app that runs is another listed one: Xcode running says nothing about a beta beside it.
+    func contains(_ app: FfiInstalledApp, listed: Set<String>) -> Bool {
+        apps.contains { running in
+            if let path = running.path, listed.contains(path) { return path == app.path }
+            return running.id != nil && running.id == app.bundleId
+        }
+    }
+}
 
 extension AppState {
     /// The modal is on screen: search is on in this build and ⌘F or the sidebar's field opened it (SB1, SR1). Off, nothing draws and
@@ -13,7 +38,24 @@ extension AppState {
         if NavigationSections.listed.contains(.network), case .rows(let rows, _) = self.ports { ports = rows }
         return SearchSources(
             groups: groups, sessions: readsAgents ? agentSessions : [], ports: ports,
-            pages: searchPages, sessionsLocked: locked)
+            pages: searchPages, installed: SearchWordsSwitch.isOn ? searchInstalled : [],
+            settings: SearchWordsSwitch.isOn ? searchSettings : [], words: SearchWordsSwitch.isOn, sessionsLocked: locked)
+    }
+
+    /// The Applications list as last read, by name, without the apps that run: those are under `Apps & processes`. Empty until the running
+    /// apps are known.
+    private var searchInstalled: [SearchSources.InstalledApp] {
+        guard !groups.isEmpty else { return [] }
+        let rows = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: uninstall.sizing != nil, kinds: uninstall.kinds,
+                                       details: uninstall.details, failed: uninstall.detailsFailed, running: runningBundlePaths, updates: [])
+        let now = searchRunning(), listed = Set(rows.map(\.app.path))
+        return rows.filter { !$0.running && !now.contains($0.app, listed: listed) }.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+            .map { SearchSources.InstalledApp(name: $0.app.name, path: $0.app.path, bytes: $0.unread ? nil : $0.size) }
+    }
+
+    private var searchSettings: [SearchWords.Setting] {
+        let listed = SettingsSection.listed(hasAlerts: AlertsSwitch.built)
+        return SearchWords.settings.filter { listed.contains($0.section) }
     }
 
     /// Search lists Applications after Storage and opens it inside that page. Overview is the board itself, so it is no result: opening
