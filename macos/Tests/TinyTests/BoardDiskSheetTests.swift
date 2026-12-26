@@ -322,7 +322,8 @@ import TinyEngine
             try? FileManager.default.removeItem(at: markers)
             UserDefaults.standard.removePersistentDomain(forName: suite)
         }
-        let state = AppState(storageEngine: FakeDiskEngine(), markerDirectory: markers, cleanDefaults: UserDefaults(suiteName: suite)!)
+        let engine = FakeUninstallEngine(marker: InFlightMarker(directory: markers))
+        let state = AppState(storageEngine: FakeDiskEngine(), uninstallEngine: engine, markerDirectory: markers, cleanDefaults: UserDefaults(suiteName: suite)!)
         let kinds: [BoardDiskSheet.Tool: BoardSheet.Kind] = [.applications: .applications, .largeFiles: .largeFiles, .duplicates: .duplicates,
                                                              .projects: .projects, .smartClean: .review]
         for tool in BoardDiskSheet.Tool.allCases {
@@ -339,6 +340,16 @@ import TinyEngine
         try check(state.boardSheet == .applications && state.boardTrail == [.disk] && state.boardUninstallAsk == ask, "Uninstall… carries the app")
         state.boardBack()
         try check(state.boardUninstallAsk == nil, "Back before the names are in drops the ask")
+
+        await state.uninstall.list()?.value
+        guard let discord = state.uninstall.apps.first else { throw CheckFailure(message: "no app") }
+        await state.uninstall.openReview(discord)?.value
+        guard state.uninstall.requestMove() != nil, let id = state.uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        await state.uninstall.finishConfirmation(true, previewId: id)?.value
+        try check(state.uninstall.phase == .finished, "a fake run ended with no sheet to show it")
+        state.openDiskSheet()
+        state.boardUninstall(ask)
+        try check(state.boardSheet == .applications && state.boardUninstallAsk == nil, "its result is shown first, so no ask is kept")
     }
 
     /// While measuring the walk's count shows, the button is Stop, and the sheet stays at the disk.

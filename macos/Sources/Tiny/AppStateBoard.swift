@@ -340,9 +340,11 @@ extension AppState {
 
     /// The Applications sheet, which answers the ask as its own `Uninstall…` press (`BoardApplicationsSheet.ask`): a running app is
     /// asked to quit first, and nothing moves before the review is confirmed.
+    /// With an uninstall or a leftovers move under way, or its result not seen yet, the sheet shows that and the ask is not kept: a new
+    /// review would drop it.
     func boardUninstall(_ ask: BoardUninstallAsk) {
         boardFollow(.applications)
-        boardUninstallAsk = ask
+        boardUninstallAsk = uninstall.phase == .closed && !leftovers.holdsSheet ? ask : nil
     }
 
     /// A sheet that has nothing left to show (the Result sheet once the next scan drops its report): open, it closes with its trail, as it

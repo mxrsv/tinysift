@@ -56,12 +56,7 @@ struct BoardApplicationsSheetView: View {
 
     @ViewBuilder private func leftoversList(_ leftovers: LeftoversState) -> some View {
         switch leftovers.phase {
-        case .moving, .moved:
-            VStack(spacing: 0) {
-                BoardLeftoversRunView(leftovers: leftovers, close: close)
-                // The run draws no result line of its own: an uninstall asked for from the disk sheet says here that it waits.
-                if sheet.asked != nil, let line = sheet.line { resultLine(line) }
-            }
+        case .moving, .moved: BoardLeftoversRunView(leftovers: leftovers, close: close)
         default: leftoversScan(leftovers)
         }
     }
