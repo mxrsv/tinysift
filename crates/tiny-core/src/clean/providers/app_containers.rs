@@ -360,7 +360,7 @@ impl Containers {
         for bundle in &owner.bundles {
             let main = bundle.join("Contents/MacOS");
             for folder in [main.as_path(), bundle] {
-                match self.open_files.running_from(folder) {
+                match self.open_files.started_from(folder) {
                     Running::By(process) => return Use::By(process),
                     Running::CannotTell(why) => unknown = Some(why),
                     Running::Nobody => {}
