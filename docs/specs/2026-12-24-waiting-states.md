@@ -110,7 +110,7 @@ shows its name and `Scan When Done`, without `Show`. Also:
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | Large Files and Projects also scan beside Homebrew; the first proposal in the chat named only Duplicates, Browsers and Docker. | Neither reads what Homebrew writes, apart from the installer check above. |
+| A1 | Large Files and Projects also scan beside Homebrew; the first proposal in the chat named only Duplicates, Browsers and Docker. | Neither reads what Homebrew writes, apart from the installer check above and the command links and launch jobs Projects follows to leave out a folder something installed needs (since 2026-12-26). Its Clean reads those again before it removes anything, and waits for Homebrew. |
 | A2 | The switch is a new `DevFlag` case, `waitingStates`, for the app's part. The gate change is compiled in and unused while the switch is off. Behavior 8 has no switch: it corrects when a scan is refused in every build. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A queued scan that has started shows no toast; its tile and sheet show the scan. | One less thing to read. |
 

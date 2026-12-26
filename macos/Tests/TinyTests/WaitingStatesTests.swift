@@ -38,7 +38,7 @@ import TinyEngine
 
     private static func make() async -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-waiting-\(UUID().uuidString)")
-        let suite = "tiny-waiting-\(UUID().uuidString)"
+        let suite = "tinysift-waiting-\(UUID().uuidString)"
         let clean = FakeCleanEngine(), largeFiles = FakeLargeFilesEngine()
         let cask = FakeCaskEngine(marker: InFlightMarker(directory: directory))
         await largeFiles.use([FfiLargeFile(id: "l1-0", path: "/Users/alice/Downloads/Cap.dmg", name: "Cap installer", group: "installers",
@@ -83,6 +83,7 @@ import TinyEngine
                       && !state.projects.clean.scanBlocked, "the five features Homebrew does not touch may scan")
         try check(state.clean.scanBlocked && state.breakdown.heldReason != nil && state.leftovers.scanHeld != nil,
                   "Smart Clean, the disk and Leftovers wait")
+        try check(state.projects.clean.heldBy() == "Homebrew", "a held Clean or worktree move on the Projects sheet names Homebrew")
         await state.largeFiles.scan()?.value
         try check(state.largeFiles.phase == .found && state.cask.isExecuting, "Large Files scans to its end while the updates run")
         await rig.cask.release(report: ghostty)

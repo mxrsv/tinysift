@@ -20,7 +20,8 @@ enum WaitingStatesSwitch {
 }
 
 extension RunningScan {
-    /// Core lets this scan run beside Homebrew: it reads nothing an update changes (`ScanSlot::runs_beside_homebrew` in `session.rs`).
+    /// Core lets this scan run beside Homebrew: it reads no app bundle an update replaces, and Projects' look at the command links and
+    /// launch jobs is repeated before its Clean removes anything (`ScanSlot::runs_beside_homebrew` in `session.rs`).
     var runsBesideHomebrew: Bool {
         switch self {
         case .largeFiles, .duplicates, .projects, .browsers, .docker: true

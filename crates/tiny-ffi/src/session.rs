@@ -89,6 +89,10 @@ impl ScanSlot {
 
     /// Whether this scan may run while Homebrew installs or updates apps: it
     /// reads neither the app bundles being replaced nor Homebrew's folders.
+    /// One exception: CleanProjects follows the links in Homebrew's `bin` and
+    /// the launch jobs, to leave out a folder something installed still needs.
+    /// A link missing during an update cannot cost that folder: the Clean reads
+    /// them again before it removes anything, and it waits for Homebrew.
     /// Clean sizes Homebrew's cache and runs `brew cleanup --dry-run`; Storage,
     /// Apps, GoneApps and LoginItems read the apps; Casks runs `brew`.
     fn runs_beside_homebrew(self) -> bool {
