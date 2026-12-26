@@ -122,7 +122,7 @@ smaller window sizes.
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
-  nothing makes them again by itself. Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
+  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
   clean or another action runs. **Add to the total cleaned on tinysift.app** is on by default: after each Clean, a release
