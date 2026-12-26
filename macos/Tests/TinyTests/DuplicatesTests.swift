@@ -512,5 +512,65 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         return FfiDuplicatesUndoReport(results: results, restoredCount: UInt64(results.filter { $0.outcome == .restored }.count))
     }
 
+    // MARK: Share Space
+
+    private var sharePreviews: [String: FfiDuplicatesSharePreview] = [:]
+    /// What `duplicatesShare` answers for a copy (`group/member`), in place of a clean share.
+    private var shareOutcomes: [String: (outcome: FfiShareOutcome, replaced: Bool)] = [:]
+    private var freedNow: (UInt64) -> UInt64? = { $0 }
+    private var hardLinked: Set<String> = []
+    private var shareError: FfiError?
+    private var stallsShare = false
+    private var interrupted: [FfiInterruptedShare] = []
+    private(set) var shareRequests: [String] = []
+
+    func answerShare(_ copy: String, _ outcome: FfiShareOutcome, replaced: Bool = false) { shareOutcomes[copy] = (outcome, replaced) }
+    func measureFreed(_ freed: @escaping @Sendable (UInt64) -> UInt64?) { freedNow = freed }
+    func hardLink(_ members: Set<String>) { hardLinked = members }
+    func failShare(_ error: FfiError?) { shareError = error }
+    /// The next run reports its first copy done and waits for Stop, which leaves the rest untouched.
+    func stallShare() { stallsShare = true }
+    func leave(_ files: [FfiInterruptedShare]) { interrupted = files }
+
+    func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview {
+        let kept = selections.map { FfiDuplicatesSelection(groupId: $0.groupId, keeperId: $0.keeperId, memberIds: $0.memberIds.filter { !hardLinked.contains($0) }) }
+        let move = try await duplicatesPreview(kept)
+        calls[calls.count - 1] = "sharePreview"
+        previews[move.previewId] = nil
+        let preview = FfiDuplicatesSharePreview(previewId: move.previewId, items: move.items, keepers: move.keepers, heldIds: [],
+                                                hardLinkedIds: selections.flatMap(\.memberIds).filter(hardLinked.contains), sharesBytes: move.freesBytes,
+                                                sharesIsExact: move.freesIsExact, expiresInSeconds: 900)
+        sharePreviews[preview.previewId] = preview
+        return preview
+    }
+
+    func duplicatesShare(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
+        calls.append("share")
+        shareRequests.append(previewId)
+        guard let preview = sharePreviews.removeValue(forKey: previewId) else { throw FfiError.PreviewInvalid(detail: "spent") }
+        if let shareError { throw shareError }
+        var reached = preview.items.count
+        if stallsShare {
+            progress.onProgress(progress: FfiProgress(operation: "share", completed: 1, total: UInt64(preview.items.count), message: "", foundBytes: nil,
+                                                      category: nil, currentCategory: nil))
+            while !token.isCancelled() { try await Task.sleep(nanoseconds: 5_000_000) }
+            reached = 1
+        }
+        let results = preview.items.enumerated().map { index, item -> FfiDuplicateShareResult in
+            let key = "\(item.groupId)/\(item.memberId)"
+            let answer: (outcome: FfiShareOutcome, replaced: Bool) = index >= reached ? (.notAttempted, false) : shareOutcomes[key] ?? (.shared, true)
+            if answer.replaced { gone.insert(key) }
+            let size = specs.first { $0.id == item.groupId }.map { $0.megabytes * 1_000_000 } ?? 0
+            return FfiDuplicateShareResult(groupId: item.groupId, memberId: item.memberId, path: item.path, outcome: answer.outcome, replaced: answer.replaced,
+                                           bytesShared: answer.replaced ? size : 0)
+        }
+        let bytes = results.reduce(UInt64(0)) { $0 + $1.bytesShared }
+        let shared = UInt64(results.filter { $0.outcome == .shared }.count), missed = UInt64(results.filter { $0.outcome == .notAttempted }.count)
+        return FfiDuplicatesShareReport(results: results, bytesShared: bytes, bytesFreedNow: freedNow(bytes), sharedCount: shared, failedCount: 0,
+                                        skippedCount: UInt64(results.count) - shared - missed, notAttemptedCount: missed, stopped: missed > 0 ? .cancelled : nil)
+    }
+
+    func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare] { interrupted }
+
     func duplicatesDiscardFolder() async { discards += 1 }
 }

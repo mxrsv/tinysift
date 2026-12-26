@@ -16,8 +16,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// A file per scan, and per change of the user's files (`ScanLogSwitch`, `EngineLog`).
+    case scanLog = "TinyDevScanLog"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
+    case waitingStates = "TinyDevWaitingStates"
     /// The Empty Trash step after a clean and the names in its confirmation (`EmptyTrashSwitch`).
     case emptyTrashStep = "TinyDevEmptyTrashStep"
     /// The tick on Smart Clean's confirmation that deletes your files for good (`DeleteForGoodSwitch`).
@@ -32,6 +36,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case scanInSheet = "TinyDevScanInSheet"
     /// The onboarding cards (`GuidedCleanSwitch`).
     case guidedClean = "TinyDevGuidedClean"
+    /// Share Space beside Move to Trash on the board's Duplicates sheet (`ShareSpaceSwitch`).
+    case shareSpace = "TinyDevShareSpace"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
     /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
@@ -61,7 +67,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
+        case .scanLog: "Scan and Clean Logs"
         case .leftovers: "Leftovers of Removed Apps"
+        case .waitingStates: "Waiting States"
         case .emptyTrashStep: "Empty Trash Step"
         case .deleteForGood: "Delete for Good Tick"
         case .waitingStates: "Waiting States"
@@ -69,6 +77,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
         case .guidedClean: "Onboarding Cards"
+        case .shareSpace: "Share Space for Duplicates"
         case .largeFilesWider: "Wider Large Files Scan"
         case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"

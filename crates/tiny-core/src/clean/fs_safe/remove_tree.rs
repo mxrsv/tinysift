@@ -4,7 +4,7 @@
 
 use std::ffi::{CStr, CString, OsStr};
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::ptr::NonNull;
@@ -185,6 +185,78 @@ fn remove_each_observed(
         sink.removal.record(root, error);
     }
     // Links and clone members outside the removal keep their blocks.
+    let (freed, upper_bound, _) = sink.freed.finish_shared();
+    TreeRemoval {
+        freed,
+        freed_is_upper_bound: upper_bound,
+        ..sink.removal
+    }
+}
+
+/// Opens `path`'s folder one component at a time from `/`, refusing a
+/// symlink on the way, and returns it with the last name. What is done with
+/// that name then stays in this folder whatever is renamed above it.
+pub(crate) fn open_parent(path: &Path) -> io::Result<(OwnedFd, CString)> {
+    let invalid = |why| io::Error::new(io::ErrorKind::InvalidInput, why);
+    let mut components = path.components();
+    if components.next() != Some(Component::RootDir) {
+        return Err(invalid("not an absolute path"));
+    }
+    let mut names = Vec::new();
+    for component in components {
+        match component {
+            Component::Normal(name) => names.push(name),
+            _ => return Err(invalid("path contains '..'")),
+        }
+    }
+    let (leaf, ancestors) = names
+        .split_last()
+        .ok_or_else(|| invalid("refusing a filesystem root"))?;
+    let mut parent = open_directory(libc::AT_FDCWD, c"/", SEARCH_ACCESS)?;
+    for ancestor in ancestors {
+        parent = open_directory(parent.as_raw_fd(), &name(ancestor)?, SEARCH_ACCESS)?;
+    }
+    Ok((parent, name(leaf)?))
+}
+
+/// Deletes the one regular file `file` in the open folder `parent`, only
+/// while it is `identity` with a single link, and counts what it freed.
+/// `shown` names it in a failure. A file that is gone, is another file now
+/// or has another link is a failure: this route never says it removed what
+/// it did not.
+pub(crate) fn remove_file_at(
+    parent: BorrowedFd<'_>,
+    file: &CStr,
+    identity: FileIdentity,
+    shown: &Path,
+) -> TreeRemoval {
+    let parent = parent.as_raw_fd();
+    let stat = match stat_at(parent, file) {
+        Ok(stat) => stat,
+        Err(error) => return TreeRemoval::failed_at(shown, error),
+    };
+    if !identity.matches(&stat)
+        || stat.st_mode & libc::S_IFMT != libc::S_IFREG
+        || stat.st_nlink != 1
+    {
+        return TreeRemoval::failed_at(shown, changed());
+    }
+    let mut sink = Sink {
+        best_effort: true,
+        removal: TreeRemoval::default(),
+        freed: FreedBytes::default(),
+    };
+    if let Err(error) = remove_entry(
+        parent,
+        file,
+        &stat,
+        Some(stat.st_dev),
+        shown,
+        &mut |_, _| {},
+        &mut sink,
+    ) {
+        sink.removal.record(shown, error);
+    }
     let (freed, upper_bound, _) = sink.freed.finish_shared();
     TreeRemoval {
         freed,

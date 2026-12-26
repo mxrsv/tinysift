@@ -24,6 +24,8 @@ struct BoardApplicationsSheetView: View {
     var trailBack: (Int) -> Void = { _ in }
     /// Opens the Full Disk Access guide for the Leftovers list; nil where it has nothing to do.
     var reviewAccess: (() -> Void)?
+    /// The job the Leftovers scan waits for (`AppState.leftoversHold`).
+    var leftoversHold: BoardHold?
     var emptyTrash: () -> Void = {}
     /// Why Empty Trash cannot start now.
     var emptyTrashHeld: String?
@@ -511,6 +513,7 @@ struct BoardApplicationsSheetHost: View {
                                            trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) },
                                            reviewAccess: UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview
                                                ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
+                                           leftoversHold: state.leftoversHold,
                                            emptyTrash: {
                                                state.emptyTrashAfterLargeFilesMove(on: .applications,
                                                                                    refused: { uninstall.noteEmptyTrashRefused() }) {
