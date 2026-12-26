@@ -553,7 +553,9 @@ extension AppState {
         let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
-                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now)
+                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
+                                trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
+                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun)
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
@@ -564,6 +566,10 @@ extension AppState {
                                                                   started: { [weak self] in self?.boardCleanStarted($0) })
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
+        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. An Empty Trash that failed is
+        // no clean to compare with.
+        let source = boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean
+        if let report = source.report, BoardResult.trashRun(report) == nil { operations.cleanStartedAt = source.runRecorder.current?.startedAt }
         operations.emptyTrash()
     }
 

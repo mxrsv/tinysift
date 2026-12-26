@@ -40,6 +40,8 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
     var kept: KeptList?
     var actions = Actions()
@@ -57,12 +59,13 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.freed = freed
         self.kept = kept
         self.actions = actions
         _segment = State(initialValue: segment)
@@ -147,7 +150,9 @@ struct BoardBrowsersSheetView: View {
     @ViewBuilder private func cleanSegment(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
-        if let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff) { resultLine(result) }
+        let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
+        if let freed { freed }
+        if let result { resultLine(result) }
         if case .failed(let message) = browsers.phase {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
@@ -682,7 +687,7 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue],
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], freed: state.trashFreedLine(on: .browsers),
                                        kept: state.keptList(.browsers, now: context.date), actions: actions)
                     .boardHold(state.boardHold(for: .browsers))
             }
@@ -738,7 +743,7 @@ struct BoardBrowsersSheetHost: View {
                 }
             },
             // The Trash row's own preview and red confirmation (D28). The shared route ends Browsers' Undo when a run emptied the Trash.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove {} },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .browsers) { state.browsers.trashEmptiedHere() } },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewAccess: { permissions?.showGuide(.fullDiskAccess) },
             openSafari: { bundleID in

@@ -595,6 +595,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
+  "$ROOT/macos/Sources/Tiny/EmptyTrashStep.swift"
   "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
@@ -612,6 +613,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateEmptyTrash.swift"
   "$ROOT/macos/Sources/Tiny/BoardReason.swift"
   # The menu bar popover as a small board (spec 2026-12-14-menubar-board)
   "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
@@ -740,6 +742,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/EmptyTrashToolsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReasonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \

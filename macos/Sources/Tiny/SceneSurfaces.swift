@@ -105,7 +105,7 @@ enum SceneSurface: Equatable {
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
-                                             "board-large-files-from-disk"]),
+                                             "board-large-files-from-disk", "board-large-files-emptied"]),
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),
         (.view("BoardDuplicatesSheetView"), ["board-duplicates", "board-duplicates-moved", "board-duplicates-skipped", "board-duplicates-family",
                                              "board-duplicates-more", "board-duplicates-never", "board-duplicates-scanning", "board-duplicates-none",

@@ -39,6 +39,8 @@ extension AppState {
         Self.recordRuns(folderClean.runRecorder, as: clean.runRecorder)
         folderClean.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
         folderClean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
+        folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         shareWrites(of: folderClean)
         nameTrashedWorktrees(in: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)

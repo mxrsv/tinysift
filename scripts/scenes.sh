@@ -39,7 +39,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
-  board-large-files-more board-large-files-from-disk board-large-files-left-out
+  board-large-files-more board-large-files-from-disk board-large-files-emptied board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
   board-waiting board-waiting-next board-waiting-footer board-waiting-stop board-waiting-tiles
