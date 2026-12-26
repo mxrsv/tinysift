@@ -582,14 +582,17 @@ extension AppState {
     /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it. Leaving the sheet while the row is scanned or its
     /// preview is built drops it, as the Review sheet's Clean. `present` replaces the dialog in checks.
     func boardEmptyTrash(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
-        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions,
-                                                                  started: { [weak self] in self?.boardCleanStarted($0) })
-        if let present { operations.showConfirmation = present }
-        operations.ask = boardCleanAsk()
         // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. After an Empty Trash that failed,
         // still the clean before it.
-        let source = boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean
-        operations.cleanStartedAt = source.report == nil ? nil : source.cleanBeforeTrash
+        let before = (boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean).cleanBeforeTrash
+        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions, started: { [weak self] confirmed in
+            // The run is the home's: should it fail, its Result sheet's next press compares with the same clean.
+            self?.clean.cleanBeforeTrash = before
+            self?.boardCleanStarted(confirmed)
+        })
+        operations.cleanStartedAt = before
+        if let present { operations.showConfirmation = present }
+        operations.ask = boardCleanAsk()
         operations.emptyTrash()
     }
 
