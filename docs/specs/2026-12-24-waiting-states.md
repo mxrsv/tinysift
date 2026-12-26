@@ -82,7 +82,7 @@ elsewhere: a held control still says why on the sheet.
    new scan would take away. A start the feature refuses drops it, and the sheet offers its Scan again. The queue lives in memory: quitting drops it, and nothing starts at launch.
 4. **Show.** It follows to the sheet that owns the job, with the crumb back (widget-board D154). Stop is there, as today.
 5. **A list on screen.** Rows and ticks stay usable. The footer's words are the job and its count, with `Show <job>` beside the held
-   blue button. `Scan Again` queues in the same way, and the header's caption says `scan is next`.
+   blue button. `Scan Again` queues in the same way, and the header's caption says `scan is next`. A list kept from before a relaunch does the same.
 6. **A scan holds up a Clean.** The same footer names the scan. It offers Stop in place, since a scan only reads. Homebrew's background
    index refresh has no Stop, so its footer has none.
 7. **Board.** While Homebrew updates, the Applications tile shows `3 of 11`, `Updating Slack…` and a white bar. A queued feature's tile says

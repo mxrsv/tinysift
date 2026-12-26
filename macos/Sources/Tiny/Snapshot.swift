@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardReady = "board-ready", boardFreed = "board-freed"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
@@ -101,7 +102,8 @@ extension Main {
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",
              boardProjectsWorktree = "board-projects-worktree", boardProjectsWorktreesOff = "board-projects-worktrees-off",
-             boardProjectsNever = "board-projects-never", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
+             boardProjectsNever = "board-projects-never", boardProjectsKept = "board-projects-kept",
+             boardProjectsKeptScanning = "board-projects-kept-scanning", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more",
              boardProjectsMove = "board-projects-move", boardProjectsMoved = "board-projects-moved",
              boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history",

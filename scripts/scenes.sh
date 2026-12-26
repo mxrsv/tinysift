@@ -30,7 +30,7 @@ BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover-worst
-  board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
+  board board-first-scan board-first-scan-ask board-scanning board-cleaning board-ready board-freed board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
   board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
@@ -44,7 +44,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
   board-waiting board-waiting-next board-waiting-footer board-waiting-stop board-waiting-tiles
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
-  board-projects-worktrees-off board-projects-never board-projects-scanning board-projects-empty board-projects-failed board-projects-more
+  board-projects-worktrees-off board-projects-never board-projects-kept board-projects-kept-scanning board-projects-scanning board-projects-empty board-projects-failed board-projects-more
   board-projects-move board-projects-moved board-projects-empty-trash board-clean-history board-projects-reasons
   board-docker board-docker-removing board-docker-done board-docker-not-running board-docker-first board-docker-empty board-docker-failed
   board-docker-more

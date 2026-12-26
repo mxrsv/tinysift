@@ -83,7 +83,7 @@ enum SceneSurface: Equatable {
         (.view("BoardSessionPopoverView"), ["board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
-        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-worst",
+        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
                                "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
@@ -113,6 +113,7 @@ enum SceneSurface: Equatable {
                                              "board-waiting-stop"]),
         (.view("BoardProjectsSheetView"), ["board-projects", "board-projects-confirm", "board-projects-confirm-for-good", "board-projects-cleaned", "board-projects-freed",
                                            "board-projects-sleeping", "board-projects-worktree", "board-projects-worktrees-off", "board-projects-never",
+                                           "board-projects-kept", "board-projects-kept-scanning",
                                            "board-projects-scanning", "board-projects-empty", "board-projects-failed", "board-projects-more",
                                            "board-projects-move", "board-projects-moved", "board-projects-empty-trash", "board-projects-reasons"]),
         (.view("BoardCleanHistorySheetView"), ["board-clean-history"]),

@@ -134,6 +134,8 @@ struct BoardScanAgainButton: View {
     var held: String?
     var help = ""
     var shortcut = true
+    /// It is the sheet's one next step (a kept list), so it takes the blue.
+    var leads = false
     let scan: () -> Void
     @Environment(\.boardHold) private var hold
 
@@ -143,10 +145,13 @@ struct BoardScanAgainButton: View {
         if let hold, hold.queued {
             if let cancel = hold.cancel { BoardSheetButton(title: WaitingCopy.cancel, action: cancel) }
         } else if let queue = hold?.queuesAgain {
-            BoardSheetButton(title: title, action: queue).keyboardShortcut(key)
-                .help("Starts when what runs now is done")
+            button(queue).keyboardShortcut(key).help("Starts when what runs now is done")
         } else {
-            BoardSheetButton(title: title, action: scan).keyboardShortcut(key).disabled(held != nil).help(held ?? help)
+            button(scan).keyboardShortcut(key).disabled(held != nil).help(held ?? help)
         }
+    }
+
+    @ViewBuilder private func button(_ action: @escaping () -> Void) -> some View {
+        if leads { BoardActionButton(title: title, action: action) } else { BoardSheetButton(title: title, action: action) }
     }
 }

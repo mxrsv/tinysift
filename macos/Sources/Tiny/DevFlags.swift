@@ -20,6 +20,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
     case waitingStates = "TinyDevWaitingStates"
+    /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
+    case groupReasons = "TinyDevGroupReasons"
+    /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
+    case keptLists = "TinyDevKeptLists"
     /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
     case scanInSheet = "TinyDevScanInSheet"
     /// The onboarding cards (`GuidedCleanSwitch`).
@@ -36,6 +40,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case browserAIModel = "TinyDevBrowserAIModel"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
+    /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
+    case cleanHighlight = "TinyDevCleanHighlight"
 
     var id: String { rawValue }
 
@@ -49,6 +55,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .waitingStates: "Waiting States"
+        case .groupReasons: "Smart Clean Group Reasons"
+        case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
         case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
@@ -57,6 +65,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
+        case .cleanHighlight: "Smart Clean Highlight"
         }
     }
 }

@@ -337,6 +337,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
+  "$ROOT/macos/Sources/Tiny/KeptList.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -360,6 +361,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
@@ -692,6 +694,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanCardsAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanNavigationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/KeptListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
