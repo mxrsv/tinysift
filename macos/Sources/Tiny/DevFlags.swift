@@ -18,6 +18,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
+    /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
+    case groupReasons = "TinyDevGroupReasons"
+    /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
+    case keptLists = "TinyDevKeptLists"
     /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
     case scanInSheet = "TinyDevScanInSheet"
     /// The onboarding cards (`GuidedCleanSwitch`).
@@ -34,6 +38,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case browserAIModel = "TinyDevBrowserAIModel"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
+    /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
+    case cleanHighlight = "TinyDevCleanHighlight"
 
     var id: String { rawValue }
 
@@ -46,6 +52,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
+        case .groupReasons: "Smart Clean Group Reasons"
+        case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
         case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
@@ -54,6 +62,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
+        case .cleanHighlight: "Smart Clean Highlight"
         }
     }
 }
