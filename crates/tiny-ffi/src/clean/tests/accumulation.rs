@@ -366,6 +366,8 @@ fn the_category_list_reaches_core_options() {
         include_trash: true,
         tool_commands: true,
         measure_held: true,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: true,
         headless_chrome: true,
     };

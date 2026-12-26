@@ -6,7 +6,7 @@ import TinyEngine
 protocol LargeFilesEngine: Sendable {
     /// `root` nil scans the whole home; a folder inside the home lists only what lies inside it (Storage's `Find Large Files Here`).
     /// `groups34MinBytes` is where groups 3 and 4 start (LV-L5); the page asks for core's floor and filters its own list.
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview
     func largeFilesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiLargeFilesMoveReport
@@ -40,14 +40,18 @@ final class LargeFilesState {
     private(set) var phase: Phase = .idle
     /// What the scan found at core's floor and what a move has not taken since, in core's order. The list shows `files`.
     private(set) var found: [FfiLargeFile] = []
-    /// The rows at the size filter, in core's order: what the page lists (the kind chips narrow it further on the v2 page).
-    var files: [FfiLargeFile] { found.filter(filter.passesSize) }
+    /// The rows at the size and age filters, in core's order: what the page lists (the kind chips narrow it further on the v2 page).
+    var files: [FfiLargeFile] { found.filter(filter.passesLimits) }
     /// The sizes core offers (LV-L5): its floor, the size filter's choices and the default; the app types none of them.
     let sizes: FfiLargeFilesSizeFilters
     /// The kind chip and the size filter. Only hides rows: picks stay picks, and Move to Trash takes every one of them.
     private(set) var filter: LargeFilesFilter
     /// Folders core could not read: an empty list is then not "nothing there".
     private(set) var unreadableFolders: [String] = []
+    /// Git projects core could not ask git about: their large files are not in the list.
+    private(set) var uncheckedProjects: [String] = []
+    /// The list came from a scan with the wider rules (`LargeFilesWiderSwitch` when it started), so the page words it that way.
+    private(set) var listedWider = false
     private(set) var picked: Set<String> = []
     /// The row the keys are on (↑ ↓, Return, Space); nil before any. It follows a click and the details modal's row.
     private(set) var focusedID: String?
@@ -148,7 +152,9 @@ final class LargeFilesState {
         scannedAt = nil
         // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
         // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
-        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes)
+        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
+        let wider = LargeFilesWiderSwitch.isOn
+        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
         focusedID = nil
         detailsID = nil
         lastMove = nil
@@ -162,10 +168,12 @@ final class LargeFilesState {
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
         let task = Task {
             do {
-                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, token: token, progress: relay)
+                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, wider: wider, token: token, progress: relay)
                 guard generation == id else { return }
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
+                uncheckedProjects = scan.uncheckedProjects
+                listedWider = wider
                 scannedAt = now()
                 phase = .found
             } catch {
@@ -264,15 +272,21 @@ final class LargeFilesState {
     // MARK: Filters (LV-L5)
 
     /// A kind chip: that kind alone, or every kind again (`LookKindChipsRows.next`; `All` passes nil and leaves the size filter alone). The modal closes when its row leaves the list.
-    func showKind(_ kind: LargeFilesLens?) { refilter(LargeFilesFilter(kind: kind, minBytes: filter.minBytes)) }
+    func showKind(_ kind: LargeFilesLens?) { refilter(filter.with(kind: kind)) }
 
     /// The size filter (the chip at the row's end in look v2, UR-L2): where groups 3 and 4 start, one of core's choices.
     func setSizeFilter(_ bytes: UInt64) {
         guard sizes.choicesBytes.contains(bytes) else { return }
-        refilter(LargeFilesFilter(kind: filter.kind, minBytes: bytes))
+        refilter(LargeFilesFilter(kind: filter.kind, minBytes: bytes, age: filter.age, now: now()))
     }
 
-    /// `Show` beside hidden picks and `Show all` in the empty filter box: every kind, and the size filter lowered to the choice that
+    /// The age filter: only files that have not changed for that long, in every group.
+    func setAgeFilter(_ age: LargeFilesAge) {
+        guard listedWider else { return }
+        refilter(LargeFilesFilter(kind: filter.kind, minBytes: filter.minBytes, age: age, now: now()))
+    }
+
+    /// `Show` beside hidden picks and `Show all` in the empty filter box: every kind and age, and the size filter lowered to the choice that
     /// shows every pick; with nothing to list even then, core's floor.
     func showAll() {
         let hiddenSizes = pickedFiles.filter { !filter.passesSize($0) }.compactMap(\.sizeFilterBytes)
@@ -283,7 +297,13 @@ final class LargeFilesState {
     }
 
     /// The figure above the list and the chips' counts read the same rows the list holds.
-    var summary: LargeFilesSummary { LargeFilesSummary(found: found, minBytes: filter.minBytes) }
+    var summary: LargeFilesSummary { LargeFilesSummary(found: found, filter: filter) }
+    /// The board's tile and the sidebar: every file Move to Trash could take, whatever the filters show, so it is the sheet's figure with
+    /// no filter on. A row to remove elsewhere (a virtual machine) is not in it, as it is not in the sheet's total.
+    var foundTotal: LargeFilesFigure { LargeFilesSummary(found: found, filter: unfiltered).total }
+    /// The size `foundTotal` starts from (`100 MB`), for the tile's caption.
+    var floorShort: String { unfiltered.floorShort }
+    private var unfiltered: LargeFilesFilter { LargeFilesFilter(kind: nil, minBytes: sizes.floorBytes) }
     var pickLine: LargeFilesPickLine { LargeFilesPickLine(picked: pickedFiles, filter: filter) }
 
     private func refilter(_ next: LargeFilesFilter) {

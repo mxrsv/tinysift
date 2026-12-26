@@ -582,8 +582,21 @@ toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or vers
 `Cache`/`CachedData` only beside one of `CHROMIUM_CACHES` (Crashpad alone proves nothing). An app is in use, at scan
 and in `check_item`, when its `SingletonLock` names a live pid, another host or cannot be read
 (`singleton_lock_in_use`), when `OpenFiles::holder_inside` names a holder in its folder (many Electron apps write no
-`SingletonLock`), or when a process has the folder's name (`item_apps`). Browser data roots, and the paths
-`chat-caches`, `vscode` and `streaming-caches` list, are left to them.
+`SingletonLock`), or when a process has the folder's name (`item_apps`). At scan the last
+two hold the folders under the app's name (`note_held`, a helper named by its app when that runs), and a lock alone refuses them. Browser data roots, and the paths
+`chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
+profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
+and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
+`CacheStorage` of the same folders, Trash only.
+
+**App containers.** `sandbox-caches` and `group-caches`
+([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
+`~/Library/Group Containers`, where macOS asks the person about a program without Full Disk Access. They run only when the caller sets
+`CleanOptions::app_containers`, even when named (`CleanProvider::allowed_by`): the app sets it while it observes the access, `sift` when
+`--category` names one. A container is offered only for an installed app (one Spotlight query for both), entry by entry of its one
+`Library/Caches`; a group, only for an installed vendor. `KEPT_APPS` names the apps whose cache may be the only copy or whose loss locks the
+person out. An app of theirs that runs, or a file open inside, holds the entries at scan (`note_held`) and refuses them at
+removal; an unreadable process list refuses too.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
@@ -833,7 +846,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` (default off, see "Wider rules") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -934,6 +947,38 @@ holds a `.vbox` file (a VirtualBox machine, one group 5 item), Smart Clean's bui
 dotfiles repo does not hide everything), and an iCloud placeholder (`SF_DATALESS`). The walk is added to the move's
 scanned roots, so a group 3 or 4 file moves and undoes through the same checks. Tests inject the limits, "now", the
 Spotlight table and the claimed set (`Limits`, `HomeWalk`, `LastUsed`).
+
+**Wider rules** (spec [2026-12-25](../specs/2026-12-25-large-files-wider-scan.md), `FfiLargeFilesScanOptions::wider`,
+`HomeWalk::repos`). Off, everything above holds. On, the walk differs in five ways, for Large Files only (Duplicates
+shares the walk and never sets `HomeWalker::wide`):
+
+- **Git projects are searched** ([`repos.rs`](../../crates/tiny-core/src/clean/large_files/repos.rs)). After the walk one
+  `git ls-files` per project asks which large files its index holds, halving the group while any is tracked, so no answer
+  is matched by name (git may spell a name with other case or Unicode form than the disk). The call has the options every
+  inspected repository gets (`run_git`) and is not made when the config could fetch (`fetch_refusal`), when git answers for another folder than the project (a broken
+  `.git`, a `core.worktree`), or when commits exist but the index is gone. A project inside
+  another is asked for both, since `git init` in a tracked folder leaves its files in the outer index;
+  a home that is a git project itself counts here, though its loose files are listed as in any home. A name outside ASCII is compared composed and in
+  lower case. A tracked file is
+  in no group, as a copy either; any other reads `<Kind> in project <name> · git has no copy`, a claim about the index
+  only, not about old commits. A project git cannot answer for lists nothing and is returned in `unchecked_projects`.
+  Linked worktrees come from the project's `.git/worktrees`; each must be a real folder of the home on its volume, reached
+  through no symlink and outside the folders the walk or Smart Clean keeps apart, and is searched once.
+- **Build output needs evidence** ([`build_folders.rs`](../../crates/tiny-core/src/clean/large_files/build_folders.rs)): a
+  project file beside the folder or a tool's marker inside it. Only `node_modules` and `__pycache__` go by name.
+- **No age rule.** Group 4 lists a file of any age, reason `<kind> · changed N days ago`; `last_changed` is set for every
+  row and the app filters by it. Old Downloads still keeps its own files.
+- **A document package is one row** ([`packages.rs`](../../crates/tiny-core/src/clean/large_files/packages.rs)): a known extension
+  (`DOCUMENT_KINDS`: `logicx band key pages numbers ...`) with no code bundle marker and no `.git`. Any other package macOS
+  names is a group 5 item outside git projects, since it may be a library its app is using; inside one it is not listed. A package that cannot be read whole goes to
+  `unreadable_folders`; one with an iCloud placeholder or another volume inside is not listed. A folder's fingerprint does not change
+  with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
+  again right before the move; any difference is a skip (`Changed`).
+- **Media libraries are group 5 items** (`media_library` in
+  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie.
+
+The walk reads folders on four threads (`WALK_THREADS`) for both features; files are handed over on one thread, in an
+order that does not depend on the threads.
 
 **Scan, step 2b: Copies, the original stays**
 ([`copies.rs`](../../crates/tiny-core/src/clean/large_files/copies.rs),

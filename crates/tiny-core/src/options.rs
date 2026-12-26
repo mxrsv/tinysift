@@ -72,6 +72,20 @@ pub struct CleanOptions {
     #[serde(default)]
     pub measure_held: bool,
 
+    /// Also look for web caches in the profiles a Chromium-based app keeps
+    /// inside its data folder (`electron-app-caches`), and list such apps'
+    /// offline copies (`app-offline-data`). The CLI sets it only when the
+    /// second is named.
+    #[serde(default)]
+    pub web_app_profiles: bool,
+
+    /// Read other apps' containers (`sandbox-caches`, `group-caches`). macOS
+    /// asks the person when a program without Full Disk Access does that, so
+    /// the desktop sets it only with the access seen on, and the CLI only
+    /// when one of the two is named.
+    #[serde(default)]
+    pub app_containers: bool,
+
     /// List every pnpm store on the Mac, not only the one the first pnpm found
     /// uses (`pnpm_stores`), and prune each with a pnpm that owns it. The
     /// desktop sets it; the CLI never does.
@@ -146,6 +160,8 @@ impl Default for CleanOptions {
             include_trash: false,
             tool_commands: false,
             measure_held: false,
+            web_app_profiles: false,
+            app_containers: false,
             every_pnpm_store: false,
             headless_chrome: false,
             root: None,

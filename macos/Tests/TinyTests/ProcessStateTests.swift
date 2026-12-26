@@ -141,6 +141,7 @@ import TinyEngine
             try await AppQuitControlTests.run()
             try await SmartCleanHeldQuitTests.run()
             try await SmartCleanHeldCachesTests.run()
+            try await SandboxAndWebCachesTests.run()
             try await SmartCleanLockedCachesTests.run()
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
@@ -180,6 +181,7 @@ import TinyEngine
             // End of look v2 region settings
             // Look v2 region large-files
             try await LargeFilesFilterTests.run()
+            try await LargeFilesWiderTests.run()
             // End of look v2 region large-files
             try TypeScaleTests.run()
             try NewLookTests.run()

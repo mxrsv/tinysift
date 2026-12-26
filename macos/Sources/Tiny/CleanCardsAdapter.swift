@@ -270,6 +270,7 @@ struct CleanRowsContent: Equatable {
         "electron-app-caches": "App caches (Electron)", "browser-profiles": "Browser GPU and shader caches", "agent-logs": "Coding agent logs",
         "xcode-caches": "Xcode documentation and test devices", "conda-cache": "conda package cache", "dev-tool-caches": "Other developer caches",
         "agent-releases": "Old coding agent releases", "nvm-versions": "Unused Node versions (nvm)", "rustup-toolchains": "Unused Rust toolchains",
+        "sandbox-caches": "Sandboxed app caches", "group-caches": "Shared app caches", "app-offline-data": "Offline app data",
         "agent-transcripts": "Old coding agent transcripts", "device-updates": "iPhone and iPad updates", "macos-installers": "macOS installers",
     ]
 }

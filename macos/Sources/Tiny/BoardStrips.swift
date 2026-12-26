@@ -183,13 +183,11 @@ struct BoardClean: Equatable {
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
 
-    /// Every group's place in the catalogue. The cards the Projects page takes out leave the order of the rest as it is.
-    private static let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
-                                          uniquingKeysWith: { first, _ in first })
-
     /// Largest first; ties keep the catalogue's order (the spec's "CLEAN adds up"). Empty groups drop. Projects in use come last
-    /// whatever is ticked of them (`SmartCleanCard.isInUse`).
+    /// whatever is ticked of them (`SmartCleanCard.isInUse`). The cards the Projects page takes out leave the order of the rest as it is.
     static func ordered(_ groups: [Group]) -> [Group] {
+        let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
         let last = SmartCleanBuildOutputSwitch.isOn ? CleanCatalog.recentProjectsID : nil
         return groups.filter { $0.bytes > 0 }.sorted {
             if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }

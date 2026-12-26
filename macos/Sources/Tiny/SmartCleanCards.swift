@@ -22,6 +22,7 @@ extension CleanCatalog {
         "agent-versions": "Old Agent Versions", "test-browsers": "Test Browsers", "tools": "Old Toolchains",
         "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew",
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
+        "group-caches": "Shared App Caches", "app-offline-data": "Offline App Data",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
     ]
 
@@ -143,6 +144,8 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case unread
         /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
         case needsAccess
+        /// It offers nothing, and left these apps' data out because it could not read or check it (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         /// The scan of one of its categories failed.
         case failed
 
@@ -156,6 +159,7 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
             case .held(let app): "Quit \(appName(app)) to scan"
             case .unread: "Could not be read"
             case .needsAccess: Self.needsAccessText
+            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
             case .failed: "Scan failed"
             }
         }
@@ -279,9 +283,12 @@ enum SmartCleanCards {
         let unread = found.contains { category in
             !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
         }
-        if !left.isEmpty { return unread ? .unread : .nothingToClean }
+        // Said before "nothing to clean" too: what is there may be Kept while another app's data was left out.
+        let leftOut = SandboxAndWebCaches.leftOut(found)
+        if !left.isEmpty { return unread ? .unread : leftOut.isEmpty ? .nothingToClean : .leftOut(leftOut) }
         if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
-        return needsAccess(found) ? .needsAccess : .nothingFound
+        if needsAccess(found) { return .needsAccess }
+        return leftOut.isEmpty ? .nothingFound : .leftOut(leftOut)
     }
 
     /// Core left a folder out because macOS keeps it private without Full Disk Access. It is refused, not unreadable, so what else the

@@ -39,7 +39,7 @@ import TinyEngine
 
     /// A scan that reports 18,420 entries and waits to be stopped.
     private struct HeldFiles: LargeFilesEngine {
-        func largeFilesScan(root: String?, groups34MinBytes: UInt64, token: CancellationToken, progress: any ProgressListener) async throws
+        func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
             -> FfiLargeFilesScan {
             for completed: UInt64 in [0, 18_420] {
                 progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: ""))
