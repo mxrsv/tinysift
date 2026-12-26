@@ -33,7 +33,7 @@ extension Main {
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
              settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
-             settingsGeneralApproval = "settings-general-approval"
+             settingsGeneralApproval = "settings-general-approval", settingsTab = "settings-tab"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
@@ -96,6 +96,8 @@ extension Main {
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardWaiting = "board-waiting", boardWaitingNext = "board-waiting-next", boardWaitingFooter = "board-waiting-footer",
+             boardWaitingStop = "board-waiting-stop", boardWaitingTiles = "board-waiting-tiles",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",
              boardProjectsCleaned = "board-projects-cleaned", boardProjectsFreed = "board-projects-freed",
              boardProjectsSleeping = "board-projects-sleeping",
@@ -209,6 +211,10 @@ extension Main {
         }
         if boardDuplicatesScenes.contains(scene) {
             try await renderBoardDuplicates(scene, markers: markers, to: url)
+            return
+        }
+        if waitingScenes.contains(scene) {
+            try await renderWaiting(scene, markers: markers, to: url)
             return
         }
         if boardProjectsScenes.contains(scene) {

@@ -283,6 +283,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
+  "$ROOT/macos/Sources/Tiny/WaitingStates.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
@@ -597,6 +598,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
+  "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
   "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
@@ -720,6 +723,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesCopiesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ParallelScansTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WaitingStatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
@@ -778,6 +782,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookSmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewStatusTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookSettingsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MainWindowTabTests.swift" \
   "$ROOT/macos/Tests/TinyTests/TypeScaleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/NewLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewTests.swift" \

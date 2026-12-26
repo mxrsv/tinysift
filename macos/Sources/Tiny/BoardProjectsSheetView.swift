@@ -352,7 +352,8 @@ struct BoardProjectsSheetView: View {
             : BoardToolSecondAction(title: move, enabled: sheet.canMove, help: sheet.moveHelp, action: actions.move)
         return BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.onlyMoves ? move : sheet.cleanTitle,
                                enabled: sheet.onlyMoves ? sheet.canMove : sheet.canClean, help: sheet.onlyMoves ? sheet.moveHelp : sheet.help,
-                               second: second, action: sheet.onlyMoves ? actions.move : actions.clean) {
+                               second: second, nothingSelected: sheet.footerWords == BoardProjectsSheet.nothingSelected,
+                               action: sheet.onlyMoves ? actions.move : actions.clean) {
             if sheet.hidesPicks {
                 BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
                 BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.ticksLocked).help("Clear what this filter hides")
@@ -404,6 +405,7 @@ struct BoardProjectsSheetHost: View {
                                        kept: state.keptList(.projects, now: context.date),
                                        checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                        actions: actions)
+                    .boardHold(state.boardHold(for: .projects))
             }
         }
         .onAppear { _ = state.projects.openSheet() }

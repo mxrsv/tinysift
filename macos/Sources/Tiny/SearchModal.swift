@@ -34,7 +34,7 @@ struct SearchModal: View {
         selection.actionsOpen = false
         if SearchActionRunner.perform(action, on: item, state: state) {
             state.closeSearch()
-            if action == .openSettings { openSettings() }
+            if action == .openSettings { state.showSettings { openSettings() } }
         } else {
             asked = state.actions.pending?.id
         }
