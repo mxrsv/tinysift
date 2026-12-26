@@ -80,9 +80,11 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   work) or **Your
   files**. Derived by `category_section` from `comes_back`; report-only categories are grouped by
   their desktop action instead. Not: family, risk.
-- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`,
+- **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`, `~/go/src`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
-  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`: the folders the project-cache providers walk.
+  `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`, `~/.claude/worktrees`, `~/.cursor/worktrees`, and any other
+  visible home folder with a project at most three folders deep
+  ([`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs)): the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
 - **App gating** — Not acting while the owning app runs: per category (`quit_apps()`), per path
@@ -169,11 +171,12 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Duplicates
 
-- **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up with identical bytes, one of them
+- **Duplicate group** (`DuplicateGroup`, `FfiDuplicateGroup`) — Files of 1 MB and up (100 KB for photos and documents) with identical bytes, one of them
   the **keeper** (the copy that stays; the scan suggests one by rule K1, the user may pick another). Rules:
   [Duplicates](clean.md#duplicates).
 - **Keeper** (`keeper_id`, `DuplicatesGroup.keeper`) — The one copy of a duplicate group that stays: core suggests it by rule K1
-  (outside Downloads, Desktop and copy-named folders; oldest; shortest path; path order) with its reason, the user may pick another
+  (outside Downloads, Desktop and copy-named folders; the original name; oldest; shortest path; path order), or a copy whose blocks are held outside the
+  scan when only that frees something, with its reason; the user may pick another
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)). Never ticked.
 - **Clone family** (`DuplicatesFigures.together`) — Copies of a group that are APFS clones of each other and share their blocks. With
   the keeper inside the family, the others free nothing (locked); with the keeper outside, they free one copy's size only when all

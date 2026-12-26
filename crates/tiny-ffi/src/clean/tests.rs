@@ -188,7 +188,8 @@ fn a_category_root_at_home_is_refused_at_discovery() {
         category.refused,
         vec![FfiRefusedPath {
             path: home.to_string_lossy().into_owned(),
-            reason: "the home folder".into()
+            reason: "the home folder".into(),
+            needs_access: false,
         }]
     );
     remove(&home);
