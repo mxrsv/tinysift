@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import TinyEngine
 
-// The caches an open app holds back (spec 2026-12-25-held-app-caches): Clean leaves them alone and the list says nothing of them. One line
-// of Clean's confirmation says how many it skips, and its Show names each app with its size and its Quit. Logic only; `ConfirmDialogCard`
-// and `SmartCleanHeldCachesView` draw them and `AppState` keeps the flow, so it outlives the sheet.
+// The caches an open app holds back (spec 2026-12-25-held-app-caches): Clean leaves them alone, and one line of its
+// confirmation says how many apps it skips; its Show names each with its size and its Quit. The list has that line only when nothing in it
+// can be ticked. Logic only; `ConfirmDialogCard` and `SmartCleanHeldCachesView` draw them and `AppState` keeps the flow, so it outlives the
+// sheet.
 //
 // Public API
 //   HeldCachesSwitch            on in development and canary builds only

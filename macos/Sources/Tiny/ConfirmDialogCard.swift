@@ -113,12 +113,7 @@ struct ConfirmDialogCard: View {
     static let appIcon: CGFloat = 24
     /// The most apps drawn at full height. A longer list scrolls in a frame that cuts its sixth row, so that it is seen to go on.
     static let appsShown = 6
-    static let appsHeight: CGFloat = 228
-    /// What a scroll bar that is always drawn (a mouse is connected) takes from the list; the card's margin gives it back, so the
-    /// buttons stay in line with Show.
-    private var scrollBar: CGFloat {
-        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-    }
+    static let appsHeight: CGFloat = 238
 
     private var appsAreShown: Bool { showsApps ?? copy.appsOpen }
 
@@ -140,7 +135,8 @@ struct ConfirmDialogCard: View {
                 appList
                 #else
                 if copy.apps.count > Self.appsShown {
-                    appList.lookTableScroll(rows: copy.apps.count).frame(height: Self.appsHeight).padding(.trailing, -scrollBar)
+                    // With a mouse connected a scroll bar would take its width from the rows and move their buttons out of line with Hide.
+                    appList.lookTableScroll(rows: copy.apps.count, indicators: .never).frame(height: Self.appsHeight)
                 } else {
                     appList
                 }

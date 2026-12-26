@@ -133,7 +133,7 @@ struct BoardReview: Equatable {
     /// What TinySift found and cannot remove (report-only): a size, no tick, one action (D30; Kept → where: "beside the report-only
     /// groups").
     var manual: [SmartCleanManualLine] = []
-    /// What open apps hold back that a Clean would take (`SmartCleanHeldCaches.apps`): Clean's confirmation says so, never the list.
+    /// What open apps hold back that a Clean would take (`SmartCleanHeldCaches.apps`): Clean's confirmation says so, and the list only as `listedApps`.
     var openApps: [SmartCleanHeldCaches.OpenApp] = []
     /// `Quit Slack to scan Chat & Streaming.`; nil when no open app held a group back.
     var heldLine: String?
