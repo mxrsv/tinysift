@@ -72,6 +72,8 @@ final class LargeFilesState {
     private(set) var lastMove: LargeFilesMoveSummary?
     /// When the last scan of this session finished with a list; nil before one. The board sheet's `scanned <age>`.
     private(set) var scannedAt: Date?
+    /// The date of the list on the page, or of the one a running scan gives back when it stops.
+    var listDate: Date? { scannedAt ?? beforeScan?.scannedAt }
     /// What the last move or Undo says, in one sentence.
     private(set) var notice: String?
     /// A refusal or failure from the last request (a preview, a move, an Undo), in words.
