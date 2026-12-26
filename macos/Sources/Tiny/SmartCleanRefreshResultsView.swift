@@ -81,6 +81,8 @@ struct SmartCleanRefreshTick: View {
     let locked: Bool
     /// Why a locked box cannot change, in the words of whatever holds it.
     var lockedReason = CleanReviewPanelModel.lockedReason
+    /// What a click does when it ticks nothing.
+    var hint = ""
     let action: () -> Void
 
     var body: some View {
@@ -90,11 +92,11 @@ struct SmartCleanRefreshTick: View {
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) { if !locked { action() } }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
-            .help(locked ? lockedReason : "")
+            .help(locked ? lockedReason : hint)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(check.spoken)
-            .accessibilityHint(locked ? lockedReason : "")
+            .accessibilityHint(locked ? lockedReason : hint)
             // `children: .ignore` drops the ones `statsActivatable` gave, and VoiceOver could not tick the box.
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if !locked { action() } }

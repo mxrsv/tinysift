@@ -11,11 +11,16 @@ protocol StorageEngine: Sendable {
     func trashReading() async -> FfiTrashReading
     /// Why the startup disk is full (`DiskBreakdownState`).
     func diskBreakdown(token: CancellationToken, progress: any ProgressListener) async throws -> FfiDiskBreakdown
+    /// What the home's Trash holds that arrived before `date`; nil when it cannot be read. Read-only.
+    func trashOlder(than date: Date) async -> FfiTrashOlder?
 }
 
 extension StorageEngine {
     /// A fake with no Trash of its own never reads this Mac's.
     func trashReading() async -> FfiTrashReading { .unreadable }
+
+    /// A fake reads no Trash; only `Engine` does.
+    func trashOlder(than date: Date) async -> FfiTrashOlder? { nil }
 
     /// A fake that does not measure the disk says so; only `Engine` walks it.
     func diskBreakdown(token: CancellationToken, progress: any ProgressListener) async throws -> FfiDiskBreakdown {
@@ -365,6 +370,9 @@ final class StorageState {
             onCapacity(disk)
         }
     }
+
+    /// What the home's Trash held before `date` (`AppState.readOlderTrash`).
+    func trashOlder(than date: Date) async -> FfiTrashOlder? { await engine.trashOlder(than: date) }
 
     /// Used bytes, or nil when the sample cannot be shown honestly (no total, or more free than total).
     nonisolated static func usedBytes(_ disk: FfiDiskCapacity) -> UInt64? {

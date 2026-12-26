@@ -98,9 +98,9 @@ struct BoardGlow: Equatable, Identifiable {
 }
 
 extension AppState {
-    /// The person sees the tiles: the window shows, and nothing covers or edits the board.
+    /// The person sees the tiles: the window shows the board and not Settings, and nothing covers or edits it.
     private var boardInView: Bool {
-        visible && screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
+        visible && !settingsShowing && screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
     }
 
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and

@@ -211,7 +211,10 @@ enum CleanHistory {
         named.rows = rows
         // Empty Trash's own list of the largest names (`EmptyTrashConfirmation`): a worktree with a row is not said twice.
         let rowed = Set(rows.compactMap(\.reveal))
-        named.paths = copy.paths.filter { !rowed.contains($0) }
+        for index in named.sections.indices {
+            named.sections[index].items.removeAll { rowed.contains($0.path) }
+            named.sections[index].limit = EmptyTrashConfirmation.listedUnderRows
+        }
         return named
     }
 }

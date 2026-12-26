@@ -1,6 +1,6 @@
 use crate::engine_error;
 use crate::error::Result;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,8 +14,9 @@ use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel
 const ID: &str = "trash";
 const LABEL: &str = "User Trash";
 /// How many of the Trash's largest top-level items the candidate names; the
-/// rest are one `TrashRest`.
-const LISTED: usize = 5;
+/// rest are one `TrashRest`. Far more than a dialog shows: a clean's own large
+/// items must not hide the older ones, which the confirmation names apart.
+const LISTED: usize = 1000;
 /// Finder's folder settings, never something the user put in the Trash.
 const FINDER_FILES: [&str; 2] = [".DS_Store", ".localized"];
 
@@ -143,6 +144,65 @@ fn is_finder_file(name: &str) -> bool {
     FINDER_FILES.contains(&name)
 }
 
+/// What the Trash already held at a moment, by the date each item arrived.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashOlder {
+    /// Top-level items that arrived before it.
+    pub items: u64,
+    /// What deleting them alone frees, clones and hard links counted once.
+    pub bytes: u64,
+    /// An item has no date, something could not be read, or blocks are shared
+    /// with a file that is not one of these: there may be more.
+    pub incomplete: bool,
+}
+
+/// What `home`'s Trash holds that arrived before `before` (Unix seconds), or
+/// `None` when the Trash cannot be read. Read-only.
+pub fn older_in_trash(home: &Path, before: i64) -> Option<TrashOlder> {
+    older_in(&home.join(".Trash"), before, added_at)
+}
+
+fn older_in(root: &Path, before: i64, added: impl Fn(&Path) -> Option<i64>) -> Option<TrashOlder> {
+    // A `.Trash` that is a link is not the user's Trash.
+    if !std::fs::symlink_metadata(root).ok()?.is_dir() {
+        return None;
+    }
+    let listing = std::fs::read_dir(root).ok()?;
+    let mut older = TrashOlder {
+        items: 0,
+        bytes: 0,
+        incomplete: false,
+    };
+    let mut paths = HashSet::new();
+    for entry in listing {
+        let Ok(entry) = entry else {
+            older.incomplete = true;
+            continue;
+        };
+        if is_finder_file(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        match added(&path) {
+            Some(at) if at < before => {
+                paths.insert(path);
+            }
+            Some(_) => {}
+            None => older.incomplete = true,
+        }
+    }
+    let ctx = ScanContext::unchecked();
+    let mut freed = FreedBytes::default();
+    for path in &paths {
+        walk_files(path, &ctx, &mut |file, meta| freed.add_file(file, meta));
+    }
+    let (bytes, _, shared) = freed.finish_shared();
+    older.items = paths.len() as u64;
+    older.bytes = bytes;
+    older.incomplete |= !shared.is_empty() || !ctx.take_findings().unreadable.is_empty();
+    Some(older)
+}
+
 /// The one Trash candidate: its freed size, and as evidence what it holds,
 /// so the user can see what emptying deletes. One walk measures both.
 fn trash_item(root: PathBuf, ctx: &ScanContext<'_>) -> CleanItem {
@@ -150,7 +210,7 @@ fn trash_item(root: PathBuf, ctx: &ScanContext<'_>) -> CleanItem {
     CleanItem {
         category_id: ID.to_string(),
         category_label: LABEL.to_string(),
-        evidence: contents(&root, &sizes),
+        evidence: contents(&root, &sizes, LISTED),
         path: root,
         size,
         risk: RiskLevel::Destructive,
@@ -177,9 +237,9 @@ fn size_by_entry(root: &Path, ctx: &ScanContext<'_>) -> (u64, HashMap<PathBuf, u
     (finish_freed(root, ctx, freed), entries)
 }
 
-/// The `LISTED` largest top-level entries, largest first (then by name),
+/// The `listed` largest top-level entries, largest first (then by name),
 /// and one `TrashRest` for the others. Finder's own files are left out.
-fn contents(root: &Path, sizes: &HashMap<PathBuf, u64>) -> Vec<Evidence> {
+fn contents(root: &Path, sizes: &HashMap<PathBuf, u64>, listed: usize) -> Vec<Evidence> {
     let Ok(listing) = std::fs::read_dir(root) else {
         return Vec::new();
     };
@@ -191,7 +251,7 @@ fn contents(root: &Path, sizes: &HashMap<PathBuf, u64>) -> Vec<Evidence> {
         })
         .collect();
     entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let rest = entries.split_off(entries.len().min(LISTED));
+    let rest = entries.split_off(entries.len().min(listed));
     let mut evidence: Vec<Evidence> = entries
         .into_iter()
         .map(|(name, bytes, path)| Evidence::TrashEntry {
@@ -331,7 +391,10 @@ mod tests {
         write(&root.join("folder").join("inside"), 1024 * 1024);
         write(&root.join(".DS_Store"), 6 * 1024);
 
-        let item = trash_item(root.clone(), &ScanContext::unchecked());
+        let ctx = ScanContext::unchecked();
+        let mut item = trash_item(root.clone(), &ctx);
+        assert_eq!(listed(&item).len(), 8, "a short Trash is named in full");
+        item.evidence = contents(&root, &size_by_entry(&root, &ctx).1, 5);
         let names: Vec<&str> = listed(&item).iter().map(|(n, _)| *n).collect();
         assert_eq!(names, ["folder", "file-1", "file-3", "file-4", "file-0"]);
         let bytes: Vec<u64> = listed(&item).iter().map(|(_, b)| *b).collect();
@@ -419,6 +482,49 @@ mod tests {
         let linked = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(&root, linked.path().join(".Trash")).unwrap();
         assert_eq!(read_trash(linked.path()), TrashReading::Unreadable);
+    }
+
+    #[test]
+    fn older_items_are_told_from_what_a_clean_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join(".Trash");
+        assert_eq!(older_in(&root, 100, |_| Some(1)), None, "no Trash folder");
+        std::fs::create_dir(&root).unwrap();
+        write(&root.join("old.mov"), 256 * 1024);
+        std::fs::create_dir(root.join("old-folder")).unwrap();
+        write(&root.join("old-folder").join("inside"), 64 * 1024);
+        write(&root.join("same-second"), 32 * 1024);
+        write(&root.join("new"), 512 * 1024);
+        write(&root.join(".DS_Store"), 6 * 1024);
+        let date = |path: &Path| match path.file_name().unwrap().to_str().unwrap() {
+            "new" => Some(101),
+            "same-second" => Some(100),
+            _ => Some(99),
+        };
+        let bytes: u64 = ["old.mov", "old-folder/inside"]
+            .iter()
+            .map(|n| {
+                crate::space_lens::allocated(&std::fs::symlink_metadata(root.join(n)).unwrap())
+            })
+            .sum();
+        assert_eq!(
+            older_in(&root, 100, date),
+            Some(TrashOlder {
+                items: 2,
+                bytes,
+                incomplete: false
+            })
+        );
+        std::fs::hard_link(root.join("old.mov"), root.join("old-link.mov")).unwrap();
+        let linked = older_in(&root, 100, date).unwrap();
+        assert_eq!((linked.items, linked.bytes), (3, bytes), "links free once");
+        std::fs::remove_file(root.join("old-link.mov")).unwrap();
+        let undated = older_in(&root, 100, |p: &Path| date(p).filter(|at| *at != 101)).unwrap();
+        assert_eq!((undated.items, undated.incomplete), (2, true));
+
+        let linked = dir.path().join("linked");
+        std::os::unix::fs::symlink(&root, &linked).unwrap();
+        assert_eq!(older_in(&linked, 100, date), None);
     }
 
     #[cfg(target_os = "macos")]

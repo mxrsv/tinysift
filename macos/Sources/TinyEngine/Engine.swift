@@ -663,6 +663,12 @@ public actor Engine {
         await Self.onQueue(Self.ioQueue) { TinyEngine.trashReading() }
     }
 
+    /// What the home's Trash holds that arrived before `date`, or nil when it cannot be read. An ungated, read-only walk of the Trash.
+    public nonisolated func trashOlder(than date: Date) async -> FfiTrashOlder? {
+        let before = Int64(date.timeIntervalSince1970.rounded(.down))
+        return await Self.onQueue(Self.ioQueue) { TinyEngine.trashOlderThan(before: before) }
+    }
+
     static func requireCurrent(_ identity: ProcessIdentity, in snapshot: FfiProcessSnapshot) throws {
         guard snapshot.processes.contains(where: { $0.identity == identity }) else {
             throw EngineError.identityChanged

@@ -153,7 +153,8 @@ extension Main {
             let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
             let scope = BoardReviewClean.scope(removal: removal, clean: clean)
             let copy = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean), scope: scope)
-            confirmation = EmptyTrashConfirmation.copy(copy, scope: scope, categories: clean.categories)
+            confirmation = EmptyTrashConfirmation.copy(copy, scope: scope, categories: clean.categories,
+                                                       cleanStartedAt: BoardFixture.now.addingTimeInterval(-60), now: BoardFixture.now)
         }
         if scene == .boardCleanTick || scene == .boardCleanTicked {
             DeleteForGoodSwitch.override = true
@@ -256,8 +257,11 @@ extension BoardFixture {
         return SmartCleanFixture.busy.map { category in
             guard category.id == "trash" else { return category }
             var category = category
-            category.candidates[0].evidence = named.map { .trashEntry(name: $0.0, bytes: $0.1 * 1_000_000, addedAt: nil) }
-                + [.trashRest(count: 48, bytes: 1_300_000_000)]
+            // The recording came with the clean a minute ago; the others were there, the site's folder since an hour, the rest for days.
+            let ages: [TimeInterval] = [30, 3_600, 86_400, 12 * 86_400, 12 * 86_400]
+            category.candidates[0].evidence = zip(named, ages).map { item, age in
+                .trashEntry(name: item.0, bytes: item.1 * 1_000_000, addedAt: Int64(BoardFixture.now.addingTimeInterval(-age).timeIntervalSince1970))
+            } + [.trashRest(count: 48, bytes: 1_300_000_000)]
             return category
         }
     }

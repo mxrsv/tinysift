@@ -146,8 +146,8 @@ import TinyEngine
         await storage.use(trash: holds(0, 0))
         try await EmptyTrashStepTests.until { state.trash.press == .none && state.actions.notice != nil && state.trash.isEmpty }
         let runs = await engine.executed.count
-        try check(asked.count == 1 && asked[0].paths == ["/u/.Trash/mine.mov"] && asked[0].isDestructive && runs == ran + 1,
-                  "one red confirmation that names what goes, one run: \(asked.map(\.paths))")
+        try check(asked.count == 1 && asked[0].sections.flatMap(\.shown).map(\.name) == ["mine.mov"] && asked[0].isDestructive && runs == ran + 1,
+                  "one red confirmation that names what goes, one run: \(asked.map(\.sections))")
         try check(state.actions.notice?.tone == .success && state.actions.notice?.text.contains(CleanCopy.bytes(300)) == true,
                   "what it freed is said: \(String(describing: state.actions.notice?.text))")
         try check(state.boardSheet == nil, "no sheet opens for it")
