@@ -62,6 +62,8 @@ their own. Clean's run reports already keep paths on this Mac
    stays, as does a row macOS refuses to read. When every row is gone the sheet says so and offers the scan.
 4. **One truth.** The list and the tile's figure are kept and dropped together. A figure with no readable list falls back to today's body.
    A kept list draws no total of its own, so rows left out contradict nothing; the tile keeps its figure and its age.
+   A Projects row's size is what the tile counts: its build folders and the worktrees under it that can be ticked, with their number in its
+   line. So it can be larger than the row the live sheet draws, which counts build folders alone, and stand higher in the list.
 5. **Nothing found** keeps no list; the tile says so, as today.
 
 ### Storage
@@ -127,7 +129,7 @@ takes its footer instead.
 
 ## Acceptance criteria
 
-1. Logic test, each tool: a finished scan, then a new state over the same store, gives the same rows, order and total.
+1. Logic test, each tool: a finished scan, then a new state over the same store, gives the same rows, order and total (Projects with worktrees: behavior 4).
 2. Logic test: from a kept list no preview, move, clean or tick reaches the fake engine.
 3. Logic test: the kept rows stand during a scan, the new ones after it; a stopped or failed scan follows point 2.
 4. Logic test: a list 7 days old, damaged, or of another version is deleted and not shown; Reset deletes all four.

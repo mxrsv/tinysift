@@ -21,7 +21,7 @@ enum KeptListsSwitch {
 }
 
 struct KeptList: Codable, Equatable, Sendable {
-    /// One row in the words it had on the sheet. `id` is its place in the list.
+    /// One row in the words it had on the sheet; a project's size also holds its worktrees (`rows(of:)`). `id` is its place in the list.
     struct Row: Codable, Equatable, Identifiable, Sendable {
         let id: Int
         let name: String

@@ -40,9 +40,10 @@ extension Main {
         var kept: KeptList?
         if scene == .boardProjectsKept || scene == .boardProjectsKeptScanning {
             let last = DisplayProjectsEngine(data: data)
-            let before = AppState(cleanEngine: last, worktreeEngine: last, markerDirectory: markers, cleanDefaults: cleanDefaults).projects
-            await before.scan()?.value
-            kept = KeptList(rows: KeptList.rows(of: before), finishedAt: Date())
+            // Projects reads its worktrees through the state, which it holds weakly.
+            let before = AppState(cleanEngine: last, worktreeEngine: last, markerDirectory: markers, cleanDefaults: cleanDefaults)
+            await before.projects.scan()?.value
+            kept = withExtendedLifetime(before) { KeptList(rows: KeptList.rows(of: before.projects), finishedAt: Date()) }
         }
         var running: Task<Void, Never>?
         switch scene {
