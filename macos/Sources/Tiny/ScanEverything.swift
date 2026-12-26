@@ -303,8 +303,10 @@ struct BoardEverythingSheet: Equatable {
         let toCheck: String?
         let rows: [ResultRow]
         let footnote: String?
-        /// A tool left out what it could not read; said in words, also when nothing was found.
-        var unread = false
+        /// Why there may be more than the figures say; `unreadLine` also when nothing was found.
+        let notes: [String]
+        /// What stands where the total would, when no tool that finished found anything.
+        let noTotal: String
     }
 
     enum Content: Equatable {
@@ -330,11 +332,14 @@ struct BoardEverythingSheet: Equatable {
     static let canClose = "You can close this. The scan goes on."
     static let nothingFound = "Nothing to clean"
     static let nothingFinished = "Nothing was scanned"
+    static let nothingYet = "Nothing found so far"
     static let unticked = "Smart Clean, not ticked"
     static let didNotFinish = "Did not finish"
     static let couldNotStart = "Could not start"
     static let scanningNow = "Scanning…"
     static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
+    static let missingLine = "Not every tool finished, so there may be more."
+    static let floorLine = "A size with + is at least that much."
     static let next = "Next"
     static let waiting = "Waiting"
 
@@ -367,7 +372,7 @@ struct BoardEverythingSheet: Equatable {
         return BoardEverythingSheet(caption: stopping ? "stopping…" : "scanning · \(done) of \(tools.count) done", content: .scanning(rows))
     }
 
-    /// The results. `totals` holds the tools that finished; `missing` says why each of the others has no size.
+    /// The results. `totals` holds the tools that finished; `missing` says why each of the others has no size, and makes the total a floor.
     static func results(_ totals: ScanEverythingTotals, missing: [ScanEverythingTool: String], safe: Bool, finishedAt: Date?, now: Date) -> BoardEverythingSheet {
         var sized: [(bytes: UInt64, row: ResultRow)] = []
         for part in totals.found {
@@ -382,9 +387,18 @@ struct BoardEverythingSheet: Equatable {
         sized.sort { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : order[$0.row.tool, default: 0] < order[$1.row.tool, default: 0] }
         let absent = ScanEverythingTool.allCases.compactMap { tool in missing[tool].map { ResultRow(tool: tool, name: tool.title, words: $0) } }
         let amount = { (bytes: UInt64, mark: CleanSizeMark) -> String? in bytes > 0 ? CleanFigure.amount(bytes, mark: mark) : nil }
-        let results = Results(total: amount(totals.total, totals.mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
-                              toCheck: amount(totals.toCheck, totals.mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), unread: totals.unread)
-        let caption = finishedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? ""
+        let mark = CleanSizeMark.combined([totals.mark, .floor(!missing.isEmpty)])
+        var notes: [String] = []
+        if !missing.isEmpty { notes.append(missingLine) }
+        if totals.unread { notes.append(unreadLine) }
+        if notes.isEmpty, totals.total > 0, mark == .atLeast { notes.append(floorLine) }
+        let tools = ScanEverythingTool.allCases.count
+        let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
+                              toCheck: amount(totals.toCheck, mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
+                              noTotal: absent.count == tools ? nothingFinished : nothingYet)
+        let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
+        let caption = absent.isEmpty ? age.map { "scanned \($0)" } ?? ""
+            : ["scanned \(tools - absent.count) of \(tools)", age].compactMap { $0 }.joined(separator: " · ")
         return BoardEverythingSheet(caption: caption, content: .results(results))
     }
 

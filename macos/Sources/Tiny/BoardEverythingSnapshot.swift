@@ -16,7 +16,7 @@ extension Main {
         case .boardEverythingButton: nil
         case .boardEverythingScanning, .boardEverythingAsk:
             BoardEverythingSheet.scanning(steps: [.smartClean: .done, .projects: .done, .largeFiles: .running],
-                                          figures: [.smartClean: CleanFigure.sizeText(8_700_000_000), .projects: CleanFigure.sizeText(45_200_000_000)],
+                                          figures: [.smartClean: CleanFigure.sizeText(9_400_000_000), .projects: CleanFigure.sizeText(45_200_000_000)],
                                           places: [.largeFiles: "18,420 checked"], stopping: false)
         case .boardEverythingStopped:
             BoardEverythingSheet.results(everythingTotals(stopped: true),

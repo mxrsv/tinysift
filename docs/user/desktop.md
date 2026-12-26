@@ -11,7 +11,8 @@ GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-
 **Scan Everything** ([sheet](../../macos/Sources/Tiny/ScanEverything.swift); development and canary builds until it is on for release) on the top
 bar runs the Smart Clean, Projects, Large Files, Duplicates and Browsers scans one after the other and adds them up. A file two of them
 list counts once in the total. It deletes nothing: **Review and Clean…** opens Smart Clean's review, and each other row opens its tool. You
-can close the sheet while it scans; **Stop** keeps what the finished tools found.
+can close the sheet while it scans; **Stop** keeps what the finished tools found,
+and the total then ends in `+`, because the other tools may hold more.
 
 ## Build
 

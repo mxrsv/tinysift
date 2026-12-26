@@ -85,17 +85,17 @@ struct BoardEverythingSheetView: View {
 
     @ViewBuilder private func resultBody(_ results: BoardEverythingSheet.Results) -> some View {
         if results.total == nil, results.rows.isEmpty {
-            BoardSheetCentred { BoardToolMessage(title: BoardEverythingSheet.nothingFound, text: results.unread ? BoardEverythingSheet.unreadLine : nil) { EmptyView() } }
+            BoardSheetCentred { BoardToolMessage(title: BoardEverythingSheet.nothingFound, text: results.notes.first) { EmptyView() } }
         } else {
             BoardScroll(padding: BoardLayout.sheetInset) { _, _ in
                 VStack(alignment: .leading, spacing: Theme.Space.s4) {
-                    figure(results.total)
+                    figure(results)
                     HStack(alignment: .top, spacing: Theme.Space.s3) {
                         if let ticked = results.ticked { tickedCard(ticked, safe: results.safe).frame(width: BoardLayout.sheetScanBar) }
                         if results.toCheck != nil || !results.rows.isEmpty { checkCard(results) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    ForEach([results.footnote, results.unread ? BoardEverythingSheet.unreadLine : nil].compactMap { $0 }, id: \.self) { line in
+                    ForEach([results.footnote].compactMap { $0 } + results.notes, id: \.self) { line in
                         Text(line).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -103,29 +103,37 @@ struct BoardEverythingSheetView: View {
         }
     }
 
-    private func figure(_ total: String?) -> some View {
+    private func figure(_ results: BoardEverythingSheet.Results) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                if let total {
+                if let total = results.total {
                     Text(total).font(Theme.number(.hero)).foregroundStyle(Theme.Look.Board.value)
                     Text(BoardEverythingSheet.found).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
                 } else {
-                    Text(BoardEverythingSheet.nothingFinished).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.Board.value)
+                    Text(results.noTotal).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.Board.value)
                 }
             }
             .lineLimit(1)
             Text(BoardEverythingSheet.nothingDeleted).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([total.map { "\(CleanSizeMark.spoken(written: $0)) \(BoardEverythingSheet.found)" } ?? BoardEverythingSheet.nothingFinished,
+        .accessibilityLabel([results.total.map { "\(CleanSizeMark.spoken(written: $0)) \(BoardEverythingSheet.found)" } ?? results.noTotal,
                              BoardEverythingSheet.nothingDeleted].joined(separator: ", "))
     }
 
     private func tickedCard(_ amount: String, safe: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
             cardHead(amount, tone: safe ? Theme.Look.Board.cleanable : Theme.Look.Board.value,
                      title: safe ? BoardEverythingSheet.safeTitle : BoardEverythingSheet.chosenTitle,
                      line: safe ? BoardEverythingSheet.safeLine : BoardEverythingSheet.chosenLine)
+            // The approved picture's row: which tool the figure is from. The card's head already speaks it.
+            HStack(spacing: Theme.Space.s2) {
+                Text(ScanEverythingTool.smartClean.title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Spacer(minLength: Theme.Space.s3)
+                Text(amount).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+            }
+            .frame(height: BoardLayout.sheetItemRow)
+            .accessibilityHidden(true)
             Spacer(minLength: 0)
             BoardActionButton(title: BoardEverythingSheet.review) { actions.open(.smartClean) }
         }
