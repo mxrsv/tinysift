@@ -248,8 +248,16 @@ pub fn present_apps(
         .iter()
         .filter(|path| is_data(path))
         .collect();
+    // Inside another app's container it was not opened to tell: it may be an
+    // application, so its name counts. A container itself is none.
+    let untold = data.iter().filter(|path| {
+        !full_access
+            && is_contained(path)
+            && !containers.iter().any(|dir| path.parent() == Some(dir))
+    });
+    let mut names: HashSet<String> = untold.filter_map(|path| plain_name(path)).collect();
     programs.retain(|path| !data.contains(path));
-    let mut names: HashSet<String> = programs.iter().filter_map(|app| plain_name(app)).collect();
+    names.extend(programs.iter().filter_map(|app| plain_name(app)));
     if full_access {
         // Those outside the app folders; macOS's own are in their folders.
         let elsewhere = programs.par_iter().filter(|app| {
@@ -1922,5 +1930,38 @@ mod tests {
         // One with an identifier counts wherever it is, by its name too.
         assert!(present.uses_name("Paint"));
         assert!(present.runs_from(&home.path("Containers/org.vm.Host")));
+    }
+
+    /// Without full access nothing in another app's container is opened, so one
+    /// with no identifier may be an application or data named like one.
+    #[test]
+    fn what_may_be_an_app_in_a_container_counts_by_its_name() {
+        use crate::clean::runner::test_support::MockRunner;
+        let home = Home::new();
+        let nameless = |place: &str| {
+            let path = home.path(place);
+            format!("{}   kMDItemCFBundleIdentifier = (null)\n", path.display())
+        };
+        let spotlight = "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n"
+            .to_string()
+            + &nameless("Containers/org.vm.Host/Data/Sketchy.app")
+            + &nameless("Group Containers/org.vm/Tools/Doodle.app")
+            + &nameless("Containers/quill.app")
+            + &nameless("Caches/Scribble.app");
+        let runner = MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            &spotlight,
+        );
+        let present =
+            |full_access| present_apps(home.0.path(), &[], &runner, full_access, None).unwrap();
+        let asked = present(false);
+        assert!(asked.uses_name("Sketchy"));
+        assert!(asked.uses_name("Doodle"));
+        assert!(!asked.uses_name("quill"), "a container is no app");
+        assert!(!asked.uses_name("Scribble"), "read, and no app");
+        // With full access it is read: these hold no app.
+        assert!(!present(true).uses_name("Sketchy"));
     }
 }
