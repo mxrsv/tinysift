@@ -663,8 +663,8 @@ holds its ceilings.
 
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
-| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment | Data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
-| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps, the largest group first; owner 2026-12-14, spec D56) and the Result sheet's freed figure when it leads (spec D72, D76) | Any other size (rejected: too much green lost its meaning) |
+| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment. Behind `DevFlag.cleanHighlight`, Smart Clean's whole tile while there is something ticked to clean, in `Board.readyFill` (the app's `#0B6FE4`), its words, bar and arrow's circle white at 4.76:1 (spec D271) | Any other tile's fill; data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
+| Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps, the largest group first; owner 2026-12-14, spec D56) and the Result sheet's freed figure when it leads (spec D72, D76), and on Smart Clean's tile after a Clean (spec D272); on the blue tile the total and its bar are white | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); the Disk's figure from 85% used and a limit's at 10% left or less, with a small filled triangle after the label (spec D259); a tile's "Scan failed" triangle; the held-app triangle of the Review sheet and of any board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
@@ -744,6 +744,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
   because the 2x tile has no room beside the arrow; release 0.17 B13).
+- Behind `DevFlag.cleanHighlight` (off for release), Smart Clean's tile is the board's one filled tile while this session's scan has
+  something ticked, a scheduled scan's held ticks included: blue, its words and bar white, its arrow blue on a white circle, its selected
+  ring and focused rim (`Board.readyFocusRim`) white. With nothing ticked, or for a scan kept from before a relaunch, it stays gray
+  (owner, 2026-12-26, spec D271; scene `board-ready`).
+- Behind the same switch, after a Clean the tile leads with what was deleted for good (`13.7 GB freed`, green) over what is left
+  (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
+  is never `freed` (spec D272; scene `board-freed`).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
@@ -833,7 +840,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
   confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. A held control says why in the footer's words, in the split's place (spec D152):
+  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence stands under the name in
+  caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
+  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
+  runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button

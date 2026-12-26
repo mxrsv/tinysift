@@ -26,7 +26,8 @@ import TinyEngine
         try await aDroppedCleanNeverAsksForALaterPress()
         try await leavingTheResultSheetDropsItsEmptyTrash()
         try await stopOnTheTileSaysSoUntilTheRunEnds()
-        print("PASS: 17 board Result sheet checks (leaving the Review sheet by Close, a link, Back or an alert drops a Clean whose preview still loads and puts the ticks back, a dropped press never asks for a later one, "
+        try await theTileSaysWhatACleanFreed()
+        print("PASS: 18 board Result sheet checks (the tile says what a Clean deleted for good until the next scan, never what only moved to the Trash; leaving the Review sheet by Close, a link, Back or an alert drops a Clean whose preview still loads and puts the ticks back, a dropped press never asks for a later one, "
               + "the Result sheet's Empty Trash goes the same way, the tile says Stopping… from the press until the run ends and the next run starts with its Stop; Scan Folder… in a sheet opened from the disk sheet keeps its crumb; a sheet opened from a sheet takes its place with a crumb and Back, never a loop, Show Disk "
               + "measures nothing and the disk sheet knows the clean; a Stayed row's paths largest first, adding up to its figure; a confirmed run opens it by itself while the tile shows the run with its Stop, a run that "
               + "threw opens the Review sheet, the Startup disk sheet stays and the result follows it, a popover or Find Large Files forgets it, a run that threw under the disk sheet opens the Review sheet after it, a refused Clean says why, a Review sheet opened mid-run turns into the result, the next scan drops it, the lead figure and its colour, one Stayed row per cause and the GitHub invite's rule)")
@@ -143,9 +144,14 @@ import TinyEngine
     }
 
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did; no Result sheet.
+    /// Its results need a new scan, so its tile does not stand out either (D271).
     private static func aRunThatThrewOpensTheReviewSheet() async throws {
+        defer { CleanHighlightSwitch.override = nil }
+        CleanHighlightSwitch.override = true
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: ["uc-1"])
+        try check(state.boardClean(now: Date()).smart.emphasis == .ready, "with a tick the tile is blue")
         await engine.failExecute(with: .Io(detail: "disk went away"))
         await engine.holdRemoval()
         pressClean(state)
@@ -155,6 +161,7 @@ import TinyEngine
         try await until { state.boardSheet != nil }
         try check(state.boardSheet == .review(.top), "the Review sheet opens: \(String(describing: state.boardSheet))")
         try check(state.clean.error != nil && state.boardResult(now: Date()) == nil, "it says why, and there is no result to show")
+        try check(state.boardClean(now: Date()).smart.emphasis == .none, "the tile is not blue: its Review asks for a new scan first")
     }
 
     /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's `Last clean` line (D84).
@@ -261,6 +268,37 @@ import TinyEngine
         try await until { state.boardSheet == .result }
         await state.boardScanSmartClean()?.value
         try check(state.boardResult(now: Date()) == nil, "the next scan drops the result")
+    }
+
+    /// D272: after a Clean the tile leads with what it deleted for good and says what is left, until the next scan. A Clean that only moved
+    /// things to the Trash freed nothing yet, so its tile stays as it was; so does every tile with the switch off.
+    private static func theTileSaysWhatACleanFreed() async throws {
+        defer { CleanHighlightSwitch.override = nil }
+        CleanHighlightSwitch.override = true
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.answerRemoval(with: report(mixed))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await until { await engine.removalHeld }
+        try check(state.boardClean(now: Date()).smart.emphasis == .none, "while it runs the tile is the run's")
+        await engine.releaseRemoval()
+        try await until { state.boardSheet == .result }
+        let after = state.boardClean(now: Date())
+        try check(after.smart.figure == "\(CleanFigure.amount(100, mark: .exact)) \(BoardResult.freedWord)" && after.smart.emphasis == .done,
+                  "what was deleted for good, not what went to the Trash: \(String(describing: after.smart.figure))")
+        try check(after.smart.caption == after.foundAmount.map { "\($0) \(BoardClean.leftToReview)" } ?? BoardClean.nothingLeft,
+                  "and what is left: \(String(describing: after.smart.caption))")
+        CleanHighlightSwitch.override = false
+        try check(state.boardClean(now: Date()).smart.emphasis == .none && state.boardClean(now: Date()).smart.figure != after.smart.figure,
+                  "off, the tile says what is found, as before")
+        CleanHighlightSwitch.override = true
+        await state.boardScanSmartClean()?.value
+        try check(BoardFreed.of(state.clean) == nil && state.boardClean(now: Date()).smart.emphasis != .done, "the next scan drops it")
+        await engine.answerRemoval(with: report([mixed[1]]))
+        pressClean(state)
+        try await until { state.boardSheet == .result }
+        try check(state.boardResult(now: Date()) != nil && BoardFreed.of(state.clean) == nil, "a Clean that only moved things to the Trash freed nothing yet")
     }
 
     /// D72, D76: freed leads in green when above zero; with nothing freed the larger of the Trash and stayed leads, in white; with nothing
