@@ -6,6 +6,7 @@ pub mod elevated_delete;
 pub mod execute;
 pub mod failure_cause;
 pub mod finder_trash;
+pub mod folder_listing;
 pub mod freed_size;
 pub mod fs_safe;
 pub mod goal;

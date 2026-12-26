@@ -37,6 +37,7 @@ pub mod electron_app_caches;
 pub mod font_quicklook_caches;
 pub mod go_cache;
 pub mod gradle_maven;
+mod headless_chrome;
 pub mod homebrew;
 pub mod ios_simulators;
 pub mod jetbrains;
@@ -45,6 +46,7 @@ pub mod mail_attachments;
 mod never_cache;
 pub mod node_modules;
 pub mod ollama_models;
+mod pnpm_stores;
 pub mod project_activity;
 pub(crate) mod project_quiet;
 pub(crate) mod project_roots;
@@ -454,10 +456,15 @@ pub fn all_providers_with(
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
     // One question to Spotlight for the two categories of containers.
     let installed = app_containers::InstalledApps::new(runner.clone());
+    let stores = pnpm_stores::SharedStores::default();
     vec![
         Box::new(user_logs::UserLogs),
         Box::new(xcode::XcodeDerivedData),
-        Box::new(user_caches::UserCaches::with_runner(runner.clone())),
+        Box::new(user_caches::UserCaches::with_options(
+            opts,
+            runner.clone(),
+            stores.clone(),
+        )),
         Box::new(electron_app_caches::ElectronAppCaches::with_options(
             opts,
             open_files.clone(),
@@ -474,7 +481,11 @@ pub fn all_providers_with(
         Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
-        Box::new(dev_caches::PnpmStore::with_runner(runner.clone())),
+        Box::new(dev_caches::PnpmStore::with_options(
+            opts,
+            runner.clone(),
+            stores,
+        )),
         Box::new(dev_caches::YarnCache::with_runner(runner.clone())),
         Box::new(dev_caches::UvCache::with_runner(runner.clone())),
         Box::new(purged_caches::BunCache::with_runner(runner.clone())),

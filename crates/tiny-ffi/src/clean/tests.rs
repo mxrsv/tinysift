@@ -411,6 +411,70 @@ fn a_held_folder_is_no_candidate_and_no_preview_takes_it() {
     remove(&dir);
 }
 
+/// A locked cache has its size and reason, is in no total, and has no ID a
+/// preview could name.
+#[test]
+fn a_locked_cache_is_no_candidate() {
+    use tiny_core::clean::scan_context::LockReason;
+    struct Locks(Fixture, PathBuf);
+    impl CleanProvider for Locks {
+        fn id(&self) -> &'static str {
+            self.0.id()
+        }
+        fn label(&self) -> &'static str {
+            self.0.label()
+        }
+        fn risk(&self) -> RiskLevel {
+            self.0.risk()
+        }
+        fn inclusion_reason(&self) -> String {
+            self.0.inclusion_reason()
+        }
+        fn discover(&self, ctx: &ScanContext<'_>) -> tiny_core::error::Result<Vec<CleanItem>> {
+            let drive = "Work".to_string();
+            ctx.note_locked(&self.1, LockReason::DriveDisconnected { drive }, 700);
+            ctx.note_locked(Path::new("/empty"), LockReason::UsedRecently, 0);
+            Ok(Vec::new())
+        }
+        fn execute(
+            &self,
+            items: &[CleanItem],
+            action: tiny_core::clean::types::ExecAction,
+        ) -> tiny_core::error::Result<tiny_core::clean::types::ExecReport> {
+            self.0.execute(items, action)
+        }
+        fn desktop_trash_paths(&self) -> bool {
+            true
+        }
+    }
+    let dir = fixture_dir("locked", &["a"], 8192);
+    let path = dir.join("a");
+    let providers: Vec<Box<dyn CleanProvider>> =
+        vec![Box::new(Locks(Fixture::new("logs", &dir), path.clone()))];
+    let discovery = TestSession::new()
+        .discover_clean(
+            CleanOptions::default(),
+            &providers,
+            &NotRunning,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+        .unwrap();
+    let category = &discovery.categories[0];
+    assert_eq!(
+        category.locked,
+        [FfiLockedCache {
+            path: path.to_string_lossy().into_owned(),
+            reason: FfiLockReason::DriveDisconnected {
+                drive: "Work".into()
+            },
+            size_bytes: 700,
+        }]
+    );
+    assert!(category.candidates.is_empty() && category.total_bytes == 0);
+    remove(&dir);
+}
+
 #[test]
 fn stopping_a_tool_takes_the_write_gate_and_only_a_known_tool() {
     let session = TestSession::new();

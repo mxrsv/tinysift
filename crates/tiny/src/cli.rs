@@ -289,6 +289,8 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
             // containers, which can make macOS ask for the terminal.
             web_app_profiles: names(&["app-offline-data"]),
             app_containers: names(&["sandbox-caches", "group-caches"]),
+            every_pnpm_store: false,
+            headless_chrome: false,
             // The CLI has no folder flag yet; it scans the home's project folders.
             root: None,
         }

@@ -25,6 +25,9 @@ pub enum KeepReason {
     /// Its blocks stay whatever moves (a hard link or a clone of it lies
     /// outside the scan), so keeping it is what lets the others free space.
     SharesSpaceOutside,
+    /// It lies in one of several identical folders and goes only with it, so
+    /// keeping it is what lets the others go.
+    InIdenticalFolder,
 }
 
 impl KeepReason {
@@ -37,6 +40,7 @@ impl KeepReason {
             Self::ShortestPath => "shortest_path",
             Self::FirstByPath => "first_by_path",
             Self::SharesSpaceOutside => "shares_space_outside",
+            Self::InIdenticalFolder => "in_identical_folder",
         }
     }
 }
@@ -45,34 +49,72 @@ impl KeepReason {
 /// date (an unknown one after every known one), the path's length, the path.
 type Rank<'a> = (bool, bool, (bool, Option<SystemTime>), usize, &'a Path);
 
-/// Every member's rank, in `members` order.
-fn ranks<'a>(members: &'a [Member], home: &Path) -> Vec<Rank<'a>> {
+/// What the rules read of one copy, a file or a folder.
+#[derive(Clone, Copy)]
+pub(super) struct Place<'a> {
+    pub path: &'a Path,
+    pub created: Option<SystemTime>,
+    pub is_folder: bool,
+}
+
+impl Place<'_> {
+    /// `in_low_place`; a folder is what its own name says too, as each file
+    /// in it would be.
+    pub(super) fn is_low(&self, home: &Path) -> bool {
+        match self.is_folder {
+            true => in_low_place(&self.path.join("file"), home),
+            false => in_low_place(self.path, home),
+        }
+    }
+}
+
+fn places(members: &[Member]) -> Vec<Place<'_>> {
+    members
+        .iter()
+        .map(|m| Place {
+            path: &m.path,
+            created: m.created,
+            is_folder: false,
+        })
+        .collect()
+}
+
+/// Every copy's rank, in `places` order.
+fn ranks<'a>(places: &[Place<'a>], home: &Path) -> Vec<Rank<'a>> {
     // Whether every member of a name lies in a low place: a copy ranks below
     // its original, unless the original itself is only in a worse place.
     let mut names: HashMap<String, bool> = HashMap::new();
-    for m in members {
-        let low = in_low_place(&m.path, home);
+    for place in places {
+        let low = place.is_low(home);
         names
-            .entry(name_of(&m.path))
+            .entry(name_of(place.path))
             .and_modify(|all| *all &= low)
             .or_insert(low);
     }
-    members
+    places
         .iter()
-        .map(|m| {
-            let low = in_low_place(&m.path, home);
-            let is_copy = original_name(&name_of(&m.path))
+        .map(|place| {
+            let low = place.is_low(home);
+            let is_copy = original_name(&name_of(place.path))
                 .and_then(|name| names.get(&name))
                 .is_some_and(|&original_is_low| low || !original_is_low);
             (
                 low,
                 is_copy,
-                (m.created.is_none(), m.created),
-                m.path.as_os_str().len(),
-                m.path.as_path(),
+                (place.created.is_none(), place.created),
+                place.path.as_os_str().len(),
+                place.path,
             )
         })
         .collect()
+}
+
+/// The copies, the best to keep first.
+pub(super) fn order(places: &[Place<'_>], home: &Path) -> Vec<usize> {
+    let ranks = ranks(places, home);
+    let mut order: Vec<usize> = (0..places.len()).collect();
+    order.sort_by_key(|&i| ranks[i]);
+    order
 }
 
 fn name_of(path: &Path) -> String {
@@ -116,7 +158,7 @@ pub(crate) fn suggest_shared_outside(group: &DuplicateGroup, home: &Path) -> Opt
     let low = |i: usize| in_low_place(&group.members[i].path, home);
     let keeper_is_low = low(group.keeper);
     let locks = group.evaluate(group.keeper, &[]).members;
-    let ranks = ranks(&group.members, home);
+    let ranks = ranks(&places(&group.members), home);
     let other = (0..group.members.len())
         .filter(|&i| locks[i].lock == Some(Lock::SharesBlocksOutside))
         .filter(|&i| keeper_is_low || !low(i))
@@ -127,9 +169,13 @@ pub(crate) fn suggest_shared_outside(group: &DuplicateGroup, home: &Path) -> Opt
 
 /// The suggested keeper of `members` (at least two) and why.
 pub(crate) fn suggest(members: &[Member], home: &Path) -> (usize, KeepReason) {
-    let ranks = ranks(members, home);
-    let mut order: Vec<usize> = (0..members.len()).collect();
-    order.sort_by_key(|&i| ranks[i]);
+    suggest_places(&places(members), home)
+}
+
+/// `suggest` for anything with a place.
+pub(super) fn suggest_places(places: &[Place<'_>], home: &Path) -> (usize, KeepReason) {
+    let ranks = ranks(places, home);
+    let order = order(places, home);
     let (first, second) = (ranks[order[0]], ranks[order[1]]);
     let reason = if first.0 != second.0 {
         KeepReason::NotInDownloadsOrBackup
@@ -145,9 +191,37 @@ pub(crate) fn suggest(members: &[Member], home: &Path) -> (usize, KeepReason) {
     (order[0], reason)
 }
 
+/// Suggests a keeper again for a group one member of which now goes only
+/// with its folder. That member is kept when the usual keeper would free
+/// nothing, unless it lies in a worse place. `false` when nothing is left to
+/// free.
+pub(super) fn suggest_unlocked(group: &mut DuplicateGroup, home: &Path) -> bool {
+    let frees = |group: &DuplicateGroup, keeper: usize| {
+        group
+            .evaluate(keeper, &group.all_copies(keeper))
+            .frees
+            .bytes
+            > 0
+    };
+    (group.keeper, group.keep_reason) = suggest(&group.members, home);
+    if frees(group, group.keeper) {
+        return true;
+    }
+    let low = |i: usize| in_low_place(&group.members[i].path, home);
+    let Some(other) = group.members.iter().position(|m| m.in_folder_group) else {
+        return false;
+    };
+    if (low(other) && !low(group.keeper)) || !frees(group, other) {
+        return false;
+    }
+    group.keeper = other;
+    group.keep_reason = KeepReason::InIdenticalFolder;
+    true
+}
+
 /// True inside `~/Downloads`, `~/Desktop`, or under a folder named like a
 /// copy (`Old`, or a name holding `copy` or `backup`).
-pub(crate) fn in_low_place(path: &Path, home: &Path) -> bool {
+fn in_low_place(path: &Path, home: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(home) else {
         return false;
     };

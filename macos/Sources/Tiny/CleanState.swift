@@ -349,7 +349,7 @@ final class CleanState {
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
-    /// `categories` with only the held folders that closing their app would add.
+    /// `categories` with only the held folders that closing their app would add, and the locked ones no Kept rule covers.
     var heldCategories: [FfiCleanCategory] { SmartCleanHeldCaches.withoutKept(categories, rules: protection.rules) }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
@@ -485,6 +485,9 @@ final class CleanState {
         options.measureHeld = showsHeld && recordsLastScan
         options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
         options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
+        let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
+        options.everyPnpmStore = showsLeftovers
+        options.headlessChrome = showsLeftovers
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
@@ -790,9 +793,10 @@ final class CleanState {
         }
     }
 
-    /// The preview takes build output that does not come back as it was (`comesBackChanged`), by itself or along with an item.
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv while `isVirtualenv` tells one
+    /// apart (behind `SmartCleanBuildOutputSwitch`), by itself or along with an item.
     var previewComesBackChanged: Bool {
-        let changed = Set(categories.flatMap(\.candidates).filter(Self.comesBackChanged).map(\.id))
+        let changed = Set(categories.flatMap(\.candidates).filter { Self.comesBackChanged($0) || Self.isVirtualenv($0) }.map(\.id))
         return preview?.items.contains { item in
             changed.contains(item.candidateId) || item.covers.contains { changed.contains($0.candidateId) }
         } == true

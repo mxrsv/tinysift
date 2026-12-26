@@ -101,7 +101,7 @@ import TinyEngine
         defer { done() }
         let sheet = review(empty, readable: false)
         try check(sheet.body == .groups && sheet.rows.map(\.id) == ["user-caches"] && sheet.rows[0].heldOnly && sheet.rows[0].check == .off
-                  && sheet.rows[0].offReason == SandboxedAppsLine.onlyReason && !sheet.empty.contains { $0.id == "user-caches" }
+                  && sheet.rows[0].heldOnlyReason == SandboxedAppsLine.onlyReason && !sheet.empty.contains { $0.id == "user-caches" }
                   && !sheet.emptySections.contains { $0.groups.contains { $0.id == "user-caches" } } && !sheet.canClean,
                   "with nothing else found the group still says what was not read: \(sheet.rows)")
     }

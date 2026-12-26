@@ -86,6 +86,18 @@ pub struct CleanOptions {
     #[serde(default)]
     pub app_containers: bool,
 
+    /// List every pnpm store on the Mac, not only the one the first pnpm found
+    /// uses (`pnpm_stores`), and prune each with a pnpm that owns it. The
+    /// desktop sets it; the CLI never does.
+    #[serde(default)]
+    pub every_pnpm_store: bool,
+
+    /// Offer the cache Chrome's headless runs leave behind on its own
+    /// (`user-caches`), so an open Chrome does not hold it. The desktop sets
+    /// it; the CLI never does.
+    #[serde(default)]
+    pub headless_chrome: bool,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -150,6 +162,8 @@ impl Default for CleanOptions {
             measure_held: false,
             web_app_profiles: false,
             app_containers: false,
+            every_pnpm_store: false,
+            headless_chrome: false,
             root: None,
         }
     }

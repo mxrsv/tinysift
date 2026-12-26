@@ -63,6 +63,7 @@ impl Home {
                 min_bytes,
                 min_photo_or_document_bytes: min_bytes,
                 ignore,
+                folders: false,
             },
             device,
             cancel,
@@ -379,6 +380,7 @@ fn a_cancelled_scan_returns_nothing() {
             min_bytes: 1,
             min_photo_or_document_bytes: 1,
             ignore: &IgnoreRules::default(),
+            folders: false,
         },
         device,
         Some(&cancel),
@@ -524,6 +526,7 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
             min_bytes: 128 * KB as u64,
             min_photo_or_document_bytes: 32 * KB as u64,
             ignore: &IgnoreRules::default(),
+            folders: false,
         },
         None,
         None,
@@ -533,4 +536,432 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
     kinds.sort_by_key(|k| k.id());
     assert_eq!(kinds, vec![Kind::Document, Kind::Photo]);
     assert_eq!(MIN_PHOTO_OR_DOCUMENT_BYTES, 100_000);
+}
+
+mod folder_groups {
+    use super::*;
+    use crate::clean::folder_listing::FolderListing;
+
+    /// Files from this size are listed by themselves; smaller ones only
+    /// count inside a folder.
+    const FLOOR: usize = 10 * KB;
+
+    impl Home {
+        /// Two listed files and a small one in `folder`.
+        fn album(&self, folder: &str) -> PathBuf {
+            self.file(&format!("{folder}/one.jpg"), 64 * KB, 1);
+            self.file(&format!("{folder}/sub/two.jpg"), 32 * KB, 2);
+            self.file(&format!("{folder}/notes.txt"), 100, 3);
+            self.root.join(folder)
+        }
+
+        fn scan_folders(&self) -> DuplicateScan {
+            self.scan_folders_with(&IgnoreRules::default())
+        }
+
+        fn scan_folders_with(&self, ignore: &IgnoreRules) -> DuplicateScan {
+            let device = std::os::unix::fs::MetadataExt::dev(&fs::metadata(&self.root).unwrap());
+            scan_duplicates_on(
+                &DuplicatesWalk {
+                    home: &self.root,
+                    start: &self.root,
+                    min_bytes: FLOOR as u64,
+                    min_photo_or_document_bytes: FLOOR as u64,
+                    ignore,
+                    folders: true,
+                },
+                device,
+                None,
+                None,
+            )
+            .expect("not cancelled")
+        }
+
+        fn listing(&self, folder: &Path) -> Option<FolderListing> {
+            let device = std::os::unix::fs::MetadataExt::dev(&fs::metadata(&self.root).unwrap());
+            FolderListing::read(folder, &self.root, device, None)
+        }
+    }
+
+    fn folder_paths(group: &FolderGroup) -> Vec<PathBuf> {
+        group.members.iter().map(|m| m.path.clone()).collect()
+    }
+
+    #[test]
+    fn two_identical_folders_are_one_group_in_place_of_their_files() {
+        let home = Home::new();
+        let kept = home.album("Pictures/Hue");
+        let copy = home.album("Desktop/Hue copy");
+        let scan = home.scan_folders();
+        assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+        assert_eq!(scan.folder_groups.len(), 1);
+        let group = &scan.folder_groups[0];
+        assert_eq!(folder_paths(group), vec![copy.clone(), kept.clone()]);
+        assert_eq!(group.files, 3);
+        assert_eq!(group.bytes, (96 * KB + 100) as u64);
+        assert_eq!(group.members[group.keeper].path, kept);
+        assert_eq!(group.keep_reason, KeepReason::NotInDownloadsOrBackup);
+        let frees = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+        assert!(frees.frees.bytes >= 96 * KB as u64);
+        assert!(frees.members.iter().all(|m| m.lock.is_none()));
+    }
+
+    #[test]
+    fn folders_are_left_out_unless_asked_for() {
+        let home = Home::new();
+        home.album("Pictures/Hue");
+        home.album("Desktop/Hue copy");
+        let scan = home.scan_from(&home.root, &IgnoreRules::default(), FLOOR as u64, None);
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 2);
+    }
+
+    /// Each change to one folder leaves its files as file groups.
+    #[test]
+    fn a_folder_that_differs_or_holds_something_unread_is_not_offered() {
+        type Change = fn(&Path);
+        let changes: [(&str, Change); 12] = [
+            ("a small file with other bytes", |f| {
+                fs::write(f.join("notes.txt"), [9u8; 100]).unwrap()
+            }),
+            ("an extra small file", |f| {
+                fs::write(f.join("more.txt"), b"x").unwrap()
+            }),
+            ("an extra empty file", |f| {
+                fs::write(f.join("more.txt"), b"").unwrap()
+            }),
+            ("a missing small file", |f| {
+                fs::remove_file(f.join("notes.txt")).unwrap()
+            }),
+            ("a renamed file", |f| {
+                fs::rename(f.join("notes.txt"), f.join("note.txt")).unwrap()
+            }),
+            ("an extra folder", |f| {
+                fs::create_dir(f.join("new")).unwrap()
+            }),
+            ("a hidden file", |f| {
+                fs::write(f.join(".hidden"), b"x").unwrap()
+            }),
+            ("a hidden folder", |f| {
+                fs::create_dir(f.join(".cfg")).unwrap()
+            }),
+            ("a symlink", |f| {
+                std::os::unix::fs::symlink("one.jpg", f.join("link")).unwrap()
+            }),
+            ("a package", |f| fs::create_dir(f.join("Tool.app")).unwrap()),
+            ("build output", |f| {
+                fs::create_dir(f.join("node_modules")).unwrap()
+            }),
+            ("a virtual machine", |f| {
+                fs::write(f.join("m.vbox"), b"x").unwrap()
+            }),
+        ];
+        for (what, change) in changes {
+            // In one folder, then in both: a match alone is not enough for
+            // what the walk passes over.
+            for both in [false, true] {
+                let home = Home::new();
+                let a = home.album("Pictures/Hue");
+                let b = home.album("Desktop/Hue copy");
+                change(&b);
+                if both {
+                    change(&a);
+                }
+                let scan = home.scan_folders();
+                let matches_again = both
+                    && ["small", "extra", "renamed", "missing"]
+                        .iter()
+                        .any(|w| what.contains(w));
+                assert_eq!(
+                    scan.folder_groups.len(),
+                    usize::from(matches_again),
+                    "{what}, both: {both}"
+                );
+                if !matches_again && what != "a virtual machine" {
+                    assert_eq!(scan.groups.len(), 2, "{what}, both: {both}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn finder_settings_do_not_tell_folders_apart() {
+        let home = Home::new();
+        home.album("Pictures/Hue");
+        let copy = home.album("Desktop/Hue copy");
+        fs::write(copy.join(".DS_Store"), b"view").unwrap();
+        assert_eq!(home.scan_folders().folder_groups.len(), 1);
+    }
+
+    #[test]
+    fn a_listed_file_with_no_copy_leaves_only_the_folder_beside_it() {
+        let home = Home::new();
+        home.album("Pictures/2025/Hue");
+        home.album("Archive/2025/Hue");
+        home.file("Pictures/2025/only.jpg", 64 * KB, 7);
+        let scan = home.scan_folders();
+        assert_eq!(scan.folder_groups.len(), 1);
+        assert_eq!(
+            folder_paths(&scan.folder_groups[0]),
+            vec![
+                home.root.join("Archive/2025/Hue"),
+                home.root.join("Pictures/2025/Hue")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_widest_folders_win_and_the_home_s_own_are_never_offered() {
+        let home = Home::new();
+        home.album("Documents/a");
+        home.file("Documents/b/three.pdf", 64 * KB, 4);
+        home.file("Documents/b/four.pdf", 64 * KB, 5);
+        home.album("Copied/a");
+        home.file("Copied/b/three.pdf", 64 * KB, 4);
+        home.file("Copied/b/four.pdf", 64 * KB, 5);
+        let scan = home.scan_folders();
+        let mut names: Vec<Vec<PathBuf>> = scan.folder_groups.iter().map(folder_paths).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec![
+                vec![home.root.join("Copied/a"), home.root.join("Documents/a")],
+                vec![home.root.join("Copied/b"), home.root.join("Documents/b")],
+            ]
+        );
+        assert!(scan.groups.is_empty());
+        // One level further in, the whole tree is one group.
+        let home = Home::new();
+        for top in ["Documents/x", "Copied"] {
+            home.album(&format!("{top}/a"));
+            home.album(&format!("{top}/c"));
+        }
+        let scan = home.scan_folders();
+        assert_eq!(scan.folder_groups.len(), 1);
+        assert_eq!(scan.folder_groups[0].files, 6);
+    }
+
+    #[test]
+    fn a_folder_of_one_file_stays_a_file_group() {
+        let home = Home::new();
+        home.file("Pictures/one/a.jpg", 64 * KB, 1);
+        home.file("Desktop/one/a.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 1);
+    }
+
+    #[test]
+    fn a_file_with_a_copy_elsewhere_can_go_but_not_the_one_in_the_folder() {
+        let home = Home::new();
+        let kept = home.album("Pictures/Hue");
+        home.album("Desktop/Hue copy");
+        let loose = home.file("Downloads/one.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        assert_eq!(scan.folder_groups.len(), 1);
+        assert_eq!(scan.groups.len(), 1);
+        let group = &scan.groups[0];
+        assert_eq!(paths(group), vec![loose, kept.join("one.jpg")]);
+        assert_eq!(group.members[group.keeper].path, kept.join("one.jpg"));
+        // With the loose one staying, the other is locked and frees nothing.
+        let other = group.evaluate(0, &[1]);
+        assert_eq!(other.members[1].lock, Some(Lock::InFolderGroup));
+        assert_eq!(other.frees.bytes, 0);
+    }
+
+    #[test]
+    fn a_well_placed_file_never_goes_for_one_in_a_downloads_folder() {
+        let home = Home::new();
+        home.album("Downloads/Hue");
+        home.album("Desktop/Hue");
+        home.file("Pictures/one.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        assert_eq!(scan.folder_groups.len(), 1);
+        assert!(scan.groups.is_empty(), "{:?}", scan.groups);
+    }
+
+    #[test]
+    fn the_loose_file_s_older_date_still_lets_it_go() {
+        let home = Home::new();
+        let loose = home.file("Music/one.jpg", 64 * KB, 1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        home.album("Pictures/Hue");
+        home.album("Desktop/Hue");
+        let scan = home.scan_folders();
+        assert_eq!(scan.groups.len(), 1);
+        let group = &scan.groups[0];
+        assert_ne!(group.members[group.keeper].path, loose);
+        assert_eq!(group.keep_reason, KeepReason::InIdenticalFolder);
+    }
+
+    #[test]
+    fn files_the_user_ignores_keep_their_folder_out() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        home.album("Desktop/Hue");
+        fs::write(home.root.join(".tinyignore"), "*.txt\n").unwrap();
+        let ignore = IgnoreRules::load(&[], Some(&home.root));
+        assert!(home.scan_folders_with(&ignore).folder_groups.is_empty());
+        assert!(home.listing(&a).is_some());
+    }
+
+    #[test]
+    fn hard_links_between_the_folders_free_only_the_rest() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        let b = home.album("Desktop/Hue");
+        fs::remove_file(b.join("one.jpg")).unwrap();
+        fs::hard_link(a.join("one.jpg"), b.join("one.jpg")).unwrap();
+        // A third copy, so the linked file is in a group at all.
+        home.file("Music/x.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        assert_eq!(scan.folder_groups.len(), 1);
+        let group = &scan.folder_groups[0];
+        let frees = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+        assert!(frees.frees.bytes >= 32 * KB as u64 && frees.frees.bytes < 64 * KB as u64);
+    }
+
+    #[test]
+    fn a_cloned_folder_frees_nothing_and_is_not_offered() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        let b = home.root.join("Desktop/Hue");
+        fs::create_dir_all(b.join("sub")).unwrap();
+        for file in ["one.jpg", "sub/two.jpg", "notes.txt"] {
+            if !clone(&a.join(file), &b.join(file)) {
+                eprintln!("skipped: the temp dir is not on APFS");
+                return;
+            }
+        }
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert!(scan.groups.is_empty());
+        assert_eq!(scan.shared_groups, 2);
+    }
+
+    #[test]
+    fn a_listing_notices_every_kind_of_change() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        let before = home.listing(&a).unwrap();
+        assert_eq!(home.listing(&a).as_ref(), Some(&before));
+        fs::write(a.join(".DS_Store"), b"view").unwrap();
+        assert_eq!(home.listing(&a).as_ref(), Some(&before));
+        fs::write(a.join("sub/new.txt"), b"x").unwrap();
+        assert_ne!(home.listing(&a).as_ref(), Some(&before));
+        fs::remove_file(a.join("sub/new.txt")).unwrap();
+        assert_eq!(home.listing(&a).as_ref(), Some(&before));
+        // Same bytes in a new file: another inode.
+        let bytes = fs::read(a.join("one.jpg")).unwrap();
+        fs::write(a.join("tmp"), bytes).unwrap();
+        fs::rename(a.join("tmp"), a.join("one.jpg")).unwrap();
+        assert_ne!(home.listing(&a).as_ref(), Some(&before));
+    }
+
+    /// A folder's own name counts, as it does for each file in it.
+    #[test]
+    fn a_folder_named_as_a_backup_is_not_the_one_kept() {
+        for (backup, real) in [
+            ("Documents/Work backup", "Documents/Work"),
+            ("Documents/Old", "Documents/Taxes 2024"),
+            ("Backup", "Documents/Projects"),
+        ] {
+            let home = Home::new();
+            home.album(backup);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let real = home.album(real);
+            let scan = home.scan_folders();
+            let group = &scan.folder_groups[0];
+            assert_eq!(group.members[group.keeper].path, real, "{backup}");
+            assert_eq!(group.keep_reason, KeepReason::NotInDownloadsOrBackup);
+        }
+    }
+
+    /// Old fonts and documents keep everything in the resource fork: two of
+    /// them are empty files with the same name and different contents.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_with_a_resource_fork_keeps_its_folder_out() {
+        let home = Home::new();
+        let a = home.album("Pictures/Hue");
+        let b = home.album("Desktop/Hue copy");
+        for (folder, fork) in [(&a, "one"), (&b, "two")] {
+            fs::write(folder.join("Garamond"), b"").unwrap();
+            fs::write(folder.join("Garamond/..namedfork/rsrc"), fork).unwrap();
+        }
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 2);
+    }
+
+    #[test]
+    fn the_file_kept_for_a_loose_copy_is_named_by_its_link_in_the_kept_folder() {
+        let home = Home::new();
+        let kept = home.album("Pictures/Hue");
+        let copy = home.album("Desktop/Hue");
+        fs::remove_file(copy.join("one.jpg")).unwrap();
+        fs::hard_link(kept.join("one.jpg"), copy.join("one.jpg")).unwrap();
+        home.file("Downloads/x.jpg", 64 * KB, 1);
+        let scan = home.scan_folders();
+        let group = &scan.groups[0];
+        let keeper = &group.members[group.keeper];
+        assert_eq!(keeper.path, kept.join("one.jpg"));
+        assert_eq!(keeper.other_links, vec![copy.join("one.jpg")]);
+    }
+
+    /// Every copy's blocks are held by a link outside the scan, except one's:
+    /// that one goes and another stays.
+    #[test]
+    fn a_folder_whose_blocks_stay_anyway_is_kept_when_only_that_frees() {
+        let home = Home::new();
+        let usual = home.album("Documents/Hue");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let linked = home.album("Pictures/Hue");
+        let outside = home._dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        for (n, file) in ["one.jpg", "sub/two.jpg", "notes.txt"].iter().enumerate() {
+            fs::hard_link(linked.join(file), outside.join(n.to_string())).unwrap();
+        }
+        let scan = home.scan_folders();
+        let group = &scan.folder_groups[0];
+        assert_eq!(group.members[group.keeper].path, linked);
+        assert_eq!(group.keep_reason, KeepReason::SharesSpaceOutside);
+        let other = group.evaluate(0, &[1]);
+        assert_eq!(group.members[0].path, usual);
+        assert_eq!(other.members[1].lock, Some(Lock::SharesBlocksOutside));
+        assert_eq!(other.frees.bytes, 0);
+    }
+
+    #[test]
+    fn folders_linked_to_each_other_free_nothing_and_are_not_offered() {
+        let home = Home::new();
+        let a = home.album("Documents/Hue");
+        for copy in ["Pictures/Hue", "Music/Hue"] {
+            let copy = home.root.join(copy);
+            fs::create_dir_all(copy.join("sub")).unwrap();
+            for file in ["one.jpg", "sub/two.jpg", "notes.txt"] {
+                fs::hard_link(a.join(file), copy.join(file)).unwrap();
+            }
+        }
+        // So that the linked files are in groups at all.
+        home.file("Documents/loose 1.jpg", 64 * KB, 1);
+        home.file("Documents/loose 2.jpg", 32 * KB, 2);
+        assert!(home.scan_folders().folder_groups.is_empty());
+    }
+
+    /// Many folders that share one file and nothing else took minutes when
+    /// each was compared with every other.
+    #[test]
+    fn many_folders_sharing_one_file_are_compared_in_one_pass() {
+        let home = Home::new();
+        for i in 0..2_000 {
+            home.write(&format!("Documents/{i}/logo.png"), &[7; FLOOR]);
+            home.write(&format!("Documents/{i}/page {i}.txt"), b"x");
+        }
+        let started = std::time::Instant::now();
+        let scan = home.scan_folders();
+        assert!(scan.folder_groups.is_empty());
+        assert_eq!(scan.groups.len(), 1);
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    }
 }

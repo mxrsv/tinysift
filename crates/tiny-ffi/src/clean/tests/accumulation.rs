@@ -368,6 +368,8 @@ fn the_category_list_reaches_core_options() {
         measure_held: true,
         web_app_profiles: false,
         app_containers: false,
+        every_pnpm_store: true,
+        headless_chrome: true,
     };
     let options = CleanOptions::from(options);
     assert_eq!(options.category, ["a"]);

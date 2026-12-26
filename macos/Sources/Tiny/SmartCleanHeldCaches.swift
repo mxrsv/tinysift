@@ -42,15 +42,17 @@ enum SmartCleanHeldCaches {
         }
     }
 
-    /// `categories` without the held folders a Kept rule covers or lies inside: closing the app would free none of them.
+    /// `categories` without the held and locked folders a Kept rule covers or lies inside: nothing would free any of them.
     static func withoutKept(_ categories: [FfiCleanCategory], rules: [FfiProtectionRule]) -> [FfiCleanCategory] {
         guard !rules.isEmpty else { return categories }
         return categories.map { category in
-            guard !category.held.isEmpty else { return category }
+            guard !category.held.isEmpty || !category.locked.isEmpty else { return category }
             var category = category
-            category.held.removeAll { folder in
-                rules.contains { CleanState.contains($0.path, folder.path) || CleanState.contains(folder.path, $0.path) }
+            func isKept(_ path: String) -> Bool {
+                rules.contains { CleanState.contains($0.path, path) || CleanState.contains(path, $0.path) }
             }
+            category.held.removeAll { isKept($0.path) }
+            category.locked.removeAll { isKept($0.path) }
             return category
         }
     }

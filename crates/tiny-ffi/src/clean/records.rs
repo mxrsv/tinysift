@@ -5,6 +5,7 @@ use tiny_core::clean::background_tool::{ToolState, ToolStop};
 use tiny_core::clean::checked_execute::{ItemOutcome, SkipReason, StopReason};
 use tiny_core::clean::finder_trash::TrashError;
 use tiny_core::clean::providers::{ReportOnly, Section};
+use tiny_core::clean::scan_context::{LockReason, LockedCache};
 use tiny_core::clean::types::{ComesBack, Evidence, RiskLevel};
 use tiny_core::options::CleanOptions;
 
@@ -65,6 +66,15 @@ pub struct FfiCleanOptions {
     /// Off, the two are not scanned even when named.
     #[uniffi(default = false)]
     pub app_containers: bool,
+    /// List every pnpm store on the Mac, each pruned by a pnpm that owns it
+    /// (`RemoveWithTool`, no Trash route), not only the store of the pnpm
+    /// found first.
+    #[uniffi(default = false)]
+    pub every_pnpm_store: bool,
+    /// Offer what headless Chrome runs left in the caches on its own, so an
+    /// open Chrome does not hold it.
+    #[uniffi(default = false)]
+    pub headless_chrome: bool,
 }
 
 /// One category a scan with the same options can return, known before the
@@ -268,6 +278,11 @@ pub enum FfiEvidence {
     AgentProject {
         name: String,
     },
+    /// The version of the installed tool that will prune this cache
+    /// (`12.18`), where more than one can be installed.
+    PrunedBy {
+        version: String,
+    },
 }
 
 /// How a category's items come back after a move to Trash.
@@ -336,6 +351,50 @@ pub struct FfiCleanCategory {
     /// total counts one: only a scan after the app quits offers it.
     #[uniffi(default = [])]
     pub held: Vec<FfiHeldCache>,
+    /// Caches nothing can clean safely now, with why. None is a candidate and
+    /// no total counts one.
+    #[uniffi(default = [])]
+    pub locked: Vec<FfiLockedCache>,
+}
+
+/// A cache a scan found and measured but does not offer.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FfiLockedCache {
+    pub path: String,
+    pub reason: FfiLockReason,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiLockReason {
+    /// No installed pnpm names this store as its own.
+    NoMatchingPnpm,
+    /// A project that uses the store is on a drive that is not connected.
+    DriveDisconnected { drive: String },
+    /// Chrome runs without a window.
+    HeadlessChromeRunning,
+    /// Something in it changed less than a day ago.
+    UsedRecently,
+    /// A safety check gave no answer.
+    Unknown { detail: String },
+}
+
+impl From<LockedCache> for FfiLockedCache {
+    fn from(cache: LockedCache) -> Self {
+        Self {
+            path: cache.path.to_string_lossy().into_owned(),
+            reason: match cache.reason {
+                LockReason::NoMatchingPnpm => FfiLockReason::NoMatchingPnpm,
+                LockReason::DriveDisconnected { drive } => {
+                    FfiLockReason::DriveDisconnected { drive }
+                }
+                LockReason::HeadlessChromeRunning => FfiLockReason::HeadlessChromeRunning,
+                LockReason::UsedRecently => FfiLockReason::UsedRecently,
+                LockReason::Unknown { detail } => FfiLockReason::Unknown { detail },
+            },
+            size_bytes: cache.size,
+        }
+    }
 }
 
 /// A cache folder left out of a scan because `process` was running.
@@ -630,6 +689,8 @@ impl From<FfiCleanOptions> for CleanOptions {
             measure_held: options.measure_held,
             web_app_profiles: options.web_app_profiles,
             app_containers: options.app_containers,
+            every_pnpm_store: options.every_pnpm_store,
+            headless_chrome: options.headless_chrome,
             // Only `clean_discover_in` sets a folder, once it checked it.
             root: None,
         }
@@ -690,6 +751,7 @@ impl From<Evidence> for FfiEvidence {
             },
             Evidence::ModelTags { names } => Self::ModelTags { names },
             Evidence::AgentProject { name } => Self::AgentProject { name },
+            Evidence::PrunedBy { version } => Self::PrunedBy { version },
         }
     }
 }
