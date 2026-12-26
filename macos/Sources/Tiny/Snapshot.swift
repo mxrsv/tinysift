@@ -134,6 +134,9 @@ extension Main {
              onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
              onboardingAccessNote = "onboarding-access-note"
         case boardReviewAsk = "board-review-ask"
+        case boardEverything = "board-everything", boardEverythingScanning = "board-everything-scanning",
+             boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask",
+             boardEverythingButton = "board-everything-button"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
@@ -189,6 +192,10 @@ extension Main {
         }
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
+            return
+        }
+        if boardEverythingScenes.contains(scene) {
+            try await renderBoardEverything(scene, to: url)
             return
         }
         if boardDiskScenes.contains(scene) {

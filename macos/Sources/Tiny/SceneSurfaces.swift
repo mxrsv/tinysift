@@ -84,6 +84,8 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst"]),
+        (.view("BoardEverythingButton"), ["board-everything-button"]),
+        (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
         (.view("BoardScanAskView"), ["board-first-scan-ask"]),

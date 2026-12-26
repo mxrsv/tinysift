@@ -143,6 +143,8 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// `Scan Everything`: its run and where each tool stands in it.
+    @ObservationIgnored lazy var everything = ScanEverythingState()
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -780,6 +782,12 @@ final class AppState {
             openLargeFiles()
             guard largeFilesFolder == nil else { return nil }
             return largeFiles.scan(in: nil)
+        case .everything:
+            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
+            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
+            boardTrail = []
+            boardSheet = .everything
+            return scanEverything()
         }
     }
 
