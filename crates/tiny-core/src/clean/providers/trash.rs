@@ -87,9 +87,18 @@ pub fn older_in_trash(home: &Path, before: i64) -> Option<TrashOlder> {
 }
 
 fn older_in(root: &Path, before: i64, added: impl Fn(&Path) -> Option<i64>) -> Option<TrashOlder> {
-    // A `.Trash` that is a link is not the user's Trash.
-    if !std::fs::symlink_metadata(root).ok()?.is_dir() {
-        return None;
+    match std::fs::symlink_metadata(root) {
+        Ok(meta) if meta.is_dir() => {}
+        // Finder makes the folder on the first move to the Trash.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Some(TrashOlder {
+                items: 0,
+                bytes: 0,
+                incomplete: false,
+            });
+        }
+        // A `.Trash` that is a link is not the user's Trash.
+        _ => return None,
     }
     let listing = std::fs::read_dir(root).ok()?;
     let mut older = TrashOlder {
@@ -361,7 +370,8 @@ mod tests {
     fn older_items_are_told_from_what_a_clean_moved() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join(".Trash");
-        assert_eq!(older_in(&root, 100, |_| Some(1)), None, "no Trash folder");
+        let none = older_in(&root, 100, |_| Some(1)).map(|o| (o.items, o.bytes, o.incomplete));
+        assert_eq!(none, Some((0, 0, false)), "no Trash folder");
         std::fs::create_dir(&root).unwrap();
         write(&root.join("old.mov"), 256 * 1024);
         std::fs::create_dir(root.join("old-folder")).unwrap();

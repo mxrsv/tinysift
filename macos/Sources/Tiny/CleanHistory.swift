@@ -201,7 +201,7 @@ enum CleanHistory {
                                         caption: caption, warning: ignoredLine(item.worktree.ignored),
                                         reveal: item.place == .inTrash ? item.worktree.trashPath : nil)
         }
-        // Empty Trash's own boxes already say what else is there, by name.
+        // Empty Trash's own boxes already count everything there, with the largest by name.
         if copy.sections.isEmpty {
             if trashed.contains(where: { $0.place != .inTrash }) {
                 // One that may be gone already: no figure is right for the rest.
