@@ -163,13 +163,14 @@ final class ProjectsState {
 
     /// A scan ended with no list of its own while the last one stands: that one is back, and a failure says why on its line.
     private func keepList(failure: String? = nil) {
-        if keepsList, let failure { problem = LargeFilesState.rescanFailed(failure) }
+        if let failure { problem = LargeFilesState.rescanFailed(failure) }
         keepsList = false
         phase = .ready
     }
 
     /// The scan ended after its Clean half replaced every item: core now knows the folders by new IDs only, so the list that stays takes
-    /// them by path, with the ticks it had. A folder the new scan did not find leaves it, and one only the new scan found stays unticked.
+    /// them by path, with the ticks it had, less any Clean's
+    /// own scan did not carry (an item that needs more care now, or that a rule holds). A folder the new scan did not find leaves it, and one only the new scan found stays unticked.
     private func moveListToNewItems() {
         let items = clean.categories.filter { Self.categoryIDs.contains($0.id) }.flatMap(\.candidates)
         let ids = Dictionary(items.map { ($0.path, $0.id) }, uniquingKeysWith: { first, _ in first })
@@ -186,7 +187,7 @@ final class ProjectsState {
             }
             return project
         }
-        clean.setTicks(of: Set(items.map(\.id)), to: ticks, byPerson: false)
+        clean.setTicks(of: Set(items.map(\.id)), to: ticks.intersection(clean.selection), byPerson: false)
     }
     var selectedProject: FfiProject? { projects.first { $0.root == selected } }
 
@@ -213,13 +214,15 @@ final class ProjectsState {
         return Task {
             await task.value
             guard generation == mine else { return }
-            if clean.phase == .ready, clean.error == nil || clean.discovery != nil {
-                await group(generation: mine)
-            } else if clean.scanCancelled {
+            // Clean stays ready on its earlier discovery after a Stop or a failure, so those come first: grouping that discovery again would
+            // read git after Stop, date the earlier list as new and put the start ticks over the person's.
+            if clean.scanCancelled {
                 // The person's Stop is not a failure: the page goes back to what it showed before.
-                if projects.isEmpty { phase = .idle } else { keepList() }
+                if scannedAt == nil { phase = .idle } else { keepList() }
+            } else if clean.phase == .ready, !clean.scanFailed {
+                await group(generation: mine)
             } else {
-                let failure = clean.error?.message ?? CleanCopy.scanStoppedMessage
+                let failure = clean.scanFailure ?? clean.error?.message ?? CleanCopy.scanStoppedMessage
                 if projects.isEmpty { phase = .failed(failure) } else { keepList(failure: failure) }
             }
             await listing?.value
@@ -315,7 +318,7 @@ final class ProjectsState {
             guard generation == mine else { return }
             moveListToNewItems()
             if case .Cancelled? = error as? FfiError {
-                if projects.isEmpty { phase = .idle } else { keepList() }
+                if scannedAt == nil { phase = .idle } else { keepList() }
             } else if keepsList {
                 keepList(failure: CleanCopy.error(error, during: .scan).message)
             } else {
@@ -527,6 +530,8 @@ final class ProjectsState {
             cleaning = false
             stopping = false
             // A run that threw left no report: what moved is unknown, so the page reads the disk again rather than guess.
+            keptSelection = clean.selection
+            goneBeforeScan = clean.goneIDs
             if clean.error?.needsRescan == true, let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
                 let mine = generation

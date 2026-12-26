@@ -122,6 +122,19 @@ import TinyEngine
         state.toggle(row: row(state, "busy"))
         state.toggle(folder: "s-next")
         try check(state.ticked == ["s-node", "b-target"], "the ticks before: \(state.ticked.sorted())")
+        // The first half: core still holds the earlier list, so nothing is read or ticked anew.
+        await engine.failDiscover(with: .Unsupported(detail: "The disk went away"))
+        await state.scan()?.value
+        try check(state.phase == .ready && state.ticked == ["s-node", "b-target"] && state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
+                  "a scan that fails keeps the ticks and says so: \(state.ticked.sorted()), \(String(describing: state.problem))")
+        await engine.failDiscover(with: nil)
+        await engine.stopHeldDiscoveryWhenCancelled()
+        let early = state.scan()
+        state.cancel()
+        await early?.value
+        let groupings = await engine.callLog.filter { $0 == "projects" }.count
+        try check(state.phase == .ready && state.ticked == ["s-node", "b-target"] && state.problem == nil && groupings == 1,
+                  "Stop keeps them and reads no git after it: \(state.ticked.sorted()), \(groupings)")
         // Core's next discovery: the same folders under new IDs, `.venv` gone, and one folder that was not there.
         func next(_ round: String) -> [FfiCleanCategory] {
             fixture().categories.map { category in
@@ -129,6 +142,7 @@ import TinyEngine
                 category.candidates = category.candidates.filter { $0.id != "u-venv" }.map { item in
                     var item = item
                     item.id = "\(round)-\(item.id)"
+                    if round == "d4", item.id == "d4-s-node" { item.risk = .destructive }
                     return item
                 }
                 if category.id == "rust-targets" {
@@ -156,6 +170,9 @@ import TinyEngine
         await state.scan()?.value
         try check(state.phase == .ready && state.ticked == ["d3-s-node", "d3-b-target"] && state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
                   "a failure keeps them too and says so: \(state.ticked.sorted()), \(String(describing: state.problem))")
+        await engine.useCategories(next("d4"))
+        await state.scan()?.value
+        try check(state.ticked == ["d4-b-target"], "a folder that needs more care now comes back unticked, as in any rescan: \(state.ticked.sorted())")
     }
 
     /// Stop on the page stops only its own scan: Smart Clean's scan runs on and ends with its results.
