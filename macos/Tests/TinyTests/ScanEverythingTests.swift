@@ -286,11 +286,16 @@ import TinyEngine
             await engine.folder.stopHeldDiscoveryWhenCancelled()
             let folder = state.openSmartClean(folder: FolderScopeTests.folderPath, fromStorage: false)
             try check(folder != nil && state.smartCleanFolderScanning, "the folder scans")
+            // Cancelled before it reaches core it would end at once, and nothing would be left to wait for.
+            let reached = stops ? 1 : 2
+            for _ in 0..<500 where await engine.roots.count < reached { try? await Task.sleep(for: .milliseconds(2)) }
+            let roots = await engine.roots.count
+            try check(roots == reached, "the folder's scan reaches core: \(roots)")
             let run = state.scanEverything()
             try await wait("Smart Clean's turn") { state.smartCleanFolder == nil }
             try check(state.everythingStep(.smartClean) == .running, "it waits for the folder's scan to end")
             if stops { state.everything.stop() }
-            // The scan may reach the engine only now: released until it has ended.
+            // The scan may be held only now: released until it has ended.
             while state.smartCleanFolderScanning {
                 await engine.folder.releaseDiscovery()
                 try await Task.sleep(for: .milliseconds(2))
