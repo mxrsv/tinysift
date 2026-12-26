@@ -174,7 +174,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     }
     func popoverDidClose(_ notification: Notification) {
         onPopoverOpenChange(false)
-        refreshIcon()
+        releaseWidth()
+    }
+
+    /// What hung from the item is gone, so it takes its values' own width again. It waits for the current turn to end: a popover or a
+    /// next toast about to show in the same turn then still finds the item as it was.
+    private func releaseWidth() {
+        Task { [weak self] in self?.refreshIcon() }
     }
 
     @objc private func toggle(_ sender: NSStatusBarButton) {
@@ -323,8 +329,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     private func dismissCloseNotice() {
         closeNoticeTimer?.cancel()
         closeNoticeTimer = nil
+        guard closeNotice != nil else { return }
         closeNotice?.performClose(nil)
         closeNotice = nil
+        releaseWidth()
     }
 
     // MARK: Alert toasts (spec 2026-12-16-menubar-toasts)
@@ -409,9 +417,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     private func dismissToast() {
         toastTimer?.cancel()
         toastTimer = nil
+        toastShown = nil
+        guard toastPopover != nil else { return }
         toastPopover?.performClose(nil)
         toastPopover = nil
-        toastShown = nil
+        releaseWidth()
     }
 
     /// The screen locked or the displays slept with a toast up: it goes back to wait for the user, whole (spec, behavior cases).

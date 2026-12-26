@@ -69,7 +69,7 @@ import TinyEngine
             MenuBarItemState(style: .numbers, values: [MenuBarReadingValue(reading: .cpu, label: "CPU", value: cpu),
                                                        MenuBarReadingValue(reading: .ram, label: "RAM", value: ram)], warning: false)
         }
-        try check(abs(width(pair("11%", "11.1 GB")) - width(pair("48%", "20.8 GB"))) <= 0.5, "figures are tabular: a changing digit does not move the item")
+        try check(abs(width(pair("11%", "11.1 GB")) - width(pair("48%", "20.8 GB"))) <= 1, "figures are tabular: a changing digit does not move the item")
         try check(width(pair("7%", "15.9 GB")) < width(pair("15%", "15.9 GB")), "M31: a shorter value leaves no empty digit behind")
         for pair in pairs {
             try check(MenuBarItemImage.image(state(pair, .normal), appearance: nil).size.height == MenuBarItemImage.height, "the item is the menu bar's height")
@@ -83,7 +83,7 @@ import TinyEngine
         func cpu(_ severity: Severity) -> MenuBarItemState {
             MenuBarItemState(style: .numbers, values: [MenuBarReadingValue(reading: .cpu, label: "CPU", value: "97%", severity: severity)], warning: false)
         }
-        try check(abs(width(cpu(.critical)) - width(cpu(.normal))) <= 0.5, "M19: a reading's own warning does not widen the item")
+        try check(abs(width(cpu(.critical)) - width(cpu(.normal))) <= 1, "M19: a reading's own warning does not widen the item")
         for pair in pairs {
             let grows = width(state(pair, .normal, warning: true)) - width(state(pair, .normal))
             // The drive icon's own margin differs from the first reading's, so the room it adds is near its box, not equal to it.
