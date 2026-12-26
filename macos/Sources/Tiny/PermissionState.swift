@@ -126,7 +126,7 @@ enum PermissionSheetHost { case main, settings }
 final class PermissionsState {
     /// One stable key per app identity (the defaults domain is the bundle identifier), never versioned. Set at launch, and by the
     /// introduction earlier versions showed, so an install that handled that is not asked again.
-    static let introKey = "permissionIntroHandled"
+    nonisolated static let introKey = "permissionIntroHandled"
     /// The first scan after a skipped step was answered (R7): `Scan Without It`, or `Set Up Permissions` on the step, which is no skip.
     static let scanAskKey = "permissionScanAskHandled"
     /// The scan `Allow Full Disk Access` asked for and when: `["scan": PendingScan.rawValue, "at": Date]`.
