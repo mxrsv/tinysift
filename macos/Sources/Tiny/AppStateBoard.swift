@@ -524,11 +524,15 @@ extension AppState {
     /// (its ticks were locked for the run); the Startup disk sheet stays, and the result opens when it closes (`closeDiskSheet`), or
     /// from the Review sheet's `Last clean` line (D84).
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
-    /// While the run's flight plays over the board (D277), the sheet waits for it.
+    /// While the run's flight plays over the board (D277), the sheet waits for it. An Empty Trash that emptied it opens nothing: the board
+    /// stays in view and one toast says what was freed, as from the Trash tile (D283).
     func boardCleanEnded(_ mark: UUID) {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
+        if TrashTileSwitch.isOn, clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
+            return sayTrashFreed(report, place: nil)
+        }
         guard boardFlight != nil, clean.reportRun == mark, let flight = boardFlightTask else { return showCleanEnd(mark) }
         Task { [weak self] in
             await flight.value

@@ -25,6 +25,7 @@ import TinyEngine
         try theDotsAreFixedAndLand()
         try await theFlightLeavesTheCleanedTile()
         try await theResultWaitsForTheFlight()
+        try await anEmptiedTrashOpensNoSheet()
         try await aSheetOpenedMidEmptyStillHearsTheResult()
         try await aHiddenTileHasNoFlight()
         try await aPressDuringTheFlightIsKept()
@@ -34,9 +35,9 @@ import TinyEngine
         try aSizeCountsUpInItsOwnDigits()
         TrashTileSwitch.override = false
         try await offTheBoardIsAsItWas()
-        print("PASS: 22 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 23 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, counting up, and the switch off)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, counting up, and the switch off)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -246,6 +247,33 @@ import TinyEngine
         await state.boardFlightTask?.value
         try check(state.boardFlight == nil && state.boardGlow?.tiles == [BoardTrash.id], "it plays once, then the Trash lights up")
         try await EmptyTrashStepTests.until { await storage.capacityReads > reads }
+    }
+
+    /// D283: emptied from the Result sheet, the dots fly, a toast says what was freed and no sheet comes back; a refusal still opens it.
+    private static func anEmptiedTrashOpensNoSheet() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(gb, 1))
+        defer { cleanup() }
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: 200))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", gb, 1)], size: gb)])
+        let refusal = FfiRemovalResult(candidateId: "tr-1", categoryId: "trash", path: "/u/.Trash", sizeBytes: gb,
+                                       outcome: .failed(reason: .automationDenied, detail: "denied", sourceStillPresent: true),
+                                       extent: .notRemoved, bytesFreed: 0, bytesLeft: gb, cause: .automationDenied)
+        var refused = EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed)
+        refused.results = [refusal]
+        await engine.answerRemoval(with: refused)
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await EmptyTrashStepTests.until { state.boardSheet == .result && state.boardResult(now: Date())?.title == BoardResult.notEmptiedTitle }
+        state.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(100), rest: .milliseconds(300))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed, freed: gb))
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil }
+        try check(state.boardFlight?.streams.map(\.from) == [BoardTrash.id] && state.boardFlight?.reaches == ["disk"], "from the Trash to the Disk")
+        try check(state.actions.notice?.text.contains(BoardResult.freedWord) == true, "one toast: \(String(describing: state.actions.notice?.text))")
+        await state.boardFlightTask?.value
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardSheet == nil, "and the board stays in view: \(String(describing: state.boardSheet))")
     }
 
     private static func theResultWaitsForTheFlight() async throws {
