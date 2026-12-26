@@ -18,9 +18,10 @@ enum CleanHighlightSwitch {
 }
 
 extension CleanState {
-    /// The Review would refuse a Clean of these results: a scan or a run is under way, or they need a new scan first (a run that broke, a
-    /// confirmation answered too late).
-    var locksCleanTile: Bool { phase != .ready || error?.needsRescan == true || !protection.permitsCleanup }
+    /// These results cannot be cleaned as they stand: this state scans or runs, or they need a new scan first (a run that broke, a
+    /// confirmation answered too late), or the Kept rules could not be read. Another page's own scan or run does not count, though the
+    /// Review waits for it: it is short, and the tile would flash gray each time.
+    var locksCleanTile: Bool { phase != .ready || error?.needsRescan == true || protection.status != .available }
 }
 
 /// What Smart Clean's last Clean freed. Only what it deleted for good counts: what it moved to the Trash still takes its space.
