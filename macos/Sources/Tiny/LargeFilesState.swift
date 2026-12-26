@@ -125,8 +125,8 @@ final class LargeFilesState {
     /// for the whole home. Scan Again keeps it; `scan(in: nil)` goes back to the whole home.
     private(set) var root: String?
 
-    /// An explicit scan of the current folder (the whole home unless `scan(in:)` chose one). Replaces the earlier result, picks and the
-    /// move's Undo.
+    /// An explicit scan of the current folder (the whole home unless `scan(in:)` chose one). A scan that finishes replaces the earlier
+    /// result, picks and the move's Undo; one that stops or fails gives them back (`beforeScan`).
     @discardableResult
     func scan() -> Task<Void, Never>? { scan(in: root) }
 
@@ -134,6 +134,8 @@ final class LargeFilesState {
     @discardableResult
     func scan(in folder: String?) -> Task<Void, Never>? {
         guard !scanBlocked else { return nil }
+        beforeScan = phase == .found ? BeforeScan(root: root, found: found, picked: picked, scannedAt: scannedAt, filter: filter, focusedID: focusedID,
+                                                  lastMove: lastMove, notice: notice, problem: problem, emptyTrashRefused: emptyTrashRefused) : nil
         // The home itself is the whole scan.
         root = folder == NSHomeDirectory() ? nil : folder
         supersede()
@@ -164,6 +166,7 @@ final class LargeFilesState {
             do {
                 let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, wider: wider, token: token, progress: relay)
                 guard generation == id else { return }
+                beforeScan = nil
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
                 uncheckedProjects = scan.uncheckedProjects
@@ -172,7 +175,7 @@ final class LargeFilesState {
                 phase = .found
             } catch {
                 guard generation == id else { return }
-                phase = Self.failure(error)
+                end(with: Self.failure(error))
             }
         }
         inFlight = task
@@ -200,12 +203,51 @@ final class LargeFilesState {
         token?.cancel()
     }
 
-    /// Stops the scan and keeps no result.
+    /// Stops the scan and keeps none of its result. The list from before it comes back.
     func cancel() {
         guard isScanning else { return }
         supersede()
-        phase = .cancelled
+        end(with: .cancelled)
     }
+
+    /// The finished list a running scan would replace, with what the person did on it; nil when there was none. Core keeps its own list
+    /// and the move's Undo until a scan finishes, so after a Stop or a failure the same ids still move and Undo still works.
+    private struct BeforeScan {
+        let root: String?
+        let found: [FfiLargeFile]
+        let picked: Set<String>
+        let scannedAt: Date?
+        let filter: LargeFilesFilter
+        let focusedID: String?
+        var lastMove: LargeFilesMoveSummary?
+        var notice: String?
+        let problem: String?
+        var emptyTrashRefused: Bool
+    }
+
+    @ObservationIgnored private var beforeScan: BeforeScan?
+
+    /// A scan ended with no list of its own: the list from before it comes back as it was, and a failure says why on its line. With no
+    /// earlier list the page shows `outcome`.
+    private func end(with outcome: Phase) {
+        guard let before = beforeScan else { phase = outcome; return }
+        beforeScan = nil
+        root = before.root
+        found = before.found
+        picked = before.picked
+        scannedAt = before.scannedAt
+        filter = before.filter
+        focusedID = before.focusedID
+        lastMove = before.lastMove
+        notice = before.notice
+        problem = before.problem
+        emptyTrashRefused = before.emptyTrashRefused
+        if case .failed(let message) = outcome { problem = message == Self.busyMessage ? message : Self.rescanFailed(message) }
+        phase = .found
+    }
+
+    /// A scan that failed over an earlier list, which stays.
+    static func rescanFailed(_ message: String) -> String { "The new scan failed, so this is still the earlier list. \(message)" }
 
     private func supersede() {
         generation += 1
@@ -465,11 +507,20 @@ final class LargeFilesState {
         lastMove = nil
         notice = nil
         emptyTrashRefused = false
+        beforeScan?.lastMove = nil
+        beforeScan?.notice = nil
+        beforeScan?.emptyTrashRefused = false
     }
 
     /// A Clean elsewhere emptied the Trash (`AppState.trashEmptied(by:)`): nothing is left there to put back or to empty, so Undo and
     /// Empty Trash end as they do once an Undo put every file back. The line stays with what moved and what stayed.
     func trashEmptied() {
+        // A scan that runs meanwhile must not bring back an Undo whose files are gone.
+        if let move = beforeScan?.lastMove {
+            if beforeScan?.notice == LargeFilesCopy.moved(move) { beforeScan?.notice = LargeFilesCopy.emptied(move) }
+            beforeScan?.lastMove = nil
+            beforeScan?.emptyTrashRefused = false
+        }
         guard let move = lastMove else { return }
         // An Undo's own line (`2 files put back`) already says what happened; only the move's line promises space.
         if notice == LargeFilesCopy.moved(move) { notice = LargeFilesCopy.emptied(move) }
