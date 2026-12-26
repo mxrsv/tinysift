@@ -732,6 +732,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
+  Under `WaitingStatesSwitch` ([spec](docs/specs/2026-12-24-waiting-states.md); development and canary builds until it is on for
+  release; scenes `board-waiting*`) a job elsewhere is shown, not only named. A sheet with no list gives its body to the job: a title
+  (`Apps are updating`), one reason, a 320 pt card with the step, the count and the white bar where the code knows a total, then gray
+  `Show Updates` and blue `Scan When Done`; once pressed the title is `Your scan is next`, over the same card, with `Cancel Scan`. A sheet
+  with a list keeps it, and its footer reads `Updating Slack · 3 of 11` after a small spinner, with the way to the job, or a scan's
+  `Stop Scan`, beside the held blue button. `Scan Again` queues too. Tiles: Applications shows `3 of 11` over `Updating Slack…` and the
+  bar while Homebrew runs, and a queued scan's tile says `Scan is next` over `after app updates` (`scan is next` alone on a 1x tile).
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure

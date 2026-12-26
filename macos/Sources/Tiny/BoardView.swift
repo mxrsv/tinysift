@@ -264,8 +264,8 @@ private struct BoardCleanHost: View {
         // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the strip reads it four times a second while it runs.
         TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
             BoardCleanStrip(tiles: state.boardCleanTiles(now: context.date), asking: Bindable(state).boardScanAsking, open: open) { close in
-                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanSmartClean() },
-                                 blockedReason: state.clean.scanBlockedReason, close: close)
+                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanAnswered() },
+                                 blockedReason: state.scanJob(for: .clean) == nil ? state.clean.scanBlockedReason : nil, close: close)
             } reason: { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
@@ -279,7 +279,7 @@ private struct BoardToolsHost: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardTilesStrip(strip: .tools, tiles: state.boardTools(now: context.date).tiles, open: open) { tile, close in
+            BoardTilesStrip(strip: .tools, tiles: state.marked(state.boardTools(now: context.date).tiles), open: open) { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
@@ -333,7 +333,7 @@ private struct BoardTrayHost: View {
 
     var body: some View {
         let now = Date(), system = state.boardSystem
-        BoardTray(tiles: [.storage: system.storage, .clean: state.boardCleanTiles(now: now), .tools: state.boardTools(now: now).tiles,
+        BoardTray(tiles: [.storage: system.storage, .clean: state.boardCleanTiles(now: now), .tools: state.marked(state.boardTools(now: now).tiles),
                           .apps: state.boardAppTiles, .system: system.tiles, .agents: state.boardAgentTiles], editor: state.boardEditor)
     }
 }
@@ -368,7 +368,7 @@ extension AppState {
 
     /// CLEAN's strip (`BoardClean.strip`).
     fileprivate func boardCleanTiles(now: Date) -> [BoardTileContent] {
-        BoardClean.strip(projects: boardTools(now: now).projects, smart: boardClean(now: now).smart)
+        BoardClean.strip(projects: boardTools(now: now).projects.map { marked([$0])[0] }, smart: marked(boardClean(now: now).smart, for: .clean))
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -389,7 +389,7 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on).tiles
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun).tiles
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {

@@ -140,7 +140,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     static func scanHeld(_ browsers: BrowsersState) -> String? {
         if browsers.isWorking { return waitForClean }
         if browsers.offersUndoRetry { return retryHoldsScan }
-        return browsers.writeElsewhere().map(RunningScan.waitFor)
+        return browsers.scanWaitsFor.map(RunningScan.waitFor)
     }
 
     /// Why the Clean of `profile` (nil: of every ticked part) cannot start now, beyond a scan, a Clean under way or nothing ticked;

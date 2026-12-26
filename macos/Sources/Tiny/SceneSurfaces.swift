@@ -84,7 +84,7 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
-                                "board-trash-off", "board-trash-empty", "board-trash-access", "board-flight"]),
+                                "board-trash-off", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
         (.view("BoardScanAskView"), ["board-first-scan-ask"]),
@@ -100,7 +100,8 @@ enum SceneSurface: Equatable {
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open", "board-review-summary-off",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-locked",
-                                         "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps"]),
+                                         "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
+                                         "board-waiting", "board-waiting-next"]),
         (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-access",
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
@@ -109,7 +110,8 @@ enum SceneSurface: Equatable {
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),
         (.view("BoardDuplicatesSheetView"), ["board-duplicates", "board-duplicates-moved", "board-duplicates-skipped", "board-duplicates-family",
                                              "board-duplicates-more", "board-duplicates-never", "board-duplicates-scanning", "board-duplicates-none",
-                                             "board-duplicates-blocked", "board-duplicates-failed"]),
+                                             "board-duplicates-blocked", "board-duplicates-failed", "board-waiting-footer",
+                                             "board-waiting-stop"]),
         (.view("BoardProjectsSheetView"), ["board-projects", "board-projects-confirm", "board-projects-confirm-for-good", "board-projects-cleaned", "board-projects-freed",
                                            "board-projects-sleeping", "board-projects-worktree", "board-projects-worktrees-off", "board-projects-never",
                                            "board-projects-kept", "board-projects-kept-scanning",
