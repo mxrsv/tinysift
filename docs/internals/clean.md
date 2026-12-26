@@ -1025,6 +1025,7 @@ group, member, preview and move IDs, never a path to act on. Nothing here delete
 | --- | --- | --- |
 | `duplicates_scan(token, progress)` | Duplicates scan slot | Read-only. Files of 1 MB and up (`MIN_FILE_BYTES`), or of 100 KB and up for photos and documents (`MIN_PHOTO_OR_DOCUMENT_BYTES`), in the home with identical bytes, in groups (`FfiDuplicateGroup`: `id`, `bytes`, `kind`, `members`, the suggested `keeper_id` and `keep_reason`, `frees_bytes` for every copy but that keeper), plus `shared_group_count`, `unreadable_folders`, `unread_files`, `files_checked`, `bytes_read`. Progress names three stages: `list` (files checked), `compare` (candidates), `read` (bytes read of bytes to read). Replaces the home's list, preview and Undo. |
 | `duplicates_scan_in(root, token, progress)` | Duplicates scan slot | The same for one folder inside the home (`folder_in_home`, else `InvalidInput`); kept in the folder slot, so the home's list, preview and Undo stay. |
+| `duplicates_scan_with(root, options, token, progress)` | Duplicates scan slot | Either of the two above with `FfiDuplicatesOptions`; all are off by default. `identical_folders` adds [folder groups](#identical-folders) and a fourth stage, `folders` (sets of candidate folders). The app does not call it yet. |
 | `duplicates_discard_folder()` | none | Forgets the folder slot. |
 | `duplicates_evaluate(selections)` | none | What a pick frees, per group and in all, with each member's figure and lock for the chosen keeper. Reads nothing from disk. The app calls it on a keeper change, and on a tick only for that group and only when its figure can differ from the sum of each copy's own (a clone family, a link outside the group, a locked copy); the local sum shows until it answers ([`DuplicatesState`](../../macos/Sources/Tiny/DuplicatesState.swift)). |
 | `duplicates_preview(selections)` | none | One `FfiDuplicatesSelection` per group (`group_id`, `keeper_id`, `member_ids`). Refuses an empty pick, unknown IDs, the keeper among the copies, a group twice and a locked copy; a copy a saved rule holds goes to `held_ids`. Returns the copies, each group's keeper (`suggested` or the user's pick) and the figure. |
@@ -1056,6 +1057,34 @@ instead (`shares_space_outside`), but never one in Downloads, on the Desktop or 
 this Mac (an iCloud eviction does not change its fingerprint, so `SF_DATALESS` is read apart). Otherwise the copy is
 skipped as `KeeperChanged` (cause `ChangedSinceScan`), so a keeper that moved, changed or vanished keeps every copy of its
 group.
+
+### Identical folders
+
+[`folders.rs`](../../crates/tiny-core/src/clean/duplicates/folders.rs) runs only when the scan is asked for it. Two folders match
+when they hold the same names at the same places, at any depth, and every file has the same bytes. Candidates come from the
+files the scan already hashed; a folder with a listed file that has no copy is out. Each candidate is then listed whole
+([`folder_listing.rs`](../../crates/tiny-core/src/clean/folder_listing.rs)) and its files under the size floor are read.
+
+- **Never offered:** a folder holding anything the walk passes over (a symlink, a hidden item, a package, build output, a virtual
+  machine, another volume, an iCloud placeholder, a file with a resource fork, which its bytes do not show, an unreadable item, a file
+  `.tinyignore` names), the home's own folders
+  (`~/Documents`, `~/Pictures` and the like), the folder the scan started at, and a folder of one file, which stays a file
+  group. `.DS_Store` alone is allowed and not compared, since Finder writes it in any folder it shows.
+  A folder whose listed file is only a hard link of the other folder's, with no third copy, has no match either.
+- **Keeper.** Rule K1, with the folder's own name judged too: `Work backup` loses to `Work`.
+- **One group per file.** Folders with more matched files are compared first, and no folder lies in two groups. A file group
+  wholly inside folder groups is dropped. One with a copy elsewhere keeps that copy and the file in the suggested keeper folder,
+  which is locked (`InFolderGroup`): it goes only with its folder. When the only copy elsewhere is in a better place than
+  those folders, the group is dropped as well. What is dropped, copies inside one folder included, shows after the next scan.
+- **Records.** A folder group is an `FfiDuplicateGroup` with `kind` `folder` and `files_in_each`, and is evaluated, previewed, moved and
+  undone by the same calls. Its figure counts hard links and clone families over the whole folder
+  ([`freed_size.rs`](../../crates/tiny-core/src/clean/freed_size.rs)); a copy Finder made on APFS is all clones, frees nothing and
+  is not listed.
+- **Before a folder moves**, the file checks run, then, after its size is measured, both it and the keeper folder are listed
+  again, the one that goes last (`FolderCopy` in [`move_run.rs`](../../crates/tiny-core/src/clean/large_files/move_run.rs)). One new, missing, replaced or edited
+  entry in it skips it as `Changed`, in the keeper as `KeeperChanged`. A saved "always keep" rule on anything inside holds the
+  folder. A picked file whose keeper lies in a folder that goes too, or went earlier, stands on the same file in the folder that
+  stays, and the preview names that one. Undo puts back a folder as it is in the Trash, even if something in it was removed there.
 
 ## Browsers
 
