@@ -113,7 +113,11 @@ pub fn find_pairs(
                 .into_iter()
                 .partition(|(row, _)| can_go(&row.path) && same_content(keeper, row, cancel));
             readable = rest;
-            pairs.extend(matching.into_iter().map(|(row, facts)| CopyPair {
+            // One file met under two spellings of its folder is no copy.
+            let copies = matching
+                .into_iter()
+                .filter(|(row, _)| row.fingerprint.identity() != keeper.fingerprint.identity());
+            pairs.extend(copies.map(|(row, facts)| CopyPair {
                 row: row.clone(),
                 keeper: keeper.clone(),
                 keep_rule: keep_rule(&keeper.path, &row.path),

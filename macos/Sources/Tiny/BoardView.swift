@@ -344,7 +344,7 @@ extension AppState {
     fileprivate func boardTools(now: Date) -> BoardTools {
         BoardTools(listed: NavigationSections.listed, found: boardToolsFound, docker: boardDocker,
                    dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
-                   largeFilesFloor: largeFiles.filter.floorShort, now: now)
+                   largeFilesFloor: largeFiles.floorShort, now: now)
     }
 
     /// CLEAN's strip (D258): Projects, then Smart Clean.

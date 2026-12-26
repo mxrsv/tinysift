@@ -79,6 +79,8 @@ import TinyEngine
         }
         let help: String = if projects.cleaning { CleanCopy.waitForClean } else if !anything { selectFirst } else { held ?? reviewFirst }
         let title = projects.cleaning ? cleaning : totals.pickedOutputBytes > 0 ? "Clean \(CleanFigure.sizeText(totals.pickedOutputBytes))…" : "Clean…"
+        // On its own line: check-scene-text.py reads no copy from a text with quotes inside its interpolation.
+        let worktrees = count(totals.pickedWorktrees, "Worktree")
         let parts = CleanFigure(bytes: whole)
         return BoardProjectsSheet(
             caption: [LookLargeFilesHubModel.homeScope, age(projects, now: now, saved: saved)].joined(separator: " · "),
@@ -88,7 +90,7 @@ import TinyEngine
             share: whole == 0 ? 0 : min(Double(picked) / Double(whole), 1),
             chips: chips(totals, filter: projects.filter), footerWords: words, cleanTitle: title,
             canClean: held == nil && !projects.cleaning, help: help,
-            moveTitle: totals.pickedWorktrees > 0 ? "Move \(count(totals.pickedWorktrees, "Worktree"))…" : nil,
+            moveTitle: totals.pickedWorktrees > 0 ? "Move \(worktrees)…" : nil,
             canMove: totals.pickedWorktrees > 0 && moveHeld == nil, moveHelp: moveHeld ?? reviewMove, onlyMoves: onlyMoves, hidesPicks: hiddenProjects > 0 || hiddenWorktrees > 0)
     }
 
