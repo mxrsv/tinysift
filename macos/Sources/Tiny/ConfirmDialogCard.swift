@@ -24,6 +24,11 @@ struct ConfirmDialogScene: View {
 /// side (`DialogButtonRow`). Cancel is quiet; the action carries the colour, red when it cannot be undone.
 struct ConfirmDialogCard: View {
     static let width: CGFloat = 280
+    /// With rows: a path, its size and what warns about it fit on their lines.
+    static let rowsWidth: CGFloat = 460
+    /// The most rows drawn at full height; a longer list scrolls in a frame that high.
+    static let rowsShown = 5
+    static let rowsHeight: CGFloat = 260
     /// A listed path's file icon (Duplicates' keepers, mock `fi(…, 16)`).
     static let pathIcon: CGFloat = 16
     let copy: ConfirmationCopy
@@ -63,6 +68,11 @@ struct ConfirmDialogCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.Space.s3)
             }
+            if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
+            if let warning = copy.warning {
+                Text(warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let note = copy.note {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -75,13 +85,68 @@ struct ConfirmDialogCard: View {
             .padding(.top, Theme.Space.s4)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: Self.width)
+        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
         .lookCastShadow(radius: 24, y: 12)
         .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { respond(.cancel) }
+    }
+
+    @ViewBuilder private var rows: some View {
+        let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        Group {
+            // The native checks compile this file without the screens' blocks, the shared scroll among them.
+            #if TINY_LOGIC_CHECKS
+            rowList
+            #else
+            if copy.rows.count > Self.rowsShown {
+                rowList.lookTableScroll(rows: copy.rows.count).frame(height: Self.rowsHeight)
+            } else {
+                rowList
+            }
+            #endif
+        }
+        .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
+    }
+
+    private var rowList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(copy.rows) { row in
+                if row.id != copy.rows.first?.id { Rectangle().fill(Theme.Hairline.border).frame(height: 1).accessibilityHidden(true) }
+                rowLine(row)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, Theme.Space.s3)
+    }
+
+    private func rowLine(_ row: ConfirmationCopy.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: row.title).font(.scaled(.caption, .value)).foregroundStyle(row.warns ? Theme.warning.text : Theme.text)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(row.title)
+                if let caption = row.caption {
+                    Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff().help(caption)
+                }
+                if let warning = row.warning {
+                    Text(verbatim: warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let path = row.reveal {
+                Button(CleanHistory.showInTrash) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                    .buttonStyle(.handPlain).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                    .accessibilityLabel("\(CleanHistory.showInTrash): \(row.title)")
+            } else if let trailing = row.trailing {
+                Text(verbatim: trailing).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.vertical, Theme.Space.s2)
+        .accessibilityElement(children: row.reveal == nil ? .combine : .contain)
     }
 }
 

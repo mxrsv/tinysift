@@ -22,6 +22,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
     case keptLists = "TinyDevKeptLists"
+    /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
+    case heldCaches = "TinyDevHeldCaches"
+    /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
+    case toolLeftovers = "TinyDevToolLeftovers"
+    /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
+    case browserAIModel = "TinyDevBrowserAIModel"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
 
@@ -38,6 +44,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .leftovers: "Leftovers of Removed Apps"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
+        case .heldCaches: "Caches Held by Open Apps"
+        case .toolLeftovers: "pnpm Stores and Headless Chrome"
+        case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         }
     }

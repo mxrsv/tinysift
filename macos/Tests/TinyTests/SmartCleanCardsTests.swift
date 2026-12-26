@@ -85,6 +85,13 @@ import TinyEngine
         var partly = found
         partly.unreadable = refused.unreadable
         try check(SmartCleanCards.emptyReason([partly], heldBy: nil, gone: []) == .unread, "nor is a group with a folder left out beside its item")
+        let safari = FfiRefusedPath(path: "/Users/alice/Library/Containers/com.apple.Safari/Data/Library/Caches",
+                                    reason: "macOS keeps Safari's data private without Full Disk Access", needsAccess: true)
+        let closed = SmartCleanCards.emptyReason([T.category("browser-caches", refused: [safari])], heldBy: nil, gone: [])
+        try check(closed == .needsAccess && closed?.text(names) == "Needs Full Disk Access to read Safari", "Safari kept private is no empty Safari")
+        try check(CleanState.reading(of: T.category("browser-caches", refused: [safari]), gone: []) == .noPermission, "nor for a card of its own")
+        let kept = T.category("browser-caches", refused: [FfiRefusedPath(path: "/p", reason: "git")])
+        try check(SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .nothingFound, "a path a safety check refused asks for no access")
         try check(SmartCleanCards.emptyReason([found], heldBy: "Finder", gone: []) == .held(app: "Finder"), "an open app wins over what is there")
     }
 }

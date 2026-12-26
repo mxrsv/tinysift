@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
-use super::tests::{commit, git, now, Fixture};
+use super::history::{Cleaned, History, MovedWorktree, State};
+use super::tests::{commit, git, later, Fixture};
 use super::trash::{
     move_to_trash, Machine, MoveInputs, MoveOutcome, MoveReport, PlannedWorktree, Refusal,
     PROGRESS_MOVED,
@@ -30,6 +31,8 @@ struct FolderTrash {
     dir: PathBuf,
     /// Paths it refuses, as the Trash would a folder it cannot take.
     refuses: Vec<PathBuf>,
+    /// The history file a move makes unwritable, as a full disk would.
+    spoils: Option<PathBuf>,
     moved: Mutex<Vec<PathBuf>>,
 }
 
@@ -40,6 +43,7 @@ impl FolderTrash {
         Self {
             dir,
             refuses: Vec::new(),
+            spoils: None,
             moved: Mutex::new(Vec::new()),
         }
     }
@@ -51,6 +55,10 @@ impl FolderTrash {
 
 impl Trash for FolderTrash {
     fn move_to_trash(&self, path: &Path) -> Result<(), TrashError> {
+        self.move_to_trash_reporting(path).map(|_| ())
+    }
+
+    fn move_to_trash_reporting(&self, path: &Path) -> Result<Option<PathBuf>, TrashError> {
         if self.refuses.iter().any(|p| p == path) {
             return Err(TrashError::Os {
                 code: 13,
@@ -58,9 +66,13 @@ impl Trash for FolderTrash {
             });
         }
         let to = self.dir.join(path.file_name().unwrap());
-        fs::rename(path, to).map_err(|e| TrashError::Failed(e.to_string()))?;
+        fs::rename(path, &to).map_err(|e| TrashError::Failed(e.to_string()))?;
+        if let Some(history) = &self.spoils {
+            fs::remove_file(history).unwrap();
+            fs::create_dir(history).unwrap();
+        }
         self.moved.lock().unwrap().push(path.to_path_buf());
-        Ok(())
+        Ok(Some(to))
     }
 }
 
@@ -68,12 +80,17 @@ impl Trash for FolderTrash {
 #[derive(Default)]
 struct Processes {
     folders: Vec<PathBuf>,
+    programs: Vec<PathBuf>,
     unreadable: bool,
 }
 
 impl Machine for Processes {
     fn working_directories(&self) -> Vec<PathBuf> {
         self.folders.clone()
+    }
+
+    fn running_programs(&self) -> Vec<PathBuf> {
+        self.programs.clone()
     }
 
     fn unreadable_session(&self) -> bool {
@@ -86,6 +103,7 @@ struct Run {
     store: ProtectionStore,
     trash: FolderTrash,
     processes: Processes,
+    history: History,
 }
 
 impl Run {
@@ -93,11 +111,13 @@ impl Run {
         let fixture = Fixture::new("main");
         let store = ProtectionStore::at(fixture.root.join("rules"));
         let trash = FolderTrash::new(&fixture.root);
+        let history = History::at(fixture.root.join("state/clean-history.json"));
         Self {
             fixture,
             store,
             trash,
             processes: Processes::default(),
+            history,
         }
     }
 
@@ -127,11 +147,27 @@ impl Run {
                 trash: &self.trash,
                 machine: &self.processes,
                 policy: &lease,
+                history: &self.history,
                 cancel,
                 progress: None,
-                now: now(),
+                now: later(),
             },
         )
+    }
+
+    /// The worktrees of the newest run in the history.
+    fn recorded(&self) -> Vec<MovedWorktree> {
+        match self
+            .history
+            .runs()
+            .unwrap()
+            .into_iter()
+            .next()
+            .map(|run| run.what)
+        {
+            Some(Cleaned::Worktrees(worktrees)) => worktrees,
+            other => panic!("no moves recorded: {other:?}"),
+        }
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -420,9 +456,10 @@ fn a_cancelled_run_moves_nothing_and_each_move_is_reported_as_it_happens() {
             trash: &run.trash,
             machine: &run.processes,
             policy: &lease,
+            history: &run.history,
             cancel: None,
             progress: Some(&record),
-            now: now(),
+            now: later(),
         },
     );
     assert_eq!(outcome_of(&report, &a), &MoveOutcome::Moved);
@@ -434,4 +471,83 @@ fn a_cancelled_run_moves_nothing_and_each_move_is_reported_as_it_happens() {
         .map(|p| p.message.clone())
         .collect();
     assert_eq!(moved, [a.to_string_lossy().into_owned()]);
+}
+
+#[test]
+fn a_move_is_in_the_history_with_what_git_would_forget() {
+    let run = Run::new();
+    fs::write(run.fixture.repo.join(".git/info/exclude"), ".env\n").unwrap();
+    let wt = run.fixture.branch("wt", "agent/wt");
+    let head = git(&wt, &["rev-parse", "HEAD"]);
+    fs::write(wt.join(".env"), "secret").unwrap();
+    let mut plan = run.plan();
+    plan[0].bytes = Some(42);
+
+    let report = run.run(&plan, None);
+
+    assert_eq!(outcome_of(&report, &wt), &MoveOutcome::Moved);
+    let recorded = run.recorded();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].path, wt);
+    assert_eq!(recorded[0].branch.as_deref(), Some("agent/wt"));
+    assert_eq!(recorded[0].head, head.trim());
+    assert_eq!(recorded[0].bytes, Some(42));
+    assert_eq!(recorded[0].ignored.names, [".env"]);
+    let to = Some(run.trash.dir.join("wt"));
+    assert_eq!(recorded[0].state, State::Moved { to });
+    assert!(!run.git_lists(&wt), "and git forgot it");
+}
+
+#[test]
+fn a_worktree_that_cannot_be_written_down_stays() {
+    let mut run = Run::new();
+    let wt = run.fixture.branch("wt", "agent/wt");
+    let plan = run.plan();
+    // A folder where the history's folder would be a file.
+    let blocked = run.path("blocked");
+    fs::write(&blocked, "x").unwrap();
+    run.history = History::at(blocked.join("clean-history.json"));
+    let report = run.run(&plan, None);
+    assert!(matches!(
+        outcome_of(&report, &wt),
+        MoveOutcome::Refused(Refusal::Unsafe(_))
+    ));
+    assert!(wt.is_dir() && run.trash.moved().is_empty() && run.git_lists(&wt));
+}
+
+#[test]
+fn git_keeps_a_moved_worktree_whose_history_was_not_finished() {
+    let mut run = Run::new();
+    let wt = run.fixture.branch("wt", "agent/wt");
+    let plan = run.plan();
+    run.trash.spoils = Some(run.path("state/clean-history.json"));
+    let report = run.run(&plan, None);
+    assert_eq!(outcome_of(&report, &wt), &MoveOutcome::Moved);
+    assert_eq!(report.prune_failures.len(), 1, "{report:?}");
+    assert!(run.git_lists(&wt), "git still names what the history lacks");
+}
+
+#[test]
+fn a_move_the_trash_refused_is_not_in_the_history() {
+    let mut run = Run::new();
+    let stuck = run.fixture.branch("stuck", "agent/stuck");
+    let plan = run.plan();
+    run.trash.refuses = vec![stuck.clone()];
+    run.run(&plan, None);
+    assert!(run.history.runs().unwrap().is_empty());
+}
+
+#[test]
+fn an_app_opened_from_inside_since_the_listing_keeps_the_worktree() {
+    let mut run = Run::new();
+    let wt = run.fixture.branch("wt", "agent/wt");
+    let plan = run.plan();
+    run.processes.programs = vec![wt.join("Dev.app/Contents/MacOS/dev")];
+    let report = run.run(&plan, None);
+    let open = WorktreeStatus::AppOpen { name: "Dev".into() };
+    assert_eq!(
+        outcome_of(&report, &wt),
+        &MoveOutcome::Refused(Refusal::Locked(open))
+    );
+    assert!(wt.is_dir());
 }

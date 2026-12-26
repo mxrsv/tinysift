@@ -90,8 +90,11 @@ enum BoardSheet: Equatable, Sendable {
     /// The Login Items sheet (track B, D201, D242 to D248): what starts on its own, each with its switch.
     case loginItems
 
+    /// Clean History: the Projects sheet's last runs, opened from it.
+    case cleanHistory
+
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory }
 
     var kind: Kind {
         switch self {
@@ -107,6 +110,7 @@ enum BoardSheet: Equatable, Sendable {
         case .processes: .processes
         case .agents: .agents
         case .loginItems: .loginItems
+        case .cleanHistory: .cleanHistory
         }
     }
 
@@ -125,6 +129,7 @@ enum BoardSheet: Equatable, Sendable {
         case .processes(let kind): [kind.rawValue]
         case .agents: ["sessions", "agents-none"]
         case .loginItems: ["login-items"]
+        case .cleanHistory: [AppState.Screen.projects.rawValue]
         }
     }
 }
@@ -318,6 +323,7 @@ extension AppState {
             case .processes: BoardProcessesSheet.title
             case .agents: AgentsSheetCopy.title
             case .loginItems: BoardLoginItemsSheet.title
+            case .cleanHistory: CleanHistory.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }

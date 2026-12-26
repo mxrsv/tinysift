@@ -16,7 +16,7 @@ import TinyEngine
 
     private static func make() -> (AppState, FakeLargeFilesEngine, UserDefaults, () -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-large-files-page-\(UUID().uuidString)")
-        let suite = "tiny-large-files-page-\(UUID().uuidString)"
+        let suite = "tinysift-large-files-page-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let engine = FakeLargeFilesEngine()
         let state = AppState(storageEngine: FakeStorageEngine(), largeFilesEngine: engine, markerDirectory: directory,

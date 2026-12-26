@@ -874,8 +874,13 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
   52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
-  row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) sit indented under it, their ticks in one column under its symbol; a row that
+  row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
+  the five largest, then `Show N more`, one open at a time while their project stays open (D270). Their ticks share the folders' column under its symbol.
+  A closed row's tick never takes what the row hides: its caption says what the tick takes and how many of the hidden rows are ticked
+  (`node_modules only · 0 of 15 worktrees`), and a second kind of thing to remove gets its own footer button and its own confirmation; a row that
   cannot be ticked has a lock in the tick's place and says why on hover and keyboard focus; a row's state is gray words, no dot (D114; scenes `board-projects*`).
+  Under an open project's folder that core leaves unticked, neither kept nor in use, the line that says why is in the value colour, not caption gray, so it reads before
+  the lines that say how a folder comes back (owner, 2026-12-26; scene `board-projects-reasons`).
   A tool sheet whose rows have nothing to open draws no chevron and keeps its column; a row that cannot be ticked shows a lock, or
   nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
   what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again

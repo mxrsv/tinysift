@@ -24,6 +24,8 @@ struct BoardBrowsersSheetView: View {
         var reviewAccess: () -> Void = {}
         var openSafari: (String) -> Void = { _ in }
         var removeExtension: (FfiBrowserExtension, BrowserProfileModel) -> Void = { _, _ in }
+        /// Chrome's own settings, where its AI model is turned off.
+        var openAISettings: (BrowserIdentity) -> Void = { _ in }
         /// A running browser's Quit button, as `BrowsersQuit` answers for it.
         var quit: (BrowserIdentity) -> LookQuitLine.Quit? = { _ in nil }
         /// Why a running browser cannot be quit from here.
@@ -157,6 +159,7 @@ struct BoardBrowsersSheetView: View {
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
                     ForEach(group.profiles) { profile in row(profile, page: page) }
+                    if group.aiModelBytes > 0 { aiModelRow(group) }
                 }
                 .padding(.bottom, Theme.Space.s2)
             }
@@ -258,6 +261,31 @@ struct BoardBrowsersSheetView: View {
                             disclose: { if open { browsers.closeDetail() } else { browsers.openDetail(profile.key) } },
                             picture: { EmptyView() }, hover: { EmptyView() },
                             details: { details(profile, page: page) })
+    }
+
+    /// Chrome's on-device AI model, after its profiles: its size and the way to Chrome's own switch. It has no tick, and the sheet's
+    /// figures leave it out (`BrowserGroupModel.aiModelBytes`).
+    private func aiModelRow(_ group: BrowserGroupModel) -> some View {
+        // Opening Chrome during a Clean, this sheet's or another's, would hold back the caches that Clean is taking.
+        let held = browsers.isWorking ? BoardBrowsersSheet.waitForClean : browsers.writeElsewhere().map(RunningScan.waitFor)
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            HStack(spacing: Theme.Space.s3) {
+                Text(BrowsersCopy.aiModelTitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                Spacer(minLength: Theme.Space.s3)
+                Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption)
+                    .lineLimit(1).fixedSize()
+                BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
+                    .disabled(held != nil).opacity(held == nil ? 1 : Theme.Look.Board.dimmed)
+                    .help(held ?? BrowsersCopy.aiModelAction)
+            }
+            caption(BrowsersCopy.aiModelDetail)
+        }
+        // The name starts where a profile's does, after the room of its tick.
+        .padding(.leading, LookTickBox.side + Theme.Space.s3)
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s3)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
     }
 
     /// An open row (D91): the profile's three parts, each with its own tick where it can be taken, Privacy's sentences after them, and
@@ -718,6 +746,7 @@ struct BoardBrowsersSheetHost: View {
                 }
             },
             removeExtension: { item, profile in BrowserExtensionPage.open(item.id, in: profile) },
+            openAISettings: { BrowserAISettings.open(in: $0) },
             quit: { BrowsersQuit.line($0, state: state) },
             refusal: { $0.isRunning ? BrowsersQuit.refusal($0, state: state) : nil })
     }
