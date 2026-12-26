@@ -235,6 +235,8 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
+    /// A scheduled scan found something to tick that nobody has seen yet, so nothing is ticked though opening Smart Clean will tick it.
+    var holdsUnshownStart: Bool { !unshownHeldStart.isEmpty }
     /// Paths the person unticked and did not tick again (`clearedBeforeHeld`). What a run or a rescan left unticked is not among them.
     @ObservationIgnored var personCleared: Set<String> = []
     @ObservationIgnored let now: () -> Date

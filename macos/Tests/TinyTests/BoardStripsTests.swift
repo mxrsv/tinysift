@@ -20,7 +20,9 @@ import TinyEngine
         try aToolWithNoFigureIsADoor()
         try aFirstScanSaysWhatToPress()
         try theLoginItemsTileCountsItemsOn()
-        print("PASS: 14 board strip checks (the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
+        try smartCleanIsBlueOnlyWithSomethingTicked()
+        try aCleanLeadsWithWhatItFreed()
+        print("PASS: 16 board strip checks (Smart Clean's tile is blue only with something ticked and says what a Clean freed, the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -39,6 +41,55 @@ import TinyEngine
         try check(clean.foundAmount == CleanFigure.amount(total, mark: .exact), "a line that says `found` itself gets the figure alone: \(clean.foundAmount ?? "nil")")
         let empty = BoardClean(phase: .results, cards: [], lastScan: nil, pills: pills, now: now)
         try check(empty.foundAmount == nil, "no figure with nothing to clean")
+    }
+
+    /// D271: the tile is blue for this session's results with a tick, or with the ticks a scheduled scan holds; never otherwise.
+    private static func smartCleanIsBlueOnlyWithSomethingTicked() throws {
+        defer { CleanHighlightSwitch.override = nil }
+        let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("logs", 1_400_000_000)]
+        let last = scan(list, daysAgo: 0)
+        func tile(ticked: Set<String> = [], cleanable: Bool = true, held: Bool = false, failed: Bool = false,
+                  phase: OverviewCleanLists.Phase = .results) -> BoardTileContent {
+            let cards = cards(list).map { ticked.contains($0.id) ? self.ticked($0) : $0 }
+            return BoardClean(phase: phase, cards: cards, lastScan: last, pills: pills, failed: failed, cleanable: cleanable, heldTicks: held, now: now).smart
+        }
+        CleanHighlightSwitch.override = true
+        let ready = tile(ticked: ["logs"])
+        try check(ready.emphasis == .ready, "a ticked group turns it blue")
+        try check(ready.figure == tile().figure && ready.caption == tile().caption && ready.target == .smartClean, "its words and its click stay: \(ready)")
+        try check(tile(held: true).emphasis == .ready, "a scheduled scan's ticks, held until the Review opens, count")
+        try check(tile().emphasis == .none, "nothing ticked: as before")
+        try check(tile(ticked: ["logs"], cleanable: false).emphasis == .none, "a scan kept from before a relaunch cannot be cleaned")
+        try check(tile(ticked: ["logs"], failed: true).emphasis == .none && tile(ticked: ["logs"], phase: .scanning).emphasis == .none,
+                  "nor while it scans or after a failed scan")
+        CleanHighlightSwitch.override = false
+        try check(tile(ticked: ["logs"], held: true).emphasis == .none, "off, the tile is as before")
+    }
+
+    /// D272: after a Clean the figure is what it freed and the caption what is left; the disk sheet's `found` stays what is left.
+    private static func aCleanLeadsWithWhatItFreed() throws {
+        let left: [(String, UInt64)] = [("downloads-old", 420_000_000), ("chat", 167_000_000)]
+        let freed = BoardFreed(bytes: 13_700_000_000, mark: .upTo)
+        func clean(_ list: [(String, UInt64)]) -> BoardClean {
+            BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 0), pills: pills, cleanable: true, freed: freed, now: now)
+        }
+        let some = clean(left), amount = CleanFigure.amount(587_000_000, mark: .exact)
+        try check(some.smart.figure == "\(CleanFigure.amount(13_700_000_000, mark: .upTo)) freed" && some.smart.valueTone == .cleanable,
+                  "what it freed, with its mark, in green: \(some.smart.figure ?? "nil")")
+        try check(some.smart.caption == "\(amount) left to review" && some.smart.shortCaption == "\(amount) left", "then what is left: \(some.smart.caption ?? "nil")")
+        try check(some.smart.emphasis == .done && some.smart.segments == nil && some.smart.target == .smartClean, "a gray arrow to the Review, no bar")
+        try check(some.foundAmount == amount && some.foundBytes == 587_000_000, "a line that says `found` gets what is left: \(some.foundAmount ?? "nil")")
+        let none = clean([])
+        try check(none.smart.figure == some.smart.figure && none.smart.caption == BoardClean.nothingLeft && none.foundAmount == nil,
+                  "nothing left says so: \(none.smart.caption ?? "nil")")
+        let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        let smallest = BoardFigure.steps.last ?? .subfigure
+        try check(BoardLayout.valueWidth("up to 987.6 GB freed", step: smallest) <= room, "the longest figure fits beside the arrow")
+    }
+
+    private static func ticked(_ card: SmartCleanCard) -> SmartCleanCard {
+        SmartCleanCard(id: card.id, name: card.name, family: card.family, categoryIDs: card.categoryIDs, available: card.available,
+                       availableBytes: card.availableBytes, selected: card.available, selectedBytes: card.availableBytes, mark: .on)
     }
 
     /// The spec's "CLEAN adds up": ties keep the catalogue's order.

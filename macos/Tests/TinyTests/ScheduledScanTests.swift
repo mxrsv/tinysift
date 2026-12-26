@@ -238,12 +238,14 @@ import TinyEngine
         try await expect(await launch.check(), "scheduled scan runs")
         let clean = launch.state.clean
         try check(clean.selection.isEmpty && clean.discovery != nil, "after a scheduled scan nothing is ticked and the result is held")
+        try check(clean.holdsUnshownStart, "and it says that it holds ticks nobody has seen, for Smart Clean's tile (D271)")
         let scheduledFigure = clean.lastScan?.bytes
         try check(scheduledFigure != nil, "its figure is the last scan the app shows, got \(String(describing: clean.lastScan))")
         try await theEngineWasOnlyAskedToScan(launch.engine, "scheduled")
         clock = start.addingTimeInterval(1 * day)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         try check(clean.lastScan?.bytes == scheduledFigure, "a scan by hand shows the same figure")
+        try check(!clean.holdsUnshownStart, "and holds nothing back")
     }
 
     /// CA2: a scan of some categories (the Browsers page's) after a scheduled scan nobody has looked at keeps that scan's held start, as
