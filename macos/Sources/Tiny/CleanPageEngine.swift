@@ -93,6 +93,17 @@ extension AppState {
         }
     }
 
+    /// Every Empty Trash names the worktrees the Projects sheet moved there (spec 2026-12-25-projects-worktree-safety), whichever Clean
+    /// state it runs on.
+    func nameTrashedWorktrees(in state: CleanState) {
+        state.trashedWorktrees = { [weak self] in
+            // Read at the press: the Develop menu turns worktrees on and off while the app runs.
+            guard let self, AgentWorktreesSwitch.isOn else { return [] }
+            guard let runs = await worktrees.history() else { return nil }
+            return await Task.detached { CleanHistory.trashed(runs) }.value
+        }
+    }
+
     /// Binds a page's own state to the rest of the app as Smart Clean's folder state is bound (folder-scope FS9): its scan waits only
     /// for a write elsewhere, its writes for any scan elsewhere, and it sorts by the same idle days and records its runs as Smart Clean's.
     func followClean(_ state: CleanState, as own: RunningScan) {

@@ -31,7 +31,16 @@ done
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
 UPDATER_CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tinysift-updater-check.XXXXXX")"
-trap 'gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
+# The checks and the scenes write settings files into ~/Library/Preferences; what this run made goes with it, while it still holds the
+# lock: another gate's are in use. The mark stays in the lock's directory between runs, so a run also removes what an
+# interrupted one left, or what macOS wrote after one had ended. macOS clears that directory at a restart; the next run then makes a
+# new mark, and files from before it stay.
+PREFERENCES_MARK="$GATE_LOCK_DIR/preferences-mark"
+[ -f "$PREFERENCES_MARK" ] || touch "$PREFERENCES_MARK"
+sweep_preferences() {
+  [ "$(head -1 "$GATE_LOCK" 2>/dev/null)" != "$$" ] || "$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" || true
+}
+trap 'sweep_preferences; gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
 # --packaged-only skips to the packaged app and the scene renders: CI runs it beside --quick on a second runner.
 if [ "$PACKAGED_ONLY" = 0 ]; then
 # Lint hand-written Swift with the toolchain's swift format; macos/.swift-format picks the rules.
@@ -349,6 +358,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuit.swift"
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
   "$ROOT/macos/Sources/Tiny/PermissionCopy.swift"
@@ -606,6 +617,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -725,6 +737,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
@@ -808,6 +821,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AlertLevelEntryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
@@ -907,7 +922,5 @@ python3 "$ROOT/scripts/read-scene-text.py" --binary "$PACKAGED_APP/Contents/MacO
   --out "$UPDATER_CHECK_DIR/scene-text.txt" ${TINY_SCENE_TEXT_CACHE:+--cache "$TINY_SCENE_TEXT_CACHE"} ||
   { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
 python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
-# Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
-rm -f "$HOME"/Library/Preferences/tinysift-snapshot-clean-*.plist
 [ -z "$SCENE_FILTER" ] || { echo "PASS: ${#SCENES[@]} scenes matching '$SCENE_FILTER' render"; exit 0; }
 echo "PASS: ${#SCENES[@]} scenes in ${#SCENE_GROUPS[@]} screen groups render (${SCENE_GROUPS[*]})"

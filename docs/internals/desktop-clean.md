@@ -176,12 +176,23 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 
-One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
-Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
-project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by its project's checkbox or alone, and a scan never ticks a worktree.
-Confirmed, the build output runs through Clean's own preview and run first, then the ticked worktrees move through the Agents card's
-move, so the two parts are not one transaction: the worktrees move once the build-output run has ended, even when it removed nothing, and a
-worktree part that cannot start or finds its rows changed says so in `problem`. The one dialog comes from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift): `Move <size>
-to Trash?`, or `Clean <size>?` and red when the build-output preview deletes for good (Settings keeps rebuilt items out of the Trash).
+Projects has two actions, and neither starts the other ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift),
+[spec](../specs/2026-12-25-projects-worktree-safety.md)). `requestClean` takes the ticked build output through Clean's own preview and run;
+`requestMove` takes the ticked worktrees through the Agents card's move. It reads that card's worktree list, and
+[`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its project row.
+
+- A worktree is ticked only by its own box: a project's tick takes its build folders, a scan ticks no worktree, and a locked one
+  (`AgentWorktreesCopy.reason`) is never ticked. Never let a tick on a closed row take what the row hides: a test build moved whole
+  worktrees that way (2026-12-25).
+- Worktrees show only inside their open project, five before `Show N more`, and a ticked one is never behind it; the closed row says how
+  many it has and how many are ticked ([`BoardProjectsSheet`](../../macos/Sources/Tiny/BoardProjectsSheet.swift), D270).
+- Both dialogs come from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift). Clean's is `Move <size> to Trash?`, or
+  `Clean <size>?` and red when the preview deletes for good (Settings keeps rebuilt items out of the Trash). The move's names every folder
+  and what git ignores in it.
+- Core writes each worktree into [`clean-history.json`](../../crates/tiny-core/src/worktrees/history.rs) before it moves it, and leaves the
+  worktree when it cannot. [`CleanHistory`](../../macos/Sources/Tiny/CleanHistory.swift) reads it back for the Clean History sheet and for
+  every Empty Trash confirmation, which names the worktrees still in the Trash (`CleanState.trashedWorktrees`, read in
+  `CleanCardsOperations.requestClean`). A new way to empty the Trash goes through there too.
+
 Core no longer groups a linked worktree as a project ([`projects.rs`](../../crates/tiny-core/src/clean/projects.rs)), so its size is not
 counted twice.

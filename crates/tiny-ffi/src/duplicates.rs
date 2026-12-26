@@ -18,12 +18,13 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use tiny_core::clean::duplicates::{
-    scan_duplicates, DuplicateGroup, DuplicatesWalk, MIN_FILE_BYTES,
+    scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock, MIN_FILE_BYTES,
+    MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
 use tiny_core::clean::large_files::move_run::{
-    move_to_trash, MoveContext, MoveOutcome, MoveReport, PlannedMove,
+    move_to_trash, FolderCopy, MoveContext, MoveOutcome, MoveReport, PlannedMove,
 };
 use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::native_trash::NativeTrash;
@@ -43,6 +44,8 @@ mod tests;
 
 use records::member_figure;
 pub use records::*;
+
+const OUTSIDE_HOME: &str = "Duplicates looks only inside your home folder";
 
 /// Session-held Duplicates state: the home's scan and, apart from it, the
 /// scan of one folder (R1), each with its own preview and Undo. Every ID
@@ -111,7 +114,7 @@ struct StoredScan {
 }
 
 struct StoredGroup {
-    group: DuplicateGroup,
+    group: Found,
     /// Per member, in `group.members` order.
     member_ids: Vec<String>,
     /// Per member: some link of it went to the Trash and is not back.
@@ -124,10 +127,105 @@ impl StoredGroup {
     }
 }
 
+/// What one listed group holds: identical files, or identical folders. Swift
+/// picks from both the same way.
+enum Found {
+    Files(DuplicateGroup),
+    Folders(FolderGroup),
+}
+
+impl Found {
+    fn len(&self) -> usize {
+        match self {
+            Self::Files(group) => group.members.len(),
+            Self::Folders(group) => group.members.len(),
+        }
+    }
+
+    fn keeper(&self) -> usize {
+        match self {
+            Self::Files(group) => group.keeper,
+            Self::Folders(group) => group.keeper,
+        }
+    }
+
+    fn evaluate(&self, keeper: usize, picked: &[usize]) -> Evaluation {
+        match self {
+            Self::Files(group) => group.evaluate(keeper, picked),
+            Self::Folders(group) => group.evaluate(keeper, picked),
+        }
+    }
+
+    /// What moving every copy but the suggested keeper frees.
+    fn suggested(&self) -> Evaluation {
+        let keeper = self.keeper();
+        let copies: Vec<usize> = (0..self.len()).filter(|&i| i != keeper).collect();
+        self.evaluate(keeper, &copies)
+    }
+
+    fn path(&self, member: usize) -> &Path {
+        match self {
+            Self::Files(group) => &group.members[member].path,
+            Self::Folders(group) => &group.members[member].path,
+        }
+    }
+
+    /// The other hard links of a file; a folder has none.
+    fn other_links(&self, member: usize) -> &[PathBuf] {
+        match self {
+            Self::Files(group) => &group.members[member].other_links,
+            Self::Folders(_) => &[],
+        }
+    }
+
+    /// The moves that take `member` while `keeper` stays, one per link.
+    /// `twin` is where a file keeper's bytes stay when its own folder goes.
+    fn plan(
+        &self,
+        member: usize,
+        keeper: usize,
+        twin: Option<&(PathBuf, PathFingerprint)>,
+    ) -> Vec<PlannedMove> {
+        match self {
+            Self::Files(group) => {
+                let stays = &group.members[keeper];
+                let stays = match twin {
+                    Some(twin) => twin.clone(),
+                    None => (stays.path.clone(), stays.fingerprint.clone()),
+                };
+                group.members[member]
+                    .links()
+                    .map(|link| PlannedMove {
+                        path: link.clone(),
+                        fingerprint: group.members[member].fingerprint.clone(),
+                        must_remain: Some(stays.clone()),
+                        must_stay_unpacked: None,
+                        folder: None,
+                    })
+                    .collect()
+            }
+            Self::Folders(group) => {
+                let (goes, stays) = (&group.members[member], &group.members[keeper]);
+                vec![PlannedMove {
+                    path: goes.path.clone(),
+                    fingerprint: goes.fingerprint.clone(),
+                    must_remain: None,
+                    must_stay_unpacked: None,
+                    folder: Some(FolderCopy {
+                        listing: goes.listing.clone(),
+                        keeper: stays.path.clone(),
+                        keeper_listing: stays.listing.clone(),
+                    }),
+                }]
+            }
+        }
+    }
+}
+
 struct StoredPreview {
     id: String,
     scan_id: u64,
-    /// One per link that moves, in selection order.
+    /// One per link that moves: files in selection order, then folders.
     items: Vec<PlannedLink>,
     expires_at: Instant,
     expires_at_wall: SystemTime,
@@ -161,7 +259,8 @@ struct MovedLink {
 
 #[uniffi::export]
 impl TinySession {
-    /// Scans the home for files with identical bytes, 1 MB and up, with
+    /// Scans the home for files with identical bytes, 1 MB and up
+    /// (100 KB for photos and documents), with
     /// Large Files' walk rules and `.tinyignore`. Read-only: listing, then
     /// comparing (partial hashes), then reading (full hashes); progress
     /// reports `list`, `compare` and `read`. Holds the Duplicates scan slot:
@@ -174,7 +273,37 @@ impl TinySession {
         progress: Arc<dyn ProgressListener>,
     ) -> Result<FfiDuplicatesScan, FfiError> {
         let home = self.clean_home()?;
-        self.scan_duplicates_in(&home, None, MIN_FILE_BYTES, &token, progress.as_ref())
+        self.scan_duplicates_in(
+            &home,
+            None,
+            MIN_FILE_BYTES,
+            &FfiDuplicatesOptions::default(),
+            &token,
+            progress.as_ref(),
+        )
+    }
+
+    /// `duplicates_scan`, or `duplicates_scan_in` when `root` is set, with
+    /// what the user chose to look for.
+    pub fn duplicates_scan_with(
+        &self,
+        root: Option<String>,
+        options: FfiDuplicatesOptions,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiDuplicatesScan, FfiError> {
+        let home = self.clean_home()?;
+        let root = root
+            .map(|root| folder_in_home(&home, Path::new(&root), OUTSIDE_HOME))
+            .transpose()?;
+        self.scan_duplicates_in(
+            &home,
+            root.as_deref(),
+            MIN_FILE_BYTES,
+            &options,
+            &token,
+            progress.as_ref(),
+        )
     }
 
     /// `duplicates_scan` of one folder of the home (Storage's "Find
@@ -188,15 +317,12 @@ impl TinySession {
         progress: Arc<dyn ProgressListener>,
     ) -> Result<FfiDuplicatesScan, FfiError> {
         let home = self.clean_home()?;
-        let root = folder_in_home(
-            &home,
-            Path::new(&root),
-            "Duplicates looks only inside your home folder",
-        )?;
+        let root = folder_in_home(&home, Path::new(&root), OUTSIDE_HOME)?;
         self.scan_duplicates_in(
             &home,
             Some(&root),
             MIN_FILE_BYTES,
+            &FfiDuplicatesOptions::default(),
             &token,
             progress.as_ref(),
         )
@@ -370,7 +496,8 @@ impl TinySession {
     }
 }
 
-/// The smallest file Duplicates lists, for the page's empty state.
+/// The smallest file of any kind Duplicates lists; photos and documents are listed from
+/// `MIN_PHOTO_OR_DOCUMENT_BYTES`.
 #[uniffi::export]
 pub fn duplicates_min_file_bytes() -> u64 {
     MIN_FILE_BYTES
@@ -423,6 +550,61 @@ fn resolve(scan: &StoredScan, selection: &FfiDuplicatesSelection) -> Result<Pick
     Ok(Picked { keeper, copies })
 }
 
+/// Per folder group in `selections`: the folder picked to stay and the ones
+/// that go, those a saved rule holds left out.
+fn folders_going<'a>(
+    scan: &StoredScan,
+    selections: &'a [FfiDuplicatesSelection],
+    allows_move: impl Fn(&Path) -> bool,
+) -> Result<HashMap<&'a str, Picked>, FfiError> {
+    let mut going = HashMap::new();
+    for selection in selections {
+        let mut picked = resolve(scan, selection)?;
+        let group = &scan.groups[&selection.group_id].group;
+        if matches!(group, Found::Folders(_)) {
+            picked.copies.retain(|&i| allows_move(group.path(i)));
+            going.insert(selection.group_id.as_str(), picked);
+        }
+    }
+    Ok(going)
+}
+
+/// Where the bytes of a file group's keeper stay when that file lies in a
+/// folder that this pick moves, or that an earlier one moved: the same file in
+/// the folder that stays. `None` when the keeper stays where it is.
+fn standing_twin(
+    scan: &StoredScan,
+    going: &HashMap<&str, Picked>,
+    group: &Found,
+    keeper: usize,
+) -> Option<(PathBuf, PathFingerprint)> {
+    let Found::Files(files) = group else {
+        return None;
+    };
+    let keeper = &files.members[keeper];
+    if !keeper.in_folder_group {
+        return None;
+    }
+    scan.groups.iter().find_map(|(id, stored)| {
+        let Found::Folders(folders) = &stored.group else {
+            return None;
+        };
+        let at = folders
+            .members
+            .iter()
+            .position(|m| keeper.path.starts_with(&m.path))?;
+        let picked = going.get(id.as_str());
+        if !stored.gone[at] && !picked.is_some_and(|p| p.copies.contains(&at)) {
+            return None;
+        }
+        let stays = match picked {
+            Some(picked) => picked.keeper,
+            None => stored.gone.iter().position(|gone| !gone)?,
+        };
+        folders.twin(at, stays, &keeper.path)
+    })
+}
+
 impl TinySession {
     fn duplicates_state(&self) -> MutexGuard<'_, DuplicatesState> {
         self.duplicates
@@ -431,12 +613,14 @@ impl TinySession {
     }
 
     /// The scan of `home`, or of `within` when it is set; `min_bytes` is
-    /// the floor (the test seam).
+    /// the floor (the test seam); photos and documents have their own when it
+    /// is lower.
     pub(crate) fn scan_duplicates_in(
         &self,
         home: &Path,
         within: Option<&Path>,
         min_bytes: u64,
+        options: &FfiDuplicatesOptions,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiDuplicatesScan, FfiError> {
@@ -450,7 +634,9 @@ impl TinySession {
                 home,
                 start,
                 min_bytes,
+                min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
+                folders: options.identical_folders,
             },
             Some(token.flag()),
             Some(&on_progress),
@@ -460,17 +646,26 @@ impl TinySession {
         let mut state = self.duplicates_state();
         let id = state.next_id();
         let mut groups = HashMap::new();
-        let mut records = Vec::with_capacity(found.groups.len());
-        for (g, group) in found.groups.into_iter().enumerate() {
+        let mut listed: Vec<(u64, Found)> = found
+            .folder_groups
+            .into_iter()
+            .map(Found::Folders)
+            .chain(found.groups.into_iter().map(Found::Files))
+            .map(|group| (group.suggested().frees.bytes, group))
+            .collect();
+        // Stable: both lists are largest first already.
+        listed.sort_by_key(|(frees, _)| std::cmp::Reverse(*frees));
+        let mut records = Vec::with_capacity(listed.len());
+        for (g, (_, group)) in listed.into_iter().enumerate() {
             let group_id = format!("d{id}-{g}");
-            let member_ids: Vec<String> = (0..group.members.len())
+            let member_ids: Vec<String> = (0..group.len())
                 .map(|m| format!("{group_id}-{m}"))
                 .collect();
             records.push(group_record(&group_id, &member_ids, &group));
             groups.insert(
                 group_id,
                 StoredGroup {
-                    gone: vec![false; group.members.len()],
+                    gone: vec![false; group.len()],
                     group,
                     member_ids,
                 },
@@ -522,6 +717,9 @@ impl TinySession {
         let mut state = self.duplicates_state();
         let scope = state.scope_of_group(&selections[0].group_id);
         let scan = current_scan(&state, scope)?;
+        let folders_going = folders_going(scan, selections, |path| {
+            policy.evaluate(&matcher, path).allows_move()
+        })?;
         let mut seen_groups = HashSet::new();
         let mut items = Vec::new();
         let mut keepers = Vec::new();
@@ -541,19 +739,24 @@ impl TinySession {
             let stored = &scan.groups[&selection.group_id];
             let group = &stored.group;
             let figures = group.evaluate(picked.keeper, &picked.copies);
-            let keeper = &group.members[picked.keeper];
+            let twin = standing_twin(scan, &folders_going, group, picked.keeper);
             let mut moving = Vec::new();
             for &i in &picked.copies {
-                if figures.members[i].lock.is_some() {
-                    return Err(FfiError::InvalidInput {
-                        detail: "that copy shares its blocks with what stays, so moving it frees nothing"
-                            .into(),
-                    });
+                if let Some(lock) = figures.members[i].lock {
+                    let why = match lock {
+                        Lock::InFolderGroup => {
+                            "that copy lies in an identical folder and goes only with it"
+                        }
+                        Lock::SharesBlocksWithKept | Lock::SharesBlocksOutside => {
+                            "that copy shares its blocks with what stays, so moving it frees nothing"
+                        }
+                    };
+                    return Err(FfiError::InvalidInput { detail: why.into() });
                 }
-                let member = &group.members[i];
-                if member
-                    .links()
-                    .any(|link| !policy.evaluate(&matcher, link).allows_move())
+                let moves = group.plan(i, picked.keeper, twin.as_ref());
+                if moves
+                    .iter()
+                    .any(|m| !policy.evaluate(&matcher, &m.path).allows_move())
                 {
                     held.push(stored.member_ids[i].clone());
                     continue;
@@ -562,26 +765,19 @@ impl TinySession {
                 items.push(FfiDuplicatePreviewItem {
                     group_id: selection.group_id.clone(),
                     member_id: stored.member_ids[i].clone(),
-                    path: member.path.to_string_lossy().into_owned(),
-                    other_links: member
-                        .other_links
+                    path: group.path(i).to_string_lossy().into_owned(),
+                    other_links: group
+                        .other_links(i)
                         .iter()
                         .map(|p| p.to_string_lossy().into_owned())
                         .collect(),
                 });
-                for link in member.links() {
-                    plan.push(PlannedLink {
-                        group_id: selection.group_id.clone(),
-                        member_id: stored.member_ids[i].clone(),
-                        member: i,
-                        plan: PlannedMove {
-                            path: link.clone(),
-                            fingerprint: member.fingerprint.clone(),
-                            must_remain: Some((keeper.path.clone(), keeper.fingerprint.clone())),
-                            must_stay_unpacked: None,
-                        },
-                    });
-                }
+                plan.extend(moves.into_iter().map(|m| PlannedLink {
+                    group_id: selection.group_id.clone(),
+                    member_id: stored.member_ids[i].clone(),
+                    member: i,
+                    plan: m,
+                }));
             }
             if moving.is_empty() {
                 continue;
@@ -592,10 +788,15 @@ impl TinySession {
             keepers.push(FfiDuplicateKeeper {
                 group_id: selection.group_id.clone(),
                 member_id: stored.member_ids[picked.keeper].clone(),
-                path: keeper.path.to_string_lossy().into_owned(),
-                suggested: picked.keeper == group.keeper,
+                path: twin
+                    .as_ref()
+                    .map_or(group.path(picked.keeper), |(path, _)| path)
+                    .to_string_lossy()
+                    .into_owned(),
+                suggested: picked.keeper == group.keeper(),
             });
         }
+        plan.sort_by_key(|link: &PlannedLink| link.plan.folder.is_some());
         let scan_id = scan.id;
         let ttl = state.ttl.unwrap_or(PREVIEW_TTL);
         let preview_id = format!("dp{}", state.next_id());
@@ -774,33 +975,43 @@ impl TinySession {
     }
 }
 
-fn group_record(id: &str, member_ids: &[String], group: &DuplicateGroup) -> FfiDuplicateGroup {
-    let evaluation = group.evaluate(group.keeper, &group.all_copies(group.keeper));
+fn group_record(id: &str, member_ids: &[String], group: &Found) -> FfiDuplicateGroup {
+    let evaluation = group.suggested();
+    let member = |i: usize, created: Option<SystemTime>, modified: Option<SystemTime>| {
+        let figure = &evaluation.members[i];
+        FfiDuplicateMember {
+            id: member_ids[i].clone(),
+            path: group.path(i).to_string_lossy().into_owned(),
+            other_links: group
+                .other_links(i)
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            created: created.map(unix_seconds),
+            modified: modified.map(unix_seconds),
+            frees_bytes: figure.frees,
+            lock: figure.lock.map(Into::into),
+        }
+    };
+    let (bytes, kind, files, keep_reason) = match group {
+        Found::Files(g) => (g.bytes, g.kind.id(), 1, g.keep_reason),
+        Found::Folders(g) => (g.bytes, "folder", g.files, g.keep_reason),
+    };
     FfiDuplicateGroup {
         id: id.to_string(),
-        bytes: group.bytes,
-        kind: group.kind.id().to_string(),
-        members: group
-            .members
-            .iter()
-            .zip(&evaluation.members)
-            .zip(member_ids)
-            .map(|((member, figure), member_id)| FfiDuplicateMember {
-                id: member_id.clone(),
-                path: member.path.to_string_lossy().into_owned(),
-                other_links: member
-                    .other_links
-                    .iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect(),
-                created: member.created.map(unix_seconds),
-                modified: member.modified.map(unix_seconds),
-                frees_bytes: figure.frees,
-                lock: figure.lock.map(Into::into),
-            })
-            .collect(),
-        keeper_id: member_ids[group.keeper].clone(),
-        keep_reason: group.keep_reason.id().to_string(),
+        bytes,
+        kind: kind.to_string(),
+        files_in_each: files,
+        members: match group {
+            Found::Files(g) => (g.members.iter().enumerate())
+                .map(|(i, m)| member(i, m.created, m.modified))
+                .collect(),
+            Found::Folders(g) => (g.members.iter().enumerate())
+                .map(|(i, m)| member(i, m.created, m.modified))
+                .collect(),
+        },
+        keeper_id: member_ids[group.keeper()].clone(),
+        keep_reason: keep_reason.id().to_string(),
         frees_bytes: evaluation.frees.bytes,
         frees_is_exact: evaluation.frees.exact,
     }

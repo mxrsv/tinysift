@@ -283,6 +283,9 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
             quiet_worktrees: false,
             include_trash: false,
             tool_commands: false,
+            measure_held: false,
+            every_pnpm_store: false,
+            headless_chrome: false,
             // The CLI has no folder flag yet; it scans the home's project folders.
             root: None,
         }
