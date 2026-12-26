@@ -780,8 +780,15 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll,
+                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
+    }
+
+    /// The categories of everything the preview takes, what an item carries along included.
+    private var previewCategoryIDs: Set<String> {
+        guard let items = preview?.items else { return [] }
+        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
+        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
