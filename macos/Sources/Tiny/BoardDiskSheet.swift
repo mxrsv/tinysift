@@ -107,6 +107,7 @@ struct BoardDiskSheetView: View {
     var actions = Actions()
     @State private var lit: String?
     @FocusState private var focusedRow: String?
+    @Environment(\.boardHold) private var hold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -188,7 +189,7 @@ struct BoardDiskSheetView: View {
         // No symbol beside a sheet's title (D157).
         BoardSheetHeading(title: sheet.title, titleMayCut: true) {
             // A held Measure's reason follows the status (D152): it wraps, never cuts.
-            Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            Text(WaitingCopy.caption(sheet.status, queued: hold?.queued == true)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
         } buttons: {
             BoardSheetButton(title: "Find Large Files", action: actions.findLargeFiles)
             switch sheet.measure {
@@ -196,9 +197,7 @@ struct BoardDiskSheetView: View {
                 BoardSheetButton(title: sheet.measure.title, action: actions.stop)
                     .help(sheet.showsDiskSummary ? "Stop measuring. Nothing partial is kept" : "Stop scanning")
             case .measure, .again, .scanAgain:
-                BoardSheetButton(title: sheet.measure.title, action: actions.measure)
-                    .disabled(measureHeld != nil)
-                    .help(measureHeld ?? measureHelp)
+                BoardScanAgainButton(title: sheet.measure.title, held: measureHeld, help: measureHelp, shortcut: false, scan: actions.measure)
             }
             LookMenuButton(items: headerMenu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
@@ -375,7 +374,9 @@ struct BoardDiskSheetView: View {
                 Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s3)
             }
-            if let action = sheet.action {
+            if let action = sheet.action, action == .measureAgain, let hold, hold.waits {
+                BoardHeldScanButton(hold: hold).padding(.top, Theme.Space.s3)
+            } else if let action = sheet.action {
                 BoardActionButton(title: action.title) {
                     switch action {
                     case .grantAccess: actions.grantAccess()
@@ -780,6 +781,8 @@ struct BoardDiskSheetHost: View {
                 BoardDiskSheetView(sheet: sheet, trail: state.boardCrumb(now: context.date), measureHeld: held,
                                    chooseFolderHeld: state.storage.scanHeldReason, notice: isFolder ? nil : breakdown.toast,
                                    sort: $sort, searching: $searching, query: $query, actions: actions(isFolder: isFolder))
+                    // Only the disk's measurement queues: a folder's scan is picked again once the job ends.
+                    .boardHold(isFolder ? nil : state.boardHold(for: .storage))
             }
         }
     }
