@@ -251,6 +251,9 @@ import TinyEngine
 
     /// D283: emptied from the Result sheet, the dots fly, a toast says what was freed and no sheet comes back; a refusal still opens it.
     private static func anEmptiedTrashOpensNoSheet() async throws {
+        // The refused run's own title comes with the step.
+        EmptyTrashSwitch.override = true
+        defer { EmptyTrashSwitch.override = nil }
         let (state, engine, _, cleanup) = try await make(holding: holds(gb, 1))
         defer { cleanup() }
         await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: 200))
