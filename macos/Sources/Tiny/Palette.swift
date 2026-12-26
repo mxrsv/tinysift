@@ -1003,6 +1003,12 @@ extension Theme.Look {
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
         static let action = Color(nsColor: .systemBlue)
+        /// Smart Clean's tile while there is something to clean (D271): the app's own action blue, which holds white text at 4.76:1 where
+        /// System Blue holds it at 4.0:1. Its focused rim is lighter than `focusRim`, which reads 2.3:1 on it.
+        static let readyFill = Theme.Look.action
+        /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
+        static let readyInk = Color.white
+        static let readyFocusRim = Color.white.opacity(0.8)
         /// A tile's `Scan failed` triangle (D38).
         static let warning = Color(nsColor: .systemOrange)
         /// The Review sheet's "Can't undo" pill, red text (D30): the app's critical red.
