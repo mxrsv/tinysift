@@ -85,7 +85,7 @@ enum SearchWords {
         Setting(title: "Use Trash for rebuilt items", section: .clean, words: ["move to trash", "delete for good"]),
         Setting(title: "Kept paths", section: .clean, words: ["exclude", "ignore", "whitelist", "protect folder", "never clean"]),
         Setting(title: SettingsSection.permissions.title, section: .permissions, words: ["full disk access", "privacy", "finder automation"]),
-        Setting(title: "Automatically check for updates", section: .updates, words: ["check for updates", "new version", "update tinysift"]),
+        Setting(title: "Automatically check for updates", section: .updates, words: ["check for updates", "new version", "update this app"]),
         Setting(title: SettingsSection.about.title, section: .about, words: ["help", "version", "user guide", "privacy policy"]),
     ]
 

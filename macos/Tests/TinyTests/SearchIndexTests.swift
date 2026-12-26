@@ -120,6 +120,7 @@ import TinyEngine
         try check(results("cache").sections.allSatisfy { $0.group != .pages }, "with the switch off a page answers to its name only")
         let schedule = found("schedule")
         try check(schedule.sections.map(\.group) == [.settings], "a setting is found by an everyday word")
+        try check(found("tiny").sections.allSatisfy { $0.group != .settings }, "the app’s own name leads to no setting: every setting is its")
         let scan = schedule.items.first
         try check(scan?.title == "Scan automatically" && scan?.detail == "Settings › Clean" && scan?.landing == .settings(.clean),
                   "named as Settings names it, with its section, where it lands")
