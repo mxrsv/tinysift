@@ -535,6 +535,11 @@ without asking Spotlight, and gates it on the tool's processes. Each `user-cache
 modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 
+**Spotify's folders.** No category lists `~/Library/Caches/com.spotify.client` or
+`~/Library/Application Support/Spotify/PersistentCache`: both may hold songs saved for offline listening, and nothing on
+disk tells those from the cache ([`streaming_caches.rs`](../../crates/tiny-core/src/clean/providers/streaming_caches.rs),
+[`never_cache.rs`](../../crates/tiny-core/src/clean/providers/never_cache.rs)).
+
 **Browser folders (SF1).** `browser-caches` and `browser-offline-data` take their folders from
 [`browsers::discover`](../../crates/tiny-core/src/browsers/discovery.rs), one item per folder per profile, tagged
 `Evidence::BrowserProfile`, and gate each on its own browser. Their name lists hold cache folders only; a test pins
@@ -985,18 +990,19 @@ order that does not depend on the threads.
 [`video_facts.rs`](../../crates/tiny-core/src/clean/large_files/video_facts.rs)). `Group::Copies` ("copies") is
 decided inside `scan_home`, after the walk: the walk keeps every video (`mp4 mov mkv m4v avi webm`) whose allocated
 blocks reach `Limits::copy_min_bytes` (100 MB), and `find_pairs` groups them by stem and parent's parent folder (one
-folder, or sibling folders such as `Raw/x.mp4` and `Backup_MKV/x.mkv`). Headers are read only for a group of two or more:
+folder, or sibling folders such as `Raw/x.mp4` and `Backup/x.mp4`) and file size. Headers are read only for a group of two or more:
 `matroska` for `.mkv`, `mp4` for `.mp4 .mov .m4v`, header only, never decoding. An MKV first passes
 [`mkv_guard.rs`](../../crates/tiny-core/src/clean/large_files/mkv_guard.rs): a declared size past its parent or the file,
 nesting deeper than 16 or a SeekHead chain longer than 8 makes it unreadable, since the crate allocates a declared size
 before checking it (an allocation failure aborts; `catch_unwind` only covers panics). `mp4` already bounds every box by
 its parent and the file. The facts are length, picture size of the
 first video track and audio-track count; a file the parser cannot read, that panics (caught) or that lacks one fact
-(an MKV without a Duration, an MP4 without `moov`) is never in a pair. A pair needs lengths under 500 ms apart and equal
-size and track count. The file that stays: `.mp4`, else `.mov`, else the larger file (two of one kind: the larger, then
-the path); `KeepRule` names which. The other file is the row (`copy: Some(CopyOf)`): it leaves groups 3 and 4, needs
+(an MKV without a Duration, an MP4 without `moov`) is never in a pair. The facts only describe a pair, they never prove
+one: `same_content` reads both files whole and compares every byte, and a file that cannot be read, changed since the walk
+or met a cancel is no copy. So a recording saved in two containers (OBS's `.mkv` and its remuxed `.mp4`) is not offered,
+since its bytes differ. The file that stays: `.mp4`, else `.mov`, else the first path; `KeepRule` names which. The other file is the row (`copy: Some(CopyOf)`): it leaves groups 3 and 4, needs
 100 MB of private bytes (a clone that frees nothing stays in group 5), and `reason` is words only
-(`Same length and resolution as <file name>`); the app builds its sentence from the `FfiLargeFile` fields
+(`Same content as <file name>`); the app builds its sentence from the `FfiLargeFile` fields
 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`. The
 file that stays remains in whatever group it was in. Both halves need 100 MB, so a small proxy is not an original. Safety:
 `PlannedMove::must_remain` makes the move skip (`Changed`) when the file that stays is gone or changed since the scan, and

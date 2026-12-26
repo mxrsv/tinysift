@@ -63,11 +63,11 @@ pub struct FfiLargeFile {
     pub keeper_path: Option<String>,
     #[uniffi(default = None)]
     pub keeper_bytes: Option<u64>,
-    /// Why that file stays: "mp4", "mov" or "larger".
+    /// Why that file stays: "mp4", "mov" or "either".
     #[uniffi(default = None)]
     pub keep_rule: Option<String>,
     /// Group 1: this file's length in milliseconds, its picture size and its
-    /// audio-track count; the file that stays has the same size and count.
+    /// audio-track count; the file that stays holds the same bytes.
     #[uniffi(default = None)]
     pub duration_ms: Option<u64>,
     #[uniffi(default = None)]
