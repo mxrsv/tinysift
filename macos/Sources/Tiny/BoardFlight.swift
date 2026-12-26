@@ -106,8 +106,6 @@ extension AppState {
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and
     /// the tiles it filled light up when the sheet closes. Reduce Motion shows neither.
     func boardRemoved(_ removal: BoardRemoval) {
-        guard TrashTileSwitch.isOn else { return }
-        if removal.moved > 0, removal.tile == BoardClean.smartCleanID { trash.smartCleanMoved() }
         guard visible, !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
         // A tile hidden in Edit Board has no place on the board to fly from or to.
         let hidden = boardEditor.arrangement.hidden
@@ -137,6 +135,7 @@ extension AppState {
         if emptied > 0, emptied == report.results.count {
             boardRemoved(BoardRemoval(tile: BoardTrash.id, freed: report.bytesFreed))
         } else if SmartCleanRefreshState.ranHere(clean) {
+            if report.bytesMovedToTrash > 0 { trash.smartCleanMoved() }
             boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: report.bytesFreed, moved: report.bytesMovedToTrash))
         }
     }

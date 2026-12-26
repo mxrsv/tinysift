@@ -507,7 +507,7 @@ extension AppState {
             // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
             // press on the Trash tile is what the person wants now: the Review sheet's `Last clean` line still opens the result.
             guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
-                  !boardCleanAsks.contains(where: { $0.ask.isWaiting }) else { return }
+                  !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
             showCleanEnd(mark)
         }
     }

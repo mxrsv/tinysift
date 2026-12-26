@@ -121,13 +121,16 @@ struct CountUpText: View {
     var body: some View {
         Text(text)
             .opacity(startedAt == nil ? 1 : 0)
+            .accessibilityHidden(startedAt != nil)
             .overlay(alignment: .topLeading) {
                 if let startedAt {
                     TimelineView(.animation) { clock in
                         let share = min(max(clock.date.timeIntervalSince(startedAt) / Self.lasts, 0), 1)
                         Text(CountUp.text(text, share: 1 - pow(1 - share, 3)))
                     }
-                    .accessibilityHidden(true)
+                    // The final words, not the digits on their way.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(text)
                 }
             }
             .onAppear { count() }
