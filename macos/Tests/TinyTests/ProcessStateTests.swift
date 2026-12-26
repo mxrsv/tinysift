@@ -187,6 +187,7 @@ import TinyEngine
             // End of look v2 region overview
             // Look v2 region settings
             try LookSettingsTests.run()
+            try MainWindowTabTests.run()
             // End of look v2 region settings
             // Look v2 region large-files
             try await LargeFilesFilterTests.run()

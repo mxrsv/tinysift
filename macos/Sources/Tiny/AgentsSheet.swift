@@ -44,8 +44,7 @@ struct AgentsSheetHost: View {
     private func close() { state.boardSheet = nil }
 
     private func settings() {
-        SettingsRoute.shared.section = .agents
-        openSettings()
+        state.showSettings(.agents) { openSettings() }
     }
 
     private func land(_ inputs: AgentsBoardInputs, proxy: ScrollViewProxy) {
@@ -96,13 +95,15 @@ struct AgentsSheetActions {
     var session: (PopoverAction, AgentSession) -> Void = { _, _ in }
     var repo: (PopoverAction, [String]) -> Void = { _, _ in }
     var limits: (AgentLimitTile.Action) -> Void = { _ in }
+    /// Opens Settings › Agents; it is given what opens Settings' own window, for while Settings is not a tab.
+    var settings: (_ window: () -> Void) -> Void = { $0() }
     var held: String?
 
     @MainActor static func live(_ state: AppState) -> Self {
         Self(end: { state.endOnAgentsSheet($0, scope: $1) },
              session: { state.actOnAgentsSheet($0, session: $1) },
              repo: { state.performAgents($0, repo: $1) },
-             limits: { state.changeBoardLimits($0) }, held: state.actions.blocker?.text)
+             limits: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents, window: $0) }, held: state.actions.blocker?.text)
     }
 }
 
@@ -122,6 +123,8 @@ struct AgentsSheetView: View {
     /// A scene's open session popover: the session whose line it hangs from, which shows as under the pointer.
     var inlineSession: String?
     @State private var shown: String?
+    /// Off while Settings stands over the board: a popover is a window of its own and would stay above it.
+    @Environment(\.isEnabled) private var enabled
     /// The session whose popover is open; one at a time across the repos.
     @State private var shownSession: String?
     @Environment(\.openSettings) private var openSettings
@@ -141,7 +144,8 @@ struct AgentsSheetView: View {
                                     if let limit = tile.limit {
                                         BoardTile(content: tile, open: { shown = tile.id }, selected: shown == tile.id || inline == tile.id)
                                             .popover(isPresented: presented(tile.id), arrowEdge: .bottom) {
-                                                AgentsLimitPopover(limit: limit, close: { shown = nil }, act: actions.limits)
+                                                AgentsLimitPopover(limit: limit, close: { shown = nil }, act: actions.limits,
+                                                                   settings: actions.settings)
                                             }
                                             .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                                     } else {
@@ -168,6 +172,11 @@ struct AgentsSheetView: View {
         .frame(width: width, alignment: .leading)
         .font(.scaled(.label))
         .foregroundStyle(Theme.Look.Board.caption)
+        .onChange(of: enabled) { _, on in
+            guard !on else { return }
+            shown = nil
+            shownSession = nil
+        }
     }
 
     private func presented(_ id: String) -> Binding<Bool> {
@@ -182,8 +191,7 @@ struct AgentsSheetView: View {
                     Text(empty)
                     if model.off {
                         BoardSheetButton(title: AgentsSheetCopy.settings) {
-                            SettingsRoute.shared.section = .agents
-                            openSettings()
+                            actions.settings { openSettings() }
                         }
                     }
                 }
@@ -428,6 +436,8 @@ struct AgentsLimitPopover: View {
     let limit: BoardAgents.Limit
     var close: () -> Void = {}
     var act: (AgentLimitTile.Action) -> Void = { _ in }
+    /// As `AgentsSheetActions.settings`.
+    var settings: (_ window: () -> Void) -> Void = { $0() }
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -454,8 +464,7 @@ struct AgentsLimitPopover: View {
                         // A server reading can exist with no status-line step. Only Settings owns the network switch (S11).
                         BoardPopoverButton(title: AgentsSheetCopy.settings, filled: false) {
                             close()
-                            SettingsRoute.shared.section = .agents
-                            openSettings()
+                            settings { openSettings() }
                         }
                         if limit.removable {
                             BoardPopoverButton(title: AgentsSheetCopy.turnOff, filled: false) { choose(.turnOff) }
