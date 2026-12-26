@@ -81,7 +81,9 @@ unavailable or refuses the move, while per-path discovery keeps the path for tha
 it. Its `check_item` also asks `command_line_running`, a `pgrep -f` on the command line anchored
 on a path component, so `pnpm-lock.yaml` and the store path do not match. `puppeteer` gates per
 path: each build folder names its browser (`item_apps`), and an unrecognised path is gated on
-every browser. `playwright` gates the same way, per build, and offers only builds holding
+every browser. With `CleanOptions::headless_chrome`, `user-caches` lists `Google/Chrome-headless` as an item no open Chrome holds:
+`check_item` refuses it while a Chrome runs with `--headless` or a file in it is less than a day old
+([`headless_chrome.rs`](../../crates/tiny-core/src/clean/providers/headless_chrome.rs)). `playwright` gates the same way, per build, and offers only builds holding
 Playwright's `INSTALLATION_COMPLETE` marker; while `ms-playwright/__dirlock` was touched in the last
 minute (an install holds it and touches it every 5 s) it offers nothing, and `check_item` refuses
 ([`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)). `cypress`
@@ -392,6 +394,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
+| `RunTool(Remove)` | every pnpm store with `CleanOptions::every_pnpm_store`, both modes: other folders link into a store, so moving it breaks them | `store prune` of the pnpm that names the store ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)) |
 | `RunTool(Remove)` | Homebrew, Docker, simulator devices, both modes (no Trash route), tool found | `brew cleanup --prune=30`, `docker … prune --filter until=168h`, `simctl delete <udid>` |
 | `EmptyTrash` | the `trash` row, both modes, only with `include_trash` | Finder |
 | `DeleteAsAdministrator` | none at present: `needs_admin` categories are report-only on the desktop | [`elevated_delete`](#deletion-as-administrator) |

@@ -97,7 +97,7 @@ enum SceneSurface: Equatable {
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning",
                                          "board-review-from-disk", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open", "board-review-summary-off",
-                                         "board-review-held-caches", "board-review-held-quitting"]),
+                                         "board-review-held-caches", "board-review-held-quitting", "board-review-locked"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
                                              "board-large-files-from-disk"]),
