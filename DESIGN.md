@@ -351,9 +351,10 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
   top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` adds a drive icon with
   the dot before the readings unless Free disk is shown: the only warning that widens the item, because a dot on another reading's icon read
-  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. The item
+  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. In `Numbers` the item
   keeps 12 pt from each edge to its ink, macOS's own 10 pt included, and 8 pt between two readings; it is as wide as what it
-  shows, so it changes width as a value gains or loses a digit (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
+  shows, so it changes width as a value gains or loses a digit, but never
+  narrows while a popover or toast hangs from it (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
   reading, one a line ([renderer](macos/Sources/Tiny/MenuBarItemImage.swift)).
 - **Liquid Glass, the second look (2026-11-19).** The `Look` setting picks Default or Liquid Glass. Colours are one set: text, data, state and `action` draw the same in
   both looks; only surfaces change. A new surface names a role through `lookSurface` and never a fill, and glass is drawn only

@@ -97,17 +97,19 @@ enum MenuBarItemImage {
         /// Only relevant while the image has colour; template images tint for every appearance.
         let appearance: NSAppearance.Name?
         let locale: String
+        let minWidth: CGFloat
     }
 
     @MainActor private static var imageCache: [ImageCacheKey: NSImage] = [:]
     private static let maxCachedImages = 64
 
     /// The item's image for `appearance` (the status button's `effectiveAppearance`, which only matters while it is not a template).
-    @MainActor static func image(_ state: MenuBarItemState, appearance: NSAppearance?) -> NSImage {
+    /// `minWidth` keeps it from narrowing while a popover hangs from the item; the spare room is split between both ends.
+    @MainActor static func image(_ state: MenuBarItemState, appearance: NSAppearance?, minWidth: CGFloat = 0) -> NSImage {
         let appearanceKey = state.isTemplate ? nil : (appearance ?? NSAppearance.currentDrawing()).name
-        let key = ImageCacheKey(state: state, appearance: appearanceKey, locale: Locale.autoupdatingCurrent.identifier)
+        let key = ImageCacheKey(state: state, appearance: appearanceKey, locale: Locale.autoupdatingCurrent.identifier, minWidth: minWidth)
         if let cached = imageCache[key] { return cached }
-        let built = render(state, appearance: appearance).image
+        let built = render(state, appearance: appearance, minWidth: minWidth).image
         if imageCache.count >= maxCachedImages { imageCache.removeAll(keepingCapacity: true) }
         imageCache[key] = built
         return built
@@ -138,7 +140,7 @@ enum MenuBarItemImage {
 
     /// The item's image, and where its first glyph's box starts in it. The drawing is made once to find its ink, then again with the ink
     /// `inset` from both edges: an SF Symbol's own margin and a figure's side bearing differ, so counting boxes leaves uneven edges.
-    @MainActor static func render(_ state: MenuBarItemState, appearance: NSAppearance?) -> (image: NSImage, origin: CGFloat) {
+    @MainActor static func render(_ state: MenuBarItemState, appearance: NSAppearance?, minWidth: CGFloat = 0) -> (image: NSImage, origin: CGFloat) {
         guard !state.usesLogo else { return (MenuBarGlyph.image(warning: state.warning, appearance: appearance), 0) }
         let paint = Paint(template: state.isTemplate, appearance: appearance)
         let logos = Dictionary(state.values.compactMap { value in
@@ -164,8 +166,10 @@ enum MenuBarItemImage {
         }
         let probe = MenuBarGlyph.rasterized(size: NSSize(width: ceil(drawnWidth(state)) + 2 * inset, height: height), flipped: true) { draw(at: inset, in: $0) }
         let ink = inkSpan(probe) ?? inset...(inset + drawnWidth(state))
-        let origin = 2 * inset - ink.lowerBound
-        let size = NSSize(width: ink.upperBound - ink.lowerBound + 2 * inset, height: height)
+        // A whole point, so the menu bar never sets the image between two pixels; at most half a point stays after the last ink.
+        let fitted = ceil(ink.upperBound - ink.lowerBound + 2 * inset)
+        let size = NSSize(width: max(fitted, minWidth), height: height)
+        let origin = 2 * inset - ink.lowerBound + snapped((size.width - fitted) / 2)
         return (MenuBarGlyph.rasterized(size: size, flipped: true, template: state.isTemplate) { draw(at: origin, in: $0) }, origin)
     }
 

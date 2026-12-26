@@ -82,6 +82,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         let state: MenuBarItemState
         /// Only while the image has a colour in it: a template image fits every appearance.
         let appearance: NSAppearance.Name?
+        let minWidth: CGFloat
     }
 
     init(recorder: MachineRecorder, settings: AppSettings, content: NSViewController, defaults: UserDefaults = .standard) {
@@ -171,7 +172,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         dismissToast()
         onPopoverOpenChange(true)
     }
-    func popoverDidClose(_ notification: Notification) { onPopoverOpenChange(false) }
+    func popoverDidClose(_ notification: Notification) {
+        onPopoverOpenChange(false)
+        refreshIcon()
+    }
 
     @objc private func toggle(_ sender: NSStatusBarButton) {
         dismissCloseNotice()
@@ -262,10 +266,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     private func refreshIcon() {
         let state = MenuBarItemState(style: readings?.style ?? .logo, values: readings?.values ?? [], warning: recorder.diskAlmostFull)
         let appearance = item.button?.effectiveAppearance
-        let icon = DrawnIcon(state: state, appearance: state.isTemplate ? nil : appearance?.name)
+        // The item is as wide as its values (M31). While something hangs from it, it may grow but not narrow, so a figure that drops
+        // and regains a digit does not shake the popover.
+        let anchors = popover.isShown || toastPopover != nil || closeNotice != nil
+        let minWidth = anchors ? item.button?.image?.size.width ?? 0 : 0
+        let icon = DrawnIcon(state: state, appearance: state.isTemplate ? nil : appearance?.name, minWidth: minWidth)
         guard icon != drawnIcon else { return }
         drawnIcon = icon
-        let image = MenuBarItemImage.image(state, appearance: appearance)
+        let image = MenuBarItemImage.image(state, appearance: appearance, minWidth: minWidth)
         if item.button?.image !== image { item.button?.image = image }
         item.button?.setAccessibilityLabel(state.accessibilityLabel)
         // A ring and its figure carry no word (menu bar spec M12, M20): the tooltip names each reading.

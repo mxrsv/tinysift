@@ -116,7 +116,7 @@ All decisions are the owner's, 2026-12-14, answering grouped questions with a re
   a short screen (fewer top apps rows); search typing, one result, none, waiting, refused; the item's normal, warning,
   unmeasured ("—") and widest readings.
 - **Worst-case data:** a long app or project name cuts with "…" and is marked `.mayCutOff()`; a figure never cuts; the
-  item's readings keep fixed widths so neighbours in the menu bar never shift.
+  item keeps 12 pt at both ends and is as wide as its values (M31).
 - **Quit** from a search result goes through the window's existing confirmation (`AppQuit.swift`); nothing is sent before it.
 
 ## Acceptance criteria

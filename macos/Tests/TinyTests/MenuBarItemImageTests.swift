@@ -183,8 +183,12 @@ import TinyEngine
             let inked = (0..<rep.pixelsWide).filter { x in (0..<rep.pixelsHigh).contains { alpha(rep, x: x, y: $0) > 0.1 } }
             let first = try unwrap(inked.first, "ink"), last = try unwrap(inked.last, "ink")
             let trailing = rep.pixelsWide - 1 - last
-            try check(abs(first - inset) <= 1 && abs(trailing - inset) <= 1, "M31: \(item.toolTip) has \(first) and \(trailing) px at its edges, not \(inset)")
+            try check(first == inset && (inset...inset + 1).contains(trailing), "M31: \(item.toolTip) has \(first) and \(trailing) px at its edges, not \(inset)")
         }
+        let wide = width(state([.cpu], .widest)), narrow = MenuBarItemState(style: .numbers, values: [one], warning: false)
+        try check(width(narrow) < wide && MenuBarItemImage.image(narrow, appearance: nil, minWidth: wide).size.width == wide,
+                  "under an open popover the item does not narrow")
+        try check(MenuBarItemImage.image(state([.cpu], .widest), appearance: nil, minWidth: width(narrow)).size.width == wide, "but it grows for a wider value")
     }
 
     /// The first of two readings charging at its widest: the 8 pt after its bolt stay empty.
@@ -197,6 +201,8 @@ import TinyEngine
         let gap = Int(MenuBarItemImage.readingGap) * scale
         let inked = (edge + 1 ..< edge + gap - 1).filter { x in (0..<rep.pixelsHigh).contains { alpha(rep, x: x, y: $0) > 0.1 } }
         try check(inked.isEmpty, "M23: nothing is drawn in the 8 pt between two readings: ink at px \(inked)")
+        let next = (edge + gap - 1 ..< rep.pixelsWide).first { x in (0..<rep.pixelsHigh).contains { alpha(rep, x: x, y: $0) > 0.1 } }
+        try check((next ?? .max) <= edge + gap + 3 * scale, "and the next icon starts right after them, its own margin aside: px \(next ?? -1)")
     }
 
     /// The bounding box, in pixels, of the pixels that read as the warning orange.
