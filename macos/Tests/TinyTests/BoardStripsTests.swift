@@ -48,16 +48,18 @@ import TinyEngine
         defer { CleanHighlightSwitch.override = nil }
         let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("logs", 1_400_000_000)]
         let last = scan(list, daysAgo: 0)
-        func tile(ticked: Set<String> = [], cleanable: Bool = true, held: Bool = false, failed: Bool = false,
+        func tile(ticked: Set<String> = [], cleanable: Bool = true, held: Bool = false, locked: Bool = false, failed: Bool = false,
                   phase: OverviewCleanLists.Phase = .results) -> BoardTileContent {
             let cards = cards(list).map { ticked.contains($0.id) ? self.ticked($0) : $0 }
-            return BoardClean(phase: phase, cards: cards, lastScan: last, pills: pills, failed: failed, cleanable: cleanable, heldTicks: held, now: now).smart
+            return BoardClean(phase: phase, cards: cards, lastScan: last, pills: pills, failed: failed, cleanable: cleanable, heldTicks: held,
+                              locked: locked, now: now).smart
         }
         CleanHighlightSwitch.override = true
         let ready = tile(ticked: ["logs"])
         try check(ready.emphasis == .ready, "a ticked group turns it blue")
         try check(ready.figure == tile().figure && ready.caption == tile().caption && ready.target == .smartClean, "its words and its click stay: \(ready)")
         try check(tile(held: true).emphasis == .ready, "a scheduled scan's ticks, held until the Review opens, count")
+        try check(tile(ticked: ["logs"], held: true, locked: true).emphasis == .none, "results that cannot be cleaned right now stay gray")
         try check(tile().emphasis == .none, "nothing ticked: as before")
         try check(tile(ticked: ["logs"], cleanable: false).emphasis == .none, "a scan kept from before a relaunch cannot be cleaned")
         try check(tile(ticked: ["logs"], failed: true).emphasis == .none && tile(ticked: ["logs"], phase: .scanning).emphasis == .none,

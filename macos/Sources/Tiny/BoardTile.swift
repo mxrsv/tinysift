@@ -57,7 +57,7 @@ struct BoardTile: View {
 
     /// Smart Clean has something to clean (D271): the tile is blue, so everything on it is white.
     private var ready: Bool { content.emphasis == .ready }
-    private var captionInk: Color { ready ? Theme.Look.Board.value : Theme.Look.Board.caption }
+    private var captionInk: Color { ready ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
@@ -96,7 +96,7 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.value : Theme.Look.Board.cleanable)
+                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
@@ -116,7 +116,7 @@ struct BoardTile: View {
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
-        .overlay { if ringed { shape.strokeBorder(ready ? Theme.Look.Board.value : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay { if ringed { shape.strokeBorder(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .contentShape(shape)
     }
 
@@ -189,7 +189,8 @@ struct BoardTile: View {
     }
 
     private var labelText: some View {
-        Text(content.label).font(.scaled(.caption, BoardLayout.labelWeight)).foregroundStyle(Theme.Look.Board.tileLabel).lineLimit(1)
+        Text(content.label).font(.scaled(.caption, BoardLayout.labelWeight))
+            .foregroundStyle(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.tileLabel).lineLimit(1)
             .allowsTightening(true)
     }
 
@@ -256,7 +257,7 @@ struct BoardTile: View {
     private var valueColor: Color {
         if content.low { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
-        if ready { return Theme.Look.Board.value }
+        if ready { return Theme.Look.Board.readyInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
     }
 
@@ -387,7 +388,7 @@ private struct BoardTileGraphic: View {
     private var goFill: Color {
         switch emphasis {
         case .none: Theme.Look.Board.action
-        case .ready: Theme.Look.Board.value
+        case .ready: Theme.Look.Board.readyInk
         case .done: Theme.Look.Board.stopFill
         }
     }

@@ -246,6 +246,15 @@ import TinyEngine
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         try check(clean.lastScan?.bytes == scheduledFigure, "a scan by hand shows the same figure")
         try check(!clean.holdsUnshownStart, "and holds nothing back")
+        let (otherDefaults, otherCleanup) = suite()
+        defer { otherCleanup() }
+        let other = Launch(defaults: otherDefaults, clock: { start })
+        await other.engine.useCategories(categories())
+        other.settings.scanSchedule = .weekly
+        try await expect(await other.check(), "scheduled scan runs")
+        try check(other.state.clean.holdsUnshownStart, "held until someone looks")
+        other.state.clean.removedElsewhere(paths: other.state.clean.categories.flatMap(\.candidates).map(\.path))
+        try check(!other.state.clean.holdsUnshownStart, "but not once another page removed all of it")
     }
 
     /// CA2: a scan of some categories (the Browsers page's) after a scheduled scan nobody has looked at keeps that scan's held start, as

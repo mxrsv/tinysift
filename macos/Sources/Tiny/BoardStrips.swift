@@ -84,10 +84,11 @@ struct BoardClean: Equatable {
     /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
     /// (`SmartCleanMode.results`), which its Review can clean: the caption then says `Review and clean` (B13, D260).
     /// `heldTicks`: a scheduled scan ticked nothing yet and holds what opening the Review will tick (`CleanState.holdsUnshownStart`).
+    /// `locked`: these results cannot be cleaned right now (`CleanState.locksCleanTile`), so the tile does not stand out.
     /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
-         heldTicks: Bool = false, freed: BoardFreed? = nil, now: Date) {
+         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .two,
                                      state: .neverScanned, target: .smartClean)
@@ -188,7 +189,7 @@ struct BoardClean: Equatable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
-            if CleanHighlightSwitch.isOn, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
+            if CleanHighlightSwitch.isOn, !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
         self.smart = smart
     }

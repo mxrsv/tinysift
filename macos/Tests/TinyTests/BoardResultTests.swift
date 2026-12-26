@@ -144,9 +144,14 @@ import TinyEngine
     }
 
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did; no Result sheet.
+    /// Its results need a new scan, so its tile does not stand out either (D271).
     private static func aRunThatThrewOpensTheReviewSheet() async throws {
+        defer { CleanHighlightSwitch.override = nil }
+        CleanHighlightSwitch.override = true
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: ["uc-1"])
+        try check(state.boardClean(now: Date()).smart.emphasis == .ready, "with a tick the tile is blue")
         await engine.failExecute(with: .Io(detail: "disk went away"))
         await engine.holdRemoval()
         pressClean(state)
@@ -156,6 +161,7 @@ import TinyEngine
         try await until { state.boardSheet != nil }
         try check(state.boardSheet == .review(.top), "the Review sheet opens: \(String(describing: state.boardSheet))")
         try check(state.clean.error != nil && state.boardResult(now: Date()) == nil, "it says why, and there is no result to show")
+        try check(state.boardClean(now: Date()).smart.emphasis == .none, "the tile is not blue: its Review asks for a new scan first")
     }
 
     /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's `Last clean` line (D84).

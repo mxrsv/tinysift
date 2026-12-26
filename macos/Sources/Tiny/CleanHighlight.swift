@@ -6,6 +6,7 @@ import TinyEngine
 //
 // Public API
 //   CleanHighlightSwitch   on in development and canary builds only
+//   CleanState.locksCleanTile   the results stand but cannot be cleaned right now
 //   BoardFreed             what Smart Clean's own last Clean deleted for good, for its tile
 
 /// Whether Smart Clean's tile turns blue when there is something to clean and says what a Clean freed: on in development and canary
@@ -14,6 +15,12 @@ enum CleanHighlightSwitch {
     nonisolated(unsafe) static var override: Bool?
 
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanHighlight) }
+}
+
+extension CleanState {
+    /// The Review would refuse a Clean of these results: a scan or a run is under way, or they need a new scan first (a run that broke, a
+    /// confirmation answered too late).
+    var locksCleanTile: Bool { phase != .ready || error?.needsRescan == true || !protection.permitsCleanup }
 }
 
 /// What Smart Clean's last Clean freed. Only what it deleted for good counts: what it moved to the Trash still takes its space.
