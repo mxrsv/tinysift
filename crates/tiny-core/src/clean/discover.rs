@@ -8,11 +8,13 @@
 //!   `--include-destructive` adds Destructive.
 
 use crate::error::Result;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
+use super::fs_safe::dir_size_checked;
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
@@ -53,6 +55,18 @@ pub struct CheckedItem {
     pub shared: SharedBlocks,
 }
 
+/// A cache folder left out because its app runs. It is never a candidate:
+/// only a scan after the app quits can offer it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldCache {
+    pub path: PathBuf,
+    /// The process name found running.
+    pub process: String,
+    /// What the folder held at the scan. The app may still be writing to it.
+    /// 0 when the scan did not measure held folders (`CleanOptions::measure_held`).
+    pub size: u64,
+}
+
 #[derive(Debug, Clone)]
 pub enum CategoryOutcome {
     Found {
@@ -65,6 +79,10 @@ pub enum CategoryOutcome {
         /// discovery only, `trash_plan::protected_reason`), or a safety
         /// check could not answer (`ScanContext::note_refused`).
         refused: Vec<(PathBuf, String)>,
+        /// Folders left out because their app runs, without the empty ones: a
+        /// measured scan leaves out those with no bytes, an unmeasured one
+        /// those that list nothing.
+        held: Vec<HeldCache>,
     },
     /// The owning app is running, so the category was not scanned.
     AppRunning { app: String },
@@ -228,8 +246,14 @@ fn cli_discovery(
                 unreadable,
                 refused,
                 items,
+                held,
                 ..
             } => {
+                let running: std::collections::BTreeSet<&str> =
+                    held.iter().map(|folder| folder.process.as_str()).collect();
+                for app in running {
+                    note(false, format!("left out while {app} is running"));
+                }
                 let partial = unreadable.len()
                     + items
                         .iter()
@@ -355,13 +379,92 @@ pub fn discover_checked_counting(
     progress: crate::progress::ProgressCallback<'_>,
     counts: &dyn Fn(&dyn CleanProvider) -> bool,
 ) -> CheckedDiscovery {
+    let cancel = ctx.cancel_flag();
+    std::thread::scope(|scope| {
+        // Held folders are measured beside the providers, so a large one (a
+        // browser's cache) does not hold up the categories after it.
+        let (held, to_size) = mpsc::channel::<(usize, HeldFolders)>();
+        let sizing = ctx.measures_held().then(|| {
+            scope.spawn(move || {
+                to_size
+                    .into_iter()
+                    .map(|(category, folders)| (category, sized_held(folders, cancel)))
+                    .collect::<Vec<_>>()
+            })
+        });
+        let mut discovery = discover_each(providers, ctx, progress, counts, &held);
+        drop(held);
+        if discovery.sizing && !discovery.cancelled {
+            // Every category is read; the wait is for the held folders alone.
+            let total = providers.len() as u64;
+            discovery.so_far.report(
+                progress,
+                total.saturating_sub(1),
+                total,
+                MEASURING_HELD,
+                None,
+            );
+        }
+        let sized = match sizing.map(|thread| thread.join()) {
+            Some(Ok(sized)) => sized,
+            Some(Err(panic)) => std::panic::resume_unwind(panic),
+            None => Vec::new(),
+        };
+        for (category, folders) in sized {
+            if let CategoryOutcome::Found { held, .. } = &mut discovery.categories[category].outcome
+            {
+                *held = folders;
+            }
+        }
+        discovery.cancelled |= ctx.is_cancelled();
+        if !discovery.cancelled {
+            let total = providers.len() as u64;
+            discovery
+                .so_far
+                .report(progress, total, total, "Discovery complete", None);
+        }
+        CheckedDiscovery {
+            categories: discovery.categories,
+            cancelled: discovery.cancelled,
+        }
+    })
+}
+
+/// The progress message while only the held folders are left to measure.
+const MEASURING_HELD: &str = "Measuring caches held by open apps";
+
+/// The held folders of one category, each with the process that holds it.
+type HeldFolders = BTreeMap<PathBuf, String>;
+
+/// What `discover_each` found, before the held folders have their sizes.
+struct Discovering {
+    categories: Vec<CheckedCategory>,
+    so_far: FoundSoFar,
+    /// Some held folders were sent to be measured.
+    sizing: bool,
+    cancelled: bool,
+}
+
+/// Runs the providers one after another. Each category's held folders go to
+/// `sizing` with the category's index when the scan measures them, and into
+/// the category without a size otherwise.
+fn discover_each(
+    providers: &[Box<dyn CleanProvider>],
+    ctx: &ScanContext<'_>,
+    progress: crate::progress::ProgressCallback<'_>,
+    counts: &dyn Fn(&dyn CleanProvider) -> bool,
+    sizing: &mpsc::Sender<(usize, HeldFolders)>,
+) -> Discovering {
     let total = providers.len() as u64;
     let mut categories = Vec::new();
     let mut so_far = FoundSoFar::default();
+    let mut sent = false;
     for (index, provider) in providers.iter().enumerate() {
         if ctx.is_cancelled() {
-            return CheckedDiscovery {
+            return Discovering {
                 categories,
+                so_far,
+                sizing: sent,
                 cancelled: true,
             };
         }
@@ -373,19 +476,36 @@ pub fn discover_checked_counting(
             Some(provider.id()),
         );
         let outcome = discover_one(provider.as_ref(), ctx);
-        let findings = ctx.take_findings();
+        let mut findings = ctx.take_findings();
         if ctx.is_cancelled() {
             // The provider's walk stopped early; its result is partial.
-            return CheckedDiscovery {
+            return Discovering {
                 categories,
+                so_far,
+                sizing: sent,
                 cancelled: true,
             };
         }
         let outcome = match outcome {
-            Some(Ok(items)) => found(items, findings, |path| {
-                let home = ctx.protected_home()?;
-                protected_reason(path, Some(home), provider.roots_from_tool_output())
-            }),
+            Some(Ok(items)) => {
+                let protected = |path: &Path| {
+                    let home = ctx.protected_home()?;
+                    protected_reason(path, Some(home), provider.roots_from_tool_output())
+                };
+                let mut folders = std::mem::take(&mut findings.held);
+                folders.retain(|path, _| protected(path).is_none());
+                let held = if ctx.measures_held() {
+                    if !folders.is_empty() {
+                        sent = true;
+                        // The sizing thread listens until the sender drops.
+                        let _ = sizing.send((categories.len(), folders));
+                    }
+                    Vec::new()
+                } else {
+                    unsized_held(folders)
+                };
+                found(items, findings, held, protected)
+            }
             Some(Err(outcome)) => outcome,
             None => continue,
         };
@@ -399,9 +519,10 @@ pub fn discover_checked_counting(
             outcome,
         });
     }
-    so_far.report(progress, total, total, "Discovery complete", None);
-    CheckedDiscovery {
+    Discovering {
         categories,
+        so_far,
+        sizing: sent,
         cancelled: false,
     }
 }
@@ -483,6 +604,7 @@ fn discover_one(
 fn found(
     items: Vec<CleanItem>,
     findings: super::scan_context::ScanFindings,
+    held: Vec<HeldCache>,
     protected: impl Fn(&std::path::Path) -> Option<String>,
 ) -> CategoryOutcome {
     let mut unreadable = findings.unreadable;
@@ -505,7 +627,49 @@ fn found(
         unreadable: unreadable.into_iter().collect(),
         roots: findings.roots.into_iter().collect(),
         refused,
+        held,
     }
+}
+
+/// The held folders with their sizes. A context of its own reads them, so
+/// what one could not read never marks the category as partly read. Empty
+/// folders and a cancelled scan's are left out. One after another: the
+/// providers' own walks run at the same time.
+fn sized_held(folders: HeldFolders, cancel: Option<&AtomicBool>) -> Vec<HeldCache> {
+    let ctx = ScanContext::worker(cancel);
+    let sized: Vec<HeldCache> = folders
+        .into_iter()
+        .map(|(path, process)| HeldCache {
+            size: dir_size_checked(&path, &ctx),
+            path,
+            process,
+        })
+        .filter(|folder| folder.size > 0)
+        .collect();
+    if ctx.is_cancelled() {
+        return Vec::new();
+    }
+    sized
+}
+
+/// The held folders for a scan that does not measure them, without the ones
+/// that list nothing.
+fn unsized_held(folders: HeldFolders) -> Vec<HeldCache> {
+    folders
+        .into_iter()
+        .filter(|(path, _)| match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() => {
+                std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
+            }
+            Ok(meta) => meta.is_file() && meta.len() > 0,
+            Err(_) => false,
+        })
+        .map(|(path, process)| HeldCache {
+            path,
+            process,
+            size: 0,
+        })
+        .collect()
 }
 
 #[cfg(test)]

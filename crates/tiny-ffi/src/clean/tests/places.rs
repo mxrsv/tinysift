@@ -18,6 +18,7 @@ fn desktop_options() -> FfiCleanOptions {
         quiet_worktrees: false,
         include_trash: true,
         tool_commands: true,
+        measure_held: false,
     }
 }
 

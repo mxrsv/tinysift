@@ -31,6 +31,8 @@ struct BoardReviewSheetView: View {
         var leaveFolder: () -> Void = {}
         /// Empty Trash from a folder Clean's result line (routed to the whole home, never the folder state).
         var emptyTrash: () -> Void = {}
+        /// A held app's button: Quit, Stop or Scan, or Cancel while it works.
+        var held: (SmartCleanHeldCaches.Line) -> Void = { _ in }
         /// The Full Disk Access guide, from the unread line.
         var allowAccess: () -> Void = {}
         /// The header's `Auto:` menu: a step picked, and Settings › Clean.
@@ -301,7 +303,7 @@ struct BoardReviewSheetView: View {
             ForEach(review.rows) { row in
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, open: opened != nil, faded: fading == row.id, places: places,
+                BoardReviewRowView(row: row, locked: review.locked, adding: review.adding, held: actions.held, open: opened != nil, faded: fading == row.id, places: places,
                                    tick: { actions.tick(row.id) },
                                    disclose: row.discloses ? { disclose(row.id) } : nil) {
                     if let opened {
@@ -455,6 +457,7 @@ struct BoardReviewSheetView: View {
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
         HStack(spacing: Theme.Space.s4) {
+            if review.adding != nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
             // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
             Text(summarized ? review.countWords : review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
@@ -507,6 +510,9 @@ struct BoardUnreadNotice: View {
 private struct BoardReviewRowView<Items: View>: View {
     let row: BoardReview.Row
     let locked: String?
+    /// Another held line waits: this one's button does too.
+    let adding: String?
+    let held: (SmartCleanHeldCaches.Line) -> Void
     let open: Bool
     /// Its items fade out in place before the group closes for one below it.
     let faded: Bool
@@ -519,6 +525,11 @@ private struct BoardReviewRowView<Items: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
+            ForEach(row.held) { held in
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                    .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+                SmartCleanHeldLineView(line: held, locked: locked ?? adding) { self.held(held) }
+            }
             if open {
                 VStack(alignment: .leading, spacing: 0) {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
@@ -537,7 +548,8 @@ private struct BoardReviewRowView<Items: View>: View {
     private var line: some View {
         HStack(spacing: Theme.Space.s3) {
             if let check = row.check {
-                SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil, action: tick)
+                SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
+                                      lockedReason: row.heldOnly && locked == nil ? BoardReview.heldOnlyReason : CleanReviewPanelModel.lockedReason, action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
@@ -644,13 +656,17 @@ struct BoardReviewSheetHost: View {
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
     @State private var stopGuard = StopClickGuard()
+    /// The held line at work (`SmartCleanHeldCaches`): it goes on, and shows again, when the sheet is closed and opened.
+    private var heldFlow: SmartCleanHeldFlow { state.heldFlow }
 
     var body: some View {
         let folder = state.smartCleanFolder
         let activeClean = folder?.clean ?? state.clean
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
-                                          folder: folder?.display)
+                                          folder: folder?.display,
+                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil)
+            let heldTools = review.rows.flatMap(\.held).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
                                      lastClean: folder == nil ? state.boardResult(now: context.date)?.lastClean : nil,
@@ -670,6 +686,13 @@ struct BoardReviewSheetHost: View {
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
             }
             .protectionPanels(clean: activeClean, panel: $protectionPanel, focus: $protectionFocus)
+            // A build starts and ends while the sheet is open, and an app may close by itself, so each line is read again.
+            .task(id: heldTools) {
+                while !heldTools.isEmpty, !Task.isCancelled {
+                    await heldFlow.readTools(heldTools) { await activeClean.toolState($0) }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
         }
     }
 
@@ -680,6 +703,33 @@ struct BoardReviewSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
+
+    /// A held line's button. Its Quit and Stop ask through the app's one confirmation; the scan covers only what that app held.
+    private func act(on line: SmartCleanHeldCaches.Line, in clean: CleanState) {
+        // Stop takes core's gate alone, as a write does: another feature's scan holds it up.
+        if line.working == nil, line.action == .stop, let scan = clean.scanElsewhere() {
+            state.actions.post(ActionNotice(tone: .warning, text: ActionCopy.waitsForScan(scan)))
+            return
+        }
+        if line.working != nil {
+            heldFlow.cancel(stopScan: { SmartCleanRefreshPageRules.stop(clean) })
+            return
+        }
+        let names = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: .system)
+            .filter { $0.value.contains { $0.process == line.held.process } }.keys
+        let groups = clean.smartCards.filter { names.contains($0.card.id) }.map { CleanCatalog.cardNames[$0.card.id] ?? $0.card.title }
+        let actions = state.actions, running = state.groups
+        heldFlow.start(line, groups: SmartCleanCards.list(groups), categories: { clean.categories }, close: { action in
+            if action == .stop { return await AppQuitControl.stop(tool: line.held.process, actions: actions) }
+            guard let apps = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running) else { return false }
+            return await AppQuitControl.quit(apps, actions: actions).allSatisfy(\.appIsGone)
+        }, scan: { ids in
+            // Queued behind another scan its end would not be known here: the line offers Scan again instead.
+            guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids) else { return false }
+            await task.value
+            return !clean.scanCancelled && !clean.scanFailed
+        })
+    }
 
     private func actions(folder: SmartCleanFolder?, clean: CleanState) -> BoardReviewSheetView.Actions {
         BoardReviewSheetView.Actions(
@@ -715,6 +765,7 @@ struct BoardReviewSheetHost: View {
             trailBack: { state.boardBack(steps: $0) },
             leaveFolder: { state.leaveSmartCleanFolder() },
             emptyTrash: { state.boardEmptyTrash() },
+            held: { act(on: $0, in: clean) },
             allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
             pickSchedule: { schedule in
                 if let alerts {

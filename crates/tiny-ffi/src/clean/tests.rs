@@ -342,6 +342,103 @@ fn failing_and_app_gated_categories_are_reported_beside_healthy_ones() {
     remove(&dir);
 }
 
+/// A held folder has its size and app, is in no total, and has no ID a
+/// preview could name.
+#[test]
+fn a_held_folder_is_no_candidate_and_no_preview_takes_it() {
+    struct HoldsOne(Fixture, PathBuf);
+    impl CleanProvider for HoldsOne {
+        fn id(&self) -> &'static str {
+            self.0.id()
+        }
+        fn label(&self) -> &'static str {
+            self.0.label()
+        }
+        fn risk(&self) -> RiskLevel {
+            self.0.risk()
+        }
+        fn inclusion_reason(&self) -> String {
+            self.0.inclusion_reason()
+        }
+        fn discover(&self, ctx: &ScanContext<'_>) -> tiny_core::error::Result<Vec<CleanItem>> {
+            ctx.note_held(&self.1, "Google Chrome");
+            let items = self.0.discover(ctx)?;
+            Ok(items.into_iter().filter(|i| i.path != self.1).collect())
+        }
+        fn execute(
+            &self,
+            items: &[CleanItem],
+            action: tiny_core::clean::types::ExecAction,
+        ) -> tiny_core::error::Result<tiny_core::clean::types::ExecReport> {
+            self.0.execute(items, action)
+        }
+        fn desktop_trash_paths(&self) -> bool {
+            true
+        }
+    }
+    let dir = fixture_dir("held", &["a", "b"], 8192);
+    let held = dir.join("b");
+    let providers: Vec<Box<dyn CleanProvider>> =
+        vec![Box::new(HoldsOne(Fixture::new("logs", &dir), held.clone()))];
+    let session = TestSession::new();
+    let discovery = session
+        .discover_clean(
+            CleanOptions {
+                measure_held: true,
+                ..CleanOptions::default()
+            },
+            &providers,
+            &NotRunning,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+        .unwrap();
+    let category = &discovery.categories[0];
+    let path = held.to_string_lossy().into_owned();
+    assert_eq!(category.held.len(), 1);
+    assert_eq!(category.held[0].path, path);
+    assert_eq!(category.held[0].process, "Google Chrome");
+    assert!(category.held[0].size_bytes >= 8192);
+    assert_eq!(category.candidates.len(), 1);
+    assert_ne!(category.candidates[0].path, path);
+    assert_eq!(category.total_bytes, category.candidates[0].size_bytes);
+    assert!(category.refused.is_empty());
+    let preview = session
+        .clean_preview(category.candidates.iter().map(|c| c.id.clone()).collect())
+        .unwrap();
+    assert_eq!(preview.items.len(), 1);
+    assert_ne!(preview.items[0].path, path);
+    remove(&dir);
+}
+
+#[test]
+fn stopping_a_tool_takes_the_write_gate_and_only_a_known_tool() {
+    let session = TestSession::new();
+    let runner = tiny_core::runner::ToolRunner::new(ToolLookup::new(Some("".into()), Vec::new()));
+    {
+        let _scan = session.begin_scan(ScanSlot::Clean).unwrap();
+        assert!(matches!(
+            session.stop_clean_tool("sccache", &runner, &NotRunning),
+            Err(FfiError::Busy)
+        ));
+    }
+    assert_eq!(
+        session
+            .stop_clean_tool("Google Chrome", &runner, &NotRunning)
+            .unwrap(),
+        FfiToolStop::Refused {
+            state: FfiToolState::Unsupported
+        }
+    );
+    assert_eq!(
+        session
+            .stop_clean_tool("sccache", &runner, &NotRunning)
+            .unwrap(),
+        FfiToolStop::Stopped
+    );
+    assert!(!session.is_busy());
+}
+
 #[test]
 fn execute_moves_previewed_paths_and_consumes_the_preview() {
     let dir = fixture_dir("exec", &["a", "b"], 4);

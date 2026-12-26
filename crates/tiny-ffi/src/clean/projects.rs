@@ -238,6 +238,7 @@ mod tests {
             section: None,
             needs_admin: false,
             prunes: false,
+            held: Vec::new(),
         };
         c.candidates = candidates
             .iter()

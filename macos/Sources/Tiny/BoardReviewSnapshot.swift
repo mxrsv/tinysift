@@ -24,16 +24,20 @@ import TinyEngine
 /// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
+/// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
+/// a build uses holding part of App Caches. `board-review-held-quitting`: Chrome closing, Clean waiting, and sccache ready to stop.
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
-                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff]
+                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
+                                                        .boardReviewHeldCaches, .boardReviewHeldQuitting]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
+        HeldCachesSwitch.override = scene != .boardReviewSummaryOff
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
         let never = scene == .boardReviewNever || scene == .boardReviewScanning
@@ -53,6 +57,7 @@ extension Main {
         case .boardReviewNothing: []
         case .boardReviewBuildOutput: BoardFixture.buildOutput
         case .boardReviewUnread: BoardFixture.unread
+        case .boardReviewHeldCaches, .boardReviewHeldQuitting: BoardFixture.heldCaches
         case .boardReviewUnreadOpen, .boardReviewSummaryOff: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
@@ -76,7 +81,12 @@ extension Main {
         }
         // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
         if scene == .boardReviewHeld { clean.scanElsewhere = { RunningScan.largeFiles.holdsUp } }
-        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent, folder: folderScope)
+        let heldQuitting = scene == .boardReviewHeldQuitting
+        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent, folder: folderScope, heldLine: { held in
+            let isTool = held.process == "sccache"
+            return SmartCleanHeldCaches.Line(held: held, action: isTool ? (heldQuitting ? .stop : .inUse) : .quit,
+                                             working: heldQuitting && held.process == "Google Chrome" ? .quitting : nil)
+        }, adding: heldQuitting ? "Adding Browser Caches" : nil)
         if scene == .boardReviewScanning {
             // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
             review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
@@ -168,6 +178,25 @@ extension BoardFixture {
         unread.filter { !["vscode", "jetbrains"].contains($0.id) } + ["vscode", "jetbrains"].map { id in
             var category = DisplayCleanEngine.category(id, id, "Sample", .safe, .appRecreates, [])
             if id == "vscode" { category.status = .appRunning(app: "Code") }
+            return category
+        }
+    }
+
+    /// The busy Mac with Chrome, Slack and an sccache server running.
+    static var heldCaches: [FfiCleanCategory] {
+        SmartCleanFixture.busy.map { category in
+            var category = category
+            let caches = "\(ReviewFixture.home)/Library/Caches"
+            switch category.id {
+            case "browser-caches":
+                category.candidates = []
+                category.totalBytes = 0
+                category.held = [FfiHeldCache(path: "\(caches)/Google/Chrome", process: "Google Chrome", sizeBytes: 2_800_000_000)]
+            case "user-caches":
+                category.held = [FfiHeldCache(path: "\(caches)/Mozilla.sccache", process: "sccache", sizeBytes: 5_600_000_000),
+                                 FfiHeldCache(path: "\(caches)/com.tinyspeck.slackmacgap", process: "Slack", sizeBytes: 610_000_000)]
+            default: break
+            }
             return category
         }
     }

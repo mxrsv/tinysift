@@ -143,6 +143,7 @@ fn old_callers_keep_the_trash_only_flow() {
         quiet_worktrees: false,
         include_trash,
         tool_commands: false,
+        measure_held: false,
     };
     assert!(CleanOptions::from(options(true)).include_trash);
     assert!(!CleanOptions::from(options(false)).include_trash);

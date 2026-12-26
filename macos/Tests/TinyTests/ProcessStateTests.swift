@@ -138,6 +138,7 @@ import TinyEngine
             try AlertLevelEntryTests.run()
             try await AppQuitControlTests.run()
             try await SmartCleanHeldQuitTests.run()
+            try await SmartCleanHeldCachesTests.run()
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
             try await RunOutAlertTests.run()

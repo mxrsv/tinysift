@@ -200,6 +200,7 @@ fn every_category_that_fails_the_read_is_named_and_no_other() {
         unreadable: Vec::new(),
         roots: Vec::new(),
         refused,
+        held: Vec::new(),
     };
     let checked = CheckedDiscovery {
         categories: vec![

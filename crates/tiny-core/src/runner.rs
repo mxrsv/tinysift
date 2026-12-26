@@ -286,6 +286,8 @@ fn user_tool_dirs(home: &Path, bin: &str) -> (Vec<PathBuf>, Vec<PathBuf>) {
                 home.join(".rd/bin"),
             ],
         ),
+        // `cargo install`'s folder.
+        "sccache" => (Vec::new(), vec![home.join(".cargo/bin")]),
         _ => Default::default(),
     }
 }

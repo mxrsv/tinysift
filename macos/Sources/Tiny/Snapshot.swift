@@ -72,7 +72,8 @@ extension Main {
              boardEmptyTrash = "board-empty-trash"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
-             boardReviewSummaryOff = "board-review-summary-off", boardResultUnread = "board-result-unread"
+             boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
