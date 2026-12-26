@@ -6,8 +6,9 @@ import TinyEngine
 @MainActor enum DefaultTicksTests {
     private typealias T = CleanTests
 
-    /// D2's groups (owner, 2026-12-20) less `xcode-devicesupport` and `device-updates`, which are deleted for good and may not come back.
-    nonisolated static let added: Set<String> = ["puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains"]
+    /// D2's groups (owner, 2026-12-20; the two device groups again on 2026-12-26).
+    nonisolated static let added: Set<String> = ["puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains",
+                                                 "xcode-devicesupport", "device-updates"]
 
     static func run() async throws {
         try await aScanTicksTheAddedGroupsAndNothingItMustNot()
@@ -15,7 +16,7 @@ import TinyEngine
         try await theConfirmationNamesWhatYouInstallAgain()
         try await trashModeAndARescanKeepTheirRules()
         try await aClearedTickStaysClearedAfterItWasInUse()
-        print("PASS: 5 default-tick checks (the six groups ticked and never a Node version, Android's SDK, device support, a device update, an installer, a Review runtime or release, a model, your files, the Trash, a private, held or idle-unproven item; the button, the cards and the headroom one figure; the confirmation names each kind you install again with its command; the Trash setting leaves the toolchains and a rescan ticks nothing you cleared, nor after it was in use)")
+        print("PASS: 5 default-tick checks (the eight groups ticked and never a Node version, Android's SDK, an installer, a Review runtime or release, a model, your files, the Trash, a private, held or idle-unproven item; the button, the cards and the headroom one figure; the confirmation names each kind you install again with its command; the Trash setting leaves the toolchains and a rescan ticks nothing you cleared, nor after it was in use)")
     }
 
     // MARK: Fixture
@@ -38,8 +39,8 @@ import TinyEngine
             T.category("codex-releases", risk: .review, candidates: [T.candidate("codex-releases", risk: .review, size: 8, path: "/t/codex-releases"), held],
                        comesBack: .redownload),
             one("codex-runtimes", 16), one("rustup-toolchains", 32, desktop: .removeWithTool),
+            one("xcode-devicesupport", 64, comesBack: .appRecreates), one("device-updates", 128),
             // What stays the person's own tick.
-            one("xcode-devicesupport", 9_000, comesBack: .appRecreates), one("device-updates", 9_000),
             one("nvm-versions", 9_000), one("android-sdk", 9_000), one("macos-installers", 9_000), one("agent-releases", 9_000),
             one("simulator-runtimes", 9_000, desktop: .requestRemoval), one("quarantine", 9_000, comesBack: .appRecreates),
             one("huggingface", 9_000), one("lmstudio-models", 9_000), one("downloads-old", 9_000, comesBack: .trashOnly),
@@ -70,9 +71,10 @@ import TinyEngine
         defer { cleanup() }
         let layout = SmartCleanCards.make(clean: clean, basis: clean.headroomBasis)
         let round = clean.headroomBasis.roundButton(screens: CleanCatalog.Screen.allCases)
-        try check(layout.sumBytes == 63 && layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes } == 63 && round.totals.bytes == 63
+        try check(layout.sumBytes == 255 && layout.cards.reduce(UInt64(0)) { $0 + $1.selectedBytes } == 255 && round.totals.bytes == 255
                   && round.candidateIDs == added, "AC2: button \(layout.sumBytes), round \(round.totals.bytes) \(round.candidateIDs.sorted())")
-        try check(layout.cards.first { $0.id == "tools" }?.mark == .mixed, "a card with Node versions beside its Rust toolchains is partly ticked")
+        try check(layout.cards.first { $0.id == "tools" }?.mark == .mixed && layout.cards.first { $0.id == "installers" }?.mark == .mixed,
+                  "a card with Node versions or macOS installers beside them is partly ticked")
     }
 
     private static func theConfirmationNamesWhatYouInstallAgain() async throws {
@@ -91,8 +93,8 @@ import TinyEngine
         clean.setTicks(in: CleanCatalog.comeBackOnlyByHand, to: [])
         await clean.requestPreview()?.value
         guard let rest = clean.requestMove() else { throw CheckFailure(message: "second confirmation") }
-        try check(clean.selection == ["codex-releases", "codex-runtimes"] && !rest.message.contains(CleanCopy.rebuildsAgain)
-                  && !rest.message.contains(CleanCopy.installedAgainOpening), "nothing makes an old Codex release again: \(rest.message)")
+        try check(clean.selection == ["codex-releases", "codex-runtimes", "xcode-devicesupport", "device-updates"] && !rest.message.contains(CleanCopy.rebuildsAgain)
+                  && !rest.message.contains(CleanCopy.installedAgainOpening), "nothing makes an old Codex release or a device file again: \(rest.message)")
         let left = SmartCleanSelectedToClean.facts(removal: SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).selection, clean: clean).map(\.text)
         try check(!left.contains(CleanCopy.rebuildsAgain), "nor does the Review box say so: \(left)")
     }

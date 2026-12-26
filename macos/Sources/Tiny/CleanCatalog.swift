@@ -142,11 +142,11 @@ enum CleanCatalog {
     static let neverOffered: Set<String> = ["docker", "docker-volumes", "time-machine-local"]
 
     /// Ticked ahead of time after a scan: what rebuilds itself or downloads again (CS1, PH8; BP1/BP6).
-    /// Test browsers, Codex's old releases and install leftovers and Rust toolchains no project names start ticked too (D2, owner
-    /// 2026-12-20): some of them only come back when you install them again, which the confirmation then says (`comeBackOnlyByHand`).
-    /// Unticked: device support and device updates, which D2 also names, because they are deleted for good and may not come back at all
-    /// (Xcode copies device support only from a device on that OS version, and Apple stops offering old updates); Project Output here
-    /// (`startsSelected` adds it), Xcode archives, AI models, Gatekeeper History, macOS installers, everything of yours in Files & Trash,
+    /// Test browsers, Codex's old releases and install leftovers, Rust toolchains no project names, device support of older OS versions
+    /// and device updates start ticked too (D2, owner 2026-12-20): some of them only come back when you install them again, which the
+    /// confirmation then says (`comeBackOnlyByHand`). The two device groups may not come back at all (Xcode copies device support only from
+    /// a device on that OS version, and Apple stops offering old updates); the owner kept them ticked knowing that (2026-12-26). Unticked:
+    /// Project Output here (`startsSelected` adds it), Xcode archives, AI models, Gatekeeper History, macOS installers, everything of yours in Files & Trash,
     /// Android's SDK (its system images are one item of tens of GB) and old Node versions, which take the npm packages installed in them along for good. Simulator runtimes no simulator used: only
     /// the Safe ones, those installed more than 90 days ago (`ticksSafeItemsOnly`).
     static let tickedAhead: Set<String> = [
@@ -155,7 +155,7 @@ enum CleanCatalog {
         "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches", "vscode",
         "jetbrains", "xcode-derived", "xcode-caches", "xcode-previews", "homebrew", "ios-simulators", "simulator-devices", "agent-releases",
         "simulator-runtimes",
-        "puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains",
+        "puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains", "xcode-devicesupport", "device-updates",
     ]
 
     /// Categories core moves to the Trash in every delete mode although they sit in Rebuilt automatically, besides the models

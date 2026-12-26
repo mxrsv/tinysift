@@ -4,7 +4,7 @@ import Foundation
 // MARK: The two lists
 
 /// `Caches and tools` and `Your files` (D15): Smart Clean's categories, each found size with its ticked part in blue. Caches and tools
-/// hold the cards of the Caches & Logs and Developer families; Your files holds Files & Trash, never ticked ahead. The route of a ticked
+/// hold the cards of the Caches & Logs and Developer families; Your files holds Files & Trash, of which a scan ticks only device updates. The route of a ticked
 /// item depends on the preview and the Rebuilt setting, so the split is by family, never by route.
 enum OverviewCleanLists {
     enum Kind: Equatable {
