@@ -168,7 +168,7 @@ import TinyEngine
         let scannedAt = rig.state.scannedAt, filter = rig.state.filter, notice = rig.state.notice
         func isAsBefore() -> Bool {
             rig.state.phase == .found && rig.state.found.map(\.id) == ["l1-1", "l1-2"] && rig.state.picked == ["l1-2"]
-                && rig.state.filter == filter && rig.state.scannedAt == scannedAt && rig.state.notice == notice && rig.state.canUndo
+                && rig.state.filter == filter && rig.state.scannedAt == scannedAt && rig.state.notice == notice && rig.state.lastMove?.moveID == "lm1"
         }
         try check(scannedAt != nil && notice != nil && isAsBefore(), "a list with a pick, a chip and an Undo: \(rig.state.phase)")
         // Stop on the button.
@@ -176,7 +176,9 @@ import TinyEngine
         try check(rig.state.isScanning && !rig.state.canUndo, "the rescan runs and offers no Undo")
         rig.state.cancel()
         try check(isAsBefore() && rig.state.problem == nil, "Stop gives the list back at once")
+        try check(!rig.state.canUndo && !rig.state.canMove && rig.state.scanBlocked, "its Undo, Move and Scan wait until core has ended the scan")
         await stopped?.value
+        try check(rig.state.canUndo && rig.state.canMove && !rig.state.scanBlocked, "then all three are back")
         try check(isAsBefore() && rig.state.problem == nil, "and the stopped scan's late answer changes nothing")
         // Core answers that it was cancelled.
         await rig.engine.failScan(.Cancelled)
@@ -190,6 +192,9 @@ import TinyEngine
         await rig.state.scan()?.value
         try check(isAsBefore() && rig.state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
                   "a failed scan keeps the list and says it is the earlier one: \(String(describing: rig.state.problem))")
+        await rig.engine.failScan(.Cancelled)
+        await rig.state.scan()?.value
+        try check(isAsBefore() && rig.state.problem == nil, "a later stopped scan does not repeat the failure: \(String(describing: rig.state.problem))")
         // The picks that came back still move, and Undo still names the move core holds.
         await rig.state.undo()?.value
         let undone = await rig.engine.undoRequests
@@ -210,6 +215,16 @@ import TinyEngine
         await rig.state.scan()?.value
         try check(rig.state.phase == .found && rig.state.picked.isEmpty && rig.state.filter.kind == nil && rig.state.notice == nil && rig.state.found.count == 3,
                   "a finished rescan starts a new list")
+        // Stop that reaches core after it finished: core holds only the new list, so the page shows that one.
+        rig.state.toggle("l1-0")
+        await rig.engine.use([file(7, 900)])
+        await rig.engine.finishDespiteStop()
+        let late = rig.state.scan()
+        rig.state.cancel()
+        try check(rig.state.picked == ["l1-0"] && rig.state.found.count == 3, "the earlier list is back until core answers")
+        await late?.value
+        try check(rig.state.phase == .found && rig.state.found.map(\.id) == ["l1-7"] && rig.state.picked.isEmpty && !rig.state.scanBlocked,
+                  "then the page shows the list core holds: \(rig.state.found.map(\.id))")
     }
 
     private static func picksAndPickAll() async throws {
@@ -534,6 +549,9 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     func hold(_ ids: Set<String>) { held = ids }
     /// The next scans fail with `error`; nil lets them find their files again.
     func failScan(_ error: FfiError?) { scanError = error }
+    private var finishesDespiteStop = false
+    /// The next scans have finished in core when Stop reaches them.
+    func finishDespiteStop() { finishesDespiteStop = true }
     func refusePreview(_ error: FfiError) { previewError = error }
     func answerMove(_ report: FfiLargeFilesMoveReport) { moveReport = report }
     func whenUndoing(_ hook: @escaping @Sendable () async -> Void) { undoHook = hook }
@@ -553,7 +571,7 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
         }
         // Lets a cancel land while the scan is "running", as core's does between folders.
         try await Task.sleep(nanoseconds: 20_000_000)
-        if token.isCancelled() { throw FfiError.Cancelled }
+        if token.isCancelled(), !finishesDespiteStop { throw FfiError.Cancelled }
         if let scanError { throw scanError }
         return FfiLargeFilesScan(scanId: "l1", files: files, unreadableFolders: [], uncheckedProjects: unchecked)
     }

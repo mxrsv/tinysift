@@ -104,8 +104,8 @@ final class LargeFilesState {
     }
 
     var isScanning: Bool { phase == .scanning }
-    /// A scan, a preview, a move or an Undo of this screen is running.
-    var isBusy: Bool { isScanning || isWorking }
+    /// A scan, a preview, a move or an Undo of this screen is running, or core still ends the scan Stop was pressed on.
+    var isBusy: Bool { isScanning || isWorking || endingScan != nil }
     var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// The write on another screen holding the scan up, by name (`AppState.runningWrite`).
     @ObservationIgnored var heldBy: () -> String? = { nil }
@@ -134,8 +134,12 @@ final class LargeFilesState {
     @discardableResult
     func scan(in folder: String?) -> Task<Void, Never>? {
         guard !scanBlocked else { return nil }
+        // The line of an earlier failed scan is not kept: this scan's own end says what happened to it.
+        var ownProblem = problem
+        if let failedScan, problem == failedScan.line { ownProblem = failedScan.kept }
+        failedScan = nil
         beforeScan = phase == .found ? BeforeScan(root: root, found: found, picked: picked, scannedAt: scannedAt, filter: filter, focusedID: focusedID,
-                                                  lastMove: lastMove, notice: notice, problem: problem, emptyTrashRefused: emptyTrashRefused) : nil
+                                                  lastMove: lastMove, notice: notice, problem: ownProblem, emptyTrashRefused: emptyTrashRefused) : nil
         // The home itself is the whole scan.
         root = folder == NSHomeDirectory() ? nil : folder
         supersede()
@@ -143,20 +147,8 @@ final class LargeFilesState {
         let token = CancellationToken()
         self.token = token
         phase = .scanning
-        found = []
-        picked = []
-        scannedAt = nil
-        // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
-        // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
-        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
         let wider = LargeFilesWiderSwitch.isOn
-        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
-        focusedID = nil
-        detailsID = nil
-        lastMove = nil
-        notice = nil
-        problem = nil
-        emptyTrashRefused = false
+        clearList(wider: wider)
         checked = 0
         let engine = engine
         let asked = root
@@ -165,7 +157,15 @@ final class LargeFilesState {
         let task = Task {
             do {
                 let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, wider: wider, token: token, progress: relay)
-                guard generation == id else { return }
+                if endingScan == id {
+                    // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
+                    // the list Stop gave back would no longer move anything.
+                    endingScan = nil
+                    root = asked
+                    clearList(wider: wider)
+                } else if generation != id {
+                    return
+                }
                 beforeScan = nil
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
@@ -174,12 +174,30 @@ final class LargeFilesState {
                 scannedAt = now()
                 phase = .found
             } catch {
+                if endingScan == id { endingScan = nil }
                 guard generation == id else { return }
                 end(with: Self.failure(error))
             }
         }
         inFlight = task
         return task
+    }
+
+    /// Empties the page for a new scan's list.
+    private func clearList(wider: Bool) {
+        found = []
+        picked = []
+        scannedAt = nil
+        // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
+        // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
+        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
+        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
+        focusedID = nil
+        detailsID = nil
+        lastMove = nil
+        notice = nil
+        problem = nil
+        emptyTrashRefused = false
     }
 
     /// Core counts entries visited in `completed`; its first and last events are markers (0 and 1), so only a larger count is kept.
@@ -203,15 +221,17 @@ final class LargeFilesState {
         token?.cancel()
     }
 
-    /// Stops the scan and keeps none of its result. The list from before it comes back.
+    /// Stops the scan and keeps none of its result. The list from before it comes back at once; its Move and Undo wait until core has
+    /// ended the scan (`endingScan`), which would refuse them as busy.
     func cancel() {
         guard isScanning else { return }
+        if beforeScan != nil { endingScan = generation }
         supersede()
         end(with: .cancelled)
     }
 
     /// The finished list a running scan would replace, with what the person did on it; nil when there was none. Core keeps its own list
-    /// and the move's Undo until a scan finishes, so after a Stop or a failure the same ids still move and Undo still works.
+    /// and the move's Undo until a scan finishes, so after a failure or a Stop core took the same ids still move and Undo still works.
     private struct BeforeScan {
         let root: String?
         let found: [FfiLargeFile]
@@ -226,6 +246,10 @@ final class LargeFilesState {
     }
 
     @ObservationIgnored private var beforeScan: BeforeScan?
+    /// The stopped scan core has not answered yet, by its generation, while the list from before it is back on the page.
+    private var endingScan: Int?
+    /// The line a failed scan left on the list it gave back, and what the line said before it.
+    @ObservationIgnored private var failedScan: (line: String, kept: String?)?
 
     /// A scan ended with no list of its own: the list from before it comes back as it was, and a failure says why on its line. With no
     /// earlier list the page shows `outcome`.
@@ -242,7 +266,11 @@ final class LargeFilesState {
         notice = before.notice
         problem = before.problem
         emptyTrashRefused = before.emptyTrashRefused
-        if case .failed(let message) = outcome { problem = message == Self.busyMessage ? message : Self.rescanFailed(message) }
+        if case .failed(let message) = outcome {
+            let line = [before.problem, message == Self.busyMessage ? message : Self.rescanFailed(message)].compactMap { $0 }.joined(separator: " · ")
+            problem = line
+            failedScan = (line, before.problem)
+        }
         phase = .found
     }
 
@@ -468,7 +496,7 @@ final class LargeFilesState {
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.
-    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && !actions.isRunning && scanElsewhere() == nil }
+    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && endingScan == nil && !actions.isRunning && scanElsewhere() == nil }
 
     // MARK: Undo
 
