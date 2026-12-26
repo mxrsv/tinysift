@@ -55,6 +55,9 @@ pub enum Evidence {
     WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
+    /// Nobody works in the project any more: only `HardToRestore` or
+    /// `EditedInside` beside this keeps the folder from Safe.
+    IdleProject,
     /// Nothing brings the folder back quickly or exactly: an import that takes
     /// hours, or packages no lockfile names. Never offered as Safe.
     HardToRestore,

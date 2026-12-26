@@ -70,6 +70,7 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                 Evidence::MergedBranch => ("Branch".into(), "merged".into()),
                 Evidence::WorkedIn => ("Project".into(), "a process works in it".into()),
                 Evidence::VenvMarker => ("Virtualenv".into(), "pyvenv.cfg inside".into()),
+                Evidence::IdleProject => ("Project".into(), "nobody works in it".into()),
                 Evidence::HardToRestore => ("Restoring".into(), "slow, or not exact".into()),
                 Evidence::EditedInside => ("Files".into(), "changed after the install".into()),
                 Evidence::JobMayNeedIt => ("Job or command".into(), "may need it".into()),

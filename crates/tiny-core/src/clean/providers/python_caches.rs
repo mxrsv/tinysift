@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::build_guards::size_and_guard;
+use super::build_guards::{leave_to_user, size_and_guard};
 use super::project_activity::{
     assess, assess_build_output, refuse_if_may_be_needed, refuse_if_used_since, refuse_needed,
     refuse_tracked, repository_root, tracked_pycache_dirs, SafeRule,
@@ -209,8 +209,7 @@ impl CleanProvider for PythonCaches {
                     }));
                 }
                 if !listed {
-                    risk = RiskLevel::Review;
-                    evidence.push(Evidence::HardToRestore);
+                    leave_to_user(&mut risk, &mut evidence, Evidence::HardToRestore);
                 }
                 evidence.push(Evidence::VenvMarker);
                 candidates.push((found, risk, evidence));

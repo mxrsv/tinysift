@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::build_guards::{refuse_if_database, size_and_guard};
+use super::build_guards::{leave_to_user, refuse_if_database, size_and_guard};
 use super::project_activity::{assess_build_output, refuse_needed, SafeRule};
 use super::project_walk::{project_walk, Walker};
 use super::rust_targets::is_cargo_written;
@@ -147,8 +147,7 @@ impl CleanProvider for BuildFolders {
                     continue;
                 };
                 if proof.hard_to_restore {
-                    risk = RiskLevel::Review;
-                    evidence.push(Evidence::HardToRestore);
+                    leave_to_user(&mut risk, &mut evidence, Evidence::HardToRestore);
                 }
                 candidates.push((found, risk, evidence));
             }
@@ -1017,6 +1016,7 @@ mod tests {
         items.sort_by(|a, b| a.path.cmp(&b.path));
         let risks: Vec<_> = items.iter().map(|item| item.risk).collect();
         assert_eq!(risks, [RiskLevel::Safe, RiskLevel::Review]);
-        assert!(items[1].evidence.contains(&Evidence::HardToRestore));
+        let marks = [Evidence::IdleProject, Evidence::HardToRestore];
+        assert!(items[1].evidence.ends_with(&marks));
     }
 }

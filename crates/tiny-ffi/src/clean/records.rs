@@ -217,6 +217,9 @@ pub enum FfiEvidence {
     /// A running process works in the project.
     WorkedIn,
     VenvMarker,
+    /// Nobody works in the project any more: only `HardToRestore` or
+    /// `EditedInside` beside this keeps the folder from Safe.
+    IdleProject,
     /// Nothing brings the folder back quickly or exactly.
     HardToRestore,
     /// Files of a `node_modules` changed after the install that wrote it.
@@ -709,6 +712,7 @@ impl From<Evidence> for FfiEvidence {
             Evidence::MergedBranch => Self::MergedBranch,
             Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::IdleProject => Self::IdleProject,
             Evidence::HardToRestore => Self::HardToRestore,
             Evidence::EditedInside => Self::EditedInside,
             Evidence::JobMayNeedIt => Self::JobMayNeedIt,
