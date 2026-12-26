@@ -178,6 +178,11 @@ struct FolderCleanEngine: CleanEngine {
         try await base.cleanRemove(previewId, token: token, progress: progress)
     }
 
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        try await base.cleanRemove(previewId, forGood: forGood, token: token, progress: progress)
+    }
+
     /// A folder scan names no places (no `Currently checking`, FS9).
     func visibleCleanPlaceCount() async -> Int? { nil }
 }

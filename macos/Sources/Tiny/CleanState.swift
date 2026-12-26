@@ -20,6 +20,9 @@ protocol CleanEngine: Sendable {
     /// behind one macOS authentication dialog.
     func cleanRemove(_ previewId: String, token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport
+    /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash. Core refuses any item that may only go there.
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
@@ -32,6 +35,11 @@ protocol CleanEngine: Sendable {
 }
 
 extension CleanEngine {
+    /// An engine that does not say deletes nothing for good: it refuses rather than moving what the person asked to delete.
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        throw FfiError.Unsupported(detail: "this engine does not delete your files for good")
+    }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
@@ -170,6 +178,8 @@ final class CleanState {
     private(set) var lastScan: CleanLastScan?
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
+    /// What the open confirmation's ticked box asked to delete for good, and the preview it was asked on.
+    @ObservationIgnored private var askedForGood: (previewId: String, ids: [String])?
     var reviewing = false
     /// What each category's card says: covered by the current discovery, being scanned, or left from an earlier one.
     var scopeLedger = CleanScopeLedger()
@@ -838,18 +848,26 @@ final class CleanState {
         return Task { await refresh.value; deliver() }
     }
 
+    /// The confirmation's box was ticked: `finishConfirmation` runs `previewId` deleting `ids` for good. Nothing else reads it.
+    func deleteForGood(_ ids: [String], previewId: String) {
+        guard pendingConfirmation == previewId else { return }
+        askedForGood = (previewId, ids)
+    }
+
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.
     @discardableResult
     func finishConfirmation(_ confirmed: Bool, previewId: String) -> Task<Void, Never>? {
         guard pendingConfirmation == previewId else { return nil }
         pendingConfirmation = nil
+        let forGood = askedForGood.flatMap { $0.previewId == previewId ? $0.ids : nil } ?? []
+        askedForGood = nil
         guard phase == .ready else { return nil }
         guard confirmed, let preview, preview.previewId == previewId else { return nil }
         if let expires = previewExpiresAt, now() >= expires {
             requireRescan(CleanCopy.expired(after: preview.expiresInSeconds))
             return nil
         }
-        return execute(preview)
+        return execute(preview, forGood: forGood)
     }
 
     /// Stop was pressed (`cancel()`): remembered for the run under way only. A scan ends at its next check and needs no word.
@@ -901,7 +919,9 @@ final class CleanState {
         token?.cancel()
     }
 
-    private func execute(_ preview: FfiPreview) -> Task<Void, Never>? {
+    /// `forGood`: the items the person ticked to delete for good; the run's figures and words read the preview as it then is.
+    private func execute(_ confirmed: FfiPreview, forGood: [String] = []) -> Task<Void, Never>? {
+        let preview = forGood.isEmpty ? confirmed : confirmed.deletingForGood(Set(forGood))
         // A scan that started elsewhere while the confirmation was open: core would answer busy, and that answer costs the review.
         guard !refusesWhileScanElsewhere() else { return nil }
         // The rules stopped permitting cleanup while the confirmation was open: say why, as `requestMove` does, or the sheet is silent.
@@ -933,7 +953,11 @@ final class CleanState {
         return Task {
             defer { actions.endTracked(marker) }
             do {
-                report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
+                if forGood.isEmpty {
+                    report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
+                } else {
+                    report = try await engine.cleanRemove(preview.previewId, forGood: forGood, token: token, progress: relay)
+                }
                 reportRun = id
                 if let report {
                     reportArrived(report)

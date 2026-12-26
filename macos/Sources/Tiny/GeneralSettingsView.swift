@@ -12,7 +12,7 @@ struct GeneralSettingsView: View {
 
     /// SW4: what returns to its default and what stays (`AppSettings.resetCopy`).
     static var resetCopy: ConfirmationCopy {
-        AppSettings.resetCopy(namesLook: LookMaterial.systemHasGlass)
+        AppSettings.resetCopy(namesLook: LookMaterial.systemHasGlass, namesForGood: DeleteForGoodSwitch.isOn)
     }
 
     var body: some View {

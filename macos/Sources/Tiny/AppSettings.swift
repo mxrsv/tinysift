@@ -38,6 +38,7 @@ final class AppSettings {
         static let asksClaudeServer = "settings.asksClaudeServer"
         static let buildOutputIdleDays = "settings.buildOutputIdleDays"
         static let addsToCleanedTotal = "settings.addsToCleanedTotal"
+        static let startsDeletingForGood = "settings.startsDeletingForGood"
         static let alertNotify = "settings.alertNotify"
         static let alertLevels = "settings.alertLevels"
         static let alertToasts = "settings.alertToasts"
@@ -62,6 +63,7 @@ final class AppSettings {
         static let asksClaudeServer = true
         static let buildOutputIdleDays = 7
         static let addsToCleanedTotal = true
+        static let startsDeletingForGood = false
         static let menuBarStyle = MenuBarStyle.logo
         static let menuBarReadingOrder = MenuBarReading.allCases
         static let menuBarReadingsOn = Set<MenuBarReading>()
@@ -317,6 +319,15 @@ final class AppSettings {
         set { withMutation(keyPath: \.addsToCleanedTotal) { defaults.set(newValue, forKey: Key.addsToCleanedTotal) } }
     }
 
+    /// Smart Clean's confirmation opens with `Also delete … for good` ticked (`DeleteForGood`). Off by default; `reset()` turns it off.
+    var startsDeletingForGood: Bool {
+        get {
+            access(keyPath: \.startsDeletingForGood)
+            return defaults.object(forKey: Key.startsDeletingForGood) as? Bool ?? Default.startsDeletingForGood
+        }
+        set { withMutation(keyPath: \.startsDeletingForGood) { defaults.set(newValue, forKey: Key.startsDeletingForGood) } }
+    }
+
     /// CA2: Off (the default), Every week or Every month. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
     /// not a setting, so Reset leaves it.
     var scanSchedule: ScanSchedule {
@@ -370,6 +381,7 @@ final class AppSettings {
         forget(\.hiddenSidebarPages, Key.hiddenSidebarPages)
         forget(\.agentToolsOn, Key.agentToolsOff)
         forget(\.buildOutputIdleDays, Key.buildOutputIdleDays)
+        forget(\.startsDeletingForGood, Key.startsDeletingForGood)
         forget(\.alertsNotifying, Key.alertNotify)
         forget(\.alertLevels, Key.alertLevels)
         forget(\.alertToasts, Key.alertToasts)
@@ -385,11 +397,12 @@ final class AppSettings {
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
     /// only where the page has its row (macOS 26 or later, I3). Asking Anthropic for Claude Code's limits stays as set (Settings spec S21).
-    nonisolated static func resetCopy(namesLook: Bool) -> ConfirmationCopy {
+    nonisolated static func resetCopy(namesLook: Bool, namesForGood: Bool = false) -> ConfirmationCopy {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days and automatic scans return to "
+                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days"
+                + (namesForGood ? ", deleting your files for good" : "") + " and automatic scans return to "
                 + "their defaults. Kept paths, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",

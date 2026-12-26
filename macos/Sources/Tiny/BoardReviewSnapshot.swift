@@ -9,7 +9,9 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`). `board-review-never`: the sheet reached before any scan, with the
+/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`).
+/// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
+/// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
 /// `board-review-items` (track A, D79 to D81, D85): a link opened the sheet at App Caches, its 50 items open inside the row, the ten
 /// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
@@ -33,7 +35,7 @@ import TinyEngine
 /// can clean; headless Chrome's leftovers locked while it runs.
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
-    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
+    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
@@ -97,6 +99,8 @@ extension Main {
                 BoardReviewItems.toggle(lark, in: clean)
             }
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
+        case .boardCleanTick, .boardCleanTicked:
+            clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["dd-0", "uc-2", "dl-0", "sh-0"])
         default: break
         }
         // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
@@ -134,6 +138,16 @@ extension Main {
             let scope = BoardReviewClean.scope(removal: removal, clean: clean)
             let copy = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean), scope: scope)
             confirmation = EmptyTrashConfirmation.copy(copy, scope: scope, categories: clean.categories)
+        }
+        if scene == .boardCleanTick || scene == .boardCleanTicked {
+            DeleteForGoodSwitch.override = true
+            // The app's own press: the preview, then the words the dialog would open with.
+            BoardReviewClean.request(clean: clean, busy: false, deletingForGood: scene == .boardCleanTicked,
+                                     present: { _, copy, _, _ in confirmation = copy })
+            for _ in 0..<200 where confirmation == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            guard confirmation?.tick != nil else {
+                throw NSError(domain: "Tiny", code: 3, userInfo: [NSLocalizedDescriptionKey: "\(scene.rawValue): the dialog offers no box"])
+            }
         }
         let heldQuit = SmartCleanHeldQuit(groups: { LookSmartCleanScene.running(held: ["Code"], tools: []) }, actions: actions)
         let listed = NavigationSections.listed
