@@ -687,6 +687,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshRunTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanSectionSelectionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanCatalogTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DefaultTicksTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanCardModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanScopeTests.swift" \

@@ -152,8 +152,13 @@ Result sheet says what was taken, group by group, and a history of past cleans a
 - Done: intent locked and decisions D1 to D10 settled with the owner (2026-12-20); spec written. Mocks for the Cleaned list, the
   history, a past clean and the tile link drawn in Stitch and reviewed twice by a read-only reviewer against the owner's 12 real
   reports (2026-12-21); D11 to D13 settled; the review's figure rules, undrawn states and AC3, AC5, AC6 and AC9 written in.
-- Next: the owner's look at the mocks and the inferred figure rules; then the pre-build test and the build in two parts (tick rule
-  and copy; Result sheet, history, past clean and `source`).
+- Built (2026-12-26): the tick rule and its copy (D1, D2, D4, D9, D10; AC1, AC2, AC7) in one pull request, with
+  `DefaultTicksTests`. Smart Clean's own scan always names its categories, so its start narrows by `startsSelected`. The review
+  found that `xcode-devicesupport` and `device-updates` are deleted for good and may not come back (Xcode copies device support only from a
+  device on that OS version; the newest update file is offered too, and Apple stops offering old ones). The owner, told that, kept all eight
+  ticked (2026-12-26), an exception to the Goal. The recommended week of ticking by hand did not run first.
+- Next: the owner's look at the mocks and the inferred figure rules; then the build of the second part (Result sheet, history, past clean and
+  `source`).
 - Checkout / branch / PR: `.claude/worktrees/smart-clean-history-spec` / `docs/smart-clean-history-spec` / see the PR.
 - Checks run: read-only `cargo run -p tinysift -- clean --dry-run --include-review --category …` on the owner's Mac → 0.98 GB
   across the D2 candidates; mock review rounds 1 and 2 (2026-12-21; mock shell check fails on Stitch exports, layout check not run
