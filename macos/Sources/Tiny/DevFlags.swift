@@ -46,6 +46,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// Settings as a tab of the main window (`SettingsTabSwitch`).
     case settingsTab = "TinyDevSettingsTab"
+    /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
+    case scanEverything = "TinyDevScanEverything"
 
     var id: String { rawValue }
 
@@ -72,6 +74,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .cleanHighlight: "Smart Clean Highlight"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .settingsTab: "Settings Tab"
+        case .scanEverything: "Scan Everything"
         }
     }
 }

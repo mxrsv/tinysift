@@ -21,6 +21,8 @@ struct BoardContent: Equatable {
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
     var shown: BoardShownPopover? = nil
+    /// `Scan Everything` on the top bar of a scene that shows it; the window reads its own state.
+    var everything: BoardEverythingButton? = nil
 }
 
 /// A popover a scene shows open: the tile it hangs from, what it shows, and a row drawn as under the pointer.
@@ -123,6 +125,7 @@ struct BoardWindow: View {
         case .agents: AgentsSheetHost(state: state)
         case .loginItems: BoardLoginItemsSheetHost(state: state)
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
+        case .everything: BoardEverythingSheetHost(state: state)
         }
     }
 
@@ -180,7 +183,9 @@ private struct BoardTopBarHost: View {
                     boardWaits: state.settingsShowing && state.clean.protection.isWriting,
                     pickTab: { if $0 == .settings { openSettings() } else { state.showBoard() } },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
-                    welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
+                    welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil,
+                    everything: ScanEverythingSwitch.isOn
+                        ? BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }) : nil)
     }
 }
 
@@ -572,7 +577,8 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         }
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
-                                       openSearch: openSearch, openSettings: openSettings, tab: tab, edit: editor.map { editor in { editor.begin() } })) }
+                                       openSearch: openSearch, openSettings: openSettings, tab: tab, edit: editor.map { editor in { editor.begin() } },
+                                       everything: content.everything)) }
         storage = { AnyView(BoardStorageStrip(tile: content.system.disk, open: open)) }
         system = {
             AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
@@ -852,6 +858,8 @@ private struct BoardTopBar: View {
     var edit: (() -> Void)? = nil
     /// `Show Welcome`; nil leaves it out of the menu.
     var welcome: BoardWelcome? = nil
+    /// `Scan Everything` before the `…` button (D285); nil with its switch off.
+    var everything: BoardEverythingButton? = nil
 
     var body: some View {
         ZStack {
@@ -860,13 +868,16 @@ private struct BoardTopBar: View {
                 BoardWordmark().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let chip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
-                LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
-                    .help("More")
-                    .padding(.trailing, Theme.Space.s4)
-                    // Edit Board and Search belong to the board. It keeps its room, so the chip stands still between the tabs.
-                    .opacity(tab == .settings ? 0 : 1)
-                    .disabled(tab == .settings)
-                    .accessibilityHidden(tab == .settings)
+                HStack(spacing: Theme.Space.s3) {
+                    if let everything { everything }
+                    LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
+                        .help("More")
+                        .padding(.trailing, Theme.Space.s4)
+                }
+                // Scan Everything, Edit Board and Search belong to the board. They keep their room, so the chip stands still between the tabs.
+                .opacity(tab == .settings ? 0 : 1)
+                .disabled(tab == .settings)
+                .accessibilityHidden(tab == .settings)
             }
             if let tab {
                 LookSegmented(items: MainWindowTab.allCases.map {

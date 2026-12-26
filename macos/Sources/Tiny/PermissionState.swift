@@ -103,12 +103,14 @@ enum PendingScan: String, CaseIterable, Sendable {
     case storageHome
     /// Large Files' `Start Scan` over the home folder.
     case largeFilesHome
+    /// Every tool's scan in turn, asked for from the board's Everything sheet.
+    case everything
 
     /// The page it reopens on.
     var screen: AppState.Screen {
         switch self {
         case .smartClean: .smartClean
-        case .boardSmartClean: .overview
+        case .boardSmartClean, .everything: .overview
         case .storageHome: .storage
         case .largeFilesHome: .largeFiles
         }

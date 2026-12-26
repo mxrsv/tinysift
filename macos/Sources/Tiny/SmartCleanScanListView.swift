@@ -113,7 +113,7 @@ private struct SmartCleanScanRow: View {
 }
 
 /// The turning mark of what is being checked now; under Reduce Motion a still quarter ring.
-private struct SmartCleanScanSpinner: View {
+struct SmartCleanScanSpinner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
