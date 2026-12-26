@@ -13,6 +13,8 @@ fn opts() -> CleanOpts {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
         root: None,

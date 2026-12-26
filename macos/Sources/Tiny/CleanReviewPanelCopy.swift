@@ -138,6 +138,7 @@ extension CleanCopy {
     static let afterCleaningLead = "After cleaning:"
     static let afterTestBrowsers = "Tests that need them stop working until you run the tool’s install command again."
     static let afterGatekeeper = "macOS asks once more before it opens a download you approved."
+    static let afterSharedCaches = "The apps that share them make them again when needed."
     static let afterYourFiles = "They wait in the Trash until you empty it."
     static let afterXcodeRest = "Xcode makes or downloads most of it again when needed."
     static let afterRuntimes = "Simulator systems come back only when you download them again in Xcode."
@@ -159,6 +160,7 @@ extension CleanCopy {
         case "adv": return afterGatekeeper
         case "test-browsers": return afterTestBrowsers
         case "tools": return reviewToolchainsByHand
+        case "group-caches": return afterSharedCaches
         case "models": return CleanModelNames.reviewComesBack
         case "out", "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)

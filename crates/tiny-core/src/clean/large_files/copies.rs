@@ -99,7 +99,11 @@ pub fn find_pairs(videos: &[VideoEntry]) -> Vec<CopyPair> {
                 .into_iter()
                 .partition(|(_, facts)| same_recording(&keeper_facts, facts));
             readable = rest;
-            pairs.extend(matching.into_iter().map(|(row, facts)| CopyPair {
+            // One file met under two spellings of its folder is no copy.
+            let copies = matching
+                .into_iter()
+                .filter(|(row, _)| row.fingerprint.identity() != keeper.fingerprint.identity());
+            pairs.extend(copies.map(|(row, facts)| CopyPair {
                 row: row.clone(),
                 keeper: keeper.clone(),
                 keep_rule: keep_rule(&keeper.path, &row.path),

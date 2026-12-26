@@ -173,7 +173,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
     }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         if held {
             for completed: UInt64 in [0, 18_420] {

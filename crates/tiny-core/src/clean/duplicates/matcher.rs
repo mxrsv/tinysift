@@ -18,7 +18,7 @@ use rayon::prelude::*;
 use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::freed_size::sharing_of;
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
-use crate::clean::large_files::discovery::{is_dataless, walk_home_files, HomeWalker};
+use crate::clean::large_files::discovery::{is_dataless, walk_home_files, Found, HomeWalker};
 use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
@@ -161,7 +161,8 @@ pub(super) fn scan_duplicates_on(
                 }
             }
         }
-        let mut on_file = |path: &Path, meta: &Metadata| {
+        let mut on_file = |found: &Found| {
+            let (path, meta) = (&found.path, &found.meta);
             if walk.lists(path, meta.len()) {
                 if walk.folders && drive.is_none() {
                     listed.push(path.to_path_buf());
@@ -180,6 +181,7 @@ pub(super) fn scan_duplicates_on(
                 device,
                 ignore: Some(walk.ignore),
                 models_in_hidden: false,
+                wide: false,
             },
             cancel,
             progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),

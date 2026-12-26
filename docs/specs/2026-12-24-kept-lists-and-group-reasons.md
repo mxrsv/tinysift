@@ -64,6 +64,8 @@ their own. Clean's run reports already keep paths on this Mac
    A kept list draws no total of its own, so rows left out contradict nothing; the tile keeps its figure and its age.
    A Projects row's size is what the tile counts: its build folders and the worktrees under it that can be ticked, with their number in its
    line. So it can be larger than the row the live sheet draws, which counts build folders alone, and stand higher in the list.
+   Large Files keeps the rows only another app can remove, as its sheet lists them, though no figure counts them; a scan that found only
+   such rows keeps no list.
 5. **Nothing found** keeps no list; the tile says so, as today.
 
 ### Storage
@@ -99,6 +101,7 @@ their own. Clean's run reports already keep paths on this Mac
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
 | Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
 | Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else |
+| Shared App Caches | `After cleaning: The apps that share them make them again when needed.` |
 | Deleted simulators, on Xcode's group | `After cleaning: Data inside a deleted simulator is gone.` |
 | Your files | `After cleaning: They wait in the Trash until you empty it.` |
 | Trash | `After cleaning: They’re gone for good.` |

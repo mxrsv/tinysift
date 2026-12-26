@@ -229,6 +229,11 @@ after a confirmation; nothing starts ticked. TinySift scans again first and leav
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
 
 
+Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
+projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
+size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
+the places it leaves out.
+
 ## Permissions
 
 TinySift asks about Full Disk Access at the first Smart Clean scan, never at launch
