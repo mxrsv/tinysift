@@ -599,6 +599,7 @@ final class DuplicatesState {
             do {
                 let report = try await engine.duplicatesMove(preview.previewId, token: token, progress: relay)
                 apply(report)
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.duplicates.rawValue, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 phase = .results
                 problem = Self.refusal(error)

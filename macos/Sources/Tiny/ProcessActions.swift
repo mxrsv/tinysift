@@ -298,6 +298,8 @@ final class ActionState {
     @ObservationIgnored var onTrackedEnd: @MainActor () -> Void = {}
     /// A tracked mutation took the guard and starts now.
     @ObservationIgnored var onTrackedBegin: @MainActor () -> Void = {}
+    /// A tool's run ended with its report, before its tracked mutation does: what it took, for the board (`AppState.boardRemoved`).
+    @ObservationIgnored var onRemoved: @MainActor (BoardRemoval) -> Void = { _ in }
     @ObservationIgnored private let terminate: Terminate
     @ObservationIgnored private let quitApp: QuitApp
     @ObservationIgnored private let stopTool: StopTool

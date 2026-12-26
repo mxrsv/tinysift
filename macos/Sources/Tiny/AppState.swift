@@ -189,9 +189,21 @@ final class AppState {
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()
+            glowAfterSheet()
             if boardSheet != nil { guidedGivesWay() }
         }
     }
+    /// The Trash tile's reading, and an Empty Trash pressed on it (`TrashTileSwitch`).
+    let trash: TrashTileState
+    /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
+    var boardFlight: BoardFlight?
+    var boardGlow: BoardGlow?
+    /// The tiles a clean filled while a sheet covered the board.
+    @ObservationIgnored var boardGlowWaits: Set<String> = []
+    @ObservationIgnored var boardFlightTask: Task<Void, Never>?
+    @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
+    /// macOS's Reduce Motion; checks replace it.
+    @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
@@ -209,7 +221,7 @@ final class AppState {
         return editor
     }()
     /// The Cleans pressed on a board sheet whose confirmation is not up yet, each with the sheet it was pressed on (`boardCleanAsk`).
-    @ObservationIgnored var boardCleanAsks: [(sheet: BoardSheet.Kind, ask: CleanAsk)] = []
+    @ObservationIgnored var boardCleanAsks: [(sheet: BoardSheet.Kind?, ask: CleanAsk)] = []
     /// Smart Clean's run a Clean confirmed on the board started, until its report arrives and the Result sheet opens (widget-board D70).
     @ObservationIgnored var boardCleanRun: UUID?
     /// What that run was confirmed with, read as it started (its ticks are cleared when the report arrives): the tile's `of` (D78).
@@ -281,6 +293,7 @@ final class AppState {
             reconcile()
             if visible && !oldValue {
                 acknowledgeAppsIfShown()
+                trash.read()
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
             }
@@ -542,6 +555,7 @@ final class AppState {
                               stopTool: { [stops = cleanEngine ?? engine] in try await stops.cleanStopTool($0) }, marker: InFlightMarker(directory: markerDirectory))
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
+        trash = TrashTileState(engine: storageEngine ?? engine)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
         largeFiles = LargeFilesState(engine: largeFilesEngine ?? engine, actions: actions, now: now)
         if let cleanEngine { cleanFolderEngine = cleanEngine as? any CleanFolderEngine } else { cleanFolderEngine = engine }
@@ -569,7 +583,8 @@ final class AppState {
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
-        actions.onTrackedEnd = { [weak self] in self?.storage.refreshCapacity() }
+        actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }
+        actions.onRemoved = { [weak self] in self?.boardRemoved($0) }
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
         actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
@@ -581,7 +596,15 @@ final class AppState {
             guard let self else { return false }
             return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
         }
-        clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        clean.reportArrived = { [weak self] in
+            self?.trashEmptied(by: $0)
+            self?.boardRemoved(by: $0)
+        }
+        for (page, tile) in [(projects.clean, Screen.projects), (browsers.clean, Screen.browsers)] {
+            page.reportArrived = { [weak self] in
+                self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+            }
+        }
         clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         clean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
@@ -683,7 +706,7 @@ final class AppState {
         browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
-        if EmptyTrashSwitch.isOn { noTrashToEmpty() }
+        if EmptyTrashSwitch.namesTrash { noTrashToEmpty() }
     }
 
     /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:

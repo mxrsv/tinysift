@@ -45,6 +45,10 @@ struct BoardTile: View {
     @Environment(\.boardOpenTiles) private var openTiles
     @State private var hovering = false
     @Environment(\.boardBarLane) private var stripLane
+    @Environment(\.boardGlow) private var glow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A clean just landed here (D278): the rim lights up and the figure moves to its new value.
+    @State private var lit = false
 
     private var ringed: Bool { selected || openTiles.contains(content.id) }
 
@@ -64,6 +68,19 @@ struct BoardTile: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
+        control
+            .anchorPreference(key: BoardTileAnchors.self, value: .bounds) { [content.id: $0] }
+            .onChange(of: glow?.id) {
+                guard let glow, glow.tiles.contains(content.id), !reduceMotion else { return }
+                withAnimation(Theme.Motion.quick) { lit = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    withAnimation(Theme.Motion.slow) { lit = false }
+                }
+            }
+    }
+
+    @ViewBuilder private var control: some View {
         if let open {
             face
                 .overlay {
@@ -128,6 +145,10 @@ struct BoardTile: View {
         }
         .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
         .overlay { if ringed { shape.strokeBorder(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay {
+            shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
+        }
+        .shadow(color: Theme.Look.Board.glow.opacity(lit ? 1 : 0), radius: lit ? Theme.Look.Board.glowRadius : 0)
         .contentShape(shape)
     }
 
@@ -222,6 +243,8 @@ struct BoardTile: View {
             } else if let figure = content.figure {
                 fitting { step, compact in
                     figureText(compact ?? figure, step: step)
+                        .contentTransition(lit ? .numericText() : .identity)
+                        .animation(lit ? Theme.Motion.slow : nil, value: figure)
                         .foregroundStyle(valueColor)
                         .opacity(content.dimmed ? Theme.Look.Board.dimmedFigure : 1)
                         .lineLimit(1)

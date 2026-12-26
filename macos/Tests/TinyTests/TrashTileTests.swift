@@ -1,0 +1,446 @@
+import Foundation
+import TinyEngine
+
+/// The board's Trash tile and a clean's flight to it (spec 2026-12-13-widget-board, D273 to D279). Engines are fakes: no Trash is read or
+/// emptied.
+@MainActor enum TrashTileTests {
+    static func run() async throws {
+        defer {
+            TrashTileSwitch.override = nil
+            CleanHighlightSwitch.override = nil
+        }
+        TrashTileSwitch.override = true
+        CleanHighlightSwitch.override = true
+        try theTileSaysWhatTheTrashHolds()
+        try anUnreadTrashIsNeverEmpty()
+        try smartCleanStandsBesideTheTrash()
+        try theDiskMakesRoom()
+        try aMoveIsNeverCalledFreed()
+        try await aReadAfterAReadSeesTheChange()
+        try await thePressAsksThenEmpties()
+        try await aCancelledPressLeavesTheTile()
+        try await anOpenedSheetDropsThePress()
+        try await aRefusedPressSaysWhy()
+        try onlyALargeRemovalFlies()
+        try theDotsAreFixedAndLand()
+        try await theFlightLeavesTheCleanedTile()
+        try await theResultWaitsForTheFlight()
+        try await anEmptiedTrashOpensNoSheet()
+        try await aSheetOpenedMidEmptyStillHearsTheResult()
+        try await aHiddenTileHasNoFlight()
+        try await aPressDuringTheFlightIsKept()
+        try await whatWasEmptiedElsewhereStaysGone()
+        try await underASheetNothingFlies()
+        try await reduceMotionShowsNeither()
+        try aSizeCountsUpInItsOwnDigits()
+        TrashTileSwitch.override = false
+        try await offTheBoardIsAsItWas()
+        print("PASS: 23 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+              + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, counting up, and the switch off)")
+    }
+
+    private static let gb: UInt64 = 1_000_000_000
+
+    // MARK: The tile
+
+    private static func theTileSaysWhatTheTrashHolds() throws {
+        let full = BoardTrash.tile(.holds(bytes: 23 * gb / 10, items: 6, mark: .exact))
+        try check(full.figure == BoardFigure.written(23 * gb / 10, mark: .exact, width: .one) && full.caption == BoardTrash.clickToEmpty,
+                  "the size over what a click does: \(String(describing: full.figure))")
+        try check(full.target == .emptyTrash && full.width == .one, "its click empties, after asking")
+        let weightless = BoardTrash.tile(.holds(bytes: 0, items: 1, mark: .exact))
+        try check(weightless.figure == "1" && weightless.caption == "item" && weightless.target == .emptyTrash, "items of no size are counted")
+        for press in [TrashTileState.Press.asking, .emptying] {
+            let busy = BoardTrash.tile(.holds(bytes: gb, items: 6, mark: .exact), press: press)
+            try check(busy.target == nil && busy.caption == (press == .asking ? BoardTrash.reading : BoardTrash.emptying), "a pressed tile takes no second press")
+        }
+    }
+
+    /// An unread or refused Trash never reads as an empty one, and an empty one draws no figure (`0 KB`).
+    private static func anUnreadTrashIsNeverEmpty() throws {
+        let reading = BoardTrash.tile(.reading), empty = BoardTrash.tile(.holds(bytes: 0, items: 0, mark: .exact))
+        let refused = BoardTrash.tile(.needsAccess), unread = BoardTrash.tile(.unreadable)
+        try check(reading.figure == nil && reading.caption == BoardTrash.reading && reading.target == nil, "before the first reading: \(reading)")
+        try check(empty.figure == nil && empty.caption == BoardTrash.empty && empty.target == nil, "an empty Trash has nothing to click: \(empty)")
+        try check(refused.figure == nil && refused.caption == BoardTrash.needsAccess && refused.target == .trashAccess, "a refused one opens the guide")
+        try check(unread.state == .unavailable && unread.target == nil, "one that could not be read says so")
+        try check(TrashTileState.phase(.holds(bytes: 0, items: 0, isUpperBound: false, incomplete: true)) == .unreadable, "nothing seen in part is not empty")
+        try check(TrashTileState.phase(.holds(bytes: 5, items: 1, isUpperBound: false, incomplete: true)) == .holds(bytes: 5, items: 1, mark: .atLeast),
+                  "a part that could not be read makes the size a floor")
+    }
+
+    private static func smartCleanStandsBesideTheTrash() throws {
+        let smart = tile(BoardClean.smartCleanID), projects = tile(AppState.Screen.projects.rawValue)
+        let strip = BoardClean.strip(projects: projects, smart: smart)
+        try check(strip.map(\.id) == [smart.id, projects.id], "Smart Clean first: \(strip.map(\.id))")
+        let shown = BoardArrangement().arranged(strip, in: .clean).shown
+        try check(shown.map(\.id) == [smart.id, projects.id], "and the saved layout keeps it there: \(shown.map(\.id))")
+        try check(BoardDragMath.lead(shown) == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
+        try check(BoardClean.strip(projects: nil, smart: smart).map(\.id) == ["smart-clean"], "alone without Projects")
+    }
+
+    private static func theDiskMakesRoom() throws {
+        let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 500 * gb, availableBytes: 100 * gb)
+        let system = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, trash: BoardTrash.tile(.reading))
+        try check(system.storage.map(\.id) == ["disk", BoardTrash.id] && system.storage.map(\.width) == BoardLayout.storageTiles,
+                  "the Disk then the Trash, in the layout's widths: \(system.storage.map(\.width))")
+        guard case .halfDots = system.disk.graphic else { throw CheckFailure(message: "the smaller Disk draws the smaller dots") }
+        let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
+        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.cleanTiles(listed: every)]) == 810, "the row keeps its width")
+        let plain = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false)
+        try check(plain.storage.map(\.id) == ["disk"] && plain.disk.width == .three && plain.disk.lead, "the popover's Disk stays as it was")
+    }
+
+    /// D276: a Clean that only moved things says so in gray; one that did both says what still takes space.
+    private static func aMoveIsNeverCalledFreed() throws {
+        func smart(_ freed: BoardFreed) -> BoardTileContent {
+            BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:], cleanable: true, freed: freed, now: Date()).smart
+        }
+        let moved = smart(BoardFreed(bytes: 0, mark: .exact, moved: 2 * gb))
+        try check(moved.figure == "\(CleanFigure.amount(2 * gb, mark: .exact)) moved" && moved.caption == "to the Trash", "\(moved)")
+        try check(moved.valueTone != .cleanable && moved.emphasis == .done, "never in the green of what was freed")
+        let both = smart(BoardFreed(bytes: 5 * gb, mark: .exact, moved: 2 * gb))
+        try check(both.figure == "\(CleanFigure.amount(5 * gb, mark: .exact)) \(BoardResult.freedWord)"
+                  && both.caption == "\(CleanFigure.amount(2 * gb, mark: .exact)) in the Trash", "freed leads, the Trash under it: \(both)")
+    }
+
+    private static func aReadAfterAReadSeesTheChange() async throws {
+        let engine = FakeStorageEngine()
+        let trash = TrashTileState(engine: engine)
+        try check(trash.phase == .reading && !trash.isEmpty, "not read yet is not empty")
+        await engine.use(trash: holds(gb, 2))
+        await trash.read()?.value
+        try check(trash.phase == .holds(bytes: gb, items: 2, mark: .exact), "\(trash.phase)")
+        await engine.holdTrash()
+        let first = trash.read()
+        try await EmptyTrashStepTests.until { await engine.holdsTrash }
+        await engine.use(trash: holds(0, 0))
+        trash.read()
+        await engine.releaseTrash()
+        await first?.value
+        try check(trash.isEmpty, "a press during a walk reads once more after it: \(trash.phase)")
+        let reads = await engine.trashReads
+        try check(reads == 3, "and no more than that: \(reads)")
+    }
+
+    // MARK: The press
+
+    private static func thePressAsksThenEmpties() async throws {
+        let (state, engine, storage, cleanup) = try await make(holding: holds(300, 2))
+        defer { cleanup() }
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: 200))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        state.boardSheet = nil
+        try check(state.boardClean(now: Date()).smart.caption == BoardClean.toTheTrash, "Smart Clean says it moved them")
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("mine.mov", 300, 1)], size: 300)])
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed, freed: 300))
+        var asked: [ConfirmationCopy] = []
+        let ran = await engine.executed.count
+        state.boardEmptyTrashTile(present: { _, copy, _, decide in
+            asked.append(copy)
+            decide(true)
+        })
+        state.boardEmptyTrashTile(present: { _, copy, _, _ in asked.append(copy) })
+        try check(state.trash.press == .asking, "the tile says it is being read")
+        await storage.use(trash: holds(0, 0))
+        try await EmptyTrashStepTests.until { state.trash.press == .none && state.actions.notice != nil && state.trash.isEmpty }
+        let runs = await engine.executed.count
+        try check(asked.count == 1 && asked[0].sections.flatMap(\.shown).map(\.name) == ["mine.mov"] && asked[0].isDestructive && runs == ran + 1,
+                  "one red confirmation that names what goes, one run: \(asked.map(\.sections))")
+        try check(state.actions.notice?.tone == .success && state.actions.notice?.text.contains(CleanCopy.bytes(300)) == true,
+                  "what it freed is said: \(String(describing: state.actions.notice?.text))")
+        try check(state.boardSheet == nil, "no sheet opens for it")
+        let smart = state.boardClean(now: Date()).smart
+        try check(smart.figure == "\(CleanFigure.amount(200, mark: .exact)) \(BoardResult.freedWord)" && smart.caption?.contains("Trash") == false,
+                  "what the Clean had moved is freed now, not what was there before: \(String(describing: smart.figure)) \(String(describing: smart.caption))")
+        await storage.use(trash: holds(300, 1))
+        await state.trash.read()?.value
+        state.boardEmptyTrashTile(present: { _, copy, _, decide in
+            asked.append(copy)
+            decide(false)
+        })
+        try await EmptyTrashStepTests.until { asked.count == 2 && state.trash.press == .none }
+        try check(state.boardClean(now: Date()).smart.figure == smart.figure, "a second press, cancelled, leaves it")
+    }
+
+    private static func aCancelledPressLeavesTheTile() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", 300, 1)], size: 300)])
+        var asked = 0
+        state.boardEmptyTrashTile(present: { _, _, _, decide in
+            asked += 1
+            decide(false)
+        })
+        try await EmptyTrashStepTests.until { asked == 1 && state.trash.press == .none }
+        let executed = await engine.executed
+        try check(executed.isEmpty && state.trash.phase == .holds(bytes: 300, items: 1, mark: .exact), "Cancel runs nothing and the tile stays")
+    }
+
+    /// The person moved on before the confirmation came up: no red dialog appears over the sheet they opened.
+    private static func anOpenedSheetDropsThePress() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", 300, 1)], size: 300)])
+        var asked = 0
+        state.boardEmptyTrashTile(present: { _, _, _, decide in
+            asked += 1
+            decide(true)
+        })
+        state.openDiskSheet()
+        try await EmptyTrashStepTests.until { state.trash.press == .none && state.clean.phase == .ready }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let executed = await engine.executed
+        try check(asked == 0 && executed.isEmpty && state.boardSheet == .disk, "nothing asks and nothing runs")
+    }
+
+    private static func aRefusedPressSaysWhy() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", 300, 1)], size: 300)])
+        var refused = EmptyTrashStepTests.report("tr-1", "trash", .notAttempted, .notRemoved)
+        refused.stopped = .automationDenied
+        await engine.answerRemoval(with: refused)
+        state.boardEmptyTrashTile(present: { _, _, _, decide in decide(true) })
+        try await EmptyTrashStepTests.until { state.actions.notice != nil && state.trash.press == .none }
+        try check(state.actions.notice?.tone == .warning && state.actions.notice?.text == PermissionCopy.trashNotEmptied,
+                  "Finder said no: \(String(describing: state.actions.notice?.text))")
+        try check(state.boardFlight == nil && !state.trash.isEmpty, "nothing flies and the tile keeps its size")
+    }
+
+    // MARK: The flight
+
+    private static func onlyALargeRemovalFlies() throws {
+        func make(_ tile: String, freed: UInt64 = 0, moved: UInt64 = 0) -> BoardFlight? {
+            BoardFlight.make(BoardRemoval(tile: tile, freed: freed, moved: moved), at: Date())
+        }
+        let least = BoardFlight.least
+        try check(make("smart-clean", freed: least - 1, moved: least - 1) == nil, "a small one only changes the figures")
+        try check(make("smart-clean", freed: least)?.streams.map(\.to) == ["disk"], "what was deleted flies to the Disk")
+        try check(make("projects", moved: least)?.streams.map(\.to) == [BoardTrash.id], "what was moved flies to the Trash")
+        let both = make("smart-clean", freed: least, moved: least)
+        try check(both?.reaches == ["disk", BoardTrash.id] && both?.streams.allSatisfy { $0.from == "smart-clean" } == true, "both from the cleaned tile")
+        try check(make(BoardTrash.id, freed: least, moved: least)?.reaches == ["disk"], "an emptied Trash flies to the Disk alone")
+    }
+
+    private static func theDotsAreFixedAndLand() throws {
+        guard let stream = BoardFlight.make(BoardRemoval(tile: "smart-clean", freed: BoardFlight.least), at: Date())?.streams.first
+        else { throw CheckFailure(message: "a flight") }
+        try check(BoardFlight.dots(of: stream, at: 0).isEmpty && BoardFlight.dots(of: stream, at: BoardFlight.lasts).isEmpty, "none before or after")
+        let half = BoardFlight.dots(of: stream, at: 0.75), again = BoardFlight.dots(of: stream, at: 0.75)
+        try check(!half.isEmpty && half.map(\.along) == again.map(\.along) && half.map(\.radius) == again.map(\.radius), "the same picture each time")
+        try check(half.allSatisfy { (0...1).contains($0.along) && (0...1).contains($0.opacity) && (0...1).contains($0.to.x) }, "inside its two tiles")
+        try check(BoardFlight.lasts < BoardFlight.holds, "the last dot lands before the Result sheet may open")
+    }
+
+    private static func theFlightLeavesTheCleanedTile() async throws {
+        let (state, _, storage, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        for tile in ["smart-clean", "Projects", "Large Files", "applications"] {
+            state.boardRemoved(BoardRemoval(tile: tile, moved: gb))
+            try check(state.boardFlight?.streams.map(\.from) == [tile], "from \(tile)")
+        }
+        let reads = await storage.capacityReads
+        state.trackedWriteEnded()
+        await state.boardFlightTask?.value
+        try check(state.boardFlight == nil && state.boardGlow?.tiles == [BoardTrash.id], "it plays once, then the Trash lights up")
+        try await EmptyTrashStepTests.until { await storage.capacityReads > reads }
+    }
+
+    /// D283: emptied from the Result sheet, the dots fly, a toast says what was freed and no sheet comes back; a refusal still opens it.
+    private static func anEmptiedTrashOpensNoSheet() async throws {
+        // The refused run's own title comes with the step.
+        EmptyTrashSwitch.override = true
+        defer { EmptyTrashSwitch.override = nil }
+        let (state, engine, _, cleanup) = try await make(holding: holds(gb, 1))
+        defer { cleanup() }
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: 200))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", gb, 1)], size: gb)])
+        let refusal = FfiRemovalResult(candidateId: "tr-1", categoryId: "trash", path: "/u/.Trash", sizeBytes: gb,
+                                       outcome: .failed(reason: .automationDenied, detail: "denied", sourceStillPresent: true),
+                                       extent: .notRemoved, bytesFreed: 0, bytesLeft: gb, cause: .automationDenied)
+        var refused = EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed)
+        refused.results = [refusal]
+        await engine.answerRemoval(with: refused)
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await EmptyTrashStepTests.until { state.boardSheet == .result && state.boardResult(now: Date())?.title == BoardResult.notEmptiedTitle }
+        state.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(100), rest: .milliseconds(300))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed, freed: gb))
+        state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
+        try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil }
+        try check(state.boardFlight?.streams.map(\.from) == [BoardTrash.id] && state.boardFlight?.reaches == ["disk"], "from the Trash to the Disk")
+        try check(state.actions.notice?.text.contains(BoardResult.freedWord) == true, "one toast: \(String(describing: state.actions.notice?.text))")
+        await state.boardFlightTask?.value
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardSheet == nil, "and the board stays in view: \(String(describing: state.boardSheet))")
+    }
+
+    private static func theResultWaitsForTheFlight() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(100), rest: .milliseconds(600))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil }
+        try check(state.boardSheet == nil && state.boardFlight?.streams.map(\.from) == [BoardClean.smartCleanID], "the board stays in view as it flies")
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        try check(state.boardFlight == nil, "then the Result sheet opens")
+        let (other, otherEngine, _, otherCleanup) = try await make(holding: holds(300, 1))
+        defer { otherCleanup() }
+        other.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(100), rest: .milliseconds(600))
+        await otherEngine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        pressClean(other)
+        try await EmptyTrashStepTests.until { other.boardFlight != nil && other.boardCleanRun == nil }
+        other.openReviewSheet()
+        await other.boardFlightTask?.value
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(other.boardSheet?.kind == .review, "unless the person opened a sheet meanwhile: \(String(describing: other.boardSheet))")
+    }
+
+    /// The tile pressed while the dots fly, its confirmation still being built as they land: the Result sheet stays away from it.
+    private static func aPressDuringTheFlightIsKept() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(100), rest: .milliseconds(900))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil }
+        await engine.useCategories(EmptyTrashStepTests.caches + [EmptyTrashStepTests.trash([EmptyTrashStepTests.entry("a.mov", 300, 1)], size: 300)])
+        await engine.holdPreviews()
+        var asked = 0
+        state.boardEmptyTrashTile(present: { _, _, _, decide in
+            asked += 1
+            decide(false)
+        })
+        try await EmptyTrashStepTests.until { await engine.heldPreviewCount == 1 }
+        await state.boardFlightTask?.value
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardSheet == nil && asked == 0, "no sheet opens over the press")
+        await engine.releasePreviews()
+        try await EmptyTrashStepTests.until { asked == 1 }
+    }
+
+    /// Emptied in Finder, then filled by something else: what Smart Clean moved is not in it again.
+    private static func whatWasEmptiedElsewhereStaysGone() async throws {
+        let (state, engine, storage, cleanup) = try await make(holding: holds(200, 1))
+        defer { cleanup() }
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: 200))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        try check(state.boardFreed?.moved == 200, "moved")
+        for reading in [holds(0, 0), holds(gb, 3)] {
+            await storage.use(trash: reading)
+            await state.trash.read()?.value
+            try check(state.boardFreed == nil, "gone, whatever the Trash holds now")
+        }
+    }
+
+    /// The Startup disk sheet draws no freed line, so the toast says it there too.
+    private static func aSheetOpenedMidEmptyStillHearsTheResult() async throws {
+        let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.openDiskSheet()
+        state.sayTrashFreed(EmptyTrashStepTests.report("tr-1", "trash", .trashEmptied, .removed, freed: 300), place: nil)
+        try check(state.actions.notice?.tone == .success && state.emptiedTrash == nil, "said once, in a toast")
+    }
+
+    private static func aHiddenTileHasNoFlight() async throws {
+        let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.boardEditor.begin()
+        state.boardEditor.change { $0.hide(keys: [BoardTrash.id]) }
+        state.boardEditor.done()
+        state.boardRemoved(BoardRemoval(tile: "smart-clean", moved: gb))
+        try check(state.boardFlight == nil, "nothing flies to a hidden Trash, so the Result sheet does not wait")
+        state.boardRemoved(BoardRemoval(tile: "smart-clean", freed: gb, moved: gb))
+        try check(state.boardFlight?.reaches == ["disk"], "the Disk's part still flies")
+    }
+
+    private static func underASheetNothingFlies() async throws {
+        let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.openDiskSheet()
+        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb, moved: gb))
+        try check(state.boardFlight == nil && state.boardGlow == nil, "the sheet covers the tiles")
+        state.boardSheet = nil
+        try await EmptyTrashStepTests.until { state.boardGlow != nil }
+        try check(state.boardFlight == nil && state.boardGlow?.tiles == ["disk", BoardTrash.id], "closing it lights up what was filled")
+        let first = state.boardGlow?.id
+        state.openDiskSheet()
+        state.boardSheet = nil
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardGlow?.id == first, "once")
+    }
+
+    private static func reduceMotionShowsNeither() async throws {
+        let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.reducesMotion = { true }
+        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb))
+        try check(state.boardFlight == nil, "no dots under Reduce Motion")
+        state.reducesMotion = { false }
+        state.visible = false
+        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb))
+        try check(state.boardFlight == nil, "nor behind a closed window")
+    }
+
+    private static func aSizeCountsUpInItsOwnDigits() throws {
+        try check(CountUp.text("7.4 GB freed", share: 0) == "0.0 GB freed", CountUp.text("7.4 GB freed", share: 0))
+        try check(CountUp.text("7,4 GB freed", share: 0.5) == "3,7 GB freed", CountUp.text("7,4 GB freed", share: 0.5))
+        try check(CountUp.text("Moved 3 items · 12 MB", share: 0.5) == "Moved 3 items · 6 MB", "the size counts, the items do not")
+        for text in ["7.4 GB freed", "Cleanup complete", ""] { try check(CountUp.text(text, share: 1) == text, "whole at the end") }
+        try check(CountUp.text("Cleanup complete", share: 0.2) == "Cleanup complete", "nothing to count")
+    }
+
+    // MARK: Off
+
+    /// A release: no tile, no read of the Trash, the old order, and no flight.
+    private static func offTheBoardIsAsItWas() async throws {
+        let (state, engine, storage, cleanup) = try await make(holding: holds(gb, 1))
+        defer { cleanup() }
+        let reads = await storage.trashReads
+        try check(state.trash.read() == nil && state.trash.phase == .reading && reads == 0, "the Trash is never read")
+        try check(BoardLayout.storageTiles == [.three], "the Disk at its width")
+        try check(BoardClean.strip(projects: tile("p"), smart: tile("s")).map(\.id) == ["p", "s"], "Smart Clean last")
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .movedToTrash, .movedToTrash, moved: gb))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        try check(state.boardFlight == nil && state.boardGlow == nil && state.boardFreed == nil, "no flight, and a move changes no words")
+        state.boardSheet = nil
+        state.boardEmptyTrashTile(present: { _, _, _, decide in decide(true) })
+        try check(state.trash.press == .none, "and nothing to press")
+    }
+
+    // MARK: Fixtures
+
+    private static func holds(_ bytes: UInt64, _ items: UInt64) -> FfiTrashReading {
+        .holds(bytes: bytes, items: items, isUpperBound: false, incomplete: false)
+    }
+
+    private static func tile(_ id: String) -> BoardTileContent {
+        BoardTileContent(id: id, label: id, glyph: .symbol("trash"), width: .two, state: .neverScanned)
+    }
+
+    /// A board on fakes with a scan done and the Trash read, and a flight that takes no time.
+    private static func make(holding: FfiTrashReading) async throws -> (AppState, FakeCleanEngine, FakeStorageEngine, () -> Void) {
+        let storage = FakeStorageEngine()
+        await storage.use(trash: holding)
+        let (state, engine, cleanup) = await EmptyTrashStepTests.make(storage: storage)
+        state.boardFlightTimes = BoardFlightTimes(lands: .zero, rest: .zero)
+        state.reducesMotion = { false }
+        state.screen = .overview
+        await state.trash.read()?.value
+        return (state, engine, storage, cleanup)
+    }
+
+    private static func pressClean(_ state: AppState) {
+        state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: [])
+        state.clean.toggle(card: "user-caches")
+        state.openReviewSheet()
+        state.boardRequestClean(present: { _, _, _, decide in decide(true) })
+    }
+}
