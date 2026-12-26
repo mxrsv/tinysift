@@ -752,7 +752,7 @@ enum CleanCopy {
     }
 
     /// The selection hero's ⓘ: the rules behind the amount.
-    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again, test browsers and Rust toolchains you install again with one command, and every project’s build output, active projects included; Your files, the Trash and private-looking items are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
+    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again, old releases of coding agents, what you install again with one command (test browsers, Rust toolchains, old simulator runtimes), and every project’s build output, active projects included; Your files, the Trash and private-looking items are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
 
     /// Apps' pill for items an uninstall did not move.
     static func notMoved(_ count: Int) -> String { "\(count) not moved" }

@@ -137,7 +137,7 @@ extension CleanState {
     /// The ticks went from `old` to `new` by the person's hand: remembers what they cleared, by path, until they tick it again.
     func notePersonTicks(from old: Set<String>, to new: Set<String>) {
         let changed = old.symmetricDifference(new)
-        guard HeldCachesSwitch.isOn, !changed.isEmpty else { return }
+        guard !changed.isEmpty else { return }
         for candidate in categories.lazy.flatMap(\.candidates) where changed.contains(candidate.id) {
             if new.contains(candidate.id) { personCleared.remove(candidate.path) } else { personCleared.insert(candidate.path) }
         }

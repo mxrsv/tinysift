@@ -153,8 +153,10 @@ Result sheet says what was taken, group by group, and a history of past cleans a
   history, a past clean and the tile link drawn in Stitch and reviewed twice by a read-only reviewer against the owner's 12 real
   reports (2026-12-21); D11 to D13 settled; the review's figure rules, undrawn states and AC3, AC5, AC6 and AC9 written in.
 - Built (2026-12-26): the tick rule and its copy (D1, D2, D4, D9, D10; AC1, AC2, AC7) in one pull request, with
-  `DefaultTicksTests`. `roundScope` covers `device-updates` once it is ticked ahead, and Smart Clean's own scan always names its
-  categories, so its start narrows by `startsSelected`. The recommended week of ticking by hand did not run first.
+  `DefaultTicksTests`. Smart Clean's own scan always names its categories, so its start narrows by `startsSelected`. Six of D2's
+  eight groups: `xcode-devicesupport` and `device-updates` stay unticked until the owner decides again, because the review found that they are
+  deleted for good and may not come back (Xcode copies device support only from a device on that OS version; the newest update file is
+  offered too, and Apple stops offering old ones), which the Goal rules out. The recommended week of ticking by hand did not run first.
 - Next: the owner's look at the mocks and the inferred figure rules; then the build of the second part (Result sheet, history, past clean and
   `source`).
 - Checkout / branch / PR: `.claude/worktrees/smart-clean-history-spec` / `docs/smart-clean-history-spec` / see the PR.

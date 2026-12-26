@@ -142,11 +142,12 @@ enum CleanCatalog {
     static let neverOffered: Set<String> = ["docker", "docker-volumes", "time-machine-local"]
 
     /// Ticked ahead of time after a scan: what rebuilds itself or downloads again (CS1, PH8; BP1/BP6).
-    /// Test browsers, Codex's old releases and install leftovers, Rust toolchains no project names, device support of older OS versions
-    /// and device updates start ticked too (D2, owner 2026-12-20): some of them only come back when you install them again, which the
-    /// confirmation then says (`comeBackOnlyByHand`). Unticked: Project Output here (`startsSelected` adds it), Xcode archives, AI models,
-    /// Gatekeeper History, macOS installers, everything of yours in Files & Trash, Android's SDK (its system images are one item of tens of
-    /// GB) and old Node versions, which take the npm packages installed in them along for good. Simulator runtimes no simulator used: only
+    /// Test browsers, Codex's old releases and install leftovers and Rust toolchains no project names start ticked too (D2, owner
+    /// 2026-12-20): some of them only come back when you install them again, which the confirmation then says (`comeBackOnlyByHand`).
+    /// Unticked: device support and device updates, which D2 also names, because they are deleted for good and may not come back at all
+    /// (Xcode copies device support only from a device on that OS version, and Apple stops offering old updates); Project Output here
+    /// (`startsSelected` adds it), Xcode archives, AI models, Gatekeeper History, macOS installers, everything of yours in Files & Trash,
+    /// Android's SDK (its system images are one item of tens of GB) and old Node versions, which take the npm packages installed in them along for good. Simulator runtimes no simulator used: only
     /// the Safe ones, those installed more than 90 days ago (`ticksSafeItemsOnly`).
     static let tickedAhead: Set<String> = [
         "user-caches", "electron-app-caches", "sandbox-caches", "browser-profiles", "browser-caches", "chat-caches", "streaming-caches", "user-logs",
@@ -154,7 +155,7 @@ enum CleanCatalog {
         "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches", "vscode",
         "jetbrains", "xcode-derived", "xcode-caches", "xcode-previews", "homebrew", "ios-simulators", "simulator-devices", "agent-releases",
         "simulator-runtimes",
-        "puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains", "xcode-devicesupport", "device-updates",
+        "puppeteer", "playwright", "cypress", "codex-releases", "codex-runtimes", "rustup-toolchains",
     ]
 
     /// Categories core moves to the Trash in every delete mode although they sit in Rebuilt automatically, besides the models
@@ -175,15 +176,20 @@ enum CleanCatalog {
         ("playwright", "Playwright browsers", "npx playwright install"),
         ("puppeteer", "Puppeteer browsers", "npx puppeteer browsers install"),
         ("cypress", "Cypress", "npx cypress install"),
-        ("rustup-toolchains", "Rust toolchains", "rustup toolchain install"),
-        ("nvm-versions", "Node versions", "nvm install"),
+        ("rustup-toolchains", "Rust toolchains", "rustup toolchain install <version>"),
+        ("nvm-versions", "Node versions", "nvm install <version>"),
         ("simulator-runtimes", "simulator runtimes", "Xcode Settings"),
         ("macos-installers", "macOS installers", "App Store"),
     ]
 
-    /// A confirmation that takes one of these never opens with "Apps and tools make these again", and Old Toolchains' Review says how they
-    /// come back (build-review 2026-11-29).
+    /// What comes back only when you install it again, each named in the confirmation; Old Toolchains' Review says how (build-review
+    /// 2026-11-29).
     static let comeBackOnlyByHand = Set(installedByHand.map { $0.id })
+
+    /// A confirmation that takes one of these never opens with "Apps and tools make these again": what you install again yourself, old
+    /// releases nothing downloads a second time, and device files that return only with a device on that OS version or while Apple offers
+    /// them.
+    static let notMadeAgain = comeBackOnlyByHand.union(["codex-releases", "codex-runtimes", "agent-releases", "xcode-devicesupport", "device-updates"])
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have

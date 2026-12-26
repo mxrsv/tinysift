@@ -191,9 +191,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
   confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
-  install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names, device support for older OS versions and
-  iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
-  versions, Android's SDK, macOS installers, your files and the Trash wait for your tick. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, and Rust toolchains no project names
+  included; the confirmation names what you install again yourself, with the command. AI models, old Node
+  versions, Android's SDK, Xcode's device support, iPhone and iPad updates, macOS installers, your files and the Trash wait for your tick. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)

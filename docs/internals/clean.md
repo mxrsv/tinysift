@@ -580,7 +580,7 @@ removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP config
 version-pinned rustup toolchains are candidates, never while `RUSTUP_HOME` names another rustup, and `rustup
 toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or version `running_from` does not answer
 `Nobody` for, or that a process holds a file in (the executor's own open-file check skips tool removals), stays.
-The app's scan ticks `rustup-toolchains` ahead, since `rustup toolchain install` brings one back, and never `nvm-versions`: a Node version
+The app's scan ticks `rustup-toolchains` ahead, since `rustup toolchain install <version>` brings one back, and never `nvm-versions`: a Node version
 takes the npm packages installed in it along for good ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift),
 [default ticks](../specs/2026-12-20-smart-clean-default-ticks.md) D2).
 
