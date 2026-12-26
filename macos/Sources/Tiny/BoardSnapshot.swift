@@ -20,7 +20,7 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
@@ -59,6 +59,8 @@ extension Main {
             case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
+            case .boardReady: BoardFixture.ready()
+            case .boardFreed: BoardFixture.freed()
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
@@ -113,13 +115,14 @@ extension BoardFixture {
     /// Tool-run groups whose figure is a ceiling, as Homebrew's and the package managers' own estimates are (D55, D250).
     static let ceilings: Set<String> = ["homebrew", "pkg"]
 
-    static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {
+    static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = [], ticked: Set<String> = []) -> [SmartCleanCard] {
         let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
         return list.compactMap { id, bytes in
-            families[id].map { family in
-                SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [],
+            families[id].map { family -> SmartCleanCard in
+                let selected = ticked.contains(id) ? bytes : 0
+                return SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [],
                                available: CleanFigure(bytes: bytes, mark: ceilings.contains(id) ? .upTo : .exact),
-                               availableBytes: bytes, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+                               availableBytes: bytes, selected: CleanFigure(bytes: selected), selectedBytes: selected, mark: selected > 0 ? .on : .off)
             }
         }
     }
@@ -217,6 +220,23 @@ extension BoardFixture {
                                    pills: pills, cleaning: BoardClean.Cleaning(processed: CleanFigure.amount(4_210_000_000, mark: .exact), caption: "Cleaning… 3 of 12 · 25%", level: 0.25,
                                                                  stopHeld: false),
                                    now: now)
+        return content
+    }
+
+    /// `board-ready`: this session's scan ticked something, so Smart Clean's tile is blue (D271).
+    static func ready() -> BoardContent {
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings, ticked: ["user-caches", "logs", "homebrew"]),
+                                   lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings), pills: pills, cleanable: true, now: now)
+        return content
+    }
+
+    /// `board-freed`: a Clean just ended; what it freed leads and what it left stands under it (D272).
+    static func freed() -> BoardContent {
+        let left: [(String, UInt64)] = [("downloads-old", 420_000_000), ("chat", 167_000_000)]
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(left), lastScan: lastScan(left, at: now), pills: pills, cleanable: true,
+                                   freed: BoardFreed(bytes: 13_700_000_000, mark: .exact), now: now)
         return content
     }
 
