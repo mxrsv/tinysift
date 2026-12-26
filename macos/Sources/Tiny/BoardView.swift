@@ -134,7 +134,10 @@ struct BoardWindow: View {
         switch target {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
-        case .smartClean: state.openReviewSheet(.top)
+        case .smartClean:
+            // The second click of a double-click on `Scan this Mac` opens nothing over the scan it started (D266, D280).
+            guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+            state.openReviewSheet(.top)
         // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
         case .smartCleanScan:
             if state.boardScanSmartClean() != nil { stopGuard.started() }
@@ -660,7 +663,7 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
                 ForEach(tiles) { tile in
                     let opens: (() -> Void)? = tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
                         : tile.target.map { target in { open(target) } }
-                    BoardTile(content: tile, open: opens, selected: asks(tile) || explaining == tile.id || inline == tile.id)
+                    BoardTile(content: tile, open: opens, openFace: tile.faceTarget.map { target in { open(target) } }, selected: asks(tile) || explaining == tile.id || inline == tile.id)
                         .popover(isPresented: presented(tile), arrowEdge: .bottom) {
                             if asks(tile) {
                                 // The question replaced the reason (Scan Again asked it): closing it closes both, never the reason again.
