@@ -42,7 +42,7 @@ function parseCleanScreens(swiftSource) {
   const screenTitles = Object.fromEntries(
     [...swiftSource.matchAll(/case \.(\w+): "([^"]+)"/g)].map((match) => [match[1], match[2]]),
   );
-  const tableStart = swiftSource.indexOf("static let cards: [Screen: [Card]] = [");
+  const tableStart = swiftSource.indexOf("static let releasedCards: [Screen: [Card]] = [");
   if (tableStart < 0) throw new Error("CleanCatalog.swift: cards table not found");
   const tableEnd = swiftSource.indexOf("\n    ]\n", tableStart);
   if (tableEnd < 0) throw new Error("CleanCatalog.swift: cards table closing bracket not found");

@@ -359,6 +359,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
@@ -822,6 +823,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
