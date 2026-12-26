@@ -592,7 +592,10 @@ two hold the folders under the app's name (`note_held`, a helper named by its ap
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
-`CacheStorage` of the same folders, Trash only.
+`CacheStorage` of the same folders, Trash only. Both then refuse an app no process list can clear
+(`known_not_running`), and leave it out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
+profile first; `ProvenProfiles` keeps that proof for the rest of the run, for
+the categories scanned with the same options.
 
 **App containers.** `sandbox-caches` and `group-caches`
 ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
@@ -623,7 +626,10 @@ instead of offering it and skipping it again after the next scan. The removal st
 the scan's answer is as old as the scan. A category that prunes with its tool in the delete mode is
 marked too, since its items are moved in the Trash mode. `running_from` asks the same pass a narrower question, whether
 a process runs a file at or inside a path, and has a third state: a live process
-that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `held_by` asks
+that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `started_from`,
+which only the caches of Electron apps and containers ask, answers for one such process: one whose file was deleted or replaced (an app
+updated while a helper of it ran) counts as running where it was started (`macos_proc::started_from`), unless that path is relative,
+goes through a link or belongs to another user's process. That place is no proof, so toolchains, agent releases and transcripts keep the strict answer. `held_by` asks
 whether a process of given names holds a file at or inside a path, and is `CannotTell` while one of them would not list
 its descriptors (`files_unread`) or a live process would not name itself.
 
