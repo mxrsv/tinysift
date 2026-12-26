@@ -546,8 +546,9 @@ final class CleanState {
                 scanCancelled = false
                 scanFailure = nil
                 lastScanRead = id
+                // Before `finish`, which may start a queued scan and with it a new `stepScan`.
+                if selecting, stepScan != id { scanFinished() }
                 finish(.ready)
-                if selecting, !keepingFeedback { scanFinished() }
             } catch {
                 guard operation == id else { return }
                 scopeLedger.fail()

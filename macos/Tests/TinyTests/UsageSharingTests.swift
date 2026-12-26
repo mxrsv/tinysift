@@ -196,7 +196,7 @@ private actor SiteStub {
         try check(scans == 0, "a scheduled scan does not count")
         await state.clean.scan()?.value
         try check(scans == 1, "a scan the person started does")
-        await state.clean.startScan(request: [], keepingFeedback: true)?.value
+        await state.clean.scan(categoryIDs: [CleanCardsOperations.trashID], keepingFeedback: true)?.value
         try check(scans == 1, "the scan that is a step of Empty Trash does not")
     }
 }
