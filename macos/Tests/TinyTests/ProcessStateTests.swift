@@ -55,6 +55,7 @@ import TinyEngine
             try await CleanCardsAdapterTests.run()
             try await CleanNavigationTests.run()
             try await SidebarFoundTests.run()
+            try await KeptListTests.run()
             try await SmartCleanTests.run()
             try await SmartCleanRefreshTests.run()
             try await SmartCleanCardsTests.run()

@@ -242,6 +242,12 @@ import TinyEngine
         try check(attached[project.root]?.allSatisfy { !$0.unmeasurable } == true, "not sized yet: none is unmeasurable")
         let totals = ProjectsModel.totals([project], ticked: [], worktrees: attached, tickedWorktrees: ["/wt/s-merged"])
         try check(totals.unmeasuredWorktrees && !totals.unmeasurableWorktrees && totals.pickedWorktrees == 1, "it waits for its size: \(totals)")
+        // The list kept for a relaunch adds up to the same figure, worktrees included.
+        let sized = ProjectsModel.attach([AgentWorktreesModel(list: list()).groups[0]], to: [project], sized: true)
+        let figure = ProjectsModel.totals([project], ticked: [], worktrees: sized)
+        let kept = KeptList.rows(of: ProjectsModel.rows([project], ticked: [], filter: .all, worktrees: sized))
+        try check(figure.staysBytes > ProjectsModel.totals([project], ticked: []).staysBytes
+                  && kept.reduce(UInt64(0)) { $0 + $1.bytes } == figure.pickedBytes + figure.staysBytes, "kept \(kept) for \(figure)")
     }
 
     /// A Clean with a worktree ticked beside its folders: the folders go, the worktree and its tick stay, and Clean History gets a line.
