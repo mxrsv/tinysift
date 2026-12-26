@@ -96,7 +96,9 @@ import TinyEngine
         var listing = base
         listing.sections = [ConfirmationCopy.Section(title: "In the Trash", amount: "5", count: 5, bytes: 50,
                                                      items: ["a", "b", "c", "d"].map { .init(path: "/T/\($0)", bytes: 10) })]
-        let box = CleanHistory.naming([item(worktree("a"), ago: 60)], in: listing, trashBytes: 1_000 * mb, now: now).sections[0]
+        let boxed = CleanHistory.naming([item(worktree("a"), ago: 60)], in: listing, trashBytes: 1_000 * mb, now: now)
+        let box = boxed.sections[0]
+        try check(!boxed.rows.contains { $0.title == CleanHistory.everythingElse }, "the box names the rest, so no row says it without a name: \(boxed.rows)")
         try check(box.shown.map(\.name) == ["b", "c"] && box.rest?.text == "and 3 more" && box.rest?.bytes == 30,
                   "a worktree with a row is not named again, and the box keeps adding up: \(box)")
         let unread = CleanHistory.naming(nil, in: base, trashBytes: 1, now: now)

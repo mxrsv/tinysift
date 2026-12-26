@@ -201,11 +201,14 @@ enum CleanHistory {
                                         caption: caption, warning: ignoredLine(item.worktree.ignored),
                                         reveal: item.place == .inTrash ? item.worktree.trashPath : nil)
         }
-        if trashed.contains(where: { $0.place != .inTrash }) {
-            // One that may be gone already: no figure is right for the rest.
-            rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse))
-        } else if let bytes, trashBytes > bytes {
-            rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse, trailing: CleanFigure.sizeText(trashBytes - bytes)))
+        // Empty Trash's own boxes already say what else is there, by name.
+        if copy.sections.isEmpty {
+            if trashed.contains(where: { $0.place != .inTrash }) {
+                // One that may be gone already: no figure is right for the rest.
+                rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse))
+            } else if let bytes, trashBytes > bytes {
+                rows.append(ConfirmationCopy.Row(id: "rest", title: everythingElse, trailing: CleanFigure.sizeText(trashBytes - bytes)))
+            }
         }
         var named = copy
         named.rows = rows

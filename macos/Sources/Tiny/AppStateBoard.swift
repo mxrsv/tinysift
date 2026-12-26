@@ -576,7 +576,8 @@ extension AppState {
         olderTrashReading = reading
         let older = await reading.value
         guard !Task.isCancelled, clean.reportRun == run else { return }
-        olderTrash = older.map { (run: run, older: $0) }
+        // A Trash that could not be read may hold older items: the row says so, as for one nobody can date.
+        olderTrash = (run: run, older: older ?? FfiTrashOlder(items: 0, bytes: 0, incomplete: true))
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's

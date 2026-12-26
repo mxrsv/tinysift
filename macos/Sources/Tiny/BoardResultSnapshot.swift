@@ -48,9 +48,15 @@ extension Main {
         for _ in 0..<300 where clean.report == nil || clean.phase == .executing { try await Task.sleep(for: .milliseconds(20)) }
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
         let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
+        let older: FfiTrashOlder? = switch scene {
+        case .boardResultOlder: FfiTrashOlder(items: 6, bytes: 2_700_000_000, incomplete: false)
+        // Without Full Disk Access the Trash cannot be read either.
+        case .boardResultUnread: FfiTrashOlder(items: 0, bytes: 0, incomplete: true)
+        default: nil
+        }
         var result = BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean), unread: BoardResult.unread(clean: clean),
                                       finishedAt: clean.runRecorder.current?.finishedAt, now: BoardFixture.now, home: ReviewFixture.home,
-                                      trashOlder: scene == .boardResultOlder ? FfiTrashOlder(items: 6, bytes: 2_700_000_000, incomplete: false) : nil)
+                                      trashOlder: older)
         // The fixture run leaves one path per cause; the opened cause here held twelve caches, which add up to its figure, and one of
         // them is gone since the run.
         if scene == .boardResultStayedOpen, let first = result.stayed.first {

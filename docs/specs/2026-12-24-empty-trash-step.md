@@ -60,7 +60,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
    `5.2 GB still takes up space until the Trash is emptied`, with a blue `Empty Trash…`. It replaces the gray button. A run that moved nothing
    shows no row. When the run also freed something, the freed figure still leads (widget-board D72). When the Trash already held things
    before the run began, the row says `The Trash also holds older items` over `0.3 GB from this clean, 2.7 GB from before`, the older part
-   in orange, with a quiet `Review Trash…` for the same confirmation; `The Trash may hold older items` when only undated ones could be. It is read again when the app comes back to the front.
+   in orange, with a quiet `Review Trash…` for the same confirmation; `The Trash may hold older items` when only undated ones could be, or the Trash could not be read. It is read again when the app comes back to the front.
 2. **Confirmation.** The same dialog, scan and preview as today
    ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
    says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
