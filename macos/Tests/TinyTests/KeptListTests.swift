@@ -383,7 +383,7 @@ import TinyEngine
         await rig.largeFiles.failScan(FfiError.Cancelled)
         await state.largeFiles.scan()?.value
         state.recordFound()
-        try check(state.foundTotals[Screen.largeFiles.rawValue] != nil, "a stopped scan gives this session's list back with its figure (D280)")
+        try check(state.foundTotals[Screen.largeFiles.rawValue] != nil, "a stopped scan gives this session's list back with its figure (D289)")
         let next = rig.launch()
         await next.largeFiles.scan()?.value
         next.recordFound()

@@ -23,6 +23,7 @@ struct BoardKeptListView: View {
     @State private var openRow: String?
     @FocusState private var focus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.boardHold) private var hold
 
     var body: some View {
         let sections = list.sections(without: gone)
@@ -30,7 +31,7 @@ struct BoardKeptListView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem { BoardToolNotice(text: problem) { EmptyView() } }
             if rows.isEmpty {
-                BoardSheetCentred { BoardToolMessage(title: KeptList.allGone, text: KeptList.allGoneText) { EmptyView() } }
+                BoardSheetCentred(givesWay: false) { BoardToolMessage(title: KeptList.allGone, text: KeptList.allGoneText) { EmptyView() } }
             } else {
                 BoardToolList(ids: rows.map(Self.rowID), rows: rows.count + sections.count, lazy: true, focus: $focus,
                               path: { id in rows.first { Self.rowID($0) == id }?.path }, openRow: .some(openRow), content: {
@@ -109,11 +110,19 @@ struct BoardKeptListView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: Theme.Space.s2) {
-            if scanning { ProgressView().progressViewStyle(.circular).controlSize(.small) }
-            Text(scanning ? KeptList.scanningNote : held ?? KeptList.note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+        // The job the next scan waits for, with the way to it, as a list's own footer shows it.
+        let waiting = scanning || hold?.waits != true ? nil : hold
+        return HStack(spacing: Theme.Space.s2) {
+            if let waiting, let job = waiting.job {
+                BoardHeldLine(job: job)
+                Spacer(minLength: Theme.Space.s4)
+                BoardHeldButton(hold: waiting)
+            } else {
+                if scanning { ProgressView().progressViewStyle(.circular).controlSize(.small) }
+                Text(scanning ? KeptList.scanningNote : held ?? KeptList.note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)

@@ -1,9 +1,12 @@
 //! Session state shared by adapter operations: the operation gate and the
 //! cancellation token.
 //!
-//! The gate has two kinds of claim. A write (anything that moves, deletes,
-//! installs, saves a rule or builds a gated preview) holds it alone. A scan
-//! holds one [`ScanSlot`]; scans in different slots hold the gate together.
+//! The gate has three kinds of claim. A write (anything that moves, deletes,
+//! saves a rule or builds a gated preview) holds it alone. A scan holds one
+//! [`ScanSlot`]; scans in different slots hold the gate together. Homebrew's
+//! own writes (a cask preview, install or update) hold it like a write, except
+//! that the scans they cannot disturb run beside them
+//! ([`ScanSlot::runs_beside_homebrew`]).
 
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -52,6 +55,21 @@ pub(crate) enum ScanSlot {
 }
 
 impl ScanSlot {
+    const ALL: [Self; 12] = [
+        Self::Clean,
+        Self::CleanProjects,
+        Self::CleanBrowsers,
+        Self::Storage,
+        Self::LargeFiles,
+        Self::Apps,
+        Self::Casks,
+        Self::Browsers,
+        Self::LoginItems,
+        Self::Duplicates,
+        Self::Docker,
+        Self::GoneApps,
+    ];
+
     fn bit(self) -> u16 {
         match self {
             Self::Clean => 1,
@@ -68,18 +86,48 @@ impl ScanSlot {
             Self::GoneApps => 1 << 11,
         }
     }
+
+    /// Whether this scan may run while Homebrew installs or updates apps: it
+    /// reads neither the app bundles being replaced nor Homebrew's folders.
+    /// One exception: CleanProjects follows the links in Homebrew's `bin` and
+    /// the launch jobs, to leave out a folder something installed still needs.
+    /// A link missing during an update cannot cost that folder: the Clean reads
+    /// them again before it removes anything, and it waits for Homebrew.
+    /// Clean sizes Homebrew's cache and runs `brew cleanup --dry-run`; Storage,
+    /// Apps, GoneApps and LoginItems read the apps; Casks runs `brew`.
+    fn runs_beside_homebrew(self) -> bool {
+        match self {
+            Self::LargeFiles
+            | Self::Duplicates
+            | Self::CleanProjects
+            | Self::Browsers
+            | Self::CleanBrowsers
+            | Self::Docker => true,
+            Self::Clean
+            | Self::Storage
+            | Self::Apps
+            | Self::Casks
+            | Self::LoginItems
+            | Self::GoneApps => false,
+        }
+    }
 }
 
 /// The gate's bit for a write. Never set together with a scan bit.
 const WRITE: u16 = 1 << 15;
 
+/// The gate's bit for a Homebrew preview or run. Set together only with the
+/// bits of scans that [`ScanSlot::runs_beside_homebrew`].
+const HOMEBREW: u16 = 1 << 14;
+
 /// One per app session. A write overlaps nothing; scans in different slots
-/// overlap each other. An overlap that is not allowed is rejected, never
-/// queued or merged. Process queries and `process_terminate` bypass the
+/// overlap each other, and some overlap Homebrew. An overlap that is not
+/// allowed is rejected, never queued or merged. Process queries and `process_terminate` bypass the
 /// gate, so a scan never holds up Quit.
 #[derive(Default, uniffi::Object)]
 pub struct TinySession {
-    /// `WRITE`, or one bit per held [`ScanSlot`], or zero.
+    /// `WRITE`, or one bit per held [`ScanSlot`] with or without `HOMEBREW`,
+    /// or zero.
     gate: AtomicU16,
     sampler: Mutex<Sampler>,
     pid_sampler: Mutex<PidSampler>,
@@ -127,17 +175,38 @@ impl TinySession {
         })
     }
 
+    /// Claims the gate for a Homebrew preview, install or update: `Busy` while
+    /// a write, another Homebrew claim or a scan that cannot run beside it
+    /// holds the gate. Every write is refused while the guard lives.
+    pub(crate) fn begin_homebrew(&self) -> Result<OperationGuard<'_>, FfiError> {
+        let refused_by = ScanSlot::ALL
+            .iter()
+            .filter(|slot| !slot.runs_beside_homebrew())
+            .fold(WRITE | HOMEBREW, |bits, slot| bits | slot.bit());
+        self.claim(HOMEBREW, refused_by)
+    }
+
     /// Claims `slot` for a read-only scan: `Busy` while a write holds the
-    /// gate or the same slot is held. Scans in other slots do not refuse it.
+    /// gate or the same slot is held, or while Homebrew works and this scan
+    /// cannot run beside it. Scans in other slots do not refuse it.
     /// The guard releases only this slot, on drop.
     pub(crate) fn begin_scan(&self, slot: ScanSlot) -> Result<OperationGuard<'_>, FfiError> {
-        let bit = slot.bit();
+        let homebrew = if slot.runs_beside_homebrew() {
+            0
+        } else {
+            HOMEBREW
+        };
+        self.claim(slot.bit(), WRITE | homebrew | slot.bit())
+    }
+
+    /// Adds `bit` to the gate unless a bit of `refused_by` is held.
+    fn claim(&self, bit: u16, refused_by: u16) -> Result<OperationGuard<'_>, FfiError> {
         let mut held = self.gate.load(Ordering::Acquire);
         loop {
-            if held & (WRITE | bit) != 0 {
+            if held & refused_by != 0 {
                 return Err(FfiError::Busy);
             }
-            // Another scan may claim or release its own slot in between.
+            // Another claim may be taken or released in between.
             match self.gate.compare_exchange_weak(
                 held,
                 held | bit,
@@ -182,7 +251,7 @@ impl TinySession {
     }
 }
 
-/// A held claim on the gate: the write bit or one scan slot's bit.
+/// A held claim on the gate: the write bit, Homebrew's or one scan slot's.
 pub struct OperationGuard<'a> {
     gate: &'a AtomicU16,
     held: u16,
@@ -246,21 +315,6 @@ mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
 
-    const SLOTS: [ScanSlot; 12] = [
-        ScanSlot::Clean,
-        ScanSlot::CleanProjects,
-        ScanSlot::CleanBrowsers,
-        ScanSlot::Storage,
-        ScanSlot::LargeFiles,
-        ScanSlot::Apps,
-        ScanSlot::Casks,
-        ScanSlot::Browsers,
-        ScanSlot::LoginItems,
-        ScanSlot::Duplicates,
-        ScanSlot::Docker,
-        ScanSlot::GoneApps,
-    ];
-
     #[test]
     fn overlapping_operation_is_rejected() {
         let session = TinySession::new();
@@ -275,7 +329,7 @@ mod tests {
     #[test]
     fn scans_in_different_slots_hold_the_gate_together() {
         let session = TinySession::new();
-        let held: Vec<_> = SLOTS
+        let held: Vec<_> = ScanSlot::ALL
             .iter()
             .map(|slot| session.begin_scan(*slot).expect("each slot starts"))
             .collect();
@@ -287,7 +341,7 @@ mod tests {
     #[test]
     fn a_slot_refuses_a_second_scan_of_its_own() {
         let session = TinySession::new();
-        for slot in SLOTS {
+        for slot in ScanSlot::ALL {
             let _held = session.begin_scan(slot).expect("the slot starts");
             assert!(matches!(session.begin_scan(slot), Err(FfiError::Busy)));
         }
@@ -296,7 +350,7 @@ mod tests {
     #[test]
     fn a_write_is_refused_while_any_scan_runs() {
         let session = TinySession::new();
-        for slot in SLOTS {
+        for slot in ScanSlot::ALL {
             let scan = session.begin_scan(slot).expect("the slot starts");
             assert!(matches!(session.begin(), Err(FfiError::Busy)));
             drop(scan);
@@ -308,14 +362,66 @@ mod tests {
     fn every_scan_is_refused_while_a_write_runs() {
         let session = TinySession::new();
         let write = session.begin().expect("the write starts");
-        for slot in SLOTS {
+        for slot in ScanSlot::ALL {
             assert!(matches!(session.begin_scan(slot), Err(FfiError::Busy)));
         }
         drop(write);
         assert!(!session.is_busy(), "a refused scan leaves nothing held");
-        for slot in SLOTS {
+        for slot in ScanSlot::ALL {
             assert!(session.begin_scan(slot).is_ok());
         }
+    }
+
+    /// The scans that run beside Homebrew, named here so that a slot cannot
+    /// join them unnoticed.
+    const BESIDE_HOMEBREW: [ScanSlot; 6] = [
+        ScanSlot::LargeFiles,
+        ScanSlot::Duplicates,
+        ScanSlot::CleanProjects,
+        ScanSlot::Browsers,
+        ScanSlot::CleanBrowsers,
+        ScanSlot::Docker,
+    ];
+
+    #[test]
+    fn homebrew_runs_beside_the_scans_it_cannot_disturb_and_no_other() {
+        let session = TinySession::new();
+        for slot in ScanSlot::ALL {
+            let beside = BESIDE_HOMEBREW.contains(&slot);
+            let brew = session.begin_homebrew().expect("homebrew starts");
+            assert_eq!(session.begin_scan(slot).is_ok(), beside, "{slot:?} second");
+            drop(brew);
+            let scan = session.begin_scan(slot).expect("the slot starts");
+            assert_eq!(session.begin_homebrew().is_ok(), beside, "{slot:?} first");
+            drop(scan);
+            assert!(!session.is_busy());
+        }
+    }
+
+    #[test]
+    fn homebrew_refuses_every_write_and_a_second_homebrew() {
+        let session = TinySession::new();
+        let brew = session.begin_homebrew().expect("homebrew starts");
+        assert!(matches!(session.begin(), Err(FfiError::Busy)));
+        assert!(matches!(session.begin_homebrew(), Err(FfiError::Busy)));
+        let scans: Vec<_> = BESIDE_HOMEBREW
+            .iter()
+            .map(|slot| session.begin_scan(*slot).expect("runs beside homebrew"))
+            .collect();
+        assert!(matches!(
+            session.begin_scan(ScanSlot::LargeFiles),
+            Err(FfiError::Busy)
+        ));
+        drop(brew);
+        assert!(
+            matches!(session.begin(), Err(FfiError::Busy)),
+            "the scans outlive homebrew and still hold a write up"
+        );
+        drop(scans);
+        let write = session.begin().expect("the gate is free");
+        assert!(matches!(session.begin_homebrew(), Err(FfiError::Busy)));
+        drop(write);
+        assert!(!session.is_busy());
     }
 
     #[test]
@@ -374,7 +480,9 @@ mod tests {
                                 assert_eq!(writes.load(Ordering::SeqCst), 1);
                                 writes.fetch_sub(1, Ordering::SeqCst);
                             }
-                        } else if let Ok(_gate) = session.begin_scan(SLOTS[index % SLOTS.len()]) {
+                        } else if let Ok(_gate) =
+                            session.begin_scan(ScanSlot::ALL[index % ScanSlot::ALL.len()])
+                        {
                             scans.fetch_add(1, Ordering::SeqCst);
                             assert_eq!(writes.load(Ordering::SeqCst), 0);
                             scans.fetch_sub(1, Ordering::SeqCst);

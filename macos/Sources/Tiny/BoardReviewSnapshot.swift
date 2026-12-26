@@ -21,11 +21,12 @@ import TinyEngine
 /// Project Output is open on its two lines, `Merged or idle` ticked and `Not in git` not; Recent Projects, the largest, is last and counts nowhere.
 /// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
-/// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
+/// first scan part way in, every group listed with where it stands (D280), the footer saying to wait. `board-review-rescanning` (D281): Scan
+/// Again pressed on the busy Mac, its groups dimmed under how far the new scan is.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
-/// It, `board-review-never` and `board-review-scanning` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
+/// It and `board-review-never` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
 /// a build uses holding part of App Caches. `board-review-held-quitting`: Chrome closing, Clean waiting, and sccache ready to stop.
 /// `board-review-app-caches` (spec 2026-12-25-sandbox-chromium-caches): App Caches open with one row per app, WhatsApp holding its part, and
@@ -38,7 +39,8 @@ extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
-                                                        .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
+                                                        .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
+                                                        .boardReviewFromDisk, .boardReviewFolder,
                                                         .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewLocked,
                                                         .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
@@ -46,6 +48,7 @@ extension Main {
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
         HeldCachesSwitch.override = scene != .boardReviewSummaryOff
+        SmartCleanScanListSwitch.override = scene != .boardReviewSummaryOff
         SandboxAndWebCachesSwitch.override = scene != .boardReviewSummaryOff
         ToolLeftoversSwitch.override = scene == .boardReviewLocked
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
@@ -112,11 +115,22 @@ extension Main {
             // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
             review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
             review.scanning = true
-            review.scan = BoardFixture.scanLine
+            review.scan = BoardFixture.line(of: BoardFixture.scanPlaces)
+            review.scanList = SmartCleanScanList(places: BoardFixture.scanPlaces, entries: clean.smartCards)
+        }
+        if scene == .boardReviewRescanning {
+            // As above: the finished scan's sheet as `make` builds it while the next one runs.
+            review.scanning = true
+            review.rescan = BoardFixture.line(of: BoardFixture.scanPlaces)
+            review.locked = CleanCopy.waitForScan
+            review.cleanHeld = CleanCopy.waitForScan
         }
         var board = BoardFixture.busy()
         if scene == .boardReviewScanning {
-            board.clean = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: BoardFixture.pills, scan: BoardFixture.scanLine,
+            board.clean = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: BoardFixture.pills, scan: review.scan,
+                                     list: review.scanList, now: BoardFixture.now)
+        } else if scene == .boardReviewRescanning {
+            board.clean = BoardClean(phase: .scanning, cards: [], lastScan: clean.lastScan, pills: BoardFixture.pills, scan: review.rescan,
                                      now: BoardFixture.now)
         } else if !kept, folderScope == nil {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
@@ -175,6 +189,30 @@ extension Main {
     }
 }
 extension BoardFixture {
+    /// A first scan on its way through core's order, 28 places in: what each read place held, some of them with something left out.
+    static let scanPlaces: [FfiScanPlace] = {
+        let read: [(String, UInt64)] = [
+            ("user-logs", 210_000_000), ("xcode-derived", 1_100_000_000), ("user-caches", 1_300_000_000), ("electron-app-caches", 600_000_000),
+            ("sandbox-caches", 0), ("group-caches", 120_000_000), ("xcode-archives", 0), ("xcode-devicesupport", 500_000_000), ("xcode-previews", 0),
+            ("xcode-caches", 0), ("cargo", 420_000_000), ("npm", 380_000_000), ("pnpm", 0), ("yarn", 0), ("uv", 200_000_000), ("bun-cache", 0),
+            ("pip-cache", 0), ("puppeteer", 0), ("playwright", 310_000_000), ("cypress", 0), ("huggingface", 1_400_000_000), ("lmstudio-models", 0),
+            ("ollama-models", 0), ("codex-runtimes", 0), ("codex-releases", 240_000_000), ("agent-releases", 400_000_000), ("agent-transcripts", 0),
+            ("agent-logs", 0),
+        ]
+        let waiting = ["node-modules", "python-caches", "rust-targets", "build-folders", "gradle-maven", "jetbrains", "vscode", "ios-simulators",
+                       "simulator-devices", "system-simulator-caches", "simulator-runtimes", "simulator-runtime-images", "android-sdk", "go-cache",
+                       "dev-tool-caches", "conda-cache", "nvm-versions", "rustup-toolchains", "homebrew", "downloads-old", "screenshots-old",
+                       "mail-attachments", "device-updates", "macos-installers", "streaming-caches", "chat-caches", "browser-caches",
+                       "browser-offline-data", "browser-profiles", "quarantine", "crash-reports", "font-quicklook-caches", "trash"]
+        // Slack holds part of the Electron caches; an Ollama model is listed with no figure.
+        return read.map { FfiScanPlace(category: $0.0, foundBytes: $0.1, more: ["electron-app-caches", "ollama-models"].contains($0.0), upperBound: false) }
+            + waiting.map { FfiScanPlace(category: $0, foundBytes: nil, more: false, upperBound: false) }
+    }()
+
+    static func line(of places: [FfiScanPlace]) -> SmartCleanScanLine {
+        SmartCleanScanLine(screen: nil, place: "node_modules", completed: places.filter { $0.foundBytes != nil }.count, total: places.count)
+    }
+
     /// The busy Mac as core reports it without Full Disk Access: the Trash's one item is there with nothing read inside it, and Mail's
     /// folder cannot be listed.
     static var unread: [FfiCleanCategory] {

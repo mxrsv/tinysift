@@ -50,10 +50,10 @@ import TinyEngine
         let legend = picked.isEmpty ? Self.nothingSelected : "\(LargeFilesFigure(files: picked).text) selected"
         let scope = folder ?? LookLargeFilesHubModel.homeScope
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
-        // (`scanBlocked`), which the Scan button names the same way (`scanHeldReason`).
-        let waiting = files.phase == .found && !files.isBusy && files.scanBlocked && files.moveBlockedReason == nil
+        // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
+        let waiting = files.phase == .found && !files.isBusy && files.writeBlocked && files.moveBlockedReason == nil
         let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." }
-            ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.scanHeldReason ?? Self.waitForOperation : nil)
+            ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.writeHeldReason ?? Self.waitForOperation : nil)
         let words: String
         // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
         if let held {

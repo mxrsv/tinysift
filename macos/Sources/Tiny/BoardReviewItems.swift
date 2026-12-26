@@ -153,7 +153,7 @@ import TinyEngine
         let outsideGit = panel.members.filter { candidates[$0].map(CleanState.isIdleUnproven) == true }
         let split = [(id: "part-idle", title: SmartCleanBuildOutputCopy.mergedOrIdle, members: panel.members.subtracting(outsideGit)),
                      (id: "part-not-in-git", title: SmartCleanBuildOutputCopy.notInGit, members: outsideGit)]
-        // Both from one pass over what the group's tick takes, so their figures add up to the group's.
+        // Both from one pass over what the group's figure counts, so their figures add up to the group's.
         let amounts = clean.cachedHeadroomBasis.selection(panel.tickAll, in: clean.smartScanSet,
                                                           groups: Dictionary(uniqueKeysWithValues: split.map { ($0.id, $0.members) })).byGroup
         return split.compactMap { part in

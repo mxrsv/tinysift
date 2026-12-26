@@ -300,6 +300,7 @@ fn step(completed: u64, total: u64, message: &str) -> Progress {
         found_bytes: None,
         category: None,
         current_category: None,
+        places: Vec::new(),
     }
 }
 

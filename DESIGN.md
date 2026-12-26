@@ -732,6 +732,13 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
+  Under `WaitingStatesSwitch` ([spec](docs/specs/2026-12-24-waiting-states.md); development and canary builds until it is on for
+  release; scenes `board-waiting*`) a job elsewhere is shown, not only named. A sheet with no list gives its body to the job: a title
+  (`Apps are updating`), one reason, a 320 pt card with the step, the count and the white bar where the code knows a total, then gray
+  `Show Updates` and blue `Scan When Done`; once pressed the title is `Your scan is next`, over the same card, with `Cancel Scan`. A sheet
+  with a list keeps it, and its footer reads `Updating Slack · 3 of 11` after a small spinner, with the way to the job, or a scan's
+  `Stop Scan`, beside the held blue button. `Scan Again` queues too. Tiles: Applications shows `3 of 11` over `Updating Slack…` and the
+  bar while Homebrew runs, and a queued scan's tile says `Scan is next` over `after app updates` (`scan is next` alone on a 1x tile).
 - CPU and Memory: a big number ("36%") with its caption ("4.3 of 12 cores"); the glyph is a 12 pt ring in the 14 pt box (D228) showing the same
   level (round caps, `Board.tileTrack` track). No ring with a value inside it, no ring in the corner.
 - No duplicate labels on the board. A tile shows only a figure the code produces, in the code's unit; a scan's figure
@@ -752,7 +759,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
   is never `freed` (spec D272; scene `board-freed`).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
-  the tile that takes a click until the scan ends (owner 2026-12-24, spec D265);
+  the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
+  opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; a strip
@@ -848,7 +856,12 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
-  (scenes `board-review-held`, `board-review-scanning`). The Startup disk sheet's status line adds a held Measure's reason
+  (scene `board-review-held`). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
+  36 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
+  partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
+  the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
+  Scan Again keeps the last groups at the dimmed figure's opacity under a `Scanning again` line with its bar (spec D281; scene
+  `board-review-rescanning`). The Startup disk sheet's status line adds a held Measure's reason
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
@@ -930,8 +943,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
 - **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes
-  `board-review-never`, `board-review-ask`, `board-review-scanning`): the body stands alone, with no footer: the broom, a title, a line, then
-  Scan this Mac, or the Full Disk Access question's two buttons, or the bar of places with Stop.
+  `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
+  Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
+  `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").

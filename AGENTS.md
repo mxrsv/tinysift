@@ -152,7 +152,8 @@ Regenerate them with `scripts/build-tiny-ffi.sh` after any FFI change; never edi
   [ActionState](macos/Sources/Tiny/ProcessActions.swift) and writes an
   [in-flight marker](macos/Sources/Tiny/InFlightMarker.swift); nothing is replayed at launch.
 - Every Clean figure is what its control takes. On Smart Clean a card reads `CleanHeadroomBasis.ownClean(in:part:)` and its
-  click ticks exactly those IDs; the round button sums the selected cards' figures
+  click ticks exactly those IDs, except build output outside git, which only its own tick takes (`cardClick`); the round button sums the
+  selected cards' figures
   ([`SmartCleanButton.sum`](macos/Sources/Tiny/SmartCleanModel.swift)).
   Preserve both the FFI consent contract (only listed IDs move; a path covering an unselected item is excluded) and Swift selection enforcement.
 - Native checks use [FakeCleanEngine](macos/Tests/TinyTests/FakeCleanEngine.swift); never call real

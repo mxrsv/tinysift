@@ -165,7 +165,7 @@ struct BoardBrowsersSheetView: View {
             }
         }
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
-                        action: { actions.clean(nil) }, accessories: { EmptyView() })
+                        nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
 
     /// The private profiles, a line for each open browser, then the summary.
@@ -684,6 +684,7 @@ struct BoardBrowsersSheetHost: View {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
                                        saved: state.foundTotals[AppState.Screen.browsers.rawValue],
                                        kept: state.keptList(.browsers, now: context.date), actions: actions)
+                    .boardHold(state.boardHold(for: .browsers))
             }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
@@ -715,7 +716,7 @@ struct BoardBrowsersSheetHost: View {
 
     private var scanFree: Bool {
         let browsers = state.browsers
-        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.writeElsewhere() == nil
+        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.scanWaitsFor == nil
     }
 
     private var finderOff: Bool {
