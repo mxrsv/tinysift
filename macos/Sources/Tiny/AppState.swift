@@ -139,6 +139,10 @@ final class AppState {
     var listTab: ListTab = .apps
     /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
     var boardScanAsking = false
+    /// The same question asked in the Smart Clean sheet (`ScanInSheetSwitch`); it goes with the sheet.
+    var boardScanAskInSheet = false
+    /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
+    @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -178,9 +182,11 @@ final class AppState {
     var boardSheet: BoardSheet? {
         didSet {
             if boardSheet == nil { boardTrail = [] }
+            if boardSheet?.kind != .review { boardScanAskInSheet = false }
             dropCleansOfClosedSheets()
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
             showDeferredStartIfOpen()
+            if boardSheet != nil { guidedGivesWay() }
         }
     }
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
@@ -360,6 +366,8 @@ final class AppState {
     }
     let actions: ActionState
     let clean: CleanState
+    /// The Quit or Stop at work on Smart Clean's sheet for a cache an open app holds.
+    let heldFlow = SmartCleanHeldFlow()
     /// Read-only folder sizes and the startup-disk capacity; nothing scans until the user asks.
     let storage: StorageState
     /// Why the disk is full: Storage Explorer's first level in look v2.
@@ -515,7 +523,8 @@ final class AppState {
         self.permissions = permissions ?? PermissionsState()
         // `terminate` and `quitApp` replace Quit and Force Quit for a fixture whose PIDs could be real processes on this Mac.
         actions = ActionState(terminate: terminate ?? { try await engine.terminate($0, kind: $1) },
-                              quitApp: quitApp ?? { await AppQuit.quit($0) }, marker: InFlightMarker(directory: markerDirectory))
+                              quitApp: quitApp ?? { await AppQuit.quit($0) },
+                              stopTool: { [stops = cleanEngine ?? engine] in try await stops.cleanStopTool($0) }, marker: InFlightMarker(directory: markerDirectory))
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
@@ -551,6 +560,10 @@ final class AppState {
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
+        clean.readsContainers = { [weak self] in
+            guard let self else { return false }
+            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
+        }
         clean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
         clean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.smartCleanFolderBusy == true }
         // The disk measurement and a folder scan share Storage's scan slot in core: each waits for the other.
@@ -606,6 +619,8 @@ final class AppState {
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
+        nameTrashedWorktrees(in: clean)
+        for state in pageCleanStates { nameTrashedWorktrees(in: state) }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -716,6 +731,7 @@ final class AppState {
         if own != .docker, docker.cleaning { return "Docker" }
         if worktrees.isMoving { return "the worktree move" }
         if loginItems.isChanging { return "Login Items" }
+        if let tool = actions.stoppingTool { return "stopping \(tool)" }
         return nil
     }
 

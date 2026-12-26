@@ -358,6 +358,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuit.swift"
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
   "$ROOT/macos/Sources/Tiny/PermissionCopy.swift"
@@ -562,6 +565,7 @@ SOURCES=(
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
   "$ROOT/macos/Sources/Tiny/LargeFilesFilter.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesWider.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesPageStatus.swift"
   # Large Files' hub while the page has no list: each state's ring, words, actions and foot
   "$ROOT/macos/Sources/Tiny/LookLargeFilesHubModel.swift"
@@ -588,6 +592,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
+  "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
@@ -614,6 +619,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -723,6 +729,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \
@@ -732,6 +739,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
@@ -739,6 +747,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LargeFilesWiderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
@@ -815,6 +824,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AlertLevelEntryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \

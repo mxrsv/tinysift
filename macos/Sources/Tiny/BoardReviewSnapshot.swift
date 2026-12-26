@@ -24,23 +24,40 @@ import TinyEngine
 /// first scan 21 places in with nothing to list yet, the body showing the tile's words, count and bar, the footer saying to wait.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
+/// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
+/// It, `board-review-never` and `board-review-scanning` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
+/// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
+/// a build uses holding part of App Caches. `board-review-held-quitting`: Chrome closing, Clean waiting, and sccache ready to stop.
+/// `board-review-app-caches` (spec 2026-12-25-sandbox-chromium-caches): App Caches open with one row per app, WhatsApp holding its part, and
+/// the two new groups unticked. `board-review-no-containers`: the same Mac without Full Disk Access. `board-review-offline-apps`: Offline
+/// App Data open with one of its two apps ticked.
+/// `board-review-locked` (spec 2026-12-25-pnpm-stores-headless-chrome): Package Caches open, one pnpm store offered and one no installed pnpm
+/// can clean; headless Chrome's leftovers locked while it runs.
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
-                                                        .boardReviewHeld, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
-                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff]
+                                                        .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewFromDisk, .boardReviewFolder,
+                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
+                                                        .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewLocked,
+                                                        .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
+        HeldCachesSwitch.override = scene != .boardReviewSummaryOff
+        SandboxAndWebCachesSwitch.override = scene != .boardReviewSummaryOff
+        ToolLeftoversSwitch.override = scene == .boardReviewLocked
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
-        let never = scene == .boardReviewNever || scene == .boardReviewScanning
+        let never = scene == .boardReviewNever || scene == .boardReviewScanning || scene == .boardReviewAsk
         let folderScope = scene == .boardReviewFolder ? "~/Developer" : nil
         let opened: String? = switch scene {
         case .boardReviewItems, .boardReviewItemsWorst: "user-caches"
         case .boardReviewItemsModels: "models"
+        case .boardReviewAppCaches: "user-caches"
+        case .boardReviewOfflineApps: "app-offline-data"
+        case .boardReviewLocked: "pkg"
         case .boardReviewBuildOutput: CleanCatalog.projectOutputID
         default: nil
         }
@@ -53,6 +70,10 @@ extension Main {
         case .boardReviewNothing: []
         case .boardReviewBuildOutput: BoardFixture.buildOutput
         case .boardReviewUnread: BoardFixture.unread
+        case .boardReviewHeldCaches, .boardReviewHeldQuitting: BoardFixture.heldCaches
+        case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
+        case .boardReviewNoContainers: BoardFixture.sandboxAndWebCaches(readable: false)
+        case .boardReviewLocked: BoardFixture.lockedCaches
         case .boardReviewUnreadOpen, .boardReviewSummaryOff: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
@@ -66,17 +87,27 @@ extension Main {
         let engine = CleanCardsLiveEngine(found: found)
         let clean = CleanState(engine: engine, actions: actions, defaults: cleanDefaults, now: { BoardFixture.now },
                                recordsLastScan: folderScope == nil)
+        clean.readsContainers = { scene != .boardReviewNoContainers }
         if !kept, !never {
             if folderScope != nil { await clean.scan()?.value } else { await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value }
         }
         switch scene {
         case .boardReviewWorst: LookSmartCleanScene.tick(.all, in: clean)
+        case .boardReviewOfflineApps:
+            if let lark = BoardReviewItems(clean: clean, cardID: "app-offline-data", home: ReviewFixture.home)?.items.first {
+                BoardReviewItems.toggle(lark, in: clean)
+            }
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         default: break
         }
         // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
         if scene == .boardReviewHeld { clean.scanElsewhere = { RunningScan.largeFiles.holdsUp } }
-        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent, folder: folderScope)
+        let heldQuitting = scene == .boardReviewHeldQuitting
+        var review = BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent, folder: folderScope, heldLine: { held in
+            let isTool = held.process == "sccache"
+            return SmartCleanHeldCaches.Line(held: held, action: isTool ? (heldQuitting ? .stop : .inUse) : .quit,
+                                             working: heldQuitting && held.process == "Google Chrome" ? .quitting : nil)
+        }, adding: heldQuitting ? "Adding Browser Caches" : nil)
         if scene == .boardReviewScanning {
             // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
             review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
@@ -118,7 +149,8 @@ extension Main {
                                              access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
-                                             expanded: scene == .boardReviewItemsWorst, gapOpen: scene == .boardReviewUnreadOpen)
+                                             expanded: scene == .boardReviewItemsWorst, gapOpen: scene == .boardReviewUnreadOpen,
+                                             ask: scene == .boardReviewAsk ? ScanAccessAsk(scanWithout: {}, allow: {}) : nil)
                     }
                 }
                 .overlay {
@@ -170,6 +202,73 @@ extension BoardFixture {
             if id == "vscode" { category.status = .appRunning(app: "Code") }
             return category
         }
+    }
+
+    /// The busy Mac with Chrome, Slack and an sccache server running.
+    static var heldCaches: [FfiCleanCategory] {
+        SmartCleanFixture.busy.map { category in
+            var category = category
+            let caches = "\(ReviewFixture.home)/Library/Caches"
+            switch category.id {
+            case "browser-caches":
+                category.candidates = []
+                category.totalBytes = 0
+                category.held = [FfiHeldCache(path: "\(caches)/Google/Chrome", process: "Google Chrome", sizeBytes: 2_800_000_000)]
+            case "user-caches":
+                category.held = [FfiHeldCache(path: "\(caches)/Mozilla.sccache", process: "sccache", sizeBytes: 5_600_000_000),
+                                 FfiHeldCache(path: "\(caches)/com.tinyspeck.slackmacgap", process: "Slack", sizeBytes: 610_000_000)]
+            default: break
+            }
+            return category
+        }
+    }
+
+    /// The busy Mac with sandboxed apps, web profiles inside apps and their offline copies, as core reports them with
+    /// `SandboxAndWebCachesSwitch` on; `readable` is Full Disk Access.
+    static func sandboxAndWebCaches(readable: Bool) -> [FfiCleanCategory] {
+        typealias Engine = DisplayCleanEngine
+        let library = "\(ReviewFixture.home)/Library"
+        func item(_ id: String, _ path: String, _ megabytes: UInt64, _ app: String?) -> FfiCleanCandidate {
+            Engine.item(id, "\(library)/\(path)", megabytes * 1_000_000, .review, app.map { [.owningApp(name: $0)] } ?? [])
+        }
+        let word = "Containers/com.microsoft.Word/Data/Library/Caches"
+        var sandboxed = Engine.category("sandbox-caches", "Sandboxed app caches", "Sample", .review, .appRecreates, [
+            item("sb-0", "\(word)/com.microsoft.Word", 520, "Microsoft Word"), item("sb-1", "\(word)/Cache.db", 280, "Microsoft Word")])
+        sandboxed.held = [FfiHeldCache(path: "\(library)/Containers/net.whatsapp.WhatsApp/Data/Library/Caches/media", process: "WhatsApp",
+                                       sizeBytes: 610_000_000)]
+        let web = Engine.category("electron-app-caches", "App caches (Electron)", "Sample", .review, .appRecreates, [
+            item("ea-0", "Application Support/Notion/Partitions/notion/Cache", 540, nil),
+            item("ea-1", "Application Support/Notion/Partitions/notion/Code Cache", 160, nil),
+            item("ea-2", "Application Support/Figma/DesktopProfile/v38/Cache", 400, nil)])
+        let shared = Engine.category("group-caches", "Shared app caches", "Sample", .review, .appRecreates, [
+            item("gc-0", "Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Caches/thumbnails", 500, "group.net.whatsapp.WhatsApp.shared")])
+        let offline = Engine.category("app-offline-data", "Offline app data", "Sample", .review, .trashOnly, [
+            item("oa-0", "Application Support/LarkShell/aha/users/1/profile_explorer/Service Worker/CacheStorage", 1_600, nil),
+            item("oa-1", "Application Support/Notion/Partitions/notion/Service Worker/CacheStorage", 500, nil)])
+        return SmartCleanFixture.busy.filter { $0.id != "electron-app-caches" } + [web, offline] + (readable ? [sandboxed, shared] : [])
+    }
+
+    /// Two pnpm stores, one with its pnpm, and headless Chrome running over its leftovers.
+    static var lockedCaches: [FfiCleanCategory] {
+        let library = "\(ReviewFixture.home)/Library"
+        return SmartCleanFixture.busy.filter { $0.id != "pnpm" }.map { category in
+            var category = category
+            if category.id == "user-caches" {
+                category.locked = [FfiLockedCache(path: "\(library)/Caches/Google/Chrome-headless", reason: .headlessChromeRunning,
+                                                  sizeBytes: 640_000_000)]
+            }
+            return category
+        } + [pnpmStores(in: "\(library)/pnpm/store")]
+    }
+
+    private static func pnpmStores(in folder: String) -> FfiCleanCategory {
+        var store = DisplayCleanEngine.item("pnpm-0", "\(folder)/v11", 2_900_000_000, .safe, [.prunedBy(version: "12.18")])
+        store.sizeIsUpperBound = true
+        var category = DisplayCleanEngine.category("pnpm", "pnpm store", "Sample", .safe, .redownload, [store])
+        category.desktopAction = .removeWithTool
+        category.prunes = true
+        category.locked = [FfiLockedCache(path: "\(folder)/v3", reason: .noMatchingPnpm, sizeBytes: 1_100_000_000)]
+        return category
     }
 
     /// The approved mock's Mac: 3.0 GB of build output merged or idle, 1.5 GB outside git, 20.3 GB in use, and 8.2 GB in three groups.

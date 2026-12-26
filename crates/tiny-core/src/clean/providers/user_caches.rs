@@ -6,12 +6,15 @@ use std::sync::{Arc, Mutex};
 
 use super::browser_caches::{browser_of, claimed_folders};
 use super::dev_caches::tool_path;
+use super::headless_chrome::{self, HEADLESS_CHROME};
 use super::never_cache::holds_user_data;
+use super::pnpm_stores::{self, SharedStores};
 use super::purged_caches::{real_pip, PIP_FOLDER};
 use super::{execute_per_item, run_tool, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
 const ID: &str = "user-caches";
@@ -165,6 +168,11 @@ pub struct UserCaches {
     /// Folder name -> owning app (`None`: no app resolved). Filled once per
     /// discovery, so `item_apps` at execution time does not spawn again.
     owners: Mutex<HashMap<String, Option<Owner>>>,
+    /// Chrome's headless cache is listed on its own (`CleanOptions::headless_chrome`).
+    headless_chrome: bool,
+    /// The pnpm stores of this scan, when `pnpm` lists every one
+    /// (`CleanOptions::every_pnpm_store`).
+    stores: Option<SharedStores>,
 }
 
 impl UserCaches {
@@ -172,7 +180,26 @@ impl UserCaches {
         Self {
             runner,
             owners: Mutex::new(HashMap::new()),
+            headless_chrome: false,
+            stores: None,
         }
+    }
+
+    pub(super) fn with_options(
+        opts: &CleanOptions,
+        runner: Arc<dyn CommandRunner>,
+        stores: SharedStores,
+    ) -> Self {
+        Self {
+            headless_chrome: opts.headless_chrome,
+            stores: opts.every_pnpm_store.then_some(stores),
+            ..Self::with_runner(runner)
+        }
+    }
+
+    /// Whether `path` is the headless cache this scan lists on its own.
+    fn is_headless(&self, home: Option<&Path>, path: &Path) -> bool {
+        self.headless_chrome && home.is_some_and(|home| path == home.join(HEADLESS_CHROME))
     }
 
     fn cached_owner(&self, id: &str) -> Option<Option<Owner>> {
@@ -358,7 +385,32 @@ impl UserCaches {
     ) -> Result<Vec<CleanItem>> {
         let mut claimed = claimed_folders(ctx, home);
         claimed.extend(self.tool_claimed());
-        self.list_caches_except(ctx, Some(home), &home.join(CACHES), &claimed)
+        // A store kept in here is only ever pruned by its pnpm, a locked one
+        // not at all: a folder around it must not carry it along.
+        if let Some(stores) = &self.stores {
+            let found = stores.get_or_init(|| {
+                pnpm_stores::stores(self.runner.as_ref(), home, &|| ctx.is_cancelled())
+            });
+            claimed.extend(found.stores.iter().map(|store| store.path.clone()));
+        }
+        let headless = home.join(HEADLESS_CHROME);
+        let mut own = None;
+        // Both real folders: Clean refuses a path below a symlink.
+        if self.headless_chrome
+            && headless.parent().is_some_and(is_dir_safe)
+            && is_dir_safe(&headless)
+        {
+            own = headless_chrome::list(self.runner.as_ref(), ctx, &headless);
+            claimed.push(headless);
+        }
+        let mut items = self.list_caches_except(ctx, Some(home), &home.join(CACHES), &claimed)?;
+        items.extend(own.map(|(path, size, newest)| {
+            let owner = Evidence::OwningApp {
+                name: headless_chrome::OWNER.to_string(),
+            };
+            cache_item(path, size, owner, newest)
+        }));
+        Ok(items)
     }
 
     /// What a tool's own category lists, as its tool prints it: Go's build
@@ -415,11 +467,9 @@ impl UserCaches {
         self.resolve(&ids);
         let mut candidates = Vec::new();
         for (path, name) in paths {
-            if self
-                .path_gate_apps(home, &name, &path)
-                .iter()
-                .any(|a| ctx.known_running(a))
-            {
+            let apps = self.path_gate_apps(home, &name, &path);
+            if let Some(app) = apps.iter().find(|app| ctx.known_running(app)) {
+                ctx.note_held(&path, app);
                 continue;
             }
             let owner = match known_tool(&name) {
@@ -437,19 +487,23 @@ impl UserCaches {
         let out = candidates
             .into_iter()
             .zip(sizes)
-            .map(|((path, owner), (size, newest))| CleanItem {
-                category_id: ID.to_string(),
-                category_label: LABEL.to_string(),
-                path,
-                size,
-                risk: RiskLevel::Review,
-                // The newest file inside, so the Review row can say how long the cache sat unchanged.
-                evidence: std::iter::once(owner)
-                    .chain(newest.map(|at| Evidence::Modified { at }))
-                    .collect(),
-            })
+            .map(|((path, owner), (size, newest))| cache_item(path, size, owner, newest))
             .collect();
         Ok(out)
+    }
+}
+
+fn cache_item(path: PathBuf, size: u64, owner: Evidence, newest: Option<i64>) -> CleanItem {
+    CleanItem {
+        category_id: ID.to_string(),
+        category_label: LABEL.to_string(),
+        path,
+        size,
+        risk: RiskLevel::Review,
+        // The newest file inside, so the Review row can say how long the cache sat unchanged.
+        evidence: std::iter::once(owner)
+            .chain(newest.map(|at| Evidence::Modified { at }))
+            .collect(),
     }
 }
 
@@ -471,6 +525,10 @@ impl CleanProvider for UserCaches {
     }
     fn item_apps(&self, path: &Path) -> Vec<String> {
         let home = home();
+        // `check_item` looks for a headless Chrome; the one with windows keeps nothing here.
+        if self.is_headless(home.as_deref(), path) {
+            return Vec::new();
+        }
         // A part of a vendor folder is gated by the vendor folder's name.
         let top = home
             .as_deref()
@@ -481,6 +539,12 @@ impl CleanProvider for UserCaches {
             Some(name) => self.path_gate_apps(home.as_deref(), name, path),
             None => Vec::new(),
         }
+    }
+    fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
+        if self.is_headless(home().as_deref(), path) {
+            return headless_chrome::check(self.runner.as_ref(), path);
+        }
+        Ok(())
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let h = match home() {
@@ -547,7 +611,7 @@ fn holds_tool_state(folder: &Path, name: &str) -> bool {
 
 /// System daemon caches (`com.apple.bird`, `CloudKit`, ...) are not the
 /// user's to clear.
-fn is_apple_cache(name: &str) -> bool {
+pub(super) fn is_apple_cache(name: &str) -> bool {
     name.get(..APPLE_PREFIX.len())
         .is_some_and(|p| p.eq_ignore_ascii_case(APPLE_PREFIX))
         || APPLE_FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(name))
@@ -555,7 +619,7 @@ fn is_apple_cache(name: &str) -> bool {
 
 /// Looks like a reverse-DNS bundle id. Checked before the name goes into a
 /// Spotlight query, so only `[A-Za-z0-9.-]` ever reaches it.
-fn is_bundle_id(name: &str) -> bool {
+pub(super) fn is_bundle_id(name: &str) -> bool {
     name.contains('.')
         && name
             .bytes()
@@ -740,6 +804,10 @@ mod tests {
         let items = caches.list_caches(&ctx, &root).unwrap();
         assert_eq!(names(&items), vec!["BraveSoftware"], "Chrome is running");
         assert_eq!(
+            ctx.take_findings().held[&root.join("Google")],
+            "Google Chrome"
+        );
+        assert_eq!(
             items[0].evidence,
             vec![Evidence::OwningApp {
                 name: "Brave Browser".into()
@@ -756,6 +824,22 @@ mod tests {
             }]
         );
         assert_eq!(caches.item_apps(&google.path), vec!["Google Chrome"]);
+        cleanup(&root);
+    }
+
+    #[test]
+    fn a_running_sccache_server_holds_its_cache() {
+        let root = fixture("sccache", &["Mozilla.sccache"]);
+        let running = MockChecker::with_running(["sccache"]);
+        let ctx = ScanContext::new(None, &running);
+        let items = provider(MockRunner::new())
+            .list_caches(&ctx, &root)
+            .unwrap();
+        assert!(items.is_empty());
+        assert_eq!(
+            ctx.take_findings().held[&root.join("Mozilla.sccache")],
+            "sccache"
+        );
         cleanup(&root);
     }
 
@@ -1135,6 +1219,103 @@ mod tests {
             .list_home_caches(&ctx, h)
             .unwrap();
         assert_eq!(names(&alone).len(), 3, "{:?}", names(&alone));
+    }
+
+    /// A store kept in `~/Library/Caches` goes with no folder around it, also
+    /// when no pnpm can clean it.
+    #[test]
+    fn a_pnpm_store_in_the_caches_is_never_part_of_an_item() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let folder = h.join(CACHES).join("pnpm");
+        let (v10, v11) = (folder.join("store/v10"), folder.join("store/v11"));
+        for part in [
+            v10.join("files"),
+            v11.join("files"),
+            folder.join("metadata"),
+        ] {
+            std::fs::create_dir_all(&part).unwrap();
+            std::fs::write(part.join("f"), [1u8; 8192]).unwrap();
+        }
+        let runner = || {
+            let path = format!("{}\n", v11.display());
+            Arc::new(MockRunner::new().with_which("pnpm").with_exit(
+                "pnpm",
+                &["store", "path"],
+                0,
+                &path,
+            ))
+        };
+        let scan = |every: bool| {
+            let options = CleanOptions {
+                every_pnpm_store: every,
+                ..CleanOptions::default()
+            };
+            let caches = UserCaches::with_options(&options, runner(), SharedStores::default());
+            let items = caches
+                .list_home_caches(&ScanContext::unchecked(), h)
+                .unwrap();
+            items.into_iter().map(|item| item.path).collect::<Vec<_>>()
+        };
+        assert_eq!(scan(false), std::slice::from_ref(&folder));
+        assert_eq!(scan(true), [folder.join("metadata")]);
+    }
+
+    /// An open Chrome holds its own caches, not what headless runs left, once
+    /// the scan asks for those on their own.
+    #[test]
+    fn headless_leftovers_are_listed_apart_from_an_open_chrome() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let headless = h.join(HEADLESS_CHROME);
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+        for folder in [
+            headless.join("scoped_dir1/Default/Cache"),
+            h.join(CACHES).join("Google/Other"),
+        ] {
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = std::fs::File::create(folder.join("data_0")).unwrap();
+            std::io::Write::write_all(&mut &file, &[1u8; 8192]).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        let chrome = MockChecker::with_running(["Google Chrome"]);
+        let scan = |on: bool, pgrep: i32| {
+            let options = CleanOptions {
+                headless_chrome: on,
+                ..CleanOptions::default()
+            };
+            let runner = MockRunner::new().with_exit(
+                crate::clean::process::PGREP,
+                &["-a", "-f", "--", headless_chrome::HEADLESS_COMMAND_LINE],
+                pgrep,
+                "",
+            );
+            let caches =
+                UserCaches::with_options(&options, Arc::new(runner), SharedStores::default());
+            let ctx = ScanContext::new(None, &chrome);
+            let items = caches.list_home_caches(&ctx, h).unwrap();
+            let paths: Vec<PathBuf> = items.into_iter().map(|item| item.path).collect();
+            (caches, paths, ctx.take_findings())
+        };
+        let google = h.join(CACHES).join("Google");
+        let (off, offered, findings) = scan(false, 1);
+        assert!(offered.is_empty());
+        assert_eq!(findings.held.keys().collect::<Vec<_>>(), [&google]);
+        assert!(!off.is_headless(Some(h), &headless));
+
+        let (on, offered, findings) = scan(true, 1);
+        assert_eq!(offered, std::slice::from_ref(&headless));
+        assert_eq!(
+            findings.held.keys().collect::<Vec<_>>(),
+            [&google.join("Other")]
+        );
+        assert!(on.is_headless(Some(h), &headless));
+        assert!(!on.is_headless(Some(h), &google.join("Other")));
+
+        let (_, offered, findings) = scan(true, 0);
+        assert!(offered.is_empty());
+        assert_eq!(findings.locked[0].path, headless);
+        assert!(!findings.held.contains_key(&headless));
     }
 
     #[test]

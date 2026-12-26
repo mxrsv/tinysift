@@ -664,7 +664,7 @@ extension Theme.Look {
     static func categoryTile(_ id: String) -> Color {
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "agent-versions", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
-                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers"]
+                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data"]
         let index = order.firstIndex(of: id) ?? order.count
         return CategoryTone.all[index % CategoryTone.all.count]
     }
@@ -1068,6 +1068,8 @@ extension Theme.Look {
         static let sheetShadowRadius: CGFloat = 32
         /// The board behind a sheet: black at the board's `dimmed` share.
         static let sheetScrim = Color(white: 0, opacity: dimmed)
+        /// What an onboarding card dims: the board behind it stays readable as a place.
+        static let guideScrim = Color(white: 0, opacity: 0.62)
         static let grabHandle = Color.white.opacity(0.25)
         /// A sheet's card and rows (5% white), a hovered row (8%), a round button (10%, 16% hovered).
         static let row = Color.white.opacity(0.05)

@@ -18,14 +18,15 @@ use std::sync::Arc;
 
 use tiny_core::clean::finder_trash::{Trash, TrashError};
 use tiny_core::clean::native_trash::NativeTrash;
-use tiny_core::processes::working_dir::all_working_directories;
+use tiny_core::processes::working_dir::{all_program_files, all_working_directories};
 use tiny_core::runner::RealRunner;
+use tiny_core::worktrees::history::History;
 use tiny_core::worktrees::repo;
 use tiny_core::worktrees::trash::{
     move_to_trash, Machine, MoveInputs, MoveOutcome, MoveReport, PlannedWorktree, Refusal,
 };
 
-use super::{now, sightings, FfiAgentProcess, FfiWorktreeStatus};
+use super::{sightings, FfiAgentProcess, FfiWorktreeStatus};
 use crate::clean::{protection_error, FfiStopReason};
 use crate::session::CancellationToken;
 use crate::{FfiError, ProgressListener, TinySession};
@@ -38,6 +39,8 @@ pub struct FfiWorktreeMoveItem {
     pub branch: Option<String>,
     /// The full commit ID of `HEAD`.
     pub head: String,
+    /// The size it showed, for the history.
+    pub bytes: Option<u64>,
 }
 
 /// What happened to one worktree.
@@ -89,7 +92,8 @@ impl TinySession {
     /// through `NSFileManager` (`NativeTrash`), then runs `git worktree
     /// prune` for each repository that lost one. Each is checked again right
     /// before it moves, against the branch and commit it was confirmed with;
-    /// a row that changed or became locked stays and says why.
+    /// a row that changed or became locked stays and says why. Each is in
+    /// `clean_history` before it moves, or it stays.
     /// `sessions` are the agent sessions now, read again before each move.
     /// Progress `worktree-moved` names each path as it goes. Takes the gate:
     /// call it off the main thread, only after the user confirmed.
@@ -126,6 +130,7 @@ impl TinySession {
         let store = self.protection_store(&home);
         let policy = store.lease().map_err(protection_error)?;
         let plan = self.consented(items)?;
+        let history = History::for_home(&home);
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let report = move_to_trash(
             &plan,
@@ -135,9 +140,10 @@ impl TinySession {
                 trash,
                 machine,
                 policy: &policy,
+                history: &history,
                 cancel: Some(token.flag()),
                 progress: Some(&on_progress),
-                now: now(),
+                now: self.worktree_now(),
             },
         );
         let moved: HashSet<PathBuf> = report
@@ -177,6 +183,7 @@ impl TinySession {
                     .map(|listed| PlannedWorktree {
                         branch: item.branch.clone(),
                         head: item.head.clone(),
+                        bytes: item.bytes,
                         ..listed.clone()
                     })
                     .ok_or_else(|| invalid("a worktree was not in the last list; list them again"))
@@ -193,6 +200,10 @@ struct LiveMachine {
 impl Machine for LiveMachine {
     fn working_directories(&self) -> Vec<PathBuf> {
         all_working_directories()
+    }
+
+    fn running_programs(&self) -> Vec<PathBuf> {
+        all_program_files()
     }
 
     fn unreadable_session(&self) -> bool {

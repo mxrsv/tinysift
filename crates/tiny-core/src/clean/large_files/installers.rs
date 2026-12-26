@@ -173,6 +173,8 @@ fn installer(
         extracted: None,
         lens: Lens::Installer,
         downloaded_from: None,
+        changed: meta.modified().ok(),
+        package: None,
     })
 }
 

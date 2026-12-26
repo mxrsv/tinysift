@@ -179,8 +179,8 @@ struct BoardToolMenuItem: Identifiable {
 struct BoardToolChips: View {
     let chips: [BoardToolChip]
     let select: (String) -> Void
-    /// The pinned chip: its label and its menu; nil for a sheet with none.
-    var pinned: (label: String, accessibility: String, items: [BoardToolMenuItem])?
+    /// The pinned chips, each with its label and its menu; empty for a sheet with none.
+    var pinned: [BoardToolChipMenu] = []
     /// One gray line after the chips, on their line (Projects' `Sleeping: untouched for 90 days or more`).
     var note: String?
 
@@ -193,31 +193,44 @@ struct BoardToolChips: View {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                     .frame(height: BoardLayout.sheetChip)
             }
-            if let pinned {
-                Menu {
-                    ForEach(pinned.items) { item in
-                        Button { item.run() } label: {
-                            if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: Theme.Space.s1) {
-                        Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                        Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(height: BoardLayout.sheetChip)
-                .background(Theme.Look.Board.button, in: Capsule())
-                .accessibilityLabel(pinned.accessibility)
-                .layoutValue(key: BoardToolChipPinned.self, value: true)
+            if !pinned.isEmpty {
+                HStack(spacing: Theme.Space.s2) { ForEach(pinned) { menu($0) } }
+                    .layoutValue(key: BoardToolChipPinned.self, value: true)
             }
         }
         .accessibilityElement(children: .contain)
     }
+
+    private func menu(_ pinned: BoardToolChipMenu) -> some View {
+        Menu {
+            ForEach(pinned.items) { item in
+                Button { item.run() } label: {
+                    if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                }
+            }
+        } label: {
+            HStack(spacing: Theme.Space.s1) {
+                Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, Theme.Space.s3)
+        .frame(height: BoardLayout.sheetChip)
+        .background(Theme.Look.Board.button, in: Capsule())
+        .accessibilityLabel(pinned.accessibility)
+    }
+}
+
+/// A chip that opens a menu: Large Files' size floor and age.
+struct BoardToolChipMenu: Identifiable {
+    let label: String
+    let accessibility: String
+    let items: [BoardToolMenuItem]
+
+    var id: String { accessibility }
 }
 
 private struct BoardToolChipPinned: LayoutValueKey { static let defaultValue = false }
@@ -791,6 +804,14 @@ struct BoardToolNotice<Actions: View>: View {
     }
 }
 
+/// A footer's second action, drawn as a quiet button before the blue one.
+struct BoardToolSecondAction {
+    let title: String
+    var enabled = true
+    var help = ""
+    let action: () -> Void
+}
+
 /// The footer (D90, D106, D111): over a 1 pt rim, the selection's words (no size; the card holds it) and what else the tool offers
 /// (`Show`, `Clear`), then the System Blue button naming its action and size. A held button says why in the words' place.
 struct BoardToolFooter<Accessories: View>: View {
@@ -799,6 +820,8 @@ struct BoardToolFooter<Accessories: View>: View {
     var enabled = true
     /// The button's tooltip: why it waits, or what it takes.
     var help: String?
+    /// A second action of its own beside the button (Projects' Move Worktrees); nil for none.
+    var second: BoardToolSecondAction?
     /// A key that presses the button (Docker's Scan Again after a removal, ⌘R); nil for none.
     var shortcut: KeyboardShortcut?
     let action: () -> Void
@@ -809,6 +832,9 @@ struct BoardToolFooter<Accessories: View>: View {
             Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
             accessories
             Spacer(minLength: Theme.Space.s4)
+            if let second {
+                BoardSheetButton(title: second.title, action: second.action).disabled(!second.enabled).help(second.help)
+            }
             BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
         }
         .padding(.horizontal, BoardLayout.sheetInset)
@@ -964,6 +990,20 @@ struct BoardRowButton: View {
     static func closesAbove(_ id: String, open: String?, in ids: [String]) -> Bool {
         guard let open, let above = ids.firstIndex(of: open), let here = ids.firstIndex(of: id) else { return false }
         return above < here
+    }
+}
+
+/// Rows inside an open row's details that open one at a time themselves (a project's worktrees, D270): a row clicked here is held against
+/// the one open among them, not against the row around them, which stays open. `ids` are these rows in drawing order.
+struct BoardToolNestedRows<Content: View>: View {
+    let ids: [String]
+    let openRow: String?
+    @ViewBuilder var content: () -> Content
+    @Environment(\.boardToolHold) private var hold
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+            .environment(\.boardToolHold, hold.map { BoardToolHold(places: $0.places, ids: ids, openRow: openRow, pin: $0.pin) })
     }
 }
 

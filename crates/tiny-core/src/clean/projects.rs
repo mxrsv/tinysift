@@ -44,6 +44,18 @@ pub enum ActivitySource {
     Unknown,
 }
 
+/// Why core never ticks an output folder for the user, however long its
+/// project slept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UntickedReason {
+    /// Its files were changed after the install that wrote them.
+    EditedInside,
+    /// Nothing brings it back quickly or exactly.
+    HardToRestore,
+    /// A background job or a linked command may need it.
+    JobMayNeedIt,
+}
+
 /// What made an output folder.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Source {
@@ -71,7 +83,7 @@ pub struct OutputInput {
     /// The process that held the folder at the scan, if any.
     pub in_use_by: Option<String>,
     /// Core found a reason never to tick it for the user.
-    pub unticked: bool,
+    pub unticked: Option<UntickedReason>,
     pub source: Source,
 }
 
@@ -88,8 +100,9 @@ pub struct ProjectOutput {
     /// Why core will not move it, for a kept folder.
     pub kept: Option<String>,
     pub in_use_by: Option<String>,
-    /// Not ticked for the user even while the project sleeps.
-    pub unticked: bool,
+    /// Why it is not ticked for the user even while the project sleeps. `None`
+    /// for a kept folder, which has nothing to tick.
+    pub unticked: Option<UntickedReason>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,7 +176,7 @@ fn build_at(
                     size: 0,
                     kept: Some(why),
                     in_use_by: None,
-                    unticked: true,
+                    unticked: None,
                 },
             ),
             _ => continue,
@@ -382,7 +395,7 @@ mod tests {
             path,
             size,
             in_use_by: None,
-            unticked: false,
+            unticked: None,
             source: Source::BuildFolder,
         }
     }
@@ -587,7 +600,7 @@ mod tests {
             path,
             size,
             in_use_by: None,
-            unticked: false,
+            unticked: None,
             source: Source::DerivedData(workspace.map(Path::to_path_buf)),
         }
     }
@@ -655,7 +668,7 @@ mod tests {
         let root = tempdir("nomanifest");
         let gone = root.join("gone");
         let mut library = output(&gone, "Library", 7);
-        library.unticked = true;
+        library.unticked = Some(UntickedReason::HardToRestore);
         let kept = vec![(root.join("other/dist"), "why".to_string())];
         let runner = MockRunner::new();
         let loose = output(&root.join("scripts"), "__pycache__", 1);
@@ -676,7 +689,10 @@ mod tests {
             (gone.as_path(), 7)
         );
         assert_eq!(projects[0].outputs[0].kind, "Library");
-        assert!(projects[0].outputs[0].unticked);
+        assert_eq!(
+            projects[0].outputs[0].unticked,
+            Some(UntickedReason::HardToRestore)
+        );
         assert!(!projects[0].sleeping);
         let _ = fs::remove_dir_all(&root);
     }

@@ -53,6 +53,8 @@ struct BoardReviewSummary: Equatable {
     let split: [Split]
     /// The whole block for VoiceOver.
     let spoken: String
+    /// `2.8 GB more if you quit Google Chrome`, beside the split; nil when no open app holds a cache back.
+    var more: String?
 
     /// `selectedFigure` is nil while nothing is ticked; `live` is false on a kept scan.
     init(lead: String, figure: String, spokenFigure: String, live: Bool, selectedFigure: String?, groups: [Group], split: [Split]) {
@@ -91,6 +93,8 @@ struct BoardReviewGap: Equatable {
         case partly
         /// macOS keeps Safari's folders private: what else the group holds was read (`SmartCleanCards.needsAccess`).
         case needsAccess
+        /// It offers nothing, and these apps' data could not be read or checked (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         /// Its app is open, so the scan skipped it: the app as the sheet names it, and core's process name for Quit.
         case held(app: String, process: String)
         case failed
@@ -100,8 +104,9 @@ struct BoardReviewGap: Equatable {
             case .unread: 0
             case .partly: 1
             case .needsAccess: 2
-            case .held: 3
-            case .failed: 4
+            case .leftOut: 3
+            case .held: 4
+            case .failed: 5
             }
         }
 
@@ -110,6 +115,7 @@ struct BoardReviewGap: Equatable {
             case .unread: "Could not be read"
             case .partly: "Part of it could not be read"
             case .needsAccess: SmartCleanEmptyCard.Reason.needsAccessText
+            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
             case .held(let app, _): "Quit \(app), then scan again"
             case .failed: "Scan failed"
             }
@@ -178,6 +184,12 @@ struct BoardReviewEmptySection: Equatable, Identifiable {
     let groups: [Group]
     var id: Reason { reason }
     var title: String { reason.rawValue }
+
+    /// The section without the group `id`; nil when nothing else is in it.
+    func without(_ id: String) -> BoardReviewEmptySection? {
+        let left = groups.filter { $0.id != id }
+        return left.isEmpty ? nil : BoardReviewEmptySection(reason: reason, groups: left)
+    }
 
     /// One section per reason that has a group, each keeping the order given.
     static func make(_ groups: [(id: String, name: String, reason: Reason)]) -> [BoardReviewEmptySection] {

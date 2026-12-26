@@ -32,17 +32,19 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   agents-sheet-session-popover board-session-popover-worst
   board board-first-scan board-first-scan-ask board-scanning board-cleaning board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
-  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-result-unread board-empty-trash
+  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
+  board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-review-items board-review-items-worst board-review-items-models board-review-build-output
   board-result board-result-clean board-result-trash board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-disk-held board-edit board-edit-reset
-  board-review-from-disk board-review-folder board-disk-after-clean board-result-stayed-open
+  board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
-  board-large-files-more board-large-files-from-disk
+  board-large-files-more board-large-files-from-disk board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
   board-projects-worktrees-off board-projects-never board-projects-scanning board-projects-empty board-projects-failed board-projects-more
+  board-projects-move board-projects-moved board-projects-empty-trash board-clean-history board-projects-reasons
   board-docker board-docker-removing board-docker-done board-docker-not-running board-docker-first board-docker-empty board-docker-failed
   board-docker-more
   board-login-items board-login-items-undo board-login-items-pending board-login-items-locked board-login-items-reading
@@ -56,6 +58,9 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-applications-uninstall-running board-applications-uninstall-named board-applications-uninstalled board-applications-report board-applications-leftovers
   board-processes board-processes-memory board-processes-detail board-processes-detail-memory board-processes-session board-processes-fold
   board-processes-refused board-processes-ended board-processes-first board-processes-unavailable board-processes-nomatch board-processes-worst)
-SCENE_GROUPS=(search settings popover blocks board)
+# The onboarding cards; the last card's three buttons also at the smallest window.
+ONBOARDING_SCENES=(onboarding-welcome onboarding-scan onboarding-clean onboarding-access onboarding-access-reopen
+  onboarding-access-reopen-1024 onboarding-access-note onboarding-welcome-glass)
+SCENE_GROUPS=(search settings popover blocks board onboarding)
 ALL_SCENES=("${SEARCH_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}"
-  "${BOARD_SCENES[@]}")
+  "${BOARD_SCENES[@]}" "${ONBOARDING_SCENES[@]}")

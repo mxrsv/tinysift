@@ -358,6 +358,13 @@ fn a_running_browser_keeps_its_folders_and_not_the_others() {
         assert!(!path.contains("/Google/Chrome/"), "Chrome leaked: {path}");
         assert!(!path.contains("/Firefox/"), "Firefox leaked: {path}");
     }
+    let held = ctx.take_findings().held;
+    for app in ["Google Chrome", "firefox"] {
+        assert!(held.values().any(|name| name == app), "{app}: {held:?}");
+    }
+    assert!(held
+        .keys()
+        .all(|path| !path.starts_with(home.join(BRAVE_CACHES))));
     assert!(items
         .iter()
         .any(|i| i.path.ends_with("Default/Cache") && i.path.starts_with(home.join(BRAVE_CACHES))));
