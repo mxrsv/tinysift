@@ -235,7 +235,7 @@ fn changed_since(installed: i64, folder: &Path, path: &Path, meta: &Metadata) ->
         && !parts.any(|part| part.starts_with('.'))
 }
 
-/// `recheck_idle`'s half of the edit guard, for a `node_modules` offered as Safe.
+/// `recheck_idle`'s half of the edit guard, for a `node_modules` that had none at the scan.
 pub(crate) fn refuse_if_edited(folder: &Path) -> std::result::Result<(), String> {
     let Some(installed) = installed_at(folder) else {
         return Ok(());

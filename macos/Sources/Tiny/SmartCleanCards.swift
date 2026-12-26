@@ -321,10 +321,11 @@ enum SmartCleanCards {
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
-        let taken = categories.flatMap(\.candidates).filter { recent.contains($0.id) }
+        // Project Output may take another folder of the same project.
+        let taken = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) }
         let changed = SmartCleanBuildOutputSwitch.isOn ? Set(taken.filter(CleanState.comesBackChanged).map { projectFolder(of: $0.path) }) : []
         var bytes: [String: UInt64] = [:]
-        for item in taken where !changed.contains(projectFolder(of: item.path)) {
+        for item in taken where recent.contains(item.id) && !changed.contains(projectFolder(of: item.path)) {
             bytes[projectName(of: item.path), default: 0] += item.sizeBytes
         }
         guard !bytes.isEmpty else { return nil }

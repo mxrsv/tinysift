@@ -253,8 +253,9 @@ executor asks `recheck_idle`, which judges the project again by the same rule (`
 and skips it with "its project was used since the scan"
 ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
 lasts the whole run, so a project is judged once however many of its folders go. Other Review build
-output, of a project in use or outside git that the user ticked on purpose, is not judged again. The
-scan itself still has no age: sizes and the Review sheet's idle days are the scan's.
+output, of a project in use or outside git that the user ticked on purpose, is not judged again. A
+virtualenv with no package list is, without `quiet_worktrees`, only refused while a process works
+beside it. The scan itself still has no age: sizes and the Review sheet's idle days are the scan's.
 
 ## Mapping actions
 

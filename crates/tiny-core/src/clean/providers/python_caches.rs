@@ -110,7 +110,8 @@ impl CleanProvider for PythonCaches {
         let idle = item.offered_as_idle();
         let unlisted = item.evidence.contains(&Evidence::HardToRestore);
         if unlisted && !(idle && self.quiet) {
-            // Listed with no idle project behind it: only its use now counts.
+            // No manifest says when its project was last used: only its use
+            // now counts, except under the rule that asks its own file.
             return refuse_if_worked_in(Project::holding(folder));
         }
         // Without a package list its own file stands in, as in the scan.

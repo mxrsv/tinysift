@@ -190,8 +190,8 @@ import TinyEngine
         try check(clean.selection.isEmpty, "as every group's does: \(clean.selection.sorted())")
     }
 
-    /// Beside `universe`: 1,000 MB no build gives back as it was, in an idle project and outside git, and 5,000 MB of it in a project in use
-    /// that holds 10 MB a build does.
+    /// Beside `universe`: 1,000 MB no build gives back as it was, in an idle project and outside git, and 5,000 MB of it in a project in use;
+    /// the first and the last of those projects also hold a folder in Recent Projects without a mark.
     private static func withHardToGetBack() -> [FfiCleanCategory] {
         var categories = universe()
         categories[0].candidates += [
@@ -199,7 +199,11 @@ import TinyEngine
             T.candidate("nm-edited", risk: .review, size: 200 * mb, path: "/u/w/edited/node_modules", evidence: [.notGitRepo, .editedInside]),
             T.candidate("nm-busy-hard", risk: .review, size: 5_000 * mb, path: "/u/w/unlocked/node_modules", evidence: [.workedIn, .hardToRestore]),
         ]
-        categories[1].candidates.append(T.candidate("pc-unlocked", risk: .review, size: 10 * mb, path: "/u/w/unlocked/__pycache__", evidence: [.workedIn]))
+        // A virtualenv waits longer than the folders beside it.
+        categories[1].candidates += [
+            T.candidate("pc-unlocked", risk: .review, size: 10 * mb, path: "/u/w/unlocked/__pycache__", evidence: [.workedIn]),
+            T.candidate("pc-hard", risk: .review, size: 5 * mb, path: "/u/w/hard/.venv", evidence: [.lastActivity(at: 0), .venvMarker]),
+        ]
         return categories
     }
 
@@ -214,7 +218,7 @@ import TinyEngine
         try check(items.parts.map(\.title) == ["Merged or idle", "Not in git", "Hard to get back"], "three lines: \(items.parts.map(\.title))")
         try check(items.parts.map(\.figure) == [3_040, 1_500, 1_000].map { CleanCopy.bytes($0 * mb) }, "their figures: \(items.parts.map(\.figure))")
         let figures = layout(clean).cards.filter { $0.id != "user-caches" }.map(\.availableBytes)
-        try check(figures == [5_540 * mb, 25_070 * mb], "it moves from Recent Projects to Project Output once idle: \(figures)")
+        try check(figures == [5_540 * mb, 25_075 * mb], "it moves from Recent Projects to Project Output once idle: \(figures)")
         for _ in 1 ... 2 { clean.toggle(card: "out") }
         for _ in 1 ... 2 { BoardReview.tickAll(in: clean) }
         try check(clean.selection == start, "neither the group nor Select all takes it: \(clean.selection.sorted())")
@@ -222,16 +226,21 @@ import TinyEngine
         try check(clean.selection == start.union(["nm-hard", "nm-edited"]), "its line does: \(clean.selection.sorted())")
         BoardReviewItems.toggle(items.parts[2], in: clean)
         clean.toggle(card: "recent")
-        try check(clean.selection == start.union(["nm-busy", "pc-busy", "pc-unlocked"]), "Recent Projects leaves its own out: \(clean.selection.sorted())")
+        try check(clean.selection == start.union(["nm-busy", "pc-busy", "pc-unlocked", "pc-hard"]), "Recent Projects leaves its own out: \(clean.selection.sorted())")
         let note = {
             let basis = clean.cachedHeadroomBasis
             return SmartCleanCards.rebuildNote(for: SmartCleanCards.make(clean: clean, basis: basis).selection, basis: basis, categories: clean.categories)
         }
+        clean.toggle(candidate: "pc-hard")
         try check(note() == "busy and unlocked rebuild on their next install or build.", "both come back: \(note() ?? "none")")
         clean.toggle(candidate: "nm-busy-hard")
         try check(note() == "busy rebuilds on its next install or build.", "a project that loses more than a build brings back is not named: \(note() ?? "none")")
         for id in ["nm-busy", "pc-busy"] { clean.toggle(candidate: id) }
         try check(clean.selection.contains("nm-busy-hard") && note() == nil, "nor when it is all there is: \(note() ?? "none")")
+        for id in ["nm-busy-hard", "pc-unlocked", "pc-hard"] { clean.toggle(candidate: id) }
+        try check(note() == "hard rebuilds on its next install or build.", "one with a folder in each group: \(note() ?? "none")")
+        clean.toggle(candidate: "nm-hard")
+        try check(note() == nil, "is not named once Project Output takes the other: \(note() ?? "none")")
         try check(review(clean).rows.first { $0.id == "out" }?.pill == "Next build restores it", "the approved picture's words")
         var only = withHardToGetBack()
         for index in only.indices { only[index].candidates.removeAll { !["nm-hard", "nm-edited"].contains($0.id) } }

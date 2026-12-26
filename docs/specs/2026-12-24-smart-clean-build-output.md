@@ -90,7 +90,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 
 - Never offered, as today: a folder holding a file git tracks, or a program keypair.
 - Right before each item listed as idle goes, `recheck_idle` judges the project again by the same rule, the working processes included. What
-  the person ticked under `Not in git` or in Recent Projects goes as ticked, a virtualenv apart, whose project no process may work in. One that is in
+  the person ticked under `Not in git` or in Recent Projects goes as ticked, but a virtualenv not when a process started working beside it since. One that is in
   use again is skipped with "its project was used since the scan" and shows under Stayed.
 - Cancel and recovery: as every Smart Clean. A stopped run keeps what went before the stop.
 - States:
