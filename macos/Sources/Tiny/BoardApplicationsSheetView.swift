@@ -30,6 +30,8 @@ struct BoardApplicationsSheetView: View {
     var openAutomation: () -> Void = {}
     /// What an Empty Trash pressed here freed, while its line stands.
     var freed: BoardTrashFreedLine?
+    /// The job the Leftovers scan waits for (`AppState.leftoversHold`).
+    var leftoversHold: BoardHold?
     /// A scene's row drawn as under the pointer (a bundle path); the running app never sets it.
     var pointed: String?
 
@@ -77,6 +79,7 @@ struct BoardApplicationsSheetView: View {
             if let line = sheet.line { resultLine(line) }
             segments
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
+                .boardHold(leftoversHold)
         }
     }
 
@@ -516,7 +519,8 @@ struct BoardApplicationsSheetHost: View {
                                            },
                                            emptyTrashHeld: state.emptyTrashHeld,
                                            openAutomation: { _ = state.permissions.openSystemSettings(.finderAutomation) },
-                                           freed: state.trashFreedLine(on: .applications))
+                                           freed: state.trashFreedLine(on: .applications),
+                                           leftoversHold: state.leftoversHold)
             }
         }
         .scanEndsTrashFreed(state, scanning: state.leftovers.isScanning)

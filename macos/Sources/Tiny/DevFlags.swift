@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case leftovers = "TinyDevLeftovers"
     /// The Empty Trash step after a clean and the names in its confirmation (`EmptyTrashSwitch`).
     case emptyTrashStep = "TinyDevEmptyTrashStep"
+    /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
+    case waitingStates = "TinyDevWaitingStates"
     /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
@@ -57,6 +59,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .emptyTrashStep: "Empty Trash Step"
+        case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
         case .scanInSheet: "Scan in the Sheet"
