@@ -70,6 +70,8 @@ pub enum LockReason {
     DriveDisconnected { drive: String },
     /// Chrome runs without a window.
     HeadlessChromeRunning,
+    /// A program in it runs.
+    PackageRunning,
     /// Something in it changed less than a day ago.
     UsedRecently,
     /// A safety check gave no answer.

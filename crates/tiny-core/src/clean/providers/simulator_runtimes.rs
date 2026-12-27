@@ -38,6 +38,7 @@ use super::{run_tool, CleanProvider, DesktopTool};
 use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
 const ID: &str = "simulator-runtimes";
@@ -158,6 +159,20 @@ struct DeviceSets {
 }
 
 impl DeviceSets {
+    /// How many devices of `runtime` were used before, those of Previews and
+    /// parallel testing included; `None` when a set could not be read, or
+    /// when one of them is not plainly shut down, so may be running.
+    fn idle_users(&self, runtime: &str) -> Option<u64> {
+        let sets = self.in_use.as_ref()?;
+        let others = || sets.iter().flat_map(|set| set.of(runtime));
+        let default = self.default.of(runtime);
+        let shut = |device: &DeviceEntry| device.state.as_deref() == Some("Shutdown");
+        (default.iter().all(shut) && others().all(shut)).then(|| {
+            let used = default.iter().filter(|device| device.ever_used());
+            (used.count() + others().count()) as u64
+        })
+    }
+
     fn uses(&self, runtime: &str) -> bool {
         let default = self.default.of(runtime);
         match &self.in_use {
@@ -170,13 +185,24 @@ impl DeviceSets {
     }
 }
 
-/// Images (by UUID) that are Ready, deletable, the only image for their
-/// runtime identifier and used by no device set.
-fn orphans(
+/// One image to offer, with the devices that use it: 0 for one no device set
+/// uses.
+struct Offered {
+    uuid: String,
+    image: RuntimeImage,
+    users: u64,
+    unused: bool,
+}
+
+/// Images that are Ready, deletable, the only image for their runtime
+/// identifier and used by no device set; with `used`, also those whose devices
+/// are all shut down.
+fn offered(
     runtimes: BTreeMap<String, RuntimeImage>,
     devices: &DeviceSets,
     now: SystemTime,
-) -> Vec<(String, RuntimeImage)> {
+    used: bool,
+) -> Vec<Offered> {
     let mut images_per_runtime: BTreeMap<String, usize> = BTreeMap::new();
     for image in runtimes.values() {
         *images_per_runtime
@@ -184,9 +210,7 @@ fn orphans(
             .or_default() += 1;
     }
     let unused = |image: &RuntimeImage| {
-        images_per_runtime.get(&image.runtime_identifier) == Some(&1)
-            && no_recent_use(image.last_used_at.as_ref(), now)
-            && !devices.uses(&image.runtime_identifier)
+        no_recent_use(image.last_used_at.as_ref(), now) && !devices.uses(&image.runtime_identifier)
     };
     runtimes
         .into_iter()
@@ -194,7 +218,22 @@ fn orphans(
             is_udid(uuid)
                 && image.state.as_deref() == Some("Ready")
                 && image.deletable == Some(true)
-                && unused(image)
+                && images_per_runtime.get(&image.runtime_identifier) == Some(&1)
+        })
+        .filter_map(|(uuid, image)| {
+            let unused = unused(&image);
+            let users = if unused {
+                Some(0)
+            } else {
+                used.then(|| devices.idle_users(&image.runtime_identifier))
+                    .flatten()
+            }?;
+            Some(Offered {
+                uuid,
+                image,
+                users,
+                unused,
+            })
         })
         .collect()
 }
@@ -266,7 +305,10 @@ pub struct SimulatorRuntimes {
     coresimulator: PathBuf,
     installed_at: fn(&Path) -> Option<SystemTime>,
     now: fn() -> SystemTime,
-    /// `check_item`'s last join: when it ran and the unused image UUIDs.
+    /// Runtimes a simulator uses are offered too
+    /// (`CleanOptions::used_simulator_runtimes`).
+    used: bool,
+    /// `check_item`'s last join: when it ran and the image UUIDs on offer.
     recheck: Mutex<Option<(Instant, Vec<String>)>>,
 }
 
@@ -277,7 +319,15 @@ impl SimulatorRuntimes {
             coresimulator: PathBuf::from(CORESIMULATOR),
             installed_at: installed,
             now: SystemTime::now,
+            used: false,
             recheck: Mutex::new(None),
+        }
+    }
+
+    pub fn with_options(opts: &CleanOptions, runner: Arc<dyn CommandRunner>) -> Self {
+        Self {
+            used: opts.used_simulator_runtimes,
+            ..Self::with_runner(runner)
         }
     }
 
@@ -313,13 +363,16 @@ impl SimulatorRuntimes {
             .map_err(|e| engine_error!("unexpected xcrun {} output: {e}", args.join(" ")))
     }
 
-    /// The unused images, and whether every device set was read; without
+    /// The images on offer, and whether every device set was read; without
     /// that the stricter rule picked them, and none is ticked ahead.
-    fn unused_runtimes(&self) -> Result<(Vec<(String, RuntimeImage)>, bool)> {
+    fn on_offer(&self) -> Result<(Vec<Offered>, bool)> {
         let runtimes = self.simctl_json(RUNTIME_ARGS)?;
         let sets = self.device_sets()?;
         let now = (self.now)();
-        Ok((orphans(runtimes, &sets, now), sets.in_use.is_some()))
+        Ok((
+            offered(runtimes, &sets, now, self.used),
+            sets.in_use.is_some(),
+        ))
     }
 }
 
@@ -335,6 +388,9 @@ impl CleanProvider for SimulatorRuntimes {
         LABEL
     }
     fn inclusion_reason(&self) -> String {
+        if self.used {
+            return "Simulator runtimes with no simulator running, per xcrun simctl; the simulators that use one stop working until Xcode downloads it again".into();
+        }
         "Simulator runtimes no simulator was ever started on and no Xcode Previews or test device uses, per xcrun simctl; Xcode downloads them again when needed"
             .into()
     }
@@ -352,8 +408,14 @@ impl CleanProvider for SimulatorRuntimes {
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let mut items = Vec::new();
         let now = (self.now)();
-        let (unused, every_set_read) = self.unused_runtimes()?;
-        for (uuid, image) in unused {
+        let (offered, every_set_read) = self.on_offer()?;
+        for Offered {
+            uuid,
+            image,
+            users,
+            unused,
+        } in offered
+        {
             let path = placeholder(&uuid);
             // simctl's figure, not the blocks deleting would free.
             ctx.note_size_upper_bound(&path);
@@ -364,48 +426,54 @@ impl CleanProvider for SimulatorRuntimes {
                     .and_then(|p| (self.installed_at)(Path::new(p))),
                 image.last_used_at.as_ref().and_then(used_at),
             );
+            let mut evidence = vec![Evidence::SimulatorRuntime {
+                identifier: image.runtime_identifier,
+                version: image.version.unwrap_or_default(),
+                build: image.build.unwrap_or_default(),
+            }];
+            if users > 0 {
+                evidence.push(Evidence::SimulatorsUse { count: users });
+            }
             items.push(CleanItem {
                 category_id: ID.to_string(),
                 category_label: LABEL.to_string(),
                 path,
                 size: image.size_bytes.unwrap_or(0),
-                risk: if every_set_read {
+                risk: if every_set_read && unused {
                     risk_by_age(installed, now)
                 } else {
                     RiskLevel::Review
                 },
-                evidence: vec![Evidence::SimulatorRuntime {
-                    identifier: image.runtime_identifier,
-                    version: image.version.unwrap_or_default(),
-                    build: image.build.unwrap_or_default(),
-                }],
+                evidence,
             });
         }
         Ok(items)
     }
     /// The join again, right before the delete: a device created since the
-    /// scan keeps its runtime. One join serves every runtime checked within
-    /// [`RECHECK_FRESH`].
+    /// scan keeps an unused runtime, and one started since keeps a used one.
+    /// One join serves every runtime checked within [`RECHECK_FRESH`].
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let uuid = placeholder_uuid(path).ok_or(NOT_A_RUNTIME)?;
         let mut recheck = self.recheck.lock().unwrap_or_else(|e| e.into_inner());
         let fresh = recheck
             .as_ref()
             .filter(|(at, _)| at.elapsed() < RECHECK_FRESH)
-            .map(|(_, unused)| unused.clone());
-        let unused = match fresh {
-            Some(unused) => unused,
+            .map(|(_, offered)| offered.clone());
+        let offered = match fresh {
+            Some(offered) => offered,
             None => {
-                let (unused, _) = self
-                    .unused_runtimes()
+                let (offered, _) = self
+                    .on_offer()
                     .map_err(|e| format!("could not check simulator runtimes again: {e}"))?;
-                let unused: Vec<String> = unused.into_iter().map(|(image, _)| image).collect();
-                *recheck = Some((Instant::now(), unused.clone()));
-                unused
+                let offered: Vec<String> = offered.into_iter().map(|o| o.uuid).collect();
+                *recheck = Some((Instant::now(), offered.clone()));
+                offered
             }
         };
-        if unused.iter().any(|image| image == uuid) {
+        if offered.iter().any(|image| image == uuid) {
             Ok(())
+        } else if self.used {
+            Err("a simulator uses it now, or it is gone".into())
         } else {
             Err("no longer an unused simulator runtime".into())
         }
@@ -554,9 +622,9 @@ mod tests {
             default: serde_json::from_str(&devices_json()).unwrap(),
             in_use: None,
         };
-        let unused: Vec<String> = orphans(runtimes, &devices, SystemTime::now())
+        let unused: Vec<String> = super::offered(runtimes, &devices, SystemTime::now(), false)
             .into_iter()
-            .map(|(uuid, _)| uuid)
+            .map(|offered| offered.uuid)
             .collect();
         assert!(!unused.contains(&POINT_RELEASE.to_string()));
         assert!(!unused.contains(&WITH_DEVICES.to_string()));
@@ -1018,6 +1086,75 @@ mod tests {
         p.installed_at = old;
         let items = p.discover(&ScanContext::unchecked()).unwrap();
         assert!(items.iter().all(|i| i.risk == RiskLevel::Safe));
+    }
+
+    /// iOS 26.4 has a default device that was used; `runner` as the desktop scans.
+    fn with_used(runner: MockRunner) -> SimulatorRuntimes {
+        let opts = CleanOptions {
+            used_simulator_runtimes: true,
+            ..Default::default()
+        };
+        SimulatorRuntimes::with_options(&opts, Arc::new(runner))
+    }
+
+    #[test]
+    fn a_used_runtime_is_offered_as_review_with_its_simulators_only_when_asked_for() {
+        let mut p = with_used(with_sets(Some(EMPTY_SET), Some(EMPTY_SET)));
+        p.installed_at = |_| Some(SystemTime::UNIX_EPOCH);
+        let items = p.discover(&ScanContext::unchecked()).unwrap();
+        let used = items
+            .iter()
+            .find(|i| i.path == placeholder(POINT_RELEASE))
+            .unwrap();
+        assert_eq!(used.risk, RiskLevel::Review, "never ticked for its age");
+        assert!(used
+            .evidence
+            .contains(&Evidence::SimulatorsUse { count: 1 }));
+        let unused = items
+            .iter()
+            .find(|i| i.path == placeholder(ORPHAN))
+            .unwrap();
+        assert_eq!(unused.risk, RiskLevel::Safe);
+        assert_eq!(unused.evidence.len(), 1);
+        for kept in [TWIN_A, TWIN_B, NOT_DELETABLE, DELETING] {
+            assert!(!items.iter().any(|i| i.path == placeholder(kept)), "{kept}");
+        }
+        assert!(p.check_item(&placeholder(POINT_RELEASE)).is_ok());
+        let (narrow, _) = provider(with_sets(Some(EMPTY_SET), Some(EMPTY_SET)));
+        assert!(narrow.check_item(&placeholder(POINT_RELEASE)).is_err());
+    }
+
+    #[test]
+    fn a_runtime_with_a_simulator_that_may_run_or_an_unread_set_is_kept() {
+        let base = never_booted_devices_json();
+        let used = r#""state": "Shutdown", "dataPathSize": 393863168"#;
+        for now in [
+            r#""state": "Booted", "dataPathSize": 393863168"#,
+            r#""state": "Shutting Down", "dataPathSize": 393863168"#,
+            r#""dataPathSize": 393863168"#,
+        ] {
+            let devices = base.replacen(used, now, 1);
+            assert_ne!(devices, base);
+            let p = with_used(
+                MockRunner::new()
+                    .with_exit(XCRUN, RUNTIME_ARGS, 0, &runtime_json())
+                    .with_exit(XCRUN, LIST_ARGS, 0, &devices)
+                    .with_exit(XCRUN, PREVIEWS_ARGS, 0, EMPTY_SET)
+                    .with_exit(XCRUN, TESTING_ARGS, 0, EMPTY_SET),
+            );
+            assert!(p.check_item(&placeholder(POINT_RELEASE)).is_err(), "{now}");
+        }
+        let testing = format!(
+            r#"{{"devices": {{"{RT}.iOS-26-4": [{{"udid": "6F1C0E52-7A0B-4C1D-9E2F-3A4B5C6D7E91", "state": "Booted"}}]}}}}"#
+        );
+        for runner in [
+            with_sets(Some(EMPTY_SET), Some(&testing)),
+            with_sets(None, Some(EMPTY_SET)),
+        ] {
+            assert!(with_used(runner)
+                .check_item(&placeholder(POINT_RELEASE))
+                .is_err());
+        }
     }
 
     #[test]
