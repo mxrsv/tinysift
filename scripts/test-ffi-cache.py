@@ -41,7 +41,8 @@ RUSTC = '#!/bin/bash\nprintf "rustc %s\\nhost: %s\\n" "${FIXTURE_RUST:-1.99.0}" 
 LIPO = r'''#!/bin/bash
 set -euo pipefail
 if [ "$1" = -create ]; then cat "$2" <(echo) "$3" <(echo) > "$5.joined"; mv "$5.joined" "$5"; exit 0; fi
-[ "$2 $3 $4" = "-verify_arch arm64 x86_64" ] && [ "$(grep -c . "$1")" = 2 ]
+# Like the lipo in Xcode 27.3, it takes one processor per check.
+[ $# = 3 ] && [ "$2" = -verify_arch ] && { [ "$3" = arm64 ] || [ "$3" = x86_64 ]; } && [ "$(grep -c . "$1")" = 2 ]
 '''
 
 
