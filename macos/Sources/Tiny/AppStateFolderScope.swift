@@ -41,6 +41,8 @@ extension AppState {
         folderClean.scanFinished = { [weak self] in self?.clean.scanFinished() }
         folderClean.runRemoved = { [weak self] in self?.clean.runRemoved() }
         folderClean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
+        folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         shareWrites(of: folderClean)
         nameTrashedWorktrees(in: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)

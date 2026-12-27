@@ -27,7 +27,8 @@ import TinyEngine
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         let categories = [
-            T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b")]),
+            T.category("rebuilt", risk: .review, candidates: [T.candidate("r-safe", path: "/c/a"), T.candidate("r-review", risk: .review, path: "/c/b"),
+                                                              T.candidate("r-unclaimed", path: "/c/release", evidence: [.owningAppUnknown])]),
             T.category("build", risk: .review, candidates: [T.candidate("b-idle", path: "/p/idle/target"),
                                                             T.candidate("b-active", risk: .review, path: "/p/active/target"),
                                                             T.candidate("b-hard", risk: .review, path: "/p/game/Library", evidence: [.hardToRestore]),
@@ -43,7 +44,7 @@ import TinyEngine
         await engine.useCategories(categories)
         await clean.scan()?.value
         try check(clean.selection == ["r-safe", "r-review", "b-idle", "b-active", "p-ok"],
-                  "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row or a private-looking item")
+                  "Rebuilt automatically ticks Review items too; build output every project, active ones too; never Your files, the Trash row, a private-looking item or a cache no app claims")
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories)
         try check(CleanState.preselected(discovery, held: ["r-review"]) == ["r-safe", "b-idle", "b-active", "p-ok"], "a held item is never preselected")
         try check(CleanState.preselected(discovery, held: ["b-idle"]) == ["r-safe", "r-review", "b-active", "p-ok"], "a held idle project is not ticked either")
@@ -53,6 +54,10 @@ import TinyEngine
         let hard = T.candidate("b", risk: .review, evidence: [.hardToRestore])
         try check(CleanState.needsMoreCare(T.candidate("b", risk: .review, evidence: [.hardToRestore, .jobMayNeedIt]), than: hard), "one mark does not stand for another")
         try check(!CleanState.needsMoreCare(hard, than: hard), "the same mark keeps the tick")
+        let unclaimed = T.candidate("b", risk: .review, evidence: [.owningAppUnknown])
+        try check(CleanState.needsMoreCare(unclaimed, than: ticked) && !CleanState.needsMoreCare(unclaimed, than: unclaimed),
+                  "a scan's tick is not carried onto a cache whose app is gone, and one made on an unclaimed cache stays")
+        try check(clean.clickAdds(categories[0]) == ["r-safe", "r-review"], "a click on the row leaves the unclaimed cache out")
         try check(CleanState.comesBackChanged(hard) && !CleanState.comesBackChanged(T.candidate("b", evidence: [.jobMayNeedIt])),
                   "only what no tool restores as it was drops \"make these again\"")
     }
@@ -156,8 +161,9 @@ import TinyEngine
         guard clean.canConfirmPreview, let preview = clean.preview else { throw CheckFailure(message: "preview") }
         try check(Set(preview.items.map(\.candidateId)) == clean.selection, "the preview is of the whole default selection, the runtime too")
         guard let copy = clean.requestMove() else { throw CheckFailure(message: "confirmation") }
-        try check(!copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background."),
-                  "a runtime comes back only by hand, so the confirmation says macOS removes it: \(copy.message)")
+        try check(!copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background.")
+                  && copy.message.contains("You install these again yourself: simulator runtimes (Xcode Settings)."),
+                  "a runtime comes back only by hand, so the confirmation says macOS removes it and where to get it: \(copy.message)")
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         let executed = await engine.executed
         try check(executed == [preview.previewId], "confirm runs exactly the previewed selection, the runtime included")
@@ -207,7 +213,8 @@ import TinyEngine
         guard let fresh = clean.preview, let presented = shown.first else { throw CheckFailure(message: "fresh preview and dialog") }
         try check(fresh.previewId != stale && presented.id == fresh.previewId && shown.count == 1
                   && presented.copy == CleanCopy.confirmation(fresh, emptiesTrash: clean.previewEmptiesTrash, split: clean.selectionSplit,
-                                                              rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain)),
+                                                              rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain),
+                                                              byHand: CleanCopy.installedAgain(["simulator-runtimes"])),
                   "the dialog copy and its ID come from the fresh preview")
         try check(clean.finishConfirmation(false, previewId: presented.id) == nil, "cancel runs nothing")
         var executed = await engine.executed

@@ -172,8 +172,10 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     /// "of 1.86 GB" when partly ticked (SL5); nil otherwise.
     let of: String?
     let check: ListCheck
-    /// Projects in use (`SmartCleanCard.isInUse`): Select all neither ticks nor waits for them.
+    /// Projects in use (`SmartCleanCard.isInUse`).
     let isInUse: Bool
+    /// Select all neither ticks nor waits for the group: projects in use, or nothing but caches no app claims (`SmartCleanCard.isUnclaimed`).
+    let skipsSelectAll: Bool
     /// Where a click on the group stands (`SmartCleanCard.Click`).
     let groupClick: SmartCleanCard.Click
     /// Everything Select all would tick of it is ticked.
@@ -202,6 +204,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         family = card.family
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
         isInUse = card.isInUse
+        skipsSelectAll = card.isInUse || card.isUnclaimed
         groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
@@ -211,8 +214,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
         value = CleanFigure.sizeText(part ? card.selectedBytes : card.availableBytes)
         mark = part ? card.selected.mark : card.available.mark
-        figure = card.mark == .mixed ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
-        of = card.mark == .mixed ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
+        figure = card.isPart ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
+        of = card.isPart ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
         check = switch card.mark {
         case .on: .on
         case .off: .off
@@ -253,13 +256,13 @@ struct SmartCleanRefreshResults: Equatable {
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// Something is listed that a click on its group ticks, projects in use apart, so Select all has something to tick.
-    var offersSelectAll: Bool { rows.contains { !$0.isInUse && $0.groupClick != .nothing } }
+    /// Something Select all may tick is listed: a group it does not skip (`skipsSelectAll`) that its own click ticks something of.
+    var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when all it takes is ticked (every group but projects in use, less `Not in git`), off when nothing is ticked,
+    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `Not in git`), off when nothing is ticked,
     /// mixed otherwise.
     var allCheck: ListCheck {
-        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.isDone }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.isDone }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -358,14 +361,15 @@ extension SmartCleanRefreshResults {
     }
 
     /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
-    /// (`fill(card:)`). Projects in use and `Not in git` are only ever cleared by it.
+    /// (`fill(card:)`). Projects in use, `Not in git` and a group of nothing but caches no app claims
+    /// (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
         for row in rows {
             if clearing {
                 if row.check != .off { clean.toggle(card: row.id) }
-            } else if !row.isInUse, !row.isDone {
+            } else if !row.skipsSelectAll, !row.isDone {
                 clean.fill(card: row.id)
             }
         }
@@ -449,12 +453,15 @@ struct SmartCleanSelectedToClean: Equatable {
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
         let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
             [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
+                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.notMadeAgain.contains(categoryOf[$0.id] ?? "")
         }
+        let left = clean.protection.heldIDs.union(clean.goneIDs)
+        let taken = Set(categories.filter { $0.candidates.contains { removal.candidateIDs.contains($0.id) && !left.contains($0.id) } }.map(\.id))
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
-        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll, models: models)
+        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
+                                      byHand: CleanCopy.installedAgain(taken), models: models)
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review
@@ -481,6 +488,7 @@ struct SmartCleanSelectedToClean: Equatable {
         if line.hasSuffix("can’t be put back.") { return .warning(line) }
         let symbol = switch line {
         case CleanCopy.rebuildsAgain: "arrow.clockwise"
+        case _ where line.hasPrefix(CleanCopy.installedAgainOpening): "arrow.down.circle"
         case CleanCopy.emptyTrashReach: "macwindow"
         case CleanCopy.passwordPrompt: "lock"
         case _ where line.hasSuffix("next install or build."): "arrow.clockwise"

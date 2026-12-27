@@ -39,6 +39,8 @@ struct BoardLargeFilesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
     var kept: KeptList?
     /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
@@ -85,7 +87,9 @@ struct BoardLargeFilesSheetView: View {
                         .disabled(files.isWorking).help(FolderScopeCopy.clearHelp)
                 }
             }
-            if let result = BoardLargeFilesSheet.Result.of(files, finder: finder) { resultLine(result) }
+            let result = BoardLargeFilesSheet.Result.of(files, finder: finder)
+            if let freed { freed }
+            if let result { resultLine(result) }
             if listed, !files.unreadableFolders.isEmpty { unreadNotice }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -465,6 +469,7 @@ struct BoardLargeFilesSheetHost: View {
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         freed: state.trashFreedLine(on: .largeFiles),
                                          kept: state.keptList(.largeFiles, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                          actions: actions(files))
@@ -473,6 +478,7 @@ struct BoardLargeFilesSheetHost: View {
                     .id(ObjectIdentifier(files))
             }
         }
+        .scanEndsTrashFreed(state, scanning: files.isScanning)
         // R9: the Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: files.lastMove?.moved) { if files.lastMove != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }
@@ -492,7 +498,9 @@ struct BoardLargeFilesSheetHost: View {
             scanFolder: { state.pickFolder(for: .largeFiles) },
             wholeHome: { state.leaveLargeFilesFolder() },
             move: { LargeFilesPageActions.requestMove(files) },
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { files.noteEmptyTrashRefused() }) { files.dismissMove() } },
+            emptyTrash: {
+                state.emptyTrashAfterLargeFilesMove(on: .largeFiles, refused: { files.noteEmptyTrashRefused() }) { files.trashEmptiedHere() }
+            },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 files.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

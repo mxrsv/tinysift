@@ -47,6 +47,7 @@ import TinyEngine
             try await CleanStageTests.run()
             try await CleanHeroCopyTests.run()
             try await CleanCatalogTests.run()
+            try await DefaultTicksTests.run()
             try await CleanModelTests.run()
             try await CleanCardModelTests.run()
             try await CleanScopeTests.run()
@@ -109,6 +110,8 @@ import TinyEngine
             try await BoardReviewTests.run()
             try await BoardReviewItemsTests.run()
             try await BoardResultTests.run()
+            try await EmptyTrashStepTests.run()
+            try await EmptyTrashToolsTests.run()
             try await BoardLargeFilesSheetTests.run()
             try await BoardDuplicatesSheetTests.run()
             try await BoardProjectsSheetTests.run()
@@ -182,6 +185,7 @@ import TinyEngine
             // End of look v2 region overview
             // Look v2 region settings
             try LookSettingsTests.run()
+            try MainWindowTabTests.run()
             // End of look v2 region settings
             // Look v2 region large-files
             try await LargeFilesFilterTests.run()

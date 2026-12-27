@@ -34,7 +34,7 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
-| S1 | "Follow the board, keep the sidebar." Settings takes the board's colours, layers and type; it keeps a left sidebar like System Settings, because nine and more sections need navigation. Dark first. | Settings draws `Theme.Look.Board` tokens; a sidebar lists the sections; no light appearance in this spec. | AC2, AC3 |
+| S1 | (Amended on 2026-12-26 by D282 of the [board spec](2026-12-13-widget-board.md), behind `SettingsTabSwitch`: Settings is a tab of the main window.) "Follow the board, keep the sidebar." Settings takes the board's colours, layers and type; it keeps a left sidebar like System Settings, because nine and more sections need navigation. Dark first. | Settings draws `Theme.Look.Board` tokens; a sidebar lists the sections; no light appearance in this spec. | AC2, AC3 |
 | S2 | Settings ships behind `WidgetBoardSwitch`, with the board: turning the board on turns the new Settings on; one cut-over. | With the switch off, Settings is unchanged. | AC1 |
 | S3 | "Scan automatically" moves into Settings › Clean, with its level, and gains a custom interval. | Settings › Clean holds the schedule, hour, power rule and the `scheduledScan` alert level; choices include every day, every week, every 2 weeks and every month. | AC4 |
 | S4 | Export and Import settings to a file. | Settings › General has Export… and Import…; see [Export and import](#export-and-import). | AC5 |

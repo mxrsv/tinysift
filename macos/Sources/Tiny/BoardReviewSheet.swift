@@ -908,8 +908,7 @@ struct BoardReviewSheetHost: View {
                 }
             },
             scheduleSettings: {
-                SettingsRoute.shared.section = .clean
-                openSettings()
+                state.showSettings(.clean) { openSettings() }
             }
         )
     }
