@@ -29,7 +29,7 @@ struct ConfirmDialogCard: View {
     /// The most rows drawn at full height; a longer list scrolls in a frame that high.
     static let rowsShown = 5
     static let rowsHeight: CGFloat = 260
-    /// Over the boxes of `sections`, or between a box to tick and the open apps, there is room for less.
+    /// Over the boxes of `sections`, or over the open apps' list, there is room for less.
     static let rowsShownOverSections = 2
     static let rowsHeightOverSections: CGFloat = 140
     static let openTrash = "Open Trash in Finder"
@@ -138,13 +138,13 @@ struct ConfirmDialogCard: View {
     /// The most apps drawn at full height. A longer list scrolls in a frame that cuts its sixth row, so that it is seen to go on.
     static let appsShown = 6
     static let appsHeight: CGFloat = 238
-    /// Under `rows`, which may be as tall as that themselves, the card has room for two apps and the cut third.
+    /// Under `rows` the card has room for two apps and the cut third.
     static let appsUnderRows = 2
     static let appsUnderRowsHeight: CGFloat = 108
 
     private var appsAreShown: Bool { showsApps ?? copy.appsOpen }
-    /// The ticked box's files and the open apps are both listed.
-    private var isCrowded: Bool { offered.tick != nil && isTicked && !copy.apps.isEmpty && appsAreShown }
+    /// What goes and the open apps are both listed.
+    private var isCrowded: Bool { !copy.rows.isEmpty && !copy.apps.isEmpty && appsAreShown }
 
     /// One quiet line for the open apps the action leaves alone; its Show lists them, a long list scrolling, without a bar.
     private var apps: some View {
@@ -208,7 +208,7 @@ struct ConfirmDialogCard: View {
             if let size = app.size {
                 Text(verbatim: size).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()
             }
-            rowButton(app.button) { respond(.closeApp(app.id)) }.help(app.spoken).accessibilityLabel(app.spoken)
+            rowButton(app.button) { respond(.closeApp(app.id, unticked: offered.tick != nil && !isTicked)) }.help(app.spoken).accessibilityLabel(app.spoken)
         }
         .padding(.vertical, Theme.Space.s2)
         .accessibilityElement(children: .contain)

@@ -53,7 +53,8 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
 3. **Confirmation.** Smart Clean's own, `Clean 6.7 GB?`, has one quiet line for what it leaves alone, `6 open apps skipped · 1.3 GB`, with
    `Show`. Clean runs at once and leaves them alone. Show lists each app with its groups, its size and `Quit…`; past six the list scrolls, its last row cut.
    Emptying the Trash alone says nothing of open apps. The box that deletes files for good stands above the line and keeps it; closing an
-   app from Show confirms nothing, ticked or not.
+   app from Show confirms nothing, ticked or not. A box the person unticked comes back unticked, whatever Settings says; one ticked by hand
+   starts from Settings again, since a tick holds for one confirmation.
    The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
    nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
    alone, and what the other still holds after that comes back as its own row. When a scan found nothing to tick that confirmation cannot

@@ -169,7 +169,8 @@ extension ActionRequest {
 enum ConfirmResponse: Equatable {
     case cancel, confirm, confirmTicked
     /// The button of one of the copy's `apps`: the action does not run, and that app is asked to close.
-    case closeApp(String)
+    /// `unticked`: the dialog's box was there and off, so one that comes back starts it off.
+    case closeApp(String, unticked: Bool)
 }
 
 /// Tiny's own confirmation, in place of `NSAlert`: `ConfirmDialogCard` centred over the scrim in a panel that covers the

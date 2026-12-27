@@ -491,7 +491,7 @@ extension AppState {
         }
         BoardReviewClean.request(clean: folder?.clean ?? clean, busy: actions.isRunning, folder: folder?.display,
                                  navigation: cleanNavigation, permissions: permissions, ask: back?.ask ?? boardCleanAsk(),
-                                 deletingForGood: settings.startsDeletingForGood,
+                                 deletingForGood: settings.startsDeletingForGood && back?.unticked != true,
                                  started: { [weak self] confirmed in
                                      if folder == nil { self?.boardCleanStarted(confirmed) }
                                  }, present: shown)
@@ -520,16 +520,17 @@ extension AppState {
         }
         ConfirmDialog.present(named, on: window) { [weak self, weak window] response in
             ConfirmDialog.answer(response, ticked: { if let tick = copy.tick { clean.deleteForGood(tick.ids, previewId: previewId) } }, finish: decide)
-            guard case .closeApp(let id) = response, let app = apps.first(where: { $0.id == id }) else { return }
-            self?.boardCloseHeld(app.line, in: clean, asksAgain: true, over: window)
+            guard case .closeApp(let id, let unticked) = response, let app = apps.first(where: { $0.id == id }) else { return }
+            self?.boardCloseHeld(app.line, in: clean, asksAgain: true, unticked: unticked, over: window)
         }
     }
 
     /// Quits or stops the app behind `line`, through the app's one confirmation, then scans only what it held. `asksAgain`: it came from
     /// Clean's confirmation, which comes back with a fresh preview, unless the person left the sheet, pressed Cancel or stopped the scan.
-    /// `window` is the one that confirmation covered. Of several processes in one line only the app itself is asked: what another still
-    /// holds after it stays held, and has its own row then.
-    func boardCloseHeld(_ line: SmartCleanHeldCaches.Line, in clean: CleanState, asksAgain: Bool = false, over window: NSWindow? = nil) {
+    /// `window` is the one that confirmation covered, `unticked` how it left the box to delete for good. Of several processes in one line
+    /// only the app itself is asked: what another still holds after it stays held, and has its own row then.
+    func boardCloseHeld(_ line: SmartCleanHeldCaches.Line, in clean: CleanState, asksAgain: Bool = false, unticked: Bool = false,
+                        over window: NSWindow? = nil) {
         // Stop takes core's gate alone, as a write does: another feature's scan holds it up.
         if line.working == nil, line.action == .stop, let scan = clean.scanElsewhere() {
             actions.post(ActionNotice(tone: .warning, text: ActionCopy.waitsForScan(scan)))
@@ -567,7 +568,8 @@ extension AppState {
                 ? SmartCleanHeldCaches.freed(by: line.held.processes, before: before, now: clean.categories, ticked: clean.selection) : 0
             boardRequestClean(back: BoardCleanBack(
                 ask: ask, window: window, added: SmartCleanHeldCaches.added(from: line.held.app, bytes: added),
-                note: end == .notClosed ? SmartCleanHeldCaches.stayedOpen(line.held.app, refused) : nil))
+                note: end == .notClosed ? SmartCleanHeldCaches.stayedOpen(line.held.app, refused) : nil,
+                unticked: unticked))
         })
         if started == nil { ask?.end() }
     }
@@ -748,4 +750,6 @@ struct BoardCleanBack {
     weak var window: NSWindow?
     let added: String?
     let note: String?
+    /// The box to delete for good stood unticked: the setting does not tick it again.
+    var unticked = false
 }

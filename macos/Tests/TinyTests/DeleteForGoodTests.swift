@@ -62,6 +62,11 @@ import TinyEngine
         try check(tick.ids == ["dl-1", "dl-2"] && tick.rows.map(\.title) == ["film.mov", "disk.dmg"], "every file by name, largest first: \(tick.rows)")
         try check(tick.label.contains(CleanCopy.bytes(4 * gb).replacingOccurrences(of: " ", with: "\u{00A0}")), "the box says how much: \(tick.label)")
         try check(tick.startsOn, "the setting ticks it ahead")
+        var again: ConfirmationCopy?
+        state.boardRequestClean(present: { _, copy, _, decide in again = copy; decide(false) },
+                                back: BoardCleanBack(ask: CleanAsk(), window: nil, added: nil, note: nil, unticked: true))
+        try await Step.until { again != nil }
+        try check(again?.tick?.startsOn == false, "a dialog that comes back after an app was closed keeps the box the person unticked")
         try check(!shown.isDestructive && shown.title.hasPrefix("Move "), "unticked, today's words: \(shown.title)")
         let ticked = shown.ticked
         try check(ticked.isDestructive && ticked.title.hasPrefix("Clean ") && ticked.message.contains("can’t be put back")

@@ -197,7 +197,7 @@ import TinyEngine
         try check(ticked.title == "t" && ticked.apps == asked.apps && ticked.appsLine == asked.appsLine && ticked.added == "Added"
                   && ticked.appsNote == "Still open", "ticking the box to delete for good keeps the open apps: \(ticked)")
         for (response, runs, forGood) in [(ConfirmResponse.cancel, false, false), (.confirm, true, false), (.confirmTicked, true, true),
-                                          (.closeApp("Google Chrome"), false, false)] {
+                                          (.closeApp("Google Chrome", unticked: false), false, false)] {
             var ran: Bool?, told = false
             ConfirmDialog.answer(response, ticked: { told = true }, finish: { ran = $0 })
             try check(ran == runs && told == forGood, "only the action's own button cleans: \(response)")
