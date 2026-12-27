@@ -16,8 +16,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
-    /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
-    case leftovers = "TinyDevLeftovers"
     /// The Empty Trash step after a clean and the names in its confirmation (`EmptyTrashSwitch`).
     case emptyTrashStep = "TinyDevEmptyTrashStep"
     /// The tick on Smart Clean's confirmation that deletes your files for good (`DeleteForGoodSwitch`).
@@ -63,7 +61,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
-        case .leftovers: "Leftovers of Removed Apps"
         case .emptyTrashStep: "Empty Trash Step"
         case .deleteForGood: "Delete for Good Tick"
         case .waitingStates: "Waiting States"

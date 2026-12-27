@@ -445,7 +445,7 @@ final class AppState {
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
-    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`).
+    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list.
     let leftovers: LeftoversState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.

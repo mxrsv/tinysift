@@ -234,7 +234,7 @@ Updates**. **Scan When Done** leaves its scan to start by itself once that ends;
 drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects,
 Browsers and Docker can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
 
-In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
+Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
 be in use, with the reason: other apps of the same maker are installed, or only a folder's name is known. Those can be opened in Finder,
 never moved. Tick an app and **Move to Trash…** moves everything it left,
@@ -244,7 +244,7 @@ only with Full Disk Access, and without it nothing can be moved. An app on a dri
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
-Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
+In development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
 projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
 size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
 the places it leaves out.

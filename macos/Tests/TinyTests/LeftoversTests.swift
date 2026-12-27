@@ -11,7 +11,7 @@ import TinyEngine
         try await stopEndsTheScanAndNoneFollows()
         try await aFailureWaitsForAPress()
         try await aClosedSheetForgetsTheList()
-        try await theListIsBehindItsSwitch()
+        try await theSheetOffersTheList()
         try await aRunningScanHoldsWritesElsewhere()
         try theWordsOfARow()
         try await nothingStartsTickedAndAHeldAppNeverIs()
@@ -133,8 +133,6 @@ import TinyEngine
     }
 
     private static func aSheetThatGoesDuringAMoveLosesNothing() async throws {
-        defer { LeftoversSwitch.override = nil }
-        LeftoversSwitch.override = true
         try await withGuard { actions, marker in
             @MainActor func sheet(_ leftovers: LeftoversState) -> BoardApplicationsSheet {
                 BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
@@ -244,8 +242,7 @@ import TinyEngine
         try check(running.phase == .idle && running.needsScan, "a scan nobody waits for ends, and the next sheet starts its own")
     }
 
-    private static func theListIsBehindItsSwitch() async throws {
-        defer { LeftoversSwitch.override = nil }
+    private static func theSheetOffersTheList() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
@@ -253,10 +250,8 @@ import TinyEngine
         let sheet = BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                            cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                            leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })
+        try check(sheet.offersLeftovers && sheet.shownLeftovers == nil, "the sheet offers the list and starts on the installed apps")
         sheet.segment = .leftovers
-        LeftoversSwitch.override = false
-        try check(!sheet.offersLeftovers && sheet.shownLeftovers == nil, "a release has no Leftovers list")
-        LeftoversSwitch.override = true
         try check(sheet.shownLeftovers === leftovers && sheet.count(.leftovers) == nil && sheet.count(.installed) == nil, "no count before a list")
         await leftovers.scan()?.value
         await sheet.uninstall.list()?.value

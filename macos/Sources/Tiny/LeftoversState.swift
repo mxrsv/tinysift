@@ -2,14 +2,6 @@ import Foundation
 import Observation
 import TinyEngine
 
-/// Whether the Applications sheet has its Leftovers list: on in development and canary builds, where the Develop menu turns it off and
-/// on; off in a release until the owner says it is on. Checks set `override`.
-enum LeftoversSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.leftovers) }
-}
-
 /// What the Leftovers list asks of core. `Engine` conforms; fixtures and checks stand in.
 protocol LeftoversEngine: Sendable {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps
