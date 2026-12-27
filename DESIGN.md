@@ -940,7 +940,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
   `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
-  way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture, over a line saying that each Clean also sends the space it freed and where that turns off; its two buttons are
+  way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture, over a line saying that each Clean sends the space it freed either way, until turned off in Settings; its two buttons are
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.

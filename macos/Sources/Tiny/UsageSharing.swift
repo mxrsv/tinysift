@@ -206,7 +206,7 @@ enum UsageSharingCopy {
     /// The card's short list; `once` and `monthly` name every signal.
     static let sentShort = ["Sharing is on", "Full Disk Access is on", "First scan and Clean", "A Clean on another day", "Opened in weeks 2 and 5", "1, 2 or 5 Cleans a month"]
     /// The cleaned total is not part of this choice (`CleanStatsReporter`, on by default): Not Now must not read as nothing sent.
-    static let sentApart = "Each Clean also sends the space it freed. Settings › General turns that off."
+    static let sentApart = "Either way, each Clean sends the space it freed, until turned off in Settings."
     static let never = ["File names or paths", "App names", "An ID for your Mac", "Your name or email"]
 
     static let listTitle = "What is sent"
