@@ -42,6 +42,9 @@ struct BoardResultSheetView: View {
     @State private var copied: Set<CleanFailureGroup.Kind> = []
     /// Causes whose paths are open inside their row (D156); a scene opens one through `opening`.
     @State private var opened: Set<CleanFailureGroup.Kind>
+    /// The freed figure's count runs since then; nil once it has ended, and when it does not play.
+    @State private var countStart: Date?
+    @Environment(\.playsEntryMotion) private var playsEntryMotion
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Whether a Stayed path is still there: one gone since the run says `Gone` and offers no Show in Finder. Scenes pass their own.
@@ -82,6 +85,8 @@ struct BoardResultSheetView: View {
             if let left = result.left { leftRow(left) }
         }
         .accessibilityElement(children: .contain)
+        .onAppear(perform: startCount)
+        .task(id: countStart) { await endCount() }
     }
 
     // MARK: Header
@@ -106,7 +111,7 @@ struct BoardResultSheetView: View {
     private var parts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
             if payoff {
-                BoardResultPayoff(result: result, run: run, showDisk: actions.showDisk)
+                BoardResultPayoff(result: result, startedAt: countStart, showDisk: actions.showDisk)
             } else {
                 figures
             }
@@ -218,6 +223,17 @@ struct BoardResultSheetView: View {
                 }
             }
         }
+    }
+
+    private func startCount() {
+        guard payoff, BoardResultCount.takes(run), BoardMotionSwitch.isOn, playsEntryMotion, !reduceMotion else { return }
+        countStart = .now
+    }
+
+    private func endCount() async {
+        guard countStart != nil else { return }
+        try? await Task.sleep(for: .seconds(BoardResultCount.waits + BoardResultCount.lasts))
+        if !Task.isCancelled { countStart = nil }
     }
 
     private func toggle(_ id: CleanFailureGroup.Kind) {

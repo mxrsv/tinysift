@@ -82,7 +82,9 @@ import TinyEngine
         try check(mid.title == "Scanning Brave" && mid.figure == "2 of 3" && mid.words == "browsers", "\(mid)")
         try check(abs((mid.share ?? 0) - 1.0 / 3) < 0.001, "one is read: \(mid)")
         let start = BoardToolScan.browsers(found: [], reading: nil)
-        try check(start.figure == nil && start.share == 0, "\(start)")
+        try check(start.figure == nil && start.share == nil, "\(start)")
+        let unlisted = BoardToolScan.browsers(found: found, reading: "Vivaldi")
+        try check(unlisted.title == "Scanning Vivaldi" && unlisted.figure == nil && unlisted.share == nil && unlisted.words == BoardToolScan.countless, "\(unlisted)")
     }
 
     private static func unwrap(_ disk: BoardResultDisk?) throws -> BoardResultDisk {

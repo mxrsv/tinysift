@@ -28,6 +28,8 @@ struct BoardToolScan: Equatable {
     static let checkedWords = "items checked"
     static let filesWords = "files checked"
     static let browsersWords = "browsers"
+    /// Core reads a browser the list does not hold (installed since, or the list failed), so there is no "2 of 3" and no bar.
+    static let countless = "Reading its caches"
 
     /// What Projects' scan has found so far, and how many of its kinds of build output it has read.
     @MainActor static func projects(_ projects: ProjectsState) -> BoardToolScan {
@@ -83,7 +85,7 @@ struct BoardToolScan: Equatable {
     static func browsers(found: [BrowserFound], reading: String?) -> BoardToolScan {
         let index = reading.flatMap { name in found.firstIndex { $0.name == name } }
         return BoardToolScan(symbol: AppState.Screen.browsers.icon, title: reading.map { "Scanning \($0)" } ?? "Scanning browsers",
-                             figure: index.map { "\($0 + 1) of \(found.count)" }, words: index == nil ? starting : browsersWords,
-                             share: index.map { Double($0) / Double(max(found.count, 1)) } ?? 0)
+                             figure: index.map { "\($0 + 1) of \(found.count)" }, words: index != nil ? browsersWords : reading == nil ? starting : countless,
+                             share: index.map { Double($0) / Double(max(found.count, 1)) })
     }
 }

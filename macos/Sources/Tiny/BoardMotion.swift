@@ -39,7 +39,8 @@ private struct BoardPressFace: View {
     var body: some View {
         configuration.label
             // `.plain`, the style with the switch off, dims a disabled label by itself; a style of one's own does not.
-            .opacity(enabled ? 1 : Theme.Look.Board.dimmed)
+            // Under reduced motion nothing scales, so a press dims instead.
+            .opacity(!enabled ? Theme.Look.Board.dimmed : configuration.isPressed && reduceMotion ? Theme.Look.Board.dimmedFigure : 1)
             .environment(\.boardPressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed && !reduceMotion ? Theme.Motion.pressScale : 1)
             .animation(BoardMotion.quick(reduceMotion), value: configuration.isPressed)

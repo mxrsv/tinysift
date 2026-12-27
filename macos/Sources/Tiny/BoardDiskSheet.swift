@@ -126,9 +126,9 @@ struct BoardDiskSheetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     aboveList
-                    content
+                    // One view to fade: the rows are new ones after a level change, so each alone would never see it.
+                    VStack(alignment: .leading, spacing: 0) { content }.boardLevelFade(sheet.level)
                 }
-                .boardLevelFade(sheet.level)
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
                 .lookTableScroll(rows: rowCount)
