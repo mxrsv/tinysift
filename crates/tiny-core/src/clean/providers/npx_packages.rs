@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::ai_models::trash_instead_of_delete;
 use super::dev_caches::tool_path;
 use super::{execute_per_item, home, CleanProvider};
 use crate::clean::fs_safe::{dir_size_newest_checked, is_dir_safe, list_children};
@@ -210,7 +211,7 @@ impl CleanProvider for NpxPackages {
         }
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
+        execute_per_item(items, trash_instead_of_delete(action), ID)
     }
 }
 

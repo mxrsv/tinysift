@@ -141,7 +141,7 @@ along. Those overlapping selections are retained and explained in the final repo
   MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live. `npx-packages` lists those, one
   folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
-  package again the next time you ask for it.
+  package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the

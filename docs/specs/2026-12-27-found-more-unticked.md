@@ -74,6 +74,8 @@ is listed beside the rest and stays unticked.
 - An npx tool that renames its process may be offered while it runs. It waits for a tick and goes to the Trash.
 - With the switch off again, a scan ticks unavailable simulators as a release does, those a deleted system left behind included.
 - An `.npm` folder that is a link is listed but refused when cleaned.
+- With only an unticked pnpm store and open apps' caches left, a relaunch says there is nothing to clean until the next scan.
+- Clearing with Select all and pressing it again does not tick a simulator system the scan had ticked.
 - A simulator system's size is `simctl`'s, the most deleting it frees; the total counts it as is.
 
 ## Acceptance criteria

@@ -270,9 +270,10 @@ actor FakeCleanEngine: CleanEngine {
             let category = categories.first { $0.candidates.contains { $0.id == item.id } }!
             let permanent = switch category.desktopAction {
             case .emptyTrash, .requestRemoval, .removeWithTool, .deleteAsAdministrator: true
-            // Models go to the Trash in both modes, as core's `trash_in_every_mode` says (AM5).
+            // Models, installers and npx packages go to the Trash in both modes, as core's `trash_in_every_mode` says (AM5).
             case .moveToTrash: mode == .permanent && (category.section == .rebuilt || category.section == .buildOutput)
-                && !CleanModelNames.categories.contains(category.id) && !CleanState.isUnclaimed(item)
+                && !CleanModelNames.categories.contains(category.id) && !CleanCatalog.trashInEveryMode.contains(category.id)
+                && !CleanState.isUnclaimed(item)
             case .reportOnly: false
             }
             if category.desktopAction == .requestRemoval { requested += item.sizeBytes }

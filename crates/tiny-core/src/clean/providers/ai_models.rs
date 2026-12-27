@@ -23,8 +23,8 @@ fn file_name(path: &Path) -> Option<&str> {
 }
 
 /// The CLI's hard delete moves a model to the Trash too, as the desktop's
-/// Permanent mode does (`trash_in_every_mode`, AM5).
-fn trash_instead_of_delete(action: ExecAction) -> ExecAction {
+/// Permanent mode does (`trash_in_every_mode`, AM5); so does it an npx package.
+pub(super) fn trash_instead_of_delete(action: ExecAction) -> ExecAction {
     match action {
         ExecAction::HardDelete => ExecAction::Trash,
         other => other,
