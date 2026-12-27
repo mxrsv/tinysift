@@ -147,7 +147,10 @@ struct BoardTile: View {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
-        .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        .overlay {
+            shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1)
+                .animation(BoardMotion.quick(reduceMotion), value: rimLit)
+        }
         .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .overlay {
             shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
@@ -463,6 +466,7 @@ private struct BoardTileGraphic: View {
 struct BoardBar: View {
     let share: Double
     var projected = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -470,6 +474,7 @@ struct BoardBar: View {
                 Capsule().fill(Theme.Look.Board.tileTrack).frame(height: BoardLayout.bar)
                 let end = geometry.size.width * min(max(share, 0), 1)
                 Capsule().fill(Theme.Look.Board.value).frame(width: end, height: BoardLayout.bar)
+                    .animation(BoardMotion.base(reduceMotion), value: share)
                 if projected {
                     // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
                     Theme.Look.Board.warning.frame(width: 2, height: BoardLayout.bar + 4)

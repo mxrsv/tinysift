@@ -1089,6 +1089,9 @@ extension Theme.Look {
         static let rowHover = Color.white.opacity(0.08)
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
+        /// Over the blue button under the pointer and while pressed (D299): darker, so its white label only gains contrast.
+        static let actionHoverShade = Color.black.opacity(0.10)
+        static let actionPressedShade = Color.black.opacity(0.20)
         /// An item's tile on the Startup disk sheet (D293): one tone per kind; macOS's own data, a plain folder and a file share slate.
         static func diskTile(_ mark: BoardDiskSheet.Mark) -> Color {
             switch mark {

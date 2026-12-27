@@ -325,4 +325,6 @@ enum BoardLayout {
     static let sheetBarGap: CGFloat = 1
     /// The Result sheet's rule between two of the run's figures: 24 pt tall, standing on their baseline (render "Sift — Result Sheet").
     static let resultDivider: CGFloat = 24
+    /// The Result sheet's disk bar (D297).
+    static let resultBar: CGFloat = 8
 }

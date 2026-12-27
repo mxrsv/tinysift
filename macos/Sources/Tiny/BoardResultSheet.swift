@@ -35,17 +35,20 @@ struct BoardResultSheetView: View {
     var star: GitHubStar?
     /// What macOS says of Full Disk Access now, for the unread line.
     var access = UnreadAccess.unknown
+    /// The run the sheet reports; its freed figure counts up the first time it shows (D299).
+    var run: UUID?
     var actions = Actions()
     /// Causes whose command was copied: their action now reads Scan Again, as Done's does.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
     /// Causes whose paths are open inside their row (D156); a scene opens one through `opening`.
     @State private var opened: Set<CleanFailureGroup.Kind>
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Whether a Stayed path is still there: one gone since the run says `Gone` and offers no Show in Finder. Scenes pass their own.
     var exists: (String) -> Bool = { Finder.existing($0) != nil }
 
     init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
-         access: UnreadAccess = .unknown,
+         access: UnreadAccess = .unknown, run: UUID? = nil,
          opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
          actions: Actions = Actions()) {
         self.result = result
@@ -54,6 +57,7 @@ struct BoardResultSheetView: View {
         self.blocked = blocked
         self.star = star
         self.access = access
+        self.run = run
         self.actions = actions
         _opened = State(initialValue: opening)
     }
@@ -101,8 +105,12 @@ struct BoardResultSheetView: View {
 
     private var parts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
-            figures
-            if result.freeLine != nil || !result.notes.isEmpty { facts }
+            if payoff {
+                BoardResultPayoff(result: result, run: run, showDisk: actions.showDisk)
+            } else {
+                figures
+            }
+            if showsFreeLine || !result.notes.isEmpty { facts }
             if let step = result.trashStep { trashStep(step) }
             if !result.stayed.isEmpty { stayed }
             if result.asksStar, let star { BoardStarInvite(model: star) }
@@ -111,6 +119,12 @@ struct BoardResultSheetView: View {
         .padding(.bottom, BoardLayout.sheetInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// A run that freed something leads with it, large (D297). One that only moved or left things keeps the figures' row.
+    private var payoff: Bool { ResultDiskSwitch.isOn && result.leadIsCleanable }
+
+    /// The bar says the free space itself.
+    private var showsFreeLine: Bool { result.freeLine != nil && !(payoff && result.disk != nil) }
 
     /// The run's figures on one baseline, the lead first and larger (D72, D76): green only when it is what was freed.
     private var figures: some View {
@@ -167,7 +181,7 @@ struct BoardResultSheetView: View {
     /// Free now, then Done's facts in its words: why core stopped the run, a removal a tool finishes later, macOS holding space.
     private var facts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            if let free = result.freeLine {
+            if showsFreeLine, let free = result.freeLine {
                 // A caption in plain digits (build line (9)), then Show Disk in Empty Trash's face (D155, build line (8)).
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                     Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
@@ -207,7 +221,9 @@ struct BoardResultSheetView: View {
     }
 
     private func toggle(_ id: CleanFailureGroup.Kind) {
-        if opened.contains(id) { opened.remove(id) } else { opened.insert(id) }
+        withAnimation(BoardMotion.base(reduceMotion)) {
+            if opened.contains(id) { opened.remove(id) } else { opened.insert(id) }
+        }
     }
 
     private func act(_ row: BoardResult.Stayed, _ action: CleanFailureGroup.Action) {
@@ -289,7 +305,8 @@ struct BoardResultSheetHost: View {
                 BoardSheetFrame(close: close, hugsContent: true) {
                     BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
                                          blocked: state.clean.scanBlockedReason, star: .shared,
-                                         access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), actions: actions)
+                                         access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), run: state.clean.reportRun,
+                                         actions: actions)
                 }
             } else {
                 Color.clear.onAppear { state.boardDrop(.result) }

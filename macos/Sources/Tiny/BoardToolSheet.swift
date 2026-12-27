@@ -28,6 +28,8 @@ struct BoardToolHeader<Extras: View>: View {
     let caption: String
     /// A scan runs: Stop takes Scan Again's place.
     var scanning = false
+    /// The body holds the running scan's Stop (`BoardToolScanView`), so the header has none.
+    var stopsInBody = false
     /// No scan button: the body already holds the sheet's one start (a sheet never scanned).
     var offersScan = true
     /// Scan Again is the sheet's one next step (a kept list), so it takes the blue.
@@ -66,7 +68,7 @@ struct BoardToolHeader<Extras: View>: View {
         } buttons: {
             extras
             if scanning {
-                BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
+                if !stopsInBody { BoardSheetButton(title: "Stop", action: stop).help("Stop the scan") }
             } else if offersScan {
                 BoardScanAgainButton(title: "Scan Again", held: scanHeld, leads: scanLeads, scan: scanAgain)
             }
@@ -987,6 +989,7 @@ struct BoardRowButton: View {
     var symbol: String?
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -999,8 +1002,9 @@ struct BoardRowButton: View {
             .frame(height: BoardLayout.rowButton)
             .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
             .contentShape(Capsule())
+            .animation(BoardMotion.quick(reduceMotion), value: hovering)
         }
-        .buttonStyle(.handPlain)
+        .buttonStyle(.boardButton)
         .onHover { hovering = $0 }
     }
 }

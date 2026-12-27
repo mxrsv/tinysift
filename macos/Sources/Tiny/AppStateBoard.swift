@@ -583,8 +583,9 @@ extension AppState {
         let record = clean.runRecorder.current
         // Free now is the recorder's latest reading after the run (right after it, then once it settles), so the sheet never opens on
         // the reading from before; the disk's own reading only when the recorder has none after the run.
-        let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
-        let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
+        let disk = CleanDiskReading(storage.diskCapacity)
+        let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : disk?.free
+        let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: disk?.capacity)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
                                 unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
                                 trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,

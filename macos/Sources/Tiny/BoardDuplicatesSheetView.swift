@@ -57,7 +57,7 @@ struct BoardDuplicatesSheetView: View {
     var body: some View {
         let sheet = BoardDuplicatesSheet.make(page: page, folder: folder, now: now, saved: saved, held: heldBy)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: sheet.caption, scanning: page.isScanning,
+            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: sheet.caption, scanning: page.isScanning, stopsInBody: scansInBody,
                             offersScan: page.phase != .notScanned || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
@@ -90,11 +90,16 @@ struct BoardDuplicatesSheetView: View {
                 BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
                                   picture: .file)
             } else {
-                BoardSheetCentred { message }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .duplicates(page, folder: folder), stop: stopClicked) } else { message }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
+
+    /// The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { ToolScanSwitch.isOn && page.isScanning && !BoardDuplicatesSheet.lists(page) && shownKept == nil }
 
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {

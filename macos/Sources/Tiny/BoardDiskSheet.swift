@@ -128,6 +128,7 @@ struct BoardDiskSheetView: View {
                     aboveList
                     content
                 }
+                .boardLevelFade(sheet.level)
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
                 .lookTableScroll(rows: rowCount)
@@ -664,6 +665,7 @@ struct BoardSheetButton: View {
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
         self.title = title
@@ -711,8 +713,9 @@ struct BoardSheetButton: View {
             .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
             .background(hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
             .contentShape(Capsule())
+            .animation(BoardMotion.quick(reduceMotion), value: hovering)
         }
-        .buttonStyle(.handPlain)
+        .buttonStyle(.boardButton)
         .onHover { hovering = $0 }
         .accessibilityLabel(label ?? title ?? "")
     }
@@ -746,17 +749,12 @@ struct BoardScheduleButton: View {
 struct BoardActionButton: View {
     let title: String
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.onFill).lineLimit(1).fixedSize()
-                .padding(.horizontal, Theme.Space.s4)
-                .frame(height: BoardLayout.sheetButton)
-                .background(Theme.Look.Board.action.opacity(enabled ? 1 : Theme.Look.Board.dimmed), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.handPlain)
+        Button(action: action) { BoardActionFace(title: title, hovering: hovering) }
+            .buttonStyle(.boardButton)
+            .onHover { hovering = $0 }
     }
 }
 

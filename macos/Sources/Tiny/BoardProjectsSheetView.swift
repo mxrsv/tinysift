@@ -53,13 +53,15 @@ struct BoardProjectsSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    /// The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { ToolScanSwitch.isOn && projects.isScanning && !listed && shownKept == nil }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
+            BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning, stopsInBody: scansInBody,
                             offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
@@ -83,7 +85,9 @@ struct BoardProjectsSheetView: View {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
                                   picture: .folder)
             } else {
-                BoardSheetCentred { message }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .projects(projects), stop: stopClicked) } else { message }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.selectedProject?.root)
@@ -367,7 +371,7 @@ struct BoardProjectsSheetView: View {
 
     // MARK: No list
 
-    /// Never scanned (what it looks at, read-only, with Start Scan: D94), scanning in words alone since core reports no count (D153),
+    /// Never scanned (what it looks at, read-only, with Start Scan: D94), scanning in words alone (D153) while `ToolScanSwitch` is off,
     /// failed, and nothing found, in the Projects page's words.
     @ViewBuilder private var message: some View {
         switch projects.phase {

@@ -127,7 +127,10 @@ extension Theme {
     enum Motion {
         static func ease(_ duration: Double) -> Animation { .timingCurve(0.22, 0.8, 0.24, 1, duration: duration) }
         static let quick = ease(0.2)
-        static let base = ease(0.35)
+        static let base = ease(baseSeconds)
+        /// `ease` and `base` apart, for a keyframe, which takes no `Animation`.
+        static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.22, y: 0.8), endControlPoint: UnitPoint(x: 0.24, y: 1))
+        static let baseSeconds = 0.35
         static let slow = ease(0.6)
         /// A panel entering or leaving: `slow`, or a `base` crossfade when the system asks for reduced motion.
         static func panel(reduceMotion: Bool) -> Animation { reduceMotion ? base : slow }

@@ -40,6 +40,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// The Result sheet's large figure over the disk it freed (`ResultDiskSwitch`).
+    case resultDisk = "TinyDevResultDisk"
+    /// One body, with a live figure, for a tool sheet's first scan (`ToolScanSwitch`).
+    case toolScan = "TinyDevToolScan"
+    /// The board's hover, press, bars and level changes that move (`BoardMotionSwitch`).
+    case boardMotion = "TinyDevBoardMotion"
 
     var id: String { rawValue }
 
@@ -63,6 +69,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
+        case .resultDisk: "Disk Bar on Clean Results"
+        case .toolScan: "Scan Figure on Tool Sheets"
+        case .boardMotion: "Board Motion"
         }
     }
 }

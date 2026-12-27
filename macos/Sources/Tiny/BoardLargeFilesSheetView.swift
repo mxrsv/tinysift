@@ -61,6 +61,8 @@ struct BoardLargeFilesSheetView: View {
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
     private var listed: Bool { files.phase == .found && !files.found.isEmpty }
+    /// The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { ToolScanSwitch.isOn && files.isScanning && !listed && shownKept == nil }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
     private var problem: String? { if case .failed(let message) = files.phase { message } else { nil } }
@@ -77,7 +79,7 @@ struct BoardLargeFilesSheetView: View {
 
     private func page(_ sheet: BoardLargeFilesSheet) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
+            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning, stopsInBody: scansInBody,
                             offersScan: files.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
@@ -106,7 +108,7 @@ struct BoardLargeFilesSheetView: View {
                                   picture: .file)
             } else {
                 BoardSheetCentred {
-                    body(files)
+                    if scansInBody { BoardToolScanView(scan: .largeFiles(files), stop: stopClicked) } else { body(files) }
                     if files.phase == .found { leftOutLine }
                 }
             }
