@@ -254,7 +254,7 @@ enum ScheduledScanRule {
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                if self.settings.scanSchedule == .off || !self.settings.scanAlsoCleans { self.state.clean.stopUnattendedRun() }
+                if self.settings.scanSchedule == .off || !self.settings.scanAlsoCleans { self.state.clean.stopUnattendedRun(of: .schedule) }
                 // Off ends the period: a failure's wait does not carry into the schedule the user turns on next.
                 if self.settings.scanSchedule == .off {
                     self.stopRunningScan()
@@ -298,7 +298,7 @@ extension AppState {
             isOn: isOn,
             isQuiet: isQuiet,
             clean: {
-                let outcome = await self.clean.cleanUnattended(stillWanted: { isOn() && isQuiet() })
+                let outcome = await self.clean.cleanUnattended(for: .schedule, stillWanted: { isOn() && isQuiet() })
                 // A sheet opened while it ran could not take the held ticks then.
                 self.showDeferredStartIfOpen()
                 return outcome

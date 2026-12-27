@@ -9,7 +9,7 @@ protocol CleanEngine: Sendable {
     /// Rust freezes `mode` in the preview, with each item's route (`permanent`, `needsAdmin`).
     func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview
     /// What a scheduled Clean may take, picked by core; nil when that is nothing.
-    func cleanPreviewUnattended() async throws -> FfiPreview?
+    func cleanPreviewUnattended(mode: FfiDeleteMode) async throws -> FfiPreview?
     /// The saved "always keep" rules and what they say about each discovered candidate. Read-only.
     func cleanProtection() async throws -> FfiProtection
     /// Rule writes name a discovered candidate or a saved rule by ID, never a path, and pass back
@@ -42,7 +42,7 @@ extension CleanEngine {
     }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
-    func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
+    func cleanPreviewUnattended(mode: FfiDeleteMode) async throws -> FfiPreview? { nil }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
     /// An engine that does not say stops nothing.
     func cleanToolState(_ process: String) async -> FfiToolState { .unsupported }
@@ -131,8 +131,8 @@ final class CleanState {
     var trashFoundEmptyAfter: UUID?
     /// The run that ended with no report, so nobody knows what it moved.
     @ObservationIgnored private var brokenRun: UUID?
-    /// The run the schedule started (`cleanUnattended`), so turning the schedule off stops that one and never the person's own.
-    @ObservationIgnored private var unattendedRun: UUID?
+    /// The run nobody confirmed (`cleanUnattended`) and what started it, so turning that off stops this one and never the person's own.
+    @ObservationIgnored private var unattendedRun: (id: UUID, by: UnattendedClean)?
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
@@ -928,14 +928,17 @@ final class CleanState {
 
     // MARK: Execute
 
-    /// The schedule's own Clean, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
+    /// The schedule's own Clean, or a low disk's, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
     /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has. `stillWanted` is asked after the wait
     /// for core: the person may have turned it off, or opened something the run would disturb.
-    func cleanUnattended(stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
-        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended() else { return .nothing }
+    func cleanUnattended(for owner: UnattendedClean, stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
+        let mode: FfiDeleteMode = owner == .lowSpace ? .permanent : .trash
+        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended(mode: mode) else { return .nothing }
         guard phase == .ready, !isBusy, pendingConfirmation == nil, stillWanted(), let run = execute(preview) else { return .nothing }
         let id = operation
-        unattendedRun = id
+        unattendedRun = id.map { ($0, owner) }
+        // Its notice opens the run's result on the board, which shows Smart Clean's own runs only.
+        if owner == .lowSpace { smartCleanRun = id }
         await run.value
         // What vanished by itself did not stay, and nothing is left of it to tick.
         let vanished = Set(id != nil && reportRun == id ? (report?.results ?? []).filter {
@@ -948,13 +951,13 @@ final class CleanState {
         }
         if let id, brokenRun == id { return .unknown }
         guard let id, reportRun == id, let report else { return .nothing }
-        return .done(moved: report.bytesMovedToTrash, items: Int(report.movedCount),
+        return .done(moved: owner == .lowSpace ? report.bytesFreed : report.bytesMovedToTrash, items: Int(report.movedCount + report.deletedCount),
                      stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount) - vanished.count, stopped: report.stopped == .cancelled)
     }
 
-    /// The person turned the schedule or its Clean off: its run ends before the next item. What moved already stays in the Trash.
-    func stopUnattendedRun() {
-        guard phase == .executing, let operation, operation == unattendedRun else { return }
+    /// The person turned off what started the run (`owner`): it ends before the next item. What went already is gone, or in the Trash.
+    func stopUnattendedRun(of owner: UnattendedClean) {
+        guard phase == .executing, let operation, let run = unattendedRun, run.id == operation, run.by == owner else { return }
         noteStop()
         token?.cancel()
     }
@@ -1009,7 +1012,7 @@ final class CleanState {
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)
                     let removed = report.deletedCount + report.movedCount + report.partlyRemovedCount > 0 || report.bytesFreed > 0 || report.bytesRequested > 0
-                    if removed, id != unattendedRun, preview.items.contains(where: { $0.categoryId != CleanCardsOperations.trashID }) { runRemoved() }
+                    if removed, id != unattendedRun?.id, preview.items.contains(where: { $0.categoryId != CleanCardsOperations.trashID }) { runRemoved() }
                     // Clears the run's ticks, so Last scan follows them (HC27) and never offers what the run took.
                     keepList(after: report, of: preview, scope: runScope, run: id)
                 }

@@ -85,14 +85,6 @@ struct ScanAutomaticallySettings: View {
                     .labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
             }
         }
-        // The switch is on and nothing would arrive: said here, with the way out. A schedule kept from 0.16 was never asked about.
-        if on, alerts.permission != .allowed {
-            let asked = alerts.permission == .turnedOff
-            SettingsRow(icon: .symbol(Severity.warning.symbol, tone: Theme.Look.warning), title: asked ? AlertsCopy.turnedOff : ScanScheduleCopy.notAsked) {
-                SettingsButton(title: asked ? PermissionCopy.openSettings : ScanScheduleCopy.allow) {
-                    if asked { alerts.openSystemSettings() } else { Task { await alerts.turnOnNotifications() } }
-                }
-            }
-        }
+        if on { SettingsNotificationsRow(alerts: alerts) }
     }
 }

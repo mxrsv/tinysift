@@ -184,6 +184,7 @@ enum CleanCopy {
     /// The row's tooltip: what the switch never changes.
     static var trashesRebuiltReach: String {
         "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " + trashesRebuiltAlways
+            + (LowSpaceSwitch.isOn ? " So is what “Clean for me” takes when space runs low." : "")
     }
     private static let trashesRebuiltAlways = "Emptying the Trash, tool pruning, system simulator cache cleanup and runtime removal are always permanent, regardless of this switch."
 

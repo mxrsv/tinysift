@@ -333,10 +333,12 @@ instead of the home's project folders with every rule it applies there.
 
 ## A Clean with nobody watching
 
-`clean_preview_unattended()` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
-[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run.
+`clean_preview_unattended(mode)` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
+[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run, or a Clean the app starts
+because the disk runs low (spec [low space](../specs/2026-12-27-low-space-clean.md)).
 The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
-the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`).
+the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`). [`LowSpaceFlow`](../../macos/Sources/Tiny/LowSpace.swift) asks the same way after a scan
+for low space, under `LowSpaceSwitch`.
 
 - **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
   and fails as `PreviewInvalid` when there is none.
@@ -347,7 +349,9 @@ the person's own choice is on and nobody is using the app, and only in developme
 - **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact outside a vendor's
   folder (`is_owned_app_cache`): inside `Google`, that fact names Chrome whichever app made the cache. A Review rating is
   about a person reading the row first, so never widen this to another category without the maintainer's word.
-- **Always the Trash**, whatever delete mode the app uses.
+- **One route for the whole run**, whatever Settings says about rebuilt items. The schedule passes `Trash`: every item moves there. A low
+  disk passes `Permanent`, since the Trash frees nothing: the same items, less any that a permanent run would still move to the Trash,
+  so nothing goes anywhere the person was not told of. Only the choice `Clean for me`, confirmed once, may pass it.
 - `None` means nothing to take, a Kept rule on every item included. Run a preview with `clean_remove`, with every check it makes.
 
 ## A page's own scan

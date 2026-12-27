@@ -302,9 +302,11 @@ actor FakeCleanEngine: CleanEngine {
     /// What core would let a scheduled Clean take; nil, as before a check sets it, is nothing.
     private var unattendedIDs: [String]?
     func allowUnattended(_ ids: [String]) { unattendedIDs = ids }
-    func cleanPreviewUnattended() async throws -> FfiPreview? {
+    private(set) var unattendedModes: [FfiDeleteMode] = []
+    func cleanPreviewUnattended(mode: FfiDeleteMode) async throws -> FfiPreview? {
+        unattendedModes.append(mode)
         guard let unattendedIDs else { return nil }
-        return try await cleanPreview(unattendedIDs, mode: .trash)
+        return try await cleanPreview(unattendedIDs, mode: mode)
     }
 
     /// What core would let skip the Trash, and the IDs each ticked run asked to delete for good.

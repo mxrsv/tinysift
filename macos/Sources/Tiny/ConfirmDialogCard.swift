@@ -85,6 +85,7 @@ struct ConfirmDialogCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.Space.s3)
             }
+            if let terms = copy.terms { termList(terms).padding(.top, Theme.Space.s3) }
             if let tick = offered.tick { tickRow(tick).padding(.top, Theme.Space.s3) }
             if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
             if !copy.sections.isEmpty { VStack(spacing: Theme.Space.s2) { ForEach(copy.sections, content: sectionBox) }.padding(.top, Theme.Space.s3) }
@@ -112,13 +113,31 @@ struct ConfirmDialogCard: View {
             .padding(.top, copy.trashFolder == nil ? Theme.Space.s4 : Theme.Space.s2)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && copy.sections.isEmpty && offered.tick == nil ? Self.width : Self.rowsWidth)
+        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && copy.sections.isEmpty && offered.tick == nil && copy.terms == nil ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
         .lookCastShadow(radius: 24, y: 12)
         .accessibilityElement(children: .contain).accessibilityLabel(copy.title).accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { respond(.cancel) }
+    }
+
+    /// `Clean for me`'s two lists. The mark says which list a line is in, so VoiceOver hears it from the list's own heading.
+    private func termList(_ terms: ConfirmationCopy.Terms) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            ForEach(terms.goes, id: \.self) { termLine($0, symbol: "checkmark") }
+            Text(terms.staysTitle).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s2)
+            ForEach(terms.stays, id: \.self) { termLine($0, symbol: "xmark") }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func termLine(_ text: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.textSecondary).frame(width: Self.pathIcon).accessibilityHidden(true)
+            Text(text).font(.scaled(.caption)).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// The box and its two lines, one target. The card keeps its width as it is ticked, so the box stays under the pointer.

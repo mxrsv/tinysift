@@ -52,7 +52,7 @@ enum SceneSurface: Equatable {
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
             "settings-permissions-observed", "settings-permissions-notifications"]),
         (.settings(.clean), ["settings-clean", "settings-kept", "settings-clean-trash", "settings-clean-busy", "settings-clean-schedule",
-            "settings-clean-schedule-denied", "settings-kept-empty",
+            "settings-clean-schedule-denied", "settings-clean-low-space", "settings-kept-empty",
             "settings-kept-unavailable"]),
         (.settings(.updates), ["settings-updates", "settings-updates-ready", "settings-updates-checking"]),
         (.settings(.about), ["settings-about"]),

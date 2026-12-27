@@ -264,10 +264,11 @@ public actor Engine {
         }
     }
 
-    /// What a scheduled Clean may take from the home's last scan, picked by core and always bound for the Trash; nil when that is nothing.
-    public nonisolated func cleanPreviewUnattended() async throws -> FfiPreview? {
+    /// What a Clean with nobody watching may take from the home's last scan, picked by core: all of it bound for the Trash, or all of it
+    /// deleted for good, by `mode`; nil when that is nothing.
+    public nonisolated func cleanPreviewUnattended(mode: FfiDeleteMode) async throws -> FfiPreview? {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended() }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended(mode: mode) }
     }
 
     /// Saved "always keep" rules, their revision and what they say about each discovered

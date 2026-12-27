@@ -148,6 +148,17 @@ final class AlertMonitor {
         await deliver([AlertCopy.scheduledCleanNotice(words)])
     }
 
+    /// `When space runs low` has something to say. The choice in Settings › Clean is its switch.
+    func lowSpaceNoticed(_ notice: LowSpaceNotice) async { await deliver([AlertCopy.lowSpaceNotice(notice)]) }
+
+    /// Picking a step that notifies is the press that asks macOS (AL5), as for the schedule.
+    func setLowSpaceAction(_ action: LowSpaceAction) async {
+        settings.lowSpaceAction = action
+        guard action != .off else { return }
+        await refreshPermission()
+        if permission == .notAsked { await turnOnNotifications() }
+    }
+
     /// AL1, AL3: a scan or a clean by hand left `bytes` as the figure the app shows. It can end the scan alert's episode (under the level),
     /// never fire it: only a scheduled scan notifies, so a hand scan at the level says nothing.
     func scanFigureSeen(bytes: UInt64, isLowerBound: Bool) {

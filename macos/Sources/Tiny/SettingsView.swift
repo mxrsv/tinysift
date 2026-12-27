@@ -48,6 +48,8 @@ struct SettingsView: View {
     let launchAtLogin: LaunchAtLogin?
     /// What the scan schedule remembers, for Clean's status lines; a scene gives its own.
     let scanStore: ScheduledScanStore
+    /// The startup disk's free space as the app last read it, for Clean's `When space runs low`.
+    let freeSpace: () -> UInt64?
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
     /// The app's alerts; without them there is no Alerts section.
@@ -60,13 +62,14 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore()) {
+         scanStore: ScheduledScanStore = ScheduledScanStore(), freeSpace: @escaping () -> UInt64? = { nil }) {
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
         self.metadata = metadata
         self.launchAtLogin = launchAtLogin
         self.scanStore = scanStore
+        self.freeSpace = freeSpace
         _section = State(initialValue: initialSection)
         _protectionPanel = State(initialValue: initialProtectionPanel)
     }
@@ -81,7 +84,8 @@ struct SettingsView: View {
             case .monitor: MonitorSettingsView()
             case .alerts: AlertsSettingsView()
             case .agents: AgentsSettingsView()
-            case .clean: CleanSettingsView(clean: clean, permissions: permissions, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore)
+            case .clean: CleanSettingsView(clean: clean, permissions: permissions, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore,
+                                           freeSpace: freeSpace)
             case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions)
             case .about: AboutSettingsView(metadata: metadata)
             }

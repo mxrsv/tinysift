@@ -784,7 +784,7 @@ import TinyEngine
         var run: Task<Void, Never>?
         await clean.confirmPreview { _, previewID in run = clean.finishConfirmation(true, previewId: previewID) }?.value
         try await wait("the person's Clean runs") { await launch.engine.removalHeld }
-        clean.stopUnattendedRun()
+        clean.stopUnattendedRun(of: .schedule)
         try check(!clean.runStopping, "the person's own run goes on")
         await launch.engine.releaseRemoval()
         await run?.value

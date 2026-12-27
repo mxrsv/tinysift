@@ -206,6 +206,7 @@ import TinyEngine
     private(set) var globalShortcut: GlobalShortcutController?
     /// CA2: the scheduled scan; it reads only and starts the same scan the user's own button starts.
     private var scheduledScan: ScheduledScan?
+    private var lowSpace: LowSpaceWatch?
 #endif
 
     override init() {
@@ -381,6 +382,7 @@ import TinyEngine
         startAlerts()
         startGlobalShortcut()
         startScheduledScan()
+        startLowSpaceWatch()
         controller.setMainWindow(mainWindow)
         controller.openWindowAction = openWindowAction
         menuBar = controller
@@ -440,10 +442,28 @@ import TinyEngine
         scheduledScan = scan
     }
 
+    /// `When space runs low`: the free space is the background record's, read about once a minute whether a window is open or not.
+    private func startLowSpaceWatch() {
+        let state = state, store = LowSpaceStore()
+        let watch = LowSpaceWatch(settings: state.settings, state: state, store: store, free: { state.freeSpaceLastRead })
+        watch.onFinished = { [weak alerts] found in
+            await state.lowSpaceScanFinished(found) { notice in
+                store.place = notice.place
+                await alerts?.lowSpaceNoticed(notice)
+            }
+        }
+        watch.start()
+        lowSpace = watch
+    }
+
     /// A clicked notification or toast opens the window on its alert's place, also while TinySift has no window and no Dock icon (UG-A7).
     /// With the toasts' switch on that place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2,
     /// T16); with it off, the page AL1 names.
     private func openAlert(_ kind: AlertKind) {
+        guard kind != .lowSpace else {
+            openAlertWindow { state.openLowSpaceNotice(LowSpaceStore().place) }
+            return
+        }
         guard MenuBarToastSwitch.isOn else {
             openAlertWindow { state.openAlertPage(kind.page) }
             return

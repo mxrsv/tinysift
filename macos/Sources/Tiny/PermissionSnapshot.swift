@@ -20,7 +20,7 @@ extension Main {
                                                        .permissionsFinder, .permissionsSettings]
 
     static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
-        .settingsCleanTrash, .settingsCleanBusy, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsUpdatesReady, .settingsUpdatesChecking,
+        .settingsCleanTrash, .settingsCleanBusy, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsCleanLowSpace, .settingsUpdatesReady, .settingsUpdatesChecking,
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
         // Look v2 region settings
@@ -63,7 +63,7 @@ extension Main {
         let updater = scene == .settingsUpdatesReady || scene == .settingsUpdatesChecking
             ? AppUpdater.snapshotState(automatic: true, checking: scene == .settingsUpdatesChecking) : AppUpdater()
         let section: SettingsSection = switch scene {
-        case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
+        case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsCleanLowSpace, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
         case .settingsUpdates, .settingsUpdatesReady, .settingsUpdatesChecking: .updates
         case .settingsAbout: .about
         case .settingsGeneral, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
@@ -93,9 +93,15 @@ extension Main {
             agents.settings.scanHour = 12
             scanStore.lastRunAt = Date(timeIntervalSinceNow: -24 * 60 * 60)
         }
+        // `When space runs low` with its level row; every other scene keeps the switch's own answer.
+        if scene == .settingsCleanLowSpace {
+            LowSpaceSwitch.override = true
+            agents.settings.lowSpaceAction = .ask
+        }
+        defer { if scene == .settingsCleanLowSpace { LowSpaceSwitch.override = nil } }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
-                                scanStore: scanStore)
+                                scanStore: scanStore, freeSpace: { 62_400_000_000 })
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
@@ -160,7 +166,7 @@ extension Main {
     @MainActor private static func alertMonitor(for scene: SnapshotScene, settings: AppSettings) async throws -> AlertMonitor {
         let status: NotificationPermission = switch scene {
         case .settingsAlertsDenied, .settingsCleanScheduleDenied: .turnedOff
-        case .settingsAlertsAllowed: .allowed
+        case .settingsAlertsAllowed, .settingsCleanLowSpace: .allowed
         default: .notAsked
         }
         let alerts = AlertMonitor(settings: settings, notifier: FakeNotifier(status: status))

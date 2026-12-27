@@ -154,6 +154,7 @@ import TinyEngine
             try await SmartCleanLockedCachesTests.run()
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
+            try await LowSpaceTests.run()
             try await RunOutAlertTests.run()
             try await LaunchPresentationTests.run()
             try FirstRunLookTests.run()

@@ -34,6 +34,9 @@ enum ScheduledCleanCopy {
     }
 }
 
+/// Who runs a Clean with nobody watching. Only the schedule keeps to the Trash; a disk that runs low gets space from a deletion alone.
+enum UnattendedClean: Equatable, Sendable { case schedule, lowSpace }
+
 /// What happens once a scheduled scan has finished, over the steps the app hands it, so the order is checked without the app.
 @MainActor struct ScheduledCleanFlow {
     enum Outcome: Equatable {

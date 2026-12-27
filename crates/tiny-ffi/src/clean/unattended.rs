@@ -1,12 +1,15 @@
-//! The preview a scheduled Clean runs with nobody watching. Core picks the
+//! The preview a Clean runs with nobody watching: the schedule's, to the
+//! Trash, and the one for a disk that runs low, for good. Core picks the
 //! items, so no list the app sends can widen it
-//! (docs/specs/2026-12-22-scheduled-clean.md).
+//! (docs/specs/2026-12-22-scheduled-clean.md,
+//! docs/specs/2026-12-27-low-space-clean.md).
 
 use tiny_core::clean::providers::user_caches::in_vendor_folder;
 use tiny_core::clean::providers::{category_section, comes_back, Section};
+use tiny_core::clean::trash_plan::{removal_for, Removal};
 use tiny_core::clean::types::{CleanItem, ComesBack, Evidence, RiskLevel};
 
-use super::{CleanScope, DeleteMode, FfiDesktopAction, FfiPreview, StoredCandidate};
+use super::{CleanScope, DeleteMode, FfiDeleteMode, FfiDesktopAction, FfiPreview, StoredCandidate};
 use crate::{FfiError, TinySession};
 
 /// `~/Library/Caches`, the folders no other category lists.
@@ -16,10 +19,16 @@ const AGENT_RELEASES: &str = "agent-releases";
 
 #[uniffi::export]
 impl TinySession {
-    /// A preview of what a scheduled Clean may take from the home's last
-    /// scan, `None` when that is nothing. Every item moves to the Trash. Run
-    /// it with `clean_remove`.
-    pub fn clean_preview_unattended(&self) -> Result<Option<FfiPreview>, FfiError> {
+    /// A preview of what a Clean with nobody watching may take from the
+    /// home's last scan, `None` when that is nothing. In `Trash` every item
+    /// moves to the Trash; in `Permanent` every item is deleted for good, and
+    /// one that would go to the Trash instead is left out: it frees nothing.
+    /// Run it with `clean_remove`.
+    pub fn clean_preview_unattended(
+        &self,
+        mode: FfiDeleteMode,
+    ) -> Result<Option<FfiPreview>, FfiError> {
+        let mode = DeleteMode::from(mode);
         let ids: Vec<_> = self
             .clean_state()
             .slot(CleanScope::Home)
@@ -29,13 +38,16 @@ impl TinySession {
             })?
             .candidates
             .iter()
-            .filter(|(_, candidate)| may_go_unattended(candidate))
+            .filter(|(_, candidate)| {
+                may_go_unattended(candidate)
+                    && (mode == DeleteMode::Trash || is_deleted_for_good(&candidate.item))
+            })
             .map(|(id, _)| id.clone())
             .collect();
         if ids.is_empty() {
             return Ok(None);
         }
-        let preview = self.preview_clean(ids, DeleteMode::Trash)?;
+        let preview = self.preview_clean(ids, mode)?;
         Ok(Some(preview).filter(|preview| !preview.items.is_empty()))
     }
 }
@@ -56,6 +68,12 @@ fn may_go_unattended(candidate: &StoredCandidate) -> bool {
         && candidate.fingerprint.is_some()
         && candidate.desktop_action == FfiDesktopAction::MoveToTrash
         && !item.evidence.iter().any(is_doubt)
+}
+
+/// What `Permanent` deletes instead of moving to the Trash, by the same rule
+/// a Clean by hand follows (`removal_for`).
+fn is_deleted_for_good(item: &CleanItem) -> bool {
+    removal_for(item, &[], DeleteMode::Permanent, None) == Removal::Delete
 }
 
 /// An app cache is rated Review, and the owner lets the schedule take it when

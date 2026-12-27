@@ -96,7 +96,7 @@ enum MenuBarToastCopy {
             // T10: orange, as the popover's Agents mark and Overview's count.
             return make(.tool(limit.tool), .warning, "\(window(limit)) runs out ", "~\(runsOut)", resets,
                         spoken: "\(window(limit)) runs out at about \(runsOut)\(resets)")
-        case .scheduledScan:
+        case .scheduledScan, .lowSpace:
             return make(.broom, nil, "", "", kind.title)
         }
     }
@@ -155,7 +155,7 @@ extension AlertKind {
     func target(board: Bool) -> AlertTarget {
         switch self {
         case .diskFull: board ? .diskSheet : .storage
-        case .scheduledScan: board ? .reviewSheet : .smartCleanReview
+        case .scheduledScan, .lowSpace: board ? .reviewSheet : .smartCleanReview
         case .cpuMaxed, .hot: board ? .boardPopover(.cpu) : .page(.cpu)
         case .memoryCritical: board ? .boardPopover(.memory) : .page(.memory)
         case .limitLow, .limitRunOut: board ? .menuBarPopover : .agentsLimits

@@ -22,6 +22,7 @@ extension Main {
              settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
              settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
              settingsCleanSchedule = "settings-clean-schedule", settingsCleanScheduleDenied = "settings-clean-schedule-denied",
+             settingsCleanLowSpace = "settings-clean-low-space",
              settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",

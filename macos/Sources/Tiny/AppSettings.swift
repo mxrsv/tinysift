@@ -51,6 +51,8 @@ final class AppSettings {
         static let scanHour = "settings.scanHour"
         static let scanNeedsPower = "settings.scanNeedsPower"
         static let scanAlsoCleans = "settings.scanAlsoCleans"
+        static let lowSpaceAction = "settings.lowSpaceAction"
+        static let lowSpaceLevel = "settings.lowSpaceLevelGB"
     }
 
     /// One default per setting.
@@ -74,6 +76,7 @@ final class AppSettings {
         static let scanHour: Int? = nil
         static let scanNeedsPower = true
         static let scanAlsoCleans = false
+        static let lowSpaceAction = LowSpaceAction.off
     }
 
     /// The values the pickers offer; anything else stored reads as the default.
@@ -389,6 +392,25 @@ final class AppSettings {
         set { withMutation(keyPath: \.scanAlsoCleans) { defaults.set(newValue, forKey: Key.scanAlsoCleans) } }
     }
 
+    /// What happens when the startup disk runs low. Off until the person picks a step; `Clean for me` only after its question.
+    var lowSpaceAction: LowSpaceAction {
+        get {
+            access(keyPath: \.lowSpaceAction)
+            return stored(Key.lowSpaceAction, LowSpaceAction.init(rawValue:)) ?? Default.lowSpaceAction
+        }
+        set { withMutation(keyPath: \.lowSpaceAction) { defaults.set(newValue.rawValue, forKey: Key.lowSpaceAction) } }
+    }
+
+    /// The free space, in GB, below which the disk runs low.
+    static let lowSpaceLevel = AlertLevel(range: 5...500, standard: 20, unit: " GB")
+    var lowSpaceLevelGB: Int {
+        get {
+            access(keyPath: \.lowSpaceLevelGB)
+            return Self.lowSpaceLevel.clamped(defaults.object(forKey: Key.lowSpaceLevel) as? Int ?? Self.lowSpaceLevel.standard)
+        }
+        set { withMutation(keyPath: \.lowSpaceLevelGB) { defaults.set(Self.lowSpaceLevel.clamped(newValue), forKey: Key.lowSpaceLevel) } }
+    }
+
     // MARK: Reset (SW4)
 
     /// Every setting above back to its default. It removes only this store's keys: the look, the Trash switch, the sidebar width,
@@ -412,6 +434,8 @@ final class AppSettings {
         forget(\.scanHour, Key.scanHour)
         forget(\.scanNeedsPower, Key.scanNeedsPower)
         forget(\.scanAlsoCleans, Key.scanAlsoCleans)
+        forget(\.lowSpaceAction, Key.lowSpaceAction)
+        forget(\.lowSpaceLevelGB, Key.lowSpaceLevel)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
@@ -421,7 +445,7 @@ final class AppSettings {
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days, "
-                + "deleting your files for good and automatic scans return to their defaults. " + (KeptListsSwitch.isOn ? "The lists kept from your last scans are deleted. " : "") + "Kept paths, permissions, Open at login, "
+                + "deleting your files for good\(LowSpaceSwitch.isOn ? ", what happens when space runs low" : "") and automatic scans return to their defaults. " + (KeptListsSwitch.isOn ? "The lists kept from your last scans are deleted. " : "") + "Kept paths, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

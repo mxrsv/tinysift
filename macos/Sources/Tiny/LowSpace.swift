@@ -1,0 +1,194 @@
+import Foundation
+
+/// What TinySift does when the startup disk's free space drops below the person's level (spec 2026-12-27-low-space-clean).
+enum LowSpaceAction: String, CaseIterable, Sendable {
+    case off, ask, clean
+
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .ask: "Ask me"
+        case .clean: "Clean for me"
+        }
+    }
+}
+
+/// What the rule remembers across launches. Facts and not settings.
+struct LowSpaceMemory: Equatable, Sendable {
+    /// When this dip was answered: its scan finished, or the person stopped it. Nil once the disk was back at the level.
+    var handledAt: Date?
+    /// When the last scan for low space started, whatever came of it.
+    var triedAt: Date?
+}
+
+/// When a disk that runs low is answered. Pure: the caller hands it the clock, the reading and the quiet.
+enum LowSpaceRule {
+    /// The disk stays below the level this long first, so a copy under way or a level being typed starts nothing.
+    static let holds: TimeInterval = 5 * 60
+    /// One dip is answered once; a disk still low after this long is answered again.
+    static let repeats: TimeInterval = 7 * 24 * 60 * 60
+    /// Never two scans closer than this, however often the disk crosses the level.
+    static let rests: TimeInterval = 24 * 60 * 60
+
+    enum Verdict: Equatable { case off, waitsForFirstScan, enough, settling, answered, busy, start }
+
+    static let gigabyte: UInt64 = 1_000_000_000
+
+    static func isLow(free: UInt64, levelGB: Int) -> Bool { free < UInt64(max(levelGB, 0)) * gigabyte }
+
+    /// `free` nil is a reading nobody has: never low. A remembered time in the future (the clock was set back) counts as none.
+    static func verdict(action: LowSpaceAction, free: UInt64?, levelGB: Int, lowSince: Date?, memory: LowSpaceMemory, now: Date,
+                        waitsForFirstScan: Bool, quiet: Bool) -> Verdict {
+        guard action != .off else { return .off }
+        guard let free, isLow(free: free, levelGB: levelGB) else { return .enough }
+        guard !waitsForFirstScan else { return .waitsForFirstScan }
+        guard let lowSince, passed(lowSince, now) ?? 0 >= holds else { return .settling }
+        if let since = passed(memory.triedAt, now), since < rests { return .answered }
+        if let since = passed(memory.handledAt, now), since < repeats { return .answered }
+        return quiet ? .start : .busy
+    }
+
+    private static func passed(_ date: Date?, _ now: Date) -> TimeInterval? {
+        guard let date, date <= now else { return nil }
+        return now.timeIntervalSince(date)
+    }
+}
+
+/// Where the last notice's click opens: what it spoke of.
+enum LowSpacePlace: String, Sendable {
+    case review, result, largeFiles
+}
+
+/// One notice about a disk that runs low: the notification's two lines, and where its click opens.
+struct LowSpaceNotice: Equatable, Sendable {
+    let title: String
+    let fact: String
+    /// What a click does; the app's own line leaves it out, since its toast opens nothing.
+    var click: String?
+    let place: LowSpacePlace
+
+    var body: String { [fact, click].compactMap { $0 }.joined(separator: " ") }
+    var inApp: String { "\(title). \(fact)" }
+}
+
+/// What a finished scan found, as the scan alert reads it.
+struct LowSpaceFound: Equatable, Sendable {
+    let bytes: UInt64
+    var isLowerBound = false
+    /// The figure is only a ceiling, so it proves no amount.
+    var isUpperBound = false
+}
+
+enum LowSpaceCopy {
+    static let title = "When space runs low"
+    static let row = "TinySift should"
+    static let level = "When free space drops below"
+    static let offNote = "Nothing happens by itself."
+    static let askNote = "Scans, then tells you what you can clean."
+    static let cleanNote = "Deletes caches, logs and crash reports for good, then tells you."
+    static let waitsForFirstScan = "Starts after your first scan."
+
+    static func note(_ action: LowSpaceAction, waitsForFirstScan: Bool) -> String {
+        switch action {
+        case .off: offNote
+        case .ask: waitsForFirstScan ? "\(askNote) \(Self.waitsForFirstScan)" : askNote
+        case .clean: waitsForFirstScan ? "\(cleanNote) \(Self.waitsForFirstScan)" : cleanNote
+        }
+    }
+
+    static func freeNow(_ amount: String) -> String { "\(amount) free now." }
+
+    /// `Clean for me`'s question. It is the one confirmation, so it says that none follows, what is deleted for good and what never is.
+    static func confirmTitle(levelGB: Int) -> String { "Clean by itself below \(levelGB) GB?" }
+    static let confirmMessage = "TinySift won’t ask again before each clean. These are deleted for good:"
+    static let goes = ["Caches that apps and tools make again", "Logs and crash reports"]
+    static let staysTitle = "These always wait for you:"
+    static let stays = ["Your files, Downloads and the Trash", "Build output, AI models and installed tools", "Anything TinySift isn’t sure about"]
+    static let confirmLabel = "Clean for Me"
+    /// Red: what it deletes later is gone for good, and this is the only time it is asked.
+    static func confirmation(levelGB: Int) -> ConfirmationCopy {
+        var copy = ConfirmationCopy(title: confirmTitle(levelGB: levelGB), message: confirmMessage, confirmLabel: confirmLabel, isDestructive: true)
+        copy.terms = ConfirmationCopy.Terms(goes: goes, staysTitle: staysTitle, stays: stays)
+        return copy
+    }
+
+    /// `Ask me`'s notice, and `Clean for me`'s when nothing could go without the person.
+    static func found(_ found: LowSpaceFound, free: UInt64, amount: (UInt64) -> String) -> LowSpaceNotice {
+        let title = "\(amount(free)) free"
+        guard found.bytes > 0 else {
+            return LowSpaceNotice(title: title, fact: "Smart Clean found nothing to clean.", click: "Click to find large files.", place: .largeFiles)
+        }
+        guard !found.isUpperBound else {
+            return LowSpaceNotice(title: title, fact: "Smart Clean found things you can clean.", click: "Click to review.", place: .review)
+        }
+        return LowSpaceNotice(title: title, fact: "Found \(found.isLowerBound ? "at least " : "")\(amount(found.bytes)) you can clean.", click: "Click to review.",
+                              place: .review)
+    }
+
+    /// `freed` is what the run measured. `free` is read after it; nil when it could not be read.
+    static func cleaned(freed: UInt64, isUpperBound: Bool, stayed: Int, stopped: Bool, free: UInt64?, isLow: Bool,
+                        amount: (UInt64) -> String) -> LowSpaceNotice {
+        let took = "\(isUpperBound ? "up to " : "")\(amount(freed))"
+        let left = stayed > 0 ? " \(stayed) \(stayed == 1 ? "item" : "items") stayed." : ""
+        if stopped {
+            return LowSpaceNotice(title: "Cleaning stopped", fact: "Cleaned \(took) before it stopped.", click: "Click to see what went.", place: .result)
+        }
+        if let free, isLow {
+            return LowSpaceNotice(title: "Still low: \(amount(free)) free", fact: "Cleaned \(took).\(left)", click: "Click to find large files.", place: .largeFiles)
+        }
+        let now = free.map { "\(amount($0)) free now." } ?? "Your disk was running low."
+        return LowSpaceNotice(title: "Cleaned \(took)", fact: "\(now)\(left)", click: "Click to see what went.", place: .result)
+    }
+
+    static let stoppedEarly = LowSpaceNotice(title: "Cleaning stopped", fact: "Nothing was removed.", place: .review)
+    static func couldNot(_ stayed: Int, free: UInt64?, amount: (UInt64) -> String) -> LowSpaceNotice {
+        LowSpaceNotice(title: free.map { "\(amount($0)) free" } ?? title,
+                       fact: "Couldn’t remove \(stayed) \(stayed == 1 ? "item" : "items"). Nothing was removed.", click: "Click to review.", place: .review)
+    }
+    static let unknown = LowSpaceNotice(title: "Low space clean", fact: "TinySift could not confirm what it removed.", click: "Click to scan again.", place: .review)
+}
+
+/// What happens once a scan for low space has finished, over the steps the app hands it, so the order is checked without the app.
+@MainActor struct LowSpaceFlow {
+    enum Outcome: Equatable {
+        /// Core found nothing it may take, or the person came back first.
+        case nothing
+        /// The run broke off with no report.
+        case unknown
+        case done(freed: UInt64, isUpperBound: Bool, items: Int, stayed: Int, stopped: Bool)
+    }
+
+    let action: () -> LowSpaceAction
+    let levelGB: () -> Int
+    let isQuiet: () -> Bool
+    /// The startup disk's free space, read now.
+    let free: () async -> UInt64?
+    /// Takes core's own preview and runs it.
+    let clean: () async -> Outcome
+    /// `cleaned`: files may have gone, so the app itself says it too.
+    let say: (_ notice: LowSpaceNotice, _ cleaned: Bool) async -> Void
+    let amount: (UInt64) -> String
+
+    func scanFinished(_ found: LowSpaceFound) async {
+        // Read again: the scan took a while, and space that came back by itself needs nobody.
+        guard let before = await free(), LowSpaceRule.isLow(free: before, levelGB: levelGB()), action() != .off else { return }
+        guard action() == .clean, isQuiet() else { return await say(LowSpaceCopy.found(found, free: before, amount: amount), false) }
+        switch await clean() {
+        case .nothing:
+            // Turned off while core was answering: nothing is said either.
+            guard action() != .off else { return }
+            await say(LowSpaceCopy.found(found, free: before, amount: amount), false)
+        case .unknown: await say(LowSpaceCopy.unknown, true)
+        case .done(let freed, let isUpperBound, let items, let stayed, let stopped):
+            guard items > 0 || freed > 0 else {
+                if stopped { return await say(LowSpaceCopy.stoppedEarly, true) }
+                guard stayed > 0 else { return await say(LowSpaceCopy.found(found, free: before, amount: amount), false) }
+                return await say(LowSpaceCopy.couldNot(stayed, free: before, amount: amount), true)
+            }
+            let after = await free()
+            let isLow = after.map { LowSpaceRule.isLow(free: $0, levelGB: levelGB()) } ?? false
+            await say(LowSpaceCopy.cleaned(freed: freed, isUpperBound: isUpperBound, stayed: stayed, stopped: stopped, free: after, isLow: isLow,
+                                           amount: amount), true)
+        }
+    }
+}

@@ -16,12 +16,20 @@ struct ConfirmationCopy: Equatable {
     var pathsMore: String?
     /// A quiet line under the list.
     var note: String?
+    /// What a standing choice lets go and what it never touches, each under a check or a cross. The card is wider with them.
+    var terms: Terms?
     /// What goes, one row each, all of them: a long list scrolls inside the card (the worktree dialogs). The card is wider with them.
     var rows: [Row] = []
     /// An orange line under `rows`: what nothing brings back.
     var warning: String?
     /// A box to tick between the message and the buttons, off unless it says otherwise; ticked, the dialog reads its words.
     var tick: Tick?
+
+    struct Terms: Equatable {
+        let goes: [String]
+        let staysTitle: String
+        let stays: [String]
+    }
 
     /// Smart Clean's `Also delete 1.9 GB for good`. `ids` are the items it speaks for: the ones `rows` name, and the only ones the
     /// answer may delete.
