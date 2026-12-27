@@ -5,8 +5,6 @@ import TinyEngine
 /// emptied.
 @MainActor enum TrashTileTests {
     static func run() async throws {
-        defer { CleanHighlightSwitch.override = nil }
-        CleanHighlightSwitch.override = true
         try theTileSaysWhatTheTrashHolds()
         try anUnreadTrashIsNeverEmpty()
         try smartCleanStandsBesideTheTrash()

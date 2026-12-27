@@ -5,17 +5,8 @@ import TinyEngine
 // D272). Logic only: `BoardClean` picks the state and `BoardTile` draws it.
 //
 // Public API
-//   CleanHighlightSwitch   on in development and canary builds only
 //   CleanState.locksCleanTile   the results cannot be cleaned as they stand
 //   BoardFreed             what Smart Clean's own last Clean deleted for good, for its tile
-
-/// Whether Smart Clean's tile turns blue when there is something to clean and says what a Clean freed: on in development and canary
-/// builds, where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks set `override`.
-enum CleanHighlightSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanHighlight) }
-}
 
 extension CleanState {
     /// These results cannot be cleaned as they stand: this state scans or runs, or they need a new scan first (a run that broke, a
@@ -32,10 +23,10 @@ struct BoardFreed: Equatable {
     /// Moved to the Trash.
     var moved: UInt64 = 0
 
-    /// Nil with the switch off, before a Clean of Smart Clean's own, once a new scan or another run starts, and for a run that deleted
+    /// Nil before a Clean of Smart Clean's own, once a new scan or another run starts, and for a run that deleted
     /// nothing for good, unless it moved something.
     @MainActor static func of(_ clean: CleanState) -> BoardFreed? {
-        guard CleanHighlightSwitch.isOn, clean.phase != .executing, SmartCleanRefreshState.ranHere(clean),
+        guard clean.phase != .executing, SmartCleanRefreshState.ranHere(clean),
               let done = CleanDoneModel.make(clean: clean, screens: CleanCatalog.Screen.allCases, afterRun: nil) else { return nil }
         let moved = done.trashBytes
         guard done.freedBytes > 0 || moved > 0 else { return nil }
