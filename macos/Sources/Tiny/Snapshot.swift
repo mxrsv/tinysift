@@ -73,13 +73,16 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked"
+             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
+             boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
-             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
+             boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
+             boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"

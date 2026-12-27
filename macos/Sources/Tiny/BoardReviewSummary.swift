@@ -53,8 +53,6 @@ struct BoardReviewSummary: Equatable {
     let split: [Split]
     /// The whole block for VoiceOver.
     let spoken: String
-    /// `2.8 GB more if you quit Google Chrome`, beside the split; nil when no open app holds a cache back.
-    var more: String?
 
     /// `selectedFigure` is nil while nothing is ticked; `live` is false on a kept scan.
     init(lead: String, figure: String, spokenFigure: String, live: Bool, selectedFigure: String?, groups: [Group], split: [Split]) {
