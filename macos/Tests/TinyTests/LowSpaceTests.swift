@@ -25,7 +25,8 @@ import TinyEngine
         try await withNoNotificationTheAppSaysIt()
         try await itsScanIsNotTheSchedules()
         try await timeAsleepIsNotTimeLow()
-        print("PASS: 20 low space checks")
+        try await aNewLevelLetsTheScanAnswer()
+        print("PASS: 21 low space checks")
     }
 
     typealias T = CleanTests
@@ -98,6 +99,8 @@ import TinyEngine
         try check(LowSpaceCopy.found(LowSpaceFound(bytes: 0), free: 1, amount: gb).place == .largeFiles, "nothing found: Large Files")
         let unticked = LowSpaceCopy.found(LowSpaceFound(bytes: 0, needsALook: true), free: 1, amount: gb)
         try check(unticked.place == .review && unticked.body == "Smart Clean found things to look at. Click to review.", "nothing ticked is not nothing found")
+        let partial = LowSpaceCopy.found(LowSpaceFound(bytes: 0, isPartial: true), free: 1, amount: gb)
+        try check(partial.body == "Smart Clean could not check everything. Click to review.", "an unread disk is not an empty one, got \(partial.body)")
         func cleaned(stayed: Int = 0, stopped: Bool = false, free: UInt64? = 26_400_000_000, isLow: Bool = false) -> LowSpaceNotice {
             LowSpaceCopy.cleaned(freed: 7_800_000_000, isUpperBound: false, stayed: stayed, stopped: stopped, free: free, isLow: isLow, amount: gb)
         }
@@ -270,10 +273,16 @@ import TinyEngine
 
     private static func spaceThatCameBackSaysNothing() async throws {
         try await with(.clean) { launch in
-            launch.disk.readNow.value = 40 * gigabyte
+            // Over the level, but not by enough to end the dip.
+            launch.disk.readNow.value = 21 * gigabyte
             _ = await launch.look()
             let executed = await launch.engine.executed
             try check(executed.isEmpty && launch.said.isEmpty, "nothing is cleaned or said")
+            launch.disk.readNow.value = nil
+            launch.disk.free.value = 3 * gigabyte
+            launch.clock.now += day
+            _ = await launch.look()
+            try check(launch.said.count == 1, "nothing was answered, so a later fall is")
         }
     }
 
@@ -384,6 +393,18 @@ import TinyEngine
             let counted = ScheduledScan.lastFinished(lastScan: last, store: ScheduledScanStore(defaults: launch.store.defaults))
             try check(launch.said.count == 2 && last != byHand && abs((counted ?? .distantPast).timeIntervalSince(byHand ?? .distantFuture)) < 1,
                       "got \(String(describing: counted)), by hand \(String(describing: byHand))")
+        }
+    }
+
+    private static func aNewLevelLetsTheScanAnswer() async throws {
+        try await with(.ask) { launch in
+            await launch.engine.holdDiscovery()
+            let task = launch.lookOnce()
+            launch.settings.lowSpaceLevelGB = 25
+            launch.watch.changed()
+            await launch.engine.releaseDiscovery()
+            await task?.value
+            try check(launch.said.count == 1, "the running scan answers the new level, got \(launch.said)")
         }
     }
 

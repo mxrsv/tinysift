@@ -62,12 +62,12 @@ struct LowSpaceStore {
     /// The last check that found it low. A gap (the Mac slept) starts the hold again.
     private var lastLowCheck: Date?
     private var running: Task<Void, Never>?
-    /// The choice or the level changed during the running scan: that scan answers nothing, and the new choice starts afresh.
+    /// The choice changed during the running scan: that scan answers nothing, and the new choice starts afresh.
     private var changedSinceStart = false
     private var timer: Task<Void, Never>?
     private var action: LowSpaceAction
     private var levelGB: Int
-    /// False when the disk could not be read after the scan: the dip is then not answered.
+    /// False when nothing was answered: the disk could not be read after the scan, or its space had come back.
     var onFinished: @MainActor (_ found: LowSpaceFound) async -> Bool = { _ in true }
 
     init(settings: AppSettings, state: AppState, store: LowSpaceStore, free: @escaping () -> UInt64?, now: @escaping () -> Date = Date.init) {
@@ -123,9 +123,10 @@ struct LowSpaceStore {
             return
         }
         store.memory.handledAt = now()
-        let needsALook = found.isLowerBound || state.clean.protection.status != .available || (found.cards ?? []).contains { $0.found > 0 }
+        let needsALook = (found.cards ?? []).contains { $0.found > 0 }
+        let isPartial = found.isLowerBound || state.clean.protection.status != .available
         let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
-                                                      needsALook: needsALook))
+                                                      needsALook: needsALook, isPartial: isPartial))
         if !answered { store.memory.handledAt = nil }
     }
 
@@ -170,11 +171,12 @@ struct LowSpaceStore {
     func changed() {
         let action = chosen, levelGB = settings.lowSpaceLevelGB
         guard action != self.action || levelGB != self.levelGB else { return syncTimer() }
+        // A new level alone lets a running scan answer: what follows it reads the level then.
+        if action != self.action { changedSinceStart = true }
         store.memory = LowSpaceMemory(triedAt: action == self.action ? store.memory.triedAt : nil)
         self.action = action
         self.levelGB = levelGB
         lowSince = nil
-        changedSinceStart = true
         if action != .clean { state.clean.stopUnattendedRun(of: .lowSpace) }
         if action == .off, running != nil, state.clean.phase == .scanning {
             state.clean.cancelKeepingQueue()

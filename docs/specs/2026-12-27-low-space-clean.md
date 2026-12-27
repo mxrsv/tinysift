@@ -31,7 +31,7 @@ loses anything that does not come back by itself.
 | L4 | `Clean for me` deletes for good, whatever `Use Trash for rebuilt items` says: a move to the Trash frees nothing. This replaces the scheduled clean's A4 for this feature alone. | Every item of its preview is permanent; one that would go to the Trash even so is left out, and so are what a tool prunes and Xcode's preview builds, since the confirmation says build output waits. | owner |
 | L5 | Core picks the items by the scheduled clean's A3, A5, A6 and A8, L4 aside. A8 lets app caches with a known owner go; the owner approved it for the Trash, and here chose words that name "Caches that apps and tools make again" as deleted for good. The app sends no list. | As there. | contract; the route: owner |
 | L6 | The level is free space in GB: 20 to start with, 5 to 500. | The row's stepper. | owner saw 20 in the drawing; range by agent |
-| L7 | One dip is answered once. It is answered again after the disk was back at the level and dropped again, or after 7 days still below it. | A disk that cleaning cannot help is not cleaned over and over. | owner saw it with the drawing |
+| L7 | One dip is answered once. It is answered again after the disk was back over the level (L7a) and dropped again, or after 7 days still below it. | A disk that cleaning cannot help is not cleaned over and over. | owner saw it with the drawing |
 | L7a | The dip ends once free space is 10% over the level, so a disk that hovers at it is not cleaned every day. | `LowSpaceRule.isOver`. | agent, after review |
 | L8 | The disk has to stay below the level for 5 minutes; two scans are never closer than 24 hours; a scan waits until nobody is using the app, and for the person's own first scan. A gap between checks (the Mac slept) starts the 5 minutes again. A new step starts all of it afresh; a new level keeps the 24 hours. | `LowSpaceRule`. | agent |
 | L9 | Free space is read again after the scan. If it is back at the level, nothing is cleaned or said. | As stated. | agent |
@@ -58,4 +58,9 @@ guide gains the group then.
 
 - 2026-12-27: core and app built. Criteria 1 to 3 pass: core's tests and the Swift logic checks in a Linux container with stand-ins for
   AppKit. The macOS build, the native checks and the scene have not run; the real window has not been seen. No real Clean has run.
+- 2026-12-27, High review (find and break, then check, each by a fresh agent). No path to a wrong deletion was found. Fixed: notices that
+  said "nothing to clean", "Still low" or "Nothing was removed" when that was not so; a run core refused read as a find; its scans put off
+  the schedule; a disk hovering at the level was cleaned daily; Xcode's preview builds went although the confirmation keeps build output.
+- Known limit: a disk that ends a run just over the level and then fills up is silent for the rest of the 7 days (L7, L7a). The
+  startup disk alert still speaks. A quit in the 30 seconds after a run that left the disk low loses that run's notice.
 - Known limit: a click on a notice after the app was reopened opens Review, since a run's result is not kept across launches.

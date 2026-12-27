@@ -15,7 +15,7 @@ enum LowSpaceAction: String, CaseIterable, Sendable {
 
 /// What the rule remembers across launches. Facts and not settings.
 struct LowSpaceMemory: Equatable, Sendable {
-    /// When this dip was answered: its scan finished, or the person stopped it. Nil once the disk was back at the level.
+    /// When this dip was answered: its scan finished, or the person stopped it. Nil once the disk was well over the level (`LowSpaceRule.isOver`).
     var handledAt: Date?
     /// When the last scan for low space started, whatever came of it.
     var triedAt: Date?
@@ -79,8 +79,10 @@ struct LowSpaceFound: Equatable, Sendable {
     var isLowerBound = false
     /// The figure is only a ceiling, so it proves no amount.
     var isUpperBound = false
-    /// Nothing would be ticked, yet the scan found something, could not read everything, or could not read the Kept rules.
+    /// Nothing would be ticked, yet the scan found something.
     var needsALook = false
+    /// Part of the disk or the Kept rules could not be read, so an empty scan proves nothing.
+    var isPartial = false
 }
 
 /// How the notices write sizes: free space as the disk's own figures, what went as Clean writes it, down to KB.
@@ -125,6 +127,9 @@ enum LowSpaceCopy {
     /// `Ask me`'s notice, and `Clean for me`'s when nothing could go without the person.
     static func found(_ found: LowSpaceFound, free: UInt64, amount: LowSpaceAmounts) -> LowSpaceNotice {
         let title = "\(amount.free(free)) free"
+        if found.bytes == 0, !found.needsALook, found.isPartial {
+            return LowSpaceNotice(title: title, fact: "Smart Clean could not check everything.", click: "Click to review.", place: .review)
+        }
         guard found.bytes > 0 || found.needsALook else {
             return LowSpaceNotice(title: title, fact: "Smart Clean found nothing to clean.", click: "Click to find large files.", place: .largeFiles)
         }
@@ -184,11 +189,12 @@ enum LowSpaceCopy {
     let say: (_ notice: LowSpaceNotice, _ cleaned: Bool) async -> Void
     let amount: LowSpaceAmounts
 
-    /// False when the disk could not be read, so nothing was answered.
+    /// False when nothing was answered: the disk could not be read, or its space came back.
     func scanFinished(_ found: LowSpaceFound) async -> Bool {
         // Read again: the scan took a while, and space that came back by itself needs nobody.
         guard let before = await free() else { return false }
-        guard LowSpaceRule.isLow(free: before, levelGB: levelGB()), action() != .off else { return true }
+        guard LowSpaceRule.isLow(free: before, levelGB: levelGB()) else { return false }
+        guard action() != .off else { return true }
         guard action() == .clean, isQuiet() else {
             await say(LowSpaceCopy.found(found, free: before, amount: amount), false)
             return true
