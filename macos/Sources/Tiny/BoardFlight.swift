@@ -6,7 +6,7 @@ import TinyEngine
 //
 // Public API
 //   BoardRemoval                    what a tool's run took, from which tile
-//   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`, or with `TrashTileSwitch` off
+//   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`
 //   BoardFlight.dots(at:)           where every dot is, as shares of its two tiles
 //   AppState.boardRemoved(_:)       the runs' one way in: a flight over the open board, or a glow once the sheet over it closes
 
@@ -57,7 +57,6 @@ struct BoardFlight: Equatable, Identifiable {
     static let holds: TimeInterval = 2
 
     static func make(_ removal: BoardRemoval, at now: Date) -> BoardFlight? {
-        guard TrashTileSwitch.isOn else { return nil }
         var streams: [Stream] = []
         if removal.freed >= least { streams.append(Stream(kind: .freed, from: removal.tile, to: "disk", count: 380, lift: 75)) }
         // Not from the Trash to itself.
@@ -130,7 +129,6 @@ extension AppState {
 
     /// Smart Clean's own run, or an Empty Trash from anywhere, which flies from the Trash.
     func boardRemoved(by report: FfiRemovalReport) {
-        guard TrashTileSwitch.isOn else { return }
         let emptied = report.results.filter { $0.outcome == .trashEmptied }.count
         if emptied > 0, emptied == report.results.count {
             boardRemoved(BoardRemoval(tile: BoardTrash.id, freed: report.bytesFreed))

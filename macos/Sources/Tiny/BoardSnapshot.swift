@@ -19,18 +19,11 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardTrashOff, .boardTrashEmpty, .boardTrashAccess,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
-        // `board-trash-off` is the released board: no Trash tile, Smart Clean last and gray.
-        TrashTileSwitch.override = scene != .boardTrashOff
-        CleanHighlightSwitch.override = scene != .boardTrashOff
-        defer {
-            TrashTileSwitch.override = nil
-            CleanHighlightSwitch.override = nil
-        }
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
@@ -247,7 +240,7 @@ extension BoardFixture {
 
     /// The Trash beside the Disk, where the board has it (D273).
     static func trashTile(_ phase: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardTileContent? {
-        TrashTileSwitch.isOn ? BoardTrash.tile(phase) : nil
+        BoardTrash.tile(phase)
     }
 
     /// `board-trash-empty`, `board-trash-access`, and `board-flight` a moment into the dots of a Clean that just ended (D274, D276, D277).

@@ -527,7 +527,7 @@ struct BoardApplicationsSheetHost: View {
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
         .task { cask.loadOutdatedIfNeeded() }
         // The Finder probe runs when a result with Empty Trash appears, so a switched-off Finder shows before it is pressed.
-        .task(id: uninstall.payoff?.id) { if EmptyTrashSwitch.isOn, uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
+        .task(id: uninstall.payoff?.id) { if uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
         // `initial`: a run that finished while no sheet drew it ends in the list and its result line (D97).
         .onChange(of: uninstall.phase, initial: true) { _, phase in if phase == .finished { uninstall.close() } }
         .onChange(of: sheet.wait == nil) { _, free in if free { sheet.waitPressed = false } }

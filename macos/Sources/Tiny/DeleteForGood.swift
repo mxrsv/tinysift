@@ -5,17 +5,8 @@ import TinyEngine
 // (spec 2026-12-26-delete-for-good). Logic only; core decides which items may (`FfiPreviewItem.canSkipTrash`) and judges them again.
 //
 // Public API
-//   DeleteForGoodSwitch.isOn                       whether this build and the Develop menu offer the tick
 //   FfiPreview.deletingForGood(_:)                 the preview as it reads once those items are deleted and not moved
 //   DeleteForGood.tick(clean:scope:startsOn:)      the tick for the current preview; nil when no item may skip the Trash
-
-/// On in development and canary builds only until the maintainer turns it on for release; there the Develop menu turns it off and on
-/// again at once (`DevFlags`). Checks and scenes set `override`.
-enum DeleteForGoodSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.deleteForGood) }
-}
 
 extension FfiPreview {
     /// Every figure and sentence of a run comes from its preview, so a run that deletes `ids` reads this one. An item core does not let
@@ -47,14 +38,14 @@ enum DeleteForGood {
     /// The tick for the preview now held, and the dialog's words once it is ticked. A clean that also empties the Trash has none: its
     /// dialog already says everything there goes for good.
     @MainActor static func tick(clean: CleanState, scope: CleanControlScope, startsOn: Bool) -> ConfirmationCopy.Tick? {
-        guard DeleteForGoodSwitch.isOn, let preview = clean.preview, !clean.previewEmptiesTrash else { return nil }
+        guard let preview = clean.preview, !clean.previewEmptiesTrash else { return nil }
         let goes = preview.items.filter(\.canSkipTrash).sorted { $0.sizeBytes != $1.sizeBytes ? $0.sizeBytes > $1.sizeBytes : $0.path < $1.path }
         guard !goes.isEmpty else { return nil }
         let ids = goes.map(\.candidateId)
         let after = preview.deletingForGood(Set(ids))
         let split = HeroFigures.CleanSplit(after, categories: clean.categories)
         let models = CleanModelNames.confirmationLine(after.items.map { (categoryID: $0.categoryId, path: $0.path) })
-        let words = CleanCardsConfirmation.copy(CleanCopy.confirmation(after, split: split, models: models),
+        let words = CleanCardsConfirmation.copy(CleanCopy.confirmation(after, split: split, byHand: CleanCopy.installedAgain(clean.previewCategoryIDs), models: models),
                                                 scope: scope.taking(items: after.items.count, split: split))
         let candidates = Dictionary(clean.categories.flatMap(\.candidates).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let limits = CleanSizeUncertainty(ids.compactMap { candidates[$0] })

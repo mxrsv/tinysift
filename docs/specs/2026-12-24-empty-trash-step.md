@@ -52,7 +52,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 | --- | --- | --- |
 | A1 | The older part is told by the date APFS recorded for each item, never by the run's own moved bytes, and is never said to be more than emptying frees: with clones or hard links in the Trash each part reads `up to`. The second box is `Since this clean`, not the picture's `From this clean`. | The Trash may have been emptied and filled again since, and something else may have gone there after the clean. One sentence with a count stood here until 2026-12-26: the owner then emptied 3.1 GB after a clean that had moved 0.3 GB. |
 | A2 | The Disk tile shows the whole Trash (`7.4 GB in Trash`), not only what TinySift moved. | It is what emptying takes, and it stays true when the person restores or adds a file. |
-| A3 | The switch is a new `DevFlag` case, `emptyTrashStep`. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A3 | On in every build since the owner's yes (2026-12-27); the `DevFlag` case that kept it out of releases is gone. | The [cut-over rule](../../AGENTS.md#native-macos-rules). |
 
 ## Behavior
 
@@ -86,7 +86,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 - The Trash's contents could not be read: the dialog keeps today's words and lists nothing.
 - Finder Automation refused: nothing is said to be freed; the place offers Open Automation Settings, as today.
 - Finder timed out or stopped part way: the title is `Trash not emptied`, and the row stays with what is still there and the reason.
-- The Trash was emptied in Finder meanwhile: the press says it is already empty, the row and the caption go.
+- The Trash was emptied in Finder meanwhile: the press says the Trash on this Mac's own disk is already empty (Finder may still hold other disks'), the row and the caption go.
 - Undo (Large Files, Duplicates, Browsers) still stands until the Trash is emptied; the confirmation says when emptying ends one.
 - Another scan or a write runs: the button is off with its reason.
 
@@ -94,7 +94,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 | ID | Check | How |
 | --- | --- | --- |
-| AC1 | With the switch off, every sheet and the tile are as before. | Native test and scenes |
+| AC1 | Retired with the switch on 2026-12-27. | |
 | AC2 | No path empties the Trash without a confirmed dialog; Return and Escape cancel. | Native test on `FakeCleanEngine` |
 | AC3 | The count covers every item; what was there before has its own box, is never overstated, and is a floor when an item is unnamed or undated. | Native test |
 | AC4 | After a fake empty, each of the six places shows core's freed figure and both disk readings. | Native test |
