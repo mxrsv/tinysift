@@ -97,6 +97,15 @@ extension CleanState {
         careMarks(candidate).contains { $0 != .jobMayNeedIt }
     }
 
+    /// Apps and tools make the item again by themselves: rebuilt data or build output, never a model, an item no app claims, one that would
+    /// not come back as it was, one someone must install again, or a Review item its category leaves to a tick (`ticksSafeItemsOnly`).
+    static func isMadeAgain(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory) -> Bool {
+        [.rebuilt, .buildOutput].contains(group(of: category)) && !CleanModelNames.categories.contains(category.id)
+            && !isUnclaimed(candidate) && !isVirtualenv(candidate) && !isIdleUnproven(candidate) && !staysUnticked(candidate)
+            && !CleanCatalog.notMadeAgain.contains(category.id)
+            && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))
+    }
+
     /// Looks private (recovery codes, keys, ...): never selected by a category-level action.
     static func isSensitive(_ candidate: FfiCleanCandidate) -> Bool {
         candidate.evidence.contains { if case .sensitive = $0 { return true } else { return false } }

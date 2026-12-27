@@ -941,6 +941,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
   the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
+  Behind `cleanNextStep` (spec D295; scene `board-review-after-clean`) that line and the found figure give way to what the clean freed, at
+  `hero` in `cleanable` with Show Result at the right, and what is left stands on the Select all line in caption gray. With nothing ticked
+  the footer's one blue button is `Select 1.1 GB`, or `Done` when what is left is the person's call.
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).

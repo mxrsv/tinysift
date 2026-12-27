@@ -73,6 +73,9 @@ struct BoardReviewSummary: Equatable {
         spoken = ([["\(spokenFigure) \(Self.foundWord)"], selected.map { [$0] } ?? [], amounts].flatMap { $0 }).joined(separator: ", ")
     }
 
+    /// `up to 9.3 GB`: the found figure in one piece.
+    var found: String { lead.isEmpty ? figure : "\(lead) \(figure)" }
+
     /// The footer: `2 of 3 groups selected`, `2 of 3 groups selected, 1 in part`. `cleans`: Clean can act; with no listed group ticked it
     /// takes only items with no size (an empty folder), and the footer never says that nothing is selected.
     static func count(_ ticked: Int, of groups: Int, partly: Int = 0, cleans: Bool = false) -> String {

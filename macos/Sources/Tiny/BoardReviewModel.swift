@@ -105,6 +105,8 @@ struct BoardReview: Equatable {
     static let scanStopped = "Scan stopped"
     /// The line over the groups that ticks them all, or clears them all when every one is on (release 0.17 B12).
     static let selectAll = "Select all"
+    /// Beside it after a clean, over what is left.
+    static let stillHere = "what is still here"
     /// Its VoiceOver name, 0.16.4's tick-all's words.
     static let selectAllSpoken = "Select all groups"
 
@@ -149,6 +151,8 @@ struct BoardReview: Equatable {
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
     var cleanHeld: String?
+    /// The footer's one button while a finished clean's result stands and nothing is ticked (D295); nil otherwise.
+    var nextStep: SmartCleanNextStep?
     /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none, and
     /// for a scan the person stopped (`stopped`).
     var notice: String?
@@ -265,6 +269,7 @@ struct BoardReview: Equatable {
                            sandboxed: SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: containersReadable))
         if let adding, review.body == .groups {
             review.adding = adding
+            review.nextStep = nil
             review.cleanHeld = adding
         }
         review.folder = folder
@@ -316,6 +321,7 @@ struct BoardReview: Equatable {
             review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)
             review.scanning = scanning
+            if folder == nil, !scanning, review.locked == nil { review.nextStep = SmartCleanNextStep.make(clean: clean, results: results) }
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
