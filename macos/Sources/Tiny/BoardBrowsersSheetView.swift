@@ -111,9 +111,12 @@ struct BoardBrowsersSheetView: View {
 
     private var problem: String? { if case .failed(let message) = browsers.phase { message } else { nil } }
 
-    /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202).
+    /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202) and the line of
+    /// what an Empty Trash freed, which a scan the sheet starts by itself after a quit leaves standing.
     private func scan() {
-        if browsers.scan(endingUndo: true) != nil { startedAt = ProcessInfo.processInfo.systemUptime }
+        guard browsers.scan(endingUndo: true) != nil else { return }
+        startedAt = ProcessInfo.processInfo.systemUptime
+        freed?.dismiss()
     }
 
     private func stopClicked() {
@@ -694,7 +697,6 @@ struct BoardBrowsersSheetHost: View {
                     .boardHold(state.boardHold(for: .browsers))
             }
         }
-        .scanEndsTrashFreed(state, scanning: browsers.ownScanRunning || browsers.phase == .scanning)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
             guard windowVisible,
                   let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }
