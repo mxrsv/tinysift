@@ -52,7 +52,7 @@ import TinyEngine
                        comesBack: .rebuild(command: "npm install")),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
                        comesBack: .redownload, prunes: true),
-            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])],
+            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
                        comesBack: .notRecoverable),
         ]
     }
@@ -189,7 +189,7 @@ import TinyEngine
         for (cards, what) in cases { try await boxIsTheDialogsLines(clean, cards: cards, what: what) }
         tick([], in: clean)
         try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).isEmpty, "nothing ticked: no box")
-        let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it on your other disks, and anything added meanwhile."
+        let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it in iCloud Drive and on your other disks, and anything added meanwhile."
         try check(SmartCleanSelectedToClean.lines(of: joined).joined(separator: " ") == joined && SmartCleanSelectedToClean.lines(of: joined).count == 3,
                   "a decimal point never splits a line")
     }
