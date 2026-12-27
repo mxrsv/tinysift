@@ -379,22 +379,80 @@ struct BoardReviewSheetView: View {
     private var groupRows: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
             if let check = review.allCheck { selectAll(check) }
-            ForEach(review.rows) { row in
-                // Only the open group's items are built: the model walks every candidate of the group.
-                let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
-                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                   tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
-                                   disclose: row.discloses ? { disclose(row.id) } : nil) {
-                    if let opened {
-                        BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
-                                             tickPart: actions.tickPart, places: places, motion: motion,
-                                             showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
-                    }
-                }
-                .id(row.id)
+            if let sections = review.sections {
+                if let ready = sections.ready { foundSection(ready, openApps: nil) }
+                if let rest = sections.rest { foundSection(rest, openApps: sections.openApps) }
+            } else {
+                ForEach(review.rows) { groupRow($0) }
             }
         }
+    }
+
+    /// `Ready to clean` or `Also found, not selected` with its total, over its groups.
+    @ViewBuilder private func foundSection(_ section: FoundMoreSections.Section, openApps: FoundMoreSections.OpenApps?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            sectionLabel(section.title)
+            Spacer(minLength: Theme.Space.s3)
+            Text(section.total).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                .padding(.trailing, BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3)
+        }
+        .accessibilityElement(children: .combine)
+        ForEach(section.lines) { line in
+            switch line {
+            case .group(let id):
+                if let row = review.rows.first(where: { $0.id == id }) { groupRow(row) }
+            case .openApps:
+                if let openApps { openAppsRow(openApps) }
+            }
+        }
+    }
+
+    /// What open apps hold back, in one quiet line with no box; its Show lists them, each with what can be done about it.
+    private func openAppsRow(_ apps: FoundMoreSections.OpenApps) -> some View {
+        // A Quit or Stop under way keeps its row, with its Cancel.
+        let shown = showsOpenApps || review.adding != nil
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s3) {
+                Color.clear.frame(width: LookTickBox.side, height: 1).accessibilityHidden(true)
+                Image(systemName: FoundMoreSections.OpenApps.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                    .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FoundMoreSections.OpenApps.title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                    // The apps' names may be any length.
+                    Text(apps.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(apps.about)
+                }
+                Spacer(minLength: Theme.Space.s3)
+                Text(apps.figure).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                BoardRowButton(title: shown ? "Hide" : "Show") { showsOpenApps.toggle() }.disabled(review.adding != nil)
+                    .accessibilityLabel(shown ? "Hide the open apps" : "Show the open apps")
+            }
+            .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetRow)
+            if shown {
+                ForEach(review.openApps) { app in
+                    Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                        .padding(.horizontal, BoardLayout.sheetRowInset)
+                    SmartCleanHeldLineView(line: app.line, locked: review.locked ?? review.adding) { actions.held(app.line) }
+                }
+            }
+        }
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func groupRow(_ row: BoardReview.Row) -> some View {
+        // Only the open group's items are built: the model walks every candidate of the group.
+        let opened = open == row.id ? items(row.id) : nil
+        return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
+                                  sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
+                                  tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
+                                  disclose: row.discloses ? { disclose(row.id) } : nil) {
+            if let opened {
+                BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
+                                     tickPart: actions.tickPart, places: places, motion: motion,
+                                     showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
+            }
+        }
+        .id(row.id)
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click

@@ -79,7 +79,7 @@ struct SmartCleanScanList: Equatable {
         let current = places.firstIndex { $0.foundBytes == nil }
         let joinsProjects = entries.contains { $0.part == .recent }
         var found: [(first: Int, row: Row, bytes: UInt64)] = []
-        for entry in entries where entry.part != .recent {
+        for entry in entries where entry.part == .idle {
             let ids = Set(entry.card.categoryIDs)
             let own = places.indices.filter { ids.contains(places[$0].category) }
             guard let first = own.first else { continue }
@@ -101,7 +101,8 @@ struct SmartCleanScanList: Equatable {
             found.append((first, row, bytes))
         }
         rows = found.sorted { $0.first < $1.first }.map(\.row)
-        foundBytes = found.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        // No size of a group that counts only once ticked: the finished scan's total leaves it out.
+        foundBytes = found.filter { !FoundMore.countsOnlyTicks($0.row.id) }.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
     }
 
     /// The running scan's list, with no group before core's first update; nil with the switch off or while none runs.

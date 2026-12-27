@@ -39,8 +39,12 @@ import TinyEngine
 /// App Data open with one of its two apps ticked.
 /// `board-review-locked` (spec 2026-12-25-pnpm-stores-headless-chrome): Package Caches open, one pnpm store offered and one no installed pnpm
 /// can clean; headless Chrome's leftovers locked while it runs.
+/// `board-review-found-more` (spec 2026-12-27-found-more-unticked): `FoundMoreSwitch` on, on the approved picture's Mac: 24.9 GB found and
+/// 2.8 GB ready to clean, in two sections; the tile behind says both. `board-review-found-more-open`: Simulators open and ticked, so the second
+/// heading no longer says nothing there is.
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
+    static let foundMoreScenes: Set<SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen]
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
@@ -49,6 +53,7 @@ extension Main {
                                                         .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly,
                                                         .boardReviewOpenApps, .boardReviewOpenAppsAdded, .boardReviewOpenAppsMany, .boardReviewOpenAppsAll, .boardReviewLocked,
+                                                        .boardReviewFoundMore, .boardReviewFoundMoreOpen,
                                                         .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
@@ -67,6 +72,7 @@ extension Main {
         case .boardReviewAppCaches: "user-caches"
         case .boardReviewOfflineApps: "app-offline-data"
         case .boardReviewLocked: "pkg"
+        case .boardReviewFoundMoreOpen: FoundMore.simulatorsID
         case .boardReviewBuildOutput: CleanCatalog.projectOutputID
         default: nil
         }
@@ -87,6 +93,7 @@ extension Main {
         case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
         case .boardReviewNoContainers: BoardFixture.sandboxAndWebCaches(readable: false)
         case .boardReviewLocked: BoardFixture.lockedCaches
+        case .boardReviewFoundMore, .boardReviewFoundMoreOpen: BoardFixture.foundMore
         case .boardReviewUnreadOpen, .boardReviewSummaryOff: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
@@ -110,6 +117,7 @@ extension Main {
             if let lark = BoardReviewItems(clean: clean, cardID: "app-offline-data", home: ReviewFixture.home)?.items.first {
                 BoardReviewItems.toggle(lark, in: clean)
             }
+        case .boardReviewFoundMoreOpen: clean.toggle(card: FoundMore.simulatorsID)
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         case .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps:
             clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["dd-0", "uc-2", "dl-0", "sh-0"])
@@ -147,7 +155,8 @@ extension Main {
         } else if !kept, folderScope == nil {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
             board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
-                                     cleanable: SmartCleanStatus.of(clean).mode == .results, locked: clean.locksCleanTile, now: BoardFixture.now)
+                                     cleanable: SmartCleanStatus.of(clean).mode == .results, locked: clean.locksCleanTile,
+                                     held: FoundMore.heldBytes(in: clean), now: BoardFixture.now)
         }
         if scene == .boardReviewHeld {
             board.tools = BoardTools(listed: NavigationSections.listed,
@@ -374,6 +383,42 @@ extension BoardFixture {
             item("oa-0", "Application Support/LarkShell/aha/users/1/profile_explorer/Service Worker/CacheStorage", 1_600, nil),
             item("oa-1", "Application Support/Notion/Partitions/notion/Service Worker/CacheStorage", 500, nil)])
         return SmartCleanFixture.busy.filter { $0.id != "electron-app-caches" } + [web, offline] + (readable ? [sandboxed, shared] : [])
+    }
+
+    /// The approved picture's Mac: 2.8 GB ticked, and beside it 11.6 GB of simulator systems in use, 5.0 GB held by three open apps, 3.5 GB of
+    /// caches no app claims, 2.0 GB npx downloaded and a pnpm store outside the total.
+    static var foundMore: [FfiCleanCategory] {
+        typealias Engine = DisplayCleanEngine
+        let home = ReviewFixture.home, caches = "\(home)/Library/Caches"
+        func system(_ id: String, _ platform: String, _ version: String, _ bytes: UInt64, _ users: UInt64) -> FfiCleanCandidate {
+            Engine.item(id, "<simulator-runtime:\(id)>", bytes, .review, [
+                .simulatorRuntime(identifier: "com.apple.CoreSimulator.SimRuntime.\(platform)", version: version, build: "23A8464"),
+                .simulatorsUse(count: users)])
+        }
+        var apps = Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, [
+            Engine.item("uc-0", "\(caches)/com.spotify.client", 1_500_000_000, .safe, [.owningApp(name: "Spotify")]),
+            Engine.item("uc-1", "\(caches)/com.figma.Desktop", 800_000_000, .safe, [.owningApp(name: "Figma")]),
+            Engine.item("uc-2", "\(caches)/com.example.RetiredTool", 2_100_000_000, .safe, [.owningAppUnknown]),
+            Engine.item("uc-3", "\(caches)/render-scratch", 1_400_000_000, .safe, [.owningAppUnknown])])
+        apps.held = [FfiHeldCache(path: "\(caches)/Mozilla.sccache", process: "sccache", sizeBytes: 1_400_000_000),
+                     FfiHeldCache(path: "\(caches)/com.tinyspeck.slackmacgap", process: "Slack", sizeBytes: 600_000_000)]
+        var browsers = Engine.category("browser-caches", "Browser caches", "Sample", .safe, .appRecreates, [])
+        browsers.held = [FfiHeldCache(path: "\(caches)/Google/Chrome", process: "Google Chrome", sizeBytes: 3_000_000_000)]
+        var systems = Engine.category("simulator-runtimes", "Simulator runtimes", "Sample", .review, .redownload, [
+            system("ios", "iOS-26-0", "26.0.1", 7_900_000_000, 4), system("tvos", "tvOS-26-0", "26.0", 3_700_000_000, 1)])
+        systems.desktopAction = .removeWithTool
+        var store = Engine.item("pnpm-0", "\(home)/Library/pnpm/store/v11", 1_800_000_000, .review, [])
+        store.sizeIsUpperBound = true
+        var pnpm = Engine.category("pnpm", "pnpm store", "Sample", .review, .redownload, [store])
+        pnpm.desktopAction = .removeWithTool
+        pnpm.prunes = true
+        return [
+            apps, browsers, systems, pnpm,
+            Engine.category("npm", "npm", "Sample", .safe, .redownload, [Engine.item("npm-0", "\(home)/.npm/_cacache", 500_000_000, .safe, [])]),
+            Engine.category("npx-packages", "npx packages", "Sample", .review, .redownload, [
+                Engine.item("npx-0", "\(home)/.npm/_npx/3f1c9a", 1_300_000_000, .review, [.npxPackages(names: ["create-next-app"])]),
+                Engine.item("npx-1", "\(home)/.npm/_npx/9d04be", 700_000_000, .review, [.npxPackages(names: ["typescript", "tsx"])])]),
+        ]
     }
 
     /// Two pnpm stores, one with its pnpm, and headless Chrome running over its leftovers.

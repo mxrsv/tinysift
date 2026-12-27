@@ -664,7 +664,8 @@ extension Theme.Look {
     static func categoryTile(_ id: String) -> Color {
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "agent-versions", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
-                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data"]
+                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data",
+                     "simulators", "unknown-caches", "npx-packages", "pnpm"]
         let index = order.firstIndex(of: id) ?? order.count
         return CategoryTone.all[index % CategoryTone.all.count]
     }
@@ -1034,6 +1035,8 @@ extension Theme.Look {
         static let tileLabel = value
         /// A disabled control, and the scrim's share: drawn at this opacity.
         static let dimmed = 0.45
+        /// The part of Smart Clean's bar that is found and not ready to clean, beside the solid part that is.
+        static let fadedPart = 0.4
         /// A last figure kept while a rescan runs or after a scan failed (D35, D38): text, so at 4.7:1 on `tile` (at `dimmed` it read
         /// 3.9:1; at 0.50, 4.49:1).
         static let dimmedFigure = 0.52

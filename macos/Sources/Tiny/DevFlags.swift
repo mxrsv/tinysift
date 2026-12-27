@@ -42,6 +42,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case cleanFlight = "TinyDevCleanFlight"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// Everything Smart Clean found, beside what is ready to clean (`FoundMoreSwitch`).
+    case foundMore = "TinyDevFoundMore"
 
     var id: String { rawValue }
 
@@ -66,6 +68,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanScanList: "Smart Clean Scan List"
         case .cleanFlight: "Clean's Flight on the Board"
         case .foundFill: "Tile Blue by Size Found"
+        case .foundMore: "Everything Smart Clean Found"
         }
     }
 }

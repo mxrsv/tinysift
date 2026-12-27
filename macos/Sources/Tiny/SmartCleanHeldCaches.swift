@@ -192,11 +192,16 @@ enum SmartCleanHeldCaches {
         categories.filter { CleanCatalog.startsSelected.contains($0.id) && !CleanCatalog.ticksSafeItemsOnly.contains($0.id) }
     }
 
+    /// `categories` whose held folders a Clean would take, of those the list shows.
+    static func offered(_ categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry]) -> [FfiCleanCategory] {
+        let shown = Set(entries.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
+        return ticked(categories).filter { shown.contains($0.id) }
+    }
+
     /// The open apps that hold back something a Clean would take, largest first; one with no size comes last.
     @MainActor static func apps(categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry], appName: OpenAppName,
                                 line: (Held) -> Line) -> [OpenApp] {
-        let shown = Set(entries.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
-        let ticked = ticked(categories).filter { shown.contains($0.id) }
+        let ticked = offered(categories, entries: entries)
         let cards = byCard(categories: ticked, entries: entries, appName: appName)
         var groups: [String: [String]] = [:], names: [String: String] = [:], order: [String] = []
         for entry in entries where entry.part == .idle {

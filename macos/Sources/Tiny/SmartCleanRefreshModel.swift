@@ -461,7 +461,7 @@ struct SmartCleanSelectedToClean: Equatable {
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
-                                      byHand: CleanCopy.installedAgain(taken), models: models)
+                                      byHand: CleanCopy.installedAgain(taken, stopsSimulators: unique.contains(where: FoundMore.isUsedSystem)), models: models)
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review

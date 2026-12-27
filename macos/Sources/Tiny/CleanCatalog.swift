@@ -44,7 +44,42 @@ enum CleanCatalog {
     }
 
     /// The cards of each screen, in the order shown before a scan (after a scan they sort by size).
-    static var cards: [Screen: [Card]] { SandboxAndWebCachesSwitch.isOn ? withSandboxAndWebCaches : releasedCards }
+    static var cards: [Screen: [Card]] {
+        if FoundMoreSwitch.isOn { return SandboxAndWebCachesSwitch.isOn ? everythingWithSandbox : everything }
+        return SandboxAndWebCachesSwitch.isOn ? withSandboxAndWebCaches : releasedCards
+    }
+
+    private static let everything = withFoundMore(releasedCards)
+    private static let everythingWithSandbox = withFoundMore(withSandboxAndWebCaches)
+
+    /// `cards` with what `FoundMoreSwitch` adds: the simulator systems and pnpm's stores leave the groups a scan ticks, and npx's packages
+    /// join. The cut-over moves these into `releasedCards`. Caches of unknown apps shares App Caches' categories, so `smartCards` adds it.
+    private static func withFoundMore(_ cards: [Screen: [Card]]) -> [Screen: [Card]] {
+        var cards = cards
+        cards[.developer] = (cards[.developer] ?? []).flatMap { old -> [Card] in
+            func without(_ id: String) -> Card {
+                Card(id: old.id, title: old.title, pill: old.pill, tone: old.tone, caption: old.caption, categoryIDs: old.categoryIDs.filter { $0 != id },
+                     isGroup: old.isGroup)
+            }
+            switch old.id {
+            case "pkg":
+                return [without(FoundMore.pnpmID),
+                        card(FoundMore.pnpmID, "Unused pnpm packages", "Downloads again", .ok, "pnpm decides what goes · not in the total"),
+                        card(FoundMore.npxID, "Packages npx downloaded", "Downloads again", .ok, "Tools that use them may be running")]
+            case "xc":
+                return [without("simulator-runtimes"),
+                        card(FoundMore.simulatorsID, "Simulators", "Downloads again", .warn, FoundMore.simulatorsRestore, ["simulator-runtimes"])]
+            default: return [old]
+            }
+        }
+        return cards
+    }
+
+    /// The caches no app claims, over App Caches' categories.
+    static func unknownCaches(beside apps: Card) -> Card {
+        Card(id: FoundMore.unknownID, title: "Caches of unknown apps", pill: "Review first", tone: .warn,
+             caption: "TinySift can’t tell which app they belong to", categoryIDs: apps.categoryIDs, isGroup: true)
+    }
 
     /// `releasedCards` with what `SandboxAndWebCachesSwitch` adds. The cut-over moves these into that table.
     static let withSandboxAndWebCaches: [Screen: [Card]] = {
@@ -132,6 +167,7 @@ enum CleanCatalog {
         "huggingface": "Hugging Face models", "lmstudio-models": "LM Studio models", "ollama-models": "Ollama models", "codex-runtimes": "Codex install leftovers", "codex-releases": "Codex old versions", "puppeteer": "Puppeteer browsers",
         "chat-caches": "Chat apps", "streaming-caches": "Streaming apps",
         "sandbox-caches": "Sandboxed app caches", "group-caches": "Shared app caches", "app-offline-data": "Offline app data",
+        "npx-packages": "npx packages",
     ]
 
     /// Categories that show a size and Reveal in Finder but can never be selected or cleaned (SC3). `app-orphans` is listed

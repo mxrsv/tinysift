@@ -269,8 +269,13 @@ enum CleanCopy {
         case .agentProject: return nil
         // The pnpm that prunes a store is in its row's words (`ToolLeftovers.pnpmFact`).
         case .prunedBy: return nil
+        case .simulatorsUse(let count): return simulatorsUse(count)
+        // The packages are the row's name (`FoundMore.packages`).
+        case .npxPackages: return nil
         }
     }
+
+    static func simulatorsUse(_ count: UInt64) -> String { count == 1 ? "1 simulator uses it" : "\(count) simulators use it" }
 
     /// "iOS 26.0.1 (23A8464)": the platform comes from the runtime identifier ("…SimRuntime.iOS-26-0"); an identifier
     /// that does not parse is shown whole.
@@ -431,9 +436,11 @@ enum CleanCopy {
 
     /// "You install these again yourself: Playwright browsers (npx playwright install) and Rust toolchains (rustup toolchain install)."
     /// Every kind in `categoryIDs` that comes back only by hand, in the catalogue's order; nil when there is none.
-    static func installedAgain(_ categoryIDs: Set<String>) -> String? {
+    /// `stopsSimulators`: a system some simulator uses is among them.
+    static func installedAgain(_ categoryIDs: Set<String>, stopsSimulators: Bool = false) -> String? {
         let named = CleanCatalog.installedByHand.filter { categoryIDs.contains($0.id) }.map { "\($0.name) (\($0.how))" }
-        return named.isEmpty ? nil : installedAgainOpening + SmartCleanCards.list(named) + "."
+        guard !named.isEmpty else { return nil }
+        return installedAgainOpening + SmartCleanCards.list(named) + "." + (stopsSimulators ? " " + FoundMore.simulatorsStop : "")
     }
 
     /// Admin items need the one macOS authentication, before anything changes.

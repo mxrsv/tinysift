@@ -121,28 +121,34 @@ extension CleanState {
     static func preselected(_ discovery: FfiDiscovery, held: Set<String> = [], mode: FfiDeleteMode = .permanent,
                             includingAdministrator: Bool = false, includingYourFiles: Bool = false) -> Set<String> {
         // A category no card offers (Docker, SC1) never starts ticked, even when an all-categories scan returns it.
-        let eligible = discovery.categories.filter { isSelectable($0) && $0.desktopAction != .emptyTrash && !CleanCatalog.neverOffered.contains($0.id)
-                && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
-                && !(mode == .trash && isPermanentByNature($0)) }
-            .flatMap { category -> [FfiCleanCandidate] in
-                let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
-                return category.candidates.filter { candidate in
-                    guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
-                          !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }
-                    if safeOnly, candidate.risk != .safe { return false }
-                    switch group(of: category) {
-                    // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).
-                    case .rebuilt: return !CleanModelNames.categories.contains(category.id)
-                        && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))
-                    case .buildOutput: return true
-                    case .yourFiles: return includingYourFiles && candidate.risk == .safe
-                    case .reportOnly: return false
-                    }
-                }
-            }
+        let eligible = discovery.categories.flatMap {
+            startingItems(of: $0, held: held, mode: mode, includingAdministrator: includingAdministrator, includingYourFiles: includingYourFiles)
+        }
         let ticked = Set(eligible.map(\.id))
         let consent = CleanConsentIndex(discovery.categories.flatMap(\.candidates))
         return Set(eligible.filter { !consent.blocks($0.path, unless: ticked) }.map(\.id))
+    }
+
+    /// `preselected`'s rule for one category, before the paths of its items meet those of others.
+    static func startingItems(of category: FfiCleanCategory, held: Set<String>, mode: FfiDeleteMode, includingAdministrator: Bool = false,
+                              includingYourFiles: Bool = false) -> [FfiCleanCandidate] {
+        guard isSelectable(category), category.desktopAction != .emptyTrash, !CleanCatalog.neverOffered.contains(category.id),
+              includingAdministrator || category.desktopAction != .deleteAsAdministrator,
+              !(mode == .trash && isPermanentByNature(category)) else { return [] }
+        let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
+        return category.candidates.filter { candidate in
+            guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
+                  !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }
+            if safeOnly, candidate.risk != .safe { return false }
+            switch group(of: category) {
+            // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).
+            case .rebuilt: return !CleanModelNames.categories.contains(category.id)
+                && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))
+            case .buildOutput: return true
+            case .yourFiles: return includingYourFiles && candidate.risk == .safe
+            case .reportOnly: return false
+            }
+        }
     }
 
     // MARK: Groups

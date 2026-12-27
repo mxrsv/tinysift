@@ -24,11 +24,16 @@ extension CleanCatalog {
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
         "group-caches": "Shared App Caches", "app-offline-data": "Offline App Data",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
+        "simulators": "Simulators", "unknown-caches": "Caches of unknown apps", "npx-packages": "Packages npx downloaded", "pnpm": "Unused pnpm packages",
     ]
 
     /// What a scan selects in a category it had no earlier result for (SL6, HC13): the kinds that rebuild themselves (CS1), and Project
     /// Output, whose idle projects only `CleanState.preselected` lets through, so that card starts partial.
-    static let startsSelected: Set<String> = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
+    /// `FoundMoreSwitch` leaves `FoundMore.notTickedAhead` out.
+    static var startsSelected: Set<String> { FoundMoreSwitch.isOn ? startsWithFoundMore : releasedStart }
+
+    private static let releasedStart = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
+    private static let startsWithFoundMore = releasedStart.subtracting(FoundMore.notTickedAhead)
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
@@ -43,6 +48,7 @@ extension CleanCatalog {
 
     static let projectOutputID = "out"
     static let recentProjectsID = "recent"
+    static let appCachesID = "user-caches"
 
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
     /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
@@ -69,6 +75,9 @@ extension CleanCatalog {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
                                     categoryIDs: card.categoryIDs.filter { !owned.contains($0) }, isGroup: card.isGroup)
                     return [(kept, screen, .idle)]
+                }
+                if card.id == appCachesID, FoundMoreSwitch.isOn {
+                    return [(card, screen, .idle), (unknownCaches(beside: card), screen, .unclaimed)]
                 }
                 return [(card, screen, CleanBuildOutputPart.idle)]
             }
@@ -110,11 +119,13 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// click on the card itself is about them.
     var isUnclaimed = false
     var click = Click.open
+    /// Its size is no part of the found figure until it is ticked (`FoundMore.countsOnlyTicks`).
+    var countsOnlyTicks = false
 
     var isSelected: Bool { mark != .off }
     /// The card's part of what a scan found, as the found figure, its bar and Last scan count it.
-    var foundBytes: UInt64 { isInUse ? selectedBytes : availableBytes }
-    var foundMark: CleanSizeMark { isInUse ? selected.mark : available.mark }
+    var foundBytes: UInt64 { isInUse || countsOnlyTicks ? selectedBytes : availableBytes }
+    var foundMark: CleanSizeMark { isInUse || countsOnlyTicks ? selected.mark : available.mark }
     /// "3.10 GB" when the whole card or none of it is selected; the partial card reads "3.10 GB of 9.30 GB" (SL5).
     var shown: CleanFigure { mark == .mixed || selectedBytes > availableBytes ? selected : available }
     var figure: String { shown.text }
@@ -244,8 +255,9 @@ enum SmartCleanCards {
             let pool = own.candidateIDs
             let (bytes, mark) = CleanCardsAdapter.amount(own.totals)
             guard !pool.isEmpty, bytes > 0 else {
-                // Nobody works in a project: there is nothing to say, and Project Output says what the same categories could not read.
-                if isInUse { continue }
+                // Nobody works in a project, or an app claims every cache: there is nothing to say, and the group over the same categories says
+                // what they could not read.
+                if isInUse || entry.part == .unclaimed { continue }
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
                 // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
                 // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
@@ -273,10 +285,12 @@ enum SmartCleanCards {
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
                                                  isInUse: isInUse, isUnclaimed: isUnclaimed,
-                                                 click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
+                                                 click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open,
+                                                 countsOnlyTicks: FoundMore.countsOnlyTicks(entry.card.id))))
         }
         let cards = ranked.sorted {
             if $0.card.isInUse != $1.card.isInUse { return $1.card.isInUse }
+            if $0.card.countsOnlyTicks != $1.card.countsOnlyTicks { return $1.card.countsOnlyTicks }
             return $0.card.availableBytes != $1.card.availableBytes ? $0.card.availableBytes > $1.card.availableBytes : $0.index < $1.index
         }.map(\.card)
         var families: [CleanCatalog.Screen: UInt64] = [:]

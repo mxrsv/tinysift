@@ -107,6 +107,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the largest groups then
     /// the rest, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
     var segments: [Double]?
+    /// How many of `segments`, from the first, are what is ready to clean; the others are drawn faded. Nil draws them all alike.
+    var solidSegments: Int?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
     /// every value, so the values do not move when a bar comes or goes (D231).
     var barLane = false

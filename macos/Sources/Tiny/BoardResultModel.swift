@@ -236,8 +236,10 @@ struct BoardResult: Equatable {
         // Projects in use are no part of the found figure, so a run that left only them left nothing.
         let left = results.layout.cards.filter { $0.foundBytes > 0 }
         guard !left.isEmpty else { return nil }
-        let bytes = left.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
-        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count)
+        // What open apps hold is a line of that sheet, and part of its figure.
+        let held = FoundMore.heldBytes(in: clean)
+        let bytes = left.reduce(held) { $0.saturatingAdd($1.foundBytes) }
+        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count + (held > 0 ? 1 : 0))
     }
 
     /// What the scan could not read, its groups in the Review sheet's order.

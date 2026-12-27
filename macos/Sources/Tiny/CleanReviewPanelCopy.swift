@@ -158,6 +158,10 @@ extension CleanCopy {
     /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
     /// only what follows for the kinds found, and a project group's names Python environments only where it holds one.
     static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
+        if card.id == FoundMore.simulatorsID {
+            let used = categories.flatMap(\.candidates).contains(where: FoundMore.isUsedSystem)
+            return used ? "\(afterRuntimes) \(FoundMore.simulatorsStop)" : afterRuntimes
+        }
         guard decidingPills.contains(card.pill) else { return nil }
         switch card.id {
         case "trash": return afterTrash

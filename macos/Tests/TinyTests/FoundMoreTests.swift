@@ -1,0 +1,268 @@
+import Foundation
+import TinyEngine
+
+/// Everything Smart Clean found, beside what is ready to clean (spec 2026-12-27-found-more-unticked). Fakes only: no app is asked to quit
+/// and nothing is cleaned.
+@MainActor enum FoundMoreTests {
+    static func run() async throws {
+        FoundMoreSwitch.override = true
+        HeldCachesSwitch.override = true
+        SmartCleanSummarySwitch.override = true
+        defer {
+            FoundMoreSwitch.override = nil
+            HeldCachesSwitch.override = nil
+            SmartCleanSummarySwitch.override = nil
+        }
+        try theSwitchSplitsTheGroups()
+        try await onlySmartCleanAsksForMore()
+        try await aScanTicksNothingItAdds()
+        try await theSheetHasTwoSections()
+        try await noRowMovesUnderATick()
+        try await unknownCachesAreAGroupOfTheirOwn()
+        try await theTileSaysBothFigures()
+        try await aKeptScanKeepsItsTotal()
+        try await theAddedGroupsSayWhatTheyAre()
+        try await aRunningPackageIsListedWithItsReason()
+        try await oneSectionNeedsNoHeading()
+        try await theSwitchOffChangesNothing()
+        print("PASS: 12 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
+              + "ticked, two sections with open apps in one line, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
+              + "its bar, a kept scan's total, the added groups' words, a running package locked, one list without headings, off as before)")
+    }
+
+    private typealias T = CleanTests
+    private typealias C = CleanCatalog
+    private struct CheckFailure: Error { let message: String; init(_ message: String) { self.message = message } }
+
+    private static let added: Set<String> = [FoundMore.simulatorsID, FoundMore.unknownID, FoundMore.npxID, FoundMore.pnpmID]
+    /// What `found` holds in all, pnpm's store left out, and what of it a scan ticks.
+    private static let total: UInt64 = 14_400, ready: UInt64 = 2_500, openBytes: UInt64 = 4_000
+
+    private static func amount(_ bytes: UInt64) -> String { CleanFigure.amount(bytes, mark: .exact) }
+
+    /// App Caches 2,000 and 900 no app claims, npm 500, a system two simulators use 6,000, an unavailable simulator 300, npx 700, a pnpm
+    /// store of up to 5,000; Chrome holds 2,500 and sccache 1,500.
+    private static func found() -> [FfiCleanCategory] {
+        var caches = T.category("user-caches", candidates: [
+            T.candidate("uc-1", size: 2_000, path: "/c/uc-1"),
+            T.candidate("uc-2", size: 900, path: "/c/uc-2", evidence: [.owningAppUnknown]),
+        ])
+        caches.held = [FfiHeldCache(path: "/c/Mozilla.sccache", process: "sccache", sizeBytes: 1_500)]
+        var browsers = T.category("browser-caches")
+        browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 2_500)]
+        return [
+            caches, browsers,
+            T.category("npm", candidates: [T.candidate("npm-1", size: 500, path: "/u/.npm/_cacache")], comesBack: .redownload),
+            T.category("simulator-runtimes", risk: .review, desktop: .removeWithTool, candidates: [
+                T.candidate("sr-1", risk: .review, size: 6_000, path: "<simulator-runtime:1>",
+                            evidence: [CleanRemovalTests.runtimeEvidence, .simulatorsUse(count: 2)]),
+            ], comesBack: .redownload),
+            T.category("simulator-devices", desktop: .removeWithTool, candidates: [T.candidate("sd-1", size: 300, path: "<simulator-device:1>")]),
+            T.category("npx-packages", risk: .review, candidates: [
+                T.candidate("nx-1", risk: .review, size: 700, path: "/u/.npm/_npx/0a1b", evidence: [.npxPackages(names: ["a", "b", "c", "d"])]),
+            ], comesBack: .redownload),
+            T.category("pnpm", risk: .review, desktop: .removeWithTool, candidates: [
+                T.candidate("pn-1", risk: .review, size: 5_000, path: "/u/Library/pnpm/store/v11", upperBound: true),
+            ], comesBack: .redownload, prunes: true),
+        ]
+    }
+
+    private static func scanned(_ categories: [FfiCleanCategory] = found()) async -> (CleanState, FakeCleanEngine, () -> Void) {
+        let (clean, engine, _, cleanup) = T.make()
+        await engine.useCategories(categories)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        return (clean, engine, cleanup)
+    }
+
+    private static func review(_ clean: CleanState) -> BoardReview {
+        BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent,
+                         heldLine: { SmartCleanHeldCaches.Line(held: $0, action: .quit) })
+    }
+
+    private static func tile(_ clean: CleanState) -> BoardClean {
+        BoardClean(phase: .results, cards: SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).cards, lastScan: clean.lastScan,
+                   pills: Dictionary(C.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first }),
+                   cleanable: true, held: FoundMore.heldBytes(in: clean), now: Date())
+    }
+
+    private static func theSwitchSplitsTheGroups() throws {
+        let on = C.offeredIDs, cards = C.smartCards
+        try check(C.card(containing: "simulator-runtimes")?.id == FoundMore.simulatorsID && C.card(containing: "pnpm")?.id == FoundMore.pnpmID
+                  && C.card(containing: "npx-packages")?.id == FoundMore.npxID, "each has its own group")
+        try check(C.card(containing: "simulator-devices")?.id == "xc" && C.card(containing: "npm")?.id == "pkg", "the rest stay where they were")
+        try check(Set(cards.map(\.card.id)).count == cards.count, "no group twice: \(cards.map(\.card.id))")
+        try check(added.isSubset(of: cards.map(\.card.id)), "every added group is offered")
+        try check(added.allSatisfy { C.cardNames[$0] != nil && SmartCleanGroupSymbol.symbols[$0] != nil }, "with a name and a symbol")
+        try check(C.plainNames["npx-packages"] != nil && CleanCardsAdapter.toolLabels["npx-packages"] != nil, "npx has its names")
+        FoundMoreSwitch.override = false
+        defer { FoundMoreSwitch.override = true }
+        try check(Set(on).subtracting(C.offeredIDs) == ["npx-packages"] && Set(C.offeredIDs).isSubset(of: on) && Set(on).count == on.count,
+                  "one category is new")
+        try check(C.card(containing: "simulator-runtimes")?.id == "xc" && C.card(containing: "pnpm")?.id == "pkg", "off, the groups are whole")
+        try check(C.startsSelected.isSuperset(of: FoundMore.notTickedAhead), "off, both are ticked ahead")
+        try check(added.isDisjoint(with: C.smartCards.map(\.card.id)), "off, none of the four")
+    }
+
+    private static func onlySmartCleanAsksForMore() async throws {
+        defer { FoundMoreSwitch.override = true }
+        for on in [true, false] {
+            FoundMoreSwitch.override = on
+            let (_, engine, cleanup) = await scanned()
+            defer { cleanup() }
+            let asked = await engine.requestedOptions
+            try check(!asked.isEmpty && asked.allSatisfy { $0.usedSimulatorRuntimes == on && $0.npxPackages == on }, "switch \(on)")
+        }
+        FoundMoreSwitch.override = true
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-found-more-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = FakeCleanEngine()
+        await engine.useCategories(found())
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: InFlightMarker(directory: folder))
+        let (_, _, _, cleanup) = T.make()
+        defer { cleanup() }
+        let page = CleanState(engine: engine, actions: actions, defaults: UserDefaults(suiteName: "tinysift-clean-check")!, recordsLastScan: false)
+        await page.scan(categoryIDs: ["browser-caches"])?.value
+        let asked = await engine.requestedOptions
+        try check(!asked.isEmpty && asked.allSatisfy { !$0.usedSimulatorRuntimes && !$0.npxPackages }, "a page's own scan does not ask")
+    }
+
+    private static func aScanTicksNothingItAdds() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        try check(clean.selection == ["uc-1", "npm-1"], "what an app or a tool makes again, and nothing else: \(clean.selection)")
+        try check(FoundMore.ready(in: clean) == ["user-caches", "pkg"], "\(FoundMore.ready(in: clean))")
+        // A system no simulator uses, installed long ago, is Safe: it stays ticked ahead, as before.
+        var unused = found()
+        unused[3] = T.category("simulator-runtimes", desktop: .removeWithTool, candidates: [
+            T.candidate("sr-2", size: 6_000, path: "<simulator-runtime:2>", evidence: [CleanRemovalTests.runtimeEvidence])], comesBack: .redownload)
+        let (other, _, done) = await scanned(unused)
+        defer { done() }
+        try check(other.selection.contains("sr-2") && FoundMore.ready(in: other).contains(FoundMore.simulatorsID), "\(other.selection)")
+    }
+
+    private static func theSheetHasTwoSections() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let sheet = review(clean)
+        guard let ready = sheet.sections?.ready, let rest = sheet.sections?.rest else { throw CheckFailure("no sections") }
+        try check(ready.title == "Ready to clean" && ready.lines == [.group("user-caches"), .group("pkg")] && ready.total == amount(Self.ready),
+                  "\(ready)")
+        try check(rest.title == "Also found, not selected" && rest.total == amount(total - Self.ready), "\(rest)")
+        try check(rest.lines == [.group("simulators"), .openApps, .group("unknown-caches"), .group("npx-packages"), .group("xc"), .group("pnpm")],
+                  "largest first, and pnpm's last: \(rest.lines)")
+        try check(sheet.sections?.openApps?.about == "Google Chrome, sccache · left alone while they run"
+                  && sheet.sections?.openApps?.figure == CleanCopy.bytes(openBytes), "\(String(describing: sheet.sections?.openApps))")
+        try check(sheet.rows.map(\.id) == ["user-caches", "pkg", "simulators", "unknown-caches", "npx-packages", "xc", "pnpm"],
+                  "the rows follow the order drawn: \(sheet.rows.map(\.id))")
+        try check(sheet.subtitle.contains(amount(total)), "the found figure holds what open apps do: \(sheet.subtitle)")
+        try check(sheet.listedApps.isEmpty, "and no second line names them")
+    }
+
+    private static func noRowMovesUnderATick() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let before = review(clean)
+        clean.setTicks(in: ["pnpm", "user-caches", "npx-packages"], to: ["pn-1", "nx-1"])
+        let after = review(clean)
+        try check(after.rows.map(\.id) == before.rows.map(\.id), "\(after.rows.map(\.id))")
+        try check(after.sections?.ready?.lines == before.sections?.ready?.lines && after.sections?.rest?.lines == before.sections?.rest?.lines, "nor a section")
+        try check(after.sections?.rest?.title == "Also found", "what is ticked there is not said to be unticked")
+        try check(after.sections?.ready?.total.hasSuffix(" of \(amount(ready))") == true, after.sections?.ready?.total ?? "nil")
+        try check(tile(clean).foundBytes == total + 5_000, "a ticked store counts: \(tile(clean).foundBytes)")
+    }
+
+    private static func unknownCachesAreAGroupOfTheirOwn() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        func items(_ id: String) -> [String] { BoardReviewItems(clean: clean, cardID: id, home: "/u")?.items.map(\.row.id) ?? [] }
+        try check(items("user-caches").count == 1 && items(FoundMore.unknownID).count == 1 && items("user-caches") != items(FoundMore.unknownID),
+                  "each lists its own: \(items("user-caches")) \(items(FoundMore.unknownID))")
+        let cards = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).cards
+        try check(cards.first { $0.id == "user-caches" }?.availableBytes == 2_000 && cards.first { $0.id == FoundMore.unknownID }?.availableBytes == 900,
+                  "no size twice")
+        clean.toggle(card: FoundMore.unknownID)
+        try check(clean.selection == ["uc-1", "uc-2", "npm-1"], "its click takes its own: \(clean.selection)")
+        clean.toggle(card: FoundMore.unknownID)
+        try check(clean.selection == ["uc-1", "npm-1"], "and gives back its own: \(clean.selection)")
+    }
+
+    private static func theTileSaysBothFigures() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let tile = tile(clean)
+        try check(tile.foundBytes == total && tile.smart.figure == "\(amount(total)) found", tile.smart.figure ?? "nil")
+        try check(tile.smart.shortCaption == "\(amount(ready)) ready to clean", tile.smart.shortCaption ?? "nil")
+        guard let shares = tile.smart.segments else { throw CheckFailure("no bar") }
+        try check(tile.smart.solidSegments == 1 && abs(shares[0] - Double(ready) / Double(total)) < 0.001, "one solid part: \(shares)")
+        try check(abs(shares.reduce(0, +) - 1) < 0.001 && shares.count > 1, "the bar is the whole total: \(shares)")
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
+        let none = Self.tile(clean)
+        try check(none.smart.solidSegments == 0 && none.smart.shortCaption == BoardClean.reviewAndClean && none.foundBytes == total,
+                  "nothing ticked: no second figure, the same total")
+        // What open apps hold is never a result of its own.
+        let empty = BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:], held: openBytes, now: Date())
+        try check(empty.foundBytes == 0 && empty.foundAmount == nil, "nothing to clean stays so")
+    }
+
+    private static func aKeptScanKeepsItsTotal() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        guard let last = clean.lastScan, let cards = last.cards else { throw CheckFailure("no last scan") }
+        try check(last.held == openBytes && last.bytes == ready && !cards.contains { $0.id == FoundMore.pnpmID }, "\(last)")
+        let sheet = BoardReview.kept(cards, age: nil, held: last.held ?? 0)
+        try check(sheet.subtitle.contains(amount(total)) && sheet.rows.last?.name == "Caches of open apps" && sheet.rows.last?.check == nil,
+                  "\(sheet.subtitle) \(sheet.rows.map(\.id))")
+        let old = try JSONDecoder().decode(CleanLastScan.self, from: JSONEncoder().encode(CleanLastScan(bytes: 1, isLowerBound: false, finishedAt: Date())))
+        try check(old.held == nil, "a scan kept before this holds none")
+    }
+
+    private static func theAddedGroupsSayWhatTheyAre() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let rows = Dictionary(review(clean).rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        try check(rows[FoundMore.simulatorsID]?.about?.hasSuffix(" · Xcode downloads them again") == true
+                  && rows[FoundMore.simulatorsID]?.about?.hasPrefix("iOS 26.0") == true, rows[FoundMore.simulatorsID]?.about ?? "nil")
+        try check(rows[FoundMore.unknownID]?.about == "TinySift can’t tell which app they belong to", rows[FoundMore.unknownID]?.about ?? "nil")
+        try check(rows[FoundMore.pnpmID]?.about == "pnpm decides what goes · not in the total", rows[FoundMore.pnpmID]?.about ?? "nil")
+        let package = BoardReviewItems(clean: clean, cardID: FoundMore.npxID, home: "/u")?.items.first
+        try check(package?.row.name == "a, b, c and 1 more", package?.row.name ?? "nil")
+        let system = BoardReviewItems(clean: clean, cardID: FoundMore.simulatorsID, home: "/u")?.items.first
+        try check(system?.row.line(head: true).contains("2 simulators use it") == true, system?.row.line(head: true) ?? "nil")
+        let words = CleanCopy.installedAgain(["simulator-runtimes"], stopsSimulators: true) ?? ""
+        try check(words.hasSuffix(FoundMore.simulatorsStop), "the confirmation says what stops: \(words)")
+        try check(CleanCopy.installedAgain(["simulator-runtimes"])?.contains(FoundMore.simulatorsStop) == false, "and not for a system nothing uses")
+        try check(FoundMore.names([]) == nil && FoundMore.names(["a"]) == "a", "names")
+    }
+
+    private static func aRunningPackageIsListedWithItsReason() async throws {
+        var categories = found()
+        categories[5].candidates = []
+        categories[5].totalBytes = 0
+        categories[5].locked = [FfiLockedCache(path: "/u/.npm/_npx/0a1b", reason: .packageRunning, sizeBytes: 700)]
+        let (clean, _, cleanup) = await scanned(categories)
+        defer { cleanup() }
+        let sheet = review(clean)
+        guard let row = sheet.rows.first(where: { $0.id == FoundMore.npxID }) else { throw CheckFailure("no row") }
+        try check(row.locked.map(\.name) == ["npx packages"] && row.locked.map(\.reason) == ["A tool in it is running"], "\(row.locked)")
+        try check(sheet.sections?.rest?.lines.contains(.group(FoundMore.npxID)) == true && tile(clean).foundBytes == total - 700, "listed, in no figure")
+    }
+
+    private static func oneSectionNeedsNoHeading() async throws {
+        let (clean, _, cleanup) = await scanned([found()[2]])
+        defer { cleanup() }
+        let sheet = review(clean)
+        try check(sheet.sections == nil && sheet.rows.map(\.id) == ["pkg"], "all of it is ready: \(sheet.rows.map(\.id))")
+    }
+
+    private static func theSwitchOffChangesNothing() async throws {
+        FoundMoreSwitch.override = false
+        defer { FoundMoreSwitch.override = true }
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        try check(clean.selection == ["uc-1", "npm-1", "sd-1", "pn-1"], "the ticks a release starts with: \(clean.selection)")
+        let sheet = review(clean), tile = tile(clean)
+        try check(sheet.sections == nil && added.isDisjoint(with: sheet.rows.map(\.id)), "\(sheet.rows.map(\.id))")
+        try check(FoundMore.heldBytes(in: clean) == 0 && clean.lastScan?.held == nil, "what open apps hold is in no total")
+        try check(tile.smart.shortCaption == BoardClean.reviewAndClean && tile.smart.solidSegments == nil, tile.smart.shortCaption ?? "nil")
+    }
+}

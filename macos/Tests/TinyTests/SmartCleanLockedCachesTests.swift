@@ -117,9 +117,10 @@ import TinyEngine
     }
 
     private static func everyReasonHasWords() throws {
-        let words = [FfiLockReason.noMatchingPnpm, .driveDisconnected(drive: "Work Disk"), .headlessChromeRunning, .usedRecently, .unknown(detail: "x")]
+        let words = [FfiLockReason.noMatchingPnpm, .driveDisconnected(drive: "Work Disk"), .headlessChromeRunning, .packageRunning, .usedRecently,
+                     .unknown(detail: "x")]
             .map(SmartCleanLockedCaches.words)
         try check(words == ["No installed pnpm can clean it", "Connect Work Disk first: a project there uses it", "Headless Chrome is running",
-                            "Used in the last 24 hours", "TinySift couldn’t check that it is safe to clean"], "\(words)")
+                            "A tool in it is running", "Used in the last 24 hours", "TinySift couldn’t check that it is safe to clean"], "\(words)")
     }
 }

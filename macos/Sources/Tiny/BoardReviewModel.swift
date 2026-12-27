@@ -180,6 +180,8 @@ struct BoardReview: Equatable {
         guard body == .nothing || body == .groups && rows.allSatisfy(\.heldOnly) else { return [] }
         return openApps.filter { $0.line.isOffered || $0.line.working != nil }
     }
+    /// The groups under `Ready to clean` and `Also found, not selected`, in `rows`' order; nil draws them as one list.
+    var sections: FoundMoreSections?
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
     var adding: String?
     /// `empty` as D256 draws it: by reason, without the groups `gap` holds.
@@ -269,6 +271,7 @@ struct BoardReview: Equatable {
             let whole = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName)
             review.empty.removeAll { whole[$0.id] != nil }
         }
+        if FoundMoreSwitch.isOn, review.body == .groups { review.divide(clean: clean) }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding
             review.cleanHeld = adding
@@ -296,7 +299,7 @@ struct BoardReview: Equatable {
             guard folder == nil, let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
                 return BoardReview(body: .never, subtitle: folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle, rows: [])
             }
-            return kept(saved, age: age)
+            return kept(saved, age: age, held: FoundMoreSwitch.isOn ? clean.lastScan?.held ?? 0 : 0)
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
@@ -317,7 +320,7 @@ struct BoardReview: Equatable {
             let split = SmartCleanSelectedToClean.split(removal: results.layout.selection, clean: clean)
             let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean, folder: folder)
             let blocked = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
-            var review = live(results, split: split, age: age)
+            var review = live(results, split: split, age: age, held: FoundMore.heldBytes(in: clean))
             review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
             review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)
@@ -334,6 +337,24 @@ struct BoardReview: Equatable {
             if let sandboxed { review.place(sandboxed, entries: clean.smartCards) }
             return review
         }
+    }
+
+    /// Puts the groups in their two sections, with what open apps hold as a line of the second, and says what the added groups are.
+    @MainActor private mutating func divide(clean: CleanState) {
+        let cards = Dictionary(clean.smartCards.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
+        for index in rows.indices where rows[index].inUse == nil {
+            if let about = cards[rows[index].id].flatMap({ FoundMore.about($0, categories: clean.categories) }) { rows[index].about = about }
+        }
+        let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
+        guard !layout.cards.isEmpty else { return }
+        let held = FoundMore.heldBytes(in: clean)
+        let open = FoundMore.names(openApps.filter { $0.line.held.bytes != nil }.map(\.line.held.app))
+            .flatMap { held > 0 ? FoundMoreSections.OpenApps(names: $0, bytes: held) : nil }
+        sections = FoundMoreSections(cards: layout.cards, rows: rows.map(\.id), ready: FoundMore.ready(in: clean), openApps: open)
+        // The rows follow the order drawn: opening one asks which of two stands above the other.
+        guard let sections else { return }
+        let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        rows = [sections.ready, sections.rest].compactMap { $0 }.flatMap(\.lines).compactMap { byID[$0.id] }
     }
 
     /// Puts the line about sandboxed apps in App Caches, under its row or as a row of its own when nothing else of it was found.
@@ -409,8 +430,8 @@ struct BoardReview: Equatable {
         })
     }
 
-    /// The groups of this session's scan, ticks live.
-    static func live(_ results: SmartCleanRefreshResults, split: HeroFigures.CleanSplit, age: String?) -> BoardReview {
+    /// The groups of this session's scan, ticks live. `held`: what open apps hold back, in the found figure beside a group.
+    static func live(_ results: SmartCleanRefreshResults, split: HeroFigures.CleanSplit, age: String?, held: UInt64 = 0) -> BoardReview {
         let byID = Dictionary(results.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let order = BoardClean.ordered(results.layout.cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) }).map(\.id)
         let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
@@ -421,7 +442,8 @@ struct BoardReview: Equatable {
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
                        opensToTick: row.groupClick == .nothing && row.check == .off, about: about)
         }
-        let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
+        let held = results.layout.cards.isEmpty ? 0 : held
+        let found = results.layout.cards.reduce(held) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
         // Found is what the groups' clicks take, on the tile too; more ticked by hand in Review is never "of" it.
@@ -442,7 +464,7 @@ struct BoardReview: Equatable {
             selectedFigure: results.band.canClean ? results.band.figureText : nil,
             groups: ordered.compactMap { row in
                 cards[row.id].map { BoardReviewSummary.Group(id: $0.id, found: $0.foundBytes, ticked: $0.selectedBytes) }
-            },
+            } + [BoardReviewSummary.Group(id: FoundMoreSections.Line.openApps.id, found: held, ticked: 0)],
             split: parts ? splitWords(split) : [])
         review.cleanTitle = results.band.cleanTitle
         review.canClean = results.band.canClean
@@ -460,11 +482,11 @@ struct BoardReview: Equatable {
     }
 
     /// The last scan's groups after a relaunch: what each held, no ticks; Scan Again to clean.
-    static func kept(_ cards: [CleanLastScan.Card], age: String?) -> BoardReview {
+    static func kept(_ cards: [CleanLastScan.Card], age: String?, held: UInt64 = 0) -> BoardReview {
         let catalogue = CleanCatalog.smartCards(projectsOn: ProjectsPageSwitch.isOn)
         let entries = Dictionary(catalogue.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
         let groups = BoardClean.ordered(cards.filter { entries[$0.id] != nil }.map { (id: $0.id, bytes: $0.found, mark: $0.foundMark ?? .exact) })
-        let rows = groups.compactMap { group -> Row? in
+        var rows = groups.compactMap { group -> Row? in
             guard let entry = entries[group.id] else { return nil }
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
@@ -472,15 +494,23 @@ struct BoardReview: Equatable {
             let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
                        pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
-                       inUse: nil, about: GroupReasonsSwitch.isOn ? entry.caption : nil)
+                       inUse: nil, about: FoundMore.about(entry, categories: []) ?? (GroupReasonsSwitch.isOn ? entry.caption : nil))
         }
-        let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let held = rows.isEmpty ? 0 : held
+        if held > 0 {
+            let figure = CleanCopy.bytes(held)
+            rows.append(Row(id: FoundMoreSections.Line.openApps.id, name: FoundMoreSections.OpenApps.title, symbol: FoundMoreSections.OpenApps.symbol,
+                            pill: "", pillWarns: false, figure: figure, figureSpoken: figure, of: nil, check: nil, inUse: nil,
+                            about: FoundMoreSections.OpenApps.leftAlone))
+        }
+        let found = groups.reduce(held) { $0.saturatingAdd($1.bytes) }
         let foundText = "\(CleanFigure.amount(found, mark: BoardClean.mark(groups))) found"
         var review = BoardReview(body: .kept, subtitle: [foundText, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.footer = keptNote
         let figure = CleanFigure(bytes: found, mark: BoardClean.mark(groups))
         review.summary = BoardReviewSummary(lead: figure.lead, figure: figure.measure + figure.trail, spokenFigure: figure.spoken, live: false,
-                                            selectedFigure: nil, groups: groups.map { .init(id: $0.id, found: $0.bytes, ticked: 0) }, split: [])
+                                            selectedFigure: nil, groups: groups.map { .init(id: $0.id, found: $0.bytes, ticked: 0) }
+                                                + [.init(id: FoundMoreSections.Line.openApps.id, found: held, ticked: 0)], split: [])
         return review
     }
 }

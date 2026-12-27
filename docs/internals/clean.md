@@ -686,6 +686,15 @@ the runtime list names an image by its full version ("iOS 26.4.1") while devices
 short one ("iOS 26.4"). An image is offered only when it is Ready, deletable, the only image for
 its identifier and used by no device; `check_item` repeats the join before the delete. Deletion is
 asynchronous and can stick in "Deleting", so it is reported as requested.
+With `CleanOptions::used_simulator_runtimes`, an image devices use is offered too, as Review with
+`Evidence::SimulatorsUse`, while every one of them is shut down; the check before the delete asks
+again. Deleting it leaves those devices unavailable, with their apps' data, until Xcode downloads
+the runtime again ([`simulator_runtimes.rs`](../../crates/tiny-core/src/clean/providers/simulator_runtimes.rs)).
+
+`npx-packages` lists `<npm cache>/_npx/<hash>` only with `CleanOptions::npx_packages` or when
+`sift` names it, as Review. A folder is locked while a process was started from it or holds a file
+in it, or while something in it changed within the last day
+([`npx_packages.rs`](../../crates/tiny-core/src/clean/providers/npx_packages.rs)).
 
 Without `simctl` (Xcode not installed), `simulator-runtime-images` reports the runtimes from
 CoreSimulator's image registry and nothing more: only System Settings > General > Storage removes

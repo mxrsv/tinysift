@@ -84,11 +84,16 @@ struct HeadroomReading: Equatable, Sendable {
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
 /// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output. While `SmartCleanBuildOutputSwitch` is on,
 /// all four of Project Output's categories split, and build output outside git stays in Project Output, never ticked by a scan (D4).
+/// `unclaimed`: App Caches' caches no app claims, a group of their own while `FoundMoreSwitch` is on; `idle` leaves them out then.
 enum CleanBuildOutputPart: Hashable, Sendable {
-    case idle, recent
+    case idle, recent, unclaimed
 
     /// The items of `category` this part holds.
     func items(of category: FfiCleanCategory) -> [FfiCleanCandidate] {
+        if FoundMore.splits(category.id) {
+            return self == .recent ? [] : category.candidates.filter { CleanState.isUnclaimed($0) == (self == .unclaimed) }
+        }
+        guard self != .unclaimed else { return [] }
         let covered = SmartCleanBuildOutputSwitch.covers(category.id)
         guard covered || CleanState.group(of: category) == .buildOutput else { return self == .idle ? category.candidates : [] }
         return category.candidates.filter { candidate in

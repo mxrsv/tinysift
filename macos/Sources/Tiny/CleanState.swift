@@ -528,6 +528,9 @@ final class CleanState {
         let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
         options.everyPnpmStore = showsLeftovers
         options.headlessChrome = showsLeftovers
+        let showsEverything = FoundMoreSwitch.isOn && recordsLastScan
+        options.usedSimulatorRuntimes = showsEverything
+        options.npxPackages = showsEverything
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
@@ -823,7 +826,8 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
+                                      rebuildsAll: previewRebuildsAll,
+                                      byHand: CleanCopy.installedAgain(previewCategoryIDs, stopsSimulators: previewStopsSimulators),
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
     }
 
@@ -832,6 +836,11 @@ final class CleanState {
         guard let items = preview?.items else { return [] }
         let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
         return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+    }
+
+    private var previewStopsSimulators: Bool {
+        let used = Set(categories.flatMap(\.candidates).filter(FoundMore.isUsedSystem).map(\.id))
+        return preview?.items.contains { used.contains($0.candidateId) } == true
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a

@@ -135,3 +135,5 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 - 2026-12-25: picture approved, spec written. Core, FFI and the app built behind `heldCaches`, off for release; not in 0.17.
 - 2026-12-26: the owner found the line in every group noise and chose, on a picture, to be asked once at Clean (D5). Built on that; still
   behind `heldCaches`, off for release. The same day the owner chose the quieter form, one line with Show (D6).
+- 2026-12-27: while `foundMore` is on, the list has one line for open apps and their caches are in the found total
+  ([spec](2026-12-27-found-more-unticked.md), D4). D2 and D6 stand as written with it off.
