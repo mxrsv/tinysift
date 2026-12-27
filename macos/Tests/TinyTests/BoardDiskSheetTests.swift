@@ -259,6 +259,11 @@ import TinyEngine
                   "app data with no installed app says so: \(String(describing: missing?.detail))")
         let service = gone.first { $0.name == "com.apple.mediaanalysisd" }
         try check(service?.picture == .mark(.system) && service?.detail?.contains("No matching app") == false, "macOS's own service is not a missing app")
+        let uuid = "1C989124-A596-4874-98AE-E96369D06A7B"
+        let unclear = try marks([item("UBF8T346G9.Office", "\(home)/Library/Group Containers/UBF8T346G9.Office", .container),
+                                 item(uuid, "\(containers)/\(uuid)", .container)], apps: apps)
+        try check(unclear.count == 2 && unclear.allSatisfy { $0.picture == .mark(.missingApp) && $0.detail?.hasPrefix("No matching app · ") == true },
+                  "a shared group and a UUID say no app matched: \(unclear.map(\.detail))")
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
