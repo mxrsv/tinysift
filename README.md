@@ -72,12 +72,15 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account and no analytics. Release builds make two optional requests on their own:
+- **Privacy & network.** No account, and nothing about how you use the app unless you share it. Release builds make two optional
+  requests on their own:
   Sparkle update checks (with `SUSendProfileInfo=false`, no system profile sent) and an optional
   anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
   that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
-  device info) to `tinysift.app`. You can turn it off in **Settings → Clean → Add to the total cleaned
-  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)). **Star**, in
+  device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
+  on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
+  signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
+  Development builds never send either ([privacy](https://tinysift.app/privacy)). **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 

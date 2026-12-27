@@ -6,8 +6,7 @@ import TinyEngine
 /// The widget board's scenes (spec 2026-12-13-widget-board, build steps 1 and 2), over fixture readings; nothing is sampled. Each is a
 /// render, not the running app. `board`: the board at its default window size (D49) with the busy Mac of the other scenes (36% CPU on
 /// 12 cores, 14.8 of 24 GB, 69.5 GB free of 494.4 GB) and a Smart Clean scan from 2 days ago. `board-first-scan`: never scanned, so
-/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-first-scan-ask`: the same board after `Scan this Mac` was pressed
-/// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
+/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
@@ -20,7 +19,7 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
@@ -57,7 +56,6 @@ extension Main {
             case .boardScanFailed: BoardFixture.scanFailed()
             case .boardReasonWorst: BoardFixture.reasonWorst()
             case .boardFirstScan: BoardFixture.firstScan()
-            case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
             case .boardReady: BoardFixture.ready()
@@ -193,13 +191,6 @@ extension BoardFixture {
             apps: BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading),
             agents: BoardAgents(limits: [], sessions: []),
             chip: nil)
-    }
-
-    /// `board-first-scan-ask`: `Scan this Mac` pressed before the first-scan question was answered (D32).
-    static func firstScanAsk() -> BoardContent {
-        var content = firstScan()
-        content.shown = BoardShownPopover(tile: "smart-clean", content: .scanAsk)
-        return content
     }
 
     /// Smart Clean's scan 21 places in, checking Xcode's (the scanning draft), of the places the never-scanned tile names.

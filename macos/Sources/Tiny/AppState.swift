@@ -137,9 +137,7 @@ final class AppState {
         }
     }
     var listTab: ListTab = .apps
-    /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
-    var boardScanAsking = false
-    /// The same question asked in the Smart Clean sheet (`ScanInSheetSwitch`); it goes with the sheet.
+    /// The first scan's Full Disk Access question is asked in the Smart Clean sheet; it goes with the sheet.
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
@@ -829,7 +827,7 @@ final class AppState {
     /// would run unseen behind it and hold its controls.
     @discardableResult
     func findSpaceToClean() -> Task<Void, Never>? {
-        // The scan runs on the board and no page opens (widget-board D68).
+        // The scan runs in the Smart Clean sheet and no page opens (widget-board D68).
         boardScanSmartClean()
     }
 
@@ -851,8 +849,8 @@ final class AppState {
             // The person already asked for this scan: held, it is next. A folder's sheet goes first, since leaving it drops a queued scan.
             leaveSmartCleanFolder()
             if scanJob(for: .clean) != nil { queueScan(.clean) }
-            // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
-            return findSpaceToClean()
+            // It may start by itself long after the press (access read on the way back), so it takes no other sheet's place.
+            return boardScanSmartClean(opensSheet: boardSheet == nil)
         case .storageHome:
             // The board has no Storage sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
             return nil

@@ -103,7 +103,7 @@ struct PermissionsSettingsView: View {
         }
     }
 
-    /// The shared guide belongs to Settings even when the main window is closed.
+    /// The shared guide belongs to Settings: leaving the tab or closing the window closes it.
     private func showGuide(_ kind: PermissionKind) {
         lastGuide = kind
         permissions.showGuide(kind, host: .settings)

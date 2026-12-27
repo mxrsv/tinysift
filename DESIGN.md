@@ -635,7 +635,7 @@ they become app-wide at cut-over is an open question in the spec.
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
-  whose menu holds Edit Board and Search (⌘K).
+  whose menu holds Edit Board, Search (⌘K) and Show Welcome.
 - Monochrome white on near-black; colour appears only on live data.
 - Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
   style; they do not port the old pages' layouts.
@@ -763,7 +763,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
   is never `freed`: beside something freed the caption says `2.3 GB in the Trash`, alone the tile says `2.3 GB moved` over
   `to the Trash`, in white (spec D272, D276; scene `board-freed`).
-- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
+- Smart Clean scans in its sheet, and its tile shows the same scan: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
@@ -817,14 +817,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure), the icon and the figure on the popover's content
   edges with the hover fill reaching 8 pt into its inset (D230); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
-  The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
-  sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
-  edge, neither the default key (`BoardScanAskView`).
   The reason popover (spec D150, D151; render "TinySift — Board — Scan Failed") hangs under a failed or unavailable tile the same
   way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
   it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
   trailing edge, Smart Clean's gray `Review Last Scan` while its last figures stay on the board and the blue `Scan Again` (a scan)
-  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A retry another
+  or `Try Again` (Applications' list, Login Items) (`BoardPopoverButton`). A retry another
   operation holds (`AppState.boardRetryHeld`) is off, in the quiet gray face, and its reason sits above it in `caption` words
   (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
@@ -940,15 +937,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).
-- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); `GuidedCleanSwitch`, development and canary builds until it is on for
-  release; scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
+- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
   `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
-  way on. The anonymous usage card (`UsageSharingSwitch`; scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
+  way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
-- **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes
+- **Smart Clean's sheet before its first results** (same spec, D1; scenes
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.

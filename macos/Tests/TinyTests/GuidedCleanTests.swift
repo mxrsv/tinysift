@@ -2,22 +2,16 @@ import Foundation
 import TinyEngine
 
 /// Onboarding (spec 2026-12-24-onboarding-and-tour): every scan a person starts shows in the Smart Clean sheet, and the cards go
-/// welcome, scan, clean, access without scanning or cleaning anything.
+/// welcome, scan, clean, share, access without scanning or cleaning anything.
 @MainActor enum GuidedCleanTests {
     static func run() async throws {
-        ScanInSheetSwitch.override = true
-        GuidedCleanSwitch.override = true
-        defer {
-            ScanInSheetSwitch.override = nil
-            GuidedCleanSwitch.override = nil
-        }
         try onlyAFreshInstallIsWelcomed()
         try await theQuestionStandsInTheSheet()
         try await theCardsGoThroughOnce()
         try accessIsTheLastCard()
         try whatIsOpenedEndsTheCards()
         try theLastCardOutlivesTheRelaunch()
-        print("PASS: 6 onboarding checks (only a fresh install; the question and the scan in the sheet; four cards in order and no scan; access asked last, and not where granted; a sheet ends the cards; the relaunch keeps the last card)")
+        print("PASS: 6 onboarding checks (only a fresh install; the question and the scan in the sheet; five cards in order and no scan; access asked last, and not where granted; a sheet ends the cards; the relaunch keeps the last card)")
     }
 
     private static func onlyAFreshInstallIsWelcomed() throws {
@@ -31,7 +25,7 @@ import TinyEngine
         defer { cleanup() }
         let none = state.boardScanSmartClean()
         try check(none == nil && state.boardSheet?.kind == .review, "a scan a person starts opens the sheet")
-        try check(state.boardAsksInSheet && !state.boardScanAsking, "the question stands in the sheet, not under the tile")
+        try check(state.boardAsksInSheet, "the question stands in the sheet")
         state.permissions.scanWithoutAccess()
         let scan = state.boardScanSmartClean()
         try check(state.boardSheet?.kind == .review && state.clean.phase == .scanning, "the scan runs in the sheet")
@@ -52,7 +46,7 @@ import TinyEngine
             seen.append(card)
             state.guidedNext()
         }
-        try check(seen == [.welcome, .scan, .clean, .access] && seen == state.guidedCards, "four cards in order, one dot each: \(seen)")
+        try check(seen == [.welcome, .scan, .clean, .share, .access] && seen == state.guidedCards, "five cards in order, one dot each: \(seen)")
         let log = await engine.callLog
         try check(log.isEmpty && state.boardSheet == nil && state.boardScanAsks, "they scan nothing, open nothing, and the first scan still asks")
     }
@@ -60,10 +54,10 @@ import TinyEngine
     private static func accessIsTheLastCard() throws {
         let (granted, _, cleanup) = make(fullDisk: .observed("read"))
         defer { cleanup() }
-        try check(granted.guidedCards == [.welcome, .scan, .clean], "access already there: three cards")
-        granted.guided.go(to: .clean)
+        try check(granted.guidedCards == [.welcome, .scan, .clean, .share], "access already there: four cards")
+        granted.guided.go(to: .share)
         granted.guidedNext()
-        try check(granted.guidedCard == nil, "and the third is the last")
+        try check(granted.guidedCard == nil, "and the fourth is the last")
         granted.guided.go(to: .access)
         granted.guidedAccessChanged()
         try check(granted.guided.card == nil, "access that comes while its card stands ends the flow")

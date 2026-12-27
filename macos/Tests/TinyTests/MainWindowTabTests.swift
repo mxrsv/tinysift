@@ -18,11 +18,10 @@ import TinyEngine
         defer { cleanup() }
         state.boardSheet = .agents
         state.statsSearchOpen = true
-        state.boardScanAsking = true
         state.showSettings(.agents)
         try check(state.settingsShowing && SettingsRoute.shared.section == .agents, "the main window shows Settings on the asked section")
         try check(state.boardSheet?.kind == .agents, "the open sheet waits on the board")
-        try check(!state.statsSearchOpen && !state.boardScanAsking, "Search and the first-scan question close")
+        try check(!state.statsSearchOpen, "Search closes")
         state.showBoard()
         try check(!state.settingsShowing && state.boardSheet?.kind == .agents, "back on the board, the sheet is still open")
     }
