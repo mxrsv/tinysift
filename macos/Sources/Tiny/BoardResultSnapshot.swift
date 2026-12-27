@@ -64,7 +64,10 @@ extension Main {
         }
         // The board behind follows the same run: the disk's free space after it, and CLEAN's groups as the scan lists them now.
         var board = BoardFixture.busy()
-        board.system = BoardFixture.system(free: Double(after) / 1_000_000_000)
+        // The Trash tile holds what the run moved and what was there before it.
+        let held = TrashTileState.Phase.holds(bytes: (clean.report?.bytesMovedToTrash ?? 0) + (older?.bytes ?? 0),
+                                              items: UInt64(clean.report?.movedCount ?? 0) + (older?.items ?? 0), mark: .exact)
+        board.system = BoardFixture.system(free: Double(after) / 1_000_000_000, trash: scene == .boardResultUnread ? .needsAccess : held)
         let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
         board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
                                  cleanable: true, freed: BoardFreed.of(clean), now: BoardFixture.now)

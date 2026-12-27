@@ -111,6 +111,8 @@ import TinyEngine
             try await BoardReviewItemsTests.run()
             try await BoardResultTests.run()
             try await EmptyTrashStepTests.run()
+            try await DeleteForGoodTests.run()
+            try await TrashTileTests.run()
             try await EmptyTrashToolsTests.run()
             try await BoardLargeFilesSheetTests.run()
             try await BoardDuplicatesSheetTests.run()

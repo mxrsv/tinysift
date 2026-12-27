@@ -350,10 +350,11 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
   top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` adds a drive icon with
-  the dot before the readings unless Free disk is shown: the only time the item grows, because a dot on another reading's icon read
-  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. Each
-  reading's slot fits its own widest value; two are 8 pt apart, the first set against the middle, so spare width falls on the
-  outer edges and neighbours never shift. The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
+  the dot before the readings unless Free disk is shown: the only warning that widens the item, because a dot on another reading's icon read
+  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. In `Numbers` the item
+  keeps 12 pt from each edge to its ink, macOS's own 10 pt included, and 8 pt between two readings; it is as wide as what it
+  shows, so it changes width as a value gains or loses a digit, but never
+  narrows while a popover or toast hangs from it (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
   reading, one a line ([renderer](macos/Sources/Tiny/MenuBarItemImage.swift)).
 - **Liquid Glass, the second look (2026-11-19).** The `Look` setting picks Default or Liquid Glass. Colours are one set: text, data, state and `action` draw the same in
   both looks; only surfaces change. A new surface names a role through `lookSurface` and never a fill, and glass is drawn only
@@ -1077,6 +1078,12 @@ A user should never have to watch an animation to understand what happened.
   neutral and still, and the title, the figures and Stop say a scan runs. A turning ring no longer shows how far a scan is:
   the figures under the title do. Smart Clean's finished scan lights every tick until its results draw. These need the review
   below too.
+- **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the
+  board, dots leave the cleaned tile once, blue to the Disk for what was deleted, white to the Trash for what was moved
+  ([`BoardFlight`](macos/Sources/Tiny/BoardFlight.swift); the owner's call on 2026-12-26). The last lands at 1.5 s, and the Result sheet
+  waits 2 s for it. The tiles they reach light up for a second and their figures roll (`numericText`), as they do when a sheet a clean
+  ended under closes; nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
+  Reduced motion, a closed window and snapshot renders show the final figures alone. It needs the review below.
 - **Safety pulse (landing).** The one motion outside the tokens below: in the Safety section a dot of light runs each
   lane's connector once, the first time the card scrolls into view.
   It takes 1.6 s on `ease`, crosses the whole connector, starts 70 ms after the lane above, and shows the outcome: it

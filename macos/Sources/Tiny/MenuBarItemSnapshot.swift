@@ -109,7 +109,7 @@ enum MenuBarReadingFixture {
         }
     }
 
-    /// The widest RAM figure is this Mac's own memory: the item's column is sized for it, so a larger sample would be cut.
+    /// The widest RAM figure this Mac can show is its own memory.
     private static var widestMemory: String {
         "\(LookOverviewModel.gigabytes(Double(ProcessInfo.processInfo.physicalMemory))) GB"
     }
