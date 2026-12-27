@@ -1204,7 +1204,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `LookSettingsSideList`. Written without a Swift toolchain, so not compiled there. Native checks: not run. Real window not checked.
 - 2026-12-26: D289 built on `claude/project-thread-3flivm`: `LargeFilesState.beforeScan`, `AppState.foundScannedAt`. Native checks: not run.
   Real window not checked.
-- 2026-12-27: D273 to D279 and D283 turned on for release: `DevFlag.trashTile`, its switch, the 3x Disk on the board, CLEAN's old order and
+- 2026-12-27: D273 to D279 and D283, but D276's words, turned on for release (those stay behind `DevFlag.cleanHighlight`): `DevFlag.trashTile`, its switch, the 3x Disk on the board, CLEAN's old order and
   scene `board-trash-off` are gone. The flight has not been watched on a recording or a running build, reduced motion included
   ([review](../../DESIGN.md#review)).
 - 2026-12-27: D271 and D272 on for release (owner): `DevFlag.cleanHighlight` and its switch are deleted.

@@ -478,7 +478,7 @@ import TinyEngine
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         let trash = T.category("trash", risk: .destructive, desktop: .emptyTrash,
-                               candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
+                               candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])], comesBack: .notRecoverable)
         await engine.useCategories(universe + [trash])
         await engine.answerRemoval(with: report(mixed))
         pressClean(state)

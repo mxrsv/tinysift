@@ -86,7 +86,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 - The Trash's contents could not be read: the dialog keeps today's words and lists nothing.
 - Finder Automation refused: nothing is said to be freed; the place offers Open Automation Settings, as today.
 - Finder timed out or stopped part way: the title is `Trash not emptied`, and the row stays with what is still there and the reason.
-- The Trash was emptied in Finder meanwhile: the press says it is already empty, the row and the caption go.
+- The Trash was emptied in Finder meanwhile: the press says the Trash on this Mac's own disk is already empty (Finder may still hold other disks'), the row and the caption go.
 - Undo (Large Files, Duplicates, Browsers) still stands until the Trash is emptied; the confirmation says when emptying ends one.
 - Another scan or a write runs: the button is off with its reason.
 

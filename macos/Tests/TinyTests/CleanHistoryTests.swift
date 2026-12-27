@@ -113,7 +113,7 @@ import TinyEngine
     private static func emptyTrashReadsTheHistoryFirst() async throws {
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
-        await engine.useCategories([T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("t", risk: .destructive, size: 1_000 * mb)],
+        await engine.useCategories([T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("t", risk: .destructive, size: 1_000 * mb, evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])],
                                                comesBack: .notRecoverable)])
         await clean.scan()?.value
         let found = [TrashedWorktree(worktree: worktree("a"), movedAt: now, place: .inTrash)]

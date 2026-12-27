@@ -85,7 +85,7 @@ final class CleanState {
     static let options = FfiCleanOptions(categories: [], includeReview: true, includeDestructive: false, idleDays: 30,
                                          allBuildOutput: true, includeTrash: true, toolCommands: true)
     /// The Settings switch (OC1), off by default: Rebuilt automatically and Project build output are deleted for good.
-    /// On, they go to the Trash. Your files always go to the Trash.
+    /// On, they go to the Trash. Your files go there either way, unless the confirmation's box is ticked.
     static let trashesRebuiltKey = "cleanMovesRebuiltToTrash"
 
     private(set) var phase: Phase = .idle
@@ -828,7 +828,7 @@ final class CleanState {
     }
 
     /// The categories of everything the preview takes, what an item carries along included.
-    private var previewCategoryIDs: Set<String> {
+    var previewCategoryIDs: Set<String> {
         guard let items = preview?.items else { return [] }
         let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
         return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
