@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The board's small movements (spec 2026-12-13-widget-board, D299; DESIGN.md "Motion"): hover and press on its buttons, bars that glide, a list
-// that fades in when its level changes. All of it is still under reduced motion and with `BoardMotionSwitch` off.
+// that fades in when its level changes. None of it moves under reduced motion, where a press only dims, nor with `BoardMotionSwitch` off.
 //
 // Public API
 //   BoardMotion.quick(_:) / base(_:)   the token to animate with, nil when nothing should move; the argument is Reduce Motion
@@ -14,9 +14,12 @@ enum BoardMotion {
 }
 
 struct BoardButtonStyle: PrimitiveButtonStyle {
+    /// A press dims under reduced motion. Not the blue button's, whose shade changes anyway.
+    var dims = true
+
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         if BoardMotionSwitch.isOn {
-            Button(configuration).buttonStyle(BoardPressStyle()).handCursor()
+            Button(configuration).buttonStyle(BoardPressStyle(dims: dims)).handCursor()
         } else {
             Button(configuration).buttonStyle(.handPlain)
         }
@@ -28,11 +31,14 @@ extension PrimitiveButtonStyle where Self == BoardButtonStyle {
 }
 
 private struct BoardPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { BoardPressFace(configuration: configuration) }
+    let dims: Bool
+
+    func makeBody(configuration: Configuration) -> some View { BoardPressFace(configuration: configuration, dims: dims) }
 }
 
 private struct BoardPressFace: View {
     let configuration: ButtonStyleConfiguration
+    let dims: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,7 +46,7 @@ private struct BoardPressFace: View {
         configuration.label
             // `.plain`, the style with the switch off, dims a disabled label by itself; a style of one's own does not.
             // Under reduced motion nothing scales, so a press dims instead.
-            .opacity(!enabled ? Theme.Look.Board.dimmed : configuration.isPressed && reduceMotion ? Theme.Look.Board.dimmedFigure : 1)
+            .opacity(!enabled ? Theme.Look.Board.dimmed : dims && configuration.isPressed && reduceMotion ? Theme.Look.Board.dimmedFigure : 1)
             .environment(\.boardPressed, configuration.isPressed)
             .scaleEffect(configuration.isPressed && !reduceMotion ? Theme.Motion.pressScale : 1)
             .animation(BoardMotion.quick(reduceMotion), value: configuration.isPressed)

@@ -753,7 +753,7 @@ struct BoardActionButton: View {
 
     var body: some View {
         Button(action: action) { BoardActionFace(title: title, hovering: hovering) }
-            .buttonStyle(.boardButton)
+            .buttonStyle(BoardButtonStyle(dims: false))
             .onHover { hovering = $0 }
     }
 }
