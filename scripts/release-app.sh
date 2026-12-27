@@ -255,7 +255,9 @@ verify_dmg() {
   ACTIVE_MOUNT="$mount"
   hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg" >/dev/null
   plist="$mount/TinySift.app/Contents/Info.plist"
-  lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 x86_64 || die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
+  # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
+  { lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 && lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch x86_64; } ||
+    die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
   DMG_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
   DMG_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
   DMG_COMMIT="$(cat "$mount/TinySift.app/Contents/Resources/core-revision")"
