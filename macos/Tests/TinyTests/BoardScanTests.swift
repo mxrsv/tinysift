@@ -2,14 +2,14 @@ import AppKit
 import Foundation
 import TinyEngine
 
-/// Smart Clean's scan on the board (spec 2026-12-13-widget-board, D32, D34, D35): `Scan this Mac` scans in place and the window stays on
-/// the board; while the first-scan question stands the tile asks it first; the running scan's tile names the place and the count over a
+/// Smart Clean's scan on the board (spec 2026-12-13-widget-board, D32, D34, D35): `Scan this Mac` scans in the Smart Clean sheet over
+/// the board; while the first-scan question stands the sheet asks it first; the running scan's tile names the place and the count over a
 /// white bar, and its arrow becomes Stop, which stops the scan.
 @MainActor enum BoardScanTests {
     static func run() async throws {
         try theScanningTileShowsWhereItIs()
         try await scanThisMacStaysOnTheBoard()
-        try await theFirstScanAsksOnTheTile()
+        try await theFirstScanAsksFirst()
         try await aGrantInTheSessionScansOnTheBoard()
         try await stopEndsTheScan()
         try await aPressWhileBusyWaitsOnTheBoard()
@@ -64,19 +64,21 @@ import TinyEngine
         await scan?.value
         let log = await engine.callLog
         try check(log.filter { $0 == "discover" }.count == 1 && state.screen == .overview, "one scan, still on the board")
+        try check(state.boardSheet?.kind == .review && !state.boardRescans, "the sheet shows the scan, and its own ⌘R takes the key")
+        state.boardSheet = nil
         try check(state.boardRescans, "with results, ⌘R on the board scans again (D67, Kept)")
         state.openDiskSheet()
         try check(!state.boardRescans, "an open sheet takes the key")
     }
 
-    private static func theFirstScanAsksOnTheTile() async throws {
+    private static func theFirstScanAsksFirst() async throws {
         let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
         state.screen = .overview
-        try check(state.boardScanAsks, "a skipped step leaves the first-scan question standing, so the tile asks first")
+        try check(state.boardScanAsks, "a skipped step leaves the first-scan question standing, so the press asks first")
         var scan: Task<Void, Never>?
         let ask = ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { scan = state.boardScanSmartClean() }
-        try check(ask != nil, "the popover has its pair")
+        try check(ask != nil, "the question has its pair")
         ask?.scanWithout()
         try check(!state.boardScanAsks && state.screen == .overview && state.clean.phase == .scanning,
                   "Scan Without It answers for good and scans on the board")
@@ -107,7 +109,7 @@ import TinyEngine
         let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
         state.screen = .overview
         let ask = ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { _ = state.boardScanSmartClean() }
-        try check(ask != nil && state.boardScanAsks, "the first scan asks on the tile")
+        try check(ask != nil && state.boardScanAsks, "the first scan asks")
         ask?.allow()
         state.permissions.dismiss()
         try check(state.clean.phase != .scanning, "nothing scans before access")
@@ -233,14 +235,14 @@ import TinyEngine
         try check(BoardNotYet.text(.memory) == "Memory isn’t on the board yet.", "a toast names Memory as the board does, never RAM")
     }
 
-    /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or opens
-    /// the first-scan popover while the question stands; a relaunch's Storage scan starts nothing it could not show, and Large Files' opens its sheet.
+    /// D68: with the board on, every way to Smart Clean's scan (Find space, the menu bar, the Review sheet) scans on the board, or asks
+    /// the first-scan question in the sheet while the question stands; a relaunch's Storage scan starts nothing it could not show, and Large Files' opens its sheet.
     private static func everyScanWayStaysOnTheBoard() async throws {
         do {
             let (state, engine, cleanup) = make(fullDisk: .blocked("blocked"))
             defer { cleanup() }
-            try check(state.findSpaceToClean() == nil && state.boardScanAsking && state.screen == .overview && state.actions.notice == nil,
-                      "while the question stands, Find space opens the popover on the board")
+            try check(state.findSpaceToClean() == nil && state.boardAsksInSheet && state.screen == .overview && state.actions.notice == nil,
+                      "while the question stands, Find space asks in the Smart Clean sheet")
             let log = await engine.callLog
             try check(log.isEmpty, "and scans nothing")
         }
@@ -248,7 +250,7 @@ import TinyEngine
             let (state, _, cleanup) = make(fullDisk: .observed("read"))
             defer { cleanup() }
             let scan = state.findSpaceToClean()
-            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardScanAsking,
+            try check(state.screen == .overview && state.clean.phase == .scanning && state.actions.notice == nil && !state.boardAsksInSheet,
                       "Find space scans on the board, with no toast")
             await scan?.value
             try check(state.resumeScan(.storageHome) == nil && state.screen == .overview && state.storage.phase == .idle,

@@ -36,8 +36,6 @@ struct CleanSettingsView: View {
                 }
                 keptPaths
             }
-            // With usage sharing, everything the app sends stands in one group, on General (`SharingSettings`).
-            if !UsageSharingSwitch.isOn { SettingsGroup("Sharing") { CleanedTotalRow() } }
         }
     }
 

@@ -3,9 +3,9 @@
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
 [board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in six dark strips, **STORAGE**, **CLEAN**, **TOOLS**, **APPS**, **SYSTEM**
 and **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
-chip when an alert stands, and a **…** menu (Edit Board, Search, Settings…). There is no sidebar. Each tile shows one real figure and opens its
+chip when an alert stands, and a **…** menu (Edit Board, Search, Settings…, Show Welcome). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
-the total cleaned on tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under
+the total cleaned on tinysift.app** under Settings) and, if you turn it on, anonymous usage (**Share anonymous usage**), and removing files requires confirmation. TinySift is free and open source under
 GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-13-widget-board.md).
 
 ## Build
@@ -60,10 +60,18 @@ smaller window sizes.
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
   On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
+  **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
+  **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
+  once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
+  ([signals](../../macos/Sources/Tiny/UsageSharing.swift)); **See What Is Sent** lists them all. Off again, nothing more is recorded or
+  sent. **Add to the total cleaned on tinysift.app** is on by default: after each Clean, a release
+  build sends the space that Clean freed for good, as one number with nothing else, and the home page shows the total
+  ([reporter](../../macos/Sources/Tiny/CleanStatsReporter.swift)). What moved to the Trash and a figure that is only an upper
+  bound are not sent. Development builds never send either.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style, readings and their order, the sidebar pages, the global shortcut, the update
   rate, the network unit, the alerts, the agent switches, Clean's idle days and automatic scans to their defaults. Your
-  Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
+  Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Share anonymous usage**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
 - [**Menu Bar**](../../macos/Sources/Tiny/MenuBarSettingsView.swift) is one column, with a **Preview** pinned under the title that
@@ -127,10 +135,7 @@ smaller window sizes.
   folder of yours, files whose name looks private, models and what no app claims ([tick](../../macos/Sources/Tiny/DeleteForGood.swift)). Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
-  clean or another action runs. **Add to the total cleaned on tinysift.app** is on by default: after each Clean, a release
-  build sends the space that Clean freed for good, as one number with nothing else, and the home page shows the total
-  ([reporter](../../macos/Sources/Tiny/CleanStatsReporter.swift)). What moved to the Trash and a figure that is only an upper
-  bound are not sent; development builds never send.
+  clean or another action runs.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
@@ -189,8 +194,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   group, one level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
-- **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
-  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, and opens the
+- **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose **Scan this Mac** opens its sheet and scans there (the first scan asks about Full
+  Disk Access in that sheet; closing it leaves the scan running, on the tile), shows its total over **Review and clean**, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
@@ -251,9 +256,11 @@ the places it leaves out.
 
 ## Permissions
 
-TinySift asks about Full Disk Access at the first Smart Clean scan, never at launch
+The first time TinySift opens on a Mac, a few [cards](../../macos/Sources/Tiny/GuidedClean.swift) show how a scan and a Clean go, ask
+whether to share anonymous usage, and offer Full Disk Access. They scan and remove nothing; **Skip** closes them, and **Show Welcome** in the
+**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
-Choose **Allow Full Disk Access** there and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
+Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
 A guide opened from Settings never starts a scan.
 

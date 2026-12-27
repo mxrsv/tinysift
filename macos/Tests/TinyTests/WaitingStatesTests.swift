@@ -305,8 +305,6 @@ import TinyEngine
 
     /// With Smart Clean's scan in its sheet, a scan that starts by itself still leaves the open sheet alone.
     private static func aQueuedScanOpensNoSheet() async throws {
-        ScanInSheetSwitch.override = true
-        defer { ScanInSheetSwitch.override = nil }
         let rig = await make()
         defer { rig.cleanup() }
         let run = try await startUpdates(rig)
@@ -319,8 +317,6 @@ import TinyEngine
     }
 
     private static func theFirstScansQuestionComesBeforeTheQueueInTheSheet() async throws {
-        ScanInSheetSwitch.override = true
-        defer { ScanInSheetSwitch.override = nil }
         let name = "tinysift-waiting-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
@@ -335,7 +331,7 @@ import TinyEngine
         let run = try await startUpdates(rig)
         state.openReviewSheet()
         state.boardHold(for: .clean)?.queue?()
-        try check(state.queuedScans.isEmpty && state.boardSheet?.kind == .review && state.boardAsksInSheet && !state.boardScanAsking,
+        try check(state.queuedScans.isEmpty && state.boardSheet?.kind == .review && state.boardAsksInSheet,
                   "Scan When Done asks first, in the sheet that is open")
         permissions.scanWithoutAccess()
         state.boardScanAnswered()

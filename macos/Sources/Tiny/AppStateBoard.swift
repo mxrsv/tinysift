@@ -11,7 +11,7 @@ import TinyEngine
 //                                    sheets, CPU's and Memory's popovers
 //   AppState.openProcessesSheet(_:)  the popovers' Show all processes: the Processes sheet on that measure (D99)
 //   AppState.boardClean(now:)        CLEAN's Smart Clean tile
-//   AppState.boardScanSmartClean()   Smart Clean's Scan on the board: in place, or waiting behind what runs (D32, D34)
+//   AppState.boardScanSmartClean()   Smart Clean's Scan, shown in its sheet, or waiting behind what runs
 //   AppState.boardScanAsks           Smart Clean's Scan asks the first-scan Full Disk Access question first (D32)
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
@@ -219,26 +219,22 @@ extension AppState {
     var boardScanAsks: Bool { permissions.asksBeforeScan && clean.discovery == nil }
 
     /// Smart Clean's whole-home scan with the board on, from every way in (its tile, the Review sheet, the menu bar, an attention line,
-    /// the relaunch after `Allow Full Disk Access`). It never opens a page (D68). While the first-scan question stands it opens the Full
-    /// Disk Access popover under Smart Clean's tile instead (D32). A folder's Smart Clean goes first, as its ✕ takes it, and one still
+    /// the relaunch after `Allow Full Disk Access`). It never opens a page (D68). It opens the Smart Clean sheet, which shows the
+    /// scan or, while the first-scan question stands, asks it (onboarding spec, D1). A folder's Smart Clean goes first, as its ✕ takes it, and one still
     /// stopping is waited for. A press while Clean scans or cleans waits for it as the page's press does (SN6), and the tile says so
     /// (D34). A scan that cannot start (an open Clean confirmation, a write elsewhere) says so in a toast. `opensSheet` is false for a
     /// queued scan, which starts by itself: it never opens a sheet over what the person does now.
     @discardableResult
     func boardScanSmartClean(opensSheet: Bool = true) -> Task<Void, Never>? {
         if boardScanAsks {
-            if ScanInSheetSwitch.isOn {
-                // The sheet shows the whole home's question, so a folder's Smart Clean goes first, as below.
-                leaveSmartCleanFolder()
-                guard smartCleanFolder == nil else {
-                    actions.post(BoardNotYet.cannotScan)
-                    return nil
-                }
-                openScanSheet()
-                boardScanAskInSheet = true
-            } else {
-                boardScanAsking = true
+            // The sheet shows the whole home's question, so a folder's Smart Clean goes first, as below.
+            leaveSmartCleanFolder()
+            guard smartCleanFolder == nil else {
+                actions.post(BoardNotYet.cannotScan)
+                return nil
             }
+            openScanSheet()
+            boardScanAskInSheet = true
             return nil
         }
         leaveSmartCleanFolder()
@@ -271,7 +267,7 @@ extension AppState {
     /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
     /// sheet leaves the scan running, on the tile.
     func openScanSheet() {
-        guard ScanInSheetSwitch.isOn, boardSheet?.kind != .review else { return }
+        guard boardSheet?.kind != .review else { return }
         openReviewSheet(.top)
     }
 

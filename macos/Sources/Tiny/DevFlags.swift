@@ -28,10 +28,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
     case keptLists = "TinyDevKeptLists"
-    /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
-    case scanInSheet = "TinyDevScanInSheet"
-    /// The onboarding cards (`GuidedCleanSwitch`).
-    case guidedClean = "TinyDevGuidedClean"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
     /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
@@ -46,8 +42,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
     case cleanHighlight = "TinyDevCleanHighlight"
-    /// Anonymous usage: its onboarding card and its switch in Settings (`UsageSharingSwitch`).
-    case usageSharing = "TinyDevUsageSharing"
     /// The board's Trash tile, Smart Clean beside it, and a clean's flight to where it went (`TrashTileSwitch`).
     case trashTile = "TinyDevTrashTile"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
@@ -71,8 +65,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
-        case .scanInSheet: "Scan in the Sheet"
-        case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
         case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
@@ -80,7 +72,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .cleanHighlight: "Smart Clean Highlight"
-        case .usageSharing: "Anonymous Usage"
         case .trashTile: "Trash Tile"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .settingsTab: "Settings Tab"

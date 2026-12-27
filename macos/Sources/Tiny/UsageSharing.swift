@@ -4,18 +4,9 @@ import Foundation
 // told as a few signals that carry nothing else.
 //
 // Public API
-//   UsageSharingSwitch   the feature's switch (`DevFlag`)
 //   UsageSignal          everything that can be sent, by the name it is sent under
 //   UsageSharing         remembers on this Mac what was reached, and sends each signal once
 //   UsageSharingCopy     the words of the onboarding card and of Settings
-
-/// The onboarding card, the switch in Settings and the sending. On in development and canary builds only until the maintainer turns it on
-/// for release; those builds show it but never send (`UsageSharing.endpoint`). Checks set `override`.
-enum UsageSharingSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.usageSharing) }
-}
 
 /// One thing that happened, and the whole of what a request says. The site takes these names only (`usage-rules.ts` in its repository).
 enum UsageSignal: String, Codable, CaseIterable, Sendable {

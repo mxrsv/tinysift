@@ -816,9 +816,6 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure), the icon and the figure on the popover's content
   edges with the hover fill reaching 8 pt into its inset (D230); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
-  The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
-  sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
-  edge, neither the default key (`BoardScanAskView`).
   The reason popover (spec D150, D151; render "TinySift — Board — Scan Failed") hangs under a failed or unavailable tile the same
   way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
   it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
@@ -940,15 +937,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).
-- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); `GuidedCleanSwitch`, development and canary builds until it is on for
-  release; scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
+- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
   `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
-  way on. The anonymous usage card (`UsageSharingSwitch`; scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
+  way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
-- **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes
+- **Smart Clean's sheet before its first results** (same spec, D1; scenes
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.

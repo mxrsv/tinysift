@@ -87,7 +87,6 @@ enum SceneSurface: Equatable {
                                 "board-trash-off", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
-        (.view("BoardScanAskView"), ["board-first-scan-ask"]),
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",

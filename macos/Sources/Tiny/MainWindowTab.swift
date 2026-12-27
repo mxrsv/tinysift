@@ -27,7 +27,7 @@ extension AppState {
     var settingsShowing: Bool { SettingsTabSwitch.isOn && mainTab == .settings }
 
     /// Opens Settings on `section`, or where it was left; `window` opens its own window while the switch is off. What the board had open
-    /// stays for the way back: its sheet and that sheet's trail. Search and the first-scan question close, since both would stand over Settings.
+    /// stays for the way back: its sheet and that sheet's trail. Search closes, since it would stand over Settings.
     func showSettings(_ section: SettingsSection? = nil, window: () -> Void) {
         if let section { SettingsRoute.shared.section = section }
         guard SettingsTabSwitch.isOn else {
@@ -35,7 +35,6 @@ extension AppState {
             return
         }
         statsSearchOpen = false
-        boardScanAsking = false
         boardPopoverAsked = nil
         mainTab = .settings
     }

@@ -194,9 +194,9 @@ struct BoardReview: Equatable {
     /// The header's words before D254 is on for release: the figures and the scan's age.
     var releasedCaption: String { afterStop(subtitle) ?? subtitle }
 
-    /// The whole Mac's sheet before its first results stands on its own body, with its button there: no footer, no schedule
-    /// (`ScanInSheetSwitch`). A folder's keeps the released drawing, and a scan that lists its groups (D280) is a list.
-    var standsAlone: Bool { ScanInSheetSwitch.isOn && folder == nil && (body == .never || body == .scanning && scanList == nil) }
+    /// The whole Mac's sheet before its first results stands on its own body, with its button there: no footer, no schedule.
+    /// A folder's keeps its footer, and a scan that lists its groups (D280) is a list.
+    var standsAlone: Bool { folder == nil && (body == .never || body == .scanning && scanList == nil) }
     /// The header's words over that body: only a stop, which the body does not say, or where it stands.
     var aloneCaption: String { stopped ? Self.scanStopped : body == .scanning ? BoardTileContent.scanning : BoardTools.notScannedYet }
     /// `Scanning Xcode`, or `Scanning…` before core names a place.

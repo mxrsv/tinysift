@@ -28,8 +28,6 @@ struct BoardShownPopover: Equatable {
     enum Content: Equatable {
         case cpu(BoardCPUPopover)
         case memory(BoardMemoryPopover)
-        /// Smart Clean's first-scan Full Disk Access question (D32).
-        case scanAsk
         /// A failed or unavailable tile's reason (D150, D151).
         case reason(BoardReason)
     }
@@ -92,7 +90,7 @@ struct BoardWindow: View {
         // An onboarding card covers the board: neither Tab nor VoiceOver reaches what is dimmed behind it.
         .disabled(state.guidedCard != nil && !onSettings)
         .accessibilityHidden(state.guidedCard != nil && !onSettings)
-        .overlay { if GuidedCleanSwitch.isOn, !onSettings { GuidedCleanHost(state: state) } }
+        .overlay { if !onSettings { GuidedCleanHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
         // The Trash is read as the board comes up, when the app comes back (Finder may have emptied it) and once access is given; never on a
@@ -104,9 +102,9 @@ struct BoardWindow: View {
         }
         .environment(\.boardFlight, state.boardFlight)
         .environment(\.boardGlow, state.boardGlow)
-        // Edit Board closes when the window goes elsewhere: Settings, another page, a sheet, the first-scan question or a popover asked from outside.
+        // Edit Board closes when the window goes elsewhere: Settings, another page, a sheet or a popover asked from outside.
         .onDisappear { state.boardEditor.done() }
-        .onChange(of: state.boardSheet != nil || state.boardScanAsking || state.boardPopoverAsked != nil || onSettings) { _, away in
+        .onChange(of: state.boardSheet != nil || state.boardPopoverAsked != nil || onSettings) { _, away in
             if away { state.boardEditor.done() }
         }
         // A popover asked from outside (a notification) whose tiles are all hidden has nothing to hang from: a toast says where they are.
@@ -143,7 +141,7 @@ struct BoardWindow: View {
             // The second click of a double-click on `Scan this Mac` opens nothing over the scan it started (D266, D280).
             guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.openReviewSheet(.top)
-        // The scan runs on the board (D32, D34); CLEAN's strip asks the first-scan question itself, before this.
+        // The Smart Clean sheet opens on the scan, or on the first-scan question.
         case .smartCleanScan:
             if state.boardScanSmartClean() != nil { stopGuard.started() }
         case .smartCleanStop:
@@ -191,7 +189,7 @@ private struct BoardTopBarHost: View {
                     boardWaits: state.settingsShowing && state.clean.protection.isWriting,
                     pickTab: { if $0 == .settings { openSettings() } else { state.showBoard() } },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
-                    welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
+                    welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }))
     }
 }
 
@@ -272,10 +270,7 @@ private struct BoardCleanHost: View {
     var body: some View {
         // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the strip reads it four times a second while it runs.
         TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { context in
-            BoardCleanStrip(tiles: state.boardCleanTiles(now: context.date), asking: Bindable(state).boardScanAsking, open: open) { close in
-                BoardScanAskView(ask: ScanAccessAsk.of(state.permissions, pending: .boardSmartClean) { state.boardScanAnswered() },
-                                 blockedReason: state.scanJob(for: .clean) == nil ? state.clean.scanBlockedReason : nil, close: close)
-            } reason: { tile, close in
+            BoardCleanStrip(tiles: state.boardCleanTiles(now: context.date), open: open) { tile, close in
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
@@ -594,14 +589,11 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
             switch shown.content {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
-            case .scanAsk: AnyView(BoardScanAskView())
             case .reason(let reason): AnyView(BoardReasonPopoverView(reason: reason))
             }
         }
         clean = {
-            AnyView(BoardCleanStrip(tiles: content.cleanTiles, asking: .constant(false), open: open, inline: content.shown?.tile) { _ in
-                EmptyView()
-            } reason: { _, _ in EmptyView() })
+            AnyView(BoardCleanStrip(tiles: content.cleanTiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
         }
         let inline = content.shown?.tile
         tools = { AnyView(BoardTilesStrip(strip: .tools, tiles: content.tools.tiles, open: open, inline: inline) { _, _ in EmptyView() }) }
@@ -663,18 +655,13 @@ private struct BoardTilesStrip<Reason: View>: View {
 }
 
 /// CLEAN (D32, D151, D258): Projects, then Smart Clean. A Projects tile whose scan failed opens its reason under it (D150), as in TOOLS.
-/// Smart Clean's tile carries one popover, under it with the board not dimmed (D27), the tile showing the selected
-/// ring: the first-scan Full Disk Access question, which `AppState.boardScanSmartClean` opens from the tile's `Scan this Mac` or another way
-/// in (the Review sheet's Scan Again, the reason's Scan Again), or a failed scan's reason, which its click opens. One popover, so the
-/// reason's Scan Again turns into the question in place where it stands.
-private struct BoardCleanStrip<Popover: View, Reason: View>: View {
+/// Smart Clean's tile carries one popover, under it with the board not dimmed (D27), the tile showing the selected ring: a failed scan's
+/// reason, which its click opens.
+private struct BoardCleanStrip<Reason: View>: View {
     let tiles: [BoardTileContent]
-    /// The question is open (`AppState.boardScanAsking`).
-    @Binding var asking: Bool
     let open: (BoardTarget) -> Void
     /// A scene's open popover: the tile it hangs from.
     var inline: String? = nil
-    @ViewBuilder let popover: (_ close: @escaping () -> Void) -> Popover
     @ViewBuilder let reason: (BoardTileContent, _ close: @escaping () -> Void) -> Reason
     /// Off while Settings or an onboarding card stands over the board: a popover is a window of its own and would stay above it.
     @Environment(\.isEnabled) private var enabled
@@ -687,18 +674,8 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
                 ForEach(tiles) { tile in
                     let opens: (() -> Void)? = tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }
                         : tile.target.map { target in { open(target) } }
-                    BoardTile(content: tile, open: opens, openFace: tile.faceTarget.map { target in { open(target) } }, selected: asks(tile) || explaining == tile.id || inline == tile.id)
-                        .popover(isPresented: presented(tile), arrowEdge: .bottom) {
-                            if asks(tile) {
-                                // The question replaced the reason (Scan Again asked it): closing it closes both, never the reason again.
-                                popover {
-                                    asking = false
-                                    explaining = nil
-                                }
-                            } else {
-                                reason(tile) { explaining = nil }
-                            }
-                        }
+                    BoardTile(content: tile, open: opens, openFace: tile.faceTarget.map { target in { open(target) } }, selected: explaining == tile.id || inline == tile.id)
+                        .popover(isPresented: presented(tile), arrowEdge: .bottom) { reason(tile) { explaining = nil } }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                 }
             }
@@ -710,16 +687,9 @@ private struct BoardCleanStrip<Popover: View, Reason: View>: View {
         .onChange(of: enabled) { _, on in if !on { explaining = nil } }
     }
 
-    /// The first-scan question hangs from Smart Clean's tile alone.
-    private func asks(_ tile: BoardTileContent) -> Bool { asking && tile.id == BoardClean.smartCleanID }
-
-    /// The question, or the reason while the tile still fails.
+    /// Open while its tile still fails.
     private func presented(_ tile: BoardTileContent) -> Binding<Bool> {
-        Binding(get: { asks(tile) || (explaining == tile.id && tile.target == .reason) }, set: { shown in
-            guard !shown else { return }
-            if asks(tile) { asking = false }
-            if explaining == tile.id { explaining = nil }
-        })
+        Binding(get: { explaining == tile.id && tile.target == .reason }, set: { if !$0, explaining == tile.id { explaining = nil } })
     }
 }
 

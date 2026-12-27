@@ -423,7 +423,7 @@ final class AppSettings {
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days"
                 + (namesForGood ? ", deleting your files for good" : "") + " and automatic scans return to "
                 + "their defaults. " + (KeptListsSwitch.isOn ? "The lists kept from your last scans are deleted. " : "") + "Kept paths, permissions, Open at login, "
-                + (namesLook ? "the look, " : "") + "the Trash switch, Claude Code limits"
+                + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)
     }

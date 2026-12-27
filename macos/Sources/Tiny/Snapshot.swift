@@ -60,7 +60,7 @@ extension Main {
         case agentsSheetSessionPopover = "agents-sheet-session-popover"
         case boardSessionPopoverWorst = "board-session-popover-worst"
         // The widget board
-        case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
+        case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardReady = "board-ready", boardFreed = "board-freed"

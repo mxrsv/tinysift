@@ -98,7 +98,7 @@ struct BoardReviewSheetView: View {
         _gapOpen = State(initialValue: gapOpen)
     }
 
-    /// The first scan's Full Disk Access question, in the body's place while it stands (`ScanInSheetSwitch`).
+    /// The first scan's Full Disk Access question, in the body's place while it stands.
     var ask: ScanAccessAsk?
 
     /// The body stands alone: the question, never scanned, or the first scan.
@@ -863,10 +863,7 @@ struct BoardReviewSheetHost: View {
                     if clean.scan() != nil { stopGuard.started() }
                 } else {
                     // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
-                    // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
-                    // Clean's tile asks it (D32, D68).
-                    // With the scan in the sheet the question stands here instead.
-                    if state.boardScanAsks, !ScanInSheetSwitch.isOn { close() }
+                    // stopping). While the first scan's Full Disk Access question stands, it is asked here.
                     if state.boardScanSmartClean() != nil { stopGuard.started() }
                 }
             },
