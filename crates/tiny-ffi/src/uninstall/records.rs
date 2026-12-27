@@ -261,7 +261,7 @@ pub(super) fn refusal(
     match refusal {
         UninstallRefusal::Blocked(reason) => FfiUninstallRefusal::Blocked { reason },
         UninstallRefusal::Unreadable { path, error } => FfiUninstallRefusal::Unreadable {
-            path: path.to_string_lossy().into_owned(),
+            path: crate::lossy(&path),
             error,
         },
         UninstallRefusal::InconsistentPlan(detail) => {
@@ -278,7 +278,7 @@ pub(super) fn refusal(
         UninstallRefusal::ExecutableUnknown => FfiUninstallRefusal::ExecutableUnknown,
         UninstallRefusal::FolderInUse { path, holder } => FfiUninstallRefusal::FolderInUse {
             holder,
-            path: path.to_string_lossy().into_owned(),
+            path: crate::lossy(&path),
         },
         UninstallRefusal::AppRunning(app) => FfiUninstallRefusal::AppRunning { app },
         UninstallRefusal::AppCheckFailed { name, error } => {

@@ -279,23 +279,34 @@ impl<'a> Walker<'a> {
         }
     }
 
+    /// The metadata of a file or folder to count, or how the visit ends: a
+    /// cancelled walk, a failed read, a symlink or another kind of entry.
+    #[inline]
+    fn admit(&mut self, path: &Path) -> std::result::Result<fs::Metadata, Visit> {
+        if self.cancelled() {
+            return Err(Visit::Ignored);
+        }
+        let meta = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(err) => return Err(self.stat_failed(path, &err)),
+        };
+        if meta.file_type().is_symlink() || !(meta.is_file() || meta.is_dir()) {
+            return Err(Visit::Ignored);
+        }
+        if path.file_name().is_none() {
+            return Err(Visit::Ignored);
+        }
+        Ok(meta)
+    }
+
     fn walk(&mut self, path: &Path, depth: usize) -> Visit {
         if depth > RETAIN_DEPTH {
             return self.walk_summary(path, depth);
         }
-        if self.cancelled() {
-            return Visit::Ignored;
-        }
-        let meta = match fs::symlink_metadata(path) {
+        let meta = match self.admit(path) {
             Ok(meta) => meta,
-            Err(err) => return self.stat_failed(path, &err),
+            Err(visit) => return visit,
         };
-        if meta.file_type().is_symlink() || !(meta.is_file() || meta.is_dir()) {
-            return Visit::Ignored;
-        }
-        if path.file_name().is_none() {
-            return Visit::Ignored;
-        }
         if meta.is_file() {
             return self.walk_file(path, &meta);
         }
@@ -310,19 +321,10 @@ impl<'a> Walker<'a> {
     /// `SpaceNode` (`name`, `path`) and calling `SystemTime::now()` for entries
     /// whose metadata is immediately discarded.
     fn walk_summary(&mut self, path: &Path, depth: usize) -> Visit {
-        if self.cancelled() {
-            return Visit::Ignored;
-        }
-        let meta = match fs::symlink_metadata(path) {
+        let meta = match self.admit(path) {
             Ok(meta) => meta,
-            Err(err) => return self.stat_failed(path, &err),
+            Err(visit) => return visit,
         };
-        if meta.file_type().is_symlink() || !(meta.is_file() || meta.is_dir()) {
-            return Visit::Ignored;
-        }
-        if path.file_name().is_none() {
-            return Visit::Ignored;
-        }
         if meta.is_file() {
             if let Some(id) = shared_link_id(&meta) {
                 let mut seen = self.shared.links.lock().unwrap_or_else(|e| e.into_inner());

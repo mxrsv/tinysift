@@ -293,7 +293,7 @@ fn app_paths_in(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(entries
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "app"))
+        .filter(|path| has_app_extension(path))
         .collect())
 }
 
@@ -323,7 +323,7 @@ pub fn resolve_app_by_name(name: &str) -> Result<AppEntry> {
         .with_context(|| format!("failed to read {}", APPLICATIONS_DIR))?;
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.extension().map(|e| e == "app").unwrap_or(false) {
+        if has_app_extension(&p) {
             if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
                 if stem.eq_ignore_ascii_case(name) {
                     return Ok(load_app_entry(&p));
@@ -418,19 +418,15 @@ fn read_last_used_days_batch(paths: &[PathBuf]) -> Vec<Option<u64>> {
 }
 
 fn read_last_used_days(app_path: &Path) -> Option<u64> {
-    // mdls -name kMDItemLastUsedDate -raw <path>
-    let output = Command::new("mdls")
-        .args(["-name", "kMDItemLastUsedDate", "-raw", app_path.to_str()?])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let raw = String::from_utf8(output.stdout).ok()?.trim().to_string();
-    parse_mdls_days_ago(&raw)
+    parse_mdls_days_ago(&mdls_last_used(app_path)?)
 }
 
 fn read_last_used_unix(app_path: &Path) -> Option<i64> {
+    parse_mdls_unix(&mdls_last_used(app_path)?)
+}
+
+/// What `mdls` prints for the app's last-used date.
+fn mdls_last_used(app_path: &Path) -> Option<String> {
     let output = Command::new("mdls")
         .args(["-name", "kMDItemLastUsedDate", "-raw", app_path.to_str()?])
         .output()
@@ -438,7 +434,7 @@ fn read_last_used_unix(app_path: &Path) -> Option<i64> {
     if !output.status.success() {
         return None;
     }
-    parse_mdls_unix(String::from_utf8(output.stdout).ok()?.trim())
+    Some(String::from_utf8(output.stdout).ok()?.trim().to_string())
 }
 
 /// `2026-04-15 09:12:33 +0000` as seconds since 1970.
@@ -477,7 +473,6 @@ fn parse_mdls_days_ago(raw: &str) -> Option<u64> {
     let year: i64 = parts.next()?.parse().ok()?;
     let month: i64 = parts.next()?.parse().ok()?;
     let day: i64 = parts.next()?.parse().ok()?;
-    // Days since civil epoch 1970-01-01 using Howard Hinnant's algorithm.
     let last_epoch_day = days_from_civil(year, month, day)?;
     let now_secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -492,16 +487,17 @@ fn parse_mdls_days_ago(raw: &str) -> Option<u64> {
     }
 }
 
+/// `unix_time::days_from_civil`, refusing a month or day out of range.
 fn days_from_civil(y: i64, m: i64, d: i64) -> Option<i64> {
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146_097 + doe - 719_468)
+    Some(crate::unix_time::days_from_civil(y, m, d))
+}
+
+/// Whether `path` is named as an app bundle; it reads nothing from disk.
+pub(crate) fn has_app_extension(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "app")
 }
 
 fn dir_size(path: &Path) -> u64 {
@@ -700,10 +696,6 @@ fn execute_prepared_with(
         .collect();
     checked::execute_cli_uninstall(plan, &selection, ctx, delete)
         .map_err(|error| engine_error!("{error}"))
-}
-
-pub fn execute_plan(plan: &Plan, hard: bool, consent: Consent) -> Result<()> {
-    execute_prepared_plan(&prepare_plan(plan)?, hard, consent)
 }
 
 #[cfg(test)]

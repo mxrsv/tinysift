@@ -9,6 +9,8 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::uninstall::has_app_extension;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OwnerState {
@@ -183,7 +185,7 @@ fn is_plain_dir(path: &Path) -> bool {
 }
 
 fn is_app(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "app") && is_plain_dir(path)
+    has_app_extension(path) && is_plain_dir(path)
 }
 
 /// The name an app is shown by: its bundle's file name, unless that reads
@@ -230,7 +232,7 @@ pub fn enclosing_app(path: &Path) -> Option<PathBuf> {
     for component in path.components() {
         built.push(component);
         if let Component::Normal(name) = component {
-            if Path::new(name).extension().is_some_and(|e| e == "app") {
+            if has_app_extension(Path::new(name)) {
                 return Some(built);
             }
         }

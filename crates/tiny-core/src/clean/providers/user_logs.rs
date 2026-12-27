@@ -68,9 +68,8 @@ impl CleanProvider for UserLogs {
     }
 
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let home = match std::env::var_os("HOME") {
-            Some(h) => std::path::PathBuf::from(h),
-            None => return Ok(Vec::new()),
+        let Some(home) = super::home() else {
+            return Ok(Vec::new());
         };
         Ok(log_entries(ctx, &home.join(LOGS_DIR)))
     }
