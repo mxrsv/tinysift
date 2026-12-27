@@ -81,6 +81,8 @@ struct BoardReviewSummaryView: View {
 /// D295: after a clean the sheet leads with what it freed; what is left is counted over the list.
 struct BoardReviewCleanedView: View {
     let cleaned: BoardReviewCleaned
+    /// What is left, where no Select all line says it.
+    let left: String?
     /// `2.8 GB more if you quit Google Chrome`.
     let more: String?
     let showResult: () -> Void
@@ -99,6 +101,7 @@ struct BoardReviewCleanedView: View {
                 BoardSheetButton(title: BoardResult.showResult, action: showResult)
             }
             if let rest = cleaned.rest { line(rest).accessibilityHidden(true) }
+            if let left { line("\(left) \(BoardReview.stillHere)") }
             if let more { line(more) }
         }
         .padding(.vertical, Theme.Space.s1)

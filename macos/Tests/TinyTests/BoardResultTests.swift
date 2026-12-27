@@ -133,6 +133,8 @@ import TinyEngine
             T.category("playwright", candidates: [T.candidate("pw-1", size: 500, path: "/p/pw-1")]),
             T.category("huggingface", candidates: [T.candidate("om-1", size: 600, path: "/m/om-1")]),
             T.category("downloads-old", candidates: [T.candidate("dl-1", size: 700, path: "/d/dl-1")], comesBack: .trashOnly),
+            T.category("android-sdk", candidates: [T.candidate("as-1", size: 800, path: "/a/as-1")]),
+            T.category("homebrew", desktop: .removeWithTool, candidates: [T.candidate("hb-1", size: 900, path: "/h/hb-1")]),
         ])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         func review() -> BoardReview { BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent) }
@@ -142,13 +144,17 @@ import TinyEngine
         pressClean(state)
         try await until { state.boardSheet == .result }
         let step = try require(review().nextStep, "after the clean the sheet leads on")
-        try check(step.ids == ["ya-1"], "Select takes what comes back by itself, not what just failed, needs an install, a model or a file: \(step.ids)")
+        try check(step.ids == ["ya-1", "hb-1"],
+                  "Select takes what comes back by itself, not what just failed, needs an install, a scan never ticks, a model or a file: \(step.ids)")
         try check(step.words == SmartCleanNextStep.someWords, "it says it is not everything: \(step.words)")
         let head = try require(BoardReviewCleaned(state.boardResult(now: Date())), "the head says what the clean did")
         try check(head.caption == "cleaned just now" && head.word == "freed" && head.isCleanable && head.rest?.hasSuffix(" stayed") == true,
                   "freed leads in green, the rest beside it: \(head)")
+        clean.setTrashesRebuilt(true)
+        try check(review().nextStep?.ids == ["ya-1"], "nor what has no Trash route while Settings moves rebuilt items there")
+        clean.setTrashesRebuilt(false)
         step.select(in: clean)
-        try check(clean.selection == ["ya-1"] && clean.phase == .ready && state.boardCleanRun == nil, "Select ticks and starts nothing: \(clean.selection)")
+        try check(clean.selection == ["ya-1", "hb-1"] && clean.phase == .ready && state.boardCleanRun == nil, "Select ticks and starts nothing: \(clean.selection)")
         try check(review().nextStep == nil && review().canClean && review().cleanTitle == step.title.replacingOccurrences(of: "Select", with: "Clean") + "…",
                   "then Clean is the button, with the same figure: \(step.title), \(review().cleanTitle)")
         try check(BoardReviewCleaned(state.boardResult(now: Date())) == head, "a tick leaves the head as it was")
@@ -156,13 +162,28 @@ import TinyEngine
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         try check(review().nextStep == nil && BoardReviewCleaned(state.boardResult(now: Date())) == nil, "with the switch off the sheet is as before")
         SmartCleanNextStepSwitch.override = true
-        await engine.answerRemoval(with: report([Outcome(id: "ya-1", category: "yarn", size: 400, outcome: .deleted, extent: .removed, freed: 400)]))
-        clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["ya-1"])
+        // The next run fails on all it takes: nothing it tried is offered, and what the run before failed on is again.
+        await engine.answerRemoval(with: report([
+            Outcome(id: "ya-1", category: "yarn", size: 400, outcome: .failed(reason: .deleteFailed, detail: "Busy", sourceStillPresent: true),
+                    extent: .notRemoved, left: 400, cause: .noPermission),
+            Outcome(id: "hb-1", category: "homebrew", size: 900, outcome: .deleted, extent: .removed, freed: 900),
+        ]))
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["ya-1", "hb-1"])
+        state.openReviewSheet()
+        state.boardRequestClean(present: { _, _, _, decide in decide(true) })
+        try await until { state.boardSheet == .result }
+        try check(review().nextStep?.ids == ["lg-1"], "only the last run's failures are held back: \(String(describing: review().nextStep))")
+        await engine.answerRemoval(with: report([
+            Outcome(id: "lg-1", category: "user-logs", size: 300, outcome: .deleted, extent: .removed, freed: 300),
+            Outcome(id: "ya-1", category: "yarn", size: 400, outcome: .failed(reason: .deleteFailed, detail: "Busy", sourceStillPresent: true),
+                    extent: .notRemoved, left: 400, cause: .noPermission),
+        ]))
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["lg-1", "ya-1"])
         state.openReviewSheet()
         state.boardRequestClean(present: { _, _, _, decide in decide(true) })
         try await until { state.boardSheet == .result }
         let last = try require(review().nextStep, "the sheet still has a button")
-        try check(!last.selects && last.title == "Done" && last.words == SmartCleanNextStep.stayed, "only an earlier failure would come back by itself: \(last)")
+        try check(!last.selects && last.title == "Done" && last.words == SmartCleanNextStep.stayed, "only what just failed would come back: \(last)")
         last.select(in: clean)
         try check(clean.selection.isEmpty, "Done ticks nothing")
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
@@ -187,6 +208,14 @@ import TinyEngine
         try check(step.ids == ["lg-1"] && step.words == SmartCleanNextStep.allWords, "what the run never reached is offered, and is all: \(step)")
         let head = try require(BoardReviewCleaned(state.boardResult(now: Date())), "the head stands")
         try check(!head.isCleanable && head.word == "moved to the Trash" && head.caption == "Cleanup stopped · just now", "in its own words: \(head)")
+        await engine.answerRemoval(with: report([Outcome(id: "lg-1", category: "user-logs", size: 300, outcome: .deleted, extent: .removed, freed: 300)]))
+        step.select(in: state.clean)
+        state.openReviewSheet()
+        state.boardRequestClean(present: { _, _, _, decide in decide(true) })
+        try await until { state.boardSheet == .result }
+        let empty = BoardReview.make(clean: state.clean, busy: false, now: Date(), xcode: .absent)
+        try check(empty.body == .nothing && empty.nextStep?.title == "Done" && empty.nextStep?.words == SmartCleanNextStep.nothingLeft,
+                  "a clean that left no group still has its button: \(String(describing: empty.nextStep))")
     }
 
     /// D70: the confirmed run closes the Review sheet (the tile shows it), and its Result sheet opens with no click when the report arrives.

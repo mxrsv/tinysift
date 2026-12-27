@@ -10,11 +10,12 @@ import TinyEngine
 //   BoardReviewCleaned               the head of the sheet after a clean: what it freed, in place of what the scan found
 
 /// Whether the sheet leads on after a clean: on in development and canary builds, where the Develop menu turns it off and on; off in a
-/// release until the owner says it is on. Checks and scenes set `override`.
+/// release until the owner says it is on. It needs the sheet's summary (`SmartCleanSummarySwitch`), whose place its head takes. Checks and
+/// scenes set `override`.
 enum SmartCleanNextStepSwitch {
     nonisolated(unsafe) static var override: Bool?
 
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanNextStep) }
+    static var isOn: Bool { override ?? (DevFlags.shared.isOn(.cleanNextStep) && SmartCleanSummarySwitch.isOn) }
 }
 
 struct SmartCleanNextStep: Equatable {
@@ -22,6 +23,8 @@ struct SmartCleanNextStep: Equatable {
     static let allWords = "Nothing selected yet. Pick groups, or take them all."
     static let someWords = "Nothing selected yet. Pick groups, or take what apps and tools make again."
     static let yourCall = "The rest is your call"
+    static let nothingToTick = "Nothing here to select now"
+    static let nothingLeft = "Nothing left to clean"
     static let stayed = "Some items stayed. Show Result says why."
 
     /// The items Select ticks; empty when the step is Done.
@@ -35,23 +38,27 @@ struct SmartCleanNextStep: Equatable {
 
     /// Nil unless Smart Clean's own finished run still stands and nothing is ticked: with a tick, Clean is the button.
     @MainActor static func make(clean: CleanState, results: SmartCleanRefreshResults) -> SmartCleanNextStep? {
-        guard SmartCleanNextStepSwitch.isOn, clean.phase == .ready, !results.band.canClean, clean.error?.needsRescan != true,
-              clean.protection.permitsCleanup, SmartCleanRefreshState.ranHere(clean), SmartCleanRefreshDone.make(clean: clean) != nil else { return nil }
+        guard SmartCleanNextStepSwitch.isOn, clean.phase == .ready, clean.error?.needsRescan != true,
+              clean.protection.permitsCleanup, SmartCleanRefreshState.ranHere(clean), let result = SmartCleanRefreshDone.make(clean: clean) else { return nil }
         let basis = clean.cachedHeadroomBasis
+        let groups = SmartCleanCards.groups(basis, clean.smartCards)
+        guard !results.band.canClean, groups.values.allSatisfy({ $0.isDisjoint(with: clean.selection) }) else { return nil }
         let entries = Dictionary(clean.smartCards.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
         // What the groups' own ticks would take, as Select all does.
         let clicked = results.rows.filter { !$0.skipsSelectAll }.compactMap { entries[$0.id] }
             .reduce(into: Set<String>()) { $0.formUnion(basis.cardClick(in: Set($1.card.categoryIDs), part: $1.part)) }
         let again = clean.categories.flatMap { category in
-            category.candidates.filter { clicked.contains($0.id) && CleanState.isMadeAgain($0, in: category) }
+            category.candidates.filter { clicked.contains($0.id) && CleanState.isMadeAgain($0, in: category, mode: clean.deleteMode) }
         }
         let failed = failedPaths(clean)
         let wanted = again.filter { item in !failed.contains { CleanState.contains($0, item.path) } }
         // The selection as Clean would take it, so the button's figure is the one Clean shows after the press.
-        let (whole, byGroup) = basis.selection(Set(wanted.map(\.id)), in: clean.smartScanSet, groups: SmartCleanCards.groups(basis, clean.smartCards))
+        let (whole, byGroup) = basis.selection(Set(wanted.map(\.id)), in: clean.smartScanSet, groups: groups)
         let sum = SmartCleanButton.sum(whole: whole, byGroup: byGroup)
         guard sum.bytes > 0 else {
-            return SmartCleanNextStep(ids: [], title: done, words: again.count > wanted.count ? stayed : yourCall)
+            let failures = result.summary?.failures.contains(where: \.isFailure) == true
+            return SmartCleanNextStep(ids: [], title: done, words: again.count > wanted.count && failures ? stayed
+                : results.rows.isEmpty ? nothingToTick : yourCall)
         }
         let all = results.rows.allSatisfy { row in
             guard let entry = entries[row.id] else { return false }
@@ -61,11 +68,16 @@ struct SmartCleanNextStep: Equatable {
                                   words: all ? allWords : someWords)
     }
 
-    /// Paths a run since the scan tried and could not clean. Offering them again at once would only fail again, so each waits for a tick
-    /// of the person's own; one a run never reached is not among them.
+    /// The step where the clean left no group at all: only Done.
+    @MainActor static func afterAll(clean: CleanState, results: SmartCleanRefreshResults) -> SmartCleanNextStep? {
+        make(clean: clean, results: results).map { SmartCleanNextStep(ids: [], title: $0.title, words: nothingLeft) }
+    }
+
+    /// Paths the last run tried and could not clean. Offering them again at once would only fail again, so each waits for a tick of the
+    /// person's own; one the run never reached is not among them.
     @MainActor private static func failedPaths(_ clean: CleanState) -> [String] {
-        let unreached = Set((clean.report?.results ?? []).filter { if case .notAttempted = $0.outcome { true } else { false } }.map(\.candidateId))
-        let failed = Set((clean.runOutcomes?.fates ?? [:]).filter { !$0.value.isDone }.keys).subtracting(unreached)
+        let failed = Set((clean.report?.results ?? []).filter { if case .notAttempted = $0.outcome { false } else { true } }.map(\.candidateId))
+            .subtracting(clean.cleanedIDs)
         return clean.categories.flatMap(\.candidates).filter { failed.contains($0.id) }.map(\.path)
     }
 

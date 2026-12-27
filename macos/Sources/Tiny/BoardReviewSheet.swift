@@ -112,8 +112,10 @@ struct BoardReviewSheetView: View {
     /// D254 to D257, until they are on for release.
     private var summarized: Bool { SmartCleanSummarySwitch.isOn }
 
-    /// The clean's figure leads the groups it left.
-    private var led: BoardReviewCleaned? { summarized && review.body == .groups && !review.scanning ? cleaned : nil }
+    /// The clean's figure leads what it left, or an empty list.
+    private var led: BoardReviewCleaned? {
+        summarized && (review.body == .groups || review.body == .nothing) && !review.scanning ? cleaned : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +173,7 @@ struct BoardReviewSheetView: View {
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
         if let led {
-            BoardReviewCleanedView(cleaned: led, more: review.summary?.more, showResult: actions.showResult)
+            BoardReviewCleanedView(cleaned: led, left: review.allCheck == nil ? review.summary?.found : nil, more: review.summary?.more, showResult: actions.showResult)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         } else if summarized, let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
@@ -585,7 +587,7 @@ struct BoardReviewSheetView: View {
                 EmptyView()
             case .kept where held != nil:
                 if let held { BoardHeldScanButton(hold: held) }
-            case .groups where review.nextStep != nil:
+            case .groups where review.nextStep != nil, .nothing where review.nextStep != nil:
                 if let step = review.nextStep {
                     BoardActionButton(title: step.title) { if step.selects { actions.select(step) } else { actions.close() } }
                         .help(step.selects ? "Tick these items. Nothing is cleaned yet" : "Close")

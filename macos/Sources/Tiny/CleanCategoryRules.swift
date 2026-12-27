@@ -98,9 +98,11 @@ extension CleanState {
     }
 
     /// Apps and tools make the item again by themselves: rebuilt data or build output, never a model, an item no app claims, one that would
-    /// not come back as it was, one someone must install again, or a Review item its category leaves to a tick (`ticksSafeItemsOnly`).
-    static func isMadeAgain(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory) -> Bool {
-        [.rebuilt, .buildOutput].contains(group(of: category)) && !CleanModelNames.categories.contains(category.id)
+    /// not come back as it was, one someone must install again, nothing a scan leaves to a tick by category (`tickedAhead`, `ticksSafeItemsOnly`), and nothing
+    /// without a Trash route while Settings moves rebuilt items there (`mode`), as `preselected`.
+    static func isMadeAgain(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory, mode: FfiDeleteMode) -> Bool {
+        (group(of: category) == .buildOutput || group(of: category) == .rebuilt && CleanCatalog.tickedAhead.contains(category.id))
+            && !(mode == .trash && isPermanentByNature(category)) && !CleanModelNames.categories.contains(category.id)
             && !isUnclaimed(candidate) && !isVirtualenv(candidate) && !isIdleUnproven(candidate) && !staysUnticked(candidate)
             && !CleanCatalog.notMadeAgain.contains(category.id)
             && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))

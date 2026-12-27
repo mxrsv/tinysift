@@ -151,7 +151,7 @@ struct BoardReview: Equatable {
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
     var cleanHeld: String?
-    /// The footer's one button while a finished clean's result stands and nothing is ticked (D295); nil otherwise.
+    /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D295); nil otherwise.
     var nextStep: SmartCleanNextStep?
     /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none, and
     /// for a scan the person stopped (`stopped`).
@@ -309,6 +309,7 @@ struct BoardReview: Equatable {
                 review.scan = scanning && clean.progress != nil ? clean.scanTracker.line : nil
                 review.scanList = scanning ? SmartCleanScanList.of(clean) : nil
                 review.empty = scanning ? [] : results.empty
+                if folder == nil, !scanning { review.nextStep = SmartCleanNextStep.afterAll(clean: clean, results: results) }
                 if !scanning { review.readGaps(results, clean: clean, appName: appName) }
                 review.manual = scanning ? [] : SmartCleanManual.lines(clean: clean, xcode: xcode)
                 return review
