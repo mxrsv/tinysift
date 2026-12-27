@@ -30,6 +30,7 @@ extension AppState {
     func showBoard() {
         if mainTab == .settings { permissions.dismiss(in: .settings) }
         mainTab = .board
+        boardReturned()
     }
 
     /// A closed window opens again as a new one would: on the board, and Settings on its first section.
