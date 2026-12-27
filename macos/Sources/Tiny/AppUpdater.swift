@@ -234,10 +234,15 @@ import TinyEngine
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
         state.clean.runFreed = { cleanedTotal.report(freedBytes: $0, isUpperBound: $1) }
+        // Anonymous usage: release builds only, once the person turned it on.
+        state.shareUsage(with: UsageSharing(defaults: .standard, isOn: { [settings = state.settings] in
+            UsageSharingSwitch.isOn && settings.sharesUsage
+        }))
 #if !TINY_LOGIC_CHECKS
         machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
+        state.windowHeldHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
 #if !TINY_LOGIC_CHECKS
         if state.alertsOn { makeAlerts() }
         // Login Items lists TinySift's own Open at login item with the switch Settings › General shows.
@@ -288,6 +293,8 @@ import TinyEngine
             // Still without access: its card again. With it, the board.
             state.guided.go(to: .access)
         }
+        // The window starts as on screen, so its first showing is not a change `AppState.visible` tells.
+        if state.visible { state.usageOpened() }
 #if !TINY_LOGIC_CHECKS
         startMenuBar()
 #endif
