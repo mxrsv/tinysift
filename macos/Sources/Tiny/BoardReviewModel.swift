@@ -153,11 +153,10 @@ struct BoardReview: Equatable {
     var cleanHeld: String?
     /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D295); nil otherwise.
     var nextStep: SmartCleanNextStep?
-    /// What is left, for the head after a clean, where no Select all line says it; nil when the figure counts nothing (projects in use).
-    var leftUnlisted: String? {
-        guard allCheck == nil, let summary, !summary.parts.isEmpty else { return nil }
-        return summary.found
-    }
+    /// A listed group's size counts as left whatever is ticked: projects in use alone count only their ticks.
+    var countsLeft = false
+    /// What is left, for the head after a clean, where no Select all line says it.
+    var leftUnlisted: String? { allCheck == nil && countsLeft ? summary?.found : nil }
     /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none, and
     /// for a scan the person stopped (`stopped`).
     var notice: String?
@@ -440,6 +439,7 @@ struct BoardReview: Equatable {
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.allCheck = results.offersSelectAll ? results.allCheck : nil
+        review.countsLeft = results.layout.cards.contains { !$0.isInUse && $0.foundBytes > 0 }
         review.empty = results.empty
         review.heldLine = results.heldLine
         review.heldApps = results.heldApps
