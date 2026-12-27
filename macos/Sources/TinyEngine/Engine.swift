@@ -658,6 +658,11 @@ public actor Engine {
         await Self.onQueue(Self.telemetryQueue) { TinyEngine.diskCapacity() }
     }
 
+    /// What the home's Trash holds, or why that is not known. Read-only and ungated; it walks the Trash.
+    public nonisolated func trashReading() async -> FfiTrashReading {
+        await Self.onQueue(Self.ioQueue) { TinyEngine.trashReading() }
+    }
+
     /// What the home's Trash holds that arrived before `date`, or nil when it cannot be read. An ungated, read-only walk of the Trash.
     public nonisolated func trashOlder(than date: Date) async -> FfiTrashOlder? {
         let before = Int64(date.timeIntervalSince1970.rounded(.down))

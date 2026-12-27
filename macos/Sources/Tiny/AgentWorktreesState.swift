@@ -151,6 +151,8 @@ final class AgentWorktreesState {
                 moved = Set(report.results.filter { $0.outcome == .moved }.map(\.path))
                 model.remove(moved)
                 movedPaths(Array(moved))
+                let bytes = items.filter { moved.contains($0.path) }.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes ?? 0) }
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.projects.rawValue, moved: bytes))
                 line = AgentWorktreesMoveCopy.line(report, titles: titles)
             } catch let error as FfiError {
                 line = AgentWorktreesMoveCopy.refusal(error)

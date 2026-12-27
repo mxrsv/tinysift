@@ -110,14 +110,16 @@ struct BoardArrangement: Equatable, Codable, Sendable {
     }
 
     /// `tiles` as the strip draws them: the tiles that can move in the saved order without the hidden ones, then the locked ones as
-    /// derived; and the hidden ones, for the tray.
+    /// derived, or the locked ones first where the strip derives them first (Smart Clean beside the Trash, D273); and the hidden ones, for
+    /// the tray.
     func arranged(_ tiles: [BoardTileContent], in strip: BoardStripID) -> (shown: [BoardTileContent], hidden: [BoardTileContent]) {
         let free = tiles.filter { !Self.isLocked($0.id) }
         let full = fullOrder(free, in: strip)
         let rank = Dictionary(uniqueKeysWithValues: full.enumerated().map { ($1, $0) })
         let sorted = free.sorted { rank[Self.key($0.id), default: 0] < rank[Self.key($1.id), default: 0] }
-        return (sorted.filter { !hidden.contains(Self.key($0.id)) } + tiles.filter { Self.isLocked($0.id) },
-                sorted.filter { hidden.contains(Self.key($0.id)) })
+        let movable = sorted.filter { !hidden.contains(Self.key($0.id)) }, locked = tiles.filter { Self.isLocked($0.id) }
+        let leads = tiles.first.map { Self.isLocked($0.id) } ?? false
+        return (leads ? locked + movable : movable + locked, sorted.filter { hidden.contains(Self.key($0.id)) })
     }
 
     private func fullOrder(_ free: [BoardTileContent], in strip: BoardStripID) -> [String] {
@@ -314,8 +316,13 @@ final class BoardEditor {
     }
 }
 
-/// Where a dragged tile drops among its strip's tiles that can move, which lead the strip with `BoardLayout.gap` between them.
+/// Where a dragged tile drops among its strip's tiles that can move, which stand together with `BoardLayout.gap` between them.
 enum BoardDragMath {
+    /// How far the first tile that can move stands from the strip's first: the locked tiles before it.
+    static func lead(_ shown: [BoardTileContent]) -> CGFloat {
+        shown.prefix { BoardArrangement.isLocked($0.id) }.reduce(0) { $0 + $1.width.points + BoardLayout.gap }
+    }
+
     /// Whether `point`, from the leading top corner of the strip's first tile, is on the strip, its padding included. A drop anywhere
     /// else puts the tile back.
     static func isInside(_ point: CGPoint, widths: [BoardLayout.Width]) -> Bool {
@@ -330,7 +337,7 @@ enum BoardDragMath {
         return widths.indices.filter { $0 != from && left(of: $0, widths: widths) + widths[$0] / 2 < middle }.count
     }
 
-    /// The insertion line's x from the first tile's left edge, in the middle of a gap; nil where the drop would change nothing.
+    /// The insertion line's x from the first movable tile's left edge, in the middle of a gap; nil where the drop would change nothing.
     static func line(widths: [CGFloat], from: Int, target: Int) -> CGFloat? {
         guard widths.indices.contains(from), target != from else { return nil }
         let others = widths.indices.filter { $0 != from }
