@@ -167,7 +167,7 @@ struct BoardDiskSheet: Equatable {
     /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
     enum Mark: CaseIterable, Equatable {
         case appData, cache, logs, library, system, tools, swap, volume, folder, file
-        /// App data no installed app claims.
+        /// App data TinySift can tie to no installed app.
         case missingApp
 
         var symbol: String {
@@ -194,7 +194,7 @@ struct BoardDiskSheet: Equatable {
         private static let places: [String: Mark] = [
             "~/Library/Application Support": .appData, "/Library/Application Support": .appData,
             "~/Library/Caches": .cache, "/Library/Caches": .cache,
-            "~/Library/Logs": .logs, "/Library/Logs": .logs, "/private/var": .logs,
+            "~/Library/Logs": .logs, "/Library/Logs": .logs, "/private/var": .logs, "/private/tmp": .logs,
             "~/Library": .library, "/Library": .library, "/System": .system,
             "/opt": .tools, "/usr": .tools, "/usr/local": .tools, "/opt/homebrew": .tools,
         ]
@@ -523,11 +523,19 @@ struct BoardDiskSheet: Equatable {
         let folder = item.opensFolder ? item.path : nil
         let picture = Self.picture(item, home: inputs.home)
         let detail = place == item.name ? nil : place
-        return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
+        return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) && Self.namesItsApp(item) ? detail.map { "\(missingApp) · \($0)" } : detail,
                    size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: picture,
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,
                    isFolder: item.picture == .folder,
                    folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) })
+    }
+
+    /// Whether an unclaimed container's name is its app's own identifier, so `App not found` is true of it. A shared group's name
+    /// (`UBF8T346G9.Office`) and a UUID (an iPhone app's) name no app: theirs may well be installed.
+    private static func namesItsApp(_ item: LookDiskItem) -> Bool {
+        guard let path = item.path, path.contains("/Library/Containers/") else { return false }
+        let name = (path as NSString).lastPathComponent
+        return UUID(uuidString: name) == nil && name.split(separator: ".").count >= 3
     }
 
     private static func picture(_ item: LookDiskItem, home: String) -> Row.Picture {

@@ -241,7 +241,8 @@ import TinyEngine
         let places: [(FfiDiskItem, BoardDiskSheet.Mark)] = [
             (item("~/Library/Application Support", "\(home)/Library/Application Support", .folder), .appData),
             (item("~/Library/Caches", "\(home)/Library/Caches", .folder), .cache),
-            (item("/private/var", "/private/var", .folder), .logs), (item("/Library", "/Library", .folder), .library),
+            (item("/private/var", "/private/var", .folder), .logs), (item("/private/tmp", "/private/tmp", .folder), .logs),
+            (item("/Library", "/Library", .folder), .library),
             (item("/System", "/System/Volumes/Data/System", .folder), .system), (item("/opt", "/opt", .folder), .tools),
             (item("Swap (VM volume)", nil, .volume), .swap), (item("Preboot", nil, .volume), .volume),
             (item("Caches", "\(home)/Developer/app/Library/Caches", .folder), .folder),
@@ -258,6 +259,10 @@ import TinyEngine
                   "an app that is gone says so: \(String(describing: missing?.detail))")
         let service = gone.first { $0.name == "com.apple.mediaanalysisd" }
         try check(service?.picture == .mark(.system) && service?.detail?.contains("App not found") == false, "macOS's own service is not a missing app")
+        let office = "\(home)/Library/Group Containers/UBF8T346G9.Office", uuid = "1C989124-A596-4874-98AE-E96369D06A7B"
+        let unclear = try marks([item("UBF8T346G9.Office", office, .container), item(uuid, "\(containers)/\(uuid)", .container)], apps: apps)
+        try check(unclear.count == 2 && unclear.allSatisfy { $0.picture == .mark(.missingApp) && $0.detail?.contains("App not found") == false },
+                  "a shared group and an iPhone app's container claim no app is missing: \(unclear.map(\.detail))")
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
