@@ -871,6 +871,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
+  Behind `DiskToolsSwitch` (spec D283) a group's level has one line between the crumb and the list: what to do in `value`, a quiet
+  `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
+  on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
+  `board-disk-group`, `board-disk-macos`).
   The sheet under `SmartCleanSummarySwitch` (spec D254 to D257; development and canary builds until it is on for release; scenes
   `board-review*`, the released sheet in `board-review-summary-off`): the header's caption is the scan's age alone. Under it, with no
   card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
@@ -929,7 +933,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a
-  quiet Empty Trash; `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  quiet Empty Trash (under `EmptyTrashSwitch`, development and canary builds until it is on for release: a row in the sheet's 5% under
+  the facts instead, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt

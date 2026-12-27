@@ -16,11 +16,14 @@ import TinyEngine
 //   AppState.openDiskSheet()         the Startup disk tile's and the disk chip's click: the sheet, and no measurement (D31, AC11)
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
+//   AppState.boardOpenTool(_:)       the Startup disk sheet's way on: the tool for the group shown (D283)
+//   AppState.boardUninstall(_:)      a Startup disk app row's Uninstall…: the Applications sheet, on that app's review (D283)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
 //   AppState.boardRequestClean()     the Review sheet's Clean, dropped when the sheet goes before its confirmation is up
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
+//   AppState.readOlderTrash()        what the Trash held before that run, for the sheet's row
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
 //   AppState.boardLimits(now:)       AGENTS' limits: each tool account's shortest window, waiting or unreadable (D48)
@@ -54,6 +57,13 @@ enum BoardNotYet {
 struct BoardAfterDisk: Equatable {
     let run: UUID
     let sheet: BoardSheet
+}
+
+/// An app whose uninstall review another sheet asks the Applications sheet to open (D283).
+struct BoardUninstallAsk: Equatable {
+    /// Its bundle path.
+    let path: String
+    let name: String
 }
 
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
@@ -307,7 +317,8 @@ extension AppState {
         if next.kind == .docker, !DockerPageSwitch.isOn { return }
         // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
         // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
-        if next.kind == .review || next.kind == .largeFiles { boardAfterDisk = nil }
+        // The disk sheet's other tools (D283) ask for something else too.
+        if [.review, .largeFiles, .duplicates, .projects, .applications].contains(next.kind) { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
             boardSheet = next
             return
@@ -318,6 +329,29 @@ extension AppState {
             boardTrail.append(current)
         }
         boardSheet = next
+    }
+
+    /// The disk sheet's button for a group's tool: its sheet in the disk sheet's place, which waits at that group for Back. Scans nothing.
+    func boardOpenTool(_ tool: BoardDiskSheet.Tool) {
+        switch tool {
+        case .applications: boardFollow(.applications)
+        case .largeFiles: boardFollow(.largeFiles)
+        case .duplicates: boardFollow(.duplicates)
+        case .projects: boardFollow(.projects)
+        case .smartClean:
+            // The whole home's, as the summary's Review.
+            leaveSmartCleanFolder()
+            boardFollow(.review(.top))
+        }
+    }
+
+    /// The Applications sheet, which answers the ask as its own `Uninstall…` press (`BoardApplicationsSheet.ask`): a running app is
+    /// asked to quit first, and nothing moves before the review is confirmed.
+    /// With an uninstall or a leftovers move under way, or its result not seen yet, the sheet shows that and the ask is not kept: a new
+    /// review would drop it.
+    func boardUninstall(_ ask: BoardUninstallAsk) {
+        boardFollow(.applications)
+        boardUninstallAsk = uninstall.phase == .closed && !leftovers.holdsSheet ? ask : nil
     }
 
     /// A sheet that has nothing left to show (the Result sheet once the next scan drops its report): open, it closes with its trail, as it
@@ -553,15 +587,46 @@ extension AppState {
         let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
-                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now)
+                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
+                                trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
+                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun,
+                                trashOlder: olderTrash.flatMap { $0.run == clean.reportRun ? $0.older : nil })
+    }
+
+    /// Reads what the Trash held before Smart Clean's last run, for its Result sheet. Only a run that moved something there has a use for it.
+    func readOlderTrash() async {
+        guard EmptyTrashSwitch.isOn, let run = clean.reportRun, let report = clean.report, report.bytesMovedToTrash > 0,
+              BoardResult.trashRun(report) == nil, let start = clean.runRecorder.current?.startedAt else { return }
+        while let reading = olderTrashReading { _ = await reading.value }
+        guard !Task.isCancelled else { return }
+        let reading = Task { [weak self, storage] in
+            let older = await storage.trashOlder(than: start)
+            // Before the task ends, so one that waited for it finds none under way.
+            self?.olderTrashReading = nil
+            return older
+        }
+        olderTrashReading = reading
+        let older = await reading.value
+        guard !Task.isCancelled, clean.reportRun == run else { return }
+        // A Trash that could not be read may hold older items: the row says so, as for one nobody can date.
+        // One read before for the same run stands.
+        if older == nil, olderTrash?.run == run { return }
+        olderTrash = (run: run, older: older ?? FfiTrashOlder(items: 0, bytes: 0, incomplete: true))
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
     /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it. Leaving the sheet while the row is scanned or its
     /// preview is built drops it, as the Review sheet's Clean. `present` replaces the dialog in checks.
     func boardEmptyTrash(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
-        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions,
-                                                                  started: { [weak self] in self?.boardCleanStarted($0) })
+        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. After an Empty Trash that failed,
+        // still the clean before it.
+        let before = (boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean).cleanBeforeTrash
+        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions, started: { [weak self] confirmed in
+            // The run is the home's: should it fail, its Result sheet's next press compares with the same clean.
+            self?.clean.cleanBeforeTrash = before
+            self?.boardCleanStarted(confirmed)
+        })
+        operations.cleanStartedAt = before
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
         operations.emptyTrash()
@@ -579,12 +644,14 @@ extension AppState {
                                                   scannedAt: storage.scannedAt, scanHeld: storage.scanHeldReason,
                                                   parentGroup: parentGroup, cleanInsideHeld: smartCleanFolderHeldReason,
                                                   largeFilesHeld: largeFilesFolderHeldReason)
+        let listed: [FfiInstalledApp]? = if let sizing = uninstall.sizing { sizing } else if case .loaded(let apps) = uninstall.listing { apps } else { nil }
         return BoardDiskSheet.Inputs(diskName: boardDiskName, report: breakdown.result?.report,
                                      measuredAt: breakdown.result?.at, measuredWithAccess: breakdown.result?.measuredWithAccess ?? false,
                                      measuring: breakdown.isMeasuring, progress: breakdown.progress, failure: failure, capacity: capacity,
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
-                                     now: now, folder: folder, sort: sort, query: query)
+                                     now: now, folder: folder, sort: sort, query: query,
+                                     installed: DiskToolsSwitch.isOn ? listed.map(BoardDiskSheet.Installed.init) : nil)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date
