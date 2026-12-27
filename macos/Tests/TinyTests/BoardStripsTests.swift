@@ -22,7 +22,8 @@ import TinyEngine
         try theLoginItemsTileCountsItemsOn()
         try smartCleanIsBlueOnlyWithSomethingTicked()
         try aCleanLeadsWithWhatItFreed()
-        print("PASS: 16 board strip checks (Smart Clean's tile is blue only with something ticked and says what a Clean freed, the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
+        try aToolIsBluerTheMoreItFound()
+        print("PASS: 17 board strip checks (a tool's tile is bluer the more it found, Smart Clean's tile is blue only with something ticked and says what a Clean freed, the Login Items tile says items on, a first scan says Review and clean, Smart Clean's green bar follows its groups and fills its width, its total adds up, ties keep catalogue order, CLEAN states, TOOLS ages, disk chip, AGENTS' limits, window size, the Disk's lead figure fits, sizes fit a 1x tile, a ceiling fits its tile, a tool with no figure is a door that says where it stands)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -83,6 +84,41 @@ import TinyEngine
         let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
         let smallest = BoardFigure.steps.last ?? .subfigure
         try check(BoardLayout.valueWidth("up to 987.6 GB freed", step: smallest) <= room, "the longest figure fits beside the arrow")
+    }
+
+    /// D292: the largest find takes the deepest share, half of Smart Clean's blue, and a board of small finds stays pale; a tile with no
+    /// current figure stays gray, as every tile does with the switch off.
+    private static func aToolIsBluerTheMoreItFound() throws {
+        defer { FoundFillSwitch.override = nil }
+        FoundFillSwitch.override = true
+        func found(_ bytes: UInt64) -> BoardTools.Found { BoardTools.Found(page: .found(FoundTotal(bytes: bytes, mark: .exact)), kept: nil) }
+        func tools(_ pages: [AppState.Screen: BoardTools.Found], docker: BoardTools.Docker? = nil) -> [String: BoardTileContent] {
+            let built = BoardTools(listed: [.projects, .largeFiles, .duplicates, .browsers, .docker], found: pages, docker: docker,
+                                   largeFilesFloor: "100 MB", now: now)
+            return Dictionary(uniqueKeysWithValues: (built.tiles + [built.projects].compactMap { $0 }).map { ($0.id, $0) })
+        }
+        func fill(_ tiles: [String: BoardTileContent], _ screen: AppState.Screen) -> Double? { tiles[screen.rawValue]?.foundFill }
+
+        let pages: [AppState.Screen: BoardTools.Found] = [
+            .projects: found(10_000_000_000), .largeFiles: found(5_000_000_000), .browsers: BoardTools.Found(page: .found(nil), kept: nil),
+        ]
+        let board = tools(pages, docker: .found(2_500_000_000, runtime: "OrbStack"))
+        try check(fill(board, .projects) == FoundFill.most, "the largest find takes the deepest share: \(String(describing: fill(board, .projects)))")
+        guard let half = fill(board, .largeFiles), let quarter = fill(board, .docker) else { throw CheckFailure(message: "each find takes a share") }
+        try check(FoundFill.least < quarter && quarter < half && half < FoundFill.most, "less found, less blue: \(quarter), \(half)")
+        try check(fill(board, .browsers) == nil && fill(board, .duplicates) == nil, "nothing found and never scanned stay gray")
+
+        let small = tools([.duplicates: found(50_000_000)])
+        try check((fill(small, .duplicates) ?? 1) < 0.11, "a small find alone stays pale")
+        let kept = CleanLastScan(bytes: 5_000_000_000, isLowerBound: false, finishedAt: now)
+        let relaunched = tools([.largeFiles: BoardTools.Found(page: .notScanned, kept: kept), .duplicates: BoardTools.Found(page: .scanning, kept: kept),
+                                .projects: BoardTools.Found(page: .lost, kept: kept)])
+        try check(fill(relaunched, .largeFiles) == FoundFill.most, "a kept figure counts")
+        try check(fill(relaunched, .duplicates) == nil && fill(relaunched, .projects) == nil, "a dimmed one does not")
+        try check(board[AppState.Screen.projects.rawValue]?.queued(after: nil, opens: nil).foundFill == nil, "nor a 2x tile that says Scan is next")
+
+        FoundFillSwitch.override = false
+        try check(tools(pages).values.allSatisfy { $0.foundFill == nil }, "with the switch off every tile is as before")
     }
 
     private static func ticked(_ card: SmartCleanCard) -> SmartCleanCard {
