@@ -506,6 +506,9 @@ extension AppState {
     func boardCleanStarted(_ confirmed: CleanConfirmed) -> Task<Void, Never>? {
         guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
         boardCleanRun = mark
+        // A flight nobody came back to is an earlier clean's: this one shows its own.
+        boardFlightWaits = nil
+        boardResultWaits = nil
         boardCleanPlan = SmartCleanRefreshRunPlan(clean: clean)
         boardAfterDisk = nil
         // Only the sheet the Clean came from closes (the Review sheet, or the Result sheet's Empty Trash); one opened meanwhile stays.
@@ -530,7 +533,7 @@ extension AppState {
             return sayTrashFreed(report, place: nil)
         }
         guard clean.reportRun == mark else { return showCleanEnd(mark) }
-        // The person is in another app: the sheet would cover the board the flight is kept for (D292).
+        // The person is in another app or in Settings: the sheet would cover the board the flight is kept for (D292).
         if boardFlightWaits != nil {
             boardResultWaits = mark
             return

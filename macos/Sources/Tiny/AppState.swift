@@ -204,8 +204,8 @@ final class AppState {
     @ObservationIgnored var boardGlowWaits: Set<String> = []
     @ObservationIgnored var boardFlightTask: Task<Void, Never>?
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
-    /// A flight whose clean ended while the person was in another app, until they are back at the board (D292), and the run whose Result
-    /// sheet waits behind it.
+    /// A flight whose clean ended while the person was in another app or in Settings, until they are back at the board (D292), and the run
+    /// whose Result sheet waits behind it.
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?
     /// TinySift is the app in front; checks replace it.
@@ -596,12 +596,7 @@ final class AppState {
         actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }
         actions.onRemoved = { [weak self] in self?.boardRemoved($0) }
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
-        actions.onTrackedBegin = { [weak self] in
-            self?.emptiedTrash = nil
-            // So is a flight nobody came back to: the new write shows its own.
-            self?.boardFlightWaits = nil
-            self?.boardResultWaits = nil
-        }
+        actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.

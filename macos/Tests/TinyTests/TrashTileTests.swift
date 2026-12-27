@@ -30,11 +30,12 @@ import TinyEngine
         try await reduceMotionShowsNeither()
         try await switchedOffOnlyTheFiguresChange()
         try await aCleanEndedElsewhereFliesOnTheReturn()
-        try await aNewWriteDropsTheWaitingFlight()
+        try await theWaitingFlightOutlivesAnotherWrite()
+        try await aCleanEndedBehindSettingsFliesOnTheBoard()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 25 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 26 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, the switch off, a flight kept for the return, one a new write drops, and counting up)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, the switch off, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -425,22 +426,45 @@ import TinyEngine
         try await EmptyTrashStepTests.until { state.boardFlight != nil }
         try check(state.boardFlight?.streams.map(\.from) == [BoardClean.smartCleanID] && state.boardFlight.map { $0.startedAt >= back } == true,
                   "from its first dot")
+        let first = state.boardFlight?.id
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardFlight?.id == first, "one flight for the two")
         try check(state.boardSheet == nil && state.boardFlightWaits == nil, "the board stays in view as it flies")
         try await EmptyTrashStepTests.until { state.boardSheet == .result }
         try check(state.boardFlight == nil && state.boardResultWaits == nil, "then the Result sheet opens")
     }
 
-    private static func aNewWriteDropsTheWaitingFlight() async throws {
+    /// A Browsers clean deletes its caches, then writes the ticked history on its own: that second write leaves the first one's flight.
+    private static func theWaitingFlightOutlivesAnotherWrite() async throws {
         let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
         defer { cleanup() }
         state.isFront = { false }
-        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb))
-        try check(state.boardFlightWaits != nil, "it waits")
-        state.actions.onTrackedBegin()
+        state.boardRemoved(BoardRemoval(tile: "Browsers", freed: gb))
+        let marker = UUID()
+        try check(state.actions.beginTracked(marker, summary: "Delete history"), "the second write starts")
+        state.actions.endTracked(marker)
         state.isFront = { true }
         state.boardReturned()
-        try await Task.sleep(nanoseconds: 50_000_000)
-        try check(state.boardFlight == nil && state.boardFlightWaits == nil, "old news by now")
+        try await EmptyTrashStepTests.until { state.boardGlow?.tiles == ["disk"] }
+    }
+
+    private static func aCleanEndedBehindSettingsFliesOnTheBoard() async throws {
+        let (state, engine, _, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.boardFlightTimes = BoardFlightTimes(settles: .zero, lands: .milliseconds(100), rest: .milliseconds(600))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        state.showSettings()
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardResultWaits != nil }
+        try check(state.boardFlight == nil && state.boardSheet == nil, "both wait behind Settings")
+        state.showBoard()
+        try await EmptyTrashStepTests.until { state.boardFlight != nil }
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        // Asked from outside, a popover takes the place of a result still on its way.
+        state.boardSheet = nil
+        state.boardResultWaits = UUID()
+        state.showBoardPopover(.cpu)
+        try check(state.boardResultWaits == nil, "no sheet opens over the popover")
     }
 
     private static func aSizeCountsUpInItsOwnDigits() throws {

@@ -108,14 +108,18 @@ struct BoardGlow: Equatable, Identifiable {
 }
 
 extension AppState {
-    /// The window shows the board and not Settings, and nothing covers or edits it.
+    /// Nothing covers or edits the board, wherever the person is.
     private var boardUncovered: Bool {
-        !settingsShowing && screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
+        screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
     }
+
+    /// The person looks at the board's tab, or could: the window is on screen, in front, and not on Settings.
+    private var atBoard: Bool { visible && isFront() && !settingsShowing }
 
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and
     /// the tiles it filled light up when the sheet closes. A clean takes long enough to go and do something else: one that ends while the
-    /// window is covered or another app is in front keeps its flight for when the person is back (`boardReturned`). Reduce Motion shows none.
+    /// window is covered, another app is in front or Settings shows keeps its flight for when the person is back (`boardReturned`). Reduce
+    /// Motion shows none.
     func boardRemoved(_ removal: BoardRemoval) {
         guard CleanFlightSwitch.isOn, !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
         // A tile hidden in Edit Board has no place on the board to fly from or to.
@@ -126,22 +130,22 @@ extension AppState {
             if boardSheet != nil { boardGlowWaits.formUnion(flight.reaches) }
             return
         }
-        guard visible, isFront() else {
+        guard atBoard else {
             boardFlightWaits = flight
             return
         }
         play(flight)
     }
 
-    /// The window came back on screen or the app to the front: a flight that waited plays, once the window has settled, and the Result
+    /// The window came back on screen, the app to the front or the board in place of Settings: a flight that waited plays, once the window has settled, and the Result
     /// sheet behind it opens after it. With the board covered by now it lights up its tiles as a sheet's end does.
     func boardReturned() {
-        guard boardFlightWaits != nil, visible, isFront() else { return }
+        guard boardFlightWaits != nil, atBoard else { return }
         Task { [weak self] in
             guard let settles = self?.boardFlightTimes.settles else { return }
             try? await Task.sleep(for: settles)
             // Gone again meanwhile: it waits on. Both of a return's signals come here; the first takes it.
-            guard let self, visible, isFront(), let flight = boardFlightWaits else { return }
+            guard let self, atBoard, let flight = boardFlightWaits else { return }
             boardFlightWaits = nil
             let mark = boardResultWaits
             boardResultWaits = nil
