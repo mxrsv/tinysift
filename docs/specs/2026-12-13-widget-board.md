@@ -1218,3 +1218,5 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   toolchain, so the app is not compiled there. Native checks: not run. Real window not checked.
 - 2026-12-27: D294 built on `claude/project-thread-lp6tir`, behind `DevFlag.cleanFlight` with the rest of the flight. Native checks: not run. Real
   window not checked.
+- 2026-12-27: the motion of D277 to D279 and D294 on for release (owner): `DevFlag.cleanFlight` and its switch are deleted. The owner had a still
+  render's description only; the flight has not been watched moving, reduced motion included ([review](../../DESIGN.md#review)).

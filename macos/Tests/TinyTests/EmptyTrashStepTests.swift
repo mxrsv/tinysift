@@ -153,6 +153,8 @@ import TinyEngine
         state.clean.runRecorder.settleDelay = .zero
         // A flight over the board holds the Result sheet back for its whole length (D277).
         state.boardFlightTimes = BoardFlightTimes(lands: .zero, rest: .zero)
+        // The checks' process has no window in front, and a flight waits for one (D294).
+        state.isFront = { true }
         await engine.useCategories(caches)
         await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         return (state, engine, {

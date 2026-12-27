@@ -38,8 +38,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
-    /// What moves on the board after a clean: the dots, the tiles they light up and a result line counting up (`CleanFlightSwitch`).
-    case cleanFlight = "TinyDevCleanFlight"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
 
@@ -64,7 +62,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .smartCleanScanList: "Smart Clean Scan List"
-        case .cleanFlight: "Clean's Flight on the Board"
         case .foundFill: "Tile Blue by Size Found"
         }
     }

@@ -5,8 +5,6 @@ import TinyEngine
 /// emptied.
 @MainActor enum TrashTileTests {
     static func run() async throws {
-        defer { CleanFlightSwitch.override = nil }
-        CleanFlightSwitch.override = true
         try theTileSaysWhatTheTrashHolds()
         try anUnreadTrashIsNeverEmpty()
         try smartCleanStandsBesideTheTrash()
@@ -28,14 +26,13 @@ import TinyEngine
         try await whatWasEmptiedElsewhereStaysGone()
         try await underASheetNothingFlies()
         try await reduceMotionShowsNeither()
-        try await switchedOffOnlyTheFiguresChange()
         try await aCleanEndedElsewhereFliesOnTheReturn()
         try await theWaitingFlightOutlivesAnotherWrite()
         try await aCleanEndedBehindSettingsFliesOnTheBoard()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 26 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 25 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, the switch off, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -383,26 +380,6 @@ import TinyEngine
         try check(state.boardFlight == nil && state.boardFlightWaits != nil, "nor behind a closed window, which keeps it for later")
     }
 
-    /// As a release is: no dots, no lit tile, now or when a sheet closes, and the Result sheet opens with no wait.
-    private static func switchedOffOnlyTheFiguresChange() async throws {
-        CleanFlightSwitch.override = false
-        defer { CleanFlightSwitch.override = true }
-        let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
-        defer { cleanup() }
-        state.openDiskSheet()
-        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb, moved: gb))
-        state.boardSheet = nil
-        try await Task.sleep(nanoseconds: 50_000_000)
-        try check(state.boardFlight == nil && state.boardGlow == nil, "nothing lights up as the sheet closes")
-        state.boardFlightTimes = BoardFlightTimes(lands: .seconds(60), rest: .seconds(60))
-        let reads = await storage.capacityReads
-        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
-        pressClean(state)
-        try await EmptyTrashStepTests.until { state.boardSheet == .result }
-        try check(state.boardFlight == nil && state.boardGlow == nil, "nothing flies before the Result sheet")
-        try await EmptyTrashStepTests.until { await storage.capacityReads > reads }
-    }
-
     /// D294: the clean ends while another app is in front. Its figures change at once; the dots and the Result sheet wait for the return.
     private static func aCleanEndedElsewhereFliesOnTheReturn() async throws {
         let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
@@ -492,7 +469,6 @@ import TinyEngine
         let (state, engine, cleanup) = await EmptyTrashStepTests.make(storage: storage)
         state.boardFlightTimes = BoardFlightTimes(settles: .zero, lands: .zero, rest: .zero)
         state.reducesMotion = { false }
-        state.isFront = { true }
         state.screen = .overview
         await state.trash.read().value
         return (state, engine, storage, cleanup)
