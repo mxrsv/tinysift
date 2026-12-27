@@ -23,7 +23,8 @@ extension AppState {
 
     private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
         [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
-                                  cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead }),
+                                  cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead },
+                                  scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: SmartCleanPlaces.scanSet) }),
          .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
                                 cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }),
          .largeFiles: Self.source(self, isScanning: { $0.largeFiles.isScanning }, start: { $0.largeFiles.scan(in: nil) },
@@ -35,13 +36,20 @@ extension AppState {
                                 result: { $0.browsers.scannedAt }, whole: { !$0.browsers.clean.scanCancelled && !$0.browsers.clean.scanFailed })]
     }
 
+    /// The result a tool had before the scan that is waited for.
+    @MainActor private final class ResultMark<Value: Sendable> {
+        var value: Value?
+        init(value: Value?) { self.value = value }
+    }
+
     /// Every tool keeps its last result when a scan is stopped, fails or never starts: the scan finished only if `result`, the date or ID of
     /// the scan behind that result, is a new one. `whole` is false while part of it is missing.
     private static func source<Result: Equatable & Sendable>(_ state: AppState, isScanning: @escaping @MainActor (AppState) -> Bool,
                                                   start: @escaping @MainActor (AppState) -> Task<Void, Never>?,
                                                   cancel: @escaping @MainActor (AppState) -> Void, result: @escaping @MainActor (AppState) -> Result?,
-                                                  whole: @escaping @MainActor (AppState) -> Bool = { _ in true }) -> ScanEverythingState.Source {
-        let before = result(state)
+                                                  whole: @escaping @MainActor (AppState) -> Bool = { _ in true },
+                                                  scansAll: @escaping @MainActor (AppState) -> Bool = { _ in true }) -> ScanEverythingState.Source {
+        let before = ResultMark(value: result(state))
         return ScanEverythingState.Source(
             isScanning: { [weak state] in
                 guard let state else { return false }
@@ -49,12 +57,18 @@ extension AppState {
             },
             start: { [weak state] in
                 guard let state else { return nil }
+                // A part's scan waited for just now moved the result too: only what this scan brings counts.
+                before.value = result(state)
                 return start(state)
             },
             cancel: { [weak state] in if let state { cancel(state) } },
             finished: { [weak state] in
                 guard let state, let after = result(state) else { return false }
-                return after != before && whole(state)
+                return after != before.value && whole(state)
+            },
+            scansAll: { [weak state] in
+                guard let state else { return false }
+                return scansAll(state)
             })
     }
 

@@ -67,6 +67,8 @@ final class ScanEverythingState {
         let start: @MainActor () -> Task<Void, Never>?
         let cancel: @MainActor () -> Void
         let finished: @MainActor () -> Bool
+        /// The scan running now looks at all this tool covers. One of a single row (the Trash's, before Empty Trash) is not the tool's result.
+        var scansAll: @MainActor () -> Bool = { true }
     }
 
     private(set) var phase: Phase = .idle
@@ -116,9 +118,10 @@ final class ScanEverythingState {
         guard !stopping, let source = sources[tool] else { return .unfinished }
         steps[tool] = .running
         if source.isScanning() {
-            // The tool's own button was pressed first: that scan is this one's too.
+            // The tool's own button was pressed first: that scan is this one's too, unless it looks at a part only. Then this run's follows it.
+            let whole = source.scansAll()
             while source.isScanning(), !stopping { try? await Task.sleep(for: pace) }
-            return !source.isScanning() && source.finished() ? .done : .unfinished
+            if stopping || whole { return whole && !source.isScanning() && source.finished() ? .done : .unfinished }
         }
         guard let scan = source.start() else { return .held }
         own = tool

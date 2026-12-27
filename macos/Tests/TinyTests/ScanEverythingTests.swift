@@ -17,6 +17,7 @@ import TinyEngine
         try await theScansRunInTurn()
         try await stopKeepsWhatFinished()
         try await aScanAlreadyRunningIsWaitedFor()
+        try await aPartsScanIsNotTheTools()
         try await theFirstPressAsksBeforeItScans()
         try await stopEndsSmartCleansScan()
         try await aToolsOwnScanSpeaksForIt()
@@ -26,8 +27,8 @@ import TinyEngine
         try whatCouldNotBeReadIsSaid()
         try await smartCleansUnreadFolderIsSaid()
         try offInAReleaseNothingOpens()
-        print("PASS: 19 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
+        print("PASS: 20 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -141,6 +142,8 @@ import TinyEngine
         var refuses: Set<ScanEverythingTool> = []
         var fails: Set<ScanEverythingTool> = []
         var scanning: Set<ScanEverythingTool> = []
+        /// The scan in `scanning` looks at a part of the tool only.
+        var partial: Set<ScanEverythingTool> = []
         var holding: ScanEverythingTool?
         /// The held tool's scan has ended, though its task goes on.
         var scanEnded = false
@@ -160,7 +163,8 @@ import TinyEngine
                         self.fails.insert(tool)
                         self.holding = nil
                     },
-                    finished: { !self.fails.contains(tool) })
+                    finished: { !self.fails.contains(tool) },
+                    scansAll: { !self.partial.contains(tool) })
             }
             return made
         }
@@ -215,6 +219,33 @@ import TinyEngine
         second.stop()
         await stopped?.value
         try check(other.log.isEmpty && other.scanning == [.smartClean], "Stop leaves alone a scan it did not start: \(other.log)")
+    }
+
+    /// Empty Trash scans the Trash row alone: this run waits for it, then scans the whole of Smart Clean.
+    private static func aPartsScanIsNotTheTools() async throws {
+        let tools = Tools(), state = ScanEverythingState(pace: .milliseconds(2))
+        tools.scanning = [.smartClean]
+        tools.partial = [.smartClean]
+        let run = state.start(tools.sources)
+        try await wait("Smart Clean's row runs") { state.steps[.smartClean] == .running }
+        try check(tools.log.isEmpty, "the part's scan ends first: \(tools.log)")
+        tools.scanning = []
+        await run?.value
+        try check(tools.log.first == "smartClean" && state.steps[.smartClean] == .done, "then the whole is scanned: \(tools.log)")
+
+        let engine = FakeCleanEngine()
+        await engine.holdDiscovery()
+        let rig = make(fullDisk: .observed("read"), engine: engine), app = rig.state
+        defer { rig.end() }
+        let trash = app.clean.scan(categoryIDs: ["trash"])
+        try check(trash != nil && app.clean.phase == .scanning, "the Trash row scans")
+        let everything = app.scanEverything()
+        try await wait("Smart Clean's turn") { app.everythingStep(.smartClean) == .running }
+        await engine.releaseDiscovery()
+        await trash?.value
+        await everything?.value
+        let whole = await engine.requestedOptions.contains { Set($0.categories).isSuperset(of: SmartCleanPlaces.scanSet) }
+        try check(whole && app.everythingStep(.smartClean) == .done, "and Smart Clean's own places after it")
     }
 
     // MARK: The app's state
