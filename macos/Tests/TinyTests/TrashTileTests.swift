@@ -403,7 +403,7 @@ import TinyEngine
         try await EmptyTrashStepTests.until { await storage.capacityReads > reads }
     }
 
-    /// D292: the clean ends while another app is in front. Its figures change at once; the dots and the Result sheet wait for the return.
+    /// D294: the clean ends while another app is in front. Its figures change at once; the dots and the Result sheet wait for the return.
     private static func aCleanEndedElsewhereFliesOnTheReturn() async throws {
         let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
         defer { cleanup() }

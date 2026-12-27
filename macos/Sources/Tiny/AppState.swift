@@ -204,7 +204,7 @@ final class AppState {
     @ObservationIgnored var boardGlowWaits: Set<String> = []
     @ObservationIgnored var boardFlightTask: Task<Void, Never>?
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
-    /// A flight whose clean ended while the person was in another app or in Settings, until they are back at the board (D292), and the run
+    /// A flight whose clean ended while the person was in another app or in Settings, until they are back at the board (D294), and the run
     /// whose Result sheet waits behind it.
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?

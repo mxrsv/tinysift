@@ -533,7 +533,7 @@ extension AppState {
             return sayTrashFreed(report, place: nil)
         }
         guard clean.reportRun == mark else { return showCleanEnd(mark) }
-        // The person is in another app or in Settings: the sheet would cover the board the flight is kept for (D292).
+        // The person is in another app or in Settings: the sheet would cover the board the flight is kept for (D294).
         if boardFlightWaits != nil {
             boardResultWaits = mark
             return

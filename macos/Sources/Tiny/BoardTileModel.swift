@@ -89,6 +89,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var valueTone: Tone = .plain
     /// Only the board's Smart Clean tile sets it; the menu bar popover's stays `none`.
     var emphasis: Emphasis = .none
+    /// How much of Smart Clean's blue a tool's tile takes for what its scan found (D292); nil for the plain tile.
+    var foundFill: Double?
     /// What VoiceOver calls the tile when its label is a short form ; nil says the label.
     var spokenLabel: String?
     /// What VoiceOver says for the figure when the tile writes it short (`2.1 MB max` is `up to 2.1 MB`); nil says the figure.
