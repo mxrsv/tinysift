@@ -204,6 +204,12 @@ final class AppState {
     @ObservationIgnored var boardGlowWaits: Set<String> = []
     @ObservationIgnored var boardFlightTask: Task<Void, Never>?
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
+    /// A flight whose clean ended while the person was in another app, until they are back at the board (D292), and the run whose Result
+    /// sheet waits behind it.
+    @ObservationIgnored var boardFlightWaits: BoardFlight?
+    @ObservationIgnored var boardResultWaits: UUID?
+    /// TinySift is the app in front; checks replace it.
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp.isActive }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
@@ -297,6 +303,7 @@ final class AppState {
                 acknowledgeAppsIfShown()
                 if !windowHeldHidden() { usageOpened() }
                 trash.read()
+                boardReturned()
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
             }
@@ -589,7 +596,12 @@ final class AppState {
         actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }
         actions.onRemoved = { [weak self] in self?.boardRemoved($0) }
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
-        actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
+        actions.onTrackedBegin = { [weak self] in
+            self?.emptiedTrash = nil
+            // So is a flight nobody came back to: the new write shows its own.
+            self?.boardFlightWaits = nil
+            self?.boardResultWaits = nil
+        }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.

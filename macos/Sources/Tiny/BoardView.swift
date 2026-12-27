@@ -95,7 +95,10 @@ struct BoardWindow: View {
         // The Trash is read as the board comes up, when the app comes back (Finder may have emptied it) and once access is given; never on a
         // timer (D274).
         .onAppear { state.trash.read() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.trash.read() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.trash.read()
+            state.boardReturned()
+        }
         .onChange(of: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed) { _, observed in
             if observed { state.trash.read() }
         }
