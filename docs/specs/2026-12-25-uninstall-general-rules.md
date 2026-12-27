@@ -34,7 +34,7 @@ released, and the owner decides when each switch is on for release.
 | L4 | A folder in `Application Support` that nothing on the Mac goes by and no gone app explains, 10 MB or larger. | Shown, never moved. |
 | L5 | A row is titled with the app's name when its container's record or its folder says it. | — |
 
-Everything in U1 to U4 applies only where names are looked up: always in `sift`, in the app while `NamedLeftoversSwitch` is on. L1 to L5
+Everything in U1 to U4 applies only where names are looked up: always in `sift`, and in every review of the app. L1 to L5
 are part of the Leftovers list, which exists only while `LeftoversSwitch` is on. **So `sift uninstall` changes for everyone with the next CLI
 release**: choosing Move to Trash or Hard delete in its menu now also removes what U1 lists and, like `-y`, the updater's `Caches/<id>.ShipIt`. `sift`
 sees only the top level of `/Applications`, so another app may carry the same helper unseen: every other part of U2 is listed there and

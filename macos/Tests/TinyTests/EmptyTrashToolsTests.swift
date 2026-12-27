@@ -4,11 +4,7 @@ import TinyEngine
 /// Empty Trash on the tools' sheets (spec 2026-12-24-empty-trash-step, step 2). Every engine is a fake: no Trash is emptied.
 @MainActor enum EmptyTrashToolsTests {
     static func run() async throws {
-        defer {
-            EmptyTrashSwitch.override = nil
-            NamedLeftoversSwitch.override = nil
-        }
-        NamedLeftoversSwitch.override = false
+        defer { EmptyTrashSwitch.override = nil }
         EmptyTrashSwitch.override = true
         try theFreedLineSaysOnlyItsOwnRun()
         try theConfirmationSaysUndoEnds()
@@ -157,12 +153,13 @@ import TinyEngine
         try check(partly.line?.mark == .warning && partly.line?.trash == nil, "what stayed is still said")
     }
 
-    /// The Applications sheet after an uninstall of Discord that ended as `outcomes`.
+    /// The Applications sheet after an uninstall of Discord, which kept no data of the person's, that ended as `outcomes`.
     private static func uninstalled(_ outcomes: [(String, FfiItemOutcome)]) async throws -> (BoardApplicationsSheet, () -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-empty-trash-apps-\(UUID().uuidString)")
         let marker = InFlightMarker(directory: directory)
         let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
         let engine = FakeUninstallEngine(marker: marker)
+        await engine.usePreview(UninstallTests.preview(items: [UninstallTests.item("app", .app), UninstallTests.item("cache", .cache)]))
         let uninstall = UninstallState(engine: engine, actions: actions)
         let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                            measuring: { false }, isLive: { _ in false }, resolveQuit: { _, _ in .unavailable("nothing is quit") })

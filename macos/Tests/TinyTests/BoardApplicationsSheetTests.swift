@@ -232,7 +232,7 @@ import TinyEngine
         uninstall.close()
         let line = rig.sheet.line
         try check(rig.sheet.face == .list && line?.action == .showDetails && line?.dismiss == .payoff && line?.title == "Discord uninstalled"
-                    && line?.detail?.hasSuffix(" moved to the Trash") == true, "the list shows the result line with Show Details: \(String(describing: line))")
+                    && line?.detail?.hasSuffix(" moved to the Trash · \(CleanCopy.bytes(30)) of its data left") == true, "the list shows the result line with Show Details: \(String(describing: line))")
         rig.sheet.showDetails()
         try check(rig.sheet.face == .report, "the report takes the list's place")
         rig.sheet.back()

@@ -25,10 +25,10 @@ import TinyEngine
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
         try await aFolderFoundByNameIsThePersonsChoice()
-        try await theSwitchDecidesWhetherNamesAreSearched()
+        try await everyReviewLooksByName()
         try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
-            "PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, the switch, loading arc lists what core lists)"
+            "PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, every review looks by name, loading arc lists what core lists)"
         )
     }
 
@@ -441,9 +441,6 @@ import TinyEngine
     /// A folder found by the app's name (spec 2026-12-22-uninstall-leftovers-by-name): never ticked ahead, counted as the person's data
     /// once ticked, and said after the run when it stayed.
     private static func aFolderFoundByNameIsThePersonsChoice() async throws {
-        let before = NamedLeftoversSwitch.override
-        defer { NamedLeftoversSwitch.override = before }
-        NamedLeftoversSwitch.override = true
         let locked = item("taken", .reportOnly(reason: "iTerm uses this name too"))
         let review = preview(items: [item("app", .app), item("cache", .cache), item("data", .data, size: 30), item("named", .named, size: 1_600),
                                      item("held", .data, heldBy: .kept(ruleId: "r", rulePath: "/x")), locked])
@@ -495,21 +492,13 @@ import TinyEngine
                   "a refusal names the app and the folder")
     }
 
-    /// Off, core is not asked to look by name and the result line reads as before.
-    private static func theSwitchDecidesWhetherNamesAreSearched() async throws {
-        let before = NamedLeftoversSwitch.override
-        defer { NamedLeftoversSwitch.override = before }
-        for on in [true, false] {
-            NamedLeftoversSwitch.override = on
-            let (state, engine, _, cleanup) = await opened()
-            defer { cleanup() }
-            let asked = await engine.askedByName
-            try check(asked == [on], "the preview asks core by the switch")
-            await execute(state)
-            guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff") }
-            let line = UninstallCopy.movedLine(payoff, figures: figures)
-            try check(payoff.left.isEmpty != on && line.contains("left") == on, "only a build with the switch on says what was left")
-        }
+    /// The first preview and a fresh one both ask core to look by name.
+    private static func everyReviewLooksByName() async throws {
+        let (state, engine, _, cleanup) = await opened()
+        defer { cleanup() }
+        await state.requestPreview()?.value
+        let asked = await engine.askedByName
+        try check(asked == [true, true], "every preview asks core to look by name: \(asked)")
     }
 
     // MARK: Fixtures
