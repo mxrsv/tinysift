@@ -13,6 +13,8 @@
 //!   another vendor are read from inside the installed apps;
 //! - the identifier was an app's, not a library's: it has a container or a
 //!   saved window state, or settings and data under the same identifier;
+//! - no installed command-line tool has the name the identifier gives it: `paint`
+//!   and `com.acme.paint`;
 //! - all of it could be read, and nothing in it changed for [`IDLE_DAYS`].
 //!   One that fails this keeps every app of its vendor off the list: the rest
 //!   may be its parts.
@@ -40,7 +42,9 @@ use rayon::prelude::*;
 
 mod names;
 
-use names::{join_folders, names_of, plain_folders, plain_name, tools_and_system_parts};
+use names::{
+    installed_tools, is_tools, join_folders, names_of, plain_folders, plain_name, system_parts,
+};
 
 use super::named::SHARED_NAMES;
 use super::ownership::valid_bundle_id;
@@ -135,6 +139,9 @@ pub struct PresentApps {
     /// labels of every identifier and, from [`present_apps`], the names of apps,
     /// tools and parts of macOS.
     names: HashSet<String>,
+    /// [`normalise`]d names of the command-line tools a person installed: one may
+    /// keep its files under an identifier that nothing on this Mac declares.
+    tools: HashSet<String>,
     /// Where apps, running programs and the programs of launch jobs are: a folder
     /// that holds one is in use, whatever it is called.
     programs: Vec<PathBuf>,
@@ -310,8 +317,21 @@ pub fn present_apps(
             ids.extend(inside);
         }
     }
-    let tools = tools_and_system_parts(home);
-    names.extend(tools.iter().filter_map(|tool| plain_name(tool)));
+    let tools = installed_tools(home);
+    // The link an app put there outlives it: `/usr/local/bin/code`. Without
+    // `full_access` a link is not followed, and nothing may be moved.
+    let tool_names = tools
+        .par_iter()
+        .filter(|tool| !(full_access && leads_to_nothing(tool)))
+        .filter_map(|tool| plain_name(tool))
+        .collect();
+    let parts = system_parts();
+    names.extend(
+        tools
+            .iter()
+            .chain(&parts)
+            .filter_map(|tool| plain_name(tool)),
+    );
     names.extend(SHARED_NAMES.iter().map(|name| normalise(name)));
     let running = crate::processes::running_executables();
     names.extend(running.iter().filter_map(|exe| plain_name(exe)));
@@ -335,11 +355,13 @@ pub fn present_apps(
     unidentified.dedup();
     let mut present = PresentApps::from_ids(ids);
     present.names.extend(names);
+    present.tools = tool_names;
     if full_access {
         // A tool in `/usr/local/bin` is often a link to where it is.
         let links: Vec<PathBuf> = programs
             .par_iter()
             .chain(&tools)
+            .chain(&parts)
             .filter_map(|path| fs::canonicalize(path).ok().filter(|real| real != path))
             .collect();
         programs.extend(links);
@@ -363,6 +385,13 @@ fn is_gone(program: &Path) -> bool {
                 io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
             )
         })
+}
+
+/// Whether `tool` is a link to a program that is gone. One on a disk that is not
+/// connected may come back.
+fn leads_to_nothing(tool: &Path) -> bool {
+    fs::read_link(tool).is_ok_and(|to| !to.starts_with("/Volumes"))
+        && fs::metadata(tool).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
 
 struct LaunchJob {
@@ -811,10 +840,10 @@ pub fn find_gone_apps(
         .into_iter()
         .partition(|found| present.claims(&found.id));
     // An app can have installed others in its own folder, which stay with it. It
-    // still says that its vendor is in use.
+    // still says that its vendor is in use. So does one a tool has the name of.
     let (held, mut kept): (Vec<Group>, Vec<Group>) = groups(found).into_iter().partition(|group| {
         let mut found = group.found.iter();
-        found.any(|found| present.runs_from(&found.path))
+        found.any(|found| present.runs_from(&found.path)) || is_tools(group, &present.tools)
     });
     let mut in_use: HashSet<Option<String>> = held.iter().map(|group| vendor(&group.id)).collect();
     // What proves no app makes no row, but a recent change in it still says
@@ -1381,6 +1410,40 @@ mod tests {
             .map(|app| (app.bundle_id.as_str(), app.items.len()))
             .collect();
         assert_eq!(listed, [("org.other.Tool", 1)]);
+    }
+
+    /// A tool declares no identifier, so its name is all that ties it to its files.
+    #[test]
+    fn an_installed_tool_keeps_what_goes_by_its_name() {
+        let home = Home::new();
+        for id in ["com.robots.paintcli", "com.robots.Other", "zz.paintcli.app"] {
+            home.file(&format!("Application Support/{id}/a"), 10, OLD);
+            home.file(&format!("Preferences/{id}.plist"), 10, OLD);
+        }
+        home.file("Containers/org.acme.Gone/Data/a", 10, OLD);
+        home.file("Containers/com.github.wharf/Data/a", 10, OLD);
+        let bin = home.0.path().join(".local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        for tool in ["paint-cli", "github", "app"] {
+            fs::write(bin.join(tool), "").unwrap();
+        }
+        // What a gone app put there leads nowhere.
+        symlink(home.0.path().join("Gone.app/gone"), bin.join("gone")).unwrap();
+        let runner = crate::clean::runner::test_support::MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            "/Applications/A.app   kMDItemCFBundleIdentifier = net.other.App\n",
+        );
+        let listed = |full_access| {
+            let present = present_apps(home.0.path(), &[], &runner, full_access, None).unwrap();
+            let apps = find_gone_apps(home.0.path(), &present, true, NOW, None).apps;
+            let mut ids: Vec<_> = apps.into_iter().map(|app| app.bundle_id).collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(listed(true), ["com.github.wharf", "org.acme.Gone"]);
+        assert_eq!(listed(false), ["com.github.wharf"]);
     }
 
     #[test]

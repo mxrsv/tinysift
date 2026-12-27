@@ -94,19 +94,27 @@ const SYSTEM_DIRS: [&str; 7] = [
     "/usr/sbin",
 ];
 
-/// The tools installed and the parts of macOS. A folder that cannot be read has
-/// none.
-pub(super) fn tools_and_system_parts(home: &Path) -> Vec<PathBuf> {
+/// The command-line tools installed. A folder that cannot be read has none.
+pub(super) fn installed_tools(home: &Path) -> Vec<PathBuf> {
     let versioned = VERSIONED_TOOL_DIRS.iter().flat_map(|(dir, tools)| {
         let versions = fs::read_dir(home.join(dir)).into_iter().flatten().flatten();
         versions.map(move |version| version.path().join(tools))
     });
-    TOOL_DIRS
+    let folders = TOOL_DIRS
         .iter()
-        .chain(&SYSTEM_DIRS)
         .map(PathBuf::from)
         .chain(HOME_TOOL_DIRS.map(|dir| home.join(dir)))
-        .chain(versioned)
+        .chain(versioned);
+    entries_of(folders)
+}
+
+/// The parts of macOS that may keep a folder under their own name.
+pub(super) fn system_parts() -> Vec<PathBuf> {
+    entries_of(SYSTEM_DIRS.iter().map(PathBuf::from))
+}
+
+fn entries_of(folders: impl Iterator<Item = PathBuf>) -> Vec<PathBuf> {
+    folders
         .filter_map(|dir| fs::read_dir(dir).ok())
         .flat_map(|entries| entries.flatten())
         .map(|entry| entry.path())
@@ -196,6 +204,19 @@ fn app_label(group: &Group) -> Option<String> {
             && !is_shared_label(label)
             && !GENERIC_LABELS.contains(&label.as_str())
             && !EDITIONS.contains(&label.as_str())
+    })
+}
+
+/// Whether one of `tools` has a name that a group's identifier gives its app or
+/// its vendor: `paintcli` and `com.robots.paintcli`, `docker` and
+/// `com.docker.docker`.
+pub(super) fn is_tools(group: &Group, tools: &HashSet<String>) -> bool {
+    let key = app_key(&group.id);
+    let mut labels = key.rsplit('.').take(2);
+    labels.any(|label| {
+        !is_shared_label(label)
+            && !GENERIC_LABELS.contains(&label)
+            && tools.contains(&normalise(label))
     })
 }
 
