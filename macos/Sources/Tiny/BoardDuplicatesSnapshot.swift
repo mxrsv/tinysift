@@ -97,7 +97,7 @@ extension Main {
         let size = narrow ? NSSize(width: WindowLayout.minimumWidth, height: 1_040)
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.

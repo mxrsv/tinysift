@@ -90,7 +90,7 @@ extension Main {
         // Display only: a running browser's Quit is drawn ready and quits nothing.
         actions.quit = { $0.isRunning ? LookQuitLine.Quit {} : nil }
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         // Two hours after the scan, as the render says.

@@ -769,7 +769,6 @@ struct BoardReviewSheetHost: View {
     @State private var protectionPanel = ProtectionPanel.none
     @FocusState private var protectionFocus: ProtectionFocus?
     @Environment(\.alertMonitor) private var alerts
-    @Environment(\.openSettings) private var openSettings
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
@@ -909,9 +908,7 @@ struct BoardReviewSheetHost: View {
                     state.settings.scanSchedule = schedule
                 }
             },
-            scheduleSettings: {
-                state.showSettings(.clean) { openSettings() }
-            }
+            scheduleSettings: { state.showSettings(.clean) }
         )
     }
 }
