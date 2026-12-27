@@ -44,6 +44,11 @@ struct CleanPageEngine: CleanEngine {
         try await base.cleanRemove(previewId, token: token, progress: progress)
     }
 
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        try await base.cleanRemove(previewId, forGood: forGood, token: token, progress: progress)
+    }
+
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { try await base.cleanProjects(token: token) }
 
     /// A page names no places (its own copy says what it checks).

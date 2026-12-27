@@ -536,7 +536,8 @@ import TinyEngine
         let confirmation = clean.requestMove()
         func joined(_ text: String) -> String { text.replacingOccurrences(of: " ", with: "\u{00A0}") }
         let expected = ["\(joined(CleanCopy.bytes(3_000_000))) can’t be put back.", "\(joined(CleanCopy.bytes(5_000_000)))+ goes to the Trash.",
-                        "macOS removes up\u{00A0}to\u{00A0}\(joined(CleanCopy.bytes(7_000_000))) of simulator runtimes in the background.", CleanCopy.passwordPrompt]
+                        "macOS removes up\u{00A0}to\u{00A0}\(joined(CleanCopy.bytes(7_000_000))) of simulator runtimes in the background.", CleanCopy.passwordPrompt,
+                        "You install these again yourself: simulator runtimes (Xcode Settings)."]
         try check(confirmation?.message == expected.joined(separator: " ")
                   && confirmation?.title == "Clean \(joined(CleanCopy.bytes(3_000_000)))?",
                   "confirmation uses each route's own mark; FG1: its title names only what is deleted for good: \(confirmation?.title ?? "")")

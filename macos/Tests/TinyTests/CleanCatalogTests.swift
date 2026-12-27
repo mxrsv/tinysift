@@ -77,15 +77,15 @@ import Foundation
         // `sandbox-caches` is offered only while its switch is on (`SandboxAndWebCachesTests`).
         try check(C.tickedAhead.subtracting(["sandbox-caches"]).isSubset(of: C.offeredIDs), "only offered categories are ticked ahead")
         let files = (C.cards[.filesTrash] ?? []).flatMap(\.categoryIDs)
-        try check(C.tickedAhead.isDisjoint(with: files), "nothing in Files & Trash is ticked ahead (personal files)")
-        let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives", "xcode-devicesupport",
-                        "simulator-runtime-images", "huggingface", "codex-runtimes", "codex-releases", "android-sdk", "quarantine"]
+        try check(C.tickedAhead.intersection(files) == ["device-updates"], "of Files & Trash only device updates are ticked ahead (D2), never a personal file")
+        let unticked = ["node-modules", "rust-targets", "build-folders", "python-caches", "xcode-archives",
+                        "simulator-runtime-images", "huggingface", "lmstudio-models", "android-sdk", "quarantine", "nvm-versions", "macos-installers"]
         try check(C.tickedAhead.isDisjoint(with: unticked), "large or slow-to-return categories start unticked")
-        // Puppeteer's, Playwright's and Cypress's browsers come back only when you run their install command (Puppeteer: its install
-        // script, which current package managers block by default, or `npx puppeteer browsers install`).
+        // D2 (owner, 2026-12-20): these eight start ticked for everyone; what comes back only by hand is named in the confirmation.
+        try check(C.tickedAhead.isSuperset(of: DefaultTicksTests.added) && C.startsSelected.isSuperset(of: DefaultTicksTests.added), "D2's eight groups are ticked ahead")
         let byHand: Set<String> = ["puppeteer", "playwright", "cypress"]
-        try check(C.tickedAhead.isDisjoint(with: byHand) && C.startsSelected.isDisjoint(with: byHand) && C.comeBackOnlyByHand.isSuperset(of: byHand),
-                  "test browsers that return by hand start unticked")
+        try check(C.comeBackOnlyByHand.isSuperset(of: byHand.union(["rustup-toolchains"])) && C.comeBackOnlyByHand.count == C.installedByHand.count,
+                  "test browsers and toolchains return by hand, each named once")
         // BP6 supersedes CS1 for simulator runtimes: core lists only runtimes no
         // simulator used, and marks Safe those installed more than 90 days ago; only those start ticked.
         try check(C.tickedAhead.contains("simulator-runtimes") && C.ticksSafeItemsOnly.contains("simulator-runtimes"),
@@ -130,8 +130,8 @@ import Foundation
     }
 
     /// Clean coverage wave A (Status "App follow-up"; OC23, I1, I3): each of the twelve
-    /// new categories sits on the card the spec names, what comes back on its own is ticked ahead, and transcripts, toolchains, device
-    /// updates and installers never are, nor start selected.
+    /// new categories sits on the card the spec names, what comes back on its own is ticked ahead, with Rust toolchains and
+    /// device updates since D2, and transcripts, Node versions and installers never are, nor start selected.
     private static func waveACategoriesFollowOC23() throws {
         let homes: [String: String] = [
             "electron-app-caches": "user-caches", "browser-profiles": "browser-caches", "agent-logs": "logs", "xcode-caches": "xc",
@@ -139,11 +139,12 @@ import Foundation
             "agent-transcripts": "agent-transcripts", "device-updates": "installers", "macos-installers": "installers",
         ]
         for (id, card) in homes { try check(C.card(containing: id)?.id == card, "\(id) is on the \(card) card: \(String(describing: C.card(containing: id)?.id))") }
-        let ticked: Set<String> = ["electron-app-caches", "browser-profiles", "agent-logs", "xcode-caches", "conda-cache", "dev-tool-caches", "agent-releases"]
-        let unticked: Set<String> = ["agent-transcripts", "nvm-versions", "rustup-toolchains", "device-updates", "macos-installers"]
+        let ticked: Set<String> = ["electron-app-caches", "browser-profiles", "agent-logs", "xcode-caches", "conda-cache", "dev-tool-caches", "agent-releases",
+                                   "rustup-toolchains", "device-updates"]
+        let unticked: Set<String> = ["agent-transcripts", "nvm-versions", "macos-installers"]
         try check(ticked.isSubset(of: C.tickedAhead), "the kinds that come back on their own are ticked ahead: \(ticked.subtracting(C.tickedAhead))")
         try check(unticked.isDisjoint(with: C.tickedAhead) && unticked.isDisjoint(with: C.startsSelected),
-                  "transcripts (I1), toolchains (I3), device updates and installers are never ticked ahead or selected by a scan")
+                  "transcripts (I1), Node versions (I3) and installers are never ticked ahead or selected by a scan")
         try check(C.screen(of: "agent-transcripts") == .filesTrash && C.card(containing: "agent-transcripts")?.pill == "Your files",
                   "a transcript is one of your files")
         try check(Set(homes.keys).allSatisfy { C.plainNames[$0] != nil && CleanCardsAdapter.toolLabels[$0] != nil }, "each has a plain name and a tool label")

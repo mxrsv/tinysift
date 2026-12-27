@@ -30,6 +30,7 @@ struct BoardSheetFrame<Content: View>: View {
     var hugsContent = false
     @ViewBuilder let content: () -> Content
     @State private var shown = false
+    @State private var lines = CountedLines()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsEntryMotion) private var playsEntryMotion
 
@@ -68,6 +69,7 @@ struct BoardSheetFrame<Content: View>: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .environment(\.countedLines, lines)
         .onAppear { withAnimation(BoardSheetMotion.entry(reduceMotion: reduceMotion)) { shown = true } }
     }
 }

@@ -271,16 +271,22 @@ struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent
     private(set) var disk: BoardTileContent
+    /// The Trash beside the Disk (D273); nil without `TrashTileSwitch`.
+    private(set) var trash: BoardTileContent?
 
     /// The SYSTEM strip's.
     var tiles: [BoardTileContent] { [cpu, memory] }
+    /// The STORAGE strip's.
+    var storage: [BoardTileContent] { [disk] + [trash].compactMap { $0 } }
 
     static let label = "System"
     static let storageLabel = "Storage"
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, measuring: BoardRun? = nil) {
+    /// `trash` is the Trash tile where the board has one: the Disk then gives up a column, its fifty dots drawn smaller.
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
+         measuring: BoardRun? = nil) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
@@ -294,6 +300,12 @@ struct BoardSystem: Equatable {
             disk.caption = measuring.caption
             disk.shortCaption = measuring.short
             disk.progress = measuring.share
+        }
+        self.trash = trash
+        if trash != nil {
+            disk.width = .two
+            disk.lead = false
+            if case .dots(let used)? = disk.graphic { disk.graphic = .halfDots(used: used) }
         }
     }
 

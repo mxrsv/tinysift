@@ -390,8 +390,9 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always; `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
+| `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
 | `RunTool(Remove)` | every pnpm store with `CleanOptions::every_pnpm_store`, both modes: other folders link into a store, so moving it breaks them | `store prune` of the pnpm that names the store ([`pnpm_stores.rs`](../../crates/tiny-core/src/clean/providers/pnpm_stores.rs)) |
@@ -438,7 +439,10 @@ no Automation, so they go on. The empty script runs under
 report a large Trash as failed while Finder keeps going.
 
 `clean_execute` keeps its old report and refuses a preview that removes anything for good
-(`InvalidInput`, unspent). `clean_remove` runs any preview and reports `FfiRemovalOutcome` per
+(`InvalidInput`, unspent). `clean_remove_for_good` is `clean_remove` with a list of the preview's items to delete in place of
+moving them to the Trash: each must be marked `can_skip_trash` ([`trash_plan::can_skip_trash`](../../crates/tiny-core/src/clean/trash_plan.rs),
+deny by default), or the call is `InvalidInput` and the preview stays unspent. They run as `Removal::DeleteAsAsked`, through the same
+rechecks and guarded deletion as `Delete`, and never enter the Trash. `clean_remove` runs any preview and reports `FfiRemovalOutcome` per
 item. It is the only place that builds the real `OsascriptDelete`, and it panics under
 `cfg!(test)`; tests call `remove_clean` with fakes.
 
@@ -580,6 +584,9 @@ removals share a walk at most `FRESH_FOR` old), and for nvm the paths MCP config
 version-pinned rustup toolchains are candidates, never while `RUSTUP_HOME` names another rustup, and `rustup
 toolchain uninstall` (`DesktopTool::Remove`) removes them; any toolchain or version `running_from` does not answer
 `Nobody` for, or that a process holds a file in (the executor's own open-file check skips tool removals), stays.
+The app's scan ticks `rustup-toolchains` ahead, since `rustup toolchain install <version>` brings one back, and never `nvm-versions`: a Node version
+takes the npm packages installed in it along for good ([`CleanCatalog.tickedAhead`](../../macos/Sources/Tiny/CleanCatalog.swift),
+[default ticks](../specs/2026-12-20-smart-clean-default-ticks.md) D2).
 
 **Electron app caches.** `electron-app-caches`
 ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)) takes only the names in
@@ -592,7 +599,10 @@ two hold the folders under the app's name (`note_held`, a helper named by its ap
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
-`CacheStorage` of the same folders, Trash only.
+`CacheStorage` of the same folders, Trash only. Both then refuse an app no process list can clear
+(`known_not_running`), and leave it out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
+profile first; `ProvenProfiles` keeps that proof for the rest of the run, for
+the categories scanned with the same options.
 
 **App containers.** `sandbox-caches` and `group-caches`
 ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
@@ -623,7 +633,10 @@ instead of offering it and skipping it again after the next scan. The removal st
 the scan's answer is as old as the scan. A category that prunes with its tool in the delete mode is
 marked too, since its items are moved in the Trash mode. `running_from` asks the same pass a narrower question, whether
 a process runs a file at or inside a path, and has a third state: a live process
-that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `held_by` asks
+that will not name its file makes it `CannotTell`, which a caller that must not guess treats as held. `started_from`,
+which only the caches of Electron apps and containers ask, answers for one such process: one whose file was deleted or replaced (an app
+updated while a helper of it ran) counts as running where it was started (`macos_proc::started_from`), unless that path is relative,
+goes through a link or belongs to another user's process. That place is no proof, so toolchains, agent releases and transcripts keep the strict answer. `held_by` asks
 whether a process of given names holds a file at or inside a path, and is `CannotTell` while one of them would not list
 its descriptors (`files_unread`) or a live process would not name itself.
 
