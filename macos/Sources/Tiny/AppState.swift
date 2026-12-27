@@ -204,6 +204,12 @@ final class AppState {
     @ObservationIgnored var boardGlowWaits: Set<String> = []
     @ObservationIgnored var boardFlightTask: Task<Void, Never>?
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
+    /// A flight whose clean ended while the person was in another app or in Settings, until they are back at the board (D294), and the run
+    /// whose Result sheet waits behind it.
+    @ObservationIgnored var boardFlightWaits: BoardFlight?
+    @ObservationIgnored var boardResultWaits: UUID?
+    /// TinySift is the app in front; checks replace it.
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp.isActive }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
@@ -297,6 +303,7 @@ final class AppState {
                 acknowledgeAppsIfShown()
                 if !windowHeldHidden() { usageOpened() }
                 trash.read()
+                boardReturned()
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
             }

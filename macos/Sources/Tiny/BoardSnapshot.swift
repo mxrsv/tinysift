@@ -78,10 +78,16 @@ extension Main {
                                                 .environment(\.boardFlight, flight).environment(\.boardFlightStill, 0.75)
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: size, to: url)
+            if let flight, BoardFlightLayer.stillPaths != flight.streams.count {
+                throw BoardFlightMissing(description: "\(scene.rawValue) drew \(BoardFlightLayer.stillPaths) of \(flight.streams.count) streams")
+            }
         }
         print("Rendered \(scene.rawValue) on fixture readings to \(url.path)")
     }
 }
+
+/// A flight's scene whose dots had no tile to leave or reach.
+private struct BoardFlightMissing: Error, CustomStringConvertible { let description: String }
 
 /// The scenes' readings: plain values, as the sampler would hand them over.
 enum BoardFixture {

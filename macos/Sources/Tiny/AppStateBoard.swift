@@ -506,6 +506,9 @@ extension AppState {
     func boardCleanStarted(_ confirmed: CleanConfirmed) -> Task<Void, Never>? {
         guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
         boardCleanRun = mark
+        // A flight nobody came back to is an earlier clean's: this one shows its own.
+        boardFlightWaits = nil
+        boardResultWaits = nil
         boardCleanPlan = SmartCleanRefreshRunPlan(clean: clean)
         boardAfterDisk = nil
         // Only the sheet the Clean came from closes (the Review sheet, or the Result sheet's Empty Trash); one opened meanwhile stays.
@@ -529,9 +532,21 @@ extension AppState {
         if clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
             return sayTrashFreed(report, place: nil)
         }
-        guard boardFlight != nil, clean.reportRun == mark, let flight = boardFlightTask else { return showCleanEnd(mark) }
+        guard clean.reportRun == mark else { return showCleanEnd(mark) }
+        // The person is in another app or in Settings: the sheet would cover the board the flight is kept for (D294).
+        if boardFlightWaits != nil {
+            boardResultWaits = mark
+            return
+        }
+        guard boardFlight != nil else { return showCleanEnd(mark) }
+        showCleanEndAfterFlight(mark)
+    }
+
+    /// The Result sheet of the run `mark`, once the flight that plays over the board has landed.
+    func showCleanEndAfterFlight(_ mark: UUID) {
+        let flight = boardFlight == nil ? nil : boardFlightTask
         Task { [weak self] in
-            await flight.value
+            await flight?.value
             // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
             // press on the Trash tile is what the person wants now: the Review sheet's `Last clean` line still opens the result.
             guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
