@@ -9,7 +9,7 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`).
+/// window in the app, so the scene draws its card over the scrim, with the names it lists.
 /// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
 /// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
@@ -28,7 +28,7 @@ import TinyEngine
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
-/// It and `board-review-never` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
+/// It and `board-review-never` draw the body alone, with no footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
 /// a build uses holding part of App Caches, of which the list says nothing. `board-review-held-only`: nothing else was found, so one line
 /// says what the open apps hold. `board-review-held-quitting`: Chrome closing and Clean waiting. `board-review-open-apps`: Clean's confirmation over that list,
@@ -174,7 +174,6 @@ extension Main {
                 icon: { _ in "/System/Applications/Utilities/Terminal.app" })
         }
         if [.boardCleanTick, .boardCleanTicked, .boardCleanTickedApps].contains(scene) {
-            DeleteForGoodSwitch.override = true
             // The app's own press: the preview, then the words the dialog would open with.
             BoardReviewClean.request(clean: clean, busy: false, deletingForGood: scene != .boardCleanTick,
                                      present: { _, copy, _, _ in confirmation = copy })
@@ -196,7 +195,7 @@ extension Main {
             : scene == .boardCleanTickedApps ? NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: board, openSearch: {}, openSettings: {})
+            BoardView(content: board, openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,

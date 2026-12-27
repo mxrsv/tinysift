@@ -14,7 +14,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
 [![CI](https://img.shields.io/github/actions/workflow/status/mxrsv/tinysift/ci.yml?branch=main&label=CI)](https://github.com/mxrsv/tinysift/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![macOS 14+ on Apple silicon](https://img.shields.io/badge/macOS_14+-Apple_silicon-black?logo=apple)](https://tinysift.app)
+[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app)
 
 [Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
 
@@ -33,8 +33,8 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 | **First run** | Open TinySift, then grant Full Disk Access ([desktop guide](docs/user/desktop.md#permissions)) | `sift clean --dry-run` lists what it would clean and changes nothing |
 | **License** | Free & open source ([GPL-3.0-only](LICENSE)) | Free & open source ([GPL-3.0-only](LICENSE)) |
 
-Both need Apple silicon and macOS 14 or later. Every download is Developer ID signed and
-notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
+Both need macOS 14 or later. The app runs on Apple silicon and Intel Macs, the command line on
+Apple silicon only. Every download is Developer ID signed and notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
 DMG from [tinysift.app](https://tinysift.app) or the
 [Releases page](https://github.com/mxrsv/tinysift/releases).
 
@@ -65,19 +65,22 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **You pick.** A Smart Clean scan ticks caches, tools and downloads it can name, some marked Review
   ([which ones](docs/user/desktop.md)); you can clear any tick, and nothing else moves until you tick it. A folder that holds a
   Review item left unticked is left alone ([explicit selection](docs/internals/clean.md#the-desktops-checked-removal)).
-- **You see what is permanent.** Your own files, such as old downloads, and cache folders TinySift
-  cannot tie to an app only ever go to the Trash.
+- **You see what is permanent.** Your own files, such as old downloads, go to the Trash unless you tick the box in
+  Smart Clean's confirmation that deletes the ones it names for good. Cache folders TinySift cannot tie to an app only ever go to the Trash.
   Caches and build output that tools create again are deleted for good by default; a setting sends
   most of them to the Trash instead. The confirmation says how much goes each way ([removal routes](docs/internals/clean.md#the-desktops-checked-removal)).
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account and no analytics. Release builds make two optional requests on their own:
+- **Privacy & network.** No account, and nothing about how you use the app unless you share it. Release builds make two optional
+  requests on their own:
   Sparkle update checks (with `SUSendProfileInfo=false`, no system profile sent) and an optional
   anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
   that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
-  device info) to `tinysift.app`. You can turn it off in **Settings → Clean → Add to the total cleaned
-  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)). **Star**, in
+  device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
+  on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
+  signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
+  Development builds never send either ([privacy](https://tinysift.app/privacy)). **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 
@@ -162,7 +165,7 @@ prints the help as before.
 - **[DevCleaner for Xcode](https://github.com/vashpan/xcode-dev-cleaner)** cleans Xcode only.
   TinySift also covers `node_modules`, npm, pnpm, cargo, logs and app leftovers.
 
-TinySift runs only on Apple silicon with macOS 14 or later. It does not remove malware or tune
+The TinySift app needs macOS 14 or later, on Apple silicon or Intel. It does not remove malware or tune
 system settings.
 
 ## Contributing

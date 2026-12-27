@@ -101,7 +101,7 @@ struct BoardReviewSheetView: View {
         _gapOpen = State(initialValue: gapOpen)
     }
 
-    /// The first scan's Full Disk Access question, in the body's place while it stands (`ScanInSheetSwitch`).
+    /// The first scan's Full Disk Access question, in the body's place while it stands.
     var ask: ScanAccessAsk?
 
     /// The body stands alone: the question, never scanned, or the first scan.
@@ -324,6 +324,10 @@ struct BoardReviewSheetView: View {
                 BoardActionButton(title: CleanStageCopy.idleTitle, action: actions.scanAgain).disabled(review.locked != nil)
                     .help(review.locked ?? "")
                     .padding(.top, Theme.Space.s3)
+            }
+            // This body has no footer to say why a button is off (D152).
+            if review.body != .scanning, let locked = review.locked {
+                Text(locked).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
@@ -794,7 +798,6 @@ struct BoardReviewSheetHost: View {
     @State private var protectionPanel = ProtectionPanel.none
     @FocusState private var protectionFocus: ProtectionFocus?
     @Environment(\.alertMonitor) private var alerts
-    @Environment(\.openSettings) private var openSettings
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
@@ -809,7 +812,8 @@ struct BoardReviewSheetHost: View {
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
                                           heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil,
-                                          containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed)
+                                          containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed,
+                                          queues: folder == nil && state.scanJob(for: .clean) != nil)
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
@@ -864,11 +868,8 @@ struct BoardReviewSheetHost: View {
                 if folder != nil {
                     if clean.scan() != nil { stopGuard.started() }
                 } else {
-                    // The board's own scan in place (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
-                    // stopping). While the first scan's Full Disk Access question stands, the sheet closes and the popover under Smart
-                    // Clean's tile asks it (D32, D68).
-                    // With the scan in the sheet the question stands here instead.
-                    if state.boardScanAsks, !ScanInSheetSwitch.isOn { close() }
+                    // The board's own scan, shown here (`boardScanSmartClean`: it leaves a folder's Smart Clean first and waits for one still
+                    // stopping). While the first scan's Full Disk Access question stands, it is asked here.
                     if state.boardScanSmartClean() != nil { stopGuard.started() }
                 }
             },
@@ -910,9 +911,7 @@ struct BoardReviewSheetHost: View {
                     state.settings.scanSchedule = schedule
                 }
             },
-            scheduleSettings: {
-                state.showSettings(.clean) { openSettings() }
-            }
+            scheduleSettings: { state.showSettings(.clean) }
         )
     }
 }

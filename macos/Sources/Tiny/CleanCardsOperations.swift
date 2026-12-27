@@ -225,7 +225,7 @@ struct CleanConfirmed {
             let taken = clean.preview.map { scope.taking(items: $0.items.count, split: clean.selectionSplit) } ?? scope
             let base = CleanCardsConfirmation.copy(copy, scope: taken)
             // Core may have left the Trash row out of this preview: then nothing is said of it.
-            let named = EmptyTrashSwitch.namesTrash && clean.previewEmptiesTrash
+            let named = clean.previewEmptiesTrash
                 ? EmptyTrashConfirmation.copy(base, scope: taken, categories: clean.categories, cleanStartedAt: cleanStartedAt,
                                               endsUndo: clean.trashHoldsUndo()) : base
             let trash = clean.categories.filter { $0.desktopAction == .emptyTrash }.flatMap(\.candidates)
@@ -279,7 +279,7 @@ struct CleanConfirmed {
             // The sheet it was pressed on went while the row was scanned: nothing asks and nothing is said.
             guard !ask.isDropped else { return }
             let removal = clean.headroomBasis.ownClean(in: [Self.trashID])
-            let readEmpty = EmptyTrashSwitch.namesTrash && TrashHoldings.readEmpty(clean.categories)
+            let readEmpty = TrashHoldings.readEmpty(clean.categories)
             guard !removal.isEmpty, !readEmpty else {
                 ask.end()
                 // Nothing to take: the press is answered, not swallowed, and only from this scan's own outcome (`lastScanRead`; `error`
@@ -290,7 +290,7 @@ struct CleanConfirmed {
                 case .nothingFound:
                     // Read, and nothing in it (emptied in Finder since the run).
                     clean.trashFoundEmptyAfter = clean.reportRun
-                    if EmptyTrashSwitch.namesTrash { clean.trashFoundEmpty() }
+                    clean.trashFoundEmpty()
                     clean.actions.post(ActionNotice(tone: .info, text: CleanCopy.trashAlreadyEmpty))
                 case .scanning, .notScanned:
                     break

@@ -11,7 +11,7 @@ enum SceneSurface: Equatable {
     case window(AppState.Screen)
     /// The menu bar popover.
     case popover
-    /// A section of the Settings window.
+    /// A section of Settings, on the main window's tab.
     case settings(SettingsSection)
     /// One app view the scene draws on its own: a sheet, dialog, welcome step, panel or card.
     case view(String)
@@ -57,8 +57,8 @@ enum SceneSurface: Equatable {
         (.settings(.updates), ["settings-updates", "settings-updates-ready", "settings-updates-checking"]),
         (.settings(.about), ["settings-about"]),
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
-            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set", "settings-panes",
-            "settings-general-approval", "settings-tab"]),
+            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set",
+            "settings-general-approval"]),
         (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),
@@ -84,10 +84,9 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
-                                "board-trash-off", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
+                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
-        (.view("BoardScanAskView"), ["board-first-scan-ask"]),
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",
@@ -104,7 +103,7 @@ enum SceneSurface: Equatable {
                                          "board-review-open-apps-all", "board-review-locked",
                                          "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
                                          "board-waiting", "board-waiting-next"]),
-        (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-access",
+        (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",

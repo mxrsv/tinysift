@@ -298,6 +298,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DevBuildLabel.swift"
   "$ROOT/macos/Sources/Tiny/UpdateMark.swift"
   "$ROOT/macos/Sources/Tiny/CleanStatsReporter.swift"
+  "$ROOT/macos/Sources/Tiny/UsageSharing.swift"
   "$ROOT/macos/Sources/Tiny/GitHubStar.swift"
   "$ROOT/macos/Sources/Tiny/AppGroups.swift"
   "$ROOT/macos/Sources/Tiny/IconArtwork.swift"
@@ -362,6 +363,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
+  "$ROOT/macos/Sources/Tiny/FoundFill.swift"
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
@@ -566,7 +568,7 @@ SOURCES=(
   # Look v2 region storage: the folder hues, the capacity bar's parts, the column order and the status
   "$ROOT/macos/Sources/Tiny/LookStorageFolders.swift"
   # End of look v2 region storage
-  # Look v2 region settings: the pane bar's arrow keys
+  # Look v2 region settings: the sections' arrow keys
   "$ROOT/macos/Sources/Tiny/LookSettingsPanes.swift"
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
@@ -830,6 +832,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/PermissionWarningsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppSettingsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStatsReporterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/UsageSharingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GitHubStarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentToolSwitchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SettingsSectionsTests.swift" \

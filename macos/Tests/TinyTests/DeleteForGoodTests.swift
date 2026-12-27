@@ -9,18 +9,15 @@ import TinyEngine
     private static let gb: UInt64 = 1_000_000_000
 
     static func run() async throws {
-        defer { DeleteForGoodSwitch.override = nil }
-        DeleteForGoodSwitch.override = true
         try await theTickNamesEveryFileAndLeavesTheRest()
+        try await aTickKeepsWhatIsInstalledAgainByHand()
         try await onlyATickedCleanDeletesForGood()
         try await aTickNeverReachesAnotherClean()
         try await noTickWithoutAnEligibleItem()
         try await anEngineThatCannotRefuses()
         try theSettingStartsOffAndResets()
-        DeleteForGoodSwitch.override = false
-        try await offOffersNothing()
-        print("PASS: 7 delete for good checks (every file named, the unclaimed cache stays in the Trash, only a ticked clean deletes, "
-              + "one clean at a time, no tick with nothing eligible, a refusing engine, the setting and the switch off)")
+        print("PASS: 7 delete for good checks (every file named, what is installed again by hand still said, the unclaimed cache stays in the Trash, only a ticked clean deletes, "
+              + "one clean at a time, no tick with nothing eligible, a refusing engine, and the setting)")
     }
 
     private static let found = [
@@ -72,6 +69,19 @@ import TinyEngine
         try check(ticked.isDestructive && ticked.title.hasPrefix("Clean ") && ticked.message.contains("can’t be put back")
                     && ticked.message.contains("goes to the Trash"), "ticked, it says what cannot be put back: \(ticked.message)")
         try check(ticked.rows == tick.rows && ticked.note == DeleteForGood.unclaimedStay, "and what still goes to the Trash: \(String(describing: ticked.note))")
+    }
+
+    private static func aTickKeepsWhatIsInstalledAgainByHand() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        await engine.useCategories(found + [T.category("playwright", candidates: [T.candidate("pw-1", size: gb, path: "/u/Library/Caches/ms-playwright")])])
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        var shown: ConfirmationCopy?
+        try await press(state, ["dl-1", "pw-1"]) { _, copy, _, decide in shown = copy; decide(false) }
+        guard let shown, shown.tick != nil else { throw CheckFailure(message: "the dialog offers the tick") }
+        for copy in [shown, shown.ticked] {
+            try check(copy.message.contains(CleanCopy.installedAgainOpening + "Playwright browsers"), "said ticked or not: \(copy.message)")
+        }
     }
 
     private static func onlyATickedCleanDeletesForGood() async throws {
@@ -138,15 +148,7 @@ import TinyEngine
         try check(AppSettings(defaults: defaults).startsDeletingForGood, "stored")
         settings.reset()
         try check(!settings.startsDeletingForGood, "Reset turns it off")
-        try check(AppSettings.resetCopy(namesLook: false, namesForGood: true).message.contains("deleting your files for good"), "and says so")
-    }
-
-    private static func offOffersNothing() async throws {
-        let (state, _, cleanup) = await make()
-        defer { cleanup() }
-        var shown: ConfirmationCopy?
-        try await press(state, ["dl-1"], startsOn: true) { _, copy, _, decide in shown = copy; decide(false) }
-        try check(shown != nil && shown?.tick == nil, "switched off, the dialog is today's")
+        try check(AppSettings.resetCopy(namesLook: false).message.contains("deleting your files for good"), "and says so")
     }
 }
 
