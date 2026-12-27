@@ -28,7 +28,7 @@ import TinyEngine
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
-/// It and `board-review-never` draw the body alone, as `ScanInSheetSwitch` does; a release keeps the footer.
+/// It and `board-review-never` draw the body alone, with no footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
 /// a build uses holding part of App Caches. `board-review-held-quitting`: Chrome closing, Clean waiting, and sccache ready to stop.
 /// `board-review-app-caches` (spec 2026-12-25-sandbox-chromium-caches): App Caches open with one row per app, WhatsApp holding its part, and

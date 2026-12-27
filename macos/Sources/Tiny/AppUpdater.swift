@@ -217,7 +217,7 @@ import TinyEngine
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         ConfirmDialog.settings = state.settings
-        if fresh, GuidedCleanSwitch.isOn { state.guided.go(to: .welcome) }
+        if fresh { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
@@ -232,9 +232,7 @@ import TinyEngine
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
         state.clean.runFreed = { cleanedTotal.report(freedBytes: $0, isUpperBound: $1) }
         // Anonymous usage: release builds only, once the person turned it on.
-        state.shareUsage(with: UsageSharing(defaults: .standard, isOn: { [settings = state.settings] in
-            UsageSharingSwitch.isOn && settings.sharesUsage
-        }))
+        state.shareUsage(with: UsageSharing(defaults: .standard, isOn: { [settings = state.settings] in settings.sharesUsage }))
 #if !TINY_LOGIC_CHECKS
         machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
@@ -283,7 +281,7 @@ import TinyEngine
         }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
-        let resumed = GuidedCleanSwitch.isOn && !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
+        let resumed = !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
         if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
             state.resumeScan(scan)
         } else if resumed == .access, !state.guidedHasAccess {

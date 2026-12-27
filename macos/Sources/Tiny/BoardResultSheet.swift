@@ -304,7 +304,7 @@ struct BoardResultSheetHost: View {
     private var actions: BoardResultSheetView.Actions {
         let state = state
         let scanAgain: @MainActor @Sendable () -> Void = {
-            // The board's own scan in place, as the Review sheet's Scan Again: the sheet closes, the tile shows the scan.
+            // The board's own scan, as the Review sheet's Scan Again: this sheet closes and that one shows the scan.
             state.boardSheet = nil
             state.boardScanSmartClean()
         }

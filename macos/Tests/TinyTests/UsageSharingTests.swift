@@ -164,12 +164,6 @@ private actor SiteStub {
     }
 
     private static func theCardAsks() async throws {
-        UsageSharingSwitch.override = true
-        GuidedCleanSwitch.override = true
-        defer {
-            UsageSharingSwitch.override = nil
-            GuidedCleanSwitch.override = nil
-        }
         let (state, _, cleanup) = GuidedCleanTests.make(fullDisk: .blocked("blocked"))
         defer { cleanup() }
         try check(state.guidedCards == [.welcome, .scan, .clean, .share, .access], "the card stands before Full Disk Access")

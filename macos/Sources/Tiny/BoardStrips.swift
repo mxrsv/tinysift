@@ -17,8 +17,8 @@ enum BoardTarget: Equatable, Sendable {
     /// Smart Clean's Review sheet, at its top (D30).
     case smartClean
     /// Smart Clean's scan, from a tile that says `Scan this Mac` (never scanned, or a result older than 7 days): what it says is what
-    /// it does. It scans in place on the board; while the first scan's Full Disk Access question stands, the tile's popover asks it first
-    /// (D32).
+    /// it does. It opens the Smart Clean sheet and scans there; while the first scan's Full Disk Access question stands, the sheet asks it
+    /// first.
     case smartCleanScan
     /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
     case smartCleanStop

@@ -34,8 +34,6 @@ struct CleanSettingsView: View {
                     icon: .symbol("trash.slash"), note: DeleteForGood.settingNote)
                 keptPaths
             }
-            // With usage sharing, everything the app sends stands in one group, on General (`SharingSettings`).
-            if !UsageSharingSwitch.isOn { SettingsGroup("Sharing") { CleanedTotalRow() } }
         }
     }
 
