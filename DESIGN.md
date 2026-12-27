@@ -761,7 +761,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (owner, 2026-12-26, spec D271; scene `board-ready`).
 - After a Clean the tile leads with what was deleted for good (`13.7 GB freed`, green) over what is left
   (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
-  is never `freed` (spec D272; scene `board-freed`).
+  is never `freed`: beside something freed the caption says `2.3 GB in the Trash`, alone the tile says `2.3 GB moved` over
+  `to the Trash`, in white (spec D272, D276; scene `board-freed`).
 - Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
