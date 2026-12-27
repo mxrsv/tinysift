@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use super::freed_size::{union_bytes, SharedBlocks};
 use super::fs_safe::PathFingerprint;
+use super::providers::downloads_old::sensitive_reason;
 use super::providers::{
-    category_section, item_trash_only, trash_in_every_mode, DesktopTool, Section,
+    category_section, item_trash_only, may_skip_trash, trash_in_every_mode, DesktopTool, Section,
 };
 use super::types::{CleanItem, Evidence};
 
@@ -43,6 +44,10 @@ pub enum Removal {
     MoveToTrash,
     /// For good, through `fs_safe`'s guarded removal.
     Delete,
+    /// The same removal, for an item bound for the Trash whose confirmation
+    /// the person ticked to delete it for good (`can_skip_trash`). Never
+    /// planned by a preview: only the confirmed run asks for it.
+    DeleteAsAsked,
     /// Finder's Empty Trash: only the `trash` row (`desktop_empties_trash`).
     EmptyTrash,
     /// The category's own tool command (`desktop_tool`).
@@ -82,20 +87,56 @@ pub fn removal_for(
     tool: Option<DesktopTool>,
 ) -> Removal {
     let permanent = mode == DeleteMode::Permanent;
-    let rebuilt = |item: &CleanItem| {
-        matches!(
-            category_section(&item.category_id),
-            Some(Section::Rebuilt | Section::BuildOutput)
-        ) && !trash_in_every_mode(&item.category_id)
-            && !item_trash_only(item)
-            && !item.evidence.contains(&Evidence::OwningAppUnknown)
-    };
     match tool {
         Some(tool @ (DesktopTool::Request | DesktopTool::Remove { .. })) => Removal::RunTool(tool),
         Some(DesktopTool::Prune) if permanent => Removal::RunTool(DesktopTool::Prune),
-        None if permanent && std::iter::once(item).chain(covers).all(rebuilt) => Removal::Delete,
+        None if permanent && std::iter::once(item).chain(covers).all(comes_back_deleted) => {
+            Removal::Delete
+        }
         Some(DesktopTool::Prune) | None => Removal::MoveToTrash,
     }
+}
+
+/// Permanent mode may delete this item: something makes it again and nothing
+/// says only the Trash can give it back.
+fn comes_back_deleted(item: &CleanItem) -> bool {
+    matches!(
+        category_section(&item.category_id),
+        Some(Section::Rebuilt | Section::BuildOutput)
+    ) && !trash_in_every_mode(&item.category_id)
+        && !item_trash_only(item)
+        && !item.evidence.contains(&Evidence::OwningAppUnknown)
+}
+
+/// The person may ask, on the confirmation, to delete this item for good
+/// although it goes to the Trash: one of your files (`may_skip_trash`) whose
+/// name does not look private. Only a regular file: its fingerprint sees an
+/// edit since the scan, a folder's does not see what was added inside. One
+/// that would free nothing (a clone, a file kept in iCloud) gains nothing by
+/// skipping the Trash. An item no app claims never qualifies, carried or not.
+pub fn can_skip_trash(planned: &PlannedItem) -> bool {
+    let asked = |item: &CleanItem| {
+        let name = item.path.file_name().map(|name| name.to_string_lossy());
+        may_skip_trash(&item.category_id)
+            && !item_trash_only(item)
+            && name.is_some_and(|name| sensitive_reason(&name).is_none())
+            && !item.evidence.iter().any(|fact| {
+                matches!(
+                    fact,
+                    Evidence::OwningAppUnknown | Evidence::Sensitive { .. }
+                )
+            })
+    };
+    planned.item.size > 0
+        && planned
+            .fingerprint
+            .as_ref()
+            .is_some_and(PathFingerprint::is_file)
+        && asked(&planned.item)
+        && planned
+            .covers
+            .iter()
+            .all(|item| asked(item) || comes_back_deleted(item))
 }
 
 /// The bytes removing `items` together frees: their sizes, plus the blocks
@@ -363,6 +404,70 @@ mod tests {
             Removal::MoveToTrash,
             "carrying a folder no app claims"
         );
+    }
+
+    /// Only a listed file of the person's may skip the Trash; a folder, a
+    /// private-looking name and one item in doubt keep the path in it.
+    #[test]
+    fn only_known_files_of_yours_can_skip_the_trash() {
+        use crate::clean::fs_safe::fingerprint;
+        use crate::clean::providers::known_category_ids;
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("tiny-skip-trash-{}", std::process::id()));
+        std::fs::write(&path, b"1234").unwrap();
+        let (file_print, dir_print) = (fingerprint(&path).ok(), fingerprint(&dir).ok());
+        std::fs::remove_file(&path).unwrap();
+        let named = |category: &str, name: &str, evidence| CleanItem {
+            category_id: category.into(),
+            category_label: String::new(),
+            path: Path::new("/f").join(name),
+            size: 1,
+            risk: crate::clean::types::RiskLevel::Review,
+            evidence,
+        };
+        let item = |category: &str, evidence| named(category, "film.mov", evidence);
+        let planned = |item: CleanItem, covers: &[CleanItem]| PlannedItem {
+            item,
+            fingerprint: file_print.clone(),
+            roots: Vec::new(),
+            covers: covers.to_vec(),
+            removal: Removal::MoveToTrash,
+            size_is_upper_bound: false,
+            shared: SharedBlocks::default(),
+        };
+        let can = |item: CleanItem, covers: &[CleanItem]| can_skip_trash(&planned(item, covers));
+        let mut allowed: Vec<&str> = known_category_ids()
+            .iter()
+            .copied()
+            .filter(|id| can(item(id, Vec::new()), &[]))
+            .collect();
+        allowed.sort_unstable();
+        assert_eq!(
+            allowed,
+            ["downloads-old", "mail-attachments", "screenshots-old"]
+        );
+        for id in allowed {
+            assert_eq!(
+                removal_for(&item(id, Vec::new()), &[], DeleteMode::Permanent, None),
+                Removal::MoveToTrash,
+                "{id} is not asked about, it is deleted already"
+            );
+            assert!(!can(named(id, "recovery-codes.pdf", Vec::new()), &[]));
+            assert!(!can_skip_trash(&PlannedItem {
+                fingerprint: dir_print.clone(),
+                ..planned(item(id, Vec::new()), &[])
+            }));
+        }
+        let file = || item("downloads-old", Vec::new());
+        let private = Evidence::Sensitive {
+            reason: "password export".into(),
+        };
+        let unclaimed = item("user-caches", vec![Evidence::OwningAppUnknown]);
+        assert!(!can(item("downloads-old", vec![private]), &[]));
+        assert!(!can(CleanItem { size: 0, ..file() }, &[]));
+        assert!(!can(file(), &[unclaimed]));
+        assert!(!can(file(), &[item("huggingface", Vec::new())]));
+        assert!(can(file(), &[item("npm", Vec::new())]));
     }
 
     #[test]

@@ -9,7 +9,9 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`). `board-review-never`: the sheet reached before any scan, with the
+/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`).
+/// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
+/// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
 /// `board-review-items` (track A, D79 to D81, D85): a link opened the sheet at App Caches, its 50 items open inside the row, the ten
 /// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
@@ -39,7 +41,7 @@ import TinyEngine
 /// can clean; headless Chrome's leftovers locked while it runs.
 /// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
-    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardReviewItems,
+    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput, .boardReviewNever,
                                                         .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
@@ -109,6 +111,8 @@ extension Main {
                 BoardReviewItems.toggle(lark, in: clean)
             }
         case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
+        case .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps:
+            clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["dd-0", "uc-2", "dl-0", "sh-0"])
         default: break
         }
         // Large Files' scan holds core's gate, so Clean waits for it (parallel-scans PR10): the board's own path to the footer's reason.
@@ -169,9 +173,27 @@ extension Main {
                 open: scene == .boardReviewOpenAppsAdded || scene == .boardReviewOpenAppsAll,
                 icon: { _ in "/System/Applications/Utilities/Terminal.app" })
         }
+        if [.boardCleanTick, .boardCleanTicked, .boardCleanTickedApps].contains(scene) {
+            DeleteForGoodSwitch.override = true
+            // The app's own press: the preview, then the words the dialog would open with.
+            BoardReviewClean.request(clean: clean, busy: false, deletingForGood: scene != .boardCleanTick,
+                                     present: { _, copy, _, _ in confirmation = copy })
+            for _ in 0..<200 where confirmation == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            guard confirmation?.tick != nil else {
+                throw NSError(domain: "Tiny", code: 3, userInfo: [NSLocalizedDescriptionKey: "\(scene.rawValue): the dialog offers no box"])
+            }
+            if scene == .boardCleanTickedApps {
+                let apps = SmartCleanHeldCaches.apps(categories: BoardFixture.heldByManyApps, entries: clean.smartCards, appName: OpenAppName { _ in nil },
+                                                     line: { SmartCleanHeldCaches.Line(held: $0, action: .quit) })
+                confirmation = confirmation.map {
+                    SmartCleanHeldCaches.confirmation($0, apps: apps, open: true, icon: { _ in "/System/Applications/Utilities/Terminal.app" })
+                }
+            }
+        }
         let heldQuit = SmartCleanHeldQuit(groups: { LookSmartCleanScene.running(held: ["Code"], tools: []) }, actions: actions)
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
+            : scene == .boardCleanTickedApps ? NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {}, openSettings: {})

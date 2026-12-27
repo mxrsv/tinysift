@@ -43,6 +43,39 @@ struct ConfirmationCopy: Equatable {
         /// The app's bundle, for its icon; nil for a tool.
         let icon: String?
     }
+    /// A box to tick between the message and the buttons, off unless it says otherwise; ticked, the dialog reads its words.
+    var tick: Tick?
+
+    /// Smart Clean's `Also delete 1.9 GB for good`. `ids` are the items it speaks for: the ones `rows` name, and the only ones the
+    /// answer may delete.
+    struct Tick: Equatable {
+        let label: String
+        let note: String
+        let startsOn: Bool
+        let ids: [String]
+        let title: String
+        let message: String
+        let confirmLabel: String
+        let rows: [Row]
+        /// What the tick leaves out, under the list.
+        var stays: String?
+    }
+
+    /// The words the dialog shows with its box ticked: red, since nothing brings those items back.
+    var ticked: ConfirmationCopy {
+        guard let tick else { return self }
+        var copy = ConfirmationCopy(title: tick.title, message: tick.message, confirmLabel: tick.confirmLabel, isDestructive: true,
+                                    cancelLabel: cancelLabel, detail: detail)
+        copy.rows = tick.rows
+        copy.note = tick.stays
+        copy.tick = tick
+        copy.added = added
+        copy.apps = apps
+        copy.appsLine = appsLine
+        copy.appsOpen = appsOpen
+        copy.appsNote = appsNote
+        return copy
+    }
     /// What goes, in boxes that each have a total (Empty Trash: what was there before the clean, and the rest).
     var sections: [Section] = []
     /// The Trash's folder: a quiet button over Cancel closes the dialog and opens it in Finder, so an item can be put back first.
@@ -131,8 +164,10 @@ extension ActionRequest {
     }
 }
 
+/// `confirmTicked`: confirmed with the dialog's box ticked. A caller that offers no box never gets it, and one that compares with
+/// `confirm` alone runs nothing on it.
 enum ConfirmResponse: Equatable {
-    case cancel, confirm
+    case cancel, confirm, confirmTicked
     /// The button of one of the copy's `apps`: the action does not run, and that app is asked to close.
     case closeApp(String)
 }
@@ -206,11 +241,17 @@ enum ConfirmResponse: Equatable {
     static var isFree: Bool { held.isEmpty }
 
     /// The last step of a review sheet (Clean, Uninstall): one confirmation, mapped once. With no window to hold it
-    /// nothing runs, and `unavailable` says why.
-    static func confirmMove(_ copy: ConfirmationCopy, unavailable: @MainActor () -> Void,
+    /// nothing runs, and `unavailable` says why. `ticked` runs before `finish` when the box in `copy` was ticked.
+    static func confirmMove(_ copy: ConfirmationCopy, ticked: @escaping @MainActor () -> Void = {}, unavailable: @MainActor () -> Void,
                             finish: @escaping @MainActor (Bool) -> Void) {
         guard let window = hostWindow() else { unavailable(); return }
-        present(copy, on: window) { finish($0 == .confirm) }
+        present(copy, on: window) { answer($0, ticked: ticked, finish: finish) }
+    }
+
+    /// The tick is told before the run it belongs to starts. Only the action's own button confirms: an app's button does not.
+    static func answer(_ response: ConfirmResponse, ticked: @MainActor () -> Void, finish: @MainActor (Bool) -> Void) {
+        if response == .confirmTicked { ticked() }
+        finish(response == .confirm || response == .confirmTicked)
     }
 
     /// `window` can take a confirmation now, whether or not the app is in front.

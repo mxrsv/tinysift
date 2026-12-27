@@ -29,30 +29,35 @@ struct ConfirmDialogCard: View {
     /// The most rows drawn at full height; a longer list scrolls in a frame that high.
     static let rowsShown = 5
     static let rowsHeight: CGFloat = 260
-    /// Over the boxes of `sections` there is room for less.
+    /// Over the boxes of `sections`, or between a box to tick and the open apps, there is room for less.
     static let rowsShownOverSections = 2
     static let rowsHeightOverSections: CGFloat = 140
     static let openTrash = "Open Trash in Finder"
     /// A listed path's file icon (Duplicates' keepers, mock `fi(…, 16)`).
     static let pathIcon: CGFloat = 16
-    let copy: ConfirmationCopy
-    let respond: @MainActor (ConfirmResponse) -> Void
+    private let offered: ConfirmationCopy
+    private let respond: @MainActor (ConfirmResponse) -> Void
+    @State private var isTicked: Bool
     /// Show or Hide, once one was pressed (`copy.appsOpen` until then).
     @State private var showsApps: Bool?
 
     init(copy: ConfirmationCopy, respond: @escaping @MainActor (ConfirmResponse) -> Void) {
-        self.copy = copy
+        offered = copy
         self.respond = respond
+        _isTicked = State(initialValue: copy.tick?.startsOn == true)
     }
+
+    /// The words on screen: the ticked ones once the box is.
+    private var copy: ConfirmationCopy { isTicked ? offered.ticked : offered }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog)
         VStack(spacing: 0) {
-            // The boxes need the room at the window's minimum height.
-            if copy.sections.isEmpty {
+            // The boxes, or two lists, need the room at the window's minimum height.
+            if copy.sections.isEmpty && !isCrowded {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
             }
-            Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, copy.sections.isEmpty ? Theme.Space.s3 : 0)
+            Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, copy.sections.isEmpty && !isCrowded ? Theme.Space.s3 : 0)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(copy.message).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
@@ -86,19 +91,21 @@ struct ConfirmDialogCard: View {
                 Label(added, systemImage: "checkmark").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.cleanable).numerals()
                     .fixedSize(horizontal: false, vertical: true).padding(.top, Theme.Space.s3)
             }
+            if let tick = offered.tick { tickRow(tick).padding(.top, Theme.Space.s3) }
             if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
             if !copy.sections.isEmpty { VStack(spacing: Theme.Space.s2) { ForEach(copy.sections, content: sectionBox) }.padding(.top, Theme.Space.s3) }
-            if !copy.apps.isEmpty { apps.padding(.top, Theme.Space.s3) }
-            if let note = copy.appsNote {
-                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let warning = copy.warning {
                 Text(warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let note = copy.note {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // Last: the lines above speak of what goes, and these apps stay.
+            if !copy.apps.isEmpty { apps.padding(.top, Theme.Space.s3) }
+            if let note = copy.appsNote {
+                Text(note).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let folder = copy.trashFolder {
@@ -111,13 +118,14 @@ struct ConfirmDialogCard: View {
             }
             DialogButtonRow(spacing: Theme.Space.s2) {
                 Button(copy.cancelLabel) { respond(.cancel) }.buttonStyle(DialogButtonStyle(tone: .quiet))
-                Button(copy.confirmLabel) { respond(.confirm) }
+                Button(copy.confirmLabel) { respond(isTicked ? .confirmTicked : .confirm) }
                     .buttonStyle(DialogButtonStyle(tone: copy.isDestructive ? .destructive : .primary))
             }
             .padding(.top, copy.trashFolder == nil ? Theme.Space.s4 : Theme.Space.s2)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && copy.sections.isEmpty && copy.apps.isEmpty ? Self.width : Self.rowsWidth)
+        .padding(Theme.Space.s5)
+        .frame(width: copy.rows.isEmpty && copy.sections.isEmpty && copy.apps.isEmpty && offered.tick == nil ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
@@ -135,6 +143,8 @@ struct ConfirmDialogCard: View {
     static let appsUnderRowsHeight: CGFloat = 108
 
     private var appsAreShown: Bool { showsApps ?? copy.appsOpen }
+    /// The ticked box's files and the open apps are both listed.
+    private var isCrowded: Bool { offered.tick != nil && isTicked && !copy.apps.isEmpty && appsAreShown }
 
     /// One quiet line for the open apps the action leaves alone; its Show lists them, a long list scrolling, without a bar.
     private var apps: some View {
@@ -213,6 +223,41 @@ struct ConfirmDialogCard: View {
         #endif
     }
 
+    /// The box and its two lines, one target. The card keeps its width as it is ticked, so the box stays under the pointer.
+    private func tickRow(_ tick: ConfirmationCopy.Tick) -> some View {
+        let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        return Button { isTicked.toggle() } label: {
+            HStack(alignment: .top, spacing: Theme.Space.s2) {
+                tickBox
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(tick.label).font(.scaled(.caption, .value)).foregroundStyle(Theme.text)
+                    Text(tick.note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(Theme.Space.s3)
+            .contentShape(field)
+        }
+        .buttonStyle(.handPlain)
+        .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tick.label).accessibilityHint(tick.note)
+        .accessibilityValue(isTicked ? "ticked" : "not ticked")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { isTicked.toggle() }
+    }
+
+    @ViewBuilder private var tickBox: some View {
+        // The native checks compile this file without the screens' blocks.
+        #if TINY_LOGIC_CHECKS
+        Image(systemName: isTicked ? "checkmark" : "minus").accessibilityHidden(true)
+        #else
+        LookTickBox(mark: isTicked ? .on : .off)
+        #endif
+    }
+
     @ViewBuilder private var rows: some View {
         let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
         Group {
@@ -220,7 +265,7 @@ struct ConfirmDialogCard: View {
             #if TINY_LOGIC_CHECKS
             rowList
             #else
-            let alone = copy.sections.isEmpty
+            let alone = copy.sections.isEmpty && !isCrowded
             if copy.rows.count > (alone ? Self.rowsShown : Self.rowsShownOverSections) {
                 rowList.lookTableScroll(rows: copy.rows.count).frame(height: alone ? Self.rowsHeight : Self.rowsHeightOverSections)
             } else {

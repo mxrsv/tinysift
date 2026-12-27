@@ -441,6 +441,7 @@ final class UninstallState {
                 let result = try await engine.uninstallExecute(preview.previewId, itemIds: chosen.map(\.itemId), token: token, progress: relay)
                 report = result
                 payoff = UninstallPayoff(app: app, report: result, items: preview.items, chosen: chosen, unknownDetail: nil)
+                actions.onRemoved(BoardRemoval(tile: "applications", moved: result.bytesMovedToTrash))
                 phase = .finished
             } catch let error as FfiError {
                 refused(error)

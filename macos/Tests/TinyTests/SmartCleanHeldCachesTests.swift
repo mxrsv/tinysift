@@ -191,6 +191,17 @@ import TinyEngine
         var trash = base
         trash.sections = [ConfirmationCopy.Section(title: "In the Trash", amount: "1 KB", count: 1, bytes: 1_000)]
         try check(Held.confirmation(trash, apps: review(clean, flow).openApps) == trash, "nor when only the Trash is emptied")
+        var ticking = asked
+        ticking.tick = ConfirmationCopy.Tick(label: "l", note: "n", startsOn: false, ids: ["dl-1"], title: "t", message: "m", confirmLabel: "Clean", rows: [])
+        let ticked = ticking.ticked
+        try check(ticked.title == "t" && ticked.apps == asked.apps && ticked.appsLine == asked.appsLine && ticked.added == "Added"
+                  && ticked.appsNote == "Still open", "ticking the box to delete for good keeps the open apps: \(ticked)")
+        for (response, runs, forGood) in [(ConfirmResponse.cancel, false, false), (.confirm, true, false), (.confirmTicked, true, true),
+                                          (.closeApp("Google Chrome"), false, false)] {
+            var ran: Bool?, told = false
+            ConfirmDialog.answer(response, ticked: { told = true }, finish: { ran = $0 })
+            try check(ran == runs && told == forGood, "only the action's own button cleans: \(response)")
+        }
         let folder = BoardReviewClean.scope(removal: removal, clean: clean, folder: "~/Developer")
         try check(!folder.leadsWithFigure, "a folder's names the folder")
     }
