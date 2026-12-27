@@ -24,7 +24,7 @@ struct SmartCleanNextStep: Equatable {
     static let someWords = "Nothing selected yet. Pick groups, or take what apps and tools make again."
     static let yourCall = "The rest is your call"
     static let nothingToTick = "Nothing here to select now"
-    static let nothingLeft = "Nothing left to clean"
+    static let nothingLeft = "Nothing else to select"
     static let stayed = "Some items stayed. Show Result says why."
 
     /// The items Select ticks; empty when the step is Done.

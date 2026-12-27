@@ -173,7 +173,7 @@ struct BoardReviewSheetView: View {
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
         if let led {
-            BoardReviewCleanedView(cleaned: led, left: review.allCheck == nil ? review.summary?.found : nil, more: review.summary?.more, showResult: actions.showResult)
+            BoardReviewCleanedView(cleaned: led, left: review.leftUnlisted, more: review.summary?.more, showResult: actions.showResult)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         } else if summarized, let summary = review.summary {
             BoardReviewSummaryView(summary: summary)

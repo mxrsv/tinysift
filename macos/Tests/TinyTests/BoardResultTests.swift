@@ -157,12 +157,12 @@ import TinyEngine
         try check(clean.selection == ["ya-1", "hb-1"] && clean.phase == .ready && state.boardCleanRun == nil, "Select ticks and starts nothing: \(clean.selection)")
         try check(review().nextStep == nil && review().canClean && review().cleanTitle == step.title.replacingOccurrences(of: "Select", with: "Clean") + "…",
                   "then Clean is the button, with the same figure: \(step.title), \(review().cleanTitle)")
-        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head, "a tick leaves the head as it was")
+        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftUnlisted == nil, "a tick leaves the head as it was")
         SmartCleanNextStepSwitch.override = false
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         try check(review().nextStep == nil && BoardReviewCleaned(state.boardResult(now: Date())) == nil, "with the switch off the sheet is as before")
         SmartCleanNextStepSwitch.override = true
-        // The next run fails on all it takes: nothing it tried is offered, and what the run before failed on is again.
+        // What the next run fails on is not offered, and what the run before failed on is again.
         await engine.answerRemoval(with: report([
             Outcome(id: "ya-1", category: "yarn", size: 400, outcome: .failed(reason: .deleteFailed, detail: "Busy", sourceStillPresent: true),
                     extent: .notRemoved, left: 400, cause: .noPermission),

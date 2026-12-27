@@ -101,7 +101,7 @@ struct BoardReviewCleanedView: View {
                 BoardSheetButton(title: BoardResult.showResult, action: showResult)
             }
             if let rest = cleaned.rest { line(rest).accessibilityHidden(true) }
-            if let left { line("\(left) \(BoardReview.stillHere)") }
+            if let left { line("\(left) still here") }
             if let more { line(more) }
         }
         .padding(.vertical, Theme.Space.s1)
