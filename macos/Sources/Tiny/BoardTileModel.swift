@@ -283,7 +283,7 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    /// `trash` is the Trash tile where the board has one: the Disk then gives up a column, its fifty dots drawn smaller.
+    /// `trash` is the Trash tile where the board has one.
     init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
@@ -294,11 +294,6 @@ struct BoardSystem: Equatable {
         memory.target = .popover(.memory)
         disk.target = .diskSheet
         self.trash = trash
-        if trash != nil {
-            disk.width = .two
-            disk.lead = false
-            if case .dots(let used)? = disk.graphic { disk.graphic = .halfDots(used: used) }
-        }
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

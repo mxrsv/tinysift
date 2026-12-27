@@ -90,8 +90,8 @@ struct ProcessesView: View {
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
 
-    /// The board's minimum width: at it APPS wraps
-    /// below TOOLS and the strips scroll (spec 2026-12-13-widget-board, D42, D52).
+    /// The board's minimum width: every row fits it on one line,
+    /// and the strips scroll when it is too short (spec 2026-12-13-widget-board, D42, D52).
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
     /// The board opens at its own size (spec 2026-12-13-widget-board, D49).
     static var defaultWidth: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).width }
