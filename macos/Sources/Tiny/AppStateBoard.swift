@@ -476,6 +476,7 @@ extension AppState {
         let folder = smartCleanFolder
         BoardReviewClean.request(clean: folder?.clean ?? clean, busy: actions.isRunning, folder: folder?.display,
                                  navigation: cleanNavigation, permissions: permissions, ask: boardCleanAsk(),
+                                 deletingForGood: settings.startsDeletingForGood,
                                  started: { [weak self] confirmed in
                                      if folder == nil { self?.boardCleanStarted(confirmed) }
                                  }, present: present)

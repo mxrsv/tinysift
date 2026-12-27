@@ -78,11 +78,14 @@ struct CleanConfirmed {
     /// Puts the confirmation in front of the person and calls `decide` once with the answer; the default is the app's own dialog over
     /// the window. Checks replace it.
     var showConfirmation: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void) = { clean, copy, previewId, decide in
-        ConfirmDialog.confirmMove(copy, unavailable: { clean.confirmationUnavailable(previewId); decide(false) }, finish: decide)
+        ConfirmDialog.confirmMove(copy, ticked: { if let tick = copy.tick { clean.deleteForGood(tick.ids, previewId: previewId) } }, unavailable: { clean.confirmationUnavailable(previewId); decide(false) }, finish: decide)
     }
 
     /// When the clean whose result offers Empty Trash began: its confirmation says what was in the Trash before. Nil elsewhere.
     var cleanStartedAt: Date?
+
+    /// Whether the confirmation's `Also delete … for good` starts ticked; nil, as everywhere but Smart Clean, offers none.
+    var deletingForGood: Bool?
 
     /// The press this asks for: an integrator that can drop it (the board's sheets) passes its own.
     var ask = CleanAsk()
@@ -227,7 +230,9 @@ struct CleanConfirmed {
                 .filter { scope.candidateIDs.contains($0.id) }
             guard !trash.isEmpty, let worktrees = clean.trashedWorktrees else {
                 ask.end()
-                showConfirmation(clean, named, previewId, decide)
+                var offered = named
+                offered.tick = deletingForGood.flatMap { DeleteForGood.tick(clean: clean, scope: scope, startsOn: $0) }
+                showConfirmation(clean, offered, previewId, decide)
                 return
             }
             // Emptying the Trash takes the worktrees moved into it for good, so the dialog names them.

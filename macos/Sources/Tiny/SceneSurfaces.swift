@@ -94,6 +94,7 @@ enum SceneSurface: Equatable {
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
                                        "board-disk-held", "board-disk-after-clean"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
+                                         "board-clean-tick", "board-clean-ticked",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",

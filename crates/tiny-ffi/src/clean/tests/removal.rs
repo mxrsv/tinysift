@@ -283,6 +283,72 @@ fn permanent_mode_deletes_what_comes_back_and_trashes_your_files() {
     remove(&dir);
 }
 
+/// The box ticked on the confirmation: the named file of yours is deleted
+/// for good, everything else goes as the preview said, and an item that may
+/// only go to the Trash refuses the call with the preview still usable.
+#[test]
+fn a_file_the_person_asked_for_is_deleted_for_good() {
+    let dir = layout("for-good");
+    let session = TestSession::new();
+    let discovery = discover(&session, &providers(&dir)).unwrap();
+    let preview = session
+        .clean_preview_with_mode(movable(&discovery), FfiDeleteMode::Trash)
+        .unwrap();
+    let skips: Vec<_> = preview
+        .items
+        .iter()
+        .map(|i| (i.category_id.as_str(), i.can_skip_trash))
+        .collect();
+    assert_eq!(
+        skips,
+        [
+            ("downloads-old", true),
+            ("user-logs", false),
+            ("rust-targets", false)
+        ]
+    );
+    let id = |category: &str| {
+        let item = preview.items.iter().find(|i| i.category_id == category);
+        item.unwrap().candidate_id.clone()
+    };
+    let sinks = FakeTrash {
+        deletes: true,
+        ..Default::default()
+    };
+    let fixtures = dir.clone();
+    let factory = move |_: &CleanOptions| providers(&fixtures);
+    let run = |for_good: &[String]| {
+        session.remove_clean_for_good(
+            &preview.preview_id,
+            for_good,
+            &factory,
+            &NotRunning,
+            &sinks,
+            &CancellationToken::default(),
+            &Progress::default(),
+        )
+    };
+    for wrong in [id("user-logs"), "c999".to_string()] {
+        let refused = run(&[id("downloads-old"), wrong]);
+        assert!(matches!(refused, Err(FfiError::InvalidInput { .. })));
+    }
+    assert!(sinks.steps().is_empty(), "nothing ran");
+
+    let report = run(&[id("downloads-old")]).unwrap();
+    assert_eq!(
+        removal_outcomes(&report),
+        [
+            FfiRemovalOutcome::Deleted,
+            FfiRemovalOutcome::MovedToTrash,
+            FfiRemovalOutcome::MovedToTrash
+        ]
+    );
+    assert_eq!(sinks.steps(), ["delete d", "trash a", "trash t"]);
+    assert_eq!(report.bytes_freed, report.results[0].size_bytes);
+    assert!(run(&[]).is_err(), "the preview is spent");
+    remove(&dir);
+}
+
 /// A held item crosses the boundary under its own reason, with the process's
 /// name and the in-use cause, so the app never calls a shell an open app.
 #[test]
