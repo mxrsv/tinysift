@@ -199,8 +199,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the
-  Disk's change when a clean ends. A clean of 100 MB or more, started from the board, sends dots over it from the cleaned tile: to the Disk for what was
-  deleted, to the Trash for what was moved. If you are in another app when it ends, they wait until you are back. With Reduce Motion on, only the figures change.
+  Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
+  deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
 - **CLEAN** holds **Smart Clean** and **Projects**, which opens its own sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
   Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows its total over **Review and clean**, turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
