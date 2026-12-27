@@ -20,7 +20,12 @@ import TinyEngine
         try await offDuringTheScanEndsItQuietly()
         try await aFailedScanIsTriedADayLater()
         try await nothingCoreMayTakeIsAsked()
-        print("PASS: 15 low space checks")
+        try await aRefusedRunSaysSo()
+        try await anUnreadableDiskAnswersNothing()
+        try await withNoNotificationTheAppSaysIt()
+        try await itsScanIsNotTheSchedules()
+        try await timeAsleepIsNotTimeLow()
+        print("PASS: 20 low space checks")
     }
 
     typealias T = CleanTests
@@ -82,7 +87,8 @@ import TinyEngine
     }
 
     private static func theWordsAreTheApprovedOnes() throws {
-        func gb(_ bytes: UInt64) -> String { "\(Double(bytes / 100_000_000) / 10) GB" }
+        let write: (UInt64) -> String = { "\(Double($0 / 100_000_000) / 10) GB" }
+        let gb = LowSpaceAmounts(free: write, removed: write)
         let found = LowSpaceCopy.found(LowSpaceFound(bytes: 9_400_000_000), free: 18_600_000_000, amount: gb)
         try check(found.title == "18.6 GB free" && found.body == "Found 9.4 GB you can clean. Click to review." && found.place == .review, "got \(found)")
         let floor = LowSpaceCopy.found(LowSpaceFound(bytes: 9_400_000_000, isLowerBound: true), free: 1, amount: gb)
@@ -90,6 +96,8 @@ import TinyEngine
         let ceiling = LowSpaceCopy.found(LowSpaceFound(bytes: 9_400_000_000, isUpperBound: true), free: 1, amount: gb)
         try check(!ceiling.body.contains("9.4"), "a ceiling proves no amount")
         try check(LowSpaceCopy.found(LowSpaceFound(bytes: 0), free: 1, amount: gb).place == .largeFiles, "nothing found: Large Files")
+        let unticked = LowSpaceCopy.found(LowSpaceFound(bytes: 0, needsALook: true), free: 1, amount: gb)
+        try check(unticked.place == .review && unticked.body == "Smart Clean found things to look at. Click to review.", "nothing ticked is not nothing found")
         func cleaned(stayed: Int = 0, stopped: Bool = false, free: UInt64? = 26_400_000_000, isLow: Bool = false) -> LowSpaceNotice {
             LowSpaceCopy.cleaned(freed: 7_800_000_000, isUpperBound: false, stayed: stayed, stopped: stopped, free: free, isLow: isLow, amount: gb)
         }
@@ -112,7 +120,7 @@ import TinyEngine
 
     /// 18 GB free of 500. `free` is the background reading; `readNow` and, once a clean ran, `afterClean` answer a fresh read instead.
     @MainActor private final class FakeDisk: StorageEngine {
-        let free = Free(18 * gigabyte), readNow = Free(nil), afterClean = Free(nil)
+        let free = Free(18 * gigabyte), readNow = Free(nil), afterClean = Free(nil), unreadable = Free(nil)
         private let engine: FakeCleanEngine
         init(engine: FakeCleanEngine) { self.engine = engine }
 
@@ -121,6 +129,7 @@ import TinyEngine
         }
 
         func diskCapacity() async -> FfiDiskCapacity? {
+            guard unreadable.value == nil else { return nil }
             let cleaned = await !engine.executed.isEmpty
             let bytes = (cleaned ? afterClean.value : nil) ?? readNow.value ?? free.value
             return bytes.map { FfiDiskCapacity(name: "HD", mountPoint: "/", totalBytes: 500 * gigabyte, availableBytes: $0) }
@@ -137,6 +146,8 @@ import TinyEngine
         let store: LowSpaceStore
         let clock: Clock
         var said: [LowSpaceNotice] = []
+        /// macOS shows the notification.
+        var notifies = true
 
         init(_ defaults: UserDefaults, clock: Clock, action: LowSpaceAction, taking ids: [String]?) async {
             self.clock = clock
@@ -156,8 +167,8 @@ import TinyEngine
             if let ids { await engine.allowUnattended(ids) }
             await engine.streamRemoval()
             watch.onFinished = { [weak self] found in
-                guard let self else { return }
-                await self.state.lowSpaceScanFinished(found) { self.said.append($0) }
+                guard let self else { return true }
+                return await self.state.lowSpaceScanFinished(found) { self.said.append($0); return self.notifies }
             }
         }
 
@@ -242,9 +253,12 @@ import TinyEngine
     private static func aNewDipIsAnsweredAgain() async throws {
         try await with(.ask) { launch in
             _ = await launch.look()
+            launch.disk.free.value = 21 * gigabyte
+            _ = launch.watch.check()
+            try check(launch.store.memory.handledAt != nil, "just over the level is the same dip")
             launch.disk.free.value = 40 * gigabyte
             _ = launch.watch.check()
-            try check(launch.store.memory.handledAt == nil, "back over the level ends the dip")
+            try check(launch.store.memory.handledAt == nil, "well over the level ends the dip")
             launch.disk.free.value = 18 * gigabyte
             let soon = await launch.look()
             try check(!soon, "never twice within a day")
@@ -328,6 +342,56 @@ import TinyEngine
         try await with(.clean, taking: nil) { launch in
             _ = await launch.look()
             try check(launch.said.map(\.place) == [.review] && launch.state.actions.notice == nil, "found, but only the person may clean it, got \(launch.said)")
+        }
+    }
+
+    private static func aRefusedRunSaysSo() async throws {
+        try await with(.clean) { launch in
+            await launch.engine.failExecute(with: .Io(detail: "disk"))
+            _ = await launch.look()
+            try check(launch.said == [LowSpaceCopy.refused], "a run core refused is not an ordinary find, got \(launch.said)")
+        }
+    }
+
+    private static func anUnreadableDiskAnswersNothing() async throws {
+        try await with(.clean) { launch in
+            launch.disk.unreadable.value = 1
+            _ = await launch.look()
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.isEmpty && launch.store.memory.handledAt == nil && launch.store.memory.triedAt != nil,
+                      "nothing is cleaned, and it is tried again a day later")
+        }
+    }
+
+    private static func withNoNotificationTheAppSaysIt() async throws {
+        try await with(.ask) { launch in
+            launch.notifies = false
+            _ = await launch.look()
+            try check(launch.state.actions.notice?.text == launch.said.first?.inApp && launch.said.count == 1, "the app says what macOS does not show")
+        }
+    }
+
+    /// The schedule still counts from the scan before it, however many low-space scans came between.
+    private static func itsScanIsNotTheSchedules() async throws {
+        try await with(.ask) { launch in
+            await launch.state.clean.scan()?.value
+            let byHand = launch.state.clean.lastScan?.finishedAt
+            for _ in 0..<2 {
+                launch.clock.now += 8 * day
+                _ = await launch.look()
+            }
+            let last = launch.state.clean.lastScan?.finishedAt
+            let counted = ScheduledScan.lastFinished(lastScan: last, store: ScheduledScanStore(defaults: launch.store.defaults))
+            try check(launch.said.count == 2 && last != byHand && abs((counted ?? .distantPast).timeIntervalSince(byHand ?? .distantFuture)) < 1,
+                      "got \(String(describing: counted)), by hand \(String(describing: byHand))")
+        }
+    }
+
+    private static func timeAsleepIsNotTimeLow() async throws {
+        try await with(.ask) { launch in
+            _ = launch.watch.check()
+            launch.clock.now += 8 * 60 * minute
+            try check(launch.watch.check() == nil && launch.watch.verdict() == .settling, "a night asleep starts the hold again")
         }
     }
 }

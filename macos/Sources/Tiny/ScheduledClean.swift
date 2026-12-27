@@ -44,6 +44,8 @@ enum UnattendedClean: Equatable, Sendable { case schedule, lowSpace }
         case nothing
         /// The run broke off with no report: items may or may not have moved.
         case unknown
+        /// Core refused the run once it was asked for; the app wants a new scan.
+        case refused
         case done(moved: UInt64, items: Int, stayed: Int, stopped: Bool = false)
     }
 
@@ -59,7 +61,7 @@ enum UnattendedClean: Equatable, Sendable { case schedule, lowSpace }
     func scanFinished() async {
         guard ScheduledCleanRule.cleans(isOn: isOn(), quiet: isQuiet()) else { return await sayFound() }
         switch await clean() {
-        case .nothing: await sayFound()
+        case .nothing, .refused: await sayFound()
         case .unknown: await say(ScheduledCleanCopy.unknown)
         case .done(let moved, let items, let stayed, let stopped):
             guard let words = ScheduledCleanCopy.body(moved: moved, items: items, stayed: stayed, stopped: stopped, amount: amount) else { return await sayFound() }

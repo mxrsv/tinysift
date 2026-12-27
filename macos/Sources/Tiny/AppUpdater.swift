@@ -370,7 +370,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target(board: true).place }
+        controller.toastPlace = { kind in kind == .lowSpace ? LowSpaceStore().place.words : kind.target(board: true).place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -449,7 +449,7 @@ import TinyEngine
         watch.onFinished = { [weak alerts] found in
             await state.lowSpaceScanFinished(found) { notice in
                 store.place = notice.place
-                await alerts?.lowSpaceNoticed(notice)
+                return await alerts?.lowSpaceNoticed(notice) ?? false
             }
         }
         watch.start()

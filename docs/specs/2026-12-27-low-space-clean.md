@@ -28,15 +28,18 @@ loses anything that does not come back by itself.
 | L1 | Off until the person picks a step. | A new or updated install does nothing by itself. | owner |
 | L2 | `Ask me` scans and sends one notice. It never cleans. | No preview and no run. | owner |
 | L3 | `Clean for me` is set only after one confirmation that names what goes for good and what always waits. No question follows it. | Cancel leaves the setting as it was. | owner |
-| L4 | `Clean for me` deletes for good, whatever `Use Trash for rebuilt items` says: a move to the Trash frees nothing. This replaces the scheduled clean's A4 for this feature alone. | Every item of its preview is permanent; one that would go to the Trash even so is left out. | owner |
-| L5 | Core picks the items by the scheduled clean's A3, A5, A6 and A8. The app sends no list. | As there. | contract |
+| L4 | `Clean for me` deletes for good, whatever `Use Trash for rebuilt items` says: a move to the Trash frees nothing. This replaces the scheduled clean's A4 for this feature alone. | Every item of its preview is permanent; one that would go to the Trash even so is left out, and so are what a tool prunes and Xcode's preview builds, since the confirmation says build output waits. | owner |
+| L5 | Core picks the items by the scheduled clean's A3, A5, A6 and A8, L4 aside. A8 lets app caches with a known owner go; the owner approved it for the Trash, and here chose words that name "Caches that apps and tools make again" as deleted for good. The app sends no list. | As there. | contract; the route: owner |
 | L6 | The level is free space in GB: 20 to start with, 5 to 500. | The row's stepper. | owner saw 20 in the drawing; range by agent |
 | L7 | One dip is answered once. It is answered again after the disk was back at the level and dropped again, or after 7 days still below it. | A disk that cleaning cannot help is not cleaned over and over. | owner saw it with the drawing |
-| L8 | The disk has to stay below the level for 5 minutes; two scans are never closer than 24 hours; a scan waits until nobody is using the app, and for the person's own first scan. A new step or level starts this count afresh. | `LowSpaceRule`. | agent |
+| L7a | The dip ends once free space is 10% over the level, so a disk that hovers at it is not cleaned every day. | `LowSpaceRule.isOver`. | agent, after review |
+| L8 | The disk has to stay below the level for 5 minutes; two scans are never closer than 24 hours; a scan waits until nobody is using the app, and for the person's own first scan. A gap between checks (the Mac slept) starts the 5 minutes again. A new step starts all of it afresh; a new level keeps the 24 hours. | `LowSpaceRule`. | agent |
 | L9 | Free space is read again after the scan. If it is back at the level, nothing is cleaned or said. | As stated. | agent |
 | L10 | Behind `DevFlag.lowSpaceClean` (`LowSpaceSwitch`), off for release until the owner says so. | A distribution build has no such group. | AGENTS.md |
 | L11 | Someone back in the app before the run starts is asked instead. Leaving `Clean for me` ends its run before the next item; `Off` also ends its scan. | No item goes after the one under way. | agent |
-| L12 | A run says what it freed, in a notification and in the app until dismissed. Still low: it says so, and the click opens Large Files. | One notice per run. | owner saw the words; the in-app line by agent |
+| L12 | A run says what it freed, in a notification and in the app until dismissed. Still low, read again once the disk has settled: it says so, and the click opens Large Files. Where macOS shows no notification, the app shows every notice. | One notice per run. | owner saw the words; the in-app line by agent |
+| L14 | Raising the level asks nothing again: what may go does not change, only when. | The stepper. | agent, for the owner to confirm before release |
+| L15 | A scan for low space is not the schedule's: the schedule counts from the scan before it. | `ScheduledScan.lastFinished`. | agent, after review |
 | L13 | The confirmation's button is red, as every deletion for good in the app is; the drawing had it blue. | `isDestructive`. | agent, from the app's own rule |
 
 **Before it is on for release**, two promises change with it, and the owner approves the words: `PRODUCT.md` ("Clean changes nothing until
@@ -48,7 +51,8 @@ guide gains the group then.
 1. Core's preview for good holds exactly what L4 and L5 allow, each item permanent. Check: `clean::tests::unattended`.
 2. L7 to L9 and L11 hold with a fake clock, disk and engine. Check: `LowSpaceTests`.
 3. Turning the schedule off never stops a low-space run. Check: `LowSpaceTests`.
-4. The group, the confirmation and the notices read as drawn. Check: scene `settings-clean-low-space` on CI, then the real window.
+4. The group, the confirmation and the notices read as drawn. Check: scenes `settings-clean-low-space` and
+   `blocks-confirm-dialogs` on CI, then the real window.
 
 ## Status
 

@@ -149,6 +149,17 @@ enum AlertTarget: Equatable, Sendable {
     }
 }
 
+extension LowSpacePlace {
+    /// Where its click opens, as `AlertTarget.place` says the others.
+    var words: String {
+        switch self {
+        case .review: AlertTarget.reviewSheet.place
+        case .result: "what the last Clean removed"
+        case .largeFiles: "Large Files"
+        }
+    }
+}
+
 extension AlertKind {
     /// T2 and T16: the disk to its sheet or Storage, CPU and a hot Mac to CPU, memory to Memory, a limit to the menu bar popover or
     /// Agents, a scan to Smart Clean's review.

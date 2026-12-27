@@ -7,6 +7,8 @@ struct LowSpaceStore {
     static let handledKey = "lowSpace.handledAt"
     static let triedKey = "lowSpace.triedAt"
     static let placeKey = "lowSpace.place"
+    static let scannedKey = "lowSpace.scannedAt"
+    static let scanBeforeKey = "lowSpace.scanBefore"
     let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -23,6 +25,18 @@ struct LowSpaceStore {
     var place: LowSpacePlace {
         get { defaults.string(forKey: Self.placeKey).flatMap(LowSpacePlace.init(rawValue:)) ?? .review }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.placeKey) }
+    }
+
+    /// A scan for low space became Clean's last one; `before` is the one it replaced.
+    func scanned(at date: Date, before: Date?) {
+        set(byTheScheduleOrHand(before), Self.scanBeforeKey)
+        set(date, Self.scannedKey)
+    }
+
+    /// `lastScan`, or the scan before it when a low disk started that one.
+    func byTheScheduleOrHand(_ lastScan: Date?) -> Date? {
+        guard let lastScan, let mine = date(Self.scannedKey), abs(lastScan.timeIntervalSince(mine)) < 1 else { return lastScan }
+        return date(Self.scanBeforeKey)
     }
 
     private func date(_ key: String) -> Date? { (defaults.object(forKey: key) as? Double).map(Date.init(timeIntervalSince1970:)) }
@@ -45,13 +59,16 @@ struct LowSpaceStore {
     private let now: () -> Date
     /// Since when every check has found the disk below the level.
     private var lowSince: Date?
+    /// The last check that found it low. A gap (the Mac slept) starts the hold again.
+    private var lastLowCheck: Date?
     private var running: Task<Void, Never>?
     /// The choice or the level changed during the running scan: that scan answers nothing, and the new choice starts afresh.
     private var changedSinceStart = false
     private var timer: Task<Void, Never>?
     private var action: LowSpaceAction
     private var levelGB: Int
-    var onFinished: @MainActor (_ found: LowSpaceFound) async -> Void = { _ in }
+    /// False when the disk could not be read after the scan: the dip is then not answered.
+    var onFinished: @MainActor (_ found: LowSpaceFound) async -> Bool = { _ in true }
 
     init(settings: AppSettings, state: AppState, store: LowSpaceStore, free: @escaping () -> UInt64?, now: @escaping () -> Date = Date.init) {
         self.settings = settings
@@ -75,35 +92,41 @@ struct LowSpaceStore {
     func check() -> Task<Void, Never>? {
         guard chosen != .off, let free = free() else { return nil }
         guard LowSpaceRule.isLow(free: free, levelGB: settings.lowSpaceLevelGB) else {
-            // The dip is over; the next one is answered anew.
             lowSince = nil
-            if running == nil, store.memory.handledAt != nil { store.memory.handledAt = nil }
+            // Clearly over the level the dip is over; the next one is answered anew.
+            if LowSpaceRule.isOver(free: free, levelGB: settings.lowSpaceLevelGB), running == nil, store.memory.handledAt != nil { store.memory.handledAt = nil }
             return nil
         }
-        if lowSince.map({ $0 > now() }) ?? true { lowSince = now() }
+        let gap = lastLowCheck.map { now().timeIntervalSince($0) } ?? 0
+        if lowSince == nil || gap < 0 || gap > LowSpaceRule.holds { lowSince = now() }
+        lastLowCheck = now()
         guard running == nil, verdict() == .start, let scan = state.startScheduledCleanScan() else { return nil }
-        let started = now()
+        let started = now(), before = state.clean.lastScan?.finishedAt
         store.memory.triedAt = started
         changedSinceStart = false
         let task = Task { [weak self] in
             await scan.value
-            await self?.finish(startedAt: started)
+            await self?.finish(startedAt: started, before: before)
         }
         running = task
         return task
     }
 
     /// A scan that failed answers nothing: the next try is a day later. One the person stopped answers this dip.
-    private func finish(startedAt started: Date) async {
+    private func finish(startedAt started: Date, before: Date?) async {
         defer { running = nil }
         state.showDeferredStartIfOpen()
+        if let found = state.clean.lastScan, found.finishedAt >= started { store.scanned(at: found.finishedAt, before: before) }
         guard !changedSinceStart else { return }
         guard let found = state.clean.lastScan, found.finishedAt >= started else {
             if state.clean.scanCancelled { store.memory.handledAt = now() }
             return
         }
         store.memory.handledAt = now()
-        await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true))
+        let needsALook = found.isLowerBound || state.clean.protection.status != .available || (found.cards ?? []).contains { $0.found > 0 }
+        let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
+                                                      needsALook: needsALook))
+        if !answered { store.memory.handledAt = nil }
     }
 
     func start() {
@@ -142,15 +165,15 @@ struct LowSpaceStore {
         }
     }
 
-    /// A new choice or level starts afresh: the disk has to stay low for the whole hold again, and what an earlier choice answered does not
-    /// silence it. Leaving `Clean for me` ends its run before the next item; Off also stops the scan.
+    /// A new choice or level starts afresh: the disk has to stay low for the whole hold again, and what an earlier one answered does not
+    /// silence it. A new level alone still waits the day after the last scan, so moving it never cleans twice in a day. Leaving `Clean for me` ends its run before the next item; Off also stops the scan.
     func changed() {
         let action = chosen, levelGB = settings.lowSpaceLevelGB
         guard action != self.action || levelGB != self.levelGB else { return syncTimer() }
+        store.memory = LowSpaceMemory(triedAt: action == self.action ? store.memory.triedAt : nil)
         self.action = action
         self.levelGB = levelGB
         lowSince = nil
-        store.memory = LowSpaceMemory()
         changedSinceStart = true
         if action != .clean { state.clean.stopUnattendedRun(of: .lowSpace) }
         if action == .off, running != nil, state.clean.phase == .scanning {
@@ -177,10 +200,11 @@ extension AppState {
 
     /// What follows a finished scan for low space: one notice, after `Clean for me`'s own run when the person chose it. A run's words are also
     /// shown in the app until dismissed, since files went and macOS may not be allowed to say so.
-    func lowSpaceScanFinished(_ found: LowSpaceFound, say: @escaping (LowSpaceNotice) async -> Void) async {
+    /// `say` answers whether macOS shows it; where it does not, the app does.
+    func lowSpaceScanFinished(_ found: LowSpaceFound, say: @escaping (LowSpaceNotice) async -> Bool) async -> Bool {
         let action = { LowSpaceSwitch.isOn ? self.settings.lowSpaceAction : .off }
         let isQuiet = { self.isQuietForScheduledScan }
-        await LowSpaceFlow(
+        return await LowSpaceFlow(
             action: action,
             levelGB: { self.settings.lowSpaceLevelGB },
             isQuiet: isQuiet,
@@ -190,20 +214,22 @@ extension AppState {
                 self.showDeferredStartIfOpen()
                 return switch outcome {
                 case .nothing: .nothing
+                case .refused: .refused
                 case .unknown: .unknown
                 case .done(_, let items, let stayed, let stopped):
                     .done(freed: self.clean.report?.bytesFreed ?? 0, isUpperBound: self.clean.report?.bytesFreedIsUpperBound ?? false,
                           items: items, stayed: stayed, stopped: stopped)
                 }
             },
+            settle: { try? await Task.sleep(for: self.clean.runRecorder.settleDelay) },
             say: { notice, cleaned in
+                let shown = await say(notice)
                 // A run that broke off has its own notice already (`CleanState.execute`).
-                if cleaned, notice != LowSpaceCopy.unknown {
+                if cleaned || !shown, notice != LowSpaceCopy.unknown {
                     self.actions.post(ActionNotice(tone: .info, text: notice.inApp, staysUntilDismissed: true))
                 }
-                await say(notice)
             },
-            amount: { ResourceFormat.diskSize($0) }
+            amount: LowSpaceAmounts(free: { ResourceFormat.diskSize($0) }, removed: CleanCopy.bytes)
         ).scanFinished(found)
     }
 
@@ -217,7 +243,7 @@ extension AppState {
         screen = .overview
         switch place {
         case .largeFiles: openOnBoard(.largeFiles)
-        case .result where boardResult(now: now) != nil:
+        case .result where clean.resultIsLowSpaceRun && boardResult(now: now) != nil:
             boardAfterDisk = nil
             boardTrail = []
             boardSheet = .result

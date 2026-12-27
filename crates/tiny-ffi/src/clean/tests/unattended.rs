@@ -341,3 +341,13 @@ fn for_good_what_goes_to_the_trash_in_every_mode_stays() {
     let for_good = taken_beside_in(FfiDeleteMode::Permanent, "for-good-installer", installer);
     assert_eq!(for_good, ["log"]);
 }
+
+/// The app tells the person that build output waits for them.
+#[test]
+fn for_good_xcode_previews_stay() {
+    let previews = |root: &Path| Fixture::new("xcode-previews", root);
+    let trash = taken_beside("trash-previews", previews);
+    assert_eq!(trash, ["log", "other"]);
+    let for_good = taken_beside_in(FfiDeleteMode::Permanent, "for-good-previews", previews);
+    assert_eq!(for_good, ["log"]);
+}

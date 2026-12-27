@@ -950,10 +950,15 @@ final class CleanState {
             followSelectionInLastScan()
         }
         if let id, brokenRun == id { return .unknown }
-        guard let id, reportRun == id, let report else { return .nothing }
-        return .done(moved: owner == .lowSpace ? report.bytesFreed : report.bytesMovedToTrash, items: Int(report.movedCount + report.deletedCount),
+        guard let id, reportRun == id, let report else { return .refused }
+        // Part of a folder deleted for good is gone too: such a run never says that nothing was removed.
+        let items = report.movedCount + report.deletedCount + (owner == .lowSpace ? report.partlyRemovedCount : 0)
+        return .done(moved: owner == .lowSpace ? report.bytesFreed : report.bytesMovedToTrash, items: Int(items),
                      stayed: Int(report.failedCount + report.skippedCount + report.notAttemptedCount) - vanished.count, stopped: report.stopped == .cancelled)
     }
+
+    /// The result Smart Clean shows is a low disk's run, not one the person confirmed since.
+    var resultIsLowSpaceRun: Bool { unattendedRun.map { $0.by == .lowSpace && $0.id == smartCleanRun } ?? false }
 
     /// The person turned off what started the run (`owner`): it ends before the next item. What went already is gone, or in the Trash.
     func stopUnattendedRun(of owner: UnattendedClean) {

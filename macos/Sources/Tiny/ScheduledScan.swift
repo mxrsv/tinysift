@@ -165,8 +165,9 @@ enum ScheduledScanRule {
     var lastFinished: Date? { Self.lastFinished(lastScan: state.clean.lastScan?.finishedAt, store: store) }
 
     /// The later of Clean's kept result and the schedule's own last run; Settings › Clean reads it the same way.
+    /// A scan a low disk started is not the schedule's: it would put off the schedule's own Clean every time the disk stays low.
     static func lastFinished(lastScan: Date?, store: ScheduledScanStore) -> Date? {
-        [lastScan, store.lastRunAt].compactMap { $0 }.max()
+        [LowSpaceStore(defaults: store.defaults).byTheScheduleOrHand(lastScan), store.lastRunAt].compactMap { $0 }.max()
     }
 
     func verdict() -> ScheduledScanRule.Verdict {

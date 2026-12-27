@@ -148,8 +148,11 @@ final class AlertMonitor {
         await deliver([AlertCopy.scheduledCleanNotice(words)])
     }
 
-    /// `When space runs low` has something to say. The choice in Settings › Clean is its switch.
-    func lowSpaceNoticed(_ notice: LowSpaceNotice) async { await deliver([AlertCopy.lowSpaceNotice(notice)]) }
+    /// `When space runs low` has something to say. The choice in Settings › Clean is its switch. False: macOS shows no notification.
+    func lowSpaceNoticed(_ notice: LowSpaceNotice) async -> Bool {
+        await deliver([AlertCopy.lowSpaceNotice(notice)])
+        return permission == .allowed
+    }
 
     /// Picking a step that notifies is the press that asks macOS (AL5), as for the schedule.
     func setLowSpaceAction(_ action: LowSpaceAction) async {

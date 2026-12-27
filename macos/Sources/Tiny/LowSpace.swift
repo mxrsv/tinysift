@@ -25,6 +25,8 @@ struct LowSpaceMemory: Equatable, Sendable {
 enum LowSpaceRule {
     /// The disk stays below the level this long first, so a copy under way or a level being typed starts nothing.
     static let holds: TimeInterval = 5 * 60
+    /// The dip ends this much over the level, not at it, or a disk that hovers there would be cleaned every day.
+    static func isOver(free: UInt64, levelGB: Int) -> Bool { free >= UInt64(max(levelGB, 0)) * (gigabyte + gigabyte / 10) }
     /// One dip is answered once; a disk still low after this long is answered again.
     static let repeats: TimeInterval = 7 * 24 * 60 * 60
     /// Never two scans closer than this, however often the disk crosses the level.
@@ -77,6 +79,14 @@ struct LowSpaceFound: Equatable, Sendable {
     var isLowerBound = false
     /// The figure is only a ceiling, so it proves no amount.
     var isUpperBound = false
+    /// Nothing would be ticked, yet the scan found something, could not read everything, or could not read the Kept rules.
+    var needsALook = false
+}
+
+/// How the notices write sizes: free space as the disk's own figures, what went as Clean writes it, down to KB.
+struct LowSpaceAmounts {
+    let free: (UInt64) -> String
+    let removed: (UInt64) -> String
 }
 
 enum LowSpaceCopy {
@@ -113,38 +123,39 @@ enum LowSpaceCopy {
     }
 
     /// `Ask me`'s notice, and `Clean for me`'s when nothing could go without the person.
-    static func found(_ found: LowSpaceFound, free: UInt64, amount: (UInt64) -> String) -> LowSpaceNotice {
-        let title = "\(amount(free)) free"
-        guard found.bytes > 0 else {
+    static func found(_ found: LowSpaceFound, free: UInt64, amount: LowSpaceAmounts) -> LowSpaceNotice {
+        let title = "\(amount.free(free)) free"
+        guard found.bytes > 0 || found.needsALook else {
             return LowSpaceNotice(title: title, fact: "Smart Clean found nothing to clean.", click: "Click to find large files.", place: .largeFiles)
         }
-        guard !found.isUpperBound else {
-            return LowSpaceNotice(title: title, fact: "Smart Clean found things you can clean.", click: "Click to review.", place: .review)
+        guard found.bytes > 0, !found.isUpperBound else {
+            return LowSpaceNotice(title: title, fact: "Smart Clean found things to look at.", click: "Click to review.", place: .review)
         }
-        return LowSpaceNotice(title: title, fact: "Found \(found.isLowerBound ? "at least " : "")\(amount(found.bytes)) you can clean.", click: "Click to review.",
+        return LowSpaceNotice(title: title, fact: "Found \(found.isLowerBound ? "at least " : "")\(amount.removed(found.bytes)) you can clean.", click: "Click to review.",
                               place: .review)
     }
 
     /// `freed` is what the run measured. `free` is read after it; nil when it could not be read.
     static func cleaned(freed: UInt64, isUpperBound: Bool, stayed: Int, stopped: Bool, free: UInt64?, isLow: Bool,
-                        amount: (UInt64) -> String) -> LowSpaceNotice {
-        let took = "\(isUpperBound ? "up to " : "")\(amount(freed))"
+                        amount: LowSpaceAmounts) -> LowSpaceNotice {
+        let took = "\(isUpperBound ? "up to " : "")\(amount.removed(freed))"
         let left = stayed > 0 ? " \(stayed) \(stayed == 1 ? "item" : "items") stayed." : ""
         if stopped {
             return LowSpaceNotice(title: "Cleaning stopped", fact: "Cleaned \(took) before it stopped.", click: "Click to see what went.", place: .result)
         }
         if let free, isLow {
-            return LowSpaceNotice(title: "Still low: \(amount(free)) free", fact: "Cleaned \(took).\(left)", click: "Click to find large files.", place: .largeFiles)
+            return LowSpaceNotice(title: "Still low: \(amount.free(free)) free", fact: "Cleaned \(took).\(left)", click: "Click to find large files.", place: .largeFiles)
         }
-        let now = free.map { "\(amount($0)) free now." } ?? "Your disk was running low."
+        let now = free.map { "\(amount.free($0)) free now." } ?? "Your disk was running low."
         return LowSpaceNotice(title: "Cleaned \(took)", fact: "\(now)\(left)", click: "Click to see what went.", place: .result)
     }
 
     static let stoppedEarly = LowSpaceNotice(title: "Cleaning stopped", fact: "Nothing was removed.", place: .review)
-    static func couldNot(_ stayed: Int, free: UInt64?, amount: (UInt64) -> String) -> LowSpaceNotice {
-        LowSpaceNotice(title: free.map { "\(amount($0)) free" } ?? title,
+    static func couldNot(_ stayed: Int, free: UInt64?, amount: LowSpaceAmounts) -> LowSpaceNotice {
+        LowSpaceNotice(title: free.map { "\(amount.free($0)) free" } ?? title,
                        fact: "Couldn’t remove \(stayed) \(stayed == 1 ? "item" : "items"). Nothing was removed.", click: "Click to review.", place: .review)
     }
+    static let refused = LowSpaceNotice(title: "Low space clean", fact: "Smart Clean could not start.", click: "Click to scan again.", place: .review)
     static let unknown = LowSpaceNotice(title: "Low space clean", fact: "TinySift could not confirm what it removed.", click: "Click to scan again.", place: .review)
 }
 
@@ -155,6 +166,8 @@ enum LowSpaceCopy {
         case nothing
         /// The run broke off with no report.
         case unknown
+        /// Core refused the run once it was asked for.
+        case refused
         case done(freed: UInt64, isUpperBound: Bool, items: Int, stayed: Int, stopped: Bool)
     }
 
@@ -165,30 +178,49 @@ enum LowSpaceCopy {
     let free: () async -> UInt64?
     /// Takes core's own preview and runs it.
     let clean: () async -> Outcome
+    /// Lets free space settle after a run: macOS hands some of it back a little later (`CleanRunRecorder.settleDelay`).
+    let settle: () async -> Void
     /// `cleaned`: files may have gone, so the app itself says it too.
     let say: (_ notice: LowSpaceNotice, _ cleaned: Bool) async -> Void
-    let amount: (UInt64) -> String
+    let amount: LowSpaceAmounts
 
-    func scanFinished(_ found: LowSpaceFound) async {
+    /// False when the disk could not be read, so nothing was answered.
+    func scanFinished(_ found: LowSpaceFound) async -> Bool {
         // Read again: the scan took a while, and space that came back by itself needs nobody.
-        guard let before = await free(), LowSpaceRule.isLow(free: before, levelGB: levelGB()), action() != .off else { return }
-        guard action() == .clean, isQuiet() else { return await say(LowSpaceCopy.found(found, free: before, amount: amount), false) }
-        switch await clean() {
-        case .nothing:
-            // Turned off while core was answering: nothing is said either.
-            guard action() != .off else { return }
+        guard let before = await free() else { return false }
+        guard LowSpaceRule.isLow(free: before, levelGB: levelGB()), action() != .off else { return true }
+        guard action() == .clean, isQuiet() else {
             await say(LowSpaceCopy.found(found, free: before, amount: amount), false)
-        case .unknown: await say(LowSpaceCopy.unknown, true)
+            return true
+        }
+        let outcome = await clean()
+        // Turned off while core was answering: nothing is said either.
+        if outcome == .nothing, action() == .off { return true }
+        let (notice, cleaned) = await words(for: outcome, found, before: before)
+        await say(notice, cleaned)
+        return true
+    }
+
+    private func words(for outcome: Outcome, _ found: LowSpaceFound, before: UInt64) async -> (LowSpaceNotice, cleaned: Bool) {
+        let asks = LowSpaceCopy.found(found, free: before, amount: amount)
+        switch outcome {
+        case .nothing: return (asks, false)
+        case .refused: return (LowSpaceCopy.refused, true)
+        case .unknown: return (LowSpaceCopy.unknown, true)
         case .done(let freed, let isUpperBound, let items, let stayed, let stopped):
             guard items > 0 || freed > 0 else {
-                if stopped { return await say(LowSpaceCopy.stoppedEarly, true) }
-                guard stayed > 0 else { return await say(LowSpaceCopy.found(found, free: before, amount: amount), false) }
-                return await say(LowSpaceCopy.couldNot(stayed, free: before, amount: amount), true)
+                if stopped { return (LowSpaceCopy.stoppedEarly, true) }
+                return stayed > 0 ? (LowSpaceCopy.couldNot(stayed, free: before, amount: amount), true) : (asks, false)
             }
-            let after = await free()
-            let isLow = after.map { LowSpaceRule.isLow(free: $0, levelGB: levelGB()) } ?? false
-            await say(LowSpaceCopy.cleaned(freed: freed, isUpperBound: isUpperBound, stayed: stayed, stopped: stopped, free: after, isLow: isLow,
-                                           amount: amount), true)
+            var after = await free()
+            if !stopped, after.map(isLow) ?? true {
+                await settle()
+                after = await free()
+            }
+            return (LowSpaceCopy.cleaned(freed: freed, isUpperBound: isUpperBound, stayed: stayed, stopped: stopped, free: after,
+                                         isLow: after.map(isLow) ?? false, amount: amount), true)
         }
     }
+
+    private func isLow(_ free: UInt64) -> Bool { LowSpaceRule.isLow(free: free, levelGB: levelGB()) }
 }

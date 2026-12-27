@@ -16,6 +16,9 @@ use crate::{FfiError, TinySession};
 const APP_CACHES: &str = "user-caches";
 /// Old releases of agent tools: only installing that version brings one back.
 const AGENT_RELEASES: &str = "agent-releases";
+/// Xcode's preview builds: the app tells the person build output waits for
+/// them, so these go to the Trash but never for good.
+const XCODE_PREVIEWS: &str = "xcode-previews";
 
 #[uniffi::export]
 impl TinySession {
@@ -40,7 +43,7 @@ impl TinySession {
             .iter()
             .filter(|(_, candidate)| {
                 may_go_unattended(candidate)
-                    && (mode == DeleteMode::Trash || is_deleted_for_good(&candidate.item))
+                    && (mode == DeleteMode::Trash || is_deleted_for_good(candidate))
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -48,6 +51,11 @@ impl TinySession {
             return Ok(None);
         }
         let preview = self.preview_clean(ids, mode)?;
+        // The preview plans each route itself; one planned route that is not a
+        // deletion here means the filter above missed it, so nothing runs.
+        if mode == DeleteMode::Permanent && preview.items.iter().any(|item| !item.permanent) {
+            return Ok(None);
+        }
         Ok(Some(preview).filter(|preview| !preview.items.is_empty()))
     }
 }
@@ -71,9 +79,12 @@ fn may_go_unattended(candidate: &StoredCandidate) -> bool {
 }
 
 /// What `Permanent` deletes instead of moving to the Trash, by the same rule
-/// a Clean by hand follows (`removal_for`).
-fn is_deleted_for_good(item: &CleanItem) -> bool {
-    removal_for(item, &[], DeleteMode::Permanent, None) == Removal::Delete
+/// a Clean by hand follows (`removal_for`). A category its tool prunes is no
+/// deletion of ours, so it stays.
+fn is_deleted_for_good(candidate: &StoredCandidate) -> bool {
+    candidate.tool.is_none()
+        && candidate.item.category_id != XCODE_PREVIEWS
+        && removal_for(&candidate.item, &[], DeleteMode::Permanent, None) == Removal::Delete
 }
 
 /// An app cache is rated Review, and the owner lets the schedule take it when
