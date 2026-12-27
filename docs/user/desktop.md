@@ -120,7 +120,11 @@ smaller window sizes.
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
-  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
+  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** (not in a release yet) starts Smart Clean's
+  confirmation with its **Also delete … for good** box ticked. That box deletes this Clean's files among old downloads, screenshots and Mail
+  attachments in place of moving them to the Trash; it names every one of them, holds for that Clean only, and touches nothing already
+  in the Trash. What else would go to the Trash still does: Xcode archives, saved offline data and any other
+  folder of yours, files whose name looks private, models and what no app claims ([tick](../../macos/Sources/Tiny/DeleteForGood.swift)). Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
   clean or another action runs. **Add to the total cleaned on tinysift.app** is on by default: after each Clean, a release
@@ -237,6 +241,8 @@ never moved. Tick an app and **Move to Trash…** moves everything it left,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
 
+**Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
+its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
 Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
 projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the

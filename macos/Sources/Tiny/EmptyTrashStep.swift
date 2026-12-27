@@ -17,6 +17,9 @@ enum EmptyTrashSwitch {
     nonisolated(unsafe) static var override: Bool?
 
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.emptyTrashStep) }
+
+    /// Whether an Empty Trash names what goes for good: with the step, and with the board's Trash tile, whose only words are that dialog's.
+    static var namesTrash: Bool { isOn || TrashTileSwitch.isOn }
 }
 
 /// What the Trash row's own scan read at the top of the Trash: core names the largest entries and counts the others.
