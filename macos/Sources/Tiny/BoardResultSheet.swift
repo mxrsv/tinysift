@@ -103,6 +103,7 @@ struct BoardResultSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
             figures
             if result.freeLine != nil || !result.notes.isEmpty { facts }
+            if let step = result.trashStep { trashStep(step) }
             if !result.stayed.isEmpty { stayed }
             if result.asksStar, let star { BoardStarInvite(model: star) }
         }
@@ -124,7 +125,7 @@ struct BoardResultSheetView: View {
                     Text(figure.text).font(.scaled(index == 0 ? .figure : .title, .title))
                         .foregroundStyle(index == 0 && result.leadIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
                     Text(figure.word).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
-                    if figure.kind == .moved, result.emptiesTrash {
+                    if figure.kind == .moved, result.emptiesTrash, result.trashStep == nil {
                         BoardSheetButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
                             .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
                     }
@@ -134,6 +135,25 @@ struct BoardResultSheetView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(result.spokenFigures)
+    }
+
+    /// What moved to the Trash still takes its space: the one step that frees it (spec 2026-12-24-empty-trash-step).
+    private func trashStep(_ text: String) -> some View {
+        HStack(spacing: Theme.Space.s4) {
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                Text(BoardResult.stepTitle).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s3)
+            BoardActionButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
+                .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s3)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
     }
 
     /// Free now, then Done's facts in its words: why core stopped the run, a removal a tool finishes later, macOS holding space.
