@@ -12,8 +12,6 @@ struct ConfirmationCopy: Equatable {
     var detail: String?
     /// Paths listed under the message, each with its file's icon, cut in the middle (Duplicates' keepers, R8).
     var paths: [String] = []
-    /// `paths` show by name alone, when they all sit in the one place the message names (Empty Trash).
-    var showsNames = false
     /// The line after `paths` when more were left out: `and 13 more`.
     var pathsMore: String?
     /// A quiet line under the list.
@@ -22,6 +20,10 @@ struct ConfirmationCopy: Equatable {
     var rows: [Row] = []
     /// An orange line under `rows`: what nothing brings back.
     var warning: String?
+    /// What goes, in boxes that each have a total (Empty Trash: what was there before the clean, and the rest).
+    var sections: [Section] = []
+    /// The Trash's folder: a quiet button over Cancel closes the dialog and opens it in Finder, so an item can be put back first.
+    var trashFolder: String?
 
     struct Row: Equatable, Identifiable {
         let id: String
@@ -33,6 +35,70 @@ struct ConfirmationCopy: Equatable {
         var warns = false
         /// Show in Trash in place of `trailing`: where the item is.
         var reveal: String?
+    }
+
+    struct Section: Equatable, Identifiable {
+        struct Item: Equatable, Identifiable {
+            let path: String
+            let bytes: UInt64
+            var caption: String?
+            var id: String { path }
+            var name: String { (path as NSString).lastPathComponent }
+        }
+
+        var title: String
+        var amount: String
+        /// The title and the total are the warning.
+        var warns = false
+        /// Every item in the box and what they hold, named or not.
+        var count: UInt64
+        var bytes: UInt64
+        /// The items with a name, largest first; `limit` of them show.
+        var items: [Item] = []
+        var limit = 4
+        /// Items share blocks, so what the unnamed ones hold by themselves is not known: their line has a count and no size.
+        var sharesBlocks = false
+        /// Something in the box could not be read: the unnamed items' size is a floor.
+        var isFloor = false
+        /// An orange last line.
+        var caution: String?
+        var id: String { title }
+
+        var shown: [Item] { Array(items.prefix(limit)) }
+
+        /// The items without a line of their own: `and 4 more`, or `3 items` when none has one.
+        var rest: (text: String, bytes: UInt64)? {
+            let left = count > UInt64(shown.count) ? count - UInt64(shown.count) : 0
+            guard left > 0 else { return nil }
+            let named = shown.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            return (shown.isEmpty ? CleanCopy.items(Int(left)) : "and \(left) more", bytes > named ? bytes - named : 0)
+        }
+
+        /// An item's size. Which item could not be read is not known, so in such a box each is a floor, and none is said to hold nothing.
+        func size(of item: Item) -> String { sized(item.bytes) }
+
+        private func sized(_ bytes: UInt64) -> String { !isFloor ? CleanFigure.sizeText(bytes) : bytes > 0 ? "at least \(CleanFigure.sizeText(bytes))" : "" }
+
+        /// The box without `gone`, which are said elsewhere in the dialog: what is left, under `title`.
+        func without(_ gone: Set<String>, title: String) -> Section {
+            let removed = items.filter { gone.contains($0.path) }
+            guard !removed.isEmpty else { return self }
+            let held = removed.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            var left = self
+            left.title = title
+            left.items.removeAll { gone.contains($0.path) }
+            left.count -= UInt64(removed.count)
+            left.bytes = bytes > held ? bytes - held : 0
+            let size = sharesBlocks ? "" : left.sized(left.bytes)
+            left.amount = size.isEmpty ? CleanCopy.items(Int(left.count)) : size
+            return left
+        }
+
+        /// The size on that line; empty when it is not known.
+        var restAmount: String {
+            guard let rest, !sharesBlocks else { return "" }
+            return sized(rest.bytes)
+        }
     }
 }
 

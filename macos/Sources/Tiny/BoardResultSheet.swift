@@ -141,19 +141,31 @@ struct BoardResultSheetView: View {
     private func trashStep(_ text: String) -> some View {
         HStack(spacing: Theme.Space.s4) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(BoardResult.stepTitle).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
-                Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
+                Text(result.trashOlder?.title ?? BoardResult.stepTitle)
+                    .font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+                stepWords(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: Theme.Space.s3)
-            BoardActionButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
-                .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
+            if result.trashOlder == nil {
+                BoardActionButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
+                    .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
+            } else {
+                // Quiet: emptying takes more than this run put there, and the confirmation says what.
+                BoardSheetButton(title: BoardResult.reviewTrash, action: actions.emptyTrash)
+                    .disabled(blocked != nil).help(blocked ?? "See what the Trash holds, then empty it or not")
+            }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.vertical, Theme.Space.s3)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .contain)
+    }
+
+    private func stepWords(_ text: String) -> Text {
+        guard let older = result.trashOlder else { return Text(text) }
+        return Text("\(older.fromClean), \(Text(older.fromBefore).foregroundStyle(Theme.Look.Board.warning))")
     }
 
     /// Free now, then Done's facts in its words: why core stopped the run, a removal a tool finishes later, macOS holding space.
@@ -267,6 +279,13 @@ struct BoardStarInvite: View {
 /// The sheet on the window's state: Smart Clean's last run while its report stands. When the next scan drops the report, the sheet closes.
 struct BoardResultSheetHost: View {
     let state: AppState
+    /// Another app was in front, Finder with its Trash window perhaps: what the Trash held before the run is read again.
+    @State private var returns = 0
+
+    private struct TrashReading: Equatable {
+        let run: UUID?
+        let returns: Int
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -280,6 +299,8 @@ struct BoardResultSheetHost: View {
                 Color.clear.onAppear { state.boardDrop(.result) }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
+        .task(id: TrashReading(run: state.clean.reportRun, returns: returns)) { await state.readOlderTrash() }
     }
 
     private func close() { state.boardSheet = nil }

@@ -168,6 +168,23 @@ fn disk_capacity_is_none_or_consistent() {
     }
 }
 
+#[test]
+fn trash_older_fields_are_converted() {
+    let older = TrashOlder {
+        items: 2,
+        bytes: 7,
+        incomplete: true,
+    };
+    assert_eq!(
+        FfiTrashOlder::from(older),
+        FfiTrashOlder {
+            items: 2,
+            bytes: 7,
+            incomplete: true,
+        }
+    );
+}
+
 fn node(name: &str, seed: u64, children: Vec<SpaceNode>) -> SpaceNode {
     SpaceNode {
         name: name.into(),

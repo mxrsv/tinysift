@@ -29,6 +29,10 @@ struct ConfirmDialogCard: View {
     /// The most rows drawn at full height; a longer list scrolls in a frame that high.
     static let rowsShown = 5
     static let rowsHeight: CGFloat = 260
+    /// Over the boxes of `sections` there is room for less.
+    static let rowsShownOverSections = 2
+    static let rowsHeightOverSections: CGFloat = 140
+    static let openTrash = "Open Trash in Finder"
     /// A listed path's file icon (Duplicates' keepers, mock `fi(…, 16)`).
     static let pathIcon: CGFloat = 16
     let copy: ConfirmationCopy
@@ -37,8 +41,11 @@ struct ConfirmDialogCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog)
         VStack(spacing: 0) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
-            Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, Theme.Space.s3)
+            // The boxes need the room at the window's minimum height.
+            if copy.sections.isEmpty {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+            }
+            Text(copy.title).font(.scaled(.lead, .title, today: .bold, lookV2: false)).padding(.top, copy.sections.isEmpty ? Theme.Space.s3 : 0)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(copy.message).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s1)
                 .fixedSize(horizontal: false, vertical: true)
@@ -57,7 +64,7 @@ struct ConfirmDialogCard: View {
                         HStack(spacing: Theme.Space.s2) {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable()
                                 .frame(width: Self.pathIcon, height: Self.pathIcon).accessibilityHidden(true)
-                            Text(copy.showsNames ? (path as NSString).lastPathComponent : FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
+                            Text(FolderScopePath.display(path)).font(.scaled(.caption)).lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
                         }
                     }
                     if let more = copy.pathsMore {
@@ -69,6 +76,7 @@ struct ConfirmDialogCard: View {
                 .padding(.top, Theme.Space.s3)
             }
             if !copy.rows.isEmpty { rows.padding(.top, Theme.Space.s3) }
+            if !copy.sections.isEmpty { VStack(spacing: Theme.Space.s2) { ForEach(copy.sections, content: sectionBox) }.padding(.top, Theme.Space.s3) }
             if let warning = copy.warning {
                 Text(warning).font(.scaled(.caption)).foregroundStyle(Theme.warning.text).padding(.top, Theme.Space.s3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -77,15 +85,23 @@ struct ConfirmDialogCard: View {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).padding(.top, Theme.Space.s2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let folder = copy.trashFolder {
+                Button(Self.openTrash) {
+                    respond(.cancel)
+                    Finder.open(folder: folder)
+                }
+                .buttonStyle(DialogButtonStyle(tone: .quiet)).help("Cancel, and open the Trash to take an item out first")
+                .padding(.top, Theme.Space.s4)
+            }
             DialogButtonRow(spacing: Theme.Space.s2) {
                 Button(copy.cancelLabel) { respond(.cancel) }.buttonStyle(DialogButtonStyle(tone: .quiet))
                 Button(copy.confirmLabel) { respond(.confirm) }
                     .buttonStyle(DialogButtonStyle(tone: copy.isDestructive ? .destructive : .primary))
             }
-            .padding(.top, Theme.Space.s4)
+            .padding(.top, copy.trashFolder == nil ? Theme.Space.s4 : Theme.Space.s2)
         }
         .multilineTextAlignment(.center)
-        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty ? Self.width : Self.rowsWidth)
+        .padding(Theme.Space.s5).frame(width: copy.rows.isEmpty && copy.sections.isEmpty ? Self.width : Self.rowsWidth)
         // Out of look v2's scope (spec section 7): its controls stay glass on Liquid Glass.
         .environment(\.lookGlassControls, true)
         .lookSurface(.floating(.deep), in: shape)
@@ -101,14 +117,52 @@ struct ConfirmDialogCard: View {
             #if TINY_LOGIC_CHECKS
             rowList
             #else
-            if copy.rows.count > Self.rowsShown {
-                rowList.lookTableScroll(rows: copy.rows.count).frame(height: Self.rowsHeight)
+            let alone = copy.sections.isEmpty
+            if copy.rows.count > (alone ? Self.rowsShown : Self.rowsShownOverSections) {
+                rowList.lookTableScroll(rows: copy.rows.count).frame(height: alone ? Self.rowsHeight : Self.rowsHeightOverSections)
             } else {
                 rowList
             }
             #endif
         }
         .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
+    }
+
+    /// One box: its title and total, the largest items by name, and what the others add up to.
+    private func sectionBox(_ section: ConfirmationCopy.Section) -> some View {
+        let field = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            sectionLine(section.title, section.amount, ink: section.warns ? Theme.warning.text : Theme.text, strong: true)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(section.shown) { item in
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionLine(item.name, section.size(of: item), ink: Theme.text).help(item.path)
+                    if let caption = item.caption {
+                        Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let rest = section.rest { sectionLine(rest.text, section.restAmount, ink: Theme.textSecondary) }
+            if let caution = section.caution {
+                Text(verbatim: caution).font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, Theme.Space.s3).padding(.vertical, Theme.Space.s2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.Soft.field, in: field).overlay(field.strokeBorder(Theme.Hairline.border))
+    }
+
+    private func sectionLine(_ name: String, _ size: String, ink: Color, strong: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            Text(verbatim: name).font(strong ? .scaled(.caption, .value) : .scaled(.caption)).foregroundStyle(ink)
+                .lineLimit(1).truncationMode(.middle).mayCutOff()
+            Spacer(minLength: Theme.Space.s2)
+            Text(verbatim: size).font(strong ? .scaled(.caption, .value) : .scaled(.caption)).foregroundStyle(strong ? ink : Theme.textSecondary)
+                .numerals().lineLimit(1).fixedSize()
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var rowList: some View {
