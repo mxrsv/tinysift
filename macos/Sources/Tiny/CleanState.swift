@@ -139,7 +139,7 @@ final class CleanState {
     /// When the last run that was more than an Empty Trash began, which the next Empty Trash is compared with. One that failed keeps it, one
     /// that emptied the Trash ends it. An Empty Trash pressed on a folder's clean runs here and brings that clean's own.
     @ObservationIgnored var cleanBeforeTrash: Date?
-    /// Empty Trash read the Trash and found nothing in it (`EmptyTrashSwitch`).
+    /// Empty Trash read the Trash and found nothing in it.
     @ObservationIgnored var trashFoundEmpty: @MainActor () -> Void = {}
     /// Some tool still offers an Undo that puts back from the Trash.
     @ObservationIgnored var trashHoldsUndo: @MainActor () -> Bool = { false }
@@ -233,6 +233,10 @@ final class CleanState {
     /// Told what each finished run freed for good, as core measured it, and whether that is only an upper bound. The app hands it
     /// to `CleanStatsReporter`; everywhere else it does nothing.
     @ObservationIgnored var runFreed: @MainActor (_ bytes: UInt64, _ isUpperBound: Bool) -> Void = { _, _ in }
+    /// Told when a scan the person started finished, and when a Clean they confirmed removed something; a scheduled one tells neither, and
+    /// nor does emptying the Trash alone or the scan that is its step. The app hands both to `UsageSharing`; everywhere else they do nothing.
+    @ObservationIgnored var scanFinished: @MainActor () -> Void = {}
+    @ObservationIgnored var runRemoved: @MainActor () -> Void = {}
     /// Full Disk Access is on, so a scan may read other apps' containers without macOS asking the person. Set by `AppState` on the whole
     /// home's state; everywhere else none is read.
     @ObservationIgnored var readsContainers: @MainActor () -> Bool = { false }
@@ -572,6 +576,8 @@ final class CleanState {
                 scanCancelled = false
                 scanFailure = nil
                 lastScanRead = id
+                // Before `finish`, which may start a queued scan and with it a new `stepScan`.
+                if selecting, stepScan != id { scanFinished() }
                 finish(.ready)
             } catch {
                 guard operation == id else { return }
@@ -1002,6 +1008,8 @@ final class CleanState {
                     reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)
+                    let removed = report.deletedCount + report.movedCount + report.partlyRemovedCount > 0 || report.bytesFreed > 0 || report.bytesRequested > 0
+                    if removed, id != unattendedRun, preview.items.contains(where: { $0.categoryId != CleanCardsOperations.trashID }) { runRemoved() }
                     // Clears the run's ticks, so Last scan follows them (HC27) and never offers what the run took.
                     keepList(after: report, of: preview, scope: runScope, run: id)
                 }

@@ -143,6 +143,10 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
+    @ObservationIgnored var usage: UsageSharing?
+    /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
+    @ObservationIgnored var windowHeldHidden: () -> Bool = { false }
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -193,7 +197,7 @@ final class AppState {
             if boardSheet != nil { guidedGivesWay() }
         }
     }
-    /// The Trash tile's reading, and an Empty Trash pressed on it (`TrashTileSwitch`).
+    /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
     var boardFlight: BoardFlight?
@@ -204,7 +208,7 @@ final class AppState {
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
+    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
     var olderTrash: (run: UUID, older: FfiTrashOlder)?
@@ -293,6 +297,7 @@ final class AppState {
             reconcile()
             if visible && !oldValue {
                 acknowledgeAppsIfShown()
+                if !windowHeldHidden() { usageOpened() }
                 trash.read()
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
@@ -306,6 +311,7 @@ final class AppState {
             reconcile()
             if popoverOpen && !oldValue {
                 popoverVisit += 1
+                usageOpened()
             }
             watchLimitsForPopover()
         }
@@ -705,7 +711,7 @@ final class AppState {
         browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
-        if EmptyTrashSwitch.namesTrash { noTrashToEmpty() }
+        noTrashToEmpty()
     }
 
     /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:

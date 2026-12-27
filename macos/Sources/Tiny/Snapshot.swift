@@ -64,7 +64,7 @@ extension Main {
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardReady = "board-ready", boardFreed = "board-freed"
-        case boardTrashOff = "board-trash-off", boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
+        case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
              boardFlight = "board-flight"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
@@ -135,7 +135,7 @@ extension Main {
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report",
              boardApplicationsLeftovers = "board-applications-leftovers"
         // The onboarding cards over the board, and the Full Disk Access question in Smart Clean's sheet
-        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean",
+        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean", onboardingShare = "onboarding-share",
              onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
              onboardingAccessNote = "onboarding-access-note"
         case boardReviewAsk = "board-review-ask"

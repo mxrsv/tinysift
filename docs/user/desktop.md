@@ -62,7 +62,7 @@ smaller window sizes.
   On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style, readings and their order, the sidebar pages, the global shortcut, the update
-  rate, the network unit, the alerts, the agent switches, Clean's idle days and automatic scans to their defaults. Your
+  rate, the network unit, the alerts, the agent switches, Clean's idle days, **Delete your files for good too** and automatic scans to their defaults. Your
   Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
@@ -120,7 +120,7 @@ smaller window sizes.
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
-  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** (not in a release yet) starts Smart Clean's
+  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** starts Smart Clean's
   confirmation with its **Also delete … for good** box ticked. That box deletes this Clean's files among old downloads, screenshots and Mail
   attachments in place of moving them to the Trash; it names every one of them, holds for that Clean only, and touches nothing already
   in the Trash. What else would go to the Trash still does: Xcode archives, saved offline data and any other
@@ -160,7 +160,7 @@ the window's. Top to bottom:
 - **TinySift**, a search field and a gear that opens Settings. Typed text replaces the tiles and the list with matches, apps first and then
   lone processes; a result's **Details** opens it on CPU, and its **Quit** asks in the window first.
 - One dark strip of tiles in three rows:
-  - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet"; after a Clean, what it deleted for good over what is left. The tile opens Smart Clean's Review and
+  - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet"; after a Clean, what it freed or moved to the Trash. The tile opens Smart Clean's Review and
     never starts a scan.
   - **CPU** (share of the whole Mac and the busy cores), **Memory** (GB in use and their share) and **Disk** (free space,
     with a dot for every 2% used). CPU and Memory open their board popovers; Disk opens its sheet.
@@ -189,7 +189,11 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   group, one level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
-- **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
+- The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
+  Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
+  and Finder then empties it, other disks' Trash included. When a clean of 100 MB or more ends while the board is in view, dots fly from the cleaned tile to the
+  Disk for what was deleted and to the Trash for what was moved; with Reduce Motion on, only the figures change.
+- **CLEAN** holds **Smart Clean** and **Projects**, which opens its own sheet. The **Smart Clean** tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
@@ -203,8 +207,11 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
-  says what was freed, what moved to the Trash and what stayed. Until the next scan the tile then says what that clean deleted for good
-  (*13.7 GB freed*) over what is left to review; what moved to the Trash is not counted as freed. When the scan could not read some folders, both sheets say so, name the
+  says what was freed, what moved to the Trash and what stayed. What moved still takes up space, so a row offers **Empty Trash…**, or
+  **Review Trash…** when the Trash also held older items; the confirmation then puts those apart. Large Files, Duplicates, Projects,
+  Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. Until the next scan the tile
+  says what that clean deleted for good (*13.7 GB freed*) over what it left in the Trash or what is left to review; a clean that only moved
+  things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so, name the
   groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no

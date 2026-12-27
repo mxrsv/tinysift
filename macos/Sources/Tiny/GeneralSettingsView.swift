@@ -12,7 +12,7 @@ struct GeneralSettingsView: View {
 
     /// SW4: what returns to its default and what stays (`AppSettings.resetCopy`).
     static var resetCopy: ConfirmationCopy {
-        AppSettings.resetCopy(namesLook: LookMaterial.systemHasGlass, namesForGood: DeleteForGoodSwitch.isOn)
+        AppSettings.resetCopy(namesLook: LookMaterial.systemHasGlass)
     }
 
     var body: some View {
@@ -42,6 +42,7 @@ struct GeneralSettingsView: View {
                 }
             }
             SettingsGroup("Shortcut") { GlobalShortcutRow() }
+            if UsageSharingSwitch.isOn { SharingSettings() }
             SettingsGroup("Reset") {
                 SettingsRow(icon: .symbol("arrow.counterclockwise"), title: "Reset all settings") {
                     SettingsButton(title: "Reset…", action: confirmReset)

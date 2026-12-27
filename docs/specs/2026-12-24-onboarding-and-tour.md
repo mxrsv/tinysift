@@ -28,7 +28,7 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 - What a scan finds, what is ticked ahead, the confirmation, and every deletion route.
 - The scans of Large Files, Duplicates, Projects, Docker and Browsers: they already run in their sheets (D94).
 - A folder's Smart Clean, which already runs in the sheet (D103).
-- A "What's New" screen, a tour drawn over the board, and any setting inside the cards.
+- A "What's New" screen, a tour drawn over the board, and any setting inside the cards but anonymous usage ([usage-sharing](2026-12-26-usage-sharing.md)).
 - A third-party package, and TipKit: Apple's [TipKit page](https://developer.apple.com/documentation/tipkit) says not to use tips to guide people through an app.
 
 ## Decisions
@@ -36,7 +36,7 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
 | D1 | Smart Clean scans in one place, its sheet. | Pressing `Scan this Mac` on the tile opens the sheet and starts there; the question, the progress and the results show in it. No popover hangs from the tile for a scan. | AC1, AC2 |
-| D2 | Onboarding holds everything; no tour runs on the board (2026-12-24, after trying one; replaces the tour with an overlay and its steps at the tile and the sheet). | Four cards: welcome, scan, choose and clean, access. | AC4 |
+| D2 | Onboarding holds everything; no tour runs on the board (2026-12-24, after trying one; replaces the tour with an overlay and its steps at the tile and the sheet). | Four cards: welcome, scan, choose and clean, access. Amended 2026-12-26: a card that asks for anonymous usage stands before access, behind its own switch ([usage-sharing](2026-12-26-usage-sharing.md)). | AC4 |
 | D3 | Every card has a picture (kind B of the five shown), and the demos show how to clean. | The welcome shows the board; the scan card plays Smart Clean's tile from scanning to found; the clean card plays a pointer unticking a group, then resting on Clean; the access card shows the three steps. | AC8 |
 | D4 | The dots count the cards, no more (a row of dots on a single card confused the owner). | One dot a card shown. | AC4 |
 | D6 | The welcome says that nothing is deleted without the person's yes. | `Nothing is deleted until you confirm.` stands on the card. | AC8 |

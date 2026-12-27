@@ -133,6 +133,7 @@ import TinyEngine
             try await PermissionWarningsTests.run()
             try AppSettingsTests.run()
             try await CleanStatsReporterTests.run()
+            try await UsageSharingTests.run()
             try await GitHubStarTests.run()
             try await AgentToolSwitchTests.run()
             try SettingsSectionsTests.run()

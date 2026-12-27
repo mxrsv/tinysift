@@ -29,24 +29,15 @@ struct CleanSettingsView: View {
                     // Off deletes for good: the row says so before the switch is turned, not only the Review panel after.
                     note: clean.canChangeDeletionMode ? CleanCopy.trashesRebuiltNote : Self.busyReason)
                     .help(CleanCopy.trashesRebuiltReach)
-                if DeleteForGoodSwitch.isOn {
-                    SettingsSwitchRow(title: DeleteForGood.settingTitle, isOn: Binding(
-                        get: { settings.startsDeletingForGood }, set: { settings.startsDeletingForGood = $0 }),
-                        icon: .symbol("trash.slash"), note: DeleteForGood.settingNote)
-                }
+                SettingsSwitchRow(title: DeleteForGood.settingTitle, isOn: Binding(
+                    get: { settings.startsDeletingForGood }, set: { settings.startsDeletingForGood = $0 }),
+                    icon: .symbol("trash.slash"), note: DeleteForGood.settingNote)
                 keptPaths
             }
-            SettingsGroup("Sharing") {
-                SettingsSwitchRow(title: Self.cleanedTotalTitle, isOn: Binding(
-                    get: { settings.addsToCleanedTotal }, set: { settings.addsToCleanedTotal = $0 }),
-                    icon: .symbol("chart.bar"), note: Self.cleanedTotalNote)
-            }
+            // With usage sharing, everything the app sends stands in one group, on General (`SharingSettings`).
+            if !UsageSharingSwitch.isOn { SettingsGroup("Sharing") { CleanedTotalRow() } }
         }
     }
-
-    static let cleanedTotalTitle = "Add to the total cleaned on tinysift.app"
-    /// What `CleanStatsReporter` sends, and only that.
-    static let cleanedTotalNote = "After each Clean, TinySift sends how much space it freed, as one number, with no Mac ID, path or file name."
 
     private var keptPaths: some View {
         let count = clean.protection.rules.count
