@@ -55,7 +55,7 @@ import SwiftUI
         let board = Theme.Look.Board.self, glass = Theme.Look.Glass.self
         let blue = NSColor(hex: Theme.Look.actionHex), caption = NSColor(hex: board.neutralCaptionHex)
         try check(Theme.contrast(NSColor(board.action), blue) < 1.01, "the board's buttons take the app's one blue")
-        try check(Theme.contrast(.white, NSColor(board.action)) >= 4.5, "white on it reaches 4.5:1")
+        try check(Theme.contrast(NSColor(board.onAction), NSColor(board.action)) >= 4.5, "the words on it reach 4.5:1")
         try check(Theme.contrast(NSColor(board.action), NSColor(board.tile)) >= 3, "its ring stands 3:1 off a tile")
         // The brightest thing the window puts behind a sheet is Smart Clean's blue tile.
         let sheet = mix(NSColor(hex: glass.boardFloatingHex), over: blue, glass.boardFloatingShare)

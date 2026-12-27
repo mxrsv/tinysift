@@ -1023,6 +1023,8 @@ extension Theme.Look {
         static var action: Color { BoardGlassSwitch.isOn ? readyFill : actionInk }
         /// A link's words: System Blue, the lighter of the two, since the action blue as text reads under 4.5:1 on the board.
         static let actionInk = Color(nsColor: .systemBlue)
+        /// The words on `action`: with `BoardGlassSwitch` pure white, since `value` reads 4.4:1 on it (D296).
+        static var onAction: Color { BoardGlassSwitch.isOn ? Theme.Look.onFill : value }
         /// Smart Clean's tile while there is something to clean (D271): the app's own action blue, which holds white text at 4.76:1 where
         /// System Blue holds it at 4.0:1. Its focused rim is lighter than `focusRim`, which reads 2.3:1 on it.
         static let readyFill = Theme.Look.action

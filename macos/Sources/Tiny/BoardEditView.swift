@@ -304,7 +304,7 @@ struct BoardEditTopBar: View {
                        off: editor.beforeReset == nil && editor.arrangement == .standard ? BoardEditCopy.alreadyReset : nil) {
                     if editor.beforeReset == nil { editor.reset() } else { editor.undoReset() }
                 }
-                button("Done", ink: Theme.Look.Board.value, fill: Theme.Look.Board.action) { editor.done() }
+                button("Done", ink: Theme.Look.Board.onAction, fill: Theme.Look.Board.action) { editor.done() }
                     .padding(.trailing, Theme.Space.s4)
             }
             Text("Edit Board").font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)

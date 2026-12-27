@@ -123,13 +123,6 @@ final class AppSettings {
         }
     }
 
-    /// Whether a look is stored at all, by the welcome page, Settings or an upgrade (I2); `look` reads Default either way. Observed
-    /// with `look`, so the welcome page goes away the moment Settings stores one.
-    var lookIsStored: Bool {
-        access(keyPath: \.look)
-        return defaults.object(forKey: Key.look) != nil
-    }
-
     /// GN3: the key combination that shows or hides the popover from any app; `nil` (the default) is none. Stored as a key code and
     /// modifiers; a stored value without Command, Control or Option reads as none.
     var globalShortcut: KeyShortcut? {

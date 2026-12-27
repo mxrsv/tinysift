@@ -77,22 +77,25 @@ struct BoardSheetFrame<Content: View>: View {
 }
 
 /// A board sheet's own surface: the sheet's fill with its rim and the shadow cast upward, or the system's glass, which draws its own edge
-/// and shadow (D295).
+/// and shadow (D295). The look changes only what is behind and over the content, never its place in the view tree: a sheet stays open under
+/// Settings, and a new identity there would lose its scroll and its opened rows (D282).
 private struct BoardSheetSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.lookMaterial) private var material
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if material.drawsBoardGlass {
-            content.lookSurface(.board(.sheet), in: shape, clips: true)
-        } else {
-            content
-                .background(Theme.Look.Board.sheetFill, in: shape)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
-                .clipShape(shape)
-                .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
-        }
+    func body(content: Content) -> some View {
+        content
+            .clipShape(shape)
+            .background {
+                if material.drawsBoardGlass {
+                    Color.clear.lookSurface(.board(.sheet), in: shape)
+                } else {
+                    shape.fill(Theme.Look.Board.sheetFill)
+                        .background(.ultraThinMaterial, in: shape)
+                        .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
+                }
+            }
+            .overlay { if !material.drawsBoardGlass { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 
