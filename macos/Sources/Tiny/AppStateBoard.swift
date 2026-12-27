@@ -530,7 +530,7 @@ extension AppState {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
-        if TrashTileSwitch.isOn, clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
+        if clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
             return sayTrashFreed(report, place: nil)
         }
         guard boardFlight != nil, clean.reportRun == mark, let flight = boardFlightTask else { return showCleanEnd(mark) }
@@ -583,7 +583,7 @@ extension AppState {
 
     /// Reads what the Trash held before Smart Clean's last run, for its Result sheet. Only a run that moved something there has a use for it.
     func readOlderTrash() async {
-        guard EmptyTrashSwitch.isOn, let run = clean.reportRun, let report = clean.report, report.bytesMovedToTrash > 0,
+        guard let run = clean.reportRun, let report = clean.report, report.bytesMovedToTrash > 0,
               BoardResult.trashRun(report) == nil, let start = clean.runRecorder.current?.startedAt else { return }
         while let reading = olderTrashReading { _ = await reading.value }
         guard !Task.isCancelled else { return }

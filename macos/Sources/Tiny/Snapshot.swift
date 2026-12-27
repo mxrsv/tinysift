@@ -64,7 +64,7 @@ extension Main {
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardReady = "board-ready", boardFreed = "board-freed"
-        case boardTrashOff = "board-trash-off", boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
+        case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
              boardFlight = "board-flight"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"

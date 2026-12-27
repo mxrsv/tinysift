@@ -367,7 +367,7 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystem: BoardSystem {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading, trash: TrashTileSwitch.isOn ? BoardTrash.tile(trash.phase, press: trash.press) : nil)
+                    awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press))
     }
 
     fileprivate func boardTools(now: Date) -> BoardTools {
@@ -662,7 +662,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     }
 }
 
-/// CLEAN (D32, D151, D258): Projects, then Smart Clean. A Projects tile whose scan failed opens its reason under it (D150), as in TOOLS.
+/// CLEAN (D32, D151, D258): Smart Clean, then Projects (D273). A Projects tile whose scan failed opens its reason under it (D150), as in TOOLS.
 /// Smart Clean's tile carries one popover, under it with the board not dimmed (D27), the tile showing the selected
 /// ring: the first-scan Full Disk Access question, which `AppState.boardScanSmartClean` opens from the tile's `Scan this Mac` or another way
 /// in (the Review sheet's Scan Again, the reason's Scan Again), or a failed scan's reason, which its click opens. One popover, so the

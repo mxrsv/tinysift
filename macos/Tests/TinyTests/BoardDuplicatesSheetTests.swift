@@ -378,8 +378,6 @@ import TinyEngine
 
     /// An Undo that left a copy in the Trash says so; once this sheet empties the Trash that is no longer true, and its line ends.
     private static func anEmptiedTrashEndsWhatAnUndoLeftThere() async throws {
-        EmptyTrashSwitch.override = true
-        defer { EmptyTrashSwitch.override = nil }
         let rig = await make([group("a", "video", 900), group("b", "archive", 300)])
         defer { rig.cleanup() }
         let state = rig.state
@@ -436,14 +434,9 @@ import TinyEngine
             try check(!page.canUndo && line.actions.isEmpty && line.dismissable, "\(what): no Undo, no Empty Trash, a ×: \(line.actions)")
             try check(line.title == DuplicatesCopy.emptied(copies: 1, groups: 1) && line.detail?.hasPrefix("\(stays).bin: its 1 extra copy stayed") == true,
                       "\(what): what moved and what stayed keep standing: \(line)")
-            // Emptied from this sheet: the freed line does not take the place of what stayed; a release closes the line, as today.
-            EmptyTrashSwitch.override = true
-            defer { EmptyTrashSwitch.override = nil }
+            // Emptied from this sheet: the freed line does not take the place of what stayed.
             page.trashEmptiedHere()
             try check(result(page) == line, "\(what): what stayed is still said")
-            EmptyTrashSwitch.override = false
-            page.trashEmptiedHere()
-            try check(result(page) == nil, "\(what): with the switch off the line closes")
         }
 
         await app.duplicates.scan()?.value

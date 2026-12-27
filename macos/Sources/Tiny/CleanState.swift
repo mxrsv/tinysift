@@ -139,7 +139,7 @@ final class CleanState {
     /// When the last run that was more than an Empty Trash began, which the next Empty Trash is compared with. One that failed keeps it, one
     /// that emptied the Trash ends it. An Empty Trash pressed on a folder's clean runs here and brings that clean's own.
     @ObservationIgnored var cleanBeforeTrash: Date?
-    /// Empty Trash read the Trash and found nothing in it (`EmptyTrashSwitch`).
+    /// Empty Trash read the Trash and found nothing in it.
     @ObservationIgnored var trashFoundEmpty: @MainActor () -> Void = {}
     /// Some tool still offers an Undo that puts back from the Trash.
     @ObservationIgnored var trashHoldsUndo: @MainActor () -> Bool = { false }
