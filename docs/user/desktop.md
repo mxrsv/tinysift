@@ -85,7 +85,9 @@ smaller window sizes.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
-  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)).
+  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)). In development and canary builds only, Search
+  also takes everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
+  Clean, and an app that is not running or a setting is found by name. Return opens the place; Search itself changes nothing.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
@@ -194,9 +196,13 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
-  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
+  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
-  confirmation appears cancels that Clean. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
+  install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
+  Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
+  versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)

@@ -17,7 +17,10 @@ import TinyEngine
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
         try aMeasurementFromBeforeTheCleanSaysSo()
-        print("PASS: 11 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean)")
+        try aGroupLeadsToItsTools()
+        try anAppRowOffersItsUninstall()
+        try await aToolOpensInPlaceAndBackReturns()
+        print("PASS: 14 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean, a group's tools, an app row's uninstall, a tool in place with Back)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -244,6 +247,109 @@ import TinyEngine
         hour.append(DiskSample(at: now, free: 61_100_000_000, total: 494_400_000_000))
         try check(BoardDiskSheet.change(hour) == "Last hour: no change", "one hour reads in words: \(BoardDiskSheet.change(hour) ?? "nil")")
         try check(BoardDiskSheet.change(DiskRecord()) == nil, "no samples, no line")
+    }
+
+    /// D283: each group names the tools that clean what it holds, macOS says there is nothing to clean, the other groups and levels have no
+    /// line, and with the switch off none does.
+    private static func aGroupLeadsToItsTools() throws {
+        defer { DiskToolsSwitch.override = nil }
+        DiskToolsSwitch.override = false
+        try check(BoardDiskSheet(inputs: inputs(), level: .group(.documents), apps: apps).toolLine == nil, "off for release")
+        DiskToolsSwitch.override = true
+        func line(_ level: BoardDiskSheet.Level) -> BoardDiskSheet.ToolLine? { BoardDiskSheet(inputs: inputs(), level: level, apps: apps).toolLine }
+        try check(line(.group(.documents))?.tools == [.largeFiles, .duplicates, .projects], "Documents: \(String(describing: line(.group(.documents))))")
+        try check(line(.group(.developer))?.tools == [.smartClean], "Developer leads to Smart Clean")
+        try check(line(.group(.macOs)) == BoardDiskSheet.ToolLine(title: "macOS needs this space. There is nothing to clean here."), "macOS has no tool")
+        for level: BoardDiskSheet.Level in [.disk, .notMeasured, .group(.iCloudDrive), .group(.otherUsers), .group(.systemData)] {
+            try check(line(level) == nil, "no line at \(level)")
+        }
+        try check(line(.group(.applications)) == BoardDiskSheet.ToolLine(title: "Remove apps you don’t use", tools: [.applications]),
+                  "no invented count before the names are in")
+        var one = inputs()
+        one.installed = BoardDiskSheet.Installed([app("/Applications/Cursor.app")])
+        try check(BoardDiskSheet(inputs: one, level: .group(.applications), apps: apps).toolLine?.detail == "1 app on this Mac", "the count, once known")
+    }
+
+    private static func app(_ path: String, blocked: String? = nil) -> FfiInstalledApp {
+        FfiInstalledApp(appId: path, name: path, bundleId: nil, path: path, sizeBytes: 0, lastUsedDays: nil, blockedReason: blocked)
+    }
+
+    /// D283: only an app bundle in Applications has `Uninstall…`; a listed app TinySift will not uninstall says why, one that is not listed
+    /// has none.
+    private static func anAppRowOffersItsUninstall() throws {
+        defer { DiskToolsSwitch.override = nil }
+        let bundles = ["Cursor", "Safari", "Ghost"].enumerated().map { index, name in
+            FfiDiskItem(name: name, path: "/Applications/\(name).app", bytes: UInt64(9 - index) * 1_000_000_000, kind: .app)
+        }
+        let folder = FfiDiskItem(name: "/Applications/Utilities", path: "/Applications/Utilities", bytes: 1_000_000_000, kind: .folder)
+        let container = FfiDiskItem(name: "com.example.Cursor", path: "/Users/alice/Library/Containers/com.example.Cursor", bytes: 1_000_000_000,
+                                    kind: .container)
+        let report = FfiDiskBreakdown(
+            containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000,
+            measuredBytes: 300_000_000_000, notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+            groups: [FfiDiskGroupReport(group: .applications, bytes: 28_000_000_000, items: bundles + [folder], smallerCount: 3, smallerBytes: 1_000_000_000),
+                     FfiDiskGroupReport(group: .systemData, bytes: 1_000_000_000, items: [container], smallerCount: 0, smallerBytes: 0)],
+            refused: [])
+        var read = inputs(report: report)
+        func rows(_ group: FfiDiskGroup) throws -> [BoardDiskSheet.Row] {
+            let resolves = LookDiskApps { _ in "/Applications/Cursor.app" }
+            guard case .rows(let rows) = BoardDiskSheet(inputs: read, level: .group(group), apps: resolves).body else { throw CheckFailure(message: "rows expected") }
+            return rows
+        }
+        DiskToolsSwitch.override = false
+        let off = try rows(.applications)
+        try check(off.allSatisfy { $0.uninstall == nil }, "off for release")
+        DiskToolsSwitch.override = true
+        let unread = try rows(.applications)
+        try check(unread.map { $0.uninstall?.ask.name } == ["Cursor", "Safari", "Ghost", nil, nil],
+                  "before the names are in, every bundle and no folder or smaller apps")
+        let containers = try rows(.systemData)
+        try check(containers.allSatisfy { $0.uninstall == nil }, "an app's container is not the app")
+        read.installed = BoardDiskSheet.Installed([app("/Applications/Cursor.app"),
+                                                   app("/Applications/Safari.app", blocked: "system app (com.apple.Safari) — refuse")])
+        let listed = try rows(.applications)
+        try check(listed[0].uninstall == BoardDiskSheet.Uninstall(ask: BoardUninstallAsk(path: "/Applications/Cursor.app", name: "Cursor"), held: nil),
+                  "a listed app: \(String(describing: listed[0].uninstall))")
+        try check(listed[1].uninstall?.held == "Part of macOS. TinySift never uninstalls it.", "a system app says why")
+        try check(listed[2].uninstall == nil, "an app the Applications sheet does not list")
+    }
+
+    /// D283, D154: a tool takes the disk sheet's place, which waits for Back; an uninstall ask goes when the Applications sheet does.
+    private static func aToolOpensInPlaceAndBackReturns() async throws {
+        let suite = "tinysift-board-disk-\(UUID().uuidString)"
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            try? FileManager.default.removeItem(at: markers)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let engine = FakeUninstallEngine(marker: InFlightMarker(directory: markers))
+        let state = AppState(storageEngine: FakeDiskEngine(), uninstallEngine: engine, markerDirectory: markers, cleanDefaults: UserDefaults(suiteName: suite)!)
+        let kinds: [BoardDiskSheet.Tool: BoardSheet.Kind] = [.applications: .applications, .largeFiles: .largeFiles, .duplicates: .duplicates,
+                                                             .projects: .projects, .smartClean: .review]
+        for tool in BoardDiskSheet.Tool.allCases {
+            state.openDiskSheet()
+            state.boardAfterDisk = BoardAfterDisk(run: UUID(), sheet: .result)
+            state.boardOpenTool(tool)
+            try check(state.boardSheet?.kind == kinds[tool] && state.boardTrail == [.disk] && state.boardUninstallAsk == nil, "\(tool) in the disk sheet's place")
+            try check(state.boardAfterDisk == nil, "a result that waited behind the disk sheet does not open later over something else")
+            state.boardBack()
+            try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "Back from \(tool)")
+        }
+        let ask = BoardUninstallAsk(path: "/Applications/Cursor.app", name: "Cursor")
+        state.boardUninstall(ask)
+        try check(state.boardSheet == .applications && state.boardTrail == [.disk] && state.boardUninstallAsk == ask, "Uninstall… carries the app")
+        state.boardBack()
+        try check(state.boardUninstallAsk == nil, "Back before the names are in drops the ask")
+
+        await state.uninstall.list()?.value
+        guard let discord = state.uninstall.apps.first else { throw CheckFailure(message: "no app") }
+        await state.uninstall.openReview(discord)?.value
+        guard state.uninstall.requestMove() != nil, let id = state.uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        await state.uninstall.finishConfirmation(true, previewId: id)?.value
+        try check(state.uninstall.phase == .finished, "a fake run ended with no sheet to show it")
+        state.openDiskSheet()
+        state.boardUninstall(ask)
+        try check(state.boardSheet == .applications && state.boardUninstallAsk == nil, "its result is shown first, so no ask is kept")
     }
 
     /// While measuring the walk's count shows, the button is Stop, and the sheet stays at the disk.

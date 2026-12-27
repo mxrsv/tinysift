@@ -6,6 +6,7 @@ import SwiftUI
 /// Quit and Force Quit show `ConfirmDialog` before anything is sent (SR5, PO5). It exists only while search is on and open.
 struct SearchModal: View {
     let state: AppState
+    @Environment(\.openSettings) private var openSettings
     @State private var query = ""
     @State private var selection = SearchSelection()
     /// The Quit this modal asked for, held until its confirmation answers: confirmed closes the modal, cancelled returns to it.
@@ -33,6 +34,7 @@ struct SearchModal: View {
         selection.actionsOpen = false
         if SearchActionRunner.perform(action, on: item, state: state) {
             state.closeSearch()
+            if action == .openSettings { state.showSettings { openSettings() } }
         } else {
             asked = state.actions.pending?.id
         }
@@ -52,7 +54,7 @@ struct SearchModal: View {
             let actions = chosen.actions
             run(selection.actionsOpen ? actions[min(selection.actionIndex, actions.count - 1)] : actions[0], on: chosen)
         case .commandK:
-            selection.toggleActions(hasResult: chosen != nil)
+            selection.toggleActions(hasResult: chosen?.offersActions ?? false)
         case .escape:
             if selection.escape() { state.closeSearch() }
         }

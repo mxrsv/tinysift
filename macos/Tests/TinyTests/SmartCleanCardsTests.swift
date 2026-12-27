@@ -17,8 +17,8 @@ import TinyEngine
         T.candidate(id, risk: risk, size: size, path: path)
     }
 
-    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; Old Agent Versions holds an old Codex version
-    /// (unselected) and an old agent release (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
+    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; Old Agent Versions holds an installer's backup
+    /// (Review, unselected) and an old release (Safe, selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
     /// cache is report only.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -26,8 +26,8 @@ import TinyEngine
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
-            T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
+            T.category("agent-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review), item("ar-1", 50, "/h/agent-releases")],
+                       comesBack: .redownload),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),

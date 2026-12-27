@@ -46,7 +46,8 @@ enum SceneSurface: Equatable {
 
     /// Every scene's surface, keyed by its `--snapshot` name.
     static let byScene: [String: SceneSurface] = table([
-                                                                                                                        (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none"]),
+                                                                                                                        (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none",
+                                         "search-words", "search-installed", "search-setting"]),
                         (.view("PermissionGuideView"), ["permissions-fda", "permissions-fda-observed", "permissions-fda-reopen",
                                                         "permissions-finder"]),
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
@@ -94,7 +95,7 @@ enum SceneSurface: Equatable {
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
-                                       "board-disk-held", "board-disk-after-clean"]),
+                                       "board-disk-held", "board-disk-after-clean", "board-disk-applications", "board-disk-macos"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
@@ -107,7 +108,7 @@ enum SceneSurface: Equatable {
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
-                                             "board-large-files-from-disk"]),
+                                             "board-large-files-from-disk", "board-large-files-emptied"]),
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),
         (.view("BoardDuplicatesSheetView"), ["board-duplicates", "board-duplicates-moved", "board-duplicates-skipped", "board-duplicates-family",
                                              "board-duplicates-more", "board-duplicates-never", "board-duplicates-scanning", "board-duplicates-none",
@@ -140,7 +141,7 @@ enum SceneSurface: Equatable {
         (.view("BoardProcessesLevelView"), ["board-processes-detail", "board-processes-detail-memory", "board-processes-session",
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
-        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-worst",
+        (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
                                           "board-result-stayed-open", "board-result-unread"]),
     ])
 
