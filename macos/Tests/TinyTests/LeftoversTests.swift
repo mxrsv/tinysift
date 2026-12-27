@@ -2,8 +2,8 @@ import Foundation
 import TinyEngine
 
 /// The Applications sheet's Leftovers list (`LeftoversState`, `LeftoversCopy`): containers are read only with Full Disk Access and again
-/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the list exists
-/// only behind its switch, a running scan holds the writes elsewhere, and a row's words. A move runs once, only for ticked apps of the confirmed list.
+/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the sheet
+/// offers the list and counts it, a running scan holds the writes elsewhere, and a row's words. A move runs once, only for ticked apps of the confirmed list.
 @MainActor enum LeftoversTests {
     static func run() async throws {
         try await containersWaitForFullDiskAccess()
@@ -22,7 +22,7 @@ import TinyEngine
         try await aSheetThatGoesDuringAMoveLosesNothing()
         try await aHeldAnswerSaysWhy()
         try theWordsOfAMove()
-        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
+        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the segments and their counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
     }
 
     private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", name: nil, paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,

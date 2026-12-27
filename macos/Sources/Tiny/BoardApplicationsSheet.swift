@@ -61,7 +61,7 @@ final class BoardApplicationsSheet {
         return "\(count) \(count == 1 ? "app" : "apps")"
     }
 
-    /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
+    /// The segment picked.
     var segment = Segment.installed
     var query = ""
     var sort = AppsTableSort()

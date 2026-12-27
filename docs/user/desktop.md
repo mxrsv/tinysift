@@ -237,9 +237,9 @@ Browsers and Docker can scan while Homebrew updates apps ([rules](../../macos/So
 Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
 be in use, with the reason: other apps of the same maker are installed, or only a folder's name is known. Those can be opened in Finder,
-never moved. Tick an app and **Move to Trash…** moves everything it left,
+never moved. Tick an app and **Move to Trash…** moves the files found for it,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
-only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
+only with Full Disk Access, and without it nothing can be moved. Folders that apps share (group containers) are left out. An app on a drive that is not connected can be listed too.
 
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
@@ -281,7 +281,7 @@ are separate entries in System Settings.
 
 ## If TinySift stops mid-action
 
-If TinySift quits or crashes while a Quit, Force Quit, Clean or uninstall is running, the next
+If TinySift quits or crashes while a Quit, Force Quit, Clean, uninstall or Leftovers move is running, the next
 launch shows a notice that the result is unknown. Check the target or the Trash yourself;
 TinySift never repeats an action on its own.
 

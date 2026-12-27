@@ -165,8 +165,8 @@ Things that are not obvious from reading one file.
   [`clean_smoke.rs`](../../crates/tiny/tests/clean_smoke.rs) is limited to those.
 - **The dry-run smoke test is slow on a populated home folder**: it walks every
   category on the real disk ([smoke test](../../crates/tiny/tests/clean_smoke.rs)).
-- **The first Finder action prompts for Automation access**: a CLI move, an uninstall move or the
-  app's Empty Trash. After a denial the CLI fails every path and carries on; uninstall recognises
+- **The first Finder action prompts for Automation access**: a CLI move, an uninstall or Leftovers
+  move or the app's Empty Trash. After a denial the CLI fails every path and carries on; uninstall recognises
   error -1743 and stops with `AutomationDenied`; Clean only fails its Trash row
   ([`finder_trash.rs`](../../crates/tiny-core/src/clean/finder_trash.rs)), since its moves never
   ask Finder ([`native_trash.rs`](../../crates/tiny-core/src/clean/native_trash.rs)). Grant access
