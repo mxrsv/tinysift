@@ -397,6 +397,7 @@ private struct GuidedPicture: View {
                 }
                 row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
+            .environment(\.boardBarLane, true)
             .padding(BoardLayout.stripGap)
             .background(Theme.Look.Board.window, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
             .fixedSize()

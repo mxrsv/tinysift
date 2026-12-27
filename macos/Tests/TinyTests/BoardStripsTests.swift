@@ -81,7 +81,7 @@ import TinyEngine
         let none = clean([])
         try check(none.smart.figure == some.smart.figure && none.smart.caption == BoardClean.nothingLeft && none.foundAmount == nil,
                   "nothing left says so: \(none.smart.caption ?? "nil")")
-        let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        let room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
         let smallest = BoardFigure.steps.last ?? .subfigure
         try check(BoardLayout.valueWidth("up to 987.6 GB freed", step: smallest) <= room, "the longest figure fits beside the arrow")
     }
@@ -164,7 +164,7 @@ import TinyEngine
                                  pills: ["xc": "Safe to clean"], now: now)
         try check(retired.foundBytes == 5_000_000_000, "rescan ignores kept cards outside the active catalogue: \(String(describing: retired.foundBytes))")
         // Every state's words fit the 2x tile beside the arrow, at worst at the smallest step (D258).
-        let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        let room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
         let smallest = BoardFigure.steps.last ?? .subfigure
         for words in [BoardClean.scanThisMac, BoardClean.nothing] {
             try check(BoardLayout.valueWidth(words, step: smallest) <= room, "\(words) fits beside the arrow: \(BoardLayout.valueWidth(words, step: smallest)) of \(room)")
@@ -466,7 +466,7 @@ import TinyEngine
         }
         let nothing = BoardClean(phase: .results, cards: [], lastScan: nil, pills: pills, cleanable: true, now: now).smart
         try check(!nothing.spoken.contains(BoardClean.reviewAndClean), "nor with Nothing to clean")
-        let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
+        let room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
         for mark in [CleanSizeMark.exact, .upTo, .both] {
             let figure = "\(CleanFigure.amount(987_600_000_000, mark: mark)) \(BoardClean.found)"
             let width = BoardLayout.valueWidth(figure, step: BoardFigure.steps.last ?? .subfigure)

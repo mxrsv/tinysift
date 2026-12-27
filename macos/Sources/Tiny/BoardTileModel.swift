@@ -264,8 +264,8 @@ enum BoardRingTone: Equatable, Sendable {
 }
 
 /// The machine's live tiles, with no scan (D13, D18, D258; spec "Tiles and their data"): the SYSTEM strip's CPU and Memory, 1x each, and the
-/// STORAGE strip's Disk, 2x beside the Trash (3x in the menu bar's popover, which has no Trash). Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
-/// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
+/// STORAGE strip's Disk, 3x beside the Trash (2x in the menu bar's popover, which has no Trash). Derived from the readings the window
+/// already holds, so a scene and a check feed the same derivation the window does. A reading not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent

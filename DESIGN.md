@@ -696,7 +696,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 ### Tiles
 
 - Every tile is 100 pt tall. More content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
-  widths include the 10 pt gaps they span).
+  widths include the 10 pt gaps they span). Smart Clean's alone is 240 pt on the board, so CLEAN fills its row (spec D295).
 - Tiles keep their width class and never stretch. A strip hugs its tiles, is centred in the window, and carries its
   label above its own left edge.
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
@@ -756,7 +756,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Once this session's scan found something, Smart Clean's caption reads `Review and clean · 2 days ago` beside its round arrow (the words
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
-  because the 2x tile has no room beside the arrow; release 0.17 B13).
+  because the tile has no room beside the arrow; release 0.17 B13).
 - `Board | Settings` stands in the middle of the top bar: the compact segmented control
   (30 pt), both steps one width. Settings' sections are a list of 34 pt rows beside the page, the picked one filled and semibold; the list
   and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-general`).
@@ -774,7 +774,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Smart Clean scans in its sheet, and its tile shows the same scan: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
-  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the board's tile `Xcode · 21 of 54`, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; every strip of the
   board, and a menu bar row that can show one, keeps that 8 pt lane under every value, so a row shares one baseline and never moves when a

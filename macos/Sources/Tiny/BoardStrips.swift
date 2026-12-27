@@ -5,7 +5,7 @@ import Foundation
 // derivation the window does. Every figure is one the code already produces, in its unit; no figure yet is a state, never a number.
 //
 // Public API
-//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean 2x: the found total, its bar and its arrow
+//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean, 240 pt: the found total, its bar and its arrow
 //   BoardTools(...)                                  Projects, Large Files, Duplicates, Docker, Browsers: CLEAN's tiles with a scan of their own
 //   BoardApps(installed:updates:loginItemsOn:)       Applications 2x, Login Items 1x
 //   BoardAgents(limits:sessions:)                    each tool account's limit 2x, then the sessions as one tile
@@ -204,7 +204,7 @@ struct BoardClean: Equatable {
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
-        // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it at 2x. A scan kept
+        // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
@@ -256,7 +256,7 @@ struct BoardClean: Equatable {
         return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
     }
 
-    /// `Xcode · 21 of 54`: the place and the count without their words, for the 2x tile, whose Stop and bar already say it scans.
+    /// `Xcode · 21 of 54`: the place and the count without their words, for the board's tile, whose Stop and bar already say it scans.
     static func scanningPlace(_ scan: SmartCleanScanLine?) -> String? {
         guard let scan, let place = scan.place else { return nil }
         return "\(place) · \(scan.completed) of \(scan.total)"
