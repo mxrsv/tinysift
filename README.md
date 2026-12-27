@@ -14,7 +14,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
 [![CI](https://img.shields.io/github/actions/workflow/status/mxrsv/tinysift/ci.yml?branch=main&label=CI)](https://github.com/mxrsv/tinysift/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![macOS 14+ on Apple silicon](https://img.shields.io/badge/macOS_14+-Apple_silicon-black?logo=apple)](https://tinysift.app)
+[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app)
 
 [Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
 
@@ -33,8 +33,8 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 | **First run** | Open TinySift, then grant Full Disk Access ([desktop guide](docs/user/desktop.md#permissions)) | `sift clean --dry-run` lists what it would clean and changes nothing |
 | **License** | Free & open source ([GPL-3.0-only](LICENSE)) | Free & open source ([GPL-3.0-only](LICENSE)) |
 
-Both need Apple silicon and macOS 14 or later. Every download is Developer ID signed and
-notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
+Both need macOS 14 or later. The app runs on Apple silicon and Intel Macs, the command line on
+Apple silicon only. Every download is Developer ID signed and notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
 DMG from [tinysift.app](https://tinysift.app) or the
 [Releases page](https://github.com/mxrsv/tinysift/releases).
 
@@ -162,7 +162,7 @@ prints the help as before.
 - **[DevCleaner for Xcode](https://github.com/vashpan/xcode-dev-cleaner)** cleans Xcode only.
   TinySift also covers `node_modules`, npm, pnpm, cargo, logs and app leftovers.
 
-TinySift runs only on Apple silicon with macOS 14 or later. It does not remove malware or tune
+The TinySift app needs macOS 14 or later, on Apple silicon or Intel. It does not remove malware or tune
 system settings.
 
 ## Contributing
