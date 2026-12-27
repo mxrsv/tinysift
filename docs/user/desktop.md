@@ -160,7 +160,7 @@ the window's. Top to bottom:
 - **TinySift**, a search field and a gear that opens Settings. Typed text replaces the tiles and the list with matches, apps first and then
   lone processes; a result's **Details** opens it on CPU, and its **Quit** asks in the window first.
 - One dark strip of tiles in three rows:
-  - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet". The tile opens Smart Clean's Review and
+  - **Smart Clean**: what the last scan found and how old it is, or "No cleanup scan yet"; after a Clean, what it deleted for good over what is left. The tile opens Smart Clean's Review and
     never starts a scan.
   - **CPU** (share of the whole Mac and the busy cores), **Memory** (GB in use and their share) and **Disk** (free space,
     with a dot for every 2% used). CPU and Memory open their board popovers; Disk opens its sheet.
