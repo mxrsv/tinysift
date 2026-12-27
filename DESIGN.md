@@ -379,6 +379,20 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light-blue one, worst 5th percentile behind the mark: muted text (`ink3`) 6.7, 6.9 and 4.5:1 on the shell, 6.3, 7.6
   and 6.1:1 on the panel, 5.9, 6.5 and 5.4:1 on a card; `memory`, the dimmest data bar, 3.6, 3.8 and 3.2:1 on a card. With the
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
+- **The board on Liquid Glass (owner, 2026-12-27, spec D295, D296), behind `boardGlass`.** Automatic from macOS 26 on until the person
+  picks Solid. The board's surfaces are `lookSurface(.board(…))`, solid in the other look:
+
+  | Role | Solid | Liquid Glass |
+  | --- | --- | --- |
+  | `window` | `Board.window` | a standard material behind the window under `Glass.boardWindow` (80%), never Liquid Glass: it is the app's background |
+  | `strip` | `Board.strip` with its shadow | `Glass.boardStrip` (black 26%), no shadow |
+  | tile | `Board.tile` | the same solid tile: it is content |
+  | top bar's tabs, `…`, Reset Board | their quiet fill | the system's glass (`lookGlassControls`) |
+  | `sheet`, `popover` | 96% fill, rim, shadow | the system's glass under `Glass.boardFloating` (72%); a sheet floats 8 pt above the foot, round on every corner |
+  | `inset`, a sheet's own buttons | their fill | a shade or the same fill: no glass on glass |
+
+  With the same switch, in both looks, the board has one blue, `Theme.Look.action`; System Blue is left to a link's words
+  (`Board.actionInk`), and `label` and `caption` are neutral grays.
 - **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, Overview's card dashboard is built behind a switch in development builds; other pages are not).** The owner adopted the card rules of the landing's hero illustration A
   (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
   replace the outline card below once a page is rebuilt; until then the app's code still draws the outline. Overview is the first rebuilt page: `LookOverviewDashboard` draws it as the card dashboard (Monitor, Smart Clean, Disk map, Caches and tools, Your files, Startup disk, Agent sessions) in every build. The dashboard is one column under 600 pt of content width; its content stops at the chart pages' 1100 pt cap in today's landscape window, and at the width of a 1120 pt window once the portrait size policy is on (full screen and zoom centre it).
@@ -677,7 +691,7 @@ Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green)
 
 The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
 
-- **Exception (owner, 2026-12-13, spec D40):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
+- **Exception (owner, 2026-12-13, spec D40; gone with `boardGlass`, whose blue holds 4.76:1, spec D296):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
   buttons do. The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - A kept figure (D35, D38) is text, not disabled: it dims to `Board.dimmedFigure` (0.52, 4.7:1 on the tile), not a disabled

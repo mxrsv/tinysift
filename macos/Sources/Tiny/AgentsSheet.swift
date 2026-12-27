@@ -211,7 +211,7 @@ struct AgentsSheetView: View {
         }
         .padding(.horizontal, BoardLayout.stripPadding)
         .padding(.vertical, Theme.Space.s4)
-        .background(Theme.Look.Board.sheet, in: shape)
+        .lookSurface(.board(.inset), in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
     }
 
@@ -470,7 +470,7 @@ struct AgentsLimitPopover: View {
         .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 

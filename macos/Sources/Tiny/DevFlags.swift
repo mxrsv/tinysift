@@ -40,6 +40,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// The board on Liquid Glass, picked on its own from macOS 26 on, in one blue (`BoardGlassSwitch`).
+    case boardGlass = "TinyDevBoardGlass"
 
     var id: String { rawValue }
 
@@ -63,6 +65,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
+        case .boardGlass: "Liquid Glass Board"
         }
     }
 }

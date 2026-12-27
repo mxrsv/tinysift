@@ -49,7 +49,7 @@ struct BoardReasonPopoverView: View {
         }
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 

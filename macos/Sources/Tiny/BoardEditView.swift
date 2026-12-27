@@ -77,8 +77,7 @@ private struct BoardEditStrip: View {
             // The insertion line stands in a gap and takes no room: the strip reflows on the drop.
             .overlay(alignment: .topLeading) { insertionLine(shown) }
             .padding(BoardLayout.stripPadding)
-            .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
-            .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
+            .boardStripSurface()
         }
         .fixedSize()
         .zIndex(dragging ? 1 : 0)
@@ -301,6 +300,7 @@ struct BoardEditTopBar: View {
                 // The board's quiet button face beside Done's blue, so its edge sits a gap from Done's as the chip's does from `…`. It is off,
                 // never a press that does nothing, while the board is already in its first order.
                 button(editor.beforeReset == nil ? "Reset Board" : "Undo Reset", ink: Theme.Look.Board.value, fill: Theme.Look.Board.button,
+                       quiet: true,
                        off: editor.beforeReset == nil && editor.arrangement == .standard ? BoardEditCopy.alreadyReset : nil) {
                     if editor.beforeReset == nil { editor.reset() } else { editor.undoReset() }
                 }
@@ -317,11 +317,12 @@ struct BoardEditTopBar: View {
         .background(MenuShortcut(key: .return, modifiers: [], disabled: !editor.keyboardFocus.isEmpty) { editor.done() })
     }
 
-    @ViewBuilder private func button(_ title: String, ink: Color, fill: Color?, off: String? = nil, act: @escaping () -> Void) -> some View {
+    @ViewBuilder private func button(_ title: String, ink: Color, fill: Color?, quiet: Bool = false, off: String? = nil,
+                                     act: @escaping () -> Void) -> some View {
         let face = Text(title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
             .padding(.horizontal, Theme.Space.s4)
             .frame(height: LookToolbarLayout.control)
-            .background(fill ?? .clear, in: Capsule())
+            .modifier(BoardBarButtonFace(fill: fill, quiet: quiet))
         if let off {
             face.foregroundStyle(Theme.Look.Board.caption).opacity(Theme.Look.Board.dimmed)
                 .help(off)
@@ -336,6 +337,21 @@ struct BoardEditTopBar: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isButton)
+        }
+    }
+}
+
+/// A top bar button's face: its fill, or for the quiet one the bar's glass (D295); Done keeps its solid blue, as every primary button.
+private struct BoardBarButtonFace: ViewModifier {
+    let fill: Color?
+    let quiet: Bool
+    @Environment(\.lookMaterial) private var material
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if quiet, material.drawsBoardGlass {
+            content.lookSurface(.control(.quiet), in: Capsule()).environment(\.lookGlassControls, true)
+        } else {
+            content.background(fill ?? .clear, in: Capsule())
         }
     }
 }

@@ -544,8 +544,7 @@ struct BoardStrip<Tiles: View>: View {
             }
             HStack(alignment: .top, spacing: BoardLayout.gap) { tiles }
                 .padding(BoardLayout.stripPadding)
-                .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
-                .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
+                .boardStripSurface()
         }
         .fixedSize()
         .accessibilityElement(children: .contain)
