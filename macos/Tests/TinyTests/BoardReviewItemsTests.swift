@@ -106,12 +106,6 @@ import TinyEngine
         GroupReasonsSwitch.override = true
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
         try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
-        let idle = try require(entries.first { $0.card.id == CleanCatalog.projectOutputID }?.card, "Project Output")
-        try check(CleanCopy.afterCleaning(idle, categories: [environment]) == CleanCopy.afterVirtualenvs, "nor in an idle project, where the pill cannot say it")
-        let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", evidence: [.lastActivity(at: 0)])])
-        try check(CleanCopy.afterCleaning(idle, categories: [environment, packages]) == nil, "beside what a build restores the pill stands alone")
-        let unlisted = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker, .hardToRestore])])
-        try check(CleanCopy.afterCleaning(idle, categories: [unlisted]) == nil, "as beside one with no package list: the pill says it is hard to get back")
         let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
         try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
         for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),
@@ -126,6 +120,35 @@ import TinyEngine
             defer { end() }
             let recent = try items(CleanCatalog.recentProjectsID, in: projects)
             try check(recent.after == line, "an environment is named only in the group that holds it: \(recent.after ?? "nil")")
+        }
+        try await projectOutputsLineGoesByItsPill()
+    }
+
+    /// Project Output has the line only while its pill reads `Review first`: both leave out what the person keeps.
+    private static func projectOutputsLineGoesByItsPill() async throws {
+        let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", path: "/u/w/web/node_modules", evidence: [.lastActivity(at: 0)])],
+                                  comesBack: .rebuild(command: "npm install"))
+        let listed = T.candidate("api", path: "/u/w/api/.venv", evidence: [.venvMarker, .lastActivity(at: 0)])
+        let unlisted = T.candidate("lab", risk: .review, path: "/u/w/lab/venv", evidence: [.venvMarker, .idleProject, .hardToRestore])
+        let environments = { (items: [FfiCleanCandidate]) in
+            T.category("python-caches", risk: .review, candidates: items, comesBack: .rebuild(command: "python"))
+        }
+        let cases: [(name: String, found: [FfiCleanCategory], keeps: String?, pill: String, line: String?)] = [
+            ("environments alone", [environments([listed])], nil, "Review first", CleanCopy.afterVirtualenvs),
+            ("beside what a build restores", [packages, environments([listed])], nil, "Next build restores it", nil),
+            ("with no package list", [environments([unlisted])], nil, "Hard to get back", nil),
+            ("beside one the person keeps", [environments([listed, unlisted])], "/u/w/api", "Hard to get back", nil),
+        ]
+        for one in cases {
+            let (clean, engine, _, cleanup) = T.make()
+            defer { cleanup() }
+            await engine.useCategories(one.found)
+            if let path = one.keeps { await engine.configure { $0.addRule(path) } }
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(clean.protection.heldIDs == (one.keeps == nil ? [] : ["api"]), "\(one.name): held \(clean.protection.heldIDs.sorted())")
+            let pill = BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows.first { $0.id == CleanCatalog.projectOutputID }?.pill
+            let after = try items(CleanCatalog.projectOutputID, in: clean).after
+            try check(pill == one.pill && after == one.line, "\(one.name): \(pill ?? "no row"), \(after ?? "no line")")
         }
     }
 

@@ -58,7 +58,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | A submodule is in use while a process works in the checkout around it. An edit in a submodule, or in another repository or its worktree inside a project, counts as work in that project. | Review, 2026-12-25 |
 | When the running processes cannot be listed, every project is in use. | Agent's choice: when in doubt, not ticked |
 | A rescan ticks every Safe folder, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared, also after the folder was in use for a while. A folder a run skipped is not one the person cleared. | Review, 2026-12-25 |
-| No confirmation that takes a virtualenv says that apps and tools make its items again; Smart Clean's says that the person installs it again, with the commands. | Review, 2026-12-25; the words follow D2 of [default ticks](2026-12-20-smart-clean-default-ticks.md) |
+| No confirmation that takes a virtualenv says that apps and tools make its items again; Smart Clean's gives the commands for one with a package list; one without is in the orange line. | Review, 2026-12-25; the words follow D2 of [default ticks](2026-12-20-smart-clean-default-ticks.md) |
 | The squash test is a function of its own and never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses a worktree, here it costs a rebuild. | Agent's choice |
 | The squash test only reads: no `git commit-tree` and no `git merge-tree --write-tree`, which write objects into the repository, and only the inspect-only options of [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs). | Follows the existing rule for git calls |
 | Settings › Clean's `Build output is idle after` (7, 14 or 30 days) keeps deciding main checkouts. The 4 hours and the 1 day are fixed. | Agent's choice: no new setting |
@@ -121,7 +121,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 7. Swift checks: a folder one screen's Clean took is gone from the other's list and figure.
 8. Scene renders of the sheet, then a real-window screenshot once the owner allows the launch.
 9. The checks that `AGENTS.md` lists for `crates/**` and `macos/**` pass. Native checks run in CI when the owner asks.
-10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, two of one name by the folder each is in, and nothing when none is taken; it says how a virtualenv comes back; every
+10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, two of one name by the folder each is in, a virtualenv with no package list by itself and that folder, and nothing when none is taken; it gives the commands for a virtualenv with a package list; every
     dialog built on it keeps the line.
 
 ## Constraints

@@ -334,16 +334,15 @@ enum SmartCleanCards {
     }
 
     /// The projects a confirmation names, by their folders, largest first: "app, kit, web and 3 more". Two of one name are told apart by
-    /// the folder each is in: "work/app and old/app".
-    nonisolated static func listed(_ bytes: [URL: UInt64]) -> String {
+    /// the folder each is in: "work/app and old/app". `withFolder`: the ones that always say it.
+    nonisolated static func listed(_ bytes: [URL: UInt64], withFolder: Set<URL> = []) -> String {
         let folders = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.path < $1.key.path }.map(\.key)
-        var names = folders.map(\.lastPathComponent)
+        let end = { (folder: URL, depth: Int) in folder.pathComponents.filter { $0 != "/" }.suffix(depth).joined(separator: "/") }
+        var names = folders.map { end($0, withFolder.contains($0) ? 2 : 1) }
         for depth in 2 ... max(2, folders.map(\.pathComponents.count).max() ?? 2) {
             let shared = Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }
             if shared.isEmpty { break }
-            for (index, folder) in folders.enumerated() where shared[names[index]] != nil {
-                names[index] = folder.pathComponents.filter { $0 != "/" }.suffix(depth).joined(separator: "/")
-            }
+            for (index, folder) in folders.enumerated() where shared[names[index]] != nil { names[index] = end(folder, depth) }
         }
         return names.count > namedProjects ? names.prefix(namedProjects).joined(separator: ", ") + " and \(names.count - namedProjects) more" : list(names)
     }

@@ -283,7 +283,7 @@ import TinyEngine
         clean.toggle(candidate: "old")
         await clean.requestPreview()?.value
         let hard = clean.requestMove()
-        try check(hard?.warning?.hasSuffix(": old.") == true && hard?.message.contains(line) == false, "one with no package list is hard to get back: \(hard?.message ?? "none")")
+        try check(hard?.warning?.hasSuffix(": old/.venv.") == true && hard?.message.contains(line) == false, "one with no package list is hard to get back: \(hard?.message ?? "none")")
         let (mixed, _, cleanupMixed) = await scanned()
         defer { cleanupMixed() }
         try check(keptPills(mixed).contains("Next build restores it"), "a build restores the rest of a group with one in it: \(keptPills(mixed))")
@@ -447,9 +447,16 @@ import TinyEngine
         try check(gems?.hasSuffix(": shop, blog and site.") == true, "Bundler's folder is inside `vendor`, which is no project: \(gems ?? "none")")
         let twins = named(["/u/work/app/node_modules", "/u/old/app/node_modules", "/u/kit/node_modules", "/u/a/old/app/node_modules"])
         try check(twins?.hasSuffix(": work/app, u/old/app, kit and 1 more.") == true, "two projects of one name are told apart: \(twins ?? "none")")
-        let environments = ["/u/Documents/py312", "/u/notes/.venv", "/u/lab/venv"].map { T.candidate($0, risk: .review, size: mb, path: $0, evidence: [.venvMarker, .hardToRestore]) }
-        let alone = SmartCleanBuildOutputCopy.hardToGetBackLine(environments, categories: [T.category("python-caches", risk: .review, candidates: environments)], mode: .permanent)
-        try check(alone?.hasSuffix(": py312, lab and notes.") == true, "a virtualenv with a name of its own stands for itself: \(alone ?? "none")")
+        let environments = { (paths: [String], mark: FfiEvidence) -> String? in
+            let items = paths.map { T.candidate($0, risk: .review, size: mb, path: $0, evidence: [.venvMarker, mark]) }
+            return SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: [T.category("python-caches", risk: .review, candidates: items)], mode: .permanent)
+        }
+        let alone = environments(["/u/Documents/venv", "/u/Documents/py312", "/u/notes/.venv"], .hardToRestore)
+        try check(alone?.hasSuffix(": Documents/py312, Documents/venv and notes/.venv.") == true, "a virtualenv alone is not the folder around it: \(alone ?? "none")")
+        let pair = environments(["/u/a/lab/venv", "/u/b/lab/venv"], .hardToRestore)
+        try check(pair?.hasSuffix(": a/lab/venv and b/lab/venv.") == true, "two of one name are told apart: \(pair ?? "none")")
+        let edited = environments(["/u/w/api/.venv"], .editedInside)
+        try check(edited?.hasSuffix(": api.") == true, "one beside its package list is its project's: \(edited ?? "none")")
     }
 
     private static func rowsSayWhatCoreWentBy() throws {

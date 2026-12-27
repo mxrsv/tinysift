@@ -39,22 +39,22 @@ enum SmartCleanBuildOutputCopy {
     static let hideFolders = "Hide folders"
 
     /// The confirmation's orange line: what of the Clean no build gives back as it was, its size and the projects it is in, largest first.
-    /// "Hard to get back (800 MB): old-client and patched-shop." Nil when `taken` holds none.
+    /// "Hard to get back (800 MB): old-client and patched-shop." A virtualenv with no package list beside it is named itself, with the folder
+    /// it is in ("Documents/venv"): that folder may be no project, and only the virtualenv goes. Nil when `taken` holds none.
     @MainActor static func hardToGetBackLine(_ taken: [FfiCleanCandidate], categories: [FfiCleanCategory], mode: FfiDeleteMode) -> String? {
         let hard = CleanState.withoutOverlaps(taken.filter(CleanState.comesBackChanged))
         guard !hard.isEmpty else { return nil }
         let split = HeroFigures.CleanSplit(selecting: hard, categories: categories, mode: mode)
         var bytes: [URL: UInt64] = [:]
-        for item in hard { bytes[owner(of: item), default: 0] += item.sizeBytes }
-        return "\(hardToGetBack) (\(CleanCopy.confirmAmount(split.total, uncertainty: split.uncertainty))): \(SmartCleanCards.listed(bytes))."
-    }
-
-    /// The folder that line names for `item`: its project, or a virtualenv itself when its name is its own (`py312`). One like that stands
-    /// among projects as often as in one, so the folder around it may be no project at all.
-    private static func owner(of item: FfiCleanCandidate) -> URL {
-        let folder = URL(fileURLWithPath: item.path), name = folder.lastPathComponent
-        let isNamed = CleanState.isVirtualenv(item) && !name.hasPrefix(".") && !["venv", "env", "virtualenv"].contains(name)
-        return isNamed ? folder.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true) : SmartCleanCards.projectFolder(of: item.path)
+        var alone: Set<URL> = []
+        for item in hard {
+            let stands = CleanState.isVirtualenv(item) && item.evidence.contains(.hardToRestore)
+            let named = stands ? URL(fileURLWithPath: item.path, isDirectory: true) : SmartCleanCards.projectFolder(of: item.path)
+            if stands { alone.insert(named) }
+            bytes[named, default: 0] += item.sizeBytes
+        }
+        let names = SmartCleanCards.listed(bytes, withFolder: alone)
+        return "\(hardToGetBack) (\(CleanCopy.confirmAmount(split.total, uncertainty: split.uncertainty))): \(names)."
     }
 
     static func showFolders(_ count: Int) -> String { "Show \(count) \(count == 1 ? "folder" : "folders")" }

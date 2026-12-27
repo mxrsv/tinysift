@@ -218,9 +218,10 @@ Smart Clean lists the same build output for whoever never opens the page
   else the box opens and closes the row until something in it is ticked (`BoardReview.Row.opensToTick`), then clears it.
   A group with nothing but such folders says `Hard to get back` in place of `Next build restores it`, and one with nothing but
   virtualenvs besides says `Review first` (`NoBuildRestores`); the last scan keeps that for its row after a relaunch. The confirmation
-  names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`), and says that the person installs a virtualenv
-  again (`CleanCopy.installedAgain`). Its orange line says how much of the Clean is hard to get back and in which projects
-  (`SmartCleanBuildOutputCopy.hardToGetBackLine`), whatever line ticked it.
+  names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`), and gives the commands for a virtualenv with a
+  package list, which the person installs again (`CleanCopy.installedAgain`). Its orange line says how much of the Clean is hard to get
+  back and in which projects, whatever line ticked it; a virtualenv with no package list is named itself, with the folder it is in
+  (`SmartCleanBuildOutputCopy.hardToGetBackLine`).
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

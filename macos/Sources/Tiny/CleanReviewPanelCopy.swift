@@ -154,9 +154,9 @@ extension CleanCopy {
 
     /// What follows from cleaning `card`, for a group that needs a decision (`decidingPills`); nil for one that rebuilds itself, downloads
     /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
-    /// only what follows for the kinds found, Recent Projects names Python environments only where it holds one, and Project Output has a
-    /// line only when no build restores any of it and its pill does not say so.
-    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
+    /// only what follows for the kinds found, and Recent Projects names Python environments only where it holds one. Project Output's line
+    /// goes by what its pill does (`noBuild`): only `Review first` has one.
+    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory], noBuild: NoBuildRestores? = nil) -> String? {
         guard decidingPills.contains(card.pill) || card.id == CleanCatalog.projectOutputID else { return nil }
         switch card.id {
         case "trash": return afterTrash
@@ -165,12 +165,12 @@ extension CleanCopy {
         case "tools": return reviewToolchainsByHand
         case "group-caches": return afterSharedCaches
         case "models": return CleanModelNames.reviewComesBack
-        case "out", "recent":
+        case CleanCatalog.projectOutputID: return noBuild == .byHand ? afterVirtualenvs : nil
+        case "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
             let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
             // A folder no build gives back as it was says so itself, and the group's click leaves it.
             let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && !CleanState.comesBackChanged($0) }
-            if card.id == CleanCatalog.projectOutputID, rebuilt || !found.contains(where: CleanState.isMadeByHand) { return nil }
             let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
             return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":

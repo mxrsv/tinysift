@@ -102,7 +102,7 @@ import TinyEngine
                 left.candidates = entry.part.items(of: left)
                 return left
             }
-            return CleanCopy.afterCleaning(entry.card, categories: own)
+            return CleanCopy.afterCleaning(entry.card, categories: own, noBuild: clean.cachedHeadroomBasis.noBuildRestores(in: ids, part: entry.part))
         } : nil
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }
