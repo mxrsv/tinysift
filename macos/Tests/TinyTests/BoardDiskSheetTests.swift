@@ -255,14 +255,10 @@ import TinyEngine
         let utm = item("com.utmapp.UTM", "\(containers)/com.utmapp.UTM", .container)
         let gone = try marks([utm, item("com.apple.mediaanalysisd", "\(containers)/com.apple.mediaanalysisd", .container)], apps: apps)
         let missing = gone.first { $0.name == "com.utmapp.UTM" }
-        try check(missing?.picture == .mark(.missingApp) && missing?.detail?.hasPrefix("App not found · ") == true,
-                  "an app that is gone says so: \(String(describing: missing?.detail))")
+        try check(missing?.picture == .mark(.missingApp) && missing?.detail?.hasPrefix("No matching app · ") == true,
+                  "app data with no installed app says so: \(String(describing: missing?.detail))")
         let service = gone.first { $0.name == "com.apple.mediaanalysisd" }
-        try check(service?.picture == .mark(.system) && service?.detail?.contains("App not found") == false, "macOS's own service is not a missing app")
-        let office = "\(home)/Library/Group Containers/UBF8T346G9.Office", uuid = "1C989124-A596-4874-98AE-E96369D06A7B"
-        let unclear = try marks([item("UBF8T346G9.Office", office, .container), item(uuid, "\(containers)/\(uuid)", .container)], apps: apps)
-        try check(unclear.count == 2 && unclear.allSatisfy { $0.picture == .mark(.missingApp) && $0.detail?.contains("App not found") == false },
-                  "a shared group and an iPhone app's container claim no app is missing: \(unclear.map(\.detail))")
+        try check(service?.picture == .mark(.system) && service?.detail?.contains("No matching app") == false, "macOS's own service is not a missing app")
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")

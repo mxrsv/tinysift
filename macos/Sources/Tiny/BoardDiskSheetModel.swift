@@ -305,7 +305,8 @@ struct BoardDiskSheet: Equatable {
 
     static let notMeasured = LookDiskBar.gapName
     static let freeName = "Free"
-    static let missingApp = "App not found"
+    /// Only that the match failed: a shared group, a UUID or a helper's container may belong to an app that is installed.
+    static let missingApp = "No matching app"
     static let gapBlurb = "What TinySift could not read."
     static let introTitle = "See what holds your disk"
     static let incompleteFolderNote = "Sizes are lower bounds: some folders could not be read or were nested too deep."
@@ -523,25 +524,17 @@ struct BoardDiskSheet: Equatable {
         let folder = item.opensFolder ? item.path : nil
         let picture = Self.picture(item, home: inputs.home)
         let detail = place == item.name ? nil : place
-        return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) && Self.namesItsApp(item) ? detail.map { "\(missingApp) · \($0)" } : detail,
+        return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
                    size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: picture,
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,
                    isFolder: item.picture == .folder,
                    folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) })
     }
 
-    /// Whether an unclaimed container's name is its app's own identifier, so `App not found` is true of it. A shared group's name
-    /// (`UBF8T346G9.Office`) and a UUID (an iPhone app's) name no app: theirs may well be installed.
-    private static func namesItsApp(_ item: LookDiskItem) -> Bool {
-        guard let path = item.path, path.contains("/Library/Containers/") else { return false }
-        let name = (path as NSString).lastPathComponent
-        return UUID(uuidString: name) == nil && name.split(separator: ".").count >= 3
-    }
-
     private static func picture(_ item: LookDiskItem, home: String) -> Row.Picture {
         switch item.picture {
         case .app(let path): .app(path)
-        // macOS's own services keep containers no app claims: they are not left by an app that is gone.
+        // Apple's own services keep containers no app claims, so theirs show as macOS's.
         case .unknownApp: .mark(item.name.contains("com.apple.") ? .system : .missingApp)
         case .folder: .mark(.folder(at: item.path ?? item.name, home: home))
         case .file: .mark(.file)

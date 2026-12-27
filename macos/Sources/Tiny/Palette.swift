@@ -640,7 +640,7 @@ extension Theme.Look {
         }
     }
     /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
-    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
+    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set (but `Board.diskToolsTile`).
     enum CategoryTone {
         static let violet = Color(hex: 0x9B4FD0)
         static let indigo = Color(hex: 0x5458D6)
