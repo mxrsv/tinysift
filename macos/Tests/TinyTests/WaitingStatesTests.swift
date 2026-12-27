@@ -308,8 +308,9 @@ import TinyEngine
         let rig = await make()
         defer { rig.cleanup() }
         let run = try await startUpdates(rig)
-        rig.state.queueScan(.clean)
         rig.state.boardSheet = .projects
+        rig.state.resumeScan(.boardSmartClean)
+        try check(rig.state.queuedScans == [.clean] && rig.state.boardSheet?.kind == .projects, "a scan kept for Full Disk Access waits its turn quietly")
         await rig.cask.release(report: ghostty)
         await run?.value
         try await waitFor("the queued scan") { await rig.clean.discoveryCount == 1 }

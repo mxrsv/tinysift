@@ -635,7 +635,7 @@ they become app-wide at cut-over is an open question in the spec.
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
-  whose menu holds Edit Board and Search (⌘K).
+  whose menu holds Edit Board, Search (⌘K) and Show Welcome.
 - Monochrome white on near-black; colour appears only on live data.
 - Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
   style; they do not port the old pages' layouts.

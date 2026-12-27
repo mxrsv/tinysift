@@ -816,7 +816,7 @@ struct BoardWordmark: View {
 }
 
 /// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the logo and the TinySift wordmark after the window's buttons, then the disk chip and the
-/// round `…` with Edit Board and Search; `Board | Settings` in the middle (D282). Agents is a sheet, not a segment.
+/// round `…` with Edit Board, Search and Show Welcome; `Board | Settings` in the middle (D282). Agents is a sheet, not a segment.
 private struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool

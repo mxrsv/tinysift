@@ -115,7 +115,7 @@ enum PendingScan: String, CaseIterable, Sendable {
     }
 }
 
-/// Only one window presents the shared guide. Settings remains usable when the main window is closed.
+/// Only one place presents the shared guide. One opened from Settings closes with that tab or the window.
 enum PermissionSheetHost { case main, settings }
 
 /// The introduction flag, the first scan's question, the open guide and the latest access observations.

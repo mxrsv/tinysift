@@ -282,7 +282,7 @@ Settings route when the button does not open the right pane, and has **Check Aga
 The Full Disk Access guide is three steps: open System Settings, click **+** and add TinySift (or turn it on if it is listed), and
 choose **Bypass System Protections** if macOS asks. macOS 27.3 and later no longer take an app dragged into that list, and access to
 chosen folders only leaves scans incomplete.
-Guides opened from Settings stay in that window and work when the main window is closed.
+A guide opened from Settings closes when you go back to the board or close the window.
 Opening System Settings or returning to TinySift never counts as granted, starts a scan or
 repeats a move. TinySift does not poll: it looks again when Settings or a guide opens, when
 you return to the app, and after a Finder denial. A development build and the released app
