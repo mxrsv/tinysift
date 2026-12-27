@@ -10,7 +10,7 @@ import TinyEngine
 //   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`
 //   BoardFlight.dots(at:)           where every dot is, as shares of its two tiles
 //   AppState.boardRemoved(_:)       the runs' one way in: a flight over the open board, or a glow once the sheet over it closes
-//   AppState.boardReturned()        the person is back at the window: what flew by while they were in another app plays now (D292)
+//   AppState.boardReturned()        the person is back at the board: what ended while they were away plays now (D292)
 
 /// Whether a clean's end moves anything on the board: the dots, the tiles that light up with their figures, and a result line counting up
 /// (D277 to D279). On in development and canary builds, where the Develop menu turns it off and on; off in a release until the owner has
