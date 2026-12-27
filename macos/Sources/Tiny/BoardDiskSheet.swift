@@ -366,7 +366,7 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: BoardLayout.sheetRowGap) {
                 ForEach(rows) { row in
-                    BoardDiskRowView(row: row, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
+                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
                                      cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere)
                 }
             }
@@ -442,10 +442,13 @@ struct BoardDiskSheetView: View {
     }
 }
 
-/// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part, its symbol or picture, the name over
-/// one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and `›` on a row that opens a level.
+/// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
+/// item's tile (D293), the name over one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
+/// `›` on a row that opens a level.
 private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
+    /// The level's rows lead with a tile and draw no swatch (`BoardDiskSheet.leadsWithMarks`).
+    let leadsWithMark: Bool
     @Binding var lit: String?
     var focus: FocusState<String?>.Binding
     let open: (BoardDiskSheet.Level) -> Void
@@ -513,7 +516,7 @@ private struct BoardDiskRowView: View {
 
     @ViewBuilder private var interactiveLabel: some View {
         let label = HStack(spacing: Theme.Space.s3) {
-            swatch
+            if !leadsWithMark { swatch }
             picture
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 name
@@ -627,22 +630,21 @@ private struct BoardDiskRowView: View {
             case .symbol(let name):
                 Image(systemName: name).font(.icon(.small, .value))
                     .foregroundStyle(row.warning ? Theme.Look.Board.warning : Theme.Look.Board.value)
-            case .item(.app(let path)):
-                ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: BoardLayout.glyph, height: BoardLayout.glyph))
-            case .item(.unknownApp):
-                Image(systemName: ItemIcon.missingAppSymbol).font(.icon(.small)).foregroundStyle(Theme.Look.Board.label)
-            case .item(.folder):
-                Image(systemName: "folder").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.file):
-                Image(systemName: "doc").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.volume):
-                Image(systemName: "internaldrive").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.smaller), .none:
+            case .app(let path):
+                // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
+                let side = BoardLayout.sheetRowMark / IconArtwork.share
+                ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .mark(.missingApp):
+                Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.large)).foregroundStyle(Theme.Look.Board.label)
+            case .mark(let mark):
+                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .medium, tone: Theme.Look.Board.diskTile(mark))
+            case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
             }
         }
-        .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+        .frame(width: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }

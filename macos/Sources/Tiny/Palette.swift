@@ -640,7 +640,7 @@ extension Theme.Look {
         }
     }
     /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
-    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
+    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set (but `Board.diskToolsTile`).
     enum CategoryTone {
         static let violet = Color(hex: 0x9B4FD0)
         static let indigo = Color(hex: 0x5458D6)
@@ -1089,6 +1089,21 @@ extension Theme.Look {
         static let rowHover = Color.white.opacity(0.08)
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
+        /// An item's tile on the Startup disk sheet (D293): one tone per kind; macOS's own data, a plain folder and a file share slate.
+        static func diskTile(_ mark: BoardDiskSheet.Mark) -> Color {
+            switch mark {
+            case .appData: CategoryTone.indigo
+            case .cache: CategoryTone.cyan
+            case .logs: CategoryTone.brown
+            case .library: CategoryTone.lavender
+            case .tools: diskToolsTile
+            case .swap: CategoryTone.magenta
+            case .volume: CategoryTone.sea
+            case .system, .folder, .file, .missingApp: tileNeutral
+            }
+        }
+        /// Command-line tools' graphite, as a terminal window's.
+        private static let diskToolsTile = Color(hex: 0x4A4D55)
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
