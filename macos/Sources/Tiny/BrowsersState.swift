@@ -170,11 +170,11 @@ final class BrowsersState {
     var ownScanRunning: Bool { ownScan != nil }
 
     /// This page's own scan runs over the last report, which the sheet keeps to look at only (D291).
-    var keepsList: Bool { RunningStatesSwitch.isOn && report != nil && (ownScanRunning || phase == .scanning) }
+    var keepsList: Bool { report != nil && (ownScanRunning || phase == .scanning) }
 
     /// The last scan failed and the list from the one before it stays (D291).
     var showsEarlierList: Bool {
-        guard RunningStatesSwitch.isOn, report != nil, !ownScanRunning, case .failed = phase else { return false }
+        guard report != nil, !ownScanRunning, case .failed = phase else { return false }
         return true
     }
 

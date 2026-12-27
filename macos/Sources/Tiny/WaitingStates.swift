@@ -280,12 +280,21 @@ extension AppState {
             return
         }
         for own in RunningScan.allCases where queuedScans.contains(own) {
-            if runningScans.contains(own) || changesFiles(own) {
+            if (runningScans.contains(own) && !endsStoppedScan(own)) || changesFiles(own) {
                 queuedScans.remove(own)
             } else if !queuedScanWaits(own) {
                 queuedScans.remove(own)
                 startScan(own)
             }
+        }
+    }
+
+    /// Core still ends a scan of `own` that Stop was pressed on: no scan started by hand, so the queued one waits for it.
+    private func endsStoppedScan(_ own: RunningScan) -> Bool {
+        switch own {
+        case .largeFiles: largeFiles.isEndingScan || largeFilesFolder?.files.isEndingScan == true
+        case .duplicates: duplicates.isEndingScan || duplicatesFolder?.state.isEndingScan == true
+        default: false
         }
     }
 

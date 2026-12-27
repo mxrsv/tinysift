@@ -67,7 +67,7 @@ struct BoardLargeFilesSheetView: View {
 
     var body: some View {
         let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
-        if showsLeftOut, files.phase == .found, let leftOut = sheet.leftOut {
+        if showsLeftOut, files.phase == .found || files.keepsList, let leftOut = sheet.leftOut {
             BoardLargeFilesLeftOutView(leftOut: leftOut, folderHeld: folderHeld, back: { showsLeftOut = false }, scanFolder: actions.scanFolder,
                                        close: actions.close)
         } else {

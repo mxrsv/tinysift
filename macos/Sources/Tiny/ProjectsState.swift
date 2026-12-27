@@ -210,7 +210,7 @@ final class ProjectsState {
         let mine = generation
         keptSelection = kept
         goneBeforeScan = gone
-        keepsList = RunningStatesSwitch.isOn && phase == .ready && !projects.isEmpty
+        keepsList = phase == .ready && !projects.isEmpty
         phase = .scanning
         asking = nil
         clearResult()

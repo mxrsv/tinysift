@@ -371,7 +371,7 @@ struct BoardDiskSheet: Equatable {
     @MainActor init(inputs: Inputs, level requested: Level = .disk, apps: LookDiskApps = .system,
                     isPackage: (String) -> Bool = FolderScopePath.isPackage) {
         // D291: a new measurement keeps the last one on the sheet until it finishes.
-        let keeps = RunningStatesSwitch.isOn && inputs.measuring && inputs.report != nil
+        let keeps = inputs.measuring && inputs.report != nil
         let report = inputs.measuring && !keeps ? nil : inputs.report
         // A disk-breakdown level below the disk needs a result to show; without one (a new measurement started) the sheet is back at the
         // disk. A folder level carries its own scan and stays even before a disk breakdown has run.
@@ -507,7 +507,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring, !RunningStatesSwitch.isOn || inputs.report == nil { return measuringWords(inputs.progress) }
+        if inputs.measuring, inputs.report == nil { return measuringWords(inputs.progress) }
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
             // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
             // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.

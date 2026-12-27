@@ -1,14 +1,8 @@
 import Foundation
 import TinyEngine
 
-/// The one way a tool says that it is at work (widget-board D290, D291): its tile names the work and how far it is, and its sheet keeps the
-/// list with one progress line over it. On in development and canary builds only until the maintainer turns it on for release
-/// (`DevFlags`). Checks set `override`.
-enum RunningStatesSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.runningStates) }
-}
+// The one way a tool says that it is at work (widget-board D290, D291): its tile names the work and how far it is, and its sheet keeps the
+// list with one progress line over it.
 
 /// Work under way as a tile says it: `Cleaning · 3 of 12` with a white bar, or its words alone while the code knows no total.
 struct BoardRun: Equatable {
@@ -136,10 +130,9 @@ extension BoardTileContent {
 }
 
 extension AppState {
-    /// What each tool's tile says while the tool cleans, moves or puts back; empty with the switch off. A folder's list works on the same
+    /// What each tool's tile says while the tool cleans, moves or puts back. A folder's list works on the same
     /// tile, whose sheet shows that folder.
     var boardRuns: [Screen: BoardRun] {
-        guard RunningStatesSwitch.isOn else { return [:] }
         let runs: [(Screen, BoardRun?)] = [
             (.largeFiles, largeFiles.boardRun ?? largeFilesFolder?.files.boardRun),
             (.duplicates, duplicates.boardRun ?? duplicatesFolder?.state.boardRun),
@@ -150,5 +143,5 @@ extension AppState {
         return Dictionary(uniqueKeysWithValues: runs.compactMap { screen, run in run.map { (screen, $0) } })
     }
 
-    var boardMeasuring: BoardRun? { RunningStatesSwitch.isOn ? breakdown.boardRun : nil }
+    var boardMeasuring: BoardRun? { breakdown.boardRun }
 }

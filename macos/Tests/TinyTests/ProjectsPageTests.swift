@@ -115,8 +115,6 @@ import TinyEngine
     /// D291: a scan has two halves, and the first one gives every folder a new ID. Stopped or failed while git is read, the list stays with
     /// its ticks on the IDs core knows now, so Clean can still take them; a folder that is gone leaves it.
     private static func aRescanKeepsTheListAndItsTicks() async throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         state.toggle(row: row(state, "busy"))
