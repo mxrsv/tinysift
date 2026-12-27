@@ -36,9 +36,9 @@ import TinyEngine
 
     static func caption(_ docker: DockerState, now: Date) -> String {
         switch docker.phase {
-        case .idle: return "Not scanned yet"
-        case .scanning: return "Scanning…"
-        case .failed: return "Scan failed"
+        case .idle: return BoardTools.notScannedYet
+        case .scanning: return "scanning…"
+        case .failed: return "scan failed"
         case .ready(let report):
             let runtime = DockerModel.runtimeName(report.runtime)
             guard let at = docker.scannedAt else { return runtime }

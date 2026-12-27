@@ -162,7 +162,7 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         let first = BoardDockerSheet.make(docker: idle, now: Date())
         try check(idle.phase == .idle, "making the sheet scans nothing")
-        try check(first.caption == "Not scanned yet", "before a scan: \(first.caption)")
+        try check(first.caption == "not scanned yet", "before a scan: \(first.caption)")
         try check(first.body == .message(.init(title: "See what Docker holds", text: "Lists images, containers, volumes and build cache. Nothing is removed until you ask.", button: .scan)), "what it looks at, with Scan")
         let scanning = BoardDockerSheet.message(.scanning)
         try check(scanning.spinning && scanning.button == nil, "a scan has no Stop")
@@ -184,7 +184,7 @@ import TinyEngine
         let (failed, failedFolder) = await make(DockerFixture(fails: true))
         defer { try? FileManager.default.removeItem(at: failedFolder) }
         let broken = BoardDockerSheet.make(docker: failed, now: Date())
-        try check(broken.caption == "Scan failed" && broken.body == .message(.init(title: "Docker could not be read", text: "The Docker engine did not answer.", button: .scanAgain)), "a scan that threw")
+        try check(broken.caption == "scan failed" && broken.body == .message(.init(title: "Docker could not be read", text: "The Docker engine did not answer.", button: .scanAgain)), "a scan that threw")
         try check(BoardDockerSheet.message(.unavailable(.notInstalled(diskBytes: nil))) == .init(title: "Docker isn’t on this Mac", text: "No docker command was found.", button: .scanAgain), "not installed")
         try check(BoardDockerSheet.message(.unavailable(.notInstalled(diskBytes: 8_000_000_000))).text == "A Docker disk of \(CleanFigure.sizeText(8_000_000_000)) is still on this Mac.", "a leftover disk")
         try check(BoardDockerSheet.message(.unavailable(.remote(host: "build.example"))) == .init(title: "Docker points at build.example, not this Mac", text: "Nothing was read or changed.", button: .scanAgain), "remote")
