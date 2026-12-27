@@ -838,7 +838,7 @@ final class CleanState {
         return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
     }
 
-    private var previewStopsSimulators: Bool {
+    var previewStopsSimulators: Bool {
         let used = Set(categories.flatMap(\.candidates).filter(FoundMore.isUsedSystem).map(\.id))
         return preview?.items.contains { used.contains($0.candidateId) } == true
     }

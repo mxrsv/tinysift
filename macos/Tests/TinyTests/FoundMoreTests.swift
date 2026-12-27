@@ -21,13 +21,17 @@ import TinyEngine
         try await unknownCachesAreAGroupOfTheirOwn()
         try await theTileSaysBothFigures()
         try await aKeptScanKeepsItsTotal()
+        try await aRelaunchedTileSaysTheSame()
+        try await onlyAStoreLeftReadsTheSameEverywhere()
+        try await selectAllLeavesThemToTheirOwnTick()
         try await theAddedGroupsSayWhatTheyAre()
         try await aRunningPackageIsListedWithItsReason()
         try await oneSectionNeedsNoHeading()
         try await theSwitchOffChangesNothing()
-        print("PASS: 12 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
+        print("PASS: 15 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
               + "ticked, two sections with open apps in one line, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
-              + "its bar, a kept scan's total, the added groups' words, a running package locked, one list without headings, off as before)")
+              + "its bar, a kept scan's total on the sheet and the tile, a store alone, "
+              + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, off as before)")
     }
 
     private typealias T = CleanTests
@@ -53,7 +57,7 @@ import TinyEngine
         return [
             caches, browsers,
             T.category("npm", candidates: [T.candidate("npm-1", size: 500, path: "/u/.npm/_cacache")], comesBack: .redownload),
-            T.category("simulator-runtimes", risk: .review, desktop: .removeWithTool, candidates: [
+            T.category("simulator-runtimes", risk: .review, desktop: .requestRemoval, candidates: [
                 T.candidate("sr-1", risk: .review, size: 6_000, path: "<simulator-runtime:1>",
                             evidence: [CleanRemovalTests.runtimeEvidence, .simulatorsUse(count: 2)]),
             ], comesBack: .redownload),
@@ -133,7 +137,7 @@ import TinyEngine
         try check(FoundMore.ready(in: clean) == ["user-caches", "pkg"], "\(FoundMore.ready(in: clean))")
         // A system no simulator uses, installed long ago, is Safe: it stays ticked ahead, as before.
         var unused = found()
-        unused[3] = T.category("simulator-runtimes", desktop: .removeWithTool, candidates: [
+        unused[3] = T.category("simulator-runtimes", desktop: .requestRemoval, candidates: [
             T.candidate("sr-2", size: 6_000, path: "<simulator-runtime:2>", evidence: [CleanRemovalTests.runtimeEvidence])], comesBack: .redownload)
         let (other, _, done) = await scanned(unused)
         defer { done() }
@@ -214,6 +218,51 @@ import TinyEngine
                   "\(sheet.subtitle) \(sheet.rows.map(\.id))")
         let old = try JSONDecoder().decode(CleanLastScan.self, from: JSONEncoder().encode(CleanLastScan(bytes: 1, isLowerBound: false, finishedAt: Date())))
         try check(old.held == nil, "a scan kept before this holds none")
+    }
+
+    private static func aRelaunchedTileSaysTheSame() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let last = clean.lastScan
+        let (fresh, _, _, done) = T.make()
+        defer { done() }
+        try check(FoundMore.heldBytes(in: clean, kept: nil) == openBytes, "after a scan, its own")
+        try check(FoundMore.heldBytes(in: fresh, kept: last) == openBytes && FoundMore.heldBytes(in: fresh, kept: nil) == 0, "before one, the kept scan's")
+        let entries = C.smartCards.map { OverviewCleanLists.Entry(id: $0.card.id, name: $0.card.title, family: $0.family) }
+        let source = OverviewCleanLists.source(mode: .idle, layout: SmartCleanCards.make(clean: fresh, basis: fresh.cachedHeadroomBasis), refused: [],
+                                               lastScan: last, catalogue: entries, now: Date())
+        let tile = BoardClean(phase: source.phase, cards: source.cards, lastScan: last, pills: [:],
+                              held: FoundMore.heldBytes(in: fresh, kept: last), now: Date())
+        try check(tile.foundBytes == total, "the tile's total is the sheet's: \(String(describing: tile.foundBytes))")
+    }
+
+    private static func onlyAStoreLeftReadsTheSameEverywhere() async throws {
+        var left = [found()[1], found()[6]]
+        let (held, _, cleanup) = await scanned(left)
+        defer { cleanup() }
+        try check(tile(held).foundBytes == 2_500 && review(held).subtitle.contains(amount(2_500)) && BoardResult.left(clean: held)?.groups == 1,
+                  "what Chrome holds, on all three: \(review(held).subtitle)")
+        left[0].held = []
+        let (alone, _, done) = await scanned(left)
+        defer { done() }
+        let sheet = review(alone)
+        try check(tile(alone).foundBytes == 0 && sheet.subtitle.hasPrefix("Nothing ready to clean") && sheet.summary == nil
+                  && sheet.sections?.rest?.lines == [.group("pnpm")] && BoardResult.left(clean: alone) == nil, "no 0 KB found: \(sheet.subtitle)")
+    }
+
+    private static func selectAllLeavesThemToTheirOwnTick() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
+        BoardReview.tickAll(in: clean)
+        try check(clean.selection == ["uc-1", "npm-1"], "Select all: \(clean.selection)")
+        clean.toggle(card: "xc")
+        try check(clean.selection == ["uc-1", "npm-1"], "nor does its group's box take an unavailable simulator: \(clean.selection)")
+        try check(review(clean).rows.first { $0.id == "xc" }?.opensToTick == true, "that box opens the group instead")
+        clean.toggle(card: FoundMore.simulatorsID)
+        try check(clean.selection.contains("sr-1"), "a group's own box takes it")
+        try check(CleanState.isPermanent(found()[5], mode: .permanent) == false && C.notMadeAgain.contains(FoundMore.npxID),
+                  "npx packages go to the Trash in either mode")
     }
 
     private static func theAddedGroupsSayWhatTheyAre() async throws {

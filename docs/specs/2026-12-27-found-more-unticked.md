@@ -49,7 +49,8 @@ is listed beside the rest and stays unticked.
    found is ready there is one list and no heading.
 3. **The added groups**, none ticked by a scan:
    - `Simulators`: every simulator system Xcode can download again, those simulators use included while none of them runs. One nothing uses that
-     was installed over 90 days ago stays ticked, as before.
+     was installed over 90 days ago stays ticked, as before, and is kept if a simulator started using it since the scan. One used lately by
+     something TinySift cannot see (another device set) is not listed.
    - `Caches of unknown apps`: what App Caches lists and no installed app claims.
    - `Packages npx downloaded`: each folder by its packages' names. A folder a process runs from is listed as locked.
    - `Unused pnpm packages`: `up to` its size, last, and in the total only once ticked.
@@ -64,13 +65,21 @@ is listed beside the rest and stays unticked.
 | --- | --- | --- |
 | A1 | Unavailable simulators are no longer ticked by a scan. | Deleting a system in use makes its simulators unavailable, so the next scan would tick them, and their apps' data, for deletion. |
 | A2 | `Xcode & Simulators` keeps its name beside `Simulators`. | It still holds the simulators' caches and unavailable devices. |
-| A3 | The total reads `up to` when it holds a simulator system. | `simctl` gives the size of the image, not what deleting it frees; every total says so today. |
+| A3 | Select all leaves the added groups alone, and no group's box ticks an unavailable simulator: each needs a tick of its own. | A tick here was not to be made for the person (D2); an unavailable simulator's apps' data goes with it. |
+| A5 | npx packages go to the Trash in either delete mode. | Some keep data beside their code, such as an MCP server's memory file, and no download brings it back. |
 | A4 | A scan with open apps' caches and nothing else says it found nothing to clean. | Nothing there can be ticked. |
+
+## Known limits
+
+- An npx tool that renames its process may be offered while it runs. It waits for a tick and goes to the Trash.
+- With the switch off again, a scan ticks unavailable simulators as a release does, those a deleted system left behind included.
+- An `.npm` folder that is a link is listed but refused when cleaned.
+- A simulator system's size is `simctl`'s, the most deleting it frees; the total counts it as is.
 
 ## Acceptance criteria
 
 1. Core and FFI tests: systems in use and npx packages are listed only when asked for, and only as Review; a system whose simulator runs is not
-   offered, before the delete either; an npx folder a process runs from is locked.
+   offered, nor deleted; one listed as unused and used since is kept; an npx folder a process runs from is locked.
 2. App logic test: with the switch on a scan ticks what it ticked before, less the pnpm store and unavailable simulators.
 3. App logic test: both sections, their totals and order, open apps once.
 4. App logic test: a tick moves no row and no group.

@@ -199,15 +199,22 @@ struct CleanRemoval: Equatable {
         return own
     }
 
-    /// What a click on a whole card ticks: its `ownClean`, less `outsideGit`, which a closed row would tick unseen.
+    /// What a click on a whole card ticks: its `ownClean`, less `ownTickOnly`, which a closed row would tick unseen.
     func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
         let key = CardKey(ids: categoryIDs, part: part)
         if let kept = cardMemo.clicks[key] { return kept }
-        let apart = outsideGit(in: categoryIDs)
+        let apart = ownTickOnly(in: categoryIDs)
         let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
             : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
         cardMemo.clicks[key] = click
         return click
+    }
+
+    /// What no click on a whole card or on Select all takes: `outsideGit`, and unavailable simulators while `FoundMoreSwitch` is on.
+    /// Deleting a system makes its simulators unavailable, and their apps' data goes with them.
+    func ownTickOnly(in categoryIDs: Set<String>) -> Set<String> {
+        let simulators = live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id)
+        return outsideGit(in: categoryIDs).union(simulators)
     }
 
     /// Project Output's `Not in git` while `SmartCleanBuildOutputSwitch` is on: ticked only on that line or one by one, never with the

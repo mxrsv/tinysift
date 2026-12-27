@@ -235,9 +235,9 @@ struct BoardResult: Equatable {
         let results = SmartCleanRefreshResults.make(clean: clean)
         // Projects in use are no part of the found figure, so a run that left only them left nothing.
         let left = results.layout.cards.filter { $0.foundBytes > 0 }
-        guard !left.isEmpty else { return nil }
-        // What open apps hold is a line of that sheet, and part of its figure.
-        let held = FoundMore.heldBytes(in: clean)
+        // What open apps hold is a line of that sheet, and part of its figure, beside any group it lists.
+        let held = results.layout.cards.isEmpty ? 0 : FoundMore.heldBytes(in: clean)
+        guard !left.isEmpty || held > 0 else { return nil }
         let bytes = left.reduce(held) { $0.saturatingAdd($1.foundBytes) }
         return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count + (held > 0 ? 1 : 0))
     }

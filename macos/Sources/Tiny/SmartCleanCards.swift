@@ -410,6 +410,6 @@ extension CleanState {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
-        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.outsideGit(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
+        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.ownTickOnly(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
     }
 }

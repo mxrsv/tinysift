@@ -59,7 +59,10 @@ struct SmartCleanScanList: Equatable {
     /// What the finished groups hold: the sum of the figures listed. A path two groups share counts in the first.
     let foundBytes: UInt64
 
-    var figure: String? { foundBytes > 0 ? CleanFigure.amount(foundBytes, mark: BoardClean.mark(rows.compactMap(Self.group))) : nil }
+    var figure: String? {
+        let counted = rows.filter { !FoundMore.countsOnlyTicks($0.id) }
+        return foundBytes > 0 ? CleanFigure.amount(foundBytes, mark: BoardClean.mark(counted.compactMap(Self.group))) : nil
+    }
     /// The group being checked, which the list keeps in view.
     var currentID: String? { rows.first { $0.state == .scanning }?.id }
 

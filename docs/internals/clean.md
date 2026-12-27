@@ -688,11 +688,13 @@ its identifier and used by no device; `check_item` repeats the join before the d
 asynchronous and can stick in "Deleting", so it is reported as requested.
 With `CleanOptions::used_simulator_runtimes`, an image devices use is offered too, as Review with
 `Evidence::SimulatorsUse`, while every one of them is shut down; the check before the delete asks
-again. Deleting it leaves those devices unavailable, with their apps' data, until Xcode downloads
+again. One listed as unused must still be unused (`recheck_idle`), and one with a recent `lastUsedAt` but
+no device in the sets read is left out. Deleting it leaves those devices unavailable, with their apps' data, until Xcode downloads
 the runtime again ([`simulator_runtimes.rs`](../../crates/tiny-core/src/clean/providers/simulator_runtimes.rs)).
 
 `npx-packages` lists `<npm cache>/_npx/<hash>` only with `CleanOptions::npx_packages` or when
-`sift` names it, as Review. A folder is locked while a process was started from it or holds a file
+`sift` names it, as Review and to the Trash in every mode (`trash_in_every_mode`): a package may keep
+its own data beside its code. A folder is locked while a process was started from it or holds a file
 in it, or while something in it changed within the last day
 ([`npx_packages.rs`](../../crates/tiny-core/src/clean/providers/npx_packages.rs)).
 

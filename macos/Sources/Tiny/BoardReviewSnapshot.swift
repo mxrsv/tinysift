@@ -406,7 +406,7 @@ extension BoardFixture {
         browsers.held = [FfiHeldCache(path: "\(caches)/Google/Chrome", process: "Google Chrome", sizeBytes: 3_000_000_000)]
         var systems = Engine.category("simulator-runtimes", "Simulator runtimes", "Sample", .review, .redownload, [
             system("ios", "iOS-26-0", "26.0.1", 7_900_000_000, 4), system("tvos", "tvOS-26-0", "26.0", 3_700_000_000, 1)])
-        systems.desktopAction = .removeWithTool
+        systems.desktopAction = .requestRemoval
         var store = Engine.item("pnpm-0", "\(home)/Library/pnpm/store/v11", 1_800_000_000, .review, [])
         store.sizeIsUpperBound = true
         var pnpm = Engine.category("pnpm", "pnpm store", "Sample", .review, .redownload, [store])

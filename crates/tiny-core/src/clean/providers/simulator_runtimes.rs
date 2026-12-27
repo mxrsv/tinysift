@@ -54,6 +54,9 @@ pub(super) const TICK_AFTER: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 /// How long `check_item` reuses its last join, so one delete of several
 /// runtimes runs the four simctl listings once, not once per runtime.
 const RECHECK_FRESH: Duration = Duration::from_secs(30);
+/// The same while runtimes in use are on offer: long enough for the checks
+/// of one runtime, so a simulator started since the last one is seen.
+const RECHECK_FRESH_USED: Duration = Duration::from_secs(2);
 /// simctl's answer when a device set's folder does not exist (Xcode creates
 /// the Previews and parallel-testing folders only when they are first used).
 const NO_SET: &str = "Provided set path does not exist";
@@ -61,6 +64,7 @@ const NO_SET: &str = "Provided set path does not exist";
 /// `xcrun` is never spawned.
 pub(super) const CORESIMULATOR: &str = "/Library/Developer/CoreSimulator";
 
+const NO_LONGER_UNUSED: &str = "no longer an unused simulator runtime";
 const NOT_A_RUNTIME: &str = "not a simulator runtime";
 
 const PLACEHOLDER_PREFIX: &str = "<simulator-runtime:";
@@ -225,8 +229,11 @@ fn offered(
             let users = if unused {
                 Some(0)
             } else {
+                // Used lately, by no device in the sets read: something this
+                // cannot see uses it, and may be running.
                 used.then(|| devices.idle_users(&image.runtime_identifier))
                     .flatten()
+                    .filter(|users| *users > 0)
             }?;
             Some(Offered {
                 uuid,
@@ -300,6 +307,9 @@ fn later(a: Option<SystemTime>, b: Option<SystemTime>) -> Option<SystemTime> {
     a.max(b)
 }
 
+/// Image UUIDs on offer, each with whether nothing uses it.
+type OnOffer = Vec<(String, bool)>;
+
 pub struct SimulatorRuntimes {
     runner: Arc<dyn CommandRunner>,
     coresimulator: PathBuf,
@@ -308,8 +318,9 @@ pub struct SimulatorRuntimes {
     /// Runtimes a simulator uses are offered too
     /// (`CleanOptions::used_simulator_runtimes`).
     used: bool,
-    /// `check_item`'s last join: when it ran and the image UUIDs on offer.
-    recheck: Mutex<Option<(Instant, Vec<String>)>>,
+    /// The last join before a delete: when it ran, and the image UUIDs on
+    /// offer, each with whether nothing uses it.
+    recheck: Mutex<Option<(Instant, OnOffer)>>,
 }
 
 impl SimulatorRuntimes {
@@ -373,6 +384,37 @@ impl SimulatorRuntimes {
             offered(runtimes, &sets, now, self.used),
             sets.in_use.is_some(),
         ))
+    }
+
+    /// Whether nothing uses `uuid` now; `None` when it is not on offer. One
+    /// join serves every runtime checked within [`RECHECK_FRESH`], or
+    /// [`RECHECK_FRESH_USED`].
+    fn offered_now(&self, uuid: &str) -> std::result::Result<Option<bool>, String> {
+        let fresh_for = if self.used {
+            RECHECK_FRESH_USED
+        } else {
+            RECHECK_FRESH
+        };
+        let mut recheck = self.recheck.lock().unwrap_or_else(|e| e.into_inner());
+        let fresh = recheck
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < fresh_for)
+            .map(|(_, offered)| offered.clone());
+        let offered = match fresh {
+            Some(offered) => offered,
+            None => {
+                let (offered, _) = self
+                    .on_offer()
+                    .map_err(|e| format!("could not check simulator runtimes again: {e}"))?;
+                let offered: OnOffer = offered.into_iter().map(|o| (o.uuid, o.unused)).collect();
+                *recheck = Some((Instant::now(), offered.clone()));
+                offered
+            }
+        };
+        Ok(offered
+            .iter()
+            .find(|(image, _)| image == uuid)
+            .map(|(_, unused)| *unused))
     }
 }
 
@@ -449,33 +491,34 @@ impl CleanProvider for SimulatorRuntimes {
         }
         Ok(items)
     }
-    /// The join again, right before the delete: a device created since the
-    /// scan keeps an unused runtime, and one started since keeps a used one.
-    /// One join serves every runtime checked within [`RECHECK_FRESH`].
+    /// The join again, right before the delete: a simulator started since
+    /// the scan keeps its runtime.
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let uuid = placeholder_uuid(path).ok_or(NOT_A_RUNTIME)?;
-        let mut recheck = self.recheck.lock().unwrap_or_else(|e| e.into_inner());
-        let fresh = recheck
-            .as_ref()
-            .filter(|(at, _)| at.elapsed() < RECHECK_FRESH)
-            .map(|(_, offered)| offered.clone());
-        let offered = match fresh {
-            Some(offered) => offered,
-            None => {
-                let (offered, _) = self
-                    .on_offer()
-                    .map_err(|e| format!("could not check simulator runtimes again: {e}"))?;
-                let offered: Vec<String> = offered.into_iter().map(|o| o.uuid).collect();
-                *recheck = Some((Instant::now(), offered.clone()));
-                offered
-            }
-        };
-        if offered.iter().any(|image| image == uuid) {
-            Ok(())
-        } else if self.used {
-            Err("a simulator uses it now, or it is gone".into())
-        } else {
-            Err("no longer an unused simulator runtime".into())
+        match self.offered_now(uuid)? {
+            Some(_) => Ok(()),
+            None if self.used => Err("a simulator uses it now, or it is gone".into()),
+            None => Err(NO_LONGER_UNUSED.into()),
+        }
+    }
+    /// A runtime listed as unused is ticked by a scan and confirmed without a
+    /// word about simulators, so one that started using it since keeps it.
+    fn recheck_idle(
+        &self,
+        item: &CleanItem,
+        _run: &ScanContext<'_>,
+    ) -> std::result::Result<(), String> {
+        if item
+            .evidence
+            .iter()
+            .any(|e| matches!(e, Evidence::SimulatorsUse { .. }))
+        {
+            return Ok(());
+        }
+        let uuid = placeholder_uuid(&item.path).ok_or(NOT_A_RUNTIME)?;
+        match self.offered_now(uuid)? {
+            Some(true) => Ok(()),
+            _ => Err(NO_LONGER_UNUSED.into()),
         }
     }
     /// The category exists only where `simctl` was found.
@@ -1155,6 +1198,54 @@ mod tests {
                 .check_item(&placeholder(POINT_RELEASE))
                 .is_err());
         }
+    }
+
+    #[test]
+    fn a_runtime_listed_as_unused_is_kept_once_a_simulator_used_it() {
+        let run = ScanContext::unchecked();
+        let before = with_used(with_sets(Some(EMPTY_SET), Some(EMPTY_SET)));
+        let items = before.discover(&run).unwrap();
+        let item = |uuid| {
+            items
+                .iter()
+                .find(|i| i.path == placeholder(uuid))
+                .unwrap()
+                .clone()
+        };
+        let (used, unused) = (item(POINT_RELEASE), item(ORPHAN));
+        assert!(before.recheck_idle(&used, &run).is_ok());
+        assert!(before.recheck_idle(&unused, &run).is_ok());
+        // The runtime in use as it was listed before a simulator used it.
+        let mut stale = used.clone();
+        stale
+            .evidence
+            .retain(|e| !matches!(e, Evidence::SimulatorsUse { .. }));
+        assert!(before.check_item(&stale.path).is_ok());
+        assert_eq!(
+            before.recheck_idle(&stale, &run),
+            Err(NO_LONGER_UNUSED.to_string())
+        );
+    }
+
+    #[test]
+    fn a_runtime_used_lately_by_no_simulator_in_the_sets_read_is_not_offered() {
+        let recent = runtime_json().replacen(
+            r#""sizeBytes": 8000000000"#,
+            r#""lastUsedAt": "2026-11-30T00:00:00Z", "sizeBytes": 8000000000"#,
+            1,
+        );
+        assert_ne!(recent, runtime_json());
+        let mut p = with_used(
+            MockRunner::new()
+                .with_exit(XCRUN, RUNTIME_ARGS, 0, &recent)
+                .with_exit(XCRUN, LIST_ARGS, 0, &never_booted_devices_json())
+                .with_exit(XCRUN, PREVIEWS_ARGS, 0, EMPTY_SET)
+                .with_exit(XCRUN, TESTING_ARGS, 0, EMPTY_SET),
+        );
+        p.now = december_first;
+        let items = p.discover(&ScanContext::unchecked()).unwrap();
+        assert!(!items.iter().any(|i| i.path == placeholder(ORPHAN)));
+        assert!(items.iter().any(|i| i.path == placeholder(POINT_RELEASE)));
     }
 
     #[test]

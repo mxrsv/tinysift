@@ -204,7 +204,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         family = card.family
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
         isInUse = card.isInUse
-        skipsSelectAll = card.isInUse || card.isUnclaimed
+        skipsSelectAll = card.isInUse || card.isUnclaimed || FoundMore.skipsSelectAll(card.id)
         groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)

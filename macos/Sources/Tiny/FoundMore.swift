@@ -37,6 +37,16 @@ enum FoundMore {
     /// What is known of the group's size is a ceiling its tool decides under, so only its ticked part counts as found.
     static func countsOnlyTicks(_ cardID: String) -> Bool { cardID == pnpmID && FoundMoreSwitch.isOn }
 
+    /// Select all leaves the added groups to a tick of their own.
+    static func skipsSelectAll(_ cardID: String) -> Bool {
+        [simulatorsID, unknownID, npxID, pnpmID].contains(cardID) && FoundMoreSwitch.isOn
+    }
+
+    /// Items only their own line ticks, never their group's box.
+    static func needsOwnTick(_ categoryID: String) -> Bool { categoryID == "simulator-devices" && FoundMoreSwitch.isOn }
+
+    /// The sheet's header when all that was found is outside the total.
+    static let nothingReady = "Nothing ready to clean"
     static let simulatorsRestore = "Xcode downloads them again"
     static let simulatorsStop = "The simulators that use them stop working until then."
 
@@ -87,6 +97,12 @@ enum FoundMore {
         let starts = Set(clean.categories.filter { CleanCatalog.startsSelected.contains($0.id) }
             .flatMap { CleanState.startingItems(of: $0, held: clean.protection.heldIDs, mode: clean.deleteMode) }.map(\.id))
         return Set(SmartCleanCards.groups(clean.cachedHeadroomBasis, clean.smartCards).filter { !$0.value.isDisjoint(with: starts) }.keys)
+    }
+
+    /// What open apps held of the scan the tile stands on: this session's, or the kept one's before it.
+    @MainActor static func heldBytes(in clean: CleanState, kept: CleanLastScan?) -> UInt64 {
+        guard SmartCleanStatus.of(clean).mode == .idle else { return heldBytes(in: clean) }
+        return FoundMoreSwitch.isOn ? kept?.held ?? 0 : 0
     }
 
     /// What open apps hold back that joins the found total: each folder once, and nothing while the sheet does not say so.

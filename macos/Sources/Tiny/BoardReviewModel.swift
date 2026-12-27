@@ -433,7 +433,10 @@ struct BoardReview: Equatable {
     /// The groups of this session's scan, ticks live. `held`: what open apps hold back, in the found figure beside a group.
     static func live(_ results: SmartCleanRefreshResults, split: HeroFigures.CleanSplit, age: String?, held: UInt64 = 0) -> BoardReview {
         let byID = Dictionary(results.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let order = BoardClean.ordered(results.layout.cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) }).map(\.id)
+        // A group that counts only once ticked has its place before that too.
+        let order = BoardClean.ordered(results.layout.cards.map {
+            (id: $0.id, bytes: $0.countsOnlyTicks ? $0.availableBytes : $0.foundBytes, mark: $0.foundMark)
+        }).map(\.id)
         let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
@@ -445,7 +448,9 @@ struct BoardReview: Equatable {
         let held = results.layout.cards.isEmpty ? 0 : held
         let found = results.layout.cards.reduce(held) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
-        let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
+        // Only a group outside the total was found: its row says its size.
+        let nothingCounted = found == 0 && results.layout.cards.contains(where: \.countsOnlyTicks)
+        let foundText = nothingCounted ? FoundMore.nothingReady : "\(CleanFigure.amount(found, mark: foundMark)) found"
         // Found is what the groups' clicks take, on the tile too; more ticked by hand in Review is never "of" it.
         let joins = results.band.bytes > found ? " selected · " : " selected of "
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
@@ -459,7 +464,7 @@ struct BoardReview: Equatable {
         review.footer = results.band.canClean ? (parts ? CleanCopy.splitLine(split) : nil) : nil
         let figure = CleanFigure(bytes: found, mark: foundMark)
         let cards = Dictionary(results.layout.cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        review.summary = BoardReviewSummary(
+        review.summary = nothingCounted ? nil : BoardReviewSummary(
             lead: figure.lead, figure: figure.measure + figure.trail, spokenFigure: figure.spoken, live: true,
             selectedFigure: results.band.canClean ? results.band.figureText : nil,
             groups: ordered.compactMap { row in

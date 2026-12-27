@@ -195,8 +195,9 @@ enum CleanCatalog {
     ]
 
     /// Categories core moves to the Trash in every delete mode although they sit in Rebuilt automatically, besides the models
-    /// (`CleanModelNames`): a macOS installer takes hours to download again (tinysift-core `trash_in_every_mode`, mxrsv/tinysift#35).
-    static let trashInEveryMode: Set<String> = ["macos-installers"]
+    /// (`CleanModelNames`): a macOS installer takes hours to download again (tinysift-core `trash_in_every_mode`, mxrsv/tinysift#35), and a
+    /// package npx downloaded may keep its own data beside its code.
+    static let trashInEveryMode: Set<String> = ["macos-installers", FoundMore.npxID]
 
     /// Ticked ahead, but only their Safe items: a Review item waits for the user's tick, unlike OC23's rule for the rest of Rebuilt
     /// automatically (owner, 2026-11-30: keep Claude Code's `*.backup.*` releases unticked; core marks them Review). Until core marks
@@ -224,8 +225,9 @@ enum CleanCatalog {
 
     /// A confirmation that takes one of these never opens with "Apps and tools make these again": what you install again yourself, old
     /// releases nothing downloads a second time, and device files that return only with a device on that OS version or while Apple offers
-    /// them.
-    static let notMadeAgain = comeBackOnlyByHand.union(["codex-releases", "codex-runtimes", "agent-releases", "xcode-devicesupport", "device-updates"])
+    /// them. Data a tool kept in its npx package does not come back.
+    static let notMadeAgain = comeBackOnlyByHand.union([FoundMore.npxID, "codex-releases", "codex-runtimes", "agent-releases",
+                                                                "xcode-devicesupport", "device-updates"])
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have

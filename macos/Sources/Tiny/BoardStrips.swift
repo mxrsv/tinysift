@@ -92,7 +92,7 @@ struct BoardClean: Equatable {
     /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
     /// `list` is the running scan's groups (`SmartCleanScanList.of`): what they hold so far is a first scan's figure.
     /// `held` is what open apps hold back of this session's scan (`FoundMore.heldBytes`): part of the total beside the groups, never without
-    /// one. A kept scan has its own (`CleanLastScan.held`).
+    /// one listed, one that counts only once ticked included. A kept scan has its own (`CleanLastScan.held`).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
          heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil,
@@ -168,7 +168,7 @@ struct BoardClean: Equatable {
             return
         }
         let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
-        let heldBeside = groups.isEmpty ? 0 : held
+        let heldBeside = cards.isEmpty ? 0 : held
         let total = Self.total(groups, held: heldBeside)
         foundBytes = total
         let amount = CleanFigure.amount(total, mark: Self.mark(groups))
