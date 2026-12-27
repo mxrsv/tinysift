@@ -83,6 +83,8 @@ struct LowSpaceFound: Equatable, Sendable {
     var needsALook = false
     /// Part of the disk or the Kept rules could not be read, so an empty scan proves nothing.
     var isPartial = false
+    /// The level moved while it scanned, perhaps on its way to another: this answer asks and never cleans.
+    var asksOnly = false
 }
 
 /// How the notices write sizes: free space as the disk's own figures, what went as Clean writes it, down to KB.
@@ -195,7 +197,7 @@ enum LowSpaceCopy {
         guard let before = await free() else { return false }
         guard LowSpaceRule.isLow(free: before, levelGB: levelGB()) else { return false }
         guard action() != .off else { return true }
-        guard action() == .clean, isQuiet() else {
+        guard action() == .clean, isQuiet(), !found.asksOnly else {
             await say(LowSpaceCopy.found(found, free: before, amount: amount), false)
             return true
         }

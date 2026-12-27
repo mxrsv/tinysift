@@ -397,14 +397,15 @@ import TinyEngine
     }
 
     private static func aNewLevelLetsTheScanAnswer() async throws {
-        try await with(.ask) { launch in
+        try await with(.clean) { launch in
             await launch.engine.holdDiscovery()
             let task = launch.lookOnce()
-            launch.settings.lowSpaceLevelGB = 25
+            launch.settings.lowSpaceLevelGB = 19
             launch.watch.changed()
             await launch.engine.releaseDiscovery()
             await task?.value
-            try check(launch.said.count == 1, "the running scan answers the new level, got \(launch.said)")
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks and never cleans at a level passed on the way, got \(launch.said)")
         }
     }
 

@@ -64,6 +64,8 @@ struct LowSpaceStore {
     private var running: Task<Void, Never>?
     /// The choice changed during the running scan: that scan answers nothing, and the new choice starts afresh.
     private var changedSinceStart = false
+    /// The level it started under.
+    private var startLevelGB = 0
     private var timer: Task<Void, Never>?
     private var action: LowSpaceAction
     private var levelGB: Int
@@ -104,6 +106,7 @@ struct LowSpaceStore {
         let started = now(), before = state.clean.lastScan?.finishedAt
         store.memory.triedAt = started
         changedSinceStart = false
+        startLevelGB = settings.lowSpaceLevelGB
         let task = Task { [weak self] in
             await scan.value
             await self?.finish(startedAt: started, before: before)
@@ -126,7 +129,8 @@ struct LowSpaceStore {
         let needsALook = (found.cards ?? []).contains { $0.found > 0 }
         let isPartial = found.isLowerBound || state.clean.protection.status != .available
         let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
-                                                      needsALook: needsALook, isPartial: isPartial))
+                                                      needsALook: needsALook, isPartial: isPartial,
+                                                      asksOnly: settings.lowSpaceLevelGB != startLevelGB))
         if !answered { store.memory.handledAt = nil }
     }
 
