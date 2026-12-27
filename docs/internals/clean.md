@@ -165,7 +165,7 @@ tree's, asked once per repository per scan from its root (`repository_activity`)
 of a repository in use still serves the rest of it. The category stays Review, so Swift preselects exactly
 the Safe items by risk. Do not add a separate "preselected" flag that bypasses risk.
 
-With `quiet_worktrees` on top (Smart Clean behind `DevFlag.smartCleanBuildOutput`; the Projects page and the CLI never set it) Safe
+With `quiet_worktrees` on top (every Smart Clean scan; the Projects page and the CLI never set it) Safe
 asks instead when the work on the project stopped
 ([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs),
 [spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges

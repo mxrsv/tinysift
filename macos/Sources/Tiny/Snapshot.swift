@@ -183,8 +183,6 @@ extension Main {
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
         snapshotAppearance = light ? .aqua : .darkAqua
-        // Three scenes draw build output in Smart Clean; the others scan what a release scans until the switch is on for it.
-        SmartCleanBuildOutputSwitch.override = [SnapshotScene.boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean].contains(scene)
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-snapshot-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)

@@ -75,7 +75,7 @@ extension CleanState {
     /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
     /// confirmation holding one says so.
     nonisolated static func isVirtualenv(_ candidate: FfiCleanCandidate) -> Bool {
-        SmartCleanBuildOutputSwitch.isOn && candidate.evidence.contains(.venvMarker)
+        candidate.evidence.contains(.venvMarker)
     }
 
     /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
@@ -118,8 +118,8 @@ extension CleanState {
     nonisolated static func isHeldByProcess(_ candidate: FfiCleanCandidate) -> Bool { candidate.inUseBy != nil }
 
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
-    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
-    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, build output core
+    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project Output's
+    /// categories (`SmartCleanBuildOutput`): only core's Safe items, what nobody works on. Your files and the Trash row: nothing. Private-looking items, build output core
     /// leaves to the person (`staysUnticked`), caches no app claims (`isUnclaimed`), items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
@@ -136,7 +136,7 @@ extension CleanState {
                 && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
                 && !(mode == .trash && isPermanentByNature($0)) }
             .flatMap { category -> [FfiCleanCandidate] in
-                let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
+                let safeOnly = SmartCleanBuildOutput.covers(category.id)
                 return category.candidates.filter { candidate in
                     guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
                           !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }

@@ -32,24 +32,19 @@ extension CleanCatalog {
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
-    /// While `SmartCleanBuildOutputSwitch` is on it splits Project Output's fourth category too, and its pill says the found figure leaves
-    /// it out (D3 of the build-output spec).
-    static var recentProjects: Card {
-        let covered = SmartCleanBuildOutputSwitch.isOn
-        return Card(id: recentProjectsID, title: "Recent Projects", pill: covered ? SmartCleanBuildOutputCopy.notCounted : "Review first", tone: .warn,
-                    caption: "Build output of projects you are working on",
-                    categoryIDs: ["node-modules", "rust-targets", "build-folders"] + (covered ? ["python-caches"] : []), isGroup: true)
-    }
+    /// Its pill says the found figure leaves it out (D3 of the build-output spec).
+    static let recentProjects = Card(id: recentProjectsID, title: "Recent Projects", pill: SmartCleanBuildOutputCopy.notCounted, tone: .warn,
+                                     caption: "Build output of projects you are working on",
+                                     categoryIDs: ["node-modules", "rust-targets", "build-folders", "python-caches"], isGroup: true)
 
     static let projectOutputID = "out"
     static let recentProjectsID = "recent"
 
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
-    /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
-    /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice. With
-    /// `SmartCleanBuildOutputSwitch` on too, both cards are back and only `xcode-derived` is the page's; a folder one screen took then
-    /// leaves the other (`AppState.shareWrites`).
-    /// A folder's Smart Clean keeps them all (`CleanState.smartCards`): the page lists the whole home only.
+    /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Xcode & Simulators no longer holds the build files of one project
+    /// (`xcode-derived`): the page owns them. The page lists the rest of the build output too, and a folder one screen took leaves the
+    /// other (`AppState.shareWrites`), so no cleanup is offered twice.
+    /// A folder's Smart Clean keeps DerivedData (`CleanState.smartCards`): the page lists the whole home only.
     static var smartCards: [SmartEntry] { smartCards(projectsOn: ProjectsPageSwitch.isOn) }
 
     typealias SmartEntry = (card: Card, family: Screen, part: CleanBuildOutputPart)
@@ -59,11 +54,7 @@ extension CleanCatalog {
         return Screen.allCases.flatMap { screen in
             (cards[screen] ?? []).flatMap { card -> [SmartEntry] in
                 if card.id == projectOutputID {
-                    guard owned.isDisjoint(with: card.categoryIDs) else { return [] }
-                    let output = SmartCleanBuildOutputSwitch.isOn
-                        ? Card(id: card.id, title: card.title, pill: SmartCleanBuildOutputCopy.restores, tone: .ok, caption: card.caption,
-                               categoryIDs: card.categoryIDs, isGroup: card.isGroup) : card
-                    return [(output, screen, .idle), (recentProjects, screen, .recent)]
+                    return [(card, screen, .idle), (recentProjects, screen, .recent)]
                 }
                 if !owned.isDisjoint(with: card.categoryIDs) {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
@@ -103,7 +94,7 @@ struct SmartCleanCard: Equatable, Identifiable {
     let selected: CleanFigure
     let selectedBytes: UInt64
     let mark: Mark
-    /// Recent Projects while `SmartCleanBuildOutputSwitch` is on: projects someone works in, listed last. The found figure counts only what
+    /// Recent Projects: projects someone works in, listed last. The found figure counts only what
     /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
     var isInUse = false
     /// No build gives back anything in it (`CleanState.comesBackChanged`), so its row must not say the next one does.
@@ -240,7 +231,7 @@ enum SmartCleanCards {
         for (index, entry) in entries.enumerated() {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
-            let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
+            let isInUse = entry.part == .recent
             // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `ownTicks` apart.
             let own = basis.ownClean(in: ids, part: entry.part)
             let pool = own.candidateIDs
@@ -325,25 +316,27 @@ enum SmartCleanCards {
     }
 
     /// SL8, HC29: when a Clean takes Recent Projects' items, the projects it names, largest first: "app, kit and 3 more rebuild on their
-    /// next install or build." A project is the folder holding the build output. While `SmartCleanBuildOutputSwitch` is on, one that loses a
-    /// folder no build gives back, or not as it was, is not named.
+    /// next install or build." A project is the folder holding the build output. One that loses a folder no build gives
+    /// back, or not as it was, is not named.
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
         // Project Output may take another folder of the same project.
         let taken = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) }
-        let lost = SmartCleanBuildOutputSwitch.isOn ? taken.filter { CleanState.comesBackChanged($0) || CleanState.isVirtualenv($0) } : []
+        let lost = taken.filter { CleanState.comesBackChanged($0) || CleanState.isVirtualenv($0) }
         let changed = Set(lost.map { projectFolder(of: $0.path) })
         var bytes: [String: UInt64] = [:]
         for item in taken where recent.contains(item.id) && !changed.contains(projectFolder(of: item.path)) {
             bytes[projectName(of: item.path), default: 0] += item.sizeBytes
         }
         guard !bytes.isEmpty else { return nil }
+        return "\(listed(bytes)) \(bytes.count == 1 ? "rebuilds on its" : "rebuild on their") next install or build."
+    }
+
+    /// The projects a confirmation names, largest first: "app, kit, web and 3 more".
+    nonisolated static func listed(_ bytes: [String: UInt64]) -> String {
         let names = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
-        let listed = names.count > rebuildNoteNames
-            ? names.prefix(rebuildNoteNames).joined(separator: ", ") + " and \(names.count - rebuildNoteNames) more"
-            : list(names)
-        return "\(listed) \(names.count == 1 ? "rebuilds on its" : "rebuild on their") next install or build."
+        return names.count > namedProjects ? names.prefix(namedProjects).joined(separator: ", ") + " and \(names.count - namedProjects) more" : list(names)
     }
 
     /// The project a build output folder belongs to: the folder holding it, or the one above `target` when core offers a Rust target's
@@ -372,7 +365,7 @@ enum SmartCleanCards {
     }
 
     /// How many projects the confirmation names before "and N more".
-    static let rebuildNoteNames = 3
+    static let namedProjects = 3
 
     /// Every Smart Clean card's items by card ID: how one whole-selection pass is split per card.
     @MainActor static func groups(_ basis: CleanHeadroomBasis, _ entries: [CleanCatalog.SmartEntry]) -> [String: Set<String>] {

@@ -661,9 +661,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
-        // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
+        // A worktree takes its build output with it, which Smart Clean and Projects both list.
         worktrees.movedPaths = { [weak self] paths in
-            guard SmartCleanBuildOutputSwitch.isOn else { return }
             for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }

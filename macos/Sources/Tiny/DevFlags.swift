@@ -42,8 +42,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case toolLeftovers = "TinyDevToolLeftovers"
     /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
     case browserAIModel = "TinyDevBrowserAIModel"
-    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
-    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
     case cleanHighlight = "TinyDevCleanHighlight"
     /// The board's Trash tile, Smart Clean beside it, and a clean's flight to where it went (`TrashTileSwitch`).
@@ -76,7 +74,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
-        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .cleanHighlight: "Smart Clean Highlight"
         case .trashTile: "Trash Tile"
         case .smartCleanScanList: "Smart Clean Scan List"

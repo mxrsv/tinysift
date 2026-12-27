@@ -42,6 +42,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | D4 | Build output outside git is listed inside Project Output, unticked (owner, 2026-12-24, on the picture). | A `Not in git` line under `Merged or idle`. | AC6 |
 | D5 | Behind a switch, with a High review before anyone asks to merge (owner, 2026-12-24). | A new `DevFlag`; off, both screens read as today. | AC8 |
 | D6 | Build it now instead of after 0.17.0, then scan to see how much it finds (owner, 2026-12-25). Amends D1's timing only. | The code stays on its branch; the measurement only reads. | None: no behavior |
+| D7 | Turn it on for the next release, and name what is hard to get back in the confirmation, in orange (owner, 2026-12-27, the line on a picture). Ends D5. | The switch and the drawing it replaced are gone. | AC5, AC10 |
 
 ## Inferred, not decided
 
@@ -100,7 +101,6 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | No build output | Project Output is in the names grid; Recent Projects is not drawn. |
   | Only build output in use | Project Output is in the names grid; Recent Projects is the last row. The found figure does not count it. |
   | git is missing | Nothing inside a git work tree is offered, with git's reason, as today. |
-  | The switch is off | The groups, the figures and the tick rule are today's. |
 
 - Projects keeps its tile, its sheet and its figure. Once either screen's Clean took a folder, the other stops offering it without a new
   scan, so no cleanup is offered twice; that was the reason for the 2026-12-06 split.
@@ -114,12 +114,14 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 3. A core test compares the repository's object count, refs and index before and after the scan: git wrote nothing.
 4. Core and FFI tests: a project used between scan and run, by a file edit or by a process starting in it, is skipped with its reason and
    its folder is still there.
-5. Swift checks: the whole home's scan names the four categories with the switch on and none of them with it off; `xcode-derived` stays out in both.
+5. Swift checks: the whole home's scan names the four categories; `xcode-derived` stays out.
 6. Swift checks: the start selection is exactly the Safe items; the found figure leaves Recent Projects out until a project there is
    ticked; the group is last whatever its size.
 7. Swift checks: a folder one screen's Clean took is gone from the other's list and figure.
-8. Scene renders of the sheet with the switch on and off, then a real-window screenshot once the owner allows the launch.
+8. Scene renders of the sheet, then a real-window screenshot once the owner allows the launch.
 9. The checks that `AGENTS.md` lists for `crates/**` and `macos/**` pass. Native checks run in CI when the owner asks.
+10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, and nothing when none is taken; every
+    dialog built on it keeps the line.
 
 ## Constraints
 
@@ -141,7 +143,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 - Measured on the owner's Mac (2026-12-25, read-only, at `ff55519`, two runs each way): Smart Clean ticks 10.9 GB with build output and
   4.7 GB without. Of the 6.2 GB between them 4.4 GB is in idle worktrees and 1.8 GB in merged ones; 14.8 GB more is in use and 0.7 GB
   outside git. A scan takes 29 s instead of 16 s, `node_modules` alone 11 s of it. Before the squash test above nothing was ticked.
-- Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
-- The High review took four rounds, the last on the owner's word; pull request 276 records them and what is left for later.
-- Next: the native checks when the owner asks for a run (AC5 to AC8), then the running app.
-- Blockers: none. The owner approved the picture on 2026-12-24.
+- Done: steps 1 to 4 (pull request 276, with four rounds of High review), `Not in git` and `Hard to get back` on a tick of their own (304,
+  325), and the cut-over: on in every build, no switch.
+- Next: the running app on the owner's Mac (AC8), and the post-ship check above.
+- Blockers: none.

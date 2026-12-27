@@ -98,9 +98,7 @@ extension CleanCopy {
         case "out":
             let days = "\(idleDays) \(idleDays == 1 ? "day" : "days")"
             return [CleanReviewFact(symbol: rebuildSymbol, text: reviewProjectComesBack),
-                    CleanReviewFact(symbol: clockSymbol, text: SmartCleanBuildOutputSwitch.isOn
-                        ? "A scan ticks worktrees merged or idle for a day, and other projects idle for more than \(days)."
-                        : "Only projects idle for more than \(days).")]
+                    CleanReviewFact(symbol: clockSymbol, text: "A scan ticks worktrees merged or idle for a day, and other projects idle for more than \(days).")]
         case "xc":
             // The warning is about archives: it stands only when this scan found some. Without them the card says what every card can.
             let archives = categories.contains { $0.id == xcodeArchivesID && !$0.candidates.isEmpty }
@@ -169,9 +167,8 @@ extension CleanCopy {
         case "out", "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
             let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
-            // With build output on, a folder no build gives back as it was says so itself, and the group's click leaves it.
-            let comesBack = { (item: FfiCleanCandidate) in !(SmartCleanBuildOutputSwitch.isOn && CleanState.comesBackChanged(item)) }
-            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && comesBack($0) }
+            // A folder no build gives back as it was says so itself, and the group's click leaves it.
+            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && !CleanState.comesBackChanged($0) }
             let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
             return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":

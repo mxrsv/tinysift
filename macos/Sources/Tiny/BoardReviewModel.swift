@@ -466,7 +466,7 @@ struct BoardReview: Equatable {
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
             // The scan kept a group in use for what was ticked of it, so that part is counted.
-            let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
+            let isInUse = group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
                        pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
                        inUse: nil, about: GroupReasonsSwitch.isOn ? entry.caption : nil)

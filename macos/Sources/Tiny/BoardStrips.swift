@@ -222,7 +222,7 @@ struct BoardClean: Equatable {
     static func ordered(_ groups: [Group]) -> [Group] {
         let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
                                uniquingKeysWith: { first, _ in first })
-        let last = SmartCleanBuildOutputSwitch.isOn ? CleanCatalog.recentProjectsID : nil
+        let last = CleanCatalog.recentProjectsID
         return groups.filter { $0.bytes > 0 }.sorted {
             if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }
             return $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)

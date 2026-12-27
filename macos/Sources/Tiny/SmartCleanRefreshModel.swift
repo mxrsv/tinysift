@@ -437,7 +437,7 @@ struct SmartCleanSelectedToClean: Equatable {
         let base = confirmationBase(removal: removal, clean: clean)
         // The scope's own note (`SmartCleanCards.confirmationScope`): the projects Recent Projects takes.
         let note = SmartCleanCards.rebuildNote(for: removal, basis: clean.cachedHeadroomBasis, categories: clean.categories)
-        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact)
+        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact) + [base.warning].compactMap { $0.map(CleanReviewFact.warning) }
     }
 
     /// `CleanCopy.confirmation` for `removal` as `CleanState.requestMove()` builds it before the preview: the split of the items it takes
@@ -461,8 +461,11 @@ struct SmartCleanSelectedToClean: Equatable {
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
+        // What another item carries along goes too, so this reads every item, not `unique`.
+        let items = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
-                                      byHand: CleanCopy.installedAgain(taken), models: models)
+                                      byHand: CleanCopy.installedAgain(taken), models: models,
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: categories, mode: clean.deleteMode))
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review

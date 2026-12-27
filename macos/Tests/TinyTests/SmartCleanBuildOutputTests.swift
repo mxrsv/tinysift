@@ -9,8 +9,6 @@ import TinyEngine
     private static let mb: UInt64 = 1_000_000
 
     static func run() async throws {
-        defer { SmartCleanBuildOutputSwitch.override = nil }
-        SmartCleanBuildOutputSwitch.override = true
         try await smartCleanScansTheFourCategoriesAndAsksForTheRule()
         try await aScanTicksExactlyTheSafeFolders()
         try await projectsInUseComeLastAndCountOnlyWhatIsTicked()
@@ -24,14 +22,15 @@ import TinyEngine
         try await aRescanTicksWhatBecameQuiet()
         try await whatARunSkippedIsNotCleared()
         try await noConfirmationSaysAVirtualenvComesBack()
+        try await theConfirmationNamesWhatIsHardToGetBack()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 14 Smart Clean build output checks (the four categories are scanned with the switch on and none with it off, DerivedData "
-              + "in neither; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
+        print("PASS: 15 Smart Clean build output checks (the four categories are scanned and DerivedData is not; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
               + "idle and Not in git tick apart and add up to the group, whose click leaves Not in git out; Select all leaves that and projects in use "
               + "out and keeps a tick made there; a group with nothing else opens instead of ticking; what no build gives back as it was has its own line, no group takes it and no "
               + "confirmation says it rebuilds; a rescan that finds a folder in use again drops its tick; a scan that found only projects in use "
               + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
-              + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself; each row says what core went by)")
+              + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself, and the confirmation names "
+              + "what is hard to get back, its size and its projects; each row says what core went by)")
     }
 
     // MARK: Fixtures
@@ -73,28 +72,23 @@ import TinyEngine
 
     /// AC5. A page's own scan never asks for the rule: Projects ticks by its own.
     private static func smartCleanScansTheFourCategoriesAndAsksForTheRule() async throws {
-        defer { SmartCleanBuildOutputSwitch.override = true }
-        let four = SmartCleanBuildOutputSwitch.categoryIDs
-        for on in [true, false] {
-            SmartCleanBuildOutputSwitch.override = on
-            let asked = Set(SmartCleanPlaces.scanIDs), cards = CleanCatalog.smartCards.map(\.card.id)
-            try check(asked.isSuperset(of: four) == on && asked.isDisjoint(with: four) != on, "switch \(on): the four are scanned or none is")
-            try check(!asked.contains("xcode-derived"), "switch \(on): DerivedData stays with Projects")
-            try check(cards.contains("out") == on && cards.contains("recent") == on, "switch \(on): both groups or neither: \(cards)")
-            let (clean, engine, cleanup) = await scanned()
-            defer { cleanup() }
-            let sent = await engine.requestedOptions.last?.quietWorktrees
-            try check(sent == on, "switch \(on): the scan hands core the rule")
-            let page = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-build-output-page")!,
-                                  recordsLastScan: false, isPage: true)
-            await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
-            let pageSent = await engine.requestedOptions.last?.quietWorktrees
-            try check(pageSent == false, "switch \(on): Projects' scan keeps its own rule")
-            // The page sets its own ticks after a scan; one that ends before that must leave none of these.
-            page.setTicks(of: page.selection, to: [], byPerson: false)
-            await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
-            try check(page.selection.isEmpty, "switch \(on): and its rescan adds no tick: \(page.selection.sorted())")
-        }
+        let asked = Set(SmartCleanPlaces.scanIDs), cards = CleanCatalog.smartCards.map(\.card.id)
+        try check(asked.isSuperset(of: SmartCleanBuildOutput.categoryIDs) && !asked.contains("xcode-derived"),
+                  "the four are scanned and DerivedData stays with Projects: \(asked.sorted())")
+        try check(cards.contains("out") && cards.contains("recent"), "both groups are listed: \(cards)")
+        let (clean, engine, cleanup) = await scanned()
+        defer { cleanup() }
+        let sent = await engine.requestedOptions.last?.quietWorktrees
+        try check(sent == true, "the scan hands core the rule")
+        let page = CleanState(engine: engine, actions: clean.actions, defaults: UserDefaults(suiteName: "tinysift-build-output-page")!,
+                              recordsLastScan: false, isPage: true)
+        await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
+        let pageSent = await engine.requestedOptions.last?.quietWorktrees
+        try check(pageSent == false, "Projects' scan keeps its own rule")
+        // The page sets its own ticks after a scan; one that ends before that must leave none of these.
+        page.setTicks(of: page.selection, to: [], byPerson: false)
+        await page.scan(categoryIDs: ProjectsPageSwitch.categoryIDs)?.value
+        try check(page.selection.isEmpty, "and its rescan adds no tick: \(page.selection.sorted())")
     }
 
     /// AC6: the whole home's start and a folder's.
@@ -378,6 +372,40 @@ import TinyEngine
         try check(clean.preview != nil && !clean.previewComesBackChanged, "which says so again without it")
     }
 
+    /// The approved picture of 2026-12-27: an orange line, only when the Clean takes something hard to get back.
+    private static func theConfirmationNamesWhatIsHardToGetBack() async throws {
+        let (clean, _, cleanup) = await scanned(withHardToGetBack())
+        defer { cleanup() }
+        let scope = { BoardReviewClean.scope(removal: SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection, clean: clean) }
+        let dialog = { () async -> ConfirmationCopy? in
+            await clean.requestPreview()?.value
+            return clean.requestMove().map { CleanCardsConfirmation.copy($0, scope: scope()) }
+        }
+        let size = { (megabytes: UInt64) in CleanCopy.bytes(megabytes * mb).replacingOccurrences(of: " ", with: "\u{00A0}") }
+        let plain = await dialog()
+        try check(plain != nil && plain?.warning == nil, "nothing hard to get back, no line: \(plain?.warning ?? "none")")
+        clean.toggle(candidate: "nm-hard")
+        clean.toggle(candidate: "nm-edited")
+        let two = await dialog()
+        try check(two?.warning == "Hard to get back (\(size(1_000))): hard and edited.", "its size and its projects, largest first: \(two?.warning ?? "none")")
+        try check(two?.message.contains("Hard to get back") == false, "and nothing of it in the message: \(two?.message ?? "none")")
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        try check(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean).warning == two?.warning, "the same before the preview")
+        let undo = two.map { EmptyTrashConfirmation.copy($0, scope: scope(), categories: clean.categories, endsUndo: true) }
+        try check(undo?.warning == two?.warning && undo?.message != two?.message, "a sentence about the Trash keeps it")
+        try check(two.map { CleanHistory.naming(nil, in: $0, trashBytes: 0, now: Date()) }?.warning == "\(two?.warning ?? "") \(CleanHistory.trashUnchecked)",
+                  "and so does a Trash nobody could check")
+        var boxed = two
+        boxed?.tick = ConfirmationCopy.Tick(label: "Also delete 1 GB for good", note: "", startsOn: false, ids: [], title: "", message: "", confirmLabel: "Clean", rows: [])
+        try check(boxed?.ticked.warning == two?.warning, "and the words behind the box that deletes your files for good")
+        let item = { (name: String, bytes: UInt64) in
+            T.candidate(name, risk: .review, size: bytes * mb, path: "/u/w/\(name)/node_modules", evidence: [.hardToRestore])
+        }
+        let many = [item("a", 1), item("b", 5), item("c", 4), item("d", 3), item("e", 2)]
+        let line = SmartCleanBuildOutputCopy.hardToGetBackLine(many, categories: [T.category("node-modules", risk: .review, candidates: many)], mode: .permanent)
+        try check(line == "Hard to get back (\(size(15))): b, c, d and 2 more.", "past three it counts the rest: \(line ?? "none")")
+    }
+
     private static func rowsSayWhatCoreWentBy() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let ago = { (hours: Int64) in Int64(1_800_000_000) - hours * 3_600 }
@@ -389,6 +417,9 @@ import TinyEngine
         try check(words(.review, [.lastActivity(at: ago(2))]) == "In use · edited today", "one in use")
         try check(words(.review, [.workedIn]) == "In use by a running program", "one a process works in")
         try check(words(.review, [.manifestModified(file: "package.json", at: ago(48)), .notGitRepo]) == "Not in git · edited 2 days ago", "one outside git")
+        try check(words(.review, [.manifestModified(file: "pyproject.toml", at: ago(48)), .notGitRepo, .venvMarker]) == "Not in git · edited 2 days ago",
+                  "a virtualenv outside git too")
+        try check(words(.review, [.notGitRepo, .venvMarker]) == "Not in git", "with no date to give")
         try check(words(.review, []) == "Activity unknown", "one git said nothing about")
         let reasons: [([FfiEvidence], String)] = [([.idleProject, .hardToRestore], "Slow or hard to get back"),
                                                   ([.hardToRestore, .editedInside], "Files changed after install"),

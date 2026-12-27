@@ -108,25 +108,8 @@ enum CleanCopy {
         }
     }
 
-    /// One clause under each section title, with where its items go in `mode`; the rows no longer repeat it (D7). `idleDays` is the number of
-    /// the scan that produced the section (`CleanState.idleDays(for:)`).
-    static func groupNote(_ group: CleanState.Group, mode: FfiDeleteMode, idleDays: Int) -> String {
-        let route = mode == .permanent ? "Deleted for good" : "Moved to the Trash"
-        switch group {
-        case .rebuilt: return "\(route); apps and tools make these again."
-        case .buildOutput: return "\(route); every project is ticked, and those you worked on in the last \(idleDays) days rebuild on their next install or build."
-        case .yourFiles: return "Moved to the Trash; only ticked by you."
-        case .reportOnly: return "Shown, never cleaned."
-        }
-    }
-
     /// A row with no Trash route while the Settings switch sends its section to the Trash.
     static let noTrashRoute = "Removed for good: it cannot go to the Trash."
-
-    /// Which rows a category click on build output ticks.
-    static func buildOutputSelection(idleDays: Int) -> String {
-        "Selected for you, active projects too: their output comes back on the next install or build. A project counts as idle after no edits, commits or uncommitted changes for \(idleDays) days."
-    }
 
     /// Why a Review-risk item is, or is not, ticked: Rebuilt automatically and build output tick it, everything else waits for the user.
     static func reviewItemNote(rebuilt: Bool, ticked: Bool) -> String {
@@ -383,10 +366,11 @@ enum CleanCopy {
     /// meaning the hero's ⓘ explains, so no size caveat is repeated here.
     /// `rebuildsAll`: everything selected comes back by itself, so the message opens with `rebuildsAgain`. `models`: the line naming the
     /// models it removes (`CleanModelNames.confirmationLine`), last. `byHand`: the line naming what you install again yourself
-    /// (`installedAgain`); with it the message never opens with `rebuildsAgain`.
+    /// (`installedAgain`); with it the message never opens with `rebuildsAgain`. `warning`: the orange line under the message
+    /// (`SmartCleanBuildOutputCopy.hardToGetBackLine`).
     static func confirmation(_ preview: FfiPreview, lowerBound: Bool = false, emptiesTrash: Bool = false,
                              split suppliedSplit: HeroFigures.CleanSplit? = nil, rebuildsAll: Bool = false,
-                             byHand: String? = nil, models: String? = nil) -> ConfirmationCopy {
+                             byHand: String? = nil, models: String? = nil, warning: String? = nil) -> ConfirmationCopy {
         let rebuildsAll = rebuildsAll && byHand == nil
         let split = suppliedSplit ?? HeroFigures.CleanSplit(preview)
         let limits = split.uncertainty.union(CleanSizeUncertainty(unreadable: lowerBound))
@@ -395,7 +379,7 @@ enum CleanCopy {
             return ConfirmationCopy(
                 title: "Move \(confirmAmount(preview.bytesSelected, uncertainty: limits)) to Trash?",
                 message: ([opening + "It stays in the Trash until you empty it."] + [byHand, models].compactMap { $0 }).joined(separator: " "),
-                confirmLabel: "Move to Trash", isDestructive: false)
+                confirmLabel: "Move to Trash", isDestructive: false, warning: warning)
         }
         var lines: [String] = rebuildsAll ? [rebuildsAgain] : []
         if split.toFree > 0 { lines.append("\(confirmAmount(split.toFree, uncertainty: split.freeUncertainty)) can’t be put back.") }
@@ -411,11 +395,11 @@ enum CleanCopy {
         let title = split.toFree > 0 ? "Clean \(confirmAmount(split.toFree, uncertainty: split.freeUncertainty.union(CleanSizeUncertainty(unreadable: lowerBound))))?"
             : split.total == 0 && split.toPrune > 0 ? "Prune caches?" : "Clean these items?"
         return ConfirmationCopy(title: title,
-                                message: lines.joined(separator: " "), confirmLabel: "Clean", isDestructive: true)
+                                message: lines.joined(separator: " "), confirmLabel: "Clean", isDestructive: true, warning: warning)
     }
 
     /// The hero's amount with no break inside it, so a dialog never wraps "about 5,9" away from "GB".
-    private static func confirmAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
+    static func confirmAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
         CleanHeroCopy.amount(value, uncertainty: uncertainty).replacingOccurrences(of: " ", with: "\u{00A0}")
     }
 
@@ -756,7 +740,7 @@ enum CleanCopy {
     }
 
     /// The selection hero's ⓘ: the rules behind the amount.
-    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again, old releases of coding agents, Xcode’s device support for older OS versions, iPhone and iPad updates, what you install again with one command (test browsers, Rust toolchains, old simulator runtimes), and every project’s build output, active projects included; Your files, the Trash, private-looking items and caches no app claims are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
+    static let selectionRules = "Nothing changes until you confirm. A scan ticks what apps and tools make again, old releases of coding agents, Xcode’s device support for older OS versions, iPhone and iPad updates, what you install again with one command (test browsers, Rust toolchains, old simulator runtimes), and the build output of projects nobody works on; build output in use, outside git or hard to get back, Your files, the Trash, private-looking items and caches no app claims are only ticked by you. Report-only items are never counted here. “At least” means unreadable entries were left out; “up to” is an upper estimate that can reflect shared blocks or a tool/runtime estimate. When both apply, the amount is an incomplete estimate with neither bound. A path found by two categories, or inside another selected folder, counts once. Items moved to the Trash use disk space until it is emptied."
 
     /// Apps' pill for items an uninstall did not move.
     static func notMoved(_ count: Int) -> String { "\(count) not moved" }

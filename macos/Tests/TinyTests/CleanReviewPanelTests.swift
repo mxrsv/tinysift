@@ -61,8 +61,8 @@ import TinyEngine
     }
 
     private static func universe() -> [FfiCleanCategory] {
-        let idle = [FfiEvidence.manifestModified(file: "package.json", at: ago(41)), .lastCommit(at: ago(45))]
-        let active = [FfiEvidence.manifestModified(file: "package.json", at: ago(0)), .lastCommit(at: ago(1))]
+        let idle = [FfiEvidence.manifestModified(file: "package.json", at: ago(41)), .lastCommit(at: ago(45)), .lastActivity(at: ago(41))]
+        let active = [FfiEvidence.manifestModified(file: "package.json", at: ago(0)), .lastCommit(at: ago(1)), .lastActivity(at: ago(0))]
         var held = T.category("simulator-devices", status: .appRunning(app: "Simulator"))
         held.totalBytes = 900
         return [
@@ -165,10 +165,8 @@ import TinyEngine
         try check(!every.flatMap(\.sections).flatMap(\.rows).contains { $0.fact.contains("0 days") }, "no row says 0 days")
     }
 
-    /// The build-output cards a folder's Smart Clean still shows (switch off reaches them): Project Output and Recent Projects rows say their facts first.
+    /// Project Output's and Recent Projects' rows say their facts first.
     private static func oldProjectRowsSayFactsFirst() async throws {
-        ProjectsPageSwitch.override = false
-        defer { ProjectsPageSwitch.override = nil }
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let output = try panel(clean, "out")
@@ -211,7 +209,8 @@ import TinyEngine
         }
         let trash = CleanCopy.reviewFacts(cardID: "trash", categories: [], mode: .permanent, idleDays: 7)
         try check(trash.first?.cannotBeUndone == true && trash.dropFirst().allSatisfy { !$0.cannotBeUndone }, "the Trash's first line cannot be undone")
-        try check(CleanCopy.reviewFacts(cardID: "out", categories: [], mode: .permanent, idleDays: 14).last?.text == "Only projects idle for more than 14 days.",
+        try check(CleanCopy.reviewFacts(cardID: "out", categories: [], mode: .permanent, idleDays: 14).last?.text
+                  == "A scan ticks worktrees merged or idle for a day, and other projects idle for more than 14 days.",
                   "Project Output names the setting's days")
         try check(CleanCopy.trashAdded(nil, now: now) == nil && CleanCopy.trashAdded(ago(1), now: now) == "Added 1 day ago", "added dates")
         // The archives warning stands only when the scan found archives (audit U4, 2026-11-24).

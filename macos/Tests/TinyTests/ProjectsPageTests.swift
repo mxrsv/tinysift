@@ -15,7 +15,7 @@ import TinyEngine
         try await aRowClickTicksExactlyItsFoldersAndThePreviewListsThem()
         try await keptOutputCanNeverBeTicked()
         try await theSleepingFilterNamesTicksItHides()
-        try await smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn()
+        try await smartCleanLeavesDerivedDataToThePage()
         try await aScanDuringSmartCleansScanRunsAtOnce()
         try await stopLeavesSmartCleansScan()
         try await aScanKeepsSmartCleansTicksAndTicksNoActiveProject()
@@ -27,7 +27,7 @@ import TinyEngine
         try wordsAreTheMocks()
         print("PASS: 13 Projects page checks (ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
-              + "Smart Clean drops the build-output cards with the switch on, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
+              + "Smart Clean leaves DerivedData to the page and lists the rest of the build output, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
 
     // MARK: Fixtures
@@ -339,22 +339,19 @@ import TinyEngine
         try check(state.scope.candidateIDs.contains("b-target"), "and Clean still takes it, which the page said")
     }
 
-    /// AC7: while the page is on, Smart Clean neither lists nor scans the folders a project owns.
-    private static func smartCleanDropsTheBuildOutputCardsWhileTheSwitchIsOn() async throws {
+    /// AC7, as spec 2026-12-24-smart-clean-build-output left it: while the page is on, Smart Clean neither lists nor scans DerivedData; the
+    /// rest of the build output is in both places.
+    private static func smartCleanLeavesDerivedDataToThePage() async throws {
         defer { ProjectsPageSwitch.override = nil }
-        ProjectsPageSwitch.override = false
-        let off = CleanCatalog.smartCards.map(\.card.id)
-        try check(off.contains("out") && off.contains("recent"), "switch off: Project Output and Recent Projects are cards: \(off)")
-        try check(SmartCleanPlaces.scanIDs.contains("xcode-derived"), "switch off: DerivedData is scanned")
-        ProjectsPageSwitch.override = true
-        let on = CleanCatalog.smartCards
-        try check(!on.map(\.card.id).contains("out") && !on.map(\.card.id).contains("recent"), "switch on: both cards are gone")
-        try check(on.first { $0.card.id == "xc" }?.card.categoryIDs.contains("xcode-derived") == false, "the Xcode card lost DerivedData only")
-        try check(on.first { $0.card.id == "xc" }?.card.categoryIDs.contains("xcode-archives") == true, "and kept its archives")
-        try check(Set(SmartCleanPlaces.scanIDs).isDisjoint(with: ProjectsPageSwitch.categoryIDs), "Smart Clean scans none of the five categories")
-        try check(Set(NavigationSections.listed).contains(.projects), "the sidebar lists Projects")
-        ProjectsPageSwitch.override = false
-        try check(!NavigationSections.listed.contains(.projects), "and does not with the switch off")
+        for page in [false, true] {
+            ProjectsPageSwitch.override = page
+            let cards = CleanCatalog.smartCards.map(\.card), xcode = cards.first { $0.id == "xc" }?.categoryIDs ?? []
+            try check(cards.contains { $0.id == "out" } && cards.contains { $0.id == "recent" }, "page \(page): Project Output and Recent Projects are cards")
+            try check(Set(SmartCleanPlaces.scanIDs).isSuperset(of: SmartCleanBuildOutput.categoryIDs), "page \(page): and are scanned")
+            try check(xcode.contains("xcode-derived") != page && xcode.contains("xcode-archives"), "page \(page): the Xcode card loses DerivedData alone: \(xcode)")
+            try check(SmartCleanPlaces.scanIDs.contains("xcode-derived") != page, "page \(page): which Smart Clean scans only without it")
+            try check(NavigationSections.listed.contains(.projects) == page, "page \(page): the sidebar follows the switch")
+        }
     }
 
     private static func wordsAreTheMocks() throws {

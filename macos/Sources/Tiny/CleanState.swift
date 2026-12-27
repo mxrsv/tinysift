@@ -270,9 +270,8 @@ final class CleanState {
     /// A page's own state (Projects, Browsers), not Smart Clean's whole home or folder.
     @ObservationIgnored private let isPage: Bool
 
-    /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
-    /// whole home's state drops those cards, until `SmartCleanBuildOutputSwitch` brings them back; a folder's state keeps them, since build
-    /// output is what a folder scan looks for.
+    /// Smart Clean's cards for this state. The Projects page lists the whole home's DerivedData (`ProjectsPageSwitch`), so only
+    /// the whole home's state leaves it out; a folder's state keeps it, since build output is what a folder scan looks for.
     var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
     /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
     var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
@@ -525,7 +524,7 @@ final class CleanState {
         options.everyPnpmStore = showsLeftovers
         options.headlessChrome = showsLeftovers
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
-        options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
+        options.quietWorktrees = !isPage
         return Task { [options] in
             do {
                 var found = try await engine.cleanDiscover(options, token: token, progress: relay)
@@ -656,7 +655,7 @@ final class CleanState {
         notePersonTicks(from: before, to: selection)
         touchedAt = now()
         let changed = before.symmetricDifference(selection)
-        let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        let folders = categories.filter { SmartCleanBuildOutput.covers($0.id) }.flatMap(\.candidates)
         for folder in folders where folder.risk == .safe && changed.contains(folder.id) {
             if selection.contains(folder.id) { clearedBuildOutput.remove(folder.path) } else { clearedBuildOutput.insert(folder.path) }
         }
@@ -816,16 +815,13 @@ final class CleanState {
             return nil
         }
         pendingConfirmation = preview.previewId
+        // Everything the preview takes, what an item carries along included.
+        let taken = Set(preview.items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
-                                      models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
-    }
-
-    /// The categories of everything the preview takes, what an item carries along included.
-    private var previewCategoryIDs: Set<String> {
-        guard let items = preview?.items else { return [] }
-        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
-        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))),
+                                      models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }),
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(categories.flatMap(\.candidates).filter { taken.contains($0.id) },
+                                                                                          categories: categories, mode: deleteMode))
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
@@ -841,8 +837,7 @@ final class CleanState {
         }
     }
 
-    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv while `isVirtualenv` tells one
-    /// apart (behind `SmartCleanBuildOutputSwitch`), by itself or along with an item.
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv, by itself or along with an item.
     var previewComesBackChanged: Bool {
         let changed = Set(categories.flatMap(\.candidates).filter { Self.comesBackChanged($0) || Self.isVirtualenv($0) }.map(\.id))
         return preview?.items.contains { item in

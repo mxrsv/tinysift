@@ -192,6 +192,7 @@ extension ConfirmationCopy {
         copy.paths = paths
         copy.pathsMore = pathsMore
         copy.note = note
+        copy.warning = warning
         return copy
     }
 }

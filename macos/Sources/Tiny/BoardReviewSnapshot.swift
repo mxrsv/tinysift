@@ -19,10 +19,10 @@ import TinyEngine
 /// `board-review-items-worst`: the same group at the window's minimum width with long
 /// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
 /// group spans three), and Ollama's report-only model with no tick and why.
-/// `board-review-build-output` (spec 2026-12-24-smart-clean-build-output): `SmartCleanBuildOutputSwitch` on, on the approved mock's Mac.
+/// `board-review-build-output` (spec 2026-12-24-smart-clean-build-output): on the approved mock's Mac.
 /// Project Output is open on its three lines, `Merged or idle` alone ticked; Recent Projects, the largest, is last and counts nowhere.
 /// `board-review-build-output-open`: the same after `Show 7 folders`, each saying why it is ticked or not. `board-review-build-output-clean`:
-/// `Hard to get back` ticked too and Clean pressed, so the dialog must not say that everything comes back.
+/// `Hard to get back` ticked too and Clean pressed: the dialog names it in orange and does not say that everything comes back.
 /// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
 /// first scan part way in, every group listed with where it stands (D280), the footer saying to wait. `board-review-rescanning` (D281): Scan

@@ -38,12 +38,14 @@ struct ConfirmationCopy: Equatable {
         var stays: String?
     }
 
-    /// The words the dialog shows with its box ticked: red, since nothing brings those items back.
+    /// The words the dialog shows with its box ticked: red, since nothing brings those items back. The orange line speaks for the rest of the
+    /// clean, so it stays.
     var ticked: ConfirmationCopy {
         guard let tick else { return self }
         var copy = ConfirmationCopy(title: tick.title, message: tick.message, confirmLabel: tick.confirmLabel, isDestructive: true,
                                     cancelLabel: cancelLabel, detail: detail)
         copy.rows = tick.rows
+        copy.warning = warning
         copy.note = tick.stays
         copy.tick = tick
         return copy

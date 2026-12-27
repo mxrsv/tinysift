@@ -83,8 +83,8 @@ their own. Clean's run reports already keep paths on this Mac
 6. **The row.** Under the name, the catalogue's caption in small gray text. `14 MB in use by Slack` takes its place while an app holds part
    of the group, as `SmartCleanResultRow.line` already decides. A kept scan's row shows the caption too. A long caption may cut off.
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
-   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. With build output in Smart Clean on
-   ([spec](2026-12-24-smart-clean-build-output.md)), Recent Projects (`In use · not counted`) has the line too; Project Output has none,
+   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. Recent Projects
+   (`In use · not counted`, [spec](2026-12-24-smart-clean-build-output.md)) has the line too; Project Output has none,
    since its pill says `Next build restores it` or `Hard to get back`, and neither has Recent Projects when no build gives back any of it:
    its folders say so.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's

@@ -64,7 +64,8 @@ struct CleanControlScope: Equatable {
     }
 }
 
-/// The confirmation of a row's or the round button's Clean (CS4): the existing copy for the preview, with the scope named.
+/// The confirmation of a row's or the round button's Clean (CS4): the existing copy for the preview, with the scope named and the orange
+/// line kept.
 /// Cancel takes Return and Escape and the action is red only when it cannot be undone: both come from `ConfirmDialog` and
 /// from `CleanCopy.confirmation`, which this adds to and does not replace.
 enum CleanCardsConfirmation {
@@ -85,6 +86,6 @@ enum CleanCardsConfirmation {
             .filter { !$0.isEmpty }.joined(separator: " ")
         return ConfirmationCopy(title: title, message: message,
                                 confirmLabel: scope.emptiesTrash ? "Empty Trash" : base.confirmLabel, isDestructive: base.isDestructive,
-                                cancelLabel: base.cancelLabel, detail: base.detail)
+                                cancelLabel: base.cancelLabel, detail: base.detail, warning: base.warning)
     }
 }
