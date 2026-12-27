@@ -1083,7 +1083,8 @@ A user should never have to watch an animation to understand what happened.
   ([`BoardFlight`](macos/Sources/Tiny/BoardFlight.swift); the owner's call on 2026-12-26). The last lands at 1.5 s, and the Result sheet
   waits 2 s for it. The tiles they reach light up for a second and their figures roll (`numericText`), as they do when a sheet a clean
   ended under closes; nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
-  Reduced motion, a closed window and snapshot renders show the final figures alone. It needs the review below.
+  Reduced motion, a closed window and snapshot renders show the final figures alone. It needs the review below; until then a
+  release shows the final figures alone too (`CleanFlightSwitch`).
 - **Safety pulse (landing).** The one motion outside the tokens below: in the Safety section a dot of light runs each
   lane's connector once, the first time the card scrolls into view.
   It takes 1.6 s on `ease`, crosses the whole connector, starts 70 ms after the lane above, and shows the outcome: it

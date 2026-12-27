@@ -5,6 +5,8 @@ import TinyEngine
 /// emptied.
 @MainActor enum TrashTileTests {
     static func run() async throws {
+        defer { CleanFlightSwitch.override = nil }
+        CleanFlightSwitch.override = true
         try theTileSaysWhatTheTrashHolds()
         try anUnreadTrashIsNeverEmpty()
         try smartCleanStandsBesideTheTrash()
@@ -26,10 +28,11 @@ import TinyEngine
         try await whatWasEmptiedElsewhereStaysGone()
         try await underASheetNothingFlies()
         try await reduceMotionShowsNeither()
+        try await switchedOffOnlyTheFiguresChange()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 22 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 23 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, and counting up)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, the switch off, and counting up)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -375,6 +378,26 @@ import TinyEngine
         state.visible = false
         state.boardRemoved(BoardRemoval(tile: "projects", freed: gb))
         try check(state.boardFlight == nil, "nor behind a closed window")
+    }
+
+    /// As a release is: no dots, no lit tile, now or when a sheet closes, and the Result sheet opens with no wait.
+    private static func switchedOffOnlyTheFiguresChange() async throws {
+        CleanFlightSwitch.override = false
+        defer { CleanFlightSwitch.override = true }
+        let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        state.openDiskSheet()
+        state.boardRemoved(BoardRemoval(tile: "projects", freed: gb, moved: gb))
+        state.boardSheet = nil
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(state.boardFlight == nil && state.boardGlow == nil, "nothing lights up as the sheet closes")
+        state.boardFlightTimes = BoardFlightTimes(lands: .seconds(60), rest: .seconds(60))
+        let reads = await storage.capacityReads
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.boardSheet == .result }
+        try check(state.boardFlight == nil && state.boardGlow == nil, "nothing flies before the Result sheet")
+        try await EmptyTrashStepTests.until { await storage.capacityReads > reads }
     }
 
     private static func aSizeCountsUpInItsOwnDigits() throws {
