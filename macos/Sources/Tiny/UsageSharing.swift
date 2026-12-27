@@ -205,16 +205,19 @@ enum UsageSharingCopy {
     static let neverTitle = "Never sent"
     /// The card's short list; `once` and `monthly` name every signal.
     static let sentShort = ["Sharing is on", "Full Disk Access is on", "First scan and Clean", "A Clean on another day", "Opened in weeks 2 and 5", "1, 2 or 5 Cleans a month"]
+    /// The cleaned total is not part of this choice (`CleanStatsReporter`, on by default): Not Now must not read as nothing sent.
+    static let sentApart = "Each Clean also sends the space it freed. Settings › General turns that off."
     static let never = ["File names or paths", "App names", "An ID for your Mac", "Your name or email"]
 
     static let listTitle = "What is sent"
-    static let listLine = "Only these signals, and only while sharing is on."
+    static let listLine = "Share anonymous usage sends only these signals, and only while it is on."
     static let onceTitle = "Once each"
     static let once = ["Sharing was turned on", "Full Disk Access was allowed", "A first scan finished", "A first Clean finished", "A Clean on another day",
                        "TinySift was opened in week 2", "TinySift was opened in week 5"]
     static let monthlyTitle = "Once a month each"
     static let monthly = ["The month reached 1, 2 or 5 Cleans"]
     static let listPromise = "Never sent: file names, paths, app names or an ID for your Mac. tinysift.app keeps daily totals, not your IP address."
+    static let listApart = "Add to the total cleaned has its own switch: while it is on, each Clean also sends the space it freed, as one number."
 }
 
 extension AppState {

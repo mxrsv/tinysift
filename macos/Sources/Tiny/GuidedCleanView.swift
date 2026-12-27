@@ -347,15 +347,18 @@ private struct GuidedAccessSteps: View {
     }
 }
 
-/// What sharing sends and what it never sends, side by side; read by VoiceOver, since it is what the person agrees to.
+/// What sharing sends and what it never sends, side by side, over what is sent apart from it; read by VoiceOver, since it is what the person agrees to.
 private struct GuidedUsageLists: View {
     private static let width: CGFloat = 492
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
-        HStack(alignment: .top, spacing: Theme.Space.s4) {
-            list(UsageSharingCopy.sentTitle, UsageSharingCopy.sentShort, symbol: "checkmark", tone: Theme.Look.Board.cleanable)
-            list(UsageSharingCopy.neverTitle, UsageSharingCopy.never, symbol: "xmark", tone: Theme.Look.Board.caption)
+        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+            HStack(alignment: .top, spacing: Theme.Space.s4) {
+                list(UsageSharingCopy.sentTitle, UsageSharingCopy.sentShort, symbol: "checkmark", tone: Theme.Look.Board.cleanable)
+                list(UsageSharingCopy.neverTitle, UsageSharingCopy.never, symbol: "xmark", tone: Theme.Look.Board.caption)
+            }
+            Text(UsageSharingCopy.sentApart).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Theme.Space.s6)
         .frame(width: Self.width, alignment: .leading)

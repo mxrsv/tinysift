@@ -26,6 +26,7 @@ only the download count and the total of bytes freed are known.
 | A signal that fails waits for a later use of the app, an hour at the soonest. A lost answer can make the site count one twice. | Being offline must not read as leaving. |
 | Reset all settings leaves the switch. | As with the cleaned total. |
 | Return presses neither button on the card. | Pressing it through the cards must not turn sharing on. |
+| The card and **What is sent** also name the cleaned total, a switch of its own that is on by default. | Not Now must not read as nothing sent. |
 | Only the release bundle sends or records. | As with `CleanStatsReporter`. |
 
 What it cannot tell: who downloads and never opens, who does not share, and whether two signals came from the same Mac.
@@ -35,5 +36,4 @@ What it cannot tell: who downloads and never opens, who does not share, and whet
 - On for release since 2026-12-27, on the owner's yes that day, with the onboarding cards: [`UsageSharing.swift`](../../macos/Sources/Tiny/UsageSharing.swift),
   the card in [`GuidedCleanView.swift`](../../macos/Sources/Tiny/GuidedCleanView.swift), [`SharingSettings.swift`](../../macos/Sources/Tiny/SharingSettings.swift).
 - The website's route, its tables and the privacy page went live on 2026-12-27.
-- Open: one real signal sent from a release build, seen in the site's table; the owner's look at the running app; the website's
-  path to the cleaned-total switch, now Settings › General.
+- Open: one real signal sent from a release build, seen in the site's table; the owner's look at the running app.
