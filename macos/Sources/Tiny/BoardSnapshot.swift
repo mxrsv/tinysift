@@ -25,13 +25,9 @@ extension Main {
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
-        // `board-trash-off` is the released board: no Trash tile, Smart Clean last and gray.
+        // `board-trash-off` is the released board: no Trash tile, Smart Clean last.
         TrashTileSwitch.override = scene != .boardTrashOff
-        CleanHighlightSwitch.override = scene != .boardTrashOff
-        defer {
-            TrashTileSwitch.override = nil
-            CleanHighlightSwitch.override = nil
-        }
+        defer { TrashTileSwitch.override = nil }
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),

@@ -146,8 +146,6 @@ import TinyEngine
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did; no Result sheet.
     /// Its results need a new scan, so its tile does not stand out either (D271).
     private static func aRunThatThrewOpensTheReviewSheet() async throws {
-        defer { CleanHighlightSwitch.override = nil }
-        CleanHighlightSwitch.override = true
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         state.clean.setTicks(in: Set(state.clean.categories.map(\.id)), to: ["uc-1"])
@@ -271,10 +269,8 @@ import TinyEngine
     }
 
     /// D272: after a Clean the tile leads with what it deleted for good and says what is left, until the next scan. A Clean that only moved
-    /// things to the Trash freed nothing yet, so its tile stays as it was; so does every tile with the switch off.
+    /// things to the Trash freed nothing yet, so its tile stays as it was.
     private static func theTileSaysWhatACleanFreed() async throws {
-        defer { CleanHighlightSwitch.override = nil }
-        CleanHighlightSwitch.override = true
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         await engine.answerRemoval(with: report(mixed))
@@ -289,10 +285,6 @@ import TinyEngine
                   "what was deleted for good, not what went to the Trash: \(String(describing: after.smart.figure))")
         try check(after.smart.caption == after.foundAmount.map { "\($0) \(BoardClean.leftToReview)" } ?? BoardClean.nothingLeft,
                   "and what is left: \(String(describing: after.smart.caption))")
-        CleanHighlightSwitch.override = false
-        try check(state.boardClean(now: Date()).smart.emphasis == .none && state.boardClean(now: Date()).smart.figure != after.smart.figure,
-                  "off, the tile says what is found, as before")
-        CleanHighlightSwitch.override = true
         await state.boardScanSmartClean()?.value
         try check(BoardFreed.of(state.clean) == nil && state.boardClean(now: Date()).smart.emphasis != .done, "the next scan drops it")
         await engine.answerRemoval(with: report([mixed[1]]))

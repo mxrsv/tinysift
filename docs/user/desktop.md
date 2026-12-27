@@ -190,7 +190,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
-  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, and opens the
+  [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, turns
+  [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
@@ -202,7 +203,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
-  says what was freed, what moved to the Trash and what stayed. When the scan could not read some folders, both sheets say so, name the
+  says what was freed, what moved to the Trash and what stayed. Until the next scan the tile then says what that clean deleted for good
+  (*13.7 GB freed*) over what is left to review; what moved to the Trash is not counted as freed. When the scan could not read some folders, both sheets say so, name the
   groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **TOOLS**, **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
