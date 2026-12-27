@@ -175,7 +175,7 @@ final class AppState {
     var lookRange = LookRange.quarter
     /// Overview's Storage split (NL-F13): the system volumes' size and the last Apps total, read off the main actor and kept for the run.
     let lookStorage: LookStorageSplitState
-    /// The main window's page (`MainWindowTab`); only `settingsShowing` says what is drawn, since the switch may be off.
+    /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false

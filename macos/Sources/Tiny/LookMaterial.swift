@@ -9,7 +9,7 @@ import SwiftUI
 //                                      glass only for Liquid Glass, on macOS 26 or later, with Reduce Transparency off (I3, I4)
 //   LookMaterial.systemHasGlass        the running macOS has the system's glass
 //   EnvironmentValues.lookMaterial     what a surface draws in; `solid` where no root set it (scenes, fixtures)
-//   View.lookMaterialRoot(_:)          a window root's one setter: the main window, Settings, the menu bar popover (I6) and the
+//   View.lookMaterialRoot(_:)          a window root's one setter: the main window, the menu bar popover (I6) and the
 //                                      confirmation panels
 
 enum LookMaterial: Equatable, Sendable {

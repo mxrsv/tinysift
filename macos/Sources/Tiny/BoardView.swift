@@ -312,7 +312,7 @@ private struct BoardAgentsHost: View {
         BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, arrows: false, open: open) { tile, close in
             if let limit = tile.limit {
                 AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) },
-                                   settings: { state.showSettings(.agents, window: $0) })
+                                   settings: { state.showSettings(.agents) })
             }
         }
     }
