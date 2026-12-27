@@ -409,9 +409,11 @@ enum CleanCopy {
     static let installedAgainOpening = "You install these again yourself: "
 
     /// "You install these again yourself: Playwright browsers (npx playwright install) and Rust toolchains (rustup toolchain install)."
-    /// Every kind in `categoryIDs` that comes back only by hand, in the catalogue's order; nil when there is none.
-    static func installedAgain(_ categoryIDs: Set<String>) -> String? {
+    /// Every kind in `categoryIDs` that comes back only by hand, in the catalogue's order, then virtualenvs, which share their category with
+    /// caches Python writes by itself; nil when there is none.
+    static func installedAgain(_ categoryIDs: Set<String>, virtualenv: Bool = false) -> String? {
         let named = CleanCatalog.installedByHand.filter { categoryIDs.contains($0.id) }.map { "\($0.name) (\($0.how))" }
+            + (virtualenv ? ["Python environments (python3 -m venv)"] : [])
         return named.isEmpty ? nil : installedAgainOpening + SmartCleanCards.list(named) + "."
     }
 

@@ -78,6 +78,9 @@ extension CleanState {
         candidate.evidence.contains(.venvMarker)
     }
 
+    /// A virtualenv the person makes again from its package list; one with none, or with edits inside, is hard to get back instead.
+    nonisolated static func isMadeByHand(_ candidate: FfiCleanCandidate) -> Bool { isVirtualenv(candidate) && !comesBackChanged(candidate) }
+
     /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
     /// it, as it never ticks unknown-activity build output (Fable review 2026-11-10, SC24).
     nonisolated static func isIdleUnproven(_ candidate: FfiCleanCandidate) -> Bool {

@@ -97,8 +97,8 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// Recent Projects: projects someone works in, listed last. The found figure counts only what
     /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
     var isInUse = false
-    /// No build gives back anything in it (`CleanState.comesBackChanged`), so its row must not say the next one does.
-    var isHardToGetBack = false
+    /// Set when no build gives back anything in it, so its row must not say the next one does.
+    var noBuild: NoBuildRestores?
     /// All a click takes is caches no app claims (`CleanState.leavingUnclaimed`): Select all neither ticks nor waits for it, since only a
     /// click on the card itself is about them.
     var isUnclaimed = false
@@ -266,7 +266,7 @@ enum SmartCleanCards {
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
                                                  isInUse: isInUse,
-                                                 isHardToGetBack: !isInUse && clicked.isEmpty && basis.isHardToGetBack(in: ids, part: entry.part),
+                                                 noBuild: entry.card.id == CleanCatalog.projectOutputID ? basis.noBuildRestores(in: ids, part: entry.part) : nil,
                                                  isUnclaimed: isUnclaimed,
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
@@ -325,25 +325,35 @@ enum SmartCleanCards {
         let taken = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) }
         let lost = taken.filter { CleanState.comesBackChanged($0) || CleanState.isVirtualenv($0) }
         let changed = Set(lost.map { projectFolder(of: $0.path) })
-        var bytes: [String: UInt64] = [:]
+        var bytes: [URL: UInt64] = [:]
         for item in taken where recent.contains(item.id) && !changed.contains(projectFolder(of: item.path)) {
-            bytes[projectName(of: item.path), default: 0] += item.sizeBytes
+            bytes[projectFolder(of: item.path), default: 0] += item.sizeBytes
         }
         guard !bytes.isEmpty else { return nil }
         return "\(listed(bytes)) \(bytes.count == 1 ? "rebuilds on its" : "rebuild on their") next install or build."
     }
 
-    /// The projects a confirmation names, largest first: "app, kit, web and 3 more".
-    nonisolated static func listed(_ bytes: [String: UInt64]) -> String {
-        let names = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+    /// The projects a confirmation names, by their folders, largest first: "app, kit, web and 3 more". Two of one name are told apart by
+    /// the folder each is in: "work/app and old/app".
+    nonisolated static func listed(_ bytes: [URL: UInt64]) -> String {
+        let folders = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.path < $1.key.path }.map(\.key)
+        var names = folders.map(\.lastPathComponent)
+        for depth in 2 ... max(2, folders.map(\.pathComponents.count).max() ?? 2) {
+            let shared = Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }
+            if shared.isEmpty { break }
+            for (index, folder) in folders.enumerated() where shared[names[index]] != nil {
+                names[index] = folder.pathComponents.filter { $0 != "/" }.suffix(depth).joined(separator: "/")
+            }
+        }
         return names.count > namedProjects ? names.prefix(namedProjects).joined(separator: ", ") + " and \(names.count - namedProjects) more" : list(names)
     }
 
-    /// The project a build output folder belongs to: the folder holding it, or the one above `target` when core offers a Rust target's
-    /// children because its `deploy/` holds a program keypair (CE-A2).
+    /// The project a build output folder belongs to: the folder holding it, the one above `target` when core offers a Rust target's
+    /// children because its `deploy/` holds a program keypair (CE-A2), or the one above `vendor` for Bundler's `vendor/bundle`.
     nonisolated static func projectFolder(of path: String) -> URL {
-        let holder = URL(fileURLWithPath: path).deletingLastPathComponent()
-        return holder.lastPathComponent == "target" ? holder.deletingLastPathComponent() : holder
+        let folder = URL(fileURLWithPath: path), holder = folder.deletingLastPathComponent()
+        let isInside = holder.lastPathComponent == "target" || (holder.lastPathComponent == "vendor" && folder.lastPathComponent == "bundle")
+        return isInside ? holder.deletingLastPathComponent() : holder
     }
 
     nonisolated static func projectName(of path: String) -> String { projectFolder(of: path).lastPathComponent }

@@ -634,7 +634,7 @@ final class CleanState {
     /// Any selected item clears the category. Otherwise a safe category adds only what a scan would tick for it (plus the
     /// Safe items of Your files, which a scan leaves to you) and that carry no unticked review item; a review category
     /// adds every item that does not look private. Build output is a Review category whose idle projects are Safe items;
-    /// a scan ticks its active projects too (owner, 2026-12-02).
+    /// a click ticks its active projects too.
     /// Private-looking items are only ever ticked one by one, so a category with some
     /// of them tops out at `.mixed`.
     /// An item a saved rule holds is never added, and a rule removed meanwhile only frees it for this click. An item a run
@@ -815,13 +815,26 @@ final class CleanState {
             return nil
         }
         pendingConfirmation = preview.previewId
-        // Everything the preview takes, what an item carries along included.
-        let taken = Set(preview.items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))),
+                                      rebuildsAll: previewRebuildsAll, byHand: previewInstalledAgain,
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }),
-                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(categories.flatMap(\.candidates).filter { taken.contains($0.id) },
-                                                                                          categories: categories, mode: deleteMode))
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(previewTakes.flatMap(\.candidates), categories: categories, mode: deleteMode))
+    }
+
+    /// Everything the preview takes, what an item carries along included, by category.
+    private var previewTakes: [FfiCleanCategory] {
+        let taken = Set(preview?.items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) } ?? [])
+        return categories.compactMap { category in
+            var category = category
+            category.candidates.removeAll { !taken.contains($0.id) }
+            return category.candidates.isEmpty ? nil : category
+        }
+    }
+
+    /// The confirmation's line on what the person installs again.
+    var previewInstalledAgain: String? {
+        let takes = previewTakes
+        return CleanCopy.installedAgain(Set(takes.map(\.id)), virtualenv: takes.flatMap(\.candidates).contains(where: Self.isMadeByHand))
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a

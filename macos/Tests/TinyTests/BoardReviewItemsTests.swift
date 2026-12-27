@@ -106,6 +106,10 @@ import TinyEngine
         GroupReasonsSwitch.override = true
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
         try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
+        let idle = try require(entries.first { $0.card.id == CleanCatalog.projectOutputID }?.card, "Project Output")
+        try check(CleanCopy.afterCleaning(idle, categories: [environment]) == CleanCopy.afterVirtualenvs, "nor in an idle project, where the pill cannot say it")
+        let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", evidence: [.lastActivity(at: 0)])])
+        try check(CleanCopy.afterCleaning(idle, categories: [environment, packages]) == nil, "beside what a build restores the pill stands alone")
         let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
         try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
         for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),

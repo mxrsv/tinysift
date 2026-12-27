@@ -149,8 +149,8 @@ program may write one (`cache_tag`).
 A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
 engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
-lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
-beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). The Projects sheet ticks build output
+beyond the Safe items (a sleeping project), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
 these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
 ([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
 When the mark is all that keeps such a folder from Safe, `leave_to_user` adds `Evidence::IdleProject`, so Smart Clean can tell it from one in use.

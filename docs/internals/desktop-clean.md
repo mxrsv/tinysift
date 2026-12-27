@@ -216,9 +216,11 @@ Smart Clean lists the same build output for whoever never opens the page
   `Evidence::IdleProject`; one in use stays in Recent Projects, whose click leaves it out as well. Only a line's tick, or a
   folder's own, takes the last two: the group's box and Select all never do, Select all is on without them, and in a group that holds nothing
   else the box opens and closes the row until something in it is ticked (`BoardReview.Row.opensToTick`), then clears it.
-  A group with nothing but such folders says `Hard to get back` in place of `Next build restores it` (`SmartCleanCard.isHardToGetBack`),
-  and the confirmation names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`). Its orange line says how
-  much of the Clean is hard to get back and in which projects (`SmartCleanBuildOutputCopy.hardToGetBackLine`), whatever line ticked it.
+  A group with nothing but such folders says `Hard to get back` in place of `Next build restores it`, and one with nothing but
+  virtualenvs besides says `Review first` (`NoBuildRestores`); the last scan keeps that for its row after a relaunch. The confirmation
+  names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`), and says that the person installs a virtualenv
+  again (`CleanCopy.installedAgain`). Its orange line says how much of the Clean is hard to get back and in which projects
+  (`SmartCleanBuildOutputCopy.hardToGetBackLine`), whatever line ticked it.
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

@@ -116,7 +116,8 @@ smaller window sizes.
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
-  many days. For a git worktree Smart Clean waits a day, or 4 hours once its branch is merged, whatever the number. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
+  many days. For a git worktree Smart Clean waits a day, or 4 hours once its branch is merged, whatever the number;
+  a Python environment in one waits the chosen days too. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:

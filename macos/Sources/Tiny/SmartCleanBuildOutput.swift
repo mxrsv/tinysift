@@ -11,6 +11,23 @@ enum SmartCleanBuildOutput {
     static func covers(_ categoryID: String) -> Bool { categoryIDs.contains(categoryID) }
 }
 
+/// Why the next build restores nothing in Project Output, when it holds nothing else. The last scan keeps it for the row it shows after a
+/// relaunch.
+enum NoBuildRestores: String, Codable, Sendable {
+    /// Every folder comes back changed or not at all (`CleanState.comesBackChanged`).
+    case hardToGetBack
+    /// Virtualenvs, alone or beside those: only the person creates one again.
+    case byHand
+
+    /// The row's word in place of `Next build restores it`.
+    var pill: String {
+        switch self {
+        case .hardToGetBack: SmartCleanBuildOutputCopy.hardToGetBack
+        case .byHand: "Review first"
+        }
+    }
+}
+
 /// The words of Project Output's and Recent Projects' rows.
 enum SmartCleanBuildOutputCopy {
     static let notCounted = "In use · not counted"
@@ -27,8 +44,8 @@ enum SmartCleanBuildOutputCopy {
         let hard = CleanState.withoutOverlaps(taken.filter(CleanState.comesBackChanged))
         guard !hard.isEmpty else { return nil }
         let split = HeroFigures.CleanSplit(selecting: hard, categories: categories, mode: mode)
-        var bytes: [String: UInt64] = [:]
-        for item in hard { bytes[SmartCleanCards.projectName(of: item.path), default: 0] += item.sizeBytes }
+        var bytes: [URL: UInt64] = [:]
+        for item in hard { bytes[SmartCleanCards.projectFolder(of: item.path), default: 0] += item.sizeBytes }
         return "\(hardToGetBack) (\(CleanCopy.confirmAmount(split.total, uncertainty: split.uncertainty))): \(SmartCleanCards.listed(bytes))."
     }
 

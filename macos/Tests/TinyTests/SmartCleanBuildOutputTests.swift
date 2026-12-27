@@ -23,14 +23,15 @@ import TinyEngine
         try await whatARunSkippedIsNotCleared()
         try await noConfirmationSaysAVirtualenvComesBack()
         try await theConfirmationNamesWhatIsHardToGetBack()
+        try await aVirtualenvIsMadeAgainByHand()
         try rowsSayWhatCoreWentBy()
-        print("PASS: 15 Smart Clean build output checks (the four categories are scanned and DerivedData is not; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
+        print("PASS: 16 Smart Clean build output checks (the four categories are scanned and DerivedData is not; a scan ticks exactly the Safe folders; projects in use come last and count only what is ticked of them; Merged or "
               + "idle and Not in git tick apart and add up to the group, whose click leaves Not in git out; Select all leaves that and projects in use "
               + "out and keeps a tick made there; a group with nothing else opens instead of ticking; what no build gives back as it was has its own line, no group takes it and no "
               + "confirmation says it rebuilds; a rescan that finds a folder in use again drops its tick; a scan that found only projects in use "
               + "found nothing; a folder another screen took is gone from the group and its figure; a rescan ticks what became quiet and nothing the user "
               + "cleared, and a folder a run skipped is not one they cleared; no confirmation says a virtualenv comes back by itself, and the confirmation names "
-              + "what is hard to get back, its size and its projects; each row says what core went by)")
+              + "what is hard to get back, its size and its projects; a virtualenv is made again by hand; each row says what core went by)")
     }
 
     // MARK: Fixtures
@@ -252,6 +253,40 @@ import TinyEngine
         let (bare, _, cleanupBare) = await scanned(only)
         defer { cleanupBare() }
         try check(review(bare).rows.map(\.pill) == ["Hard to get back"], "no build restores any of it: \(review(bare).rows.map(\.pill))")
+        try check(keptPills(bare) == ["Hard to get back"], "nor does the last scan's row say so after a relaunch: \(keptPills(bare))")
+    }
+
+    /// The last scan's rows as they read after a relaunch.
+    private static func keptPills(_ clean: CleanState) -> [String] {
+        let saved = try? JSONEncoder().encode(clean.lastScanRecord(by: clean.selection, finishedAt: Date()))
+        let read = saved.flatMap { try? JSONDecoder().decode(CleanLastScan.self, from: $0) }
+        return BoardReview.kept(read?.cards ?? [], age: nil).rows.map(\.pill)
+    }
+
+    /// Only the person makes a virtualenv again, so a group of them promises no build, and the confirmation says how.
+    private static func aVirtualenvIsMadeAgainByHand() async throws {
+        let environment = { (id: String, evidence: [FfiEvidence]) in
+            T.candidate(id, risk: evidence.isEmpty ? .safe : .review, size: 100 * mb, path: "/u/w/\(id)/.venv", evidence: [.venvMarker] + evidence)
+        }
+        let line = "You install these again yourself: Python environments (python3 -m venv)."
+        let (clean, _, cleanup) = await scanned([T.category("python-caches", risk: .review, candidates: [
+            environment("api", []), environment("old", [.hardToRestore, .idleProject]),
+        ], comesBack: .rebuild(command: "python"))])
+        defer { cleanup() }
+        try check(clean.selection == ["api"] && review(clean).rows.map(\.pill) == ["Review first"], "the row: \(review(clean).rows.map(\.pill))")
+        try check(keptPills(clean) == ["Review first"], "and after a relaunch: \(keptPills(clean))")
+        await clean.requestPreview()?.value
+        try check(clean.requestMove()?.message.contains(line) == true, "the confirmation says how one comes back")
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        try check(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean).message.contains(line), "the same before the preview")
+        clean.toggle(candidate: "api")
+        clean.toggle(candidate: "old")
+        await clean.requestPreview()?.value
+        let hard = clean.requestMove()
+        try check(hard?.warning?.hasSuffix(": old.") == true && hard?.message.contains(line) == false, "one with no package list is hard to get back: \(hard?.message ?? "none")")
+        let (mixed, _, cleanupMixed) = await scanned()
+        defer { cleanupMixed() }
+        try check(keptPills(mixed).contains("Next build restores it"), "a build restores the rest of a group with one in it: \(keptPills(mixed))")
     }
 
     /// A tick made on a line that says nobody works there is not carried onto a folder in use, as a tick on a Safe one is not.
@@ -404,6 +439,14 @@ import TinyEngine
         let many = [item("a", 1), item("b", 5), item("c", 4), item("d", 3), item("e", 2)]
         let line = SmartCleanBuildOutputCopy.hardToGetBackLine(many, categories: [T.category("node-modules", risk: .review, candidates: many)], mode: .permanent)
         try check(line == "Hard to get back (\(size(15))): b, c, d and 2 more.", "past three it counts the rest: \(line ?? "none")")
+        let named = { (paths: [String]) -> String? in
+            let items = paths.enumerated().map { T.candidate("n\($0.offset)", risk: .review, size: UInt64(9 - $0.offset) * mb, path: $0.element, evidence: [.hardToRestore]) }
+            return SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: [T.category("node-modules", risk: .review, candidates: items)], mode: .permanent)
+        }
+        let gems = named(["/u/shop/vendor/bundle", "/u/blog/vendor/bundle", "/u/site/vendor"])
+        try check(gems?.hasSuffix(": shop, blog and site.") == true, "Bundler's folder is inside `vendor`, which is no project: \(gems ?? "none")")
+        let twins = named(["/u/work/app/node_modules", "/u/old/app/node_modules", "/u/kit/node_modules", "/u/a/old/app/node_modules"])
+        try check(twins?.hasSuffix(": work/app, u/old/app, kit and 1 more.") == true, "two projects of one name are told apart: \(twins ?? "none")")
     }
 
     private static func rowsSayWhatCoreWentBy() throws {

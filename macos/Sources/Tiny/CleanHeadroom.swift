@@ -269,9 +269,11 @@ struct CleanRemoval: Equatable {
         return (removal(of: all, scope: scope), groups.mapValues { removal(of: all, items: $0).totals })
     }
 
-    /// Every item a card's figure counts is one no build gives back as it was.
-    func isHardToGetBack(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Bool {
-        ownItems(in: categoryIDs, part: part).allSatisfy(CleanState.comesBackChanged)
+    /// Why no build restores any item a card's figure counts; nil when one restores some of it.
+    func noBuildRestores(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> NoBuildRestores? {
+        let rest = ownItems(in: categoryIDs, part: part).filter { !CleanState.comesBackChanged($0) }
+        if rest.isEmpty { return .hardToGetBack }
+        return rest.allSatisfy(CleanState.isVirtualenv) ? .byHand : nil
     }
 
     // MARK: Item sets
