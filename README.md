@@ -62,8 +62,9 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 
 - **Scanning only reads.** Nothing on disk changes until you open the review, see every path and
   confirm. The review is single-use and expires ([clean contract](docs/internals/clean.md#the-desktops-checked-removal)).
-- **You pick.** Anything marked Review moves only when you tick it yourself; a folder that holds a
-  Review item you did not tick is left alone ([explicit selection](docs/internals/clean.md#the-desktops-checked-removal)).
+- **You pick.** A Smart Clean scan ticks caches, tools and downloads it can name, some marked Review
+  ([which ones](docs/user/desktop.md)); you can clear any tick, and nothing else moves until you tick it. A folder that holds a
+  Review item left unticked is left alone ([explicit selection](docs/internals/clean.md#the-desktops-checked-removal)).
 - **You see what is permanent.** Your own files, such as old downloads, and cache folders TinySift
   cannot tie to an app only ever go to the Trash.
   Caches and build output that tools create again are deleted for good by default; a setting sends

@@ -161,8 +161,9 @@ import TinyEngine
         guard clean.canConfirmPreview, let preview = clean.preview else { throw CheckFailure(message: "preview") }
         try check(Set(preview.items.map(\.candidateId)) == clean.selection, "the preview is of the whole default selection, the runtime too")
         guard let copy = clean.requestMove() else { throw CheckFailure(message: "confirmation") }
-        try check(!copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background."),
-                  "a runtime comes back only by hand, so the confirmation says macOS removes it: \(copy.message)")
+        try check(!copy.message.hasPrefix(CleanCopy.rebuildsAgain) && copy.message.contains("of simulator runtimes in the background.")
+                  && copy.message.contains("You install these again yourself: simulator runtimes (Xcode Settings)."),
+                  "a runtime comes back only by hand, so the confirmation says macOS removes it and where to get it: \(copy.message)")
         await clean.finishConfirmation(true, previewId: preview.previewId)?.value
         let executed = await engine.executed
         try check(executed == [preview.previewId], "confirm runs exactly the previewed selection, the runtime included")
@@ -212,7 +213,8 @@ import TinyEngine
         guard let fresh = clean.preview, let presented = shown.first else { throw CheckFailure(message: "fresh preview and dialog") }
         try check(fresh.previewId != stale && presented.id == fresh.previewId && shown.count == 1
                   && presented.copy == CleanCopy.confirmation(fresh, emptiesTrash: clean.previewEmptiesTrash, split: clean.selectionSplit,
-                                                              rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain)),
+                                                              rebuildsAll: presented.copy.message.hasPrefix(CleanCopy.rebuildsAgain),
+                                                              byHand: CleanCopy.installedAgain(["simulator-runtimes"])),
                   "the dialog copy and its ID come from the fresh preview")
         try check(clean.finishConfirmation(false, previewId: presented.id) == nil, "cancel runs nothing")
         var executed = await engine.executed
