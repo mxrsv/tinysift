@@ -155,7 +155,7 @@ extension CleanCopy {
     /// What follows from cleaning `card`, for a group that needs a decision (`decidingPills`); nil for one that rebuilds itself, downloads
     /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
     /// only what follows for the kinds found, Recent Projects names Python environments only where it holds one, and Project Output has a
-    /// line only when it holds nothing else.
+    /// line only when no build restores any of it and its pill does not say so.
     static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
         guard decidingPills.contains(card.pill) || card.id == CleanCatalog.projectOutputID else { return nil }
         switch card.id {
@@ -170,7 +170,7 @@ extension CleanCopy {
             let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
             // A folder no build gives back as it was says so itself, and the group's click leaves it.
             let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && !CleanState.comesBackChanged($0) }
-            if rebuilt, card.id == CleanCatalog.projectOutputID { return nil }
+            if card.id == CleanCatalog.projectOutputID, rebuilt || !found.contains(where: CleanState.isMadeByHand) { return nil }
             let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
             return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":

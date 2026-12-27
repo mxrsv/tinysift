@@ -413,7 +413,7 @@ enum CleanCopy {
     /// caches Python writes by itself; nil when there is none.
     static func installedAgain(_ categoryIDs: Set<String>, virtualenv: Bool = false) -> String? {
         let named = CleanCatalog.installedByHand.filter { categoryIDs.contains($0.id) }.map { "\($0.name) (\($0.how))" }
-            + (virtualenv ? ["Python environments (python3 -m venv)"] : [])
+            + (virtualenv ? ["Python environments (python3 -m venv, then pip install)"] : [])
         return named.isEmpty ? nil : installedAgainOpening + SmartCleanCards.list(named) + "."
     }
 

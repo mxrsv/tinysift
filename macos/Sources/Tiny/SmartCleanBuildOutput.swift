@@ -45,8 +45,16 @@ enum SmartCleanBuildOutputCopy {
         guard !hard.isEmpty else { return nil }
         let split = HeroFigures.CleanSplit(selecting: hard, categories: categories, mode: mode)
         var bytes: [URL: UInt64] = [:]
-        for item in hard { bytes[SmartCleanCards.projectFolder(of: item.path), default: 0] += item.sizeBytes }
+        for item in hard { bytes[owner(of: item), default: 0] += item.sizeBytes }
         return "\(hardToGetBack) (\(CleanCopy.confirmAmount(split.total, uncertainty: split.uncertainty))): \(SmartCleanCards.listed(bytes))."
+    }
+
+    /// The folder that line names for `item`: its project, or a virtualenv itself when its name is its own (`py312`). One like that stands
+    /// among projects as often as in one, so the folder around it may be no project at all.
+    private static func owner(of item: FfiCleanCandidate) -> URL {
+        let folder = URL(fileURLWithPath: item.path), name = folder.lastPathComponent
+        let isNamed = CleanState.isVirtualenv(item) && !name.hasPrefix(".") && !["venv", "env", "virtualenv"].contains(name)
+        return isNamed ? folder.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true) : SmartCleanCards.projectFolder(of: item.path)
     }
 
     static func showFolders(_ count: Int) -> String { "Show \(count) \(count == 1 ? "folder" : "folders")" }

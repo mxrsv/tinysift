@@ -110,6 +110,8 @@ import TinyEngine
         try check(CleanCopy.afterCleaning(idle, categories: [environment]) == CleanCopy.afterVirtualenvs, "nor in an idle project, where the pill cannot say it")
         let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", evidence: [.lastActivity(at: 0)])])
         try check(CleanCopy.afterCleaning(idle, categories: [environment, packages]) == nil, "beside what a build restores the pill stands alone")
+        let unlisted = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker, .hardToRestore])])
+        try check(CleanCopy.afterCleaning(idle, categories: [unlisted]) == nil, "as beside one with no package list: the pill says it is hard to get back")
         let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
         try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
         for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),

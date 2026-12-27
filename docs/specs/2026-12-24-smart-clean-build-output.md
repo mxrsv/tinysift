@@ -43,6 +43,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | D5 | Behind a switch, with a High review before anyone asks to merge (owner, 2026-12-24). | A new `DevFlag`; off, both screens read as today. | AC8 |
 | D6 | Build it now instead of after 0.17.0, then scan to see how much it finds (owner, 2026-12-25). Amends D1's timing only. | The code stays on its branch; the measurement only reads. | None: no behavior |
 | D7 | Turn it on for the next release, and name what is hard to get back in the confirmation, in orange (owner, 2026-12-27, the line on a picture). Ends D5. | The switch and the drawing it replaced are gone. | AC5, AC10 |
+| D8 | Tick an idle virtualenv ahead like the rest, though only the person makes one again and a package installed beside the list is lost (owner, 2026-12-27, told both). | The rule below; the confirmation names virtualenvs and the commands. | AC1, AC10 |
 
 ## Inferred, not decided
 
@@ -57,11 +58,11 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | A submodule is in use while a process works in the checkout around it. An edit in a submodule, or in another repository or its worktree inside a project, counts as work in that project. | Review, 2026-12-25 |
 | When the running processes cannot be listed, every project is in use. | Agent's choice: when in doubt, not ticked |
 | A rescan ticks every Safe folder, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared, also after the folder was in use for a while. A folder a run skipped is not one the person cleared. | Review, 2026-12-25 |
-| No confirmation that takes a virtualenv says that apps and tools make its items again; it says that the person installs it again, with the command. | Review, 2026-12-25; the words follow D2 of [default ticks](2026-12-20-smart-clean-default-ticks.md) |
+| No confirmation that takes a virtualenv says that apps and tools make its items again; Smart Clean's says that the person installs it again, with the commands. | Review, 2026-12-25; the words follow D2 of [default ticks](2026-12-20-smart-clean-default-ticks.md) |
 | The squash test is a function of its own and never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses a worktree, here it costs a rebuild. | Agent's choice |
 | The squash test only reads: no `git commit-tree` and no `git merge-tree --write-tree`, which write objects into the repository, and only the inspect-only options of [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs). | Follows the existing rule for git calls |
 | Settings › Clean's `Build output is idle after` (7, 14 or 30 days) keeps deciding main checkouts. The 4 hours and the 1 day are fixed. | Agent's choice: no new setting |
-| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git. The new rule must agree as well, so it is in use while a process works in its project or another checkout runs on it. | Agent's choice |
+| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git. The new rule must agree as well, so it is in use while a process works in its project or another checkout runs on it. | Agent's choice; ticking it at all is D8 |
 | A folder's Smart Clean, which already has both groups, follows the same rule. | One rule in core |
 | Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`), but one that also loses a virtualenv or a folder no build gives back as it was. A group with nothing but such folders reads `Hard to get back`, one with nothing but virtualenvs besides reads `Review first`, and the last scan's row says the same after a relaunch. | The approved picture; existing copy. The exceptions: review, 2026-12-26 and 2026-12-27 |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
@@ -120,7 +121,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 7. Swift checks: a folder one screen's Clean took is gone from the other's list and figure.
 8. Scene renders of the sheet, then a real-window screenshot once the owner allows the launch.
 9. The checks that `AGENTS.md` lists for `crates/**` and `macos/**` pass. Native checks run in CI when the owner asks.
-10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, two of one name by the folder each is in, and nothing when none is taken; every
+10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, two of one name by the folder each is in, and nothing when none is taken; it says how a virtualenv comes back; every
     dialog built on it keeps the line.
 
 ## Constraints

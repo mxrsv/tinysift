@@ -268,7 +268,7 @@ import TinyEngine
         let environment = { (id: String, evidence: [FfiEvidence]) in
             T.candidate(id, risk: evidence.isEmpty ? .safe : .review, size: 100 * mb, path: "/u/w/\(id)/.venv", evidence: [.venvMarker] + evidence)
         }
-        let line = "You install these again yourself: Python environments (python3 -m venv)."
+        let line = "You install these again yourself: Python environments (python3 -m venv, then pip install)."
         let (clean, _, cleanup) = await scanned([T.category("python-caches", risk: .review, candidates: [
             environment("api", []), environment("old", [.hardToRestore, .idleProject]),
         ], comesBack: .rebuild(command: "python"))])
@@ -447,6 +447,9 @@ import TinyEngine
         try check(gems?.hasSuffix(": shop, blog and site.") == true, "Bundler's folder is inside `vendor`, which is no project: \(gems ?? "none")")
         let twins = named(["/u/work/app/node_modules", "/u/old/app/node_modules", "/u/kit/node_modules", "/u/a/old/app/node_modules"])
         try check(twins?.hasSuffix(": work/app, u/old/app, kit and 1 more.") == true, "two projects of one name are told apart: \(twins ?? "none")")
+        let environments = ["/u/Documents/py312", "/u/notes/.venv", "/u/lab/venv"].map { T.candidate($0, risk: .review, size: mb, path: $0, evidence: [.venvMarker, .hardToRestore]) }
+        let alone = SmartCleanBuildOutputCopy.hardToGetBackLine(environments, categories: [T.category("python-caches", risk: .review, candidates: environments)], mode: .permanent)
+        try check(alone?.hasSuffix(": py312, lab and notes.") == true, "a virtualenv with a name of its own stands for itself: \(alone ?? "none")")
     }
 
     private static func rowsSayWhatCoreWentBy() throws {
