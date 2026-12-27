@@ -42,6 +42,15 @@ pub trait OpenFiles {
     /// keep what it cannot judge can.
     fn running_from(&self, path: &Path) -> Running;
 
+    /// `running_from`, but a process whose own file was deleted (an app
+    /// updated while a helper of it ran) counts as running where it was
+    /// started, instead of leaving every answer open. That place is no proof
+    /// (a link on the way may be gone too), so it is for caches an app
+    /// rebuilds, never for code a process may still load.
+    fn started_from(&self, path: &Path) -> Running {
+        self.running_from(path)
+    }
+
     /// Whether a process named one of `names` holds a file (or runs, or
     /// works) at or inside `path`. `CannotTell` when such a process would
     /// not list its open files, or a live process would not name itself, so
@@ -53,6 +62,7 @@ pub trait OpenFiles {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Running {
     /// The named process does. Certain even when the list is incomplete.
+    /// One whose file was deleted is named by where it was started.
     By(String),
     /// Every live process named its executable, and none is inside.
     Nobody,
@@ -88,6 +98,9 @@ pub struct HeldPaths {
     /// Why `executables` may be short; `None` when every live process named
     /// its own.
     executables_unread: Option<String>,
+    /// The same, not counting processes whose file is gone but whose place
+    /// is in `executables` as where they were started.
+    starts_unread: Option<String>,
     /// Processes, by name, that would not list their open files.
     files_unread: Vec<String>,
 }
@@ -120,6 +133,17 @@ impl HeldPaths {
 
     /// With a reason the list of executables is incomplete.
     pub fn with_executables_unread(self, why: impl Into<String>) -> Self {
+        let why = why.into();
+        Self {
+            executables_unread: Some(why.clone()),
+            starts_unread: Some(why),
+            ..self
+        }
+    }
+
+    /// With a reason the list is incomplete only because a process's file
+    /// was deleted; `executables` has where it was started.
+    pub fn with_deleted_executables(self, why: impl Into<String>) -> Self {
         Self {
             executables_unread: Some(why.into()),
             ..self
@@ -160,11 +184,19 @@ impl HeldPaths {
     /// A process found running from `path` is certain; none found is only
     /// "nobody" when the list is complete.
     pub fn running_from(&self, path: &Path) -> Running {
+        self.runner_inside(path, &self.executables_unread)
+    }
+
+    pub fn started_from(&self, path: &Path) -> Running {
+        self.runner_inside(path, &self.starts_unread)
+    }
+
+    fn runner_inside(&self, path: &Path, unread: &Option<String>) -> Running {
         let runner = self
             .executables
             .iter()
             .find(|(executable, _)| executable.starts_with(path));
-        match (runner, &self.executables_unread) {
+        match (runner, unread) {
             (Some((_, name)), _) => Running::By(name.clone()),
             (None, Some(why)) => Running::CannotTell(why.clone()),
             (None, None) => Running::Nobody,
@@ -209,6 +241,10 @@ impl OpenFiles for HeldPaths {
 
     fn running_from(&self, path: &Path) -> Running {
         HeldPaths::running_from(self, path)
+    }
+
+    fn started_from(&self, path: &Path) -> Running {
+        HeldPaths::started_from(self, path)
     }
 
     fn held_by(&self, path: &Path, names: &[&str]) -> Running {
@@ -256,6 +292,10 @@ impl OpenFiles for ProcessOpenFiles {
         self.ask(|held| held.running_from(path))
     }
 
+    fn started_from(&self, path: &Path) -> Running {
+        self.ask(|held| held.started_from(path))
+    }
+
     fn held_by(&self, path: &Path, names: &[&str]) -> Running {
         self.ask(|held| held.held_by(path, names))
     }
@@ -282,10 +322,13 @@ pub fn read_held_paths() -> HeldPaths {
         .filter(|&pid| pid != own)
         .map(|pid| (pid, libproc::executable(pid)))
         .collect();
-    let unnamed = processes
-        .iter()
-        .filter(|(_, executable)| matches!(executable, Executable::Unreadable))
-        .count();
+    let count = |is: fn(&Executable) -> bool| processes.iter().filter(|(_, e)| is(e)).count();
+    let unnamed = count(|e| matches!(e, Executable::Unreadable));
+    let deleted = count(|e| matches!(e, Executable::Deleted(_)));
+    let unread = |processes: usize| {
+        let why = || format!("{processes} running processes did not name their file");
+        list_unread.clone().or_else(|| (processes > 0).then(why))
+    };
     let executables: Vec<(PathBuf, String)> = processes
         .iter()
         .filter_map(|(pid, executable)| {
@@ -315,9 +358,8 @@ pub fn read_held_paths() -> HeldPaths {
         })
         .collect();
     HeldPaths {
-        executables_unread: list_unread.or_else(|| {
-            (unnamed > 0).then(|| format!("{unnamed} running processes did not name their file"))
-        }),
+        executables_unread: unread(unnamed + deleted),
+        starts_unread: unread(unnamed),
         ..HeldPaths::new(held)
             .with_executables(executables)
             .with_files_unread(files_unread)
@@ -379,16 +421,20 @@ mod libproc {
     /// What macOS says a process runs.
     pub(super) enum Executable {
         At(PathBuf),
+        /// Its file was deleted or replaced, as an app's update does to a
+        /// helper that still runs; this is where it was started from.
+        Deleted(PathBuf),
         /// The process ended, or is a zombie that runs nothing (`ESRCH`).
         Gone,
-        /// A live process whose file macOS would not name.
+        /// A live process whose file macOS would not name, nor say where it
+        /// was started from.
         Unreadable,
     }
 
     impl Executable {
         pub(super) fn path(&self) -> Option<&std::path::Path> {
             match self {
-                Executable::At(path) => Some(path),
+                Executable::At(path) | Executable::Deleted(path) => Some(path),
                 Executable::Gone | Executable::Unreadable => None,
             }
         }
@@ -404,11 +450,13 @@ mod libproc {
         let written =
             unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
         let Some(written) = usize::try_from(written).ok().filter(|&n| n > 0) else {
-            let gone = std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
-            return if gone {
-                Executable::Gone
-            } else {
-                Executable::Unreadable
+            return match std::io::Error::last_os_error().raw_os_error() {
+                Some(libc::ESRCH) => Executable::Gone,
+                Some(libc::ENOENT) => u32::try_from(pid)
+                    .ok()
+                    .and_then(crate::processes::macos_proc::started_from)
+                    .map_or(Executable::Unreadable, Executable::Deleted),
+                _ => Executable::Unreadable,
             };
         };
         buffer.truncate(written.min(buffer.len()));
@@ -578,6 +626,21 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_executable_leaves_only_running_from_open() {
+        let started = Path::new("/h/App/helper");
+        let held = HeldPaths::default()
+            .with_executables([(started.to_path_buf(), "helper".to_string())])
+            .with_deleted_executables("1 running processes did not name their file");
+        let other = Path::new("/h/Other");
+        assert_eq!(held.started_from(other), Running::Nobody);
+        assert!(matches!(held.running_from(other), Running::CannotTell(_)));
+        assert_eq!(
+            held.started_from(Path::new("/h/App")),
+            Running::By("helper".into())
+        );
+    }
+
+    #[test]
     fn nothing_held_answers_none() {
         assert_eq!(HeldPaths::default().holder_inside(Path::new("/h")), None);
         assert_eq!(NoOpenFiles.holder_inside(Path::new("/h")), None);
@@ -641,6 +704,47 @@ mod tests {
         assert!(holders(&while_open).iter().any(|holder| holder == "tail"));
         assert_eq!(while_open.holder_inside(&root.join("other")), None);
         assert!(!holders(&after_exit).iter().any(|holder| holder == "tail"));
+    }
+
+    /// Not a check: the process the next test starts from a copy of this
+    /// program. It ends when its input closes.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "started by a_process_whose_file_was_deleted_is_known_by_where_it_started"]
+    fn waits_for_its_input_to_close() {
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
+
+    /// An app that updated itself while a helper of it ran.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_process_whose_file_was_deleted_is_known_by_where_it_started() {
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+
+        let folder = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(folder.path()).unwrap();
+        let helper = root.join("helper");
+        std::fs::copy(std::env::current_exe().unwrap(), &helper).unwrap();
+        let mut process = Command::new(&helper)
+            .args(["--ignored", "--exact", "--nocapture"])
+            .arg("clean::open_files::tests::waits_for_its_input_to_close")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Its first output says it has been loaded.
+        let output = process.stdout.as_mut().unwrap();
+        output.read_exact(&mut [0u8; 1]).unwrap();
+        std::fs::remove_file(&helper).unwrap();
+
+        let held = read_held_paths();
+        drop(process.stdin.take());
+        process.wait().unwrap();
+        assert_eq!(held.started_from(&root), Running::By("helper".into()));
+        // Where it started proves nothing about any other place.
+        let elsewhere = held.running_from(&root.join("other"));
+        assert!(matches!(elsewhere, Running::CannotTell(_)));
     }
 
     #[cfg(target_os = "macos")]
