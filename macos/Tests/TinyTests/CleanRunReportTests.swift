@@ -29,7 +29,7 @@ import TinyEngine
             T.category("cargo", candidates: [T.candidate("k1", size: 2 * gigabyte, path: "/u/cargo")]),
             T.category("downloads-old", risk: .review, candidates: [T.candidate("d1", risk: .review, size: 1 * gigabyte, path: "/u/dl")],
                        comesBack: .trashOnly),
-            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("t1", size: 5 * gigabyte, path: "/u/.Trash")],
+            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("t1", size: 5 * gigabyte, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])],
                        comesBack: .notRecoverable),
         ]
     }
