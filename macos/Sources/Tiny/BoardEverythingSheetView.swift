@@ -91,7 +91,7 @@ struct BoardEverythingSheetView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.s4) {
                     figure(results)
                     HStack(alignment: .top, spacing: Theme.Space.s3) {
-                        if let ticked = results.ticked { tickedCard(ticked, safe: results.safe).frame(width: BoardLayout.sheetScanBar) }
+                        if let ticked = results.ticked { tickedCard(ticked, ticks: results.ticks).frame(width: BoardLayout.sheetScanBar) }
                         if results.toCheck != nil || !results.rows.isEmpty { checkCard(results) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -121,11 +121,9 @@ struct BoardEverythingSheetView: View {
                              BoardEverythingSheet.nothingDeleted].joined(separator: ", "))
     }
 
-    private func tickedCard(_ amount: String, safe: Bool) -> some View {
+    private func tickedCard(_ amount: String, ticks: BoardEverythingSheet.Ticks) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            cardHead(amount, tone: safe ? Theme.Look.Board.cleanable : Theme.Look.Board.value,
-                     title: safe ? BoardEverythingSheet.safeTitle : BoardEverythingSheet.chosenTitle,
-                     line: safe ? BoardEverythingSheet.safeLine : BoardEverythingSheet.chosenLine)
+            cardHead(amount, tone: ticks == .safe ? Theme.Look.Board.cleanable : Theme.Look.Board.value, title: ticks.title, line: ticks.line)
             // The approved picture's row: which tool the figure is from.
             HStack(spacing: Theme.Space.s2) {
                 Text(ScanEverythingTool.smartClean.title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)

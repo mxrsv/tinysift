@@ -12,6 +12,7 @@ import TinyEngine
         try aToolNeverLosesMoreThanItHolds()
         try theTwoCardsAddUp()
         try onlyTheScansOwnTicksAreCalledSafe()
+        try await whatDoesNotComeBackIsNotCalledSafe()
         try theRunningRowsSayWhereEachToolStands()
         try await theScansRunInTurn()
         try await stopKeepsWhatFinished()
@@ -25,8 +26,8 @@ import TinyEngine
         try whatCouldNotBeReadIsSaid()
         try await smartCleansUnreadFolderIsSaid()
         try offInAReleaseNothingOpens()
-        print("PASS: 18 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe, the running rows, the order, Stop, a scan already running, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
+        print("PASS: 19 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -84,7 +85,7 @@ import TinyEngine
         let totals = ScanEverythingTotals([found(.smartClean, [("/c", 9 * gb), ("/d/old.dmg", gb)], ticked: 9 * gb),
                                            found(.projects, [("/p", 45 * gb)]), found(.largeFiles, [("/d/old.dmg", gb), ("/m", 2 * gb)])])
         try check(totals.total == 57 * gb && totals.ticked == 9 * gb && totals.toCheck == 48 * gb, "\(totals)")
-        let sheet = BoardEverythingSheet.results(totals, missing: [.browsers: BoardEverythingSheet.didNotFinish], safe: true, finishedAt: now, now: now)
+        let sheet = BoardEverythingSheet.results(totals, missing: [.browsers: BoardEverythingSheet.didNotFinish], ticks: .safe, finishedAt: now, now: now)
         let shown = try results(sheet)
         try check(sheet.caption == "scanned 4 of 5 · just now" && shown.total == CleanFigure.amount(57 * gb, mark: .atLeast), "\(sheet)")
         try check(shown.toCheck?.hasSuffix("+") == true && shown.ticked?.hasSuffix("+") == false && shown.notes == [BoardEverythingSheet.missingLine],
@@ -92,16 +93,31 @@ import TinyEngine
         try check(shown.rows.map(\.name) == ["Projects", "Large Files", "Smart Clean, not ticked", "Browsers"],
                   "largest first, then what has no size; a tool that found nothing is left out: \(shown.rows)")
         try check(shown.rows.last?.words == "Did not finish", "and why")
-        let empty = try results(.results(ScanEverythingTotals([found(.projects, [])]), missing: [:], safe: true, finishedAt: now, now: now))
+        let empty = try results(.results(ScanEverythingTotals([found(.projects, [])]), missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(empty.total == nil && empty.rows.isEmpty && empty.ticked == nil && empty.toCheck == nil && empty.notes.isEmpty, "nothing found: \(empty)")
     }
 
     private static func onlyTheScansOwnTicksAreCalledSafe() throws {
         let totals = ScanEverythingTotals([found(.smartClean, [("/c", 900)], ticked: 900), found(.largeFiles, [("/m", 100)])])
         try check(totals.found.last?.ticked == 0, "a tool with personal files ticks nothing")
-        let shown = try results(.results(totals, missing: [:], safe: false, finishedAt: now, now: now))
-        try check(!shown.safe && shown.ticked != nil && shown.rows.map(\.tool) == [.largeFiles],
+        let shown = try results(.results(totals, missing: [:], ticks: .chosen, finishedAt: now, now: now))
+        try check(shown.ticks == .chosen && shown.ticked != nil && shown.rows.map(\.tool) == [.largeFiles],
                   "a person's own ticks keep their figure and lose the word: \(shown)")
+    }
+
+    /// A scan also ticks what only a person brings back (old Codex releases): in the card that is not `Apps and tools make these again`.
+    private static func whatDoesNotComeBackIsNotCalledSafe() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        let cache = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        let codex = CleanTests.category("codex-releases", candidates: [CleanTests.candidate("old", size: 50, path: "/c/old")], comesBack: .redownload)
+        await rig.clean.useCategories([cache, codex])
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(state.clean.selection == ["uc-1", "old"] && state.smartCleanTicks == .scanned, "an old release does not: \(state.smartCleanTicks)")
+        let ticks = BoardEverythingSheet.Ticks.scanned
+        try check(ticks.title == BoardEverythingSheet.chosenTitle && ticks.line == BoardEverythingSheet.scannedLine, "and the card says so")
+        state.clean.toggle(candidate: "old")
+        try check(state.smartCleanTicks == .safe, "without it the caches are safe: \(state.smartCleanTicks)")
     }
 
     private static func theRunningRowsSayWhereEachToolStands() throws {
@@ -343,29 +359,29 @@ import TinyEngine
     private static func whatCouldNotBeReadIsSaid() throws {
         var part = found(.largeFiles, [("/m", 2_000_000_000)])
         part.unread = true
-        let shown = try results(.results(ScanEverythingTotals([part]), missing: [:], safe: true, finishedAt: now, now: now))
+        let shown = try results(.results(ScanEverythingTotals([part]), missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(shown.notes == [BoardEverythingSheet.unreadLine] && shown.total?.hasSuffix("+") == true, "the total is a floor: \(shown)")
-        let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .duplicates, bytes: 0, unread: true)]), missing: [:], safe: true,
+        let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .duplicates, bytes: 0, unread: true)]), missing: [:], ticks: .safe,
                                          finishedAt: now, now: now))
         try check(empty.notes == [BoardEverythingSheet.unreadLine] && empty.total == nil, "and nothing found is not said without it")
         let measuring = ScanEverythingTotals([found(.largeFiles, [("/m", 5)]), found(.projects, [], mark: .atLeast)])
         try check(measuring.mark == .atLeast, "worktrees with no size yet leave the total a floor")
-        let sheet = BoardEverythingSheet.results(measuring, missing: [:], safe: true, finishedAt: now, now: now)
+        let sheet = BoardEverythingSheet.results(measuring, missing: [:], ticks: .safe, finishedAt: now, now: now)
         let whole = try results(sheet)
         try check(whole.notes == [BoardEverythingSheet.floorLine] && sheet.caption == "scanned just now", "a + is always explained: \(sheet)")
         let ceiling = ScanEverythingTotals([found(.smartClean, [("/c", 9)], mark: .upTo), found(.browsers, [("/b", 5)], mark: .atLeast)])
-        let mixed = try results(.results(ceiling, missing: [:], safe: true, finishedAt: now, now: now))
+        let mixed = try results(.results(ceiling, missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(mixed.notes == [BoardEverythingSheet.floorLine], "a row's + is explained when the total reads about: \(mixed)")
         let hidden = ScanEverythingTotals([found(.smartClean, [("/c", 9)], mark: .upTo), found(.projects, [], mark: .atLeast)])
-        let worded = try results(.results(hidden, missing: [:], safe: true, finishedAt: now, now: now))
+        let worded = try results(.results(hidden, missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(worded.notes == [BoardEverythingSheet.unknownLine], "no + is explained where none stands: \(worded)")
-        let unsized = try results(.results(ScanEverythingTotals([found(.projects, [], mark: .atLeast)]), missing: [:], safe: true, finishedAt: now, now: now))
+        let unsized = try results(.results(ScanEverythingTotals([found(.projects, [], mark: .atLeast)]), missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(unsized.total == nil && unsized.notes == [BoardEverythingSheet.unknownLine], "nothing found is not said flat while sizes are unknown: \(unsized)")
         let stopped = BoardEverythingSheet.results(ScanEverythingTotals([]), missing: [.smartClean: "", .projects: "", .largeFiles: "", .duplicates: "", .browsers: ""],
-                                                   safe: true, finishedAt: now, now: now)
+                                                   ticks: .safe, finishedAt: now, now: now)
         let none = try results(stopped)
         try check(none.noTotal == BoardEverythingSheet.nothingFinished && stopped.caption == "scanned 0 of 5 · just now", "no tool finished: \(stopped)")
-        let some = try results(.results(ScanEverythingTotals([found(.smartClean, [])]), missing: [.browsers: ""], safe: true, finishedAt: now, now: now))
+        let some = try results(.results(ScanEverythingTotals([found(.smartClean, [])]), missing: [.browsers: ""], ticks: .safe, finishedAt: now, now: now))
         try check(some.total == nil && some.noTotal == BoardEverythingSheet.nothingYet, "one finished and found nothing: \(some)")
     }
 

@@ -21,8 +21,8 @@ extension Main {
         case .boardEverythingStopped:
             BoardEverythingSheet.results(everythingTotals(stopped: true),
                                          missing: [.largeFiles: BoardEverythingSheet.didNotFinish, .duplicates: BoardEverythingSheet.didNotFinish,
-                                                   .browsers: BoardEverythingSheet.didNotFinish], safe: false, finishedAt: now, now: now)
-        default: BoardEverythingSheet.results(everythingTotals(stopped: false), missing: [:], safe: true, finishedAt: now, now: now)
+                                                   .browsers: BoardEverythingSheet.didNotFinish], ticks: .chosen, finishedAt: now, now: now)
+        default: BoardEverythingSheet.results(everythingTotals(stopped: false), missing: [:], ticks: .safe, finishedAt: now, now: now)
         }
         let listed = NavigationSections.listed
         let size = scene == .boardEverythingStopped ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))

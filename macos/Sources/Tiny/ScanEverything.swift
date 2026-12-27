@@ -293,13 +293,31 @@ struct BoardEverythingSheet: Equatable {
         var spoken: String { "\(name), \(CleanSizeMark.spoken(written: words))" }
     }
 
+    /// What the left card says of Smart Clean's ticks. Only `safe` is called safe.
+    enum Ticks: Equatable {
+        /// A scan's own ticks, all of it made again by apps and tools.
+        case safe
+        /// A scan's own ticks, with something only a person brings back (`CleanCatalog.notMadeAgain`).
+        case scanned
+        /// The person ticked some of it.
+        case chosen
+
+        var title: String { self == .safe ? safeTitle : chosenTitle }
+        var line: String {
+            switch self {
+            case .safe: safeLine
+            case .scanned: scannedLine
+            case .chosen: chosenLine
+            }
+        }
+    }
+
     struct Results: Equatable {
         /// `57.3 GB`; nil when nothing was found.
         let total: String?
         /// What Smart Clean has ticked; nil with nothing ticked.
         let ticked: String?
-        /// Only what a scan ticks is ticked, all of it made again by apps and tools. A person's own ticks are not called safe.
-        let safe: Bool
+        let ticks: Ticks
         let toCheck: String?
         let rows: [ResultRow]
         let footnote: String?
@@ -324,6 +342,7 @@ struct BoardEverythingSheet: Equatable {
     static let nothingDeleted = "Nothing is deleted yet"
     static let safeTitle = "Safe to clean"
     static let safeLine = "Apps and tools make these again"
+    static let scannedLine = "Some of it may not come back by itself"
     static let chosenTitle = "Ticked in Smart Clean"
     static let chosenLine = "Some of it you ticked yourself"
     static let checkTitle = "For you to check"
@@ -374,7 +393,7 @@ struct BoardEverythingSheet: Equatable {
     }
 
     /// The results. `totals` holds the tools that finished; `missing` says why each of the others has no size, and makes the total a floor.
-    static func results(_ totals: ScanEverythingTotals, missing: [ScanEverythingTool: String], safe: Bool, finishedAt: Date?, now: Date) -> BoardEverythingSheet {
+    static func results(_ totals: ScanEverythingTotals, missing: [ScanEverythingTool: String], ticks: Ticks, finishedAt: Date?, now: Date) -> BoardEverythingSheet {
         var sized: [(bytes: UInt64, row: ResultRow)] = []
         for part in totals.found {
             let smart = part.tool == .smartClean
@@ -396,7 +415,7 @@ struct BoardEverythingSheet: Equatable {
         let plus = totals.total > 0 && (mark == .atLeast || totals.found.contains { $0.bytes > 0 && $0.mark == .atLeast })
         if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(plus ? floorLine : unknownLine) }
         let tools = ScanEverythingTool.allCases.count
-        let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), safe: safe,
+        let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), ticks: ticks,
                               toCheck: amount(totals.toCheck, mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
                               noTotal: absent.count == tools ? nothingFinished : nothingYet)
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }

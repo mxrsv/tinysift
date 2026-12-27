@@ -110,7 +110,7 @@ extension AppState {
             default: missing[tool] = BoardEverythingSheet.didNotFinish
             }
         }
-        return .results(ScanEverythingTotals(found), missing: missing, safe: smartCleanTicksAreTheScans, finishedAt: everything.finishedAt, now: now)
+        return .results(ScanEverythingTotals(found), missing: missing, ticks: smartCleanTicks, finishedAt: everything.finishedAt, now: now)
     }
 
     /// Where the tool stands now. The run's word holds until the tool's own sheet scans again, during the run or after it: from then on that
@@ -161,10 +161,11 @@ extension AppState {
         }
     }
 
-    /// Nothing is ticked but what a scan ticks for the person: every category of it is made again by its app or tool.
-    private var smartCleanTicksAreTheScans: Bool {
-        guard let discovery = clean.discovery else { return false }
-        return clean.selection.isSubset(of: CleanState.preselected(discovery, held: clean.protection.heldIDs, mode: clean.deleteMode))
+    /// Whose ticks Smart Clean's are, and whether all of it is made again: a scan also ticks what a person has to install again.
+    var smartCleanTicks: BoardEverythingSheet.Ticks {
+        guard let discovery = clean.discovery,
+              clean.selection.isSubset(of: CleanState.preselected(discovery, held: clean.protection.heldIDs, mode: clean.deleteMode)) else { return .chosen }
+        return SmartCleanSelectedToClean.ticksRebuild(clean) ? .safe : .scanned
     }
 
     /// What the tool's last finished scan found, its figure the one its own tile and sheet show; nil without one. `items` false leaves out the
