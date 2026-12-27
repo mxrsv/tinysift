@@ -252,7 +252,7 @@ private struct GuidedChoiceDemo: View {
             .anchorPreference(key: Spots.self, value: .trailing) { [.rest: $0] }
             row("Package Caches", "Downloads again", "4.1 GB", ticked: true)
             row("App Caches", "Rebuilds itself", "3.2 GB", ticked: !keeps, spot: .tick)
-            row("Test Browsers", "Review first", "1.4 GB", ticked: false)
+            row("Old Downloads", "Your files", "1.4 GB", ticked: false)
             HStack {
                 Spacer(minLength: 0)
                 BoardActionButton(title: keeps ? "Clean 4.1 GB…" : "Clean 7.3 GB…", action: {}).focusable(false)
