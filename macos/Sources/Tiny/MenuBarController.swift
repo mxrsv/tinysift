@@ -146,8 +146,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         }
     }
 
-    func closePopover() { popover.performClose(nil) }
-
     /// The popover's Quit confirmation (UG-PO8): the window's own card, standing just above the popover and centred on it
     /// (`ConfirmDialog.present(_:above:)`). While it is up the popover stays open whatever takes focus, so the question and the row it
     /// names stay on screen together and the result line shows where the user asked; once answered the popover closes on an outside

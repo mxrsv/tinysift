@@ -38,9 +38,6 @@ enum LookScanHeroLayout {
     static let centreIcon: CGFloat = 50
     /// The riders enter after the ring, a step apart, in at most four steps (DESIGN.md `stagger`; mock `.a-pop`).
     static let riderDelay = 0.14, stagger = 0.07, staggerSteps = 3
-    /// A hub's block: the ring, the title, a sentence of up to three lines or a figure, the actions and the quiet line, laid out
-    /// from the top so the ring and the title keep their place in every state.
-    static let blockHeight: CGFloat = 324
 
     /// The hub's title: one step above a heading (SH10), on one line at the 740 × 600 minimum.
     static let titleStep = TypeScale.Step.title

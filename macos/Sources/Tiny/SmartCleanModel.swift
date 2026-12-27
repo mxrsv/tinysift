@@ -17,14 +17,12 @@ import TinyEngine
 enum SmartCleanPlaces {
     /// SM1/SN1: one scan names every category of the three card screens, never an empty list (core reads that as "all").
     static var scanIDs: [String] { CleanCatalog.smartCleanIDs }
-    static var scanSet: Set<String> { Set(scanIDs) }
     /// Idle ("37 places · read-only") and scanning ("24 of 37 places") count the same thing: what the scan names.
     static var placeCount: Int { scanIDs.count }
 
     static let title = "Smart Clean"
     static let idleTitle = CleanStageCopy.idleTitle
     static var idleLine: String { "\(placeCount) places · read-only" }
-    static let waitingTitle = "Waiting"
 }
 
 // MARK: Status

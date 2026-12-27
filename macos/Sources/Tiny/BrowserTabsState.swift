@@ -188,10 +188,6 @@ final class BrowserTabsState {
         return false
     }
 
-    func toggleExpanded(_ kind: FfiBrowserKind) {
-        if expanded.contains(kind) { expanded.remove(kind) } else { expanded.insert(kind) }
-    }
-
     // MARK: Close and Undo
 
     /// A row's Close can start: no action holds the app's guard (another close included), no Undo runs, nothing of this browser waits

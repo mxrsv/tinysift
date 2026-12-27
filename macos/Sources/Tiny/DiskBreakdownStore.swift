@@ -126,7 +126,7 @@ private struct Saved: Codable {
 /// The names the file uses for core's enums. Writing switches over every case, so a new case in core stops the build here; reading looks
 /// the name up in the lists, so a name missing from them leaves the file unread rather than misread.
 private enum SavedNames {
-    static let groups: [FfiDiskGroup] = [.applications, .documents, .developer, .iCloudDrive, .otherUsers, .macOs, .systemData]
+    static let groups = LookDiskGroups.order
     static let kinds: [FfiDiskItemKind] = [.folder, .file, .app, .container, .volume]
     static let refusals: [FfiDiskRefusal] = [.privacy, .otherAccount, .system]
 

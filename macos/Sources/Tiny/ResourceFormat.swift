@@ -159,12 +159,6 @@ extension AppState {
         memoryUsedFraction.map { .number(ResourceFormat.decimal($0 * 100, digits: 1), unit: "%") }
             ?? .text(sampledAt == nil && listError == nil ? "—" : "Unavailable")
     }
-
-    /// "16.8 GB" and "24 GB".
-    var memoryUsedParts: (used: String, total: String)? {
-        guard let used = systemUsage?.memoryUsedBytes, let total = systemUsage?.memoryTotalBytes else { return nil }
-        return (ResourceFormat.bytes(Double(used)), ResourceFormat.bytes(Double(total)))
-    }
 }
 
 extension String {

@@ -106,8 +106,6 @@ struct LookInstalled {
     /// `[I 41]`: the list sorts by Size (largest first), Name (A to Z) or Last used (most recent first).
     static let sorts: [(key: LookTableSort.Key, title: String)] = [(.main, "Size"), (.name, "Name"), (.last, "Last used")]
 
-    /// `in 16 apps`.
-    var appsLine: String { "in \(apps.count) \(apps.count == 1 ? "app" : "apps")" }
     /// The list's footer: `16 applications · 14.45 GB` (NL-F41).
     var footer: String { "\(apps.count) \(apps.count == 1 ? "application" : "applications") · \(ResourceFormat.fileBytes(totalBytes))" }
 

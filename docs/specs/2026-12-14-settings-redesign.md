@@ -109,7 +109,7 @@ what changes.
 
 ### Clean
 
-- **Scan automatically** (S3): moved from Smart Clean's card ([`ScanAutomaticallyCard.swift`](../../macos/Sources/Tiny/ScanAutomaticallyCard.swift)):
+- **Scan automatically** (S3): moved from Smart Clean's card (`ScanAutomaticallyCard.swift`):
   schedule, hour, "only on power" and the `scheduledScan` alert level. `ScanSchedule` ([`ScheduledScan.swift`](../../macos/Sources/Tiny/ScheduledScan.swift))
   gains `daily` and `biweekly` beside `off`, `weekly`, `monthly`; due dates stay in calendar days.
 - **Search for projects in** (S8): a folder list.

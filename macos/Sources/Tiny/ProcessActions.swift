@@ -73,12 +73,6 @@ enum ActionCopy {
 
     static func label(_ process: FfiProcessInfo) -> String { "“\(process.name)” (PID \(process.pid))" }
 
-    static func memberResourceLabel(_ process: FfiProcessInfo, memory: Bool) -> String {
-        let reading = memory ? "Memory \(ResourceFormat.memory(process))"
-            : "CPU \(ResourceFormat.cpu(process, digits: 0))" + (process.cpuMeasured && process.cpuPercent != nil ? " of one core" : "")
-        return "\(label(process)), \(reading)"
-    }
-
     static func request(_ process: FfiProcessInfo, kind: FfiTerminateKind) -> ActionRequest {
         let target = label(process)
         switch kind {

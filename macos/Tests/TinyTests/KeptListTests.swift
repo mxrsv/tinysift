@@ -92,11 +92,6 @@ import TinyEngine
                      freesBytes: megabytes * 1_000_000, freesIsExact: exact, matchedAppPath: nil)
     }
 
-    private static func require<Value>(_ value: Value?, _ message: String) throws -> Value {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     private static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
     // MARK: Checks

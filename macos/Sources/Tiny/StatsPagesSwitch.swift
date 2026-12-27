@@ -52,12 +52,4 @@ extension AppState {
 
     /// The new page for the screen showing now, if its region is on (`ProcessesView` routes on it).
     var newStatsPage: StatsRegion? { statsPage(for: screen) }
-
-    /// ⌘F opens the search modal from any page while search is on (SR3), except on a 0.5.1 CPU or RAM list whose region is still
-    /// off: that list keeps its own field and ⌘F, so one key never has two owners.
-    var searchOwnsCommandF: Bool {
-        guard shows(.search) else { return false }
-        if let region = screen.statsRegion, region == .cpu || region == .ram, !shows(region) { return false }
-        return true
-    }
 }

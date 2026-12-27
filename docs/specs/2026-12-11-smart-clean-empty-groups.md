@@ -25,5 +25,5 @@
 ## Status
 
 Built on `feat/smart-clean-empty-rows`: [`SmartCleanEmptyCard`](../../macos/Sources/Tiny/SmartCleanCards.swift),
-[`LookSmartCleanEmptyRow`](../../macos/Sources/Tiny/LookSmartCleanResults.swift), checked by `emptyGroupsAreListedWithWhy` in
+`LookSmartCleanEmptyRow`, checked by `emptyGroupsAreListedWithWhy` in
 [`SmartCleanCardsTests`](../../macos/Tests/TinyTests/SmartCleanCardsTests.swift).

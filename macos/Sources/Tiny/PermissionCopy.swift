@@ -71,10 +71,6 @@ enum PermissionCopy {
     /// Both permissions list the app by its display name: TinySift Dev locally, TinySift when distributed.
     static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "TinySift Dev"
 
-    static let introTitle = "Set up permissions"
-    static let introLead = "Some file operations need permission from macOS."
-    static let introNote = "You can set this up later from Settings (⌘,), and Storage and Clean still work without it."
-
     static func summary(_ kind: PermissionKind) -> String {
         switch kind {
         case .fullDiskAccess: "Lets scans read protected folders, so totals can be complete. Scanning only reads."
@@ -205,9 +201,6 @@ enum PermissionCopy {
     }
 
     static let cleanUnreadable = "Some entries could not be read during the scan, so those sizes are incomplete. Permissions are one possible cause."
-
-    static let folderUnavailableTitle = "Folder unavailable"
-    static let folderUnavailableText = "macOS refused access to this folder, so TinySift has no size for it. Nothing was changed. Permissions are one possible cause."
 
     /// Rust reports the operating-system text of a failed read. Only a refusal reads as a permission problem;
     /// anything else stays an ordinary failure.
