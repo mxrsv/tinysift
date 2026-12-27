@@ -225,7 +225,8 @@ private struct GuidedScanDemo: View {
     private var tile: BoardTileContent {
         guard done < Self.places else {
             return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .value("8.7 GB found"),
-                                    caption: "scanned just now", graphic: .go, valueTone: .cleanable, segments: [0.47, 0.37, 0.16], barLane: true)
+                                    caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go, valueTone: .cleanable,
+                                    emphasis: .ready, shortCaption: BoardClean.reviewAndClean, segments: [0.47, 0.37, 0.16], barLane: true)
         }
         let name = Self.names[min(done * Self.names.count / Self.places, Self.names.count - 1)]
         return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .scanning,
@@ -387,7 +388,7 @@ private struct GuidedPicture: View {
     var body: some View {
         ZStack(alignment: .top) {
             VStack(spacing: BoardLayout.stripGap) {
-                row(BoardSystem.storageLabel, [Self.disk], BoardClean.label, [Self.projects, Self.smartClean])
+                row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardClean.label, [Self.smartClean, Self.projects])
                 row(BoardTools.label, [Self.largeFiles, Self.duplicates], BoardApps.label, [Self.applications, Self.loginItems])
                 row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
@@ -410,13 +411,17 @@ private struct GuidedPicture: View {
         }
     }
 
-    private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three,
-                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .dots(used: 31), lead: true)
+    private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .two,
+                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .halfDots(used: 31))
+    private static let trash = BoardTileContent(id: "guide-trash", label: BoardTrash.label, glyph: .symbol("trash"), width: .one,
+                                                state: .value("2.3 GB"), caption: BoardTrash.clickToEmpty)
     private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol(AppState.Screen.projects.icon), width: .two,
                                                    state: .value("12.4 GB"), caption: "1 day ago")
     private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .two,
-                                                     state: .value("8.7 GB found"), caption: "scanned just now", graphic: .go,
-                                                     valueTone: .cleanable, segments: [0.4, 0.37, 0.23], barLane: true)
+                                                     state: .value("8.7 GB found"),
+                                                     caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go,
+                                                     valueTone: .cleanable, emphasis: .ready, shortCaption: BoardClean.reviewAndClean,
+                                                     segments: [0.4, 0.37, 0.23], barLane: true)
     private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
                                                      width: .two, state: .value("2.1 GB"), caption: "over 100 MB")
     private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .two,
