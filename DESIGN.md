@@ -628,8 +628,8 @@ they become app-wide at cut-over is an open question in the spec.
 
 ### Direction
 
-- A board of tiles in six strips, two to a row (owner, 2026-12-24, spec D258): **STORAGE** (the Disk) beside **CLEAN** (Projects, then
-  Smart Clean), **TOOLS** (the other features with their own scan) beside **APPS**, **SYSTEM** (CPU and Memory, live, no scan) beside
+- A board of tiles in six strips, two to a row (owner, 2026-12-24, spec D258): **STORAGE** (the Disk, then the Trash) beside **CLEAN** (Smart
+  Clean, then Projects; D273), **TOOLS** (the other features with their own scan) beside **APPS**, **SYSTEM** (CPU and Memory, live, no scan) beside
   **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt. Every former sidebar page has a tile.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.

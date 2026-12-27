@@ -191,7 +191,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
-  and Finder then empties it, other disks' Trash included. When a clean of 100 MB or more ends while the board is in view, dots fly from the cleaned tile to the
+  and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. When a clean of 100 MB or more ends while the board is in view, dots fly from the cleaned tile to the
   Disk for what was deleted and to the Trash for what was moved; with Reduce Motion on, only the figures change.
 - **CLEAN** holds **Smart Clean** and **Projects**, which opens its own sheet. The **Smart Clean** tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, turns

@@ -175,7 +175,7 @@ enum CleanCopy {
     /// What a scan the person stopped leaves on the page: said plainly, never as a warning (`CleanState.stoppedScanSaid`).
     static let scanStoppedMessage = "Scan stopped. Nothing was changed."
     /// Done's Empty Trash found nothing to empty.
-    static let trashAlreadyEmpty = "The Trash is already empty."
+    static let trashAlreadyEmpty = "The Trash on this Mac’s own disk is already empty."
     /// Done's Empty Trash could take nothing though the Trash is not known to be empty.
     static let trashNotEmptiedHere = "TinySift could not empty the Trash from here. Empty it in Finder."
 
@@ -434,7 +434,7 @@ enum CleanCopy {
     static let passwordPrompt = "macOS asks for your password once."
 
     /// Finder's Empty Trash reaches further than the row it counts (core `traps.md`).
-    static let emptyTrashReach = "Emptying the Trash also empties it on your other disks, and anything added meanwhile."
+    static let emptyTrashReach = "Emptying the Trash also empties it in iCloud Drive and on your other disks, and anything added meanwhile."
 
     /// The selection's amounts in one line: "Frees up to 16.2 GB · 2.2 GB to the Trash · 20.8 GB requested".
     static func splitParts(_ split: HeroFigures.CleanSplit) -> [(label: String, value: String)] {

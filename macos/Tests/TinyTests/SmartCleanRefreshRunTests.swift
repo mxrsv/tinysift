@@ -52,7 +52,7 @@ import TinyEngine
                        comesBack: .rebuild(command: "npm install")),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [T.candidate("sdk-1", risk: .review, size: 5_000, path: "/u/Library/Android/sdk/system-images")],
                        comesBack: .redownload, prunes: true),
-            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")],
+            T.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])],
                        comesBack: .notRecoverable),
         ]
     }
@@ -60,7 +60,7 @@ import TinyEngine
     /// The Trash (tr-1 1,500), never ticked by the scan: Done's and Large Files' Empty Trash take it.
     private static func trash() -> FfiCleanCategory {
         T.category("trash", risk: .destructive, desktop: .emptyTrash,
-                   candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
+                   candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])], comesBack: .notRecoverable)
     }
 
     private static func scanned(_ categories: [FfiCleanCategory]) async -> (CleanState, FakeCleanEngine, () -> Void) {
