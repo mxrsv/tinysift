@@ -110,16 +110,15 @@ import TinyEngine
             .first { $0.id == AppState.Screen.largeFiles.rawValue }
     }
 
-    /// A Large Files scan the person stops keeps no result and is no failure: its tile reads as before a scan (the gray `Scan` pill and
+    /// A first Large Files scan the person stops keeps no result and is no failure: its tile reads as before a scan (the gray `Scan` pill and
     /// its words), never the orange `Scan failed` (D38) a reason popover would then explain (D150). The sidebar keeps its own rule: a
-    /// stopped scan leaves the row blank and forgets the kept total (sidebar-figures S2).
+    /// stopped scan leaves the row blank and forgets the kept total (sidebar-figures S2). Over a finished list, a stopped scan changes
+    /// nothing: the tile, the row and the kept total read that list, with its own date.
     private static func aStoppedScanIsNoFailure() async throws {
         let engine = FakeLargeFilesEngine()
         let (state, cleanup) = make(largeFiles: engine)
         defer { cleanup() }
         await engine.use([file(1, bytes: 3 * gigabyte)])
-        await state.largeFiles.scan()?.value
-        state.recordFound()
         await engine.failScan(FfiError.Cancelled)
         await state.largeFiles.scan()?.value
         state.recordFound()
@@ -132,6 +131,19 @@ import TinyEngine
         await engine.failScan(FfiError.Unsupported(detail: "The disk went away"))
         await state.largeFiles.scan()?.value
         try check(largeFilesTile(state)?.state == .failed(nil), "a scan that fails still reads Scan failed")
+        await engine.failScan(nil)
+        await state.largeFiles.scan()?.value
+        state.recordFound()
+        let kept = state.foundTotals[AppState.Screen.largeFiles.rawValue], figure = largeFilesTile(state)?.figure
+        await engine.failScan(FfiError.Cancelled)
+        let rescan = state.largeFiles.scan()
+        state.recordFound()
+        await rescan?.value
+        state.recordFound()
+        try check(state.largeFiles.phase == .found && figure != nil && largeFilesTile(state)?.figure == figure,
+                  "a stopped rescan's tile keeps the earlier figure: \(state.largeFiles.phase)")
+        try check(kept != nil && state.foundTotals[AppState.Screen.largeFiles.rawValue] == kept,
+                  "and the kept total keeps its size and its date: \(String(describing: kept))")
     }
 
     /// Every tile that failed or reads `Unavailable` opens its reason under it (D150, D151): never a page, never D68's toast, and VoiceOver
