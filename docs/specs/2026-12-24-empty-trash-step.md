@@ -63,7 +63,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
    in orange, with a quiet `Review Trash…` for the same confirmation; `The Trash may hold older items` when only undated ones could be, or the Trash could not be read. It is read again when the app comes back to the front.
 2. **Confirmation.** The same dialog, scan and preview as today
    ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
-   says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
+   says they are deleted for good and that iCloud Drive's and other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
    each with its size and since when it is there. From the Result sheet, with older items: the title is
    `Also delete 2.7 GB from before this clean?`, a box `There before this clean` lists the four largest, a box `Since this clean` counts
    the rest, and the red button says `Delete All 3.0 GB`. With an item core did not name or date the older figure reads `at least`, and the
