@@ -207,19 +207,6 @@ fn app_label(group: &Group) -> Option<String> {
     })
 }
 
-/// Whether one of `tools` has a name that a group's identifier gives its app or
-/// its vendor: `paintcli` and `com.robots.paintcli`, `docker` and
-/// `com.docker.docker`.
-pub(super) fn is_tools(group: &Group, tools: &HashSet<String>) -> bool {
-    let key = app_key(&group.id);
-    let mut labels = key.rsplit('.').take(2);
-    labels.any(|label| {
-        !is_shared_label(label)
-            && !GENERIC_LABELS.contains(&label)
-            && tools.contains(&normalise(label))
-    })
-}
-
 /// Every label of a group's identifiers.
 fn labels(group: &Group) -> HashSet<String> {
     let ids = group.found.iter().map(|found| found.id.as_str());

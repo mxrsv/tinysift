@@ -817,7 +817,8 @@ this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The s
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
 hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
 first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`), and no installed command-line tool has
-the name the identifier gives its app or its vendor (`paintcli` and `com.robots.paintcli`; a link to a program that is gone is no tool);
+a name the identifier gives its app or its vendor (`paintcli` and `com.robots.paintcli`; a link to a program that is gone is no tool), which keeps its
+vendor's others off the list too;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and

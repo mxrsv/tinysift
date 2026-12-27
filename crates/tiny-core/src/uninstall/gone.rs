@@ -13,8 +13,8 @@
 //!   another vendor are read from inside the installed apps;
 //! - the identifier was an app's, not a library's: it has a container or a
 //!   saved window state, or settings and data under the same identifier;
-//! - no installed command-line tool has the name the identifier gives it: `paint`
-//!   and `com.acme.paint`;
+//! - no installed command-line tool has a name the identifier gives the app or
+//!   its vendor: `paint` and `com.acme.paint`;
 //! - all of it could be read, and nothing in it changed for [`IDLE_DAYS`].
 //!   One that fails this keeps every app of its vendor off the list: the rest
 //!   may be its parts.
@@ -42,9 +42,7 @@ use rayon::prelude::*;
 
 mod names;
 
-use names::{
-    installed_tools, is_tools, join_folders, names_of, plain_folders, plain_name, system_parts,
-};
+use names::{installed_tools, join_folders, names_of, plain_folders, plain_name, system_parts};
 
 use super::named::SHARED_NAMES;
 use super::ownership::valid_bundle_id;
@@ -188,6 +186,15 @@ impl PresentApps {
         self.runs_from(path)
             || (is_dir_safe(path)
                 && name.is_some_and(|name| !valid_bundle_id(name) && self.uses_name(name)))
+    }
+
+    /// Whether an installed command-line tool goes by a label of `id`: `paintcli`
+    /// and `com.robots.tools.paintcli`, `docker` and `com.docker.docker`. The first
+    /// label of three or more is a domain's, and shared ones name a host.
+    pub(super) fn has_tool_of(&self, id: &str) -> bool {
+        let domain = usize::from(id.split('.').count() > 2);
+        let mut labels = id.split('.').skip(domain);
+        labels.any(|label| !is_shared_label(label) && self.tools.contains(&normalise(label)))
     }
 
     /// Whether something on this Mac has the vendor of `id`.
@@ -387,12 +394,24 @@ fn is_gone(program: &Path) -> bool {
         })
 }
 
-/// Whether `tool` is a link to a program that is gone. One on a disk that is not
-/// connected may come back.
+/// Whether `tool` is a link to a program that is gone ([`is_gone`]). One that
+/// passes through a disk that is not connected may come back.
 fn leads_to_nothing(tool: &Path) -> bool {
-    fs::read_link(tool).is_ok_and(|to| !to.starts_with("/Volumes"))
-        && fs::metadata(tool).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    let mut at = tool.to_path_buf();
+    for hops in 0..MAX_LINKS {
+        let Ok(to) = fs::read_link(&at) else {
+            return hops > 0 && is_gone(&at);
+        };
+        at = at.parent().unwrap_or(Path::new("/")).join(to);
+        // `..` is not resolved, so the folder is looked for anywhere.
+        if at.iter().any(|part| part == "Volumes") {
+            return false;
+        }
+    }
+    false
 }
+/// As many as macOS itself follows.
+const MAX_LINKS: usize = 32;
 
 struct LaunchJob {
     /// The name of its file, which is its identifier by convention.
@@ -843,7 +862,7 @@ pub fn find_gone_apps(
     // still says that its vendor is in use. So does one a tool has the name of.
     let (held, mut kept): (Vec<Group>, Vec<Group>) = groups(found).into_iter().partition(|group| {
         let mut found = group.found.iter();
-        found.any(|found| present.runs_from(&found.path)) || is_tools(group, &present.tools)
+        found.any(|found| present.runs_from(&found.path) || present.has_tool_of(&found.id))
     });
     let mut in_use: HashSet<Option<String>> = held.iter().map(|group| vendor(&group.id)).collect();
     // What proves no app makes no row, but a recent change in it still says
@@ -1416,19 +1435,34 @@ mod tests {
     #[test]
     fn an_installed_tool_keeps_what_goes_by_its_name() {
         let home = Home::new();
-        for id in ["com.robots.paintcli", "com.robots.Other", "zz.paintcli.app"] {
+        for id in [
+            "com.robots.paintcli",
+            "com.robots.Other",
+            "org.tools.kit.paintcli",
+            // One row with the next, named by the shorter.
+            "net.wharf",
+            "net.wharf.paintcli",
+            "zz.paintcli.app",
+        ] {
             home.file(&format!("Application Support/{id}/a"), 10, OLD);
             home.file(&format!("Preferences/{id}.plist"), 10, OLD);
         }
         home.file("Containers/org.acme.Gone/Data/a", 10, OLD);
         home.file("Containers/com.github.wharf/Data/a", 10, OLD);
-        let bin = home.0.path().join(".local/bin");
+        home.file("Containers/uk.far.away/Data/a", 10, OLD);
+        // The folder of a temporary directory is behind a link on macOS.
+        let root = fs::canonicalize(home.0.path()).unwrap();
+        let bin = root.join(".local/bin");
         fs::create_dir_all(&bin).unwrap();
-        for tool in ["paint-cli", "github", "app"] {
+        for tool in ["paint-cli", "github", "com"] {
             fs::write(bin.join(tool), "").unwrap();
         }
         // What a gone app put there leads nowhere.
-        symlink(home.0.path().join("Gone.app/gone"), bin.join("gone")).unwrap();
+        symlink("../../Gone.app/gone", bin.join("gone")).unwrap();
+        // The disk behind a chain of links may come back.
+        symlink("/Volumes/NotHere/away", root.join("middle")).unwrap();
+        symlink("../../middle", bin.join("away")).unwrap();
+        symlink("loop", bin.join("loop")).unwrap();
         let runner = crate::clean::runner::test_support::MockRunner::new().with_exit(
             "mdfind",
             &crate::clean::providers::app_orphans::MDFIND_ARGS,
@@ -1436,8 +1470,9 @@ mod tests {
             "/Applications/A.app   kMDItemCFBundleIdentifier = net.other.App\n",
         );
         let listed = |full_access| {
-            let present = present_apps(home.0.path(), &[], &runner, full_access, None).unwrap();
-            let apps = find_gone_apps(home.0.path(), &present, true, NOW, None).apps;
+            let present = present_apps(&root, &[], &runner, full_access, None).unwrap();
+            assert!(present.has_tool_of("com.robots.PaintCLI"));
+            let apps = find_gone_apps(&root, &present, true, NOW, None).apps;
             let mut ids: Vec<_> = apps.into_iter().map(|app| app.bundle_id).collect();
             ids.sort();
             ids
