@@ -412,11 +412,12 @@ struct BoardEverythingSheet: Equatable {
         if !missing.isEmpty { notes.append(missingLine) }
         if totals.unread { notes.append(unreadLine) }
         // A tool with no size yet has no row, so its `+` may stand nowhere: the line then says it in words.
-        let plus = totals.total > 0 && (mark == .atLeast || totals.found.contains { $0.bytes > 0 && $0.mark == .atLeast })
+        let total = amount(totals.total, mark), ticked = amount(totals.ticked, totals.tickedMark), toCheck = amount(totals.toCheck, mark)
+        let plus = ([total, ticked, toCheck].compactMap { $0 } + sized.map(\.row.words)).contains { $0.hasSuffix(CleanSizeMark.trailMark) }
         if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(plus ? floorLine : unknownLine) }
         let tools = ScanEverythingTool.allCases.count
-        let results = Results(total: amount(totals.total, mark), ticked: amount(totals.ticked, totals.tickedMark), ticks: ticks,
-                              toCheck: amount(totals.toCheck, mark), rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
+        let results = Results(total: total, ticked: ticked, ticks: ticks,
+                              toCheck: toCheck, rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,
                               noTotal: absent.count == tools ? nothingFinished : nothingYet)
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
         let caption = absent.isEmpty ? age.map { "scanned \($0)" } ?? ""

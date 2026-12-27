@@ -375,6 +375,10 @@ import TinyEngine
         let hidden = ScanEverythingTotals([found(.smartClean, [("/c", 9)], mark: .upTo), found(.projects, [], mark: .atLeast)])
         let worded = try results(.results(hidden, missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(worded.notes == [BoardEverythingSheet.unknownLine], "no + is explained where none stands: \(worded)")
+        // Smart Clean all ticked has no row, and an app that is open made only its found figure a floor.
+        let rowless = ScanEverythingTotals([found(.smartClean, [("/c", 9)], mark: .atLeast, ticked: 9), found(.largeFiles, [("/b", 5)], mark: .upTo)])
+        let about = try results(.results(rowless, missing: [:], ticks: .safe, finishedAt: now, now: now))
+        try check(about.notes == [BoardEverythingSheet.unknownLine], "nor where the total reads about and no row has one: \(about)")
         let unsized = try results(.results(ScanEverythingTotals([found(.projects, [], mark: .atLeast)]), missing: [:], ticks: .safe, finishedAt: now, now: now))
         try check(unsized.total == nil && unsized.notes == [BoardEverythingSheet.unknownLine], "nothing found is not said flat while sizes are unknown: \(unsized)")
         let stopped = BoardEverythingSheet.results(ScanEverythingTotals([]), missing: [.smartClean: "", .projects: "", .largeFiles: "", .duplicates: "", .browsers: ""],
