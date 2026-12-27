@@ -210,7 +210,7 @@ struct BoardClean: Equatable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
-            if CleanHighlightSwitch.isOn, !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
+            if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
         self.smart = smart
     }
@@ -275,11 +275,10 @@ struct BoardClean: Equatable {
     static let inTheTrash = "in the Trash"
     static let smartCleanID = "smart-clean"
 
-    /// CLEAN's strip (D258): Projects where its page is listed, then Smart Clean; with the Trash tile Smart Clean comes first, beside the
-    /// Trash its Clean fills (D273).
+    /// CLEAN's strip (D258): Smart Clean, beside the Trash its Clean fills (D273), then Projects where its page is listed.
     static func strip(projects: BoardTileContent?, smart: BoardTileContent) -> [BoardTileContent] {
         let projects = [projects].compactMap { $0 }
-        return TrashTileSwitch.isOn ? [smart] + projects : projects + [smart]
+        return [smart] + projects
     }
 
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.

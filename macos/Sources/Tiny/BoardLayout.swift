@@ -156,10 +156,10 @@ enum BoardLayout {
     static let windowMargin: CGFloat = 40
 
     /// Each strip's tiles with every page listed, Claude's and Codex's limits and a session (D258): the three rows are 810 pt each.
-    static var storageTiles: [Width] { TrashTileSwitch.isOn ? [.two, .one] : [.three] }
+    static let storageTiles: [Width] = [.two, .one]
     static let systemTiles: [Width] = [.one, .one]
     static let agentTiles: [Width] = [.two, .two, .one]
-    /// CLEAN's: Projects where its page is listed, then Smart Clean.
+    /// CLEAN's: Smart Clean, then Projects where its page is listed.
     static func cleanTiles(listed: [AppState.Screen]) -> [Width] { listed.contains(.projects) ? [.two, .two] : [.two] }
 
     /// The screens with a scan of their own in display order, and each one's width class (Projects 2x, the others 1x). Projects stands in

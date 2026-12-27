@@ -9,7 +9,7 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists (`EmptyTrashSwitch`).
+/// window in the app, so the scene draws its card over the scrim, with the names it lists.
 /// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
 /// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
@@ -157,7 +157,6 @@ extension Main {
                                                        cleanStartedAt: BoardFixture.now.addingTimeInterval(-60), now: BoardFixture.now)
         }
         if scene == .boardCleanTick || scene == .boardCleanTicked {
-            DeleteForGoodSwitch.override = true
             // The app's own press: the preview, then the words the dialog would open with.
             BoardReviewClean.request(clean: clean, busy: false, deletingForGood: scene == .boardCleanTicked,
                                      present: { _, copy, _, _ in confirmation = copy })

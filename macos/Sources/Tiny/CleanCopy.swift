@@ -183,8 +183,7 @@ enum CleanCopy {
     static let trashesRebuiltNote = "When this is off, TinySift deletes them for good; apps, tools and builds make new copies when needed."
     /// The row's tooltip: what the switch never changes.
     static var trashesRebuiltReach: String {
-        (DeleteForGoodSwitch.isOn ? "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " : "Your files always go to the Trash. ")
-            + trashesRebuiltAlways
+        "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " + trashesRebuiltAlways
     }
     private static let trashesRebuiltAlways = "Emptying the Trash, tool pruning, system simulator cache cleanup and runtime removal are always permanent, regardless of this switch."
 

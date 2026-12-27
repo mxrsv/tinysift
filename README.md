@@ -65,8 +65,8 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **You pick.** A Smart Clean scan ticks caches, tools and downloads it can name, some marked Review
   ([which ones](docs/user/desktop.md)); you can clear any tick, and nothing else moves until you tick it. A folder that holds a
   Review item left unticked is left alone ([explicit selection](docs/internals/clean.md#the-desktops-checked-removal)).
-- **You see what is permanent.** Your own files, such as old downloads, and cache folders TinySift
-  cannot tie to an app only ever go to the Trash.
+- **You see what is permanent.** Your own files, such as old downloads, go to the Trash unless you tick the box in
+  Smart Clean's confirmation that deletes the ones it names for good. Cache folders TinySift cannot tie to an app only ever go to the Trash.
   Caches and build output that tools create again are deleted for good by default; a setting sends
   most of them to the Trash instead. The confirmation says how much goes each way ([removal routes](docs/internals/clean.md#the-desktops-checked-removal)).
 - **Every path is checked again just before anything happens to it**

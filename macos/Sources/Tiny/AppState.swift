@@ -197,7 +197,7 @@ final class AppState {
             if boardSheet != nil { guidedGivesWay() }
         }
     }
-    /// The Trash tile's reading, and an Empty Trash pressed on it (`TrashTileSwitch`).
+    /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
     var boardFlight: BoardFlight?
@@ -208,7 +208,7 @@ final class AppState {
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
+    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
     var olderTrash: (run: UUID, older: FfiTrashOlder)?
@@ -711,7 +711,7 @@ final class AppState {
         browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
-        if EmptyTrashSwitch.namesTrash { noTrashToEmpty() }
+        noTrashToEmpty()
     }
 
     /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:

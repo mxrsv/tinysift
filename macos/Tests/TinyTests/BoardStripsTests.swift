@@ -45,7 +45,6 @@ import TinyEngine
 
     /// D271: the tile is blue for this session's results with a tick, or with the ticks a scheduled scan holds; never otherwise.
     private static func smartCleanIsBlueOnlyWithSomethingTicked() throws {
-        defer { CleanHighlightSwitch.override = nil }
         let list: [(String, UInt64)] = [("xc", 12_100_000_000), ("logs", 1_400_000_000)]
         let last = scan(list, daysAgo: 0)
         func tile(ticked: Set<String> = [], cleanable: Bool = true, held: Bool = false, locked: Bool = false, failed: Bool = false,
@@ -54,7 +53,6 @@ import TinyEngine
             return BoardClean(phase: phase, cards: cards, lastScan: last, pills: pills, failed: failed, cleanable: cleanable, heldTicks: held,
                               locked: locked, now: now).smart
         }
-        CleanHighlightSwitch.override = true
         let ready = tile(ticked: ["logs"])
         try check(ready.emphasis == .ready, "a ticked group turns it blue")
         try check(ready.figure == tile().figure && ready.caption == tile().caption && ready.target == .smartClean, "its words and its click stay: \(ready)")
@@ -64,8 +62,6 @@ import TinyEngine
         try check(tile(ticked: ["logs"], cleanable: false).emphasis == .none, "a scan kept from before a relaunch cannot be cleaned")
         try check(tile(ticked: ["logs"], failed: true).emphasis == .none && tile(ticked: ["logs"], phase: .scanning).emphasis == .none,
                   "nor while it scans or after a failed scan")
-        CleanHighlightSwitch.override = false
-        try check(tile(ticked: ["logs"], held: true).emphasis == .none, "off, the tile is as before")
     }
 
     /// D272: after a Clean the figure is what it freed and the caption what is left; the disk sheet's `found` stays what is left.
