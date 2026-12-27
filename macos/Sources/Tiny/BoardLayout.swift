@@ -292,6 +292,8 @@ enum BoardLayout {
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 24
+    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
+    static let sheetRowMark: CGFloat = 28
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
     static let sheetItemRow: CGFloat = 36
     static let sheetItemMore: CGFloat = 32
