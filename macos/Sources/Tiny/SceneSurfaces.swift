@@ -11,7 +11,7 @@ enum SceneSurface: Equatable {
     case window(AppState.Screen)
     /// The menu bar popover.
     case popover
-    /// A section of the Settings window.
+    /// A section of Settings, on the main window's tab.
     case settings(SettingsSection)
     /// One app view the scene draws on its own: a sheet, dialog, welcome step, panel or card.
     case view(String)
@@ -57,8 +57,8 @@ enum SceneSurface: Equatable {
         (.settings(.updates), ["settings-updates", "settings-updates-ready", "settings-updates-checking"]),
         (.settings(.about), ["settings-about"]),
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
-            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set", "settings-panes",
-            "settings-general-approval", "settings-tab"]),
+            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set",
+            "settings-general-approval"]),
         (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),

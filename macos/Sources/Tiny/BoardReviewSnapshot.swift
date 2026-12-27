@@ -170,7 +170,7 @@ extension Main {
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: board, openSearch: {}, openSettings: {})
+            BoardView(content: board, openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,

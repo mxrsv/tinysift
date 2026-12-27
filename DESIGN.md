@@ -330,8 +330,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   look and its Liquid Glass shell like the main window ([`SettingsView`](macos/Sources/Tiny/SettingsView.swift)), with 22 pt page
   headings, 13 pt controls and 12 pt supporting text. Nine sections in this order, opening on General: General, Menu Bar, Monitor,
   Alerts, Agents, Clean, Permissions, Updates and About & Support
-  ([`SettingsSection`](macos/Sources/Tiny/SettingsSections.swift)). The window opens at
-  800×570 and supports 720×500. The kept-path dialog covers the entire Settings window, including navigation.
+  ([`SettingsSection`](macos/Sources/Tiny/SettingsSections.swift)). Settings is a tab of the main
+  window (spec D282). The kept-path dialog covers all of Settings, its list of sections included.
   The switch is the slim one ([`LookSwitchStyle`](macos/Sources/Tiny/LookSwitch.swift), `SettingsSwitchStyle` is it): a 38 × 22 pt
   track, OFF the `well` track with a small grey dot at the leading end, ON the `action` track with a round knob at the trailing end,
   a switch that cannot be changed the same picture dimmed. A native switch keeps a white knob and macOS dims a near-white tint under
@@ -634,8 +634,8 @@ they become app-wide at cut-over is an open question in the spec.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
-  machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), and a circular "…" button whose menu holds Edit Board,
-  Search (⌘K) and Settings… (⌘,).
+  machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
+  whose menu holds Edit Board and Search (⌘K).
 - Monochrome white on near-black; colour appears only on live data.
 - Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
   style; they do not port the old pages' layouts.
@@ -752,9 +752,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
   because the 2x tile has no room beside the arrow; release 0.17 B13).
-- Behind `DevFlag.settingsTab` (off for release), `Board | Settings` stands in the middle of the top bar: the compact segmented control
+- `Board | Settings` stands in the middle of the top bar: the compact segmented control
   (30 pt), both steps one width. Settings' sections are a list of 34 pt rows beside the page, the picked one filled and semibold; the list
-  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-tab`).
+  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-general`).
 - Smart Clean's tile is the board's one filled tile while this session's scan has
   something ticked, a scheduled scan's held ticks included: blue, its words and bar white, its arrow blue on a white circle, its selected
   ring and focused rim (`Board.readyFocusRim`) white. With nothing ticked, or for a scan kept from before a relaunch, it stays gray

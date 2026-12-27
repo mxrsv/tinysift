@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings… › Clean uses the shared session; its rule panel is hosted by the entire Settings window. The whole
+/// Settings… › Clean uses the shared session; its rule panel is hosted by all of Settings. The whole
 /// scan schedule is here (`ScanAutomaticallySettings`, release 0.17 B14).
 struct CleanSettingsView: View {
     let clean: CleanState

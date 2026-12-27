@@ -2,8 +2,8 @@
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
 [board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in six dark strips, **STORAGE**, **CLEAN**, **TOOLS**, **APPS**, **SYSTEM**
-and **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, a warning
-chip when an alert stands, and a **…** menu (Edit Board, Search, Settings…). There is no sidebar. Each tile shows one real figure and opens its
+and **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, the
+**Board** and **Settings** tabs, a warning chip when an alert stands, and a **…** menu (Edit Board, Search). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
 the total cleaned on tinysift.app** under Settings), and removing files requires confirmation. TinySift is free and open source under
 GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-13-widget-board.md).
@@ -41,10 +41,12 @@ Wait for the operation to finish, then retry. Updating replaces the app bundle; 
 
 ## Settings
 
-**TinySift → Settings…** (⌘,) opens one [native Settings window](../../macos/Sources/Tiny/SettingsView.swift) on **General**.
-Its [sidebar](../../macos/Sources/Tiny/SettingsSections.swift) lists nine sections in this order: **General**, **Menu Bar**,
+The **Settings** tab in the middle of the top bar, or **TinySift → Settings…** (⌘,), shows
+[Settings](../../macos/Sources/Tiny/SettingsView.swift) in the main window, on **General** at first and then where you left it until the
+window closes. **Board** goes back, with any sheet you had open still there.
+Its [list](../../macos/Sources/Tiny/SettingsSections.swift) holds nine sections in this order: **General**, **Menu Bar**,
 **Monitor**, **Alerts**, **Agents**, **Clean**, **Permissions**, **Updates** and **About & Support**. A button elsewhere in the app that needs a section (a permission guide or a
-failed login item) opens the window on that section. Opening it does not scan, clean, request macOS authorization or check
+failed login item) opens the tab on that section. Opening it does not scan, clean, request macOS authorization or check
 for updates. A change applies at once, in the window, the popover and the menu bar, and is kept on this Mac
 ([settings store](../../macos/Sources/Tiny/AppSettings.swift)); an update never changes a value you set. Each page scrolls at
 smaller window sizes.
@@ -139,7 +141,7 @@ smaller window sizes.
   not offered again ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 
-**Manage Rules…** opens the existing Kept paths dialog across the Settings window; its **Remove Rule** action changes protection,
+**Manage Rules…** opens the existing Kept paths dialog across Settings; its **Remove Rule** action changes protection,
 not the files.
 
 ## Menu bar

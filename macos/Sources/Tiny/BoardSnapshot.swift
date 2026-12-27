@@ -45,7 +45,7 @@ extension Main {
             }
             let listed = NavigationSections.listed
             let width = BoardLayout.defaultWindow(listed: listed).width
-            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, openSettings: {})
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {})
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: NSSize(width: width, height: BoardLayout.height(rows: 6)), to: url)
         default:
@@ -76,7 +76,7 @@ extension Main {
                          height: BoardLayout.defaultWindow(listed: listed).height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
-            try await renderInTitledWindow(BoardView(content: content, openSearch: {}, openSettings: {})
+            try await renderInTitledWindow(BoardView(content: content, openSearch: {})
                                                 .environment(\.boardFlight, flight).environment(\.boardFlightStill, 0.75)
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: size, to: url)

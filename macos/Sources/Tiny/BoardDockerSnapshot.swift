@@ -39,7 +39,7 @@ extension Main {
         // The runtime counts as installed, whatever this Mac has, so the render always shows `Open Docker Desktop`.
         let actions = BoardDockerSheetView.Actions(open: { _ in {} })
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardDockerSheetView(docker: docker, now: Date().addingTimeInterval(125), actions: actions)

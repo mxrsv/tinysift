@@ -62,7 +62,7 @@ extension Main {
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
-            BoardView(content: board, openSearch: {}, openSettings: {})
+            BoardView(content: board, openSearch: {})
                 .overlay { BoardSheetFrame(close: {}) { BoardDiskSheetView(sheet: sheet, trail: trail, measureHeld: held, notice: notice) } }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url)

@@ -43,9 +43,8 @@ struct BoardShownPopover: Equatable {
 /// never recomputing Smart Clean, Tools, Apps or the top bar; `TimelineView` clocks stay scoped to the strips that show scan ages.
 struct BoardWindow: View {
     let state: AppState
-    /// Settings, for the top bar's second tab (`SettingsTabSwitch`).
+    /// Settings, for the top bar's second tab (D282).
     var settingsPage: (() -> AnyView)? = nil
-    @Environment(\.openSettings) private var openSettings
     /// Notes a scan started from Smart Clean's tile, for its Stop.
     @State private var stopGuard = StopClickGuard()
 
@@ -57,7 +56,7 @@ struct BoardWindow: View {
             searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil && !onSettings,
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { state.showBoard(); open(.diskSheet) },
-                                      openSearch: { state.statsSearchOpen = true }, openSettings: { state.showSettings { openSettings() } }) },
+                                      openSearch: { state.statsSearchOpen = true }) },
             storage: { BoardStorageHost(state: state, open: open) },
             clean: { BoardCleanHost(state: state, open: open) },
             tools: { BoardToolsHost(state: state, open: open) },
@@ -177,7 +176,6 @@ private struct BoardTopBarHost: View {
     let state: AppState
     let openChip: () -> Void
     let openSearch: () -> Void
-    let openSettings: () -> Void
 
     var body: some View {
         let capacity = state.storage.diskCapacity ?? state.machine?.disk
@@ -186,10 +184,10 @@ private struct BoardTopBarHost: View {
                                       level: state.settings.alertLevels[.diskFull])
         // Search waits while a sheet covers the board, in the menu as on ⌘K: it would open over the sheet. So does Edit Board.
         BoardTopBar(chip: chip, searchable: state.shows(.search) && state.boardSheet == nil, openChip: openChip, openSearch: openSearch,
-                    openSettings: openSettings, tab: SettingsTabSwitch.isOn ? state.mainTab : nil,
+                    tab: state.mainTab,
                     // A Kept rule being written says a refusal in its panel, which goes with Settings.
                     boardWaits: state.settingsShowing && state.clean.protection.isWriting,
-                    pickTab: { if $0 == .settings { openSettings() } else { state.showBoard() } },
+                    pickTab: { if $0 == .settings { state.showSettings() } else { state.showBoard() } },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
                     welcome: GuidedCleanSwitch.isOn ? BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }) : nil)
     }
@@ -314,7 +312,7 @@ private struct BoardAgentsHost: View {
         BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, arrows: false, open: open) { tile, close in
             if let limit = tile.limit {
                 AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) },
-                                   settings: { state.showSettings(.agents, window: $0) })
+                                   settings: { state.showSettings(.agents) })
             }
         }
     }
@@ -573,7 +571,7 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
                           Agents == AnyView, Tray == AnyView {
     /// Snapshot and plain-value entry point: draws all six strips from one `BoardContent` value.
     init(content: BoardContent, editor: BoardEditor? = nil, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
-         openSearch: @escaping () -> Void, openSettings: @escaping () -> Void, tab: MainWindowTab? = nil, page: AnyView? = nil) {
+         openSearch: @escaping () -> Void, tab: MainWindowTab = .board, page: AnyView? = nil) {
         self.editor = editor
         self.page = page
         self.searchable = searchable
@@ -585,7 +583,7 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         }
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
-                                       openSearch: openSearch, openSettings: openSettings, tab: tab, edit: editor.map { editor in { editor.begin() } })) }
+                                       openSearch: openSearch, tab: tab, edit: editor.map { editor in { editor.begin() } })) }
         storage = { AnyView(BoardStorageStrip(tiles: content.system.storage, open: open)) }
         system = {
             AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
@@ -848,16 +846,14 @@ struct BoardWordmark: View {
 }
 
 /// The top bar (D2 as amended on 2026-12-18, D3, D23, D45): the logo and the TinySift wordmark after the window's buttons, then the disk chip and the
-/// round `…` with Edit Board, Search and Settings…. Agents is a sheet, not a segment. With `SettingsTabSwitch` on, `Board | Settings` stands in the
-/// middle and Settings… leaves the menu (D282).
+/// round `…` with Edit Board and Search; `Board | Settings` in the middle (D282). Agents is a sheet, not a segment.
 private struct BoardTopBar: View {
     let chip: String?
     let searchable: Bool
     let openChip: () -> Void
     let openSearch: () -> Void
-    let openSettings: () -> Void
-    /// The picked tab (D282); nil draws no tabs, as with `SettingsTabSwitch` off.
-    var tab: MainWindowTab? = nil
+    /// The picked tab (D282).
+    var tab = MainWindowTab.board
     /// Nothing here leaves Settings now: neither `Board` nor the chip.
     var boardWaits = false
     var pickTab: (MainWindowTab) -> Void = { _ in }
@@ -881,12 +877,10 @@ private struct BoardTopBar: View {
                     .disabled(tab == .settings)
                     .accessibilityHidden(tab == .settings)
             }
-            if let tab {
-                LookSegmented(items: MainWindowTab.allCases.map {
-                    LookSegmented<MainWindowTab>.Item(id: $0, title: $0.rawValue, enabled: $0 != .board || !boardWaits)
-                }, picked: tab, label: "Page", minWidth: BoardLayout.tabStep, compact: true, pick: pickTab)
-                    .fixedSize()
-            }
+            LookSegmented(items: MainWindowTab.allCases.map {
+                LookSegmented<MainWindowTab>.Item(id: $0, title: $0.rawValue, enabled: $0 != .board || !boardWaits)
+            }, picked: tab, label: "Page", minWidth: BoardLayout.tabStep, compact: true, pick: pickTab)
+                .fixedSize()
         }
         .frame(height: BoardLayout.topBar)
     }
@@ -894,8 +888,6 @@ private struct BoardTopBar: View {
     private var menu: [LookMenuItem] {
         [LookMenuItem(title: "Edit Board", enabled: edit != nil, action: { edit?() }),
          LookMenuItem(title: "Search", enabled: searchable, key: "k", action: openSearch)]
-            // With the tabs, Settings is one of them.
-            + (tab == nil ? [LookMenuItem(title: "Settings…", key: ",", action: openSettings)] : [])
             + (welcome.map { [LookMenuItem(title: "Show Welcome", enabled: $0.enabled, action: $0.start)] } ?? [])
     }
 }
