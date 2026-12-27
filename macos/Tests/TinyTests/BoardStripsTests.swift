@@ -163,7 +163,7 @@ import TinyEngine
         let retired = BoardClean(phase: .scanning, cards: [], lastScan: scan([("xc", 5_000_000_000), ("retired-id", 9_000_000_000)], daysAgo: 1),
                                  pills: ["xc": "Safe to clean"], now: now)
         try check(retired.foundBytes == 5_000_000_000, "rescan ignores kept cards outside the active catalogue: \(String(describing: retired.foundBytes))")
-        // Every state's words fit the 2x tile beside the arrow, at worst at the smallest step (D258).
+        // Every state's words fit the tile beside the arrow, at worst at the smallest step (D258).
         let room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
         let smallest = BoardFigure.steps.last ?? .subfigure
         for words in [BoardClean.scanThisMac, BoardClean.nothing] {
@@ -335,7 +335,7 @@ import TinyEngine
         let clean = BoardClean(phase: .results, cards: cards(list, ceilings: ceilings), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
         let total = list.reduce(UInt64(0)) { $0 + $1.1 }
         try check(clean.smart.figure == "up to \(CleanFigure.sizeText(total)) found" && clean.smart.caption?.contains("up to") == false,
-                  "Smart Clean's 2x tile says up to before its total, never in its caption: \(clean.smart)")
+                  "Smart Clean's tile says up to before its total, never in its caption: \(clean.smart)")
         // A 1x tool tile writes the mark after the unit, and VoiceOver says it in words.
         let ceiling = BoardTools.Found(page: .found(FoundTotal(bytes: 4_400_000_000, mark: .upTo)), kept: nil)
         let tool = BoardTools(listed: [.duplicates], found: [.duplicates: ceiling], docker: nil, largeFilesFloor: "100 MB", now: now).tiles.first

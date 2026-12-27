@@ -256,7 +256,8 @@ struct BoardClean: Equatable {
         return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
     }
 
-    /// `Xcode · 21 of 54`: the place and the count without their words, for the board's tile, whose Stop and bar already say it scans.
+    /// `Xcode · 21 of 54`: the place and the count without their words, where the full line does not fit the tile, whose Stop and bar already
+    /// say it scans.
     static func scanningPlace(_ scan: SmartCleanScanLine?) -> String? {
         guard let scan, let place = scan.place else { return nil }
         return "\(place) · \(scan.completed) of \(scan.total)"

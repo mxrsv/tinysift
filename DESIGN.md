@@ -774,7 +774,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Smart Clean scans in its sheet, and its tile shows the same scan: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
-  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the board's tile `Xcode · 21 of 54`, and
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the board's tile `Xcode · 21 of 54` where that does not fit, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
   4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; every strip of the
   board, and a menu bar row that can show one, keeps that 8 pt lane under every value, so a row shares one baseline and never moves when a
