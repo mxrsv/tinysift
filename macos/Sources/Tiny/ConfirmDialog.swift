@@ -20,6 +20,38 @@ struct ConfirmationCopy: Equatable {
     var rows: [Row] = []
     /// An orange line under `rows`: what nothing brings back.
     var warning: String?
+    /// A box to tick between the message and the buttons, off unless it says otherwise; ticked, the dialog reads its words.
+    var tick: Tick?
+
+    /// Smart Clean's `Also delete 1.9 GB for good`. `ids` are the items it speaks for: the ones `rows` name, and the only ones the
+    /// answer may delete.
+    struct Tick: Equatable {
+        let label: String
+        let note: String
+        let startsOn: Bool
+        let ids: [String]
+        let title: String
+        let message: String
+        let confirmLabel: String
+        let rows: [Row]
+        /// What the tick leaves out, under the list.
+        var stays: String?
+    }
+
+    /// The words the dialog shows with its box ticked: red, since nothing brings those items back.
+    var ticked: ConfirmationCopy {
+        guard let tick else { return self }
+        var copy = ConfirmationCopy(title: tick.title, message: tick.message, confirmLabel: tick.confirmLabel, isDestructive: true,
+                                    cancelLabel: cancelLabel, detail: detail)
+        copy.rows = tick.rows
+        copy.note = tick.stays
+        copy.tick = tick
+        return copy
+    }
+    /// What goes, in boxes that each have a total (Empty Trash: what was there before the clean, and the rest).
+    var sections: [Section] = []
+    /// The Trash's folder: a quiet button over Cancel closes the dialog and opens it in Finder, so an item can be put back first.
+    var trashFolder: String?
 
     struct Row: Equatable, Identifiable {
         let id: String
@@ -32,6 +64,70 @@ struct ConfirmationCopy: Equatable {
         /// Show in Trash in place of `trailing`: where the item is.
         var reveal: String?
     }
+
+    struct Section: Equatable, Identifiable {
+        struct Item: Equatable, Identifiable {
+            let path: String
+            let bytes: UInt64
+            var caption: String?
+            var id: String { path }
+            var name: String { (path as NSString).lastPathComponent }
+        }
+
+        var title: String
+        var amount: String
+        /// The title and the total are the warning.
+        var warns = false
+        /// Every item in the box and what they hold, named or not.
+        var count: UInt64
+        var bytes: UInt64
+        /// The items with a name, largest first; `limit` of them show.
+        var items: [Item] = []
+        var limit = 4
+        /// Items share blocks, so what the unnamed ones hold by themselves is not known: their line has a count and no size.
+        var sharesBlocks = false
+        /// Something in the box could not be read: the unnamed items' size is a floor.
+        var isFloor = false
+        /// An orange last line.
+        var caution: String?
+        var id: String { title }
+
+        var shown: [Item] { Array(items.prefix(limit)) }
+
+        /// The items without a line of their own: `and 4 more`, or `3 items` when none has one.
+        var rest: (text: String, bytes: UInt64)? {
+            let left = count > UInt64(shown.count) ? count - UInt64(shown.count) : 0
+            guard left > 0 else { return nil }
+            let named = shown.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            return (shown.isEmpty ? CleanCopy.items(Int(left)) : "and \(left) more", bytes > named ? bytes - named : 0)
+        }
+
+        /// An item's size. Which item could not be read is not known, so in such a box each is a floor, and none is said to hold nothing.
+        func size(of item: Item) -> String { sized(item.bytes) }
+
+        private func sized(_ bytes: UInt64) -> String { !isFloor ? CleanFigure.sizeText(bytes) : bytes > 0 ? "at least \(CleanFigure.sizeText(bytes))" : "" }
+
+        /// The box without `gone`, which are said elsewhere in the dialog: what is left, under `title`.
+        func without(_ gone: Set<String>, title: String) -> Section {
+            let removed = items.filter { gone.contains($0.path) }
+            guard !removed.isEmpty else { return self }
+            let held = removed.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            var left = self
+            left.title = title
+            left.items.removeAll { gone.contains($0.path) }
+            left.count -= UInt64(removed.count)
+            left.bytes = bytes > held ? bytes - held : 0
+            let size = sharesBlocks ? "" : left.sized(left.bytes)
+            left.amount = size.isEmpty ? CleanCopy.items(Int(left.count)) : size
+            return left
+        }
+
+        /// The size on that line; empty when it is not known.
+        var restAmount: String {
+            guard let rest, !sharesBlocks else { return "" }
+            return sized(rest.bytes)
+        }
+    }
 }
 
 extension ActionRequest {
@@ -40,7 +136,9 @@ extension ActionRequest {
     }
 }
 
-enum ConfirmResponse: Equatable { case cancel, confirm }
+/// `confirmTicked`: confirmed with the dialog's box ticked. A caller that offers no box never gets it, and one that compares with
+/// `confirm` alone runs nothing on it.
+enum ConfirmResponse: Equatable { case cancel, confirm, confirmTicked }
 
 /// Tiny's own confirmation, in place of `NSAlert`: `ConfirmDialogCard` centred over the scrim in a panel that covers the
 /// window or sheet it belongs to. Cancel comes first and takes both Return and Escape; the action has no key equivalent,
@@ -111,11 +209,17 @@ enum ConfirmResponse: Equatable { case cancel, confirm }
     static var isFree: Bool { held.isEmpty }
 
     /// The last step of a review sheet (Clean, Uninstall): one confirmation, mapped once. With no window to hold it
-    /// nothing runs, and `unavailable` says why.
-    static func confirmMove(_ copy: ConfirmationCopy, unavailable: @MainActor () -> Void,
+    /// nothing runs, and `unavailable` says why. `ticked` runs before `finish` when the box in `copy` was ticked.
+    static func confirmMove(_ copy: ConfirmationCopy, ticked: @escaping @MainActor () -> Void = {}, unavailable: @MainActor () -> Void,
                             finish: @escaping @MainActor (Bool) -> Void) {
         guard let window = hostWindow() else { unavailable(); return }
-        present(copy, on: window) { finish($0 == .confirm) }
+        present(copy, on: window) { answer($0, ticked: ticked, finish: finish) }
+    }
+
+    /// The tick is told before the run it belongs to starts.
+    static func answer(_ response: ConfirmResponse, ticked: @MainActor () -> Void, finish: @MainActor (Bool) -> Void) {
+        if response == .confirmTicked { ticked() }
+        finish(response != .cancel)
     }
 
     /// The window a confirmation can cover, or nil when none can take one now.

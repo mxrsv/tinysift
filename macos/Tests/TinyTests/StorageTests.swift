@@ -557,6 +557,27 @@ actor FakeStorageEngine: StorageEngine {
         return reports[root] ?? StorageTests.report(root, children: [])
     }
 
+    private var trash = FfiTrashReading.unreadable
+    private(set) var trashReads = 0
+    private var trashHolds = false
+    private var trashHeld: CheckedContinuation<Void, Never>?
+    var holdsTrash: Bool { trashHeld != nil }
+    func use(trash: FfiTrashReading) { self.trash = trash }
+    /// The next reading waits for `releaseTrash`, with what the Trash held when it began.
+    func holdTrash() { trashHolds = true }
+    func releaseTrash() {
+        trashHolds = false
+        trashHeld?.resume()
+        trashHeld = nil
+    }
+
+    func trashReading() async -> FfiTrashReading {
+        trashReads += 1
+        let seen = trash
+        if trashHolds { await withCheckedContinuation { trashHeld = $0 } }
+        return seen
+    }
+
     private(set) var capacityReads = 0
 
     func diskCapacity() async -> FfiDiskCapacity? {

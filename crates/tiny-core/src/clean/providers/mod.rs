@@ -223,6 +223,18 @@ pub fn item_trash_only(item: &CleanItem) -> bool {
     agent_releases::is_backup_item(item)
 }
 
+/// Your files that Clean may delete for good when the person ticks the box
+/// for it on that Clean's confirmation (docs/specs/2026-12-26-delete-for-good.md).
+/// Deny by default: only categories that list single files a person knows by
+/// name. Xcode archives and saved offline data are folders whose contents the
+/// confirmation could not name, so they stay in the Trash.
+pub fn may_skip_trash(category_id: &str) -> bool {
+    matches!(
+        category_id,
+        "downloads-old" | "screenshots-old" | "mail-attachments"
+    )
+}
+
 /// The desktop section a category sits in, by what the user can expect
 /// after cleanup. Report-only categories are grouped by their desktop
 /// decision instead.
@@ -454,6 +466,8 @@ pub fn all_providers_with(
     let pins = toolchains::PinWalk::new(dev_search_roots());
     // One pass over the running processes for the categories of apps' own folders.
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
+    // What one of the two categories of Chromium profiles proved, the other knows.
+    let proven = electron_app_caches::ProvenProfiles::default();
     // One question to Spotlight for the two categories of containers.
     let installed = app_containers::InstalledApps::new(runner.clone());
     let stores = pnpm_stores::SharedStores::default();
@@ -468,8 +482,12 @@ pub fn all_providers_with(
         Box::new(electron_app_caches::ElectronAppCaches::with_options(
             opts,
             open_files.clone(),
+            proven.clone(),
         )),
-        Box::new(app_offline_data::AppOfflineData::new(open_files.clone())),
+        Box::new(app_offline_data::AppOfflineData::new(
+            open_files.clone(),
+            proven,
+        )),
         Box::new(app_containers::SandboxCaches::new(
             installed.clone(),
             open_files.clone(),

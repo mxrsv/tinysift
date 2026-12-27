@@ -508,9 +508,9 @@ import TinyEngine
         defer { cleanup() }
         await engine.configure { $0.addRule("/h/.npm/_cacache") }
         let others = await engine.currentCategories()
-        await engine.useCategories(others + [cat("go-cache", ["/p"]), cat("codex-releases", ["/p/m"], risk: .review)])
+        await engine.useCategories(others + [cat("go-cache", ["/p"]), cat("android-sdk", ["/p/m"], risk: .review)])
         await clean.scanAll(screen: .developer)?.value
-        try check(!clean.selection.contains("go-cache-0") && !clean.selection.contains("codex-releases-0"),
+        try check(!clean.selection.contains("go-cache-0") && !clean.selection.contains("android-sdk-0"),
                   "a path above an unticked Review item of a category that is not ticked ahead is not ticked either: \(clean.selection.sorted())")
         await engine.useCategories(others)
         await clean.scanAll(screen: .developer)?.value

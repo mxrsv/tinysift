@@ -326,8 +326,9 @@ enum UninstallCopy {
 
     /// The result line's words: what went and, once the app itself did, how much of the person's data is still here. A folder another app
     /// may own is not counted as theirs.
-    static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall) -> String {
-        let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved to the Trash"
+    /// `emptied`: the Trash was emptied since.
+    static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall, emptied: Bool = false) -> String {
+        let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved\(emptied ? " · the Trash was emptied" : " to the Trash")"
         guard figures.appMoved, payoff.leftBytes > 0 else { return moved }
         return "\(moved) · \(CleanCopy.bytes(payoff.leftBytes)) of its data left"
     }

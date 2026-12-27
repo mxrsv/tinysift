@@ -166,6 +166,17 @@ import TinyEngine
         clean.toggle(candidate: "nm-busy")
         BoardReview.tickAll(in: clean)
         try check(clean.selection.isEmpty, "clearing clears those too: \(clean.selection.sorted())")
+        // Beside a group of nothing but a cache no app claims: Select all passes over that group and over Not in git alike.
+        var categories = universe()
+        categories[2].candidates = [T.candidate("uc-release", size: 5_000 * mb, path: "/u/Library/Caches/release", evidence: [.owningAppUnknown])]
+        let (both, _, end) = await scanned(categories)
+        defer { end() }
+        try check(both.selection == ["nm-idle", "pc-idle"] && review(both).allCheck == .on, "neither starts ticked: \(both.selection.sorted())")
+        BoardReview.tickAll(in: both)
+        BoardReview.tickAll(in: both)
+        try check(both.selection == ["nm-idle", "pc-idle"], "nor does Select all tick either: \(both.selection.sorted())")
+        both.toggle(card: "user-caches")
+        try check(both.selection == ["nm-idle", "pc-idle", "uc-release"], "the cache's own card does: \(both.selection.sorted())")
     }
 
     /// Nothing in the group but folders outside git: its box would tick them unseen, or do nothing, so it opens the row.

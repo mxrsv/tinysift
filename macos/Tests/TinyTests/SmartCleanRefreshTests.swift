@@ -73,14 +73,14 @@ import TinyEngine
     }
 
     /// As SmartCleanCardsTests: App Caches and Package Caches rebuild themselves, Project Output has an idle and an active project, Old
-    /// Agent Versions an old Codex version (unticked) and an old agent release (ticked), Old Downloads, the Trash and Android SDK (here a prune) start unticked; the Trash holds
+    /// Agent Versions an installer's backup (Review, unticked) and an old release (Safe, ticked), Old Downloads, the Trash and Android SDK (here a prune) start unticked; the Trash holds
     /// one large entry and nine more.
     private static func universe() -> [FfiCleanCategory] {
         [
             T.category("user-caches", candidates: [item("uc-1", 100, "/c/a/one"), item("uc-2", 200, "/c/a/two")]),
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
-            T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
+            T.category("agent-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review), item("ar-1", 50, "/h/agent-releases")],
+                       comesBack: .redownload),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("downloads-old", risk: .review, candidates: [item("dl-1", 2000, "/u/dl", risk: .review)], comesBack: .trashOnly),

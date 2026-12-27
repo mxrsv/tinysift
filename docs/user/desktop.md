@@ -120,7 +120,11 @@ smaller window sizes.
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
-  nothing makes them again by itself. Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
+  nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** (not in a release yet) starts Smart Clean's
+  confirmation with its **Also delete … for good** box ticked. That box deletes this Clean's files among old downloads, screenshots and Mail
+  attachments in place of moving them to the Trash; it names every one of them, holds for that Clean only, and touches nothing already
+  in the Trash. What else would go to the Trash still does: Xcode archives, saved offline data and any other
+  folder of yours, files whose name looks private, models and what no app claims ([tick](../../macos/Sources/Tiny/DeleteForGood.swift)). Emptying the Trash, a tool's prune or removal (Homebrew, rustup), system simulator caches and
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
   clean or another action runs. **Add to the total cleaned on tinysift.app** is on by default: after each Clean, a release
@@ -188,9 +192,13 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **CLEAN** holds **Projects**, which opens its own sheet, and **Smart Clean**, whose tile scans in place (the first scan asks about Full Disk Access in a
   [popover](../../macos/Sources/Tiny/BoardScanAsk.swift)), shows its total over **Review and clean**, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
-  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group, or clears them all when every one is ticked; like the groups' ticks, it waits
+  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
-  confirmation appears cancels that Clean. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
+  install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
+  Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
+  versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)

@@ -138,7 +138,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Delete mode** (`DeleteMode`, `FfiDeleteMode`) — The client's choice for Rebuilt automatically
   and Project build output: `Trash` (move them) or `Permanent` (delete them, or prune a tool's
   cache). Your files, models and cache folders no app claims (`OwningAppUnknown`) always go to the
-  Trash. Fixed when the preview is built.
+  Trash, and a scan never ticks them. Fixed when the preview is built.
 - **Removal** (`Removal`) — How the app removes one planned path: `MoveToTrash`, `Delete`,
   `EmptyTrash`, `RunTool` (a prune, a request or a removal) or `DeleteAsAdministrator`, chosen by
   `removal_for` ([routing](clean.md#the-desktops-checked-removal)). Not: clean action, exec action.

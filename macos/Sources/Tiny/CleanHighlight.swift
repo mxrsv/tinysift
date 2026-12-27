@@ -24,19 +24,23 @@ extension CleanState {
     var locksCleanTile: Bool { phase != .ready || error?.needsRescan == true || protection.status != .available }
 }
 
-/// What Smart Clean's last Clean freed. Only what it deleted for good counts: what it moved to the Trash still takes its space.
+/// What Smart Clean's last Clean freed. Only what it deleted for good counts: what it moved to the Trash still takes its space, so that is
+/// kept apart and only with the Trash tile (`TrashTileSwitch`, D276).
 struct BoardFreed: Equatable {
     let bytes: UInt64
     let mark: CleanSizeMark
+    /// Moved to the Trash; 0 without the Trash tile.
+    var moved: UInt64 = 0
 
     /// Nil with the switch off, before a Clean of Smart Clean's own, once a new scan or another run starts, and for a run that deleted
-    /// nothing for good.
+    /// nothing for good, unless it moved something and the board has a Trash tile.
     @MainActor static func of(_ clean: CleanState) -> BoardFreed? {
         guard CleanHighlightSwitch.isOn, clean.phase != .executing, SmartCleanRefreshState.ranHere(clean),
-              let done = CleanDoneModel.make(clean: clean, screens: CleanCatalog.Screen.allCases, afterRun: nil), done.freedBytes > 0
-        else { return nil }
+              let done = CleanDoneModel.make(clean: clean, screens: CleanCatalog.Screen.allCases, afterRun: nil) else { return nil }
+        let moved = TrashTileSwitch.isOn ? done.trashBytes : 0
+        guard done.freedBytes > 0 || moved > 0 else { return nil }
         // A scan queued during the Clean keeps its report on screen (`keepingFeedback`), but what it found is newer than the Clean.
         if let ran = clean.runRecorder.current?.finishedAt, let scanned = clean.lastScan?.finishedAt, scanned > ran { return nil }
-        return BoardFreed(bytes: done.freedBytes, mark: done.freedMark)
+        return BoardFreed(bytes: done.freedBytes, mark: done.freedMark, moved: moved)
     }
 }

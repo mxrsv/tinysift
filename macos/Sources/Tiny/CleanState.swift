@@ -20,6 +20,9 @@ protocol CleanEngine: Sendable {
     /// behind one macOS authentication dialog.
     func cleanRemove(_ previewId: String, token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport
+    /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash. Core refuses any item that may only go there.
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
@@ -32,6 +35,11 @@ protocol CleanEngine: Sendable {
 }
 
 extension CleanEngine {
+    /// An engine that does not say deletes nothing for good: it refuses rather than moving what the person asked to delete.
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        throw FfiError.Unsupported(detail: "this engine does not delete your files for good")
+    }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
@@ -119,6 +127,8 @@ final class CleanState {
     /// The run `report` came from (its operation ID); nil from the moment any run starts until its report arrives. A run that throws
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
+    /// The run after which Empty Trash read the Trash and found nothing in it (emptied in Finder meanwhile): its result offers it no more.
+    var trashFoundEmptyAfter: UUID?
     /// The run that ended with no report, so nobody knows what it moved.
     @ObservationIgnored private var brokenRun: UUID?
     /// The run the schedule started (`cleanUnattended`), so turning the schedule off stops that one and never the person's own.
@@ -126,6 +136,13 @@ final class CleanState {
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
+    /// When the last run that was more than an Empty Trash began, which the next Empty Trash is compared with. One that failed keeps it, one
+    /// that emptied the Trash ends it. An Empty Trash pressed on a folder's clean runs here and brings that clean's own.
+    @ObservationIgnored var cleanBeforeTrash: Date?
+    /// Empty Trash read the Trash and found nothing in it (`EmptyTrashSwitch`).
+    @ObservationIgnored var trashFoundEmpty: @MainActor () -> Void = {}
+    /// Some tool still offers an Undo that puts back from the Trash.
+    @ObservationIgnored var trashHoldsUndo: @MainActor () -> Bool = { false }
     /// The run Smart Clean's own Clean started (its operation ID, `markSmartCleanRun()`): a run started elsewhere (Large Files' Empty
     /// Trash, a card screen) never is, so Smart Clean's new page never shows it as its own.
     private(set) var smartCleanRun: UUID?
@@ -167,6 +184,8 @@ final class CleanState {
     private(set) var lastScan: CleanLastScan?
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
+    /// What the open confirmation's ticked box asked to delete for good, and the preview it was asked on.
+    @ObservationIgnored private var askedForGood: (previewId: String, ids: [String])?
     var reviewing = false
     /// What each category's card says: covered by the current discovery, being scanned, or left from an earlier one.
     var scopeLedger = CleanScopeLedger()
@@ -452,7 +471,7 @@ final class CleanState {
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
     /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
-    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
+    /// the person had unticked it before (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -469,7 +488,7 @@ final class CleanState {
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
         let released = Set(categories.flatMap(\.held).map(\.path))
-        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
+        let stale = staleIdleDayIDs
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -485,6 +504,7 @@ final class CleanState {
         }
         if !keepingFeedback {
             report = nil
+            cleanBeforeTrash = nil
             reportRun = nil
             showsResult = false
         }
@@ -531,7 +551,7 @@ final class CleanState {
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
-                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped)
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
                                            .union(options.quietWorktrees ? clearedBuildOutput : []))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
@@ -643,13 +663,17 @@ final class CleanState {
     }
 
     /// What a click on an unticked row adds: a Safe row only what a scan ticks for it (`safeSelection`), a Review row (build output too, so
-    /// active projects) every item that does not look private and that no running process holds. Empty when nothing is left to add: then
-    /// the row opens its review.
+    /// active projects) every item that does not look private and that no running process holds; either way a cache no app claims only when
+    /// nothing else is left (`leavingUnclaimed`). Empty when nothing is left to add: then the row opens its review.
     func clickAdds(_ category: FfiCleanCategory) -> Set<String> {
         let ids = Set(category.candidates.map(\.id))
         let held = protection.heldIDs.union(cleanedIDs)
-        if category.risk == .safe { return safeSelection.subtracting(held).intersection(ids) }
-        return Set(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) }.map(\.id))
+        if category.risk == .safe {
+            let own = safeSelection.subtracting(held).intersection(ids)
+            return Set(Self.leavingUnclaimed(category.candidates.filter { own.contains($0.id) }).map(\.id))
+        }
+        return Set(Self.leavingUnclaimed(category.candidates.filter { !Self.isSensitive($0) && !Self.isHeldByProcess($0) && !held.contains($0.id) })
+            .map(\.id))
     }
 
     func toggle(candidate id: String) {
@@ -793,19 +817,27 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll,
+                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
     }
 
+    /// The categories of everything the preview takes, what an item carries along included.
+    private var previewCategoryIDs: Set<String> {
+        guard let items = preview?.items else { return [] }
+        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
+        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+    }
+
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims, a virtualenv or one that comes back changed, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims, a virtualenv, one that comes back changed or a kind nothing makes again (`CleanCatalog.notMadeAgain`), nor an item
+    /// that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
         let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) || Self.comesBackChanged($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
+                && !CleanCatalog.notMadeAgain.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
     }
 
@@ -850,18 +882,26 @@ final class CleanState {
         }
     }
 
+    /// The confirmation's box was ticked: `finishConfirmation` runs `previewId` deleting `ids` for good. Nothing else reads it.
+    func deleteForGood(_ ids: [String], previewId: String) {
+        guard pendingConfirmation == previewId else { return }
+        askedForGood = (previewId, ids)
+    }
+
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.
     @discardableResult
     func finishConfirmation(_ confirmed: Bool, previewId: String) -> Task<Void, Never>? {
         guard pendingConfirmation == previewId else { return nil }
         pendingConfirmation = nil
+        let forGood = askedForGood.flatMap { $0.previewId == previewId ? $0.ids : nil } ?? []
+        askedForGood = nil
         guard phase == .ready else { return nil }
         guard confirmed, let preview, preview.previewId == previewId else { return nil }
         if let expires = previewExpiresAt, now() >= expires {
             requireRescan(CleanCopy.expired(after: preview.expiresInSeconds))
             return nil
         }
-        return execute(preview)
+        return execute(preview, forGood: forGood)
     }
 
     /// Stop was pressed (`cancel()`): remembered for the run under way only. A scan ends at its next check and needs no word.
@@ -913,7 +953,9 @@ final class CleanState {
         token?.cancel()
     }
 
-    private func execute(_ preview: FfiPreview) -> Task<Void, Never>? {
+    /// `forGood`: the items the person ticked to delete for good; the run's figures and words read the preview as it then is.
+    private func execute(_ confirmed: FfiPreview, forGood: [String] = []) -> Task<Void, Never>? {
+        let preview = forGood.isEmpty ? confirmed : confirmed.deletingForGood(Set(forGood))
         // A scan that started elsewhere while the confirmation was open: core would answer busy, and that answer costs the review.
         guard !refusesWhileScanElsewhere() else { return nil }
         // The rules stopped permitting cleanup while the confirmation was open: say why, as `requestMove` does, or the sheet is silent.
@@ -945,9 +987,18 @@ final class CleanState {
         return Task {
             defer { actions.endTracked(marker) }
             do {
-                report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
+                if forGood.isEmpty {
+                    report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
+                } else {
+                    report = try await engine.cleanRemove(preview.previewId, forGood: forGood, token: token, progress: relay)
+                }
                 reportRun = id
                 if let report {
+                    switch BoardResult.trashRun(report) {
+                    case .emptied: cleanBeforeTrash = nil
+                    case .notEmptied: break
+                    case nil: cleanBeforeTrash = runRecorder.current?.startedAt
+                    }
                     reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)

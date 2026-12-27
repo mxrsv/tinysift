@@ -21,6 +21,7 @@ import TinyEngine
 //   AppState.boardRequestClean()     the Review sheet's Clean, dropped when the sheet goes before its confirmation is up
 //   AppState.boardCleanStarted(_:)   a Clean confirmed on the board started: its sheet closes, and the Result sheet opens when it ends (D70)
 //   AppState.boardResult(now:)       the Result sheet for Smart Clean's last run, while its report stands (D39, D71 to D77, D83, D84)
+//   AppState.readOlderTrash()        what the Trash held before that run, for the sheet's row
 //   AppState.boardEmptyTrash()       the Result sheet's Empty Trash: the Trash row's own scan, preview and red confirmation (D28)
 //   AppState.boardDiskInputs(now:)   what the Startup disk sheet reads
 //   AppState.boardLimits(now:)       AGENTS' limits: each tool account's shortest window, waiting or unreadable (D48)
@@ -145,7 +146,8 @@ extension AppState {
         let status = SmartCleanStatus.of(clean)
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
-                          heldTicks: clean.holdsUnshownStart, locked: clean.locksCleanTile, freed: BoardFreed.of(clean), list: SmartCleanScanList.of(clean), now: now)
+                          heldTicks: clean.holdsUnshownStart, locked: trash.press == .none && clean.locksCleanTile, freed: boardFreed, list: SmartCleanScanList.of(clean),
+                          now: now)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
@@ -205,6 +207,8 @@ extension AppState {
         // A limit and More open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
+        // No popover tile opens these; the board's Trash tile does.
+        case .emptyTrash, .trashAccess: screen = .overview
         // The popover maps a board tile's reason back to its page (`MenuBarBoard.agentTiles`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }
@@ -475,17 +479,18 @@ extension AppState {
         let folder = smartCleanFolder
         BoardReviewClean.request(clean: folder?.clean ?? clean, busy: actions.isRunning, folder: folder?.display,
                                  navigation: cleanNavigation, permissions: permissions, ask: boardCleanAsk(),
+                                 deletingForGood: settings.startsDeletingForGood,
                                  started: { [weak self] confirmed in
                                      if folder == nil { self?.boardCleanStarted(confirmed) }
                                  }, present: present)
     }
 
     /// A Clean pressed on the open sheet: kept until its confirmation is up, so leaving that sheet meanwhile (Close, Esc, Back, a link, an
-    /// alert) drops it. With no sheet open there is none to leave.
+    /// alert) drops it. One pressed on the board itself (the Trash tile) is dropped by the first sheet opened over it.
     func boardCleanAsk() -> CleanAsk {
         let ask = CleanAsk()
         boardCleanAsks.removeAll { !$0.ask.isWaiting }
-        if let sheet = boardSheet?.kind { boardCleanAsks.append((sheet: sheet, ask: ask)) }
+        boardCleanAsks.append((sheet: boardSheet?.kind, ask: ask))
         return ask
     }
 
@@ -519,10 +524,27 @@ extension AppState {
     /// (its ticks were locked for the run); the Startup disk sheet stays, and the result opens when it closes (`closeDiskSheet`), or
     /// from the Review sheet's `Last clean` line (D84).
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
+    /// While the run's flight plays over the board (D277), the sheet waits for it. An Empty Trash that emptied it opens nothing: the board
+    /// stays in view and one toast says what was freed, as from the Trash tile (D283).
     func boardCleanEnded(_ mark: UUID) {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
+        if TrashTileSwitch.isOn, clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
+            return sayTrashFreed(report, place: nil)
+        }
+        guard boardFlight != nil, clean.reportRun == mark, let flight = boardFlightTask else { return showCleanEnd(mark) }
+        Task { [weak self] in
+            await flight.value
+            // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
+            // press on the Trash tile is what the person wants now: the Review sheet's `Last clean` line still opens the result.
+            guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
+                  !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
+            showCleanEnd(mark)
+        }
+    }
+
+    private func showCleanEnd(_ mark: UUID) {
         if boardSheet?.kind == .disk {
             if clean.reportRun == mark, SmartCleanRefreshDone.make(clean: clean) != nil {
                 boardAfterDisk = BoardAfterDisk(run: mark, sheet: .result)
@@ -553,15 +575,46 @@ extension AppState {
         let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
         let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
-                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now)
+                                unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
+                                trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
+                                trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun,
+                                trashOlder: olderTrash.flatMap { $0.run == clean.reportRun ? $0.older : nil })
+    }
+
+    /// Reads what the Trash held before Smart Clean's last run, for its Result sheet. Only a run that moved something there has a use for it.
+    func readOlderTrash() async {
+        guard EmptyTrashSwitch.isOn, let run = clean.reportRun, let report = clean.report, report.bytesMovedToTrash > 0,
+              BoardResult.trashRun(report) == nil, let start = clean.runRecorder.current?.startedAt else { return }
+        while let reading = olderTrashReading { _ = await reading.value }
+        guard !Task.isCancelled else { return }
+        let reading = Task { [weak self, storage] in
+            let older = await storage.trashOlder(than: start)
+            // Before the task ends, so one that waited for it finds none under way.
+            self?.olderTrashReading = nil
+            return older
+        }
+        olderTrashReading = reading
+        let older = await reading.value
+        guard !Task.isCancelled, clean.reportRun == run else { return }
+        // A Trash that could not be read may hold older items: the row says so, as for one nobody can date.
+        // One read before for the same run stands.
+        if older == nil, olderTrash?.run == run { return }
+        olderTrash = (run: run, older: older ?? FfiTrashOlder(items: 0, bytes: 0, incomplete: true))
     }
 
     /// The Result sheet's Empty Trash: the Trash row scanned again, its own preview and red confirmation (D28), under Smart Clean's
     /// hooks, so the run is Smart Clean's and the next Result sheet speaks for it. Leaving the sheet while the row is scanned or its
     /// preview is built drops it, as the Review sheet's Clean. `present` replaces the dialog in checks.
     func boardEmptyTrash(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
-        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions,
-                                                                  started: { [weak self] in self?.boardCleanStarted($0) })
+        // The clean whose result it was pressed on: a folder's in the Review sheet, else the whole home's. After an Empty Trash that failed,
+        // still the clean before it.
+        let before = (boardSheet == .result ? clean : smartCleanFolder?.clean ?? clean).cleanBeforeTrash
+        var operations = SmartCleanRefreshConfirmation.emptyTrash(clean: clean, permissions: permissions, started: { [weak self] confirmed in
+            // The run is the home's: should it fail, its Result sheet's next press compares with the same clean.
+            self?.clean.cleanBeforeTrash = before
+            self?.boardCleanStarted(confirmed)
+        })
+        operations.cleanStartedAt = before
         if let present { operations.showConfirmation = present }
         operations.ask = boardCleanAsk()
         operations.emptyTrash()

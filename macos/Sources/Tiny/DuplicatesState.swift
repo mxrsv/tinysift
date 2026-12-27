@@ -599,6 +599,7 @@ final class DuplicatesState {
             do {
                 let report = try await engine.duplicatesMove(preview.previewId, token: token, progress: relay)
                 apply(report)
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.duplicates.rawValue, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 phase = .results
                 problem = Self.refusal(error)
@@ -716,6 +717,7 @@ final class DuplicatesState {
                 lastRun = linksOut.values.contains(true) ? run : nil
                 notice = DuplicatesCopy.undone(back.count, stayed: linksOut.values.filter { $0 }.count)
                 problem = unkept.isEmpty ? nil : unkept.joined(separator: "\n")
+                partlyUndone = lastRun == nil ? nil : (notice: notice, afterEmptying: DuplicatesCopy.undone(back.count, stayed: 0))
             } catch {
                 problem = Self.refusal(error)
             }
@@ -782,9 +784,26 @@ final class DuplicatesState {
         guard let run = lastRun else { return }
         if notice == DuplicatesCopy.moved(figure: run.freed.text, copies: run.movedCopies, groups: run.movedGroups) {
             notice = DuplicatesCopy.emptied(copies: run.movedCopies, groups: run.movedGroups)
+            if problem == nil { settledNotice = notice }
+        } else if EmptyTrashSwitch.isOn, let undone = partlyUndone, notice == undone.notice {
+            // An Undo that left copies in the Trash said so: they are gone from there now.
+            notice = undone.afterEmptying
+            if problem == nil { settledNotice = notice }
         }
+        partlyUndone = nil
         lastRun = nil
         emptyTrashRefused = false
+    }
+
+    /// The notice of a run that left nothing behind, once its Trash was emptied.
+    @ObservationIgnored private var settledNotice: String?
+    /// What an Undo that left copies in the Trash said, and what stays true of it once the Trash is emptied.
+    @ObservationIgnored private var partlyUndone: (notice: String?, afterEmptying: String)?
+
+    /// Empty Trash on the sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a run's line ends unless
+    /// it says what stayed or that the run was stopped.
+    func trashEmptiedHere() {
+        guard EmptyTrashSwitch.isOn, problem != nil || notice != settledNotice else { return dismissNotice() }
     }
 
     /// Dismisses the run's notice; Undo goes with it.

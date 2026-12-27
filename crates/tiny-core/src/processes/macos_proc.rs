@@ -8,7 +8,7 @@
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use super::footprint::{ticks_to_ns, timebase};
 
@@ -190,6 +190,31 @@ pub(super) fn launch_name(buffer: &[u8]) -> Option<String> {
         .then(|| file.to_string())
 }
 
+/// The file `pid` was started from, for a process whose file is gone from the
+/// disk (an app updated while it ran), when `proc_pidpath` has no name left
+/// to give. `None` when macOS will not say or the path may not be the real one.
+pub(crate) fn started_from(pid: u32) -> Option<PathBuf> {
+    launch_path(&read_procargs(pid)?).filter(|path| is_real_location(path))
+}
+
+/// The executable path of a `KERN_PROCARGS2` buffer; nothing after it is read.
+fn launch_path(buffer: &[u8]) -> Option<PathBuf> {
+    let path = buffer.get(4..)?.split(|byte| *byte == 0).next()?;
+    Some(PathBuf::from(OsStr::from_bytes(path)))
+}
+
+/// Whether `path`, which may name nothing now, is spelled as the disk spells
+/// it: absolute, with no `..` and no link in the part that still exists. A
+/// link may have pointed elsewhere when the process started.
+fn is_real_location(path: &Path) -> bool {
+    path.is_absolute()
+        && !path.components().any(|c| c == Component::ParentDir)
+        && path
+            .ancestors()
+            .find(|part| std::fs::symlink_metadata(part).is_ok())
+            .is_some_and(|part| std::fs::canonicalize(part).is_ok_and(|real| real == part))
+}
+
 /// `pid`'s `KERN_PROCARGS2` buffer: argv and environment. Callers parse what
 /// they need and drop it; nothing from it is stored beyond their result.
 pub(super) fn read_procargs(pid: u32) -> Option<Vec<u8>> {
@@ -260,6 +285,30 @@ mod tests {
             bytes.push(0);
         }
         bytes
+    }
+
+    #[test]
+    fn the_launch_path_is_read_and_nothing_after_it() {
+        let path = launch_path(&buffer(NATIVE, &["claude", "--key=sk-secret"]));
+        assert_eq!(path, Some(PathBuf::from(NATIVE)));
+        assert_eq!(launch_path(&[1, 0]), None);
+    }
+
+    #[test]
+    fn a_launch_path_through_a_link_or_a_relative_one_is_not_believed() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(folder.path()).unwrap();
+        std::fs::create_dir(root.join("App")).unwrap();
+        std::os::unix::fs::symlink(root.join("App"), root.join("Current")).unwrap();
+        std::os::unix::fs::symlink(root.join("old"), root.join("tool")).unwrap();
+        // The file, or its whole version folder, may be gone.
+        assert!(is_real_location(&root.join("App/helper")));
+        assert!(is_real_location(&root.join("App/1.2/helper")));
+        for path in ["Current/helper", "tool", "App/../App/helper"] {
+            assert!(!is_real_location(&root.join(path)), "{path}");
+        }
+        assert!(!is_real_location(Path::new("App/helper")));
+        assert!(!is_real_location(Path::new("")));
     }
 
     const NATIVE: &str = "/Users/me/.local/share/claude/versions/2.1.337";

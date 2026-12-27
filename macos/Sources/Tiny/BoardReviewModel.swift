@@ -421,7 +421,9 @@ struct BoardReview: Equatable {
         let found = results.layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
         let foundMark = CleanSizeMark.combined(results.layout.cards.map(\.foundMark))
         let foundText = "\(CleanFigure.amount(found, mark: foundMark)) found"
-        let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText) selected of \(foundText)" : foundText
+        // Found is what the groups' clicks take, on the tile too; more ticked by hand in Review is never "of" it.
+        let joins = results.band.bytes > found ? " selected · " : " selected of "
+        let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.allCheck = results.offersSelectAll ? results.allCheck : nil
         review.empty = results.empty
@@ -524,13 +526,14 @@ struct BoardReview: Equatable {
     /// Clean pressed: the selection as the board shows it, nothing more. `ask` lets the sheet drop the press (`AppState.boardCleanAsk`);
     /// `present` replaces the dialog in checks.
     static func request(clean: CleanState, busy: Bool, folder: String? = nil, navigation: CleanCardsNavigation = CleanCardsNavigation(),
-                        permissions: PermissionsState? = nil, ask: CleanAsk? = nil, confirmed: @escaping @MainActor () -> Void = {},
+                        permissions: PermissionsState? = nil, ask: CleanAsk? = nil, deletingForGood: Bool? = nil, confirmed: @escaping @MainActor () -> Void = {},
                         started: @escaping @MainActor (CleanConfirmed) -> Void = { _ in },
                         present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil) {
         let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
         var operations = operations(clean: clean, navigation: navigation, permissions: permissions, confirmed: confirmed, started: started)
         if let present { operations.showConfirmation = present }
         if let ask { operations.ask = ask }
+        operations.deletingForGood = deletingForGood
         operations.requestClean(scope(removal: removal, clean: clean, folder: folder), rowID: nil, busy: busy)
     }
 }
