@@ -116,6 +116,8 @@ import TinyEngine
         try check(fill(relaunched, .largeFiles) == FoundFill.most, "a kept figure counts")
         try check(fill(relaunched, .duplicates) == nil && fill(relaunched, .projects) == nil, "a dimmed one does not")
         try check(board[AppState.Screen.projects.rawValue]?.queued(after: nil, opens: nil).foundFill == nil, "nor a 2x tile that says Scan is next")
+        try check(board[AppState.Screen.largeFiles.rawValue]?.queued(after: nil, opens: nil).foundFill == half, "a 1x tile keeps its figure, and its blue")
+        try check(fill(tools([:], docker: .found(0, runtime: "OrbStack")), .docker) == nil, "Docker with nothing to clean stays gray")
 
         FoundFillSwitch.override = false
         try check(tools(pages).values.allSatisfy { $0.foundFill == nil }, "with the switch off every tile is as before")

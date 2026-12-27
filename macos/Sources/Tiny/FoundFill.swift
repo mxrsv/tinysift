@@ -1,6 +1,6 @@
 import Foundation
 
-// How blue a tool's tile is: the more its scan found, the bluer, and always under Smart Clean's own blue (spec 2026-12-13-widget-board,
+// How blue a tool's tile is: the more its scan found, the bluer, up to half of Smart Clean's own blue (spec 2026-12-13-widget-board,
 // D292). Logic only: `BoardTools` sets the shares and `BoardTile` draws them.
 //
 // Public API
@@ -22,8 +22,8 @@ enum FoundFill {
     /// A tile takes the deepest blue only from this size on, so a board whose largest find is small stays pale.
     static let fullBytes: UInt64 = 5_000_000_000
 
-    /// Each tile's share, by its id: its bytes against the largest find on the board, or `fullBytes` when that is more. A scan that found
-    /// nothing takes none.
+    /// Each tile's share, by its id: its bytes against the largest find of any tool, one hidden from the board included, or `fullBytes`
+    /// when that is more. A scan that found nothing takes none.
     static func shares(of found: [String: UInt64]) -> [String: Double] {
         let full = Double(max(found.values.max() ?? 0, fullBytes))
         return found.filter { $0.value > 0 }.mapValues { least + (most - least) * Double($0) / full }
