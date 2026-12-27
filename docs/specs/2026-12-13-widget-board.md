@@ -1207,6 +1207,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 - 2026-12-27: D273 to D279 and D283, but D276's words, turned on for release (those stay behind `DevFlag.cleanHighlight`): `DevFlag.trashTile`, its switch, the 3x Disk on the board, CLEAN's old order and
   scene `board-trash-off` are gone. The flight has not been watched on a recording or a running build, reduced motion included
   ([review](../../DESIGN.md#review)).
+- 2026-12-27: the motion of D277 to D279 went behind its own switch, `DevFlag.cleanFlight`, off in a release until the owner has watched it.
+  Off, the figures change at once, no tile lights up and the Result sheet waits for nothing; the Trash tile and D283's toast stay on.
 - 2026-12-27: D271 and D272 on for release (owner): `DevFlag.cleanHighlight` and its switch are deleted.
 - 2026-12-27: D282 on for release (owner): the cut-over deletes `DevFlag.settingsTab`, the `Settings` scene and `LookSettingsPaneBar`, and every
   `settings-*` scene draws the main window on its tab. Native checks: not run. Real window not checked.

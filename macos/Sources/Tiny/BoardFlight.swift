@@ -5,10 +5,20 @@ import TinyEngine
 // flies from the cleaned tile to the Disk, what was moved flies to the Trash. Logic only: `BoardFlightLayer` draws it.
 //
 // Public API
+//   CleanFlightSwitch               on in development and canary builds only
 //   BoardRemoval                    what a tool's run took, from which tile
 //   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`
 //   BoardFlight.dots(at:)           where every dot is, as shares of its two tiles
 //   AppState.boardRemoved(_:)       the runs' one way in: a flight over the open board, or a glow once the sheet over it closes
+
+/// Whether a clean's end moves anything on the board: the dots, the tiles that light up with their figures, and a result line counting up
+/// (D277 to D279). On in development and canary builds, where the Develop menu turns it off and on; off in a release until the owner has
+/// watched it (DESIGN.md, Review). Off, the figures change at once and the Result sheet waits for nothing. Checks set `override`.
+enum CleanFlightSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanFlight) }
+}
 
 /// What a run that ended took, and the tile it was started from.
 struct BoardRemoval: Equatable, Sendable {
@@ -105,7 +115,7 @@ extension AppState {
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and
     /// the tiles it filled light up when the sheet closes. Reduce Motion shows neither.
     func boardRemoved(_ removal: BoardRemoval) {
-        guard visible, !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
+        guard CleanFlightSwitch.isOn, visible, !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
         // A tile hidden in Edit Board has no place on the board to fly from or to.
         let hidden = boardEditor.arrangement.hidden
         flight.streams.removeAll { hidden.contains(BoardArrangement.key($0.from)) || hidden.contains(BoardArrangement.key($0.to)) }
