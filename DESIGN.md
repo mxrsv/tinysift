@@ -762,7 +762,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Behind the same switch, after a Clean the tile leads with what was deleted for good (`13.7 GB freed`, green) over what is left
   (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
   is never `freed` (spec D272; scene `board-freed`).
-- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
+- Smart Clean scans in its sheet, and its tile shows the same scan: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
   the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
@@ -820,7 +820,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
   it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
   trailing edge, Smart Clean's gray `Review Last Scan` while its last figures stay on the board and the blue `Scan Again` (a scan)
-  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A retry another
+  or `Try Again` (Applications' list, Login Items) (`BoardPopoverButton`). A retry another
   operation holds (`AppState.boardRetryHeld`) is off, in the quiet gray face, and its reason sits above it in `caption` words
   (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).

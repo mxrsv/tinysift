@@ -4,9 +4,9 @@ Started: 2026-12-24 · Owner: maintainer · Repo: `tinysift`
 
 ## Goal
 
-A person who opens TinySift for the first time learns how to clean from four cards: the welcome, a demo of the scan, a demo of choosing and
-cleaning, and Full Disk Access. Then the board is theirs. Smart Clean's scan also moves into its sheet: today the first scan runs in the tile, the Full Disk Access
-question hangs from the tile as a popover, and the next scan starts in the sheet.
+A person who opens TinySift for the first time learns how to clean from five cards: the welcome, a demo of the scan, a demo of choosing and
+cleaning, anonymous usage, and Full Disk Access. Then the board is theirs. Smart Clean's scan also moves into its sheet: before, the first scan ran in the tile, the Full Disk Access
+question hung from the tile as a popover, and the next scan started in the sheet.
 
 - Demand evidence: the owner asked for onboarding and a product tour, then for a tour that mainly teaches how to clean, then noticed that
   Smart Clean scans from two places (all 2026-12-24). No outside user has asked.
@@ -14,12 +14,12 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
   After trying that build (a welcome, then a tour with an overlay on the board) the same day, the owner asked for everything in the
   onboarding as demo cards, and approved a mock of the four.
 - Post-ship check: the owner opens a build under a new bundle identifier, as a new person would, and finds the Clean button without
-  help. The app has no analytics, so no completion rate is measured.
+  help. No completion rate is measured: the [usage signals](2026-12-26-usage-sharing.md) do not count cards.
 
 ## Scope
 
 - Part A: every scan of Smart Clean a person starts opens its sheet, which holds the Full Disk Access question, the progress and the results.
-- Part B: four onboarding cards over the dimmed board, and `Show Welcome` in the `…` menu.
+- Part B: five onboarding cards over the dimmed board, and `Show Welcome` in the `…` menu.
 
 ## Out of scope
 
@@ -35,7 +35,7 @@ question hangs from the tile as a popover, and the next scan starts in the sheet
 | ID | Owner's decision (confirmed, in English) | Requirement | Acceptance check |
 | --- | --- | --- | --- |
 | D1 | Smart Clean scans in one place, its sheet. | Pressing `Scan this Mac` on the tile opens the sheet and starts there; the question, the progress and the results show in it. No popover hangs from the tile for a scan. | AC1, AC2 |
-| D2 | Onboarding holds everything; no tour runs on the board (2026-12-24, after trying one; replaces the tour with an overlay and its steps at the tile and the sheet). | Four cards: welcome, scan, choose and clean, access. Amended 2026-12-26: a card that asks for anonymous usage stands before access, ([usage-sharing](2026-12-26-usage-sharing.md)). | AC4 |
+| D2 | Onboarding holds everything; no tour runs on the board (2026-12-24, after trying one; replaces the tour with an overlay and its steps at the tile and the sheet). | Four cards: welcome, scan, choose and clean, access. Amended 2026-12-26: a card that asks for anonymous usage stands before access ([usage-sharing](2026-12-26-usage-sharing.md)), so there are five. | AC4 |
 | D3 | Every card has a picture (kind B of the five shown), and the demos show how to clean. | The welcome shows the board; the scan card plays Smart Clean's tile from scanning to found; the clean card plays a pointer unticking a group, then resting on Clean; the access card shows the three steps. | AC8 |
 | D4 | The dots count the cards, no more (a row of dots on a single card confused the owner). | One dot a card shown. | AC4 |
 | D6 | The welcome says that nothing is deleted without the person's yes. | `Nothing is deleted until you confirm.` stands on the card. | AC8 |
@@ -108,12 +108,12 @@ The question in the sheet: Full Disk Access; Without it, some folders are left o
    popover's does today, the scan after a relaunch included.
 3. The popover's view, its state (`boardScanAsking`) and its scenes are gone in the commit that cuts Part A over.
 4. Logic checks: with neither key stored the cards show once, in order; with either stored nothing shows; with access granted there are
-   three; `Skip`, `Not Now`, Esc and a quit leave nothing to show at the next launch, except the relaunch from the last card.
+   four; `Skip`, `Not Now`, Esc and a quit leave nothing to show at the next launch, except the relaunch from the last card.
 5. Logic checks: a sheet opened from elsewhere ends the flow; access granted on its card ends it.
 6. Logic check: no card scans, previews or executes on the fake engine, and no exit does.
-7. Gone with the switches: with both off, the first launch was 0.17's.
+7. (Dropped at the cut-over: it checked the build with both switches off.)
 8. Scene renders of the approved mock's four cards and of the sheet's question and scan, the smallest window included. Then screenshots of the real window, once the owner allows the launch.
-9. By hand on a build with a new bundle identifier: the four cards, `Open System Settings` and `Not Now`, then a scan; with the pointer, with the keyboard only, and with VoiceOver.
+9. By hand on a build with a new bundle identifier: the five cards, `Open System Settings` and `Not Now`, then a scan; with the pointer, with the keyboard only, and with VoiceOver.
 10. Every font and colour is a token: `check-token-values.py` and `check-scene-text.py` find nothing new. `scripts/build-native-app.sh`
     builds. Native checks run in CI when the owner asks.
 

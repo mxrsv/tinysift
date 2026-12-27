@@ -849,8 +849,8 @@ final class AppState {
             // The person already asked for this scan: held, it is next. A folder's sheet goes first, since leaving it drops a queued scan.
             leaveSmartCleanFolder()
             if scanJob(for: .clean) != nil { queueScan(.clean) }
-            // `findSpaceToClean` scans in the Smart Clean sheet.
-            return findSpaceToClean()
+            // It may start by itself long after the press (access read on the way back), so it takes no other sheet's place.
+            return boardScanSmartClean(opensSheet: boardSheet == nil)
         case .storageHome:
             // The board has no Storage sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
             return nil

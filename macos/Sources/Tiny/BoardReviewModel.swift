@@ -253,11 +253,11 @@ struct BoardReview: Equatable {
     // MARK: From the window's state
 
     /// The sheet on `clean` (the whole home's state, or a folder's when `folder` is set, D103). `busy`: another action holds the app's
-    /// guard (`ActionState`).
+    /// guard (`ActionState`). `queues`: a press while the scan is held queues it, so nothing before this session's first scan is locked.
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
                                 xcode: XcodePresence = .system, folder: String? = nil,
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
-                                adding: String? = nil, containersReadable: Bool = false) -> BoardReview {
+                                adding: String? = nil, containersReadable: Bool = false, queues: Bool = false) -> BoardReview {
         let held = HeldCachesSwitch.isOn
             ? SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).mapValues { $0.map(heldLine) } : [:]
         let locked = SmartCleanLockedCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards)
@@ -268,6 +268,8 @@ struct BoardReview: Equatable {
             review.cleanHeld = adding
         }
         review.folder = folder
+        // `Scan Without It` answers its question for good, so it waits while its scan could not start.
+        if folder == nil, review.body == .never || review.body == .kept, !queues { review.locked = clean.scanBlockedReason }
         if folder == nil { review.age = clean.lastScan.map { "scanned \($0.age(at: now))" } }
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
         review.stopped = clean.stoppedScanSaid

@@ -14,6 +14,7 @@ import TinyEngine
         try await stopEndsTheScan()
         try await aPressWhileBusyWaitsOnTheBoard()
         try await theKeptScanResumesWhereItWasAsked()
+        try aHeldScanKeepsItsQuestion()
         try noPageOpensOnTheBoard()
         try await everyScanWayStaysOnTheBoard()
         print("PASS: 9 board scan checks (the scanning tile's place, count, bar and Stop; Scan stays on the board; the first scan asks; a grant in the session scans on the board; Stop; a busy press waits; the kept scan resumes on the board; no page opens on the board; every way to Smart Clean's scan stays on the board)")
@@ -166,6 +167,25 @@ import TinyEngine
                       "with the board on, the relaunch scans on the board, with no toast (\(pending))")
             await scan?.value
         }
+        // Access read on the way back to the app starts the scan by itself: it takes no other sheet's place.
+        let (state, _, cleanup) = make(fullDisk: .observed("read"))
+        defer { cleanup() }
+        state.openDiskSheet()
+        let scan = state.resumeScan(.boardSmartClean)
+        try check(state.boardSheet == .disk && state.clean.phase == .scanning, "a sheet open meanwhile stays, and the tile shows the scan")
+        await scan?.value
+    }
+
+    /// `Scan Without It` keeps its answer for good, so it is off, with the reason, while the scan it asks for could not start.
+    private static func aHeldScanKeepsItsQuestion() throws {
+        let (state, _, cleanup) = make(fullDisk: .blocked("blocked"))
+        defer { cleanup() }
+        _ = state.boardScanSmartClean()
+        func review(queues: Bool = false) -> BoardReview { BoardReview.make(clean: state.clean, busy: false, now: now, xcode: .absent, queues: queues) }
+        try check(state.boardAsksInSheet && review().locked == nil, "nothing holds the scan: the question can be answered")
+        state.clean.writeElsewhere = { true }
+        try check(review().locked == state.clean.scanBlockedReason && review().locked != nil, "a write elsewhere holds it, and the sheet says why")
+        try check(review(queues: true).locked == nil, "where the press queues the scan, it is not held")
     }
 
     /// D68: with the board on, no page opens; a page the board draws its own way opens that, and a page with no board drawing yet
