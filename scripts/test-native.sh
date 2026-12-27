@@ -566,7 +566,7 @@ SOURCES=(
   # Look v2 region storage: the folder hues, the capacity bar's parts, the column order and the status
   "$ROOT/macos/Sources/Tiny/LookStorageFolders.swift"
   # End of look v2 region storage
-  # Look v2 region settings: the pane bar's arrow keys
+  # Look v2 region settings: the sections' arrow keys
   "$ROOT/macos/Sources/Tiny/LookSettingsPanes.swift"
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words

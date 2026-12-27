@@ -32,8 +32,8 @@ extension Main {
              settingsMenuBarWarn = "settings-menu-bar-warn", settingsMenuBarWide = "settings-menu-bar-wide",
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
-             settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
-             settingsGeneralApproval = "settings-general-approval", settingsTab = "settings-tab"
+             settingsPermissionsNotifications = "settings-permissions-notifications",
+             settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",

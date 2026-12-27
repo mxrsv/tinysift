@@ -197,11 +197,8 @@ import TinyEngine
     /// The scene's window may exist before the controller does; whichever comes second hands it over.
     private weak var mainWindow: NSWindow?
     private var openWindowAction: () -> Void = {}
-    /// The Settings scene's `openSettings`, from the main window's view once it appeared (menu bar v2 RC3).
-    private var openSettingsAction: () -> Void = {}
     private var recording: Task<Void, Never>?
     private var didRegisterOpenWindow = false
-    private var didRegisterOpenSettings = false
     /// Settings › Alerts (`AlertsSwitch`): made with the delegate, before the app finishes launching, so a notification click that
     /// launched TinySift reaches it. `nil` with the switch off.
     private(set) var alerts: AlertMonitor?
@@ -295,7 +292,7 @@ import TinyEngine
 
 #if !TINY_LOGIC_CHECKS
     /// GN1. A login launch with `Open in the menu bar only at login` on keeps every window off screen (ordered out, never
-    /// closed: the window's view registers the menu bar's `openWindow` and `openSettings`, and a close spends the one-time
+    /// closed: the window's view registers the menu bar's `openWindow`, and a close spends the one-time
     /// notice). Any other launch shows the window, and turns the Dock icon on if `Main.main` started without it.
     private func beginLaunch(event: NSAppleEventDescriptor?) {
         let origin = LaunchOrigin(event: event)
@@ -320,8 +317,8 @@ import TinyEngine
         LaunchLog.shared.note("didFinishLaunching", windows.first)
     }
 
-    /// Whether the menu bar's `Open TinySift` and `Settings…` have an action to call yet.
-    private var registration: String { "openWindow=\(didRegisterOpenWindow),openSettings=\(didRegisterOpenSettings)" }
+    /// Whether the menu bar's `Open TinySift` and `Settings…` have the window's action to call yet.
+    private var registration: String { "openWindow=\(didRegisterOpenWindow)" }
 
     /// Any way of opening the window ends the hiding.
     func mainWindowWillShow() { hidesMainWindowAtLaunch = false }
@@ -510,14 +507,10 @@ import TinyEngine
         }
     }
 
-    /// Settings in front even while the app has no window and no Dock icon (RC3): the main window on its Settings tab, or Settings' own
-    /// window while `SettingsTabSwitch` is off.
+    /// Settings in front even while the app has no window and no Dock icon (RC3): the main window on its Settings tab.
     func openSettings(_ section: SettingsSection? = nil) {
-        state.showSettings(section) {
-            NSApp.activate()
-            openSettingsAction()
-        }
-        if state.settingsShowing { menuBar?.openMainWindow() }
+        state.showSettings(section)
+        menuBar?.openMainWindow()
     }
 
     /// RC5: a login item waiting for approval goes to System Settings; a change that fails shows its words in Settings › General.
@@ -528,11 +521,6 @@ import TinyEngine
         }
         launchAtLogin.set(!launchAtLogin.isOn)
         if launchAtLogin.failure != nil { openSettings(.general) }
-    }
-
-    func openSettingsActionAppeared(_ action: @escaping () -> Void) {
-        openSettingsAction = action
-        didRegisterOpenSettings = true
     }
 
     func openWindowActionAppeared(_ action: @escaping () -> Void) {

@@ -18,7 +18,7 @@ extension Main {
         }
         let window = BoardLayout.defaultWindow(listed: NavigationSections.listed)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     GuidedCardView(card: card, cards: GuidedClean.Card.allCases, relaunches: scene == .onboardingAccessReopen,
                                    note: scene == .onboardingAccessNote ? PermissionCopy.openedSettingsFallback(.fullDiskAccess) : nil,

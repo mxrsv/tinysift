@@ -93,7 +93,7 @@ extension Main {
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: board, openSearch: {}, openSettings: {})
+            BoardView(content: board, openSearch: {})
                 .overlay { sheet }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)

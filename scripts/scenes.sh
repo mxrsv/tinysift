@@ -9,11 +9,11 @@ SEARCH_SCENES=(search-results search-actions search-confirm search-none search-r
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
   settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
-  settings-general settings-general-glass settings-panes settings-panes-min settings-tab settings-tab-min settings-menu-bar settings-monitor
+  settings-general settings-general-min settings-general-glass settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
   settings-general-approval settings-kept-unavailable settings-permissions-observed settings-permissions-busy
-  settings-panes-glass settings-panes-min-glass settings-menu-bar-glass settings-monitor-glass settings-alerts-glass
+  settings-general-min-glass settings-menu-bar-glass settings-monitor-glass settings-alerts-glass
   settings-agents-glass settings-clean-glass settings-permissions-glass settings-updates-glass settings-about-glass
   settings-kept-glass settings-general-login-off-glass settings-general-shortcut-glass settings-general-shortcut-set-glass
   settings-general-recording-glass settings-general-approval-glass settings-alerts-denied-glass settings-alerts-allowed-glass

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The sections of the Settings window: their order, titles and symbols, and which of them a build lists.
+/// The sections of Settings: their order, titles and symbols, and which of them a build lists.
 /// Pure: nothing here draws.
 enum SettingsSection: String, CaseIterable, Hashable {
     /// Declaration order is sidebar order.
