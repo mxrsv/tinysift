@@ -36,8 +36,8 @@ scripts/release-app.sh ship <version>
 scripts/release-app.sh publish <version>
 ```
 
-The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean ticks: a Clean during a release would
-take the build. Releases up to 0.17.0 used `~/Library/Caches/tinysift-release`; nothing reads it now.
+The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean lists: one tick would take the
+build. Releases up to 0.17.1 used `~/Library/Caches/tinysift-release`; nothing reads it now.
 
 Before running `prepare`, agents must check [native test permissions](../../AGENTS.md#ci).
 Missing CI coverage or `--full` can trigger a local run that needs separate approval.
