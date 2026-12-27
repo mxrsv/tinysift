@@ -156,10 +156,10 @@ enum BoardLayout {
     static let windowMargin: CGFloat = 40
 
     /// Each strip's tiles with every page listed, Claude's and Codex's limits and a session (D258): the three rows are 810 pt each.
-    static var storageTiles: [Width] { TrashTileSwitch.isOn ? [.two, .one] : [.three] }
+    static let storageTiles: [Width] = [.two, .one]
     static let systemTiles: [Width] = [.one, .one]
     static let agentTiles: [Width] = [.two, .two, .one]
-    /// CLEAN's: Projects where its page is listed, then Smart Clean.
+    /// CLEAN's: Smart Clean, then Projects where its page is listed.
     static func cleanTiles(listed: [AppState.Screen]) -> [Width] { listed.contains(.projects) ? [.two, .two] : [.two] }
 
     /// The screens with a scan of their own in display order, and each one's width class (Projects 2x, the others 1x). Projects stands in
@@ -292,6 +292,8 @@ enum BoardLayout {
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 24
+    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
+    static let sheetRowMark: CGFloat = 28
     /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
     static let sheetItemRow: CGFloat = 36
     static let sheetItemMore: CGFloat = 32

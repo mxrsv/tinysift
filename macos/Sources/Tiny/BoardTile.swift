@@ -63,7 +63,9 @@ struct BoardTile: View {
 
     /// Smart Clean has something to clean (D271): the tile is blue, so everything on it is white.
     private var ready: Bool { content.emphasis == .ready }
-    private var captionInk: Color { ready ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
+    /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
+    private var tinted: Bool { ready || content.foundFill != nil }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
@@ -90,7 +92,7 @@ struct BoardTile: View {
                     }
                 }
                 .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil,
-                                rim: ready ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
+                                rim: tinted ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
                 .handCursor(!content.clicksOnButton)
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
@@ -139,13 +141,15 @@ struct BoardTile: View {
                     .padding(.bottom, BoardLayout.tileInset)
             }
         }
+        // A tool's share of the blue lies over the plain tile (D292).
+        .background(Theme.Look.Board.readyFill.opacity(content.foundFill ?? 0), in: shape)
         .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
-        .overlay { if ringed { shape.strokeBorder(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .overlay {
             shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
         }

@@ -18,20 +18,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// The Empty Trash step after a clean and the names in its confirmation (`EmptyTrashSwitch`).
-    case emptyTrashStep = "TinyDevEmptyTrashStep"
-    /// The tick on Smart Clean's confirmation that deletes your files for good (`DeleteForGoodSwitch`).
-    case deleteForGood = "TinyDevDeleteForGood"
     /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
     case waitingStates = "TinyDevWaitingStates"
     /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
     case keptLists = "TinyDevKeptLists"
-    /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
-    case scanInSheet = "TinyDevScanInSheet"
-    /// The onboarding cards (`GuidedCleanSwitch`).
-    case guidedClean = "TinyDevGuidedClean"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
     /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
@@ -46,14 +38,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// What a tool does while it works, on its board tile and over its sheet's list (`RunningStatesSwitch`).
     case runningStates = "TinyDevRunningStates"
-    /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
-    case cleanHighlight = "TinyDevCleanHighlight"
-    /// The board's Trash tile, Smart Clean beside it, and a clean's flight to where it went (`TrashTileSwitch`).
-    case trashTile = "TinyDevTrashTile"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
-    /// Settings as a tab of the main window (`SettingsTabSwitch`).
-    case settingsTab = "TinyDevSettingsTab"
+    /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
+    case foundFill = "TinyDevFoundFill"
 
     var id: String { rawValue }
 
@@ -66,13 +54,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .emptyTrashStep: "Empty Trash Step"
-        case .deleteForGood: "Delete for Good Tick"
         case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
-        case .scanInSheet: "Scan in the Sheet"
-        case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
         case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
@@ -80,10 +64,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .runningStates: "Running Work on Tiles and Lists"
-        case .cleanHighlight: "Smart Clean Highlight"
-        case .trashTile: "Trash Tile"
         case .smartCleanScanList: "Smart Clean Scan List"
-        case .settingsTab: "Settings Tab"
+        case .foundFill: "Tile Blue by Size Found"
         }
     }
 }

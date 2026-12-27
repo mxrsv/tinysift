@@ -549,7 +549,7 @@ import TinyEngine
         let (clean, engine, _, cleanup) = CleanTests.make()
         defer { cleanup() }
         await engine.useCategories([CleanTests.category("trash", risk: .destructive, desktop: .emptyTrash,
-                                                        candidates: [CleanTests.candidate("t1", size: 5_000_000_000, path: "/u/.Trash")], comesBack: .notRecoverable)])
+                                                        candidates: [CleanTests.candidate("t1", size: 5_000_000_000, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])], comesBack: .notRecoverable)])
         await clean.scan()?.value
         var shown: [ConfirmationCopy] = []
         LargeFilesTrash.empty(clean: clean, navigation: CleanCardsNavigation(),

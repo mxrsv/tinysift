@@ -349,10 +349,10 @@ final class BrowsersState {
         notice = emptied
     }
 
-    /// Empty Trash on this sheet emptied the Trash. The sheet then says what that freed (`EmptyTrashSwitch`), so a Clean that left nothing
+    /// Empty Trash on this sheet emptied the Trash. The sheet then says what that freed, so a Clean that left nothing
     /// to explain ends its own line; a warning keeps it.
     func trashEmptiedHere() {
-        if EmptyTrashSwitch.isOn, let notice, notice.mark == .ok, !offersUndo { dismissNotice() }
+        if let notice, notice.mark == .ok, !offersUndo { dismissNotice() }
     }
 
     /// The run a Clean started, until it ends: what checks and scenes wait on.

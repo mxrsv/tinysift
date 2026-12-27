@@ -17,8 +17,8 @@ enum BoardTarget: Equatable, Sendable {
     /// Smart Clean's Review sheet, at its top (D30).
     case smartClean
     /// Smart Clean's scan, from a tile that says `Scan this Mac` (never scanned, or a result older than 7 days): what it says is what
-    /// it does. It scans in place on the board; while the first scan's Full Disk Access question stands, the tile's popover asks it first
-    /// (D32).
+    /// it does. It opens the Smart Clean sheet and scans there; while the first scan's Full Disk Access question stands, the sheet asks it
+    /// first.
     case smartCleanScan
     /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
     case smartCleanStop
@@ -210,7 +210,7 @@ struct BoardClean: Equatable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
-            if CleanHighlightSwitch.isOn, !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
+            if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
         self.smart = smart
     }
@@ -275,11 +275,10 @@ struct BoardClean: Equatable {
     static let inTheTrash = "in the Trash"
     static let smartCleanID = "smart-clean"
 
-    /// CLEAN's strip (D258): Projects where its page is listed, then Smart Clean; with the Trash tile Smart Clean comes first, beside the
-    /// Trash its Clean fills (D273).
+    /// CLEAN's strip (D258): Smart Clean, beside the Trash its Clean fills (D273), then Projects where its page is listed.
     static func strip(projects: BoardTileContent?, smart: BoardTileContent) -> [BoardTileContent] {
         let projects = [projects].compactMap { $0 }
-        return TrashTileSwitch.isOn ? [smart] + projects : projects + [smart]
+        return [smart] + projects
     }
 
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
@@ -323,6 +322,8 @@ struct BoardTools: Equatable {
     init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String,
          runs: [AppState.Screen: BoardRun] = [:], now: Date) {
         var tiles: [BoardTileContent] = []
+        /// What each tile's figure stands for, by tile (D292).
+        var sizes: [String: UInt64] = [:]
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
                 if var tile = docker.map({ Self.docker($0, app: dockerApp) }) {
@@ -330,6 +331,7 @@ struct BoardTools: Equatable {
                     if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
                     tiles.append(tile)
                 }
+                if case .found(let bytes, _)? = docker { sizes[screen.rawValue] = bytes }
                 continue
             }
             var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: .symbol(screen.icon),
@@ -364,6 +366,7 @@ struct BoardTools: Equatable {
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
                     tile.state = .value(BoardFigure.written(total.bytes, mark: total.mark, width: tile.width))
                     tile.describeSize(total.bytes, mark: total.mark)
+                    sizes[tile.id] = total.bytes
                     tile.caption = Self.caption(words, age: age)
                     tile.shortCaption = words
                 } else {
@@ -379,6 +382,7 @@ struct BoardTools: Equatable {
                 if let kept = freshKept {
                     tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
                     tile.describeSize(kept.bytes, mark: kept.mark)
+                    sizes[tile.id] = kept.bytes
                     tile.caption = Self.caption(words, age: kept.age(at: now))
                     tile.shortCaption = words
                 } else if let kept, kept.standing(at: now) != .stale {
@@ -398,6 +402,11 @@ struct BoardTools: Equatable {
             tile.barLane = RunningStatesSwitch.isOn
             if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
             tiles.append(tile)
+        }
+        if FoundFillSwitch.isOn {
+            let shares = FoundFill.shares(of: sizes)
+            // A tool at work stays gray, as one that scans does (D290, D292).
+            for index in tiles.indices where !tiles[index].dimmed { tiles[index].foundFill = shares[tiles[index].id] }
         }
         projects = tiles.first { $0.id == AppState.Screen.projects.rawValue }
         self.tiles = tiles.filter { $0.id != AppState.Screen.projects.rawValue }

@@ -6,19 +6,10 @@ import TinyEngine
 // into. Logic only: `BoardSystem` derives the tile and `BoardTile` draws it.
 //
 // Public API
-//   TrashTileSwitch.isOn             on in development and canary builds only
 //   TrashTileState                   the last reading of the Trash, and an Empty Trash pressed on the tile
 //   TrashTileState.read()            reads it again, one walk at a time; the last figure stays meanwhile
 //   BoardTrash.tile(_:busy:)         the tile for a reading
 //   AppState.boardEmptyTrashTile()   the tile's click: the Trash row's own preview and red confirmation
-
-/// Whether the board has a Trash tile, Smart Clean stands beside it and a clean flies to where it went: on in development and canary builds,
-/// where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks and scenes set `override`.
-enum TrashTileSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.trashTile) }
-}
 
 /// What the home's Trash holds, kept for the tile. Read-only: emptying goes through `CleanState`, which scans the Trash again first.
 @MainActor @Observable
@@ -63,8 +54,7 @@ final class TrashTileState {
 
     /// Reads the Trash now. A press while one walk runs reads once more after it, since that walk may have passed what changed.
     @discardableResult
-    func read() -> Task<Void, Never>? {
-        guard TrashTileSwitch.isOn else { return nil }
+    func read() -> Task<Void, Never> {
         if let walk {
             again = true
             return walk
@@ -146,7 +136,7 @@ extension AppState {
     /// The Trash tile's click. Nothing is emptied before the red confirmation, which names what goes; opening a sheet meanwhile drops it.
     /// `present` replaces the dialog in checks.
     func boardEmptyTrashTile(present: TrashDialog? = nil) {
-        guard TrashTileSwitch.isOn, trash.press == .none else { return }
+        guard trash.press == .none else { return }
         if let held = emptyTrashHeld {
             actions.post(ActionNotice(tone: .info, text: held))
             return

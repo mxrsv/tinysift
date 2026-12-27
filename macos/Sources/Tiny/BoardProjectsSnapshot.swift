@@ -113,7 +113,7 @@ extension Main {
         // The history sheet is opened from the Projects sheet, which its crumb names.
         let history = scene == .boardCleanHistory
             ? CleanHistory.sections(ProjectsFixture.history(now: Date()), now: Date()) { _ in true } : []
-        var shown = AnyView(BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+        var shown = AnyView(BoardView(content: BoardFixture.busy(), openSearch: {})
             .overlay {
                 BoardSheetFrame(close: {}) {
                     if scene == .boardCleanHistory {

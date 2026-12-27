@@ -232,8 +232,8 @@ import TinyEngine
         let scans = await engine.callLog.filter { $0 == "discover" }.count
         await state.boardRetry(.smartClean)?.value
         let again = await engine.callLog.filter { $0 == "discover" }.count
-        try check(again == scans + 1 && !state.clean.scanFailed && state.screen == .overview && state.boardSheet == nil,
-                  "Scan Again scans on the board, opening nothing: \(scans) → \(again)")
+        try check(again == scans + 1 && !state.clean.scanFailed && state.screen == .overview && state.boardSheet?.kind == .review,
+                  "Scan Again scans in the Smart Clean sheet: \(scans) → \(again)")
         try check(state.boardReason(for: BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: first.glyph, width: .three,
                                                           state: .failed(nil), target: .reason)) == nil,
                   "a scan that no longer fails has no reason")

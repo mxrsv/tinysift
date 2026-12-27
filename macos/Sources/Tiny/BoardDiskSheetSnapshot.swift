@@ -11,22 +11,25 @@ import TinyEngine
 /// column, opened on Documents, a failed Measure Again's notice, at the window's minimum width. `board-disk-measuring`: the first
 /// measurement walking the disk, its file count of the volume's over the white bar (D153). `board-disk-failed`: a first measurement that
 /// could not finish, and why. `board-disk-held` (D152): Smart Clean's Clean runs, so Measure Again is off and the status line says why.
+/// `board-disk-system` (D293): System Data's items, each kind on its tile, an installed app's own icon and an app that is gone.
 /// `board-disk-folder` (D102): tinysift-core opened at its folder level with its own summary, crumb and Sort.
 extension Main {
     static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskFolder, .boardDiskNotMeasured,
                                                       .boardDiskWorst, .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld,
-                                                      .boardDiskAfterClean]
+                                                      .boardDiskAfterClean, .boardDiskSystem]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
         let worst = scene == .boardDiskWorst
         let report: FfiDiskBreakdown? = switch scene {
         case .boardDiskNever, .boardDiskMeasuring, .boardDiskFailed: nil
         case .boardDiskWorst: DisplayDiskEngine.worst
+        case .boardDiskSystem: DisplayDiskEngine.report(access: true)
         default: DisplayDiskEngine.report(access: false)
         }
         let folderPath = "\(DisplayStorageEngine.home)/Developer/tinysift-core"
         let level: BoardDiskSheet.Level = switch scene {
         case .boardDiskGroup: .group(.developer)
+        case .boardDiskSystem: .group(.systemData)
         case .boardDiskFolder: .folder(folderPath)
         case .boardDiskNotMeasured: .notMeasured
         case .boardDiskWorst: .group(.documents)
@@ -56,13 +59,15 @@ extension Main {
             folder: folderInputs)
         // Show Disk from the Result sheet (D155): the crumb goes back to it.
         let trail = scene == .boardDiskAfterClean ? [BoardCrumbStep(name: BoardResult.completeTitle, steps: 1)] : []
-        let sheet = BoardDiskSheet(inputs: inputs, level: level)
+        // Finder stands for the one installed app: it is on every Mac a scene is drawn on.
+        let apps = LookDiskApps { $0 == "ru.keepcoder.Telegram" ? "/System/Library/CoreServices/Finder.app" : nil }
+        let sheet = scene == .boardDiskSystem ? BoardDiskSheet(inputs: inputs, level: level, apps: apps) : BoardDiskSheet(inputs: inputs, level: level)
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
-            BoardView(content: board, openSearch: {}, openSettings: {})
+            BoardView(content: board, openSearch: {})
                 .overlay { BoardSheetFrame(close: {}) { BoardDiskSheetView(sheet: sheet, trail: trail, measureHeld: held, notice: notice) } }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url)

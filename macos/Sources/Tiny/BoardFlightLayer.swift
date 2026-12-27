@@ -51,13 +51,18 @@ struct BoardTileAnchors: PreferenceKey {
 /// tiles' figures carry the meaning.
 struct BoardFlightLayer: View {
     let anchors: [String: Anchor<CGRect>]
+    #if TINY_SNAPSHOTS
+    /// The streams the last still found both tiles for, so its scene fails when one is missing.
+    @MainActor static var stillPaths = 0
+    #endif
     @Environment(\.boardFlight) private var flight
     @Environment(\.boardFlightStill) private var still
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
-            if let flight, !reduceMotion {
+            // A scene's still is a picture, not a motion, and GitHub's Macs have Reduce Motion on: skipped for that, it drew nothing.
+            if let flight, !reduceMotion || still != nil {
                 if let still {
                     dots(flight, at: still, in: geometry)
                 } else {
@@ -74,6 +79,9 @@ struct BoardFlightLayer: View {
         let paths = flight.streams.compactMap { stream in
             anchors[stream.from].flatMap { from in anchors[stream.to].map { (stream: stream, from: geometry[from], to: geometry[$0]) } }
         }
+        #if TINY_SNAPSHOTS
+        if still != nil { Self.stillPaths = paths.count }
+        #endif
         return Canvas { context, _ in
             for path in paths {
                 let from = path.from.insetBy(dx: BoardLayout.gap, dy: BoardLayout.gap), to = path.to.insetBy(dx: BoardLayout.gap, dy: BoardLayout.gap)
