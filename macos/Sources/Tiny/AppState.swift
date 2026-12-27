@@ -209,7 +209,7 @@ final class AppState {
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?
     /// TinySift is the app in front; checks replace it.
-    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp.isActive }
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp?.isActive ?? false }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
