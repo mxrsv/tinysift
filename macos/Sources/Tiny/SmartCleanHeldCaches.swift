@@ -233,9 +233,10 @@ enum SmartCleanHeldCaches {
 
     /// Clean's confirmation with one line for the open apps it leaves alone; Show lists them, and each can be closed first. `added`: what
     /// the last one closed brought in. `note`: why one did not close. `open`: it comes back from that list, so the rows show at once.
+    /// Emptying the Trash alone (`sections`) takes nothing an app could hold, so it says nothing of them.
     static func confirmation(_ base: ConfirmationCopy, apps: [OpenApp], added: String? = nil, note: String? = nil, open: Bool = false,
                              icon: (String) -> String? = { _ in nil }) -> ConfirmationCopy {
-        let offered = apps.filter(\.line.isOffered)
+        let offered = base.sections.isEmpty ? apps.filter(\.line.isOffered) : []
         var copy = base
         copy.added = added
         copy.appsNote = note

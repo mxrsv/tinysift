@@ -188,6 +188,9 @@ import TinyEngine
                   && asked.isDestructive == base.isDestructive, "it says they are skipped and asks the same thing: \(asked)")
         try check(asked.added == "Added" && asked.appsNote == "Still open", "with what the last one did")
         try check(Held.confirmation(base, apps: []) == base, "no open app, no other word")
+        var trash = base
+        trash.sections = [ConfirmationCopy.Section(title: "In the Trash", amount: "1 KB", count: 1, bytes: 1_000)]
+        try check(Held.confirmation(trash, apps: review(clean, flow).openApps) == trash, "nor when only the Trash is emptied")
         let folder = BoardReviewClean.scope(removal: removal, clean: clean, folder: "~/Developer")
         try check(!folder.leadsWithFigure, "a folder's names the folder")
     }

@@ -130,10 +130,13 @@ struct ConfirmDialogCard: View {
     /// The most apps drawn at full height. A longer list scrolls in a frame that cuts its sixth row, so that it is seen to go on.
     static let appsShown = 6
     static let appsHeight: CGFloat = 238
+    /// Under `rows`, which may be as tall as that themselves, the card has room for two apps and the cut third.
+    static let appsUnderRows = 2
+    static let appsUnderRowsHeight: CGFloat = 108
 
     private var appsAreShown: Bool { showsApps ?? copy.appsOpen }
 
-    /// One quiet line for the open apps the action leaves alone; its Show lists them, a long list scrolling as `rows` does.
+    /// One quiet line for the open apps the action leaves alone; its Show lists them, a long list scrolling, without a bar.
     private var apps: some View {
         VStack(alignment: .leading, spacing: 0) {
             appsRule
@@ -150,9 +153,10 @@ struct ConfirmDialogCard: View {
                 #if TINY_LOGIC_CHECKS
                 appList
                 #else
-                if copy.apps.count > Self.appsShown {
+                if copy.apps.count > (copy.rows.isEmpty ? Self.appsShown : Self.appsUnderRows) {
                     // With a mouse connected a scroll bar would take its width from the rows and move their buttons out of line with Hide.
-                    appList.lookTableScroll(rows: copy.apps.count, indicators: .never).frame(height: Self.appsHeight)
+                    appList.lookTableScroll(rows: copy.apps.count, indicators: .never)
+                        .frame(height: copy.rows.isEmpty ? Self.appsHeight : Self.appsUnderRowsHeight)
                 } else {
                     appList
                 }
