@@ -15,6 +15,8 @@ struct BoardRun: Equatable {
     let caption: String
     /// What a 1x tile falls back to (`3 of 12`); nil when the caption has no shorter form.
     var short: String?
+    /// What comes between the two where the tile is narrower (`1.3M of 9.5M files`).
+    var middle: String?
     /// The share done, 0 to 1; nil draws no bar, never one the code cannot fill.
     var share: Double?
 
@@ -30,6 +32,11 @@ struct BoardRun: Equatable {
     static let removing = "Removing"
     static let stopping = BoardRun(caption: "Stopping…")
     static let puttingBack = BoardRun(caption: "Putting back…")
+
+    /// `Measuring · 1.3M of 9.5M files`, the Startup disk sheet's own words; beside the Trash tile the Disk has room for the count alone.
+    static func measuring(_ progress: FfiProgress?, share: Double?) -> BoardRun {
+        BoardRun(caption: BoardDiskSheet.measuringWords(progress), short: "Measuring", middle: progress.map(LookDiskRows.walked), share: share)
+    }
 }
 
 /// A scan over the list it will replace, as the line on top of that list says it (D291): `Scanning again · 41,203 checked`.
@@ -50,7 +57,7 @@ extension BoardTileContent {
         state = figure.map { .rescanning($0) } ?? .scanning
         caption = run.caption
         shortCaption = run.short
-        middleCaption = nil
+        middleCaption = run.middle
         progress = run.share
         target = sheet
     }
@@ -122,9 +129,9 @@ extension BoardTileContent {
 }
 
 @MainActor extension DiskBreakdownState {
-    /// `Measuring · 1.3M of 9.5M files`, the sheet's own words; the disk's figure stays current, so its tile never dims.
+    /// The disk's figure stays current, so its tile never dims.
     var boardRun: BoardRun? {
-        isMeasuring ? BoardRun(caption: BoardDiskSheet.measuringWords(progress), short: "Measuring", share: fraction) : nil
+        isMeasuring ? .measuring(progress, share: fraction) : nil
     }
 }
 

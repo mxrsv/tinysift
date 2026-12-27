@@ -298,6 +298,7 @@ struct BoardSystem: Equatable {
         // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
         if let measuring, case .value = disk.state {
             disk.caption = measuring.caption
+            disk.middleCaption = measuring.middle
             disk.shortCaption = measuring.short
             disk.progress = measuring.share
         }

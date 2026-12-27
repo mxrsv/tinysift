@@ -245,7 +245,7 @@ extension BoardFixture {
         let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5), sampling: false,
                                      awaitsDisk: false, trash: trashTile(),
-                                     measuring: BoardRun(caption: BoardDiskSheet.measuringWords(walk), short: "Measuring", share: 0.14))
+                                     measuring: .measuring(walk, share: 0.14))
         content.tools = BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                           .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",

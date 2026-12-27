@@ -694,6 +694,7 @@ struct BoardBrowsersSheetHost: View {
                     .boardHold(state.boardHold(for: .browsers))
             }
         }
+        .scanEndsTrashFreed(state, scanning: browsers.ownScanRunning || browsers.phase == .scanning)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
             guard windowVisible,
                   let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }

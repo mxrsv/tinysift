@@ -61,9 +61,14 @@ import TinyEngine
         func disk(_ run: BoardRun?) -> BoardTileContent {
             BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, measuring: run).disk
         }
-        let measuring = disk(BoardRun(caption: "Measuring · 1.3M of 9.5M files", short: "Measuring", share: 0.14))
+        let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        let measuring = disk(.measuring(walk, share: 0.14))
         try check(measuring.figure == disk(nil).figure && !measuring.dimmed && measuring.progress == 0.14 && measuring.captionText?.hasPrefix("Measuring") == true,
                   "the Disk keeps its figure while it measures: \(measuring)")
+        let narrow = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, trash: BoardTrash.tile(.reading),
+                                 measuring: .measuring(walk, share: 0.14)).disk
+        try check(narrow.width == .two && narrow.progress == 0.14 && narrow.middleCaption == LookDiskRows.walked(walk) && narrow.shortCaption == "Measuring",
+                  "beside the Trash tile its count still has a place: \(narrow)")
     }
 
     /// AC5, D258: Smart Clean is one 2x tile whose figure is every found group's sum; its groups are in its Review.
