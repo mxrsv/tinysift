@@ -9,7 +9,7 @@ A person who wants the space back now gets it from the one Clean they already pr
 - Demand evidence: the owner reports that people see no drop in storage after a clean (2026-12-24), and finds a separate
   Empty Trash step after it "not right either" (2026-12-26). No outside report is linked.
 - Pre-build test: a code read. How many real cleans hold a file that goes to the Trash was not measured.
-- Post-ship check: in the owner's next five ticked cleans, no file is missed afterwards. One such loss turns the switch off.
+- Post-ship check: in the owner's next five ticked cleans, no file is missed afterwards. One such loss takes the box out of the next release.
 
 ## Out of scope
 
@@ -23,7 +23,7 @@ A person who wants the space back now gets it from the one Clean they already pr
 | --- | --- | --- |
 | D1 | The confirmation has a box that deletes this clean's own files for good, and a Settings switch for it (owner approved the picture, 2026-12-26). | AC1, AC2 |
 | D2 | An item no app is known to own always goes to the Trash (owner's project chat, 2026-12-26). | AC3 |
-| D3 | Off in a release until the owner turns it on: `DevFlag.deleteForGood`. | AC5 |
+| D3 | On in every build (owner, 2026-12-27). It was off in a release until then. | |
 
 ### Agent's choices, open to the owner
 
@@ -43,8 +43,8 @@ A person who wants the space back now gets it from the one Clean they already pr
 3. The run deletes exactly the listed files, after the same checks as any deletion. A file that changed or is in use is skipped.
 4. The result counts them as freed, so no Empty Trash step shows for them.
 
-Before a release turns this on: [PRODUCT.md](../../PRODUCT.md) still says that your own files always go to the Trash. Check on a real Mac
-whether Mail lists single attachments at all; a folder of them stays bound for the Trash.
+Not checked on a real Mac: whether Mail lists single attachments at all. A folder of them stays bound for the Trash, so at worst the box
+covers fewer items than the person expects.
 
 ## Acceptance
 
@@ -54,5 +54,5 @@ whether Mail lists single attachments at all; a folder of them stays bound for t
 | AC2 | The setting starts off and Reset turns it off (`DeleteForGoodTests`). |
 | AC3 | Core refuses any other item and leaves the preview unspent (`a_file_the_person_asked_for_is_deleted_for_good`, `only_known_files_of_yours_can_skip_the_trash`). |
 | AC4 | Scenes `board-clean-tick` and `board-clean-ticked` match the approved picture. |
-| AC5 | With the switch off, the dialog and Settings are unchanged (`DeleteForGoodTests`). |
+| AC5 | Retired with the switch on 2026-12-27. |
 | AC6 | On a real Mac, a test file is deleted and does not appear in the Trash. Not run yet. |
