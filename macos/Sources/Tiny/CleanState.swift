@@ -119,6 +119,8 @@ final class CleanState {
     /// The run `report` came from (its operation ID); nil from the moment any run starts until its report arrives. A run that throws
     /// leaves the earlier report but not this, so a page never takes that report for the run it started or for one before it.
     private(set) var reportRun: UUID?
+    /// The run after which Empty Trash read the Trash and found nothing in it (emptied in Finder meanwhile): its result offers it no more.
+    var trashFoundEmptyAfter: UUID?
     /// The run that ended with no report, so nobody knows what it moved.
     @ObservationIgnored private var brokenRun: UUID?
     /// The run the schedule started (`cleanUnattended`), so turning the schedule off stops that one and never the person's own.
@@ -126,6 +128,13 @@ final class CleanState {
     /// Called with each run's report as it arrives, on the shared state and on a folder's: what must follow a run wherever the person is
     /// (a run that emptied the Trash ends every page's Undo), with no view needed. Not called for a run that threw.
     @ObservationIgnored var reportArrived: (FfiRemovalReport) -> Void = { _ in }
+    /// When the last run that was more than an Empty Trash began, which the next Empty Trash is compared with. One that failed keeps it, one
+    /// that emptied the Trash ends it. An Empty Trash pressed on a folder's clean runs here and brings that clean's own.
+    @ObservationIgnored var cleanBeforeTrash: Date?
+    /// Empty Trash read the Trash and found nothing in it (`EmptyTrashSwitch`).
+    @ObservationIgnored var trashFoundEmpty: @MainActor () -> Void = {}
+    /// Some tool still offers an Undo that puts back from the Trash.
+    @ObservationIgnored var trashHoldsUndo: @MainActor () -> Bool = { false }
     /// The run Smart Clean's own Clean started (its operation ID, `markSmartCleanRun()`): a run started elsewhere (Large Files' Empty
     /// Trash, a card screen) never is, so Smart Clean's new page never shows it as its own.
     private(set) var smartCleanRun: UUID?
@@ -452,7 +461,7 @@ final class CleanState {
     /// (`keepingFeedback`), so they can be read; only the new scan's own error replaces them (CS5, SN6).
     ///
     /// A folder an app held at the last scan and holds no more is ticked as a first scan would, though its category had a result, unless
-    /// the person had unticked it before the app held it (`clearedBeforeHeld`); every other tick stays.
+    /// the person had unticked it before (`clearedBeforeHeld`); every other tick stays.
     @discardableResult
     func startScan(request asked: [String], keepingFeedback: Bool = false, selecting: Bool = true) -> Task<Void, Never>? {
         guard !scanBlocked, !reviewing else { return nil }
@@ -469,7 +478,7 @@ final class CleanState {
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
         let carried = carriedTicks(adding: held)
         let released = Set(categories.flatMap(\.held).map(\.path))
-        let skipped = Set(categories.filter { if case .appRunning = $0.status { true } else { false } }.map(\.id))
+        let stale = staleIdleDayIDs
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
         if !scoped {
             discoveryVersion += 1
@@ -485,6 +494,7 @@ final class CleanState {
         }
         if !keepingFeedback {
             report = nil
+            cleanBeforeTrash = nil
             reportRun = nil
             showsResult = false
         }
@@ -531,7 +541,7 @@ final class CleanState {
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
-                                       cleared: clearedBeforeHeld(in: found.categories, released: released, skipped: skipped)
+                                       cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
                                            .union(options.quietWorktrees ? clearedBuildOutput : []))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
@@ -797,19 +807,27 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll,
+                                      rebuildsAll: previewRebuildsAll, byHand: CleanCopy.installedAgain(previewCategoryIDs),
                                       models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
     }
 
+    /// The categories of everything the preview takes, what an item carries along included.
+    private var previewCategoryIDs: Set<String> {
+        guard let items = preview?.items else { return [] }
+        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
+        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+    }
+
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a
-    /// cache no app claims, a virtualenv or one that comes back changed, nor an item that carries one along (mxrsv/tinysift#32).
+    /// cache no app claims, a virtualenv, one that comes back changed or a kind nothing makes again (`CleanCatalog.notMadeAgain`), nor an item
+    /// that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
         let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
         let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) || Self.comesBackChanged($0) }.map(\.id))
         return items.allSatisfy { item in
             [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.comeBackOnlyByHand.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
+                && !CleanCatalog.notMadeAgain.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
     }
 
@@ -952,6 +970,11 @@ final class CleanState {
                 report = try await engine.cleanRemove(preview.previewId, token: token, progress: relay)
                 reportRun = id
                 if let report {
+                    switch BoardResult.trashRun(report) {
+                    case .emptied: cleanBeforeTrash = nil
+                    case .notEmptied: break
+                    case nil: cleanBeforeTrash = runRecorder.current?.startedAt
+                    }
                     reportArrived(report)
                     runRecorder.finish(report, at: now())
                     runFreed(report.bytesFreed, report.bytesFreedIsUpperBound)

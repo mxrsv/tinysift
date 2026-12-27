@@ -454,6 +454,8 @@ pub fn all_providers_with(
     let pins = toolchains::PinWalk::new(dev_search_roots());
     // One pass over the running processes for the categories of apps' own folders.
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
+    // What one of the two categories of Chromium profiles proved, the other knows.
+    let proven = electron_app_caches::ProvenProfiles::default();
     // One question to Spotlight for the two categories of containers.
     let installed = app_containers::InstalledApps::new(runner.clone());
     let stores = pnpm_stores::SharedStores::default();
@@ -468,8 +470,12 @@ pub fn all_providers_with(
         Box::new(electron_app_caches::ElectronAppCaches::with_options(
             opts,
             open_files.clone(),
+            proven.clone(),
         )),
-        Box::new(app_offline_data::AppOfflineData::new(open_files.clone())),
+        Box::new(app_offline_data::AppOfflineData::new(
+            open_files.clone(),
+            proven,
+        )),
         Box::new(app_containers::SandboxCaches::new(
             installed.clone(),
             open_files.clone(),

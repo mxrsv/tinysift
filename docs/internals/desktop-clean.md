@@ -24,10 +24,13 @@ that is removed for good by nature
 Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
 [`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
+Smart Clean narrows that to [`CleanCatalog.startsSelected`](../../macos/Sources/Tiny/SmartCleanCards.swift). A category added there that
+comes back only when the person installs it again needs a row in `CleanCatalog.installedByHand`, and one nothing makes again an entry in
+`CleanCatalog.notMadeAgain`, or the confirmation says apps make it again by themselves.
 A cache no app claims (`OwningAppUnknown`) is never ticked by a scan: a script's work folder in `~/Library/Caches` may hold the only
 copy of something. A click on its category or card leaves it out as well, figure included, unless nothing else there has a size, and
 Select all skips a card of only such folders ([`leavingUnclaimed`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); it stays listed for a tick on its own row.
-It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
+`preselected` must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 
@@ -139,6 +142,24 @@ scan is a rescan like any other and drops it (`queuedBehindStep`). The press say
 it and found nothing; a Trash that could not be read, or whose items nothing here may take (kept, private-looking, in use), is
 answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
 `error`, which a scan waiting behind it may already have cleared.
+
+The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift), under `EmptyTrashSwitch`):
+the count of everything at the top of the Trash, and the largest names with their sizes and arrival. Pressed on a clean's result, what was
+there before that clean has a box of its own and the title asks about it. Older is told by the date APFS recorded for each named entry,
+never from the run's own moved bytes: the Trash may have been emptied and filled again since. Core names 1,000 entries; with more in the
+Trash, or one without a date, the older figure reads `at least`, or `Some of it may have been there`. Core measures an entry's blocks one by one
+but counts clones and hard links once in the row's freed bytes: when the two differ, each part reads `up to`, capped at the whole. After an
+Empty Trash that failed, the next press still compares with the clean before it. The Result sheet's row asks core for the same split
+(`trash_older_than`, read-only and ungated) before any press, and again when the app becomes active.
+Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
+
+**On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
+through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
+sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with
+its ×, the sheet, a scan started there (not on Browsers, which rescans by itself), or any later write. A
+tool's own line stays beside it when it says what stayed. A run that did not empty the Trash leaves the tool's line as it was, and a
+toast says why. A Trash found empty ends Empty Trash on Projects and Applications but no Undo: the scan reads the home's Trash only. All
+of it is under `EmptyTrashSwitch`.
 
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
