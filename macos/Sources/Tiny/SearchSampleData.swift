@@ -57,8 +57,17 @@ import TinyEngine
         AppState.Screen.listed.map { (screen: $0, title: $0.title) }
     }
 
-    static func sources(locked: Bool = false) -> SearchSources {
-        SearchSources(groups: groups, sessions: sessions, ports: ports, pages: pages, sessionsLocked: locked)
+    /// Two apps that are not running, one whose size is still being read.
+    static let installed = [
+        SearchSources.InstalledApp(name: "Notion", path: "/Applications/Notion.app", bytes: 1_100_000_000),
+        SearchSources.InstalledApp(name: "Sketch", path: "/Applications/Sketch.app", bytes: nil),
+    ]
+
+    static func sources(locked: Bool = false, words: Bool = false) -> SearchSources {
+        // As `AppState.searchPages`: no Overview, and Applications beside the listed pages.
+        let board = pages.filter { $0.screen != .overview } + [(screen: .apps, title: AppState.Screen.apps.title)]
+        return SearchSources(groups: groups, sessions: sessions, ports: ports, pages: words ? board : pages, installed: words ? installed : [],
+                      settings: words ? SearchWords.settings : [], words: words, sessionsLocked: locked)
     }
 }
 #endif

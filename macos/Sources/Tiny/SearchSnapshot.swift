@@ -4,11 +4,11 @@ import SwiftUI
 import TinyEngine
 
 /// Scenes for the search modal (R5), on the mock's sample Mac (`SearchSampleData`) fed to the
-/// same index the window uses: results for `tiny`, ⌘K open, a Force Quit confirmation over it, and no results. Each renders dark and
+/// same index the window uses: results for `tiny`, ⌘K open, a Force Quit confirmation over it, no results, and (D284) an everyday word, an app that is not running and a setting. Each renders dark and
 /// light at the mock's window size, over a plain placeholder window (the mock's grey tiles, not a design).
 /// Nothing reads the Mac.
 extension Main {
-    static let searchScenes: Set<SnapshotScene> = [.searchResults, .searchActions, .searchConfirm, .searchNone]
+    static let searchScenes: Set<SnapshotScene> = [.searchResults, .searchActions, .searchConfirm, .searchNone, .searchWords, .searchInstalled, .searchSetting]
 
     @MainActor static func renderSearch(_ scene: SnapshotScene, to url: URL) async throws {
         try await render(SearchSceneView(scene: scene), size: SearchSceneView.size, to: url)
@@ -26,13 +26,20 @@ private struct SearchSceneView: View {
 
     init(scene: Main.SnapshotScene) {
         self.scene = scene
-        _query = State(initialValue: scene == .searchNone ? "zzqx" : "tiny")
+        let query = switch scene {
+        case .searchNone: "zzqx"
+        case .searchWords: "uninstall"
+        case .searchInstalled: "notion"
+        case .searchSetting: "schedule"
+        default: "tiny"
+        }
+        _query = State(initialValue: query)
         _selection = State(initialValue: SearchSelection(actionIndex: scene == .searchConfirm ? 2 : 0,
                                                           actionsOpen: scene == .searchActions || scene == .searchConfirm))
     }
 
     var body: some View {
-        let results = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources()), query: query)
+        let results = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources(words: SearchWordsSwitch.isOn)), query: query)
         ZStack {
             window
             SearchModalView(query: $query, results: results, selection: $selection, run: { _, _ in }, dismiss: {})

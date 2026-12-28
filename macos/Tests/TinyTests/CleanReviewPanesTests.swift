@@ -27,8 +27,8 @@ import TinyEngine
     }
 
     private static func universe() -> [FfiCleanCategory] {
-        let idle = [FfiEvidence.manifestModified(file: "package.json", at: ago(41)), .lastCommit(at: ago(45))]
-        let active = [FfiEvidence.manifestModified(file: "package.json", at: ago(0)), .lastCommit(at: ago(1))]
+        let idle = [FfiEvidence.manifestModified(file: "package.json", at: ago(41)), .lastCommit(at: ago(45)), .lastActivity(at: ago(41))]
+        let active = [FfiEvidence.manifestModified(file: "package.json", at: ago(0)), .lastCommit(at: ago(1)), .lastActivity(at: ago(0))]
         return [
             T.category("user-caches", risk: .review, candidates: [
                 item("uc-1", 100, "/c/a/one", risk: .review), item("uc-2", 200, "/c/a/two"),
