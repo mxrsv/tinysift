@@ -20,7 +20,9 @@ it, with its size and its share of the total. To look inside a folder, run `sift
 
 Sizes are the space taken on disk, so a sparse disk image or a file not downloaded from iCloud
 counts what it holds. Symbolic links are not followed, a file with several hard links counts
-once, and folders on other volumes are not counted
+once, and folders on other volumes are not counted. APFS clones, the copies Finder makes with
+Duplicate, share their space: it counts once, for one of them, and the others read 0. A clone edited
+since counts only what is its own
 ([walk](../../crates/tiny-core/src/space_lens.rs)).
 
 ## When a folder cannot be read
