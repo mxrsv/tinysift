@@ -16,23 +16,15 @@ extension AppState {
     /// confirmation (FG3); `finished` runs when the Trash was emptied.
     /// `refused`: the run stopped because macOS refused TinySift's control of Finder; the move's notice then stays and says so
     /// instead of closing as `finished` does.
-    /// `place`: the tool's sheet it was pressed on, which then says what was freed while it stays open (`EmptyTrashSwitch`). Leaving that
+    /// `place`: the tool's sheet it was pressed on, which then says what was freed while it stays open. Leaving that
     /// sheet before the confirmation is up drops the press. `present` replaces the dialog in checks.
     func emptyTrashAfterLargeFilesMove(on place: BoardSheet.Kind? = nil,
                                        present: TrashDialog? = nil,
                                        refused: @escaping @MainActor () -> Void = {}, _ finished: @escaping @MainActor () -> Void) {
         // Only this run's report counts: a run that never started leaves an earlier one readable.
         let earlier = clean.reportRun
-        let place = EmptyTrashSwitch.isOn ? place : nil
         LargeFilesTrash.empty(clean: clean, navigation: cleanNavigation, ask: place == nil ? CleanAsk() : boardCleanAsk(), confirm: present,
-                              unasked: {
-                                  // No confirmation came up: the sheet has no other place that says why. With no reason to give, something
-                                  // the person did meanwhile dropped the press (a tick, a second press).
-                                  guard place != nil,
-                                        let why = self.clean.error?.message ?? self.clean.scanFailure ?? self.clean.protection.blockedReason
-                                  else { return }
-                                  self.actions.post(ActionNotice(tone: .warning, text: why))
-                              },
+                              unasked: { if place != nil { self.sayTrashNotAsked() } },
                               finished: {
                                   // Only a Trash that was emptied ends the move's line and its Undo; a run that never started, threw or
                                   // failed leaves them standing.
@@ -50,30 +42,41 @@ extension AppState {
                                       self.browsers.trashEmptied()
                                       finished()
                                       guard let place, let report = self.clean.report else { return }
-                                      let record = self.clean.runRecorder.current
-                                      let emptied = EmptiedTrash(place: place, freed: report.bytesFreed, upperBound: report.bytesFreedIsUpperBound,
-                                                                 startedAt: record?.startedAt)
-                                      guard self.boardSheet?.kind != place else { self.emptiedTrash = emptied; return }
-                                      // The sheet went while Finder worked: the result is still said once.
-                                      let freed = TrashFreed.make(emptied, record: record)
-                                      let said = [freed.title, freed.detail].compactMap { $0 }.joined(separator: ". ")
-                                      self.actions.post(ActionNotice(tone: .success, text: said))
+                                      self.sayTrashFreed(report, place: place)
                                   case .notEmptied:
                                       // The sheet's line and its Empty Trash stay as they were, so why it is still there is said beside them.
                                       guard place != nil else { return }
-                                      guard ran, let report = self.clean.report else {
-                                          // Confirmed, and core refused or broke off: the sheet has no other place that says so.
-                                          if let error = self.clean.error {
-                                              self.actions.post(ActionNotice(tone: .warning, text: error.message))
-                                          }
-                                          return
-                                      }
-                                      let rows = CleanCopy.trashRows(self.clean.categories)
-                                      let why = CleanFailureGroup.groups(report, trashRows: rows).first?.sentence
-                                      let said = [BoardResult.notEmptiedTitle + ".", why].compactMap { $0 }.joined(separator: " ")
-                                      self.actions.post(ActionNotice(tone: .warning, text: said))
+                                      self.sayTrashNotEmptied(ran: ran)
                                   }
                               })
+    }
+
+    /// An emptied Trash's figure: on the sheet it was pressed on, else once in a toast (that sheet went while Finder worked, or it was
+    /// pressed on the board, `place` nil).
+    func sayTrashFreed(_ report: FfiRemovalReport, place: BoardSheet.Kind?) {
+        let record = clean.runRecorder.current
+        let emptied = EmptiedTrash(place: place ?? .disk, freed: report.bytesFreed, upperBound: report.bytesFreedIsUpperBound, startedAt: record?.startedAt)
+        guard place == nil || boardSheet?.kind != place else { emptiedTrash = emptied; return }
+        let freed = TrashFreed.make(emptied, record: record)
+        actions.post(ActionNotice(tone: .success, text: [freed.title, freed.detail].compactMap { $0 }.joined(separator: ". ")))
+    }
+
+    /// No confirmation came up, and nothing else says why. With no reason to give, something the person did meanwhile dropped the press (a
+    /// tick, a second press).
+    func sayTrashNotAsked() {
+        guard let why = clean.error?.message ?? clean.scanFailure ?? clean.protection.blockedReason else { return }
+        actions.post(ActionNotice(tone: .warning, text: why))
+    }
+
+    /// A confirmed Empty Trash that left the Trash as it was, or only partly emptied. `ran`: this press produced a report of its own.
+    func sayTrashNotEmptied(ran: Bool) {
+        guard ran, let report = clean.report else {
+            // Core refused or broke off.
+            if let error = clean.error { actions.post(ActionNotice(tone: .warning, text: error.message)) }
+            return
+        }
+        let why = CleanFailureGroup.groups(report, trashRows: CleanCopy.trashRows(clean.categories)).first?.sentence
+        actions.post(ActionNotice(tone: .warning, text: [BoardResult.notEmptiedTitle + ".", why].compactMap { $0 }.joined(separator: " ")))
     }
 }
 

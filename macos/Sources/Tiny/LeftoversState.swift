@@ -228,7 +228,9 @@ final class LeftoversState {
         let relay = ProgressRelay { [weak self] update in Task { @MainActor [weak self] in self?.receive(update, for: marker) } }
         return Task {
             do {
-                phase = .moved(try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay))
+                let report = try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay)
+                phase = .moved(report)
+                actions.onRemoved(BoardRemoval(tile: "applications", moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 refused(error, shown: shown)
             } catch {

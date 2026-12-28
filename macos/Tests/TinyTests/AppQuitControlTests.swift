@@ -56,16 +56,13 @@ import TinyEngine
 
     private static func labelRule() throws {
         try check(AppQuitLabel.title(for: "Discord") == "Quit Discord", "a card names the app")
-        try check(AppQuitLabel.title(for: "Google Chrome", namesApp: true) == "Quit", "a line that names the app says Quit alone")
         try check(AppQuitLabel.title(for: "  Mail \n") == "Quit Mail", "the name is trimmed")
         try check(AppQuitLabel.title(for: "") == "Quit" && AppQuitLabel.title(for: "   ") == "Quit", "no name, no trailing space")
         let long = String(repeating: "A name long enough ", count: 6)
         try check(AppQuitLabel.title(for: long).hasPrefix("Quit A name") && AppQuitLabel.title(for: long).count > 100, "a long name is not cut here: the face truncates it")
         try check(AppQuitLabel.spoken(for: "Google Chrome") == "Quit Google Chrome", "the tooltip names the app even when the face does not")
         for name in ["Discord", "Google Chrome", "", long, "Xcode"] {
-            for namesApp in [true, false] {
-                try check(!AppQuitLabel.title(for: name, namesApp: namesApp).hasSuffix("…"), "no label ends with …")
-            }
+            try check(!AppQuitLabel.title(for: name).hasSuffix("…"), "no label ends with …")
             try check(!AppQuitLabel.spoken(for: name).hasSuffix("…"), "no spoken label ends with …")
         }
     }

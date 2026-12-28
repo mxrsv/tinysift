@@ -17,7 +17,7 @@ struct GuidedCleanHost: View {
         ZStack {
             if let card {
                 GuidedCardView(card: card, cards: state.guidedCards, relaunches: relaunches, note: card == .access ? note : nil,
-                               skip: { state.guidedEnd() }, next: { state.guidedNext() }, openSettings: { state.guidedOpenSettings() },
+                               skip: { state.guidedEnd() }, next: { state.guidedNext() }, share: { state.guidedShare() }, openSettings: { state.guidedOpenSettings() },
                                reopen: reopen)
                     .transition(.opacity)
             }
@@ -64,6 +64,7 @@ struct GuidedCardView: View {
     let note: String?
     let skip: () -> Void
     let next: () -> Void
+    let share: () -> Void
     let openSettings: () -> Void
     let reopen: () -> Void
     @AccessibilityFocusState private var titled: Bool
@@ -106,6 +107,7 @@ struct GuidedCardView: View {
         case .welcome: GuidedPicture().accessibilityHidden(true)
         case .scan: GuidedScanDemo().accessibilityHidden(true)
         case .clean: GuidedChoiceDemo().accessibilityHidden(true)
+        case .share: GuidedUsageLists()
         case .access: GuidedAccessSteps()
         }
     }
@@ -129,8 +131,12 @@ struct GuidedCardView: View {
         HStack(spacing: Theme.Space.s2) {
             GuidedDots(card: card, cards: cards)
             Spacer(minLength: 0)
-            BoardSheetButton(title: card == .access ? PermissionCopy.notNow : "Skip", action: skip).keyboardShortcut(.cancelAction)
-            if card == .access {
+            BoardSheetButton(title: card == .access || card == .share ? PermissionCopy.notNow : "Skip", action: card == .share ? next : skip)
+                .keyboardShortcut(.cancelAction)
+            if card == .share {
+                // No Return key: pressing it through the cards must not turn sharing on.
+                BoardActionButton(title: UsageSharingCopy.share, action: share)
+            } else if card == .access {
                 if relaunches { BoardSheetButton(title: AppRelaunch.title, action: reopen) }
                 BoardActionButton(title: PermissionCopy.openSettings, action: openSettings).keyboardShortcut(.defaultAction)
             } else {
@@ -144,6 +150,7 @@ struct GuidedCardView: View {
         case .welcome: "Welcome to TinySift"
         case .scan: "Scan first"
         case .clean: "Choose, then clean"
+        case .share: UsageSharingCopy.cardTitle
         case .access: "Full Disk Access"
         }
     }
@@ -153,6 +160,7 @@ struct GuidedCardView: View {
         case .welcome: "See what fills your Mac, and clear it safely."
         case .scan: "Smart Clean finds what you can clear."
         case .clean: "Uncheck anything you want to keep."
+        case .share: UsageSharingCopy.cardLine
         case .access: "Without it, some folders are left out of the scan."
         }
     }
@@ -162,6 +170,7 @@ struct GuidedCardView: View {
         case .welcome: "Nothing is deleted until you confirm."
         case .scan: "It only reads. Nothing is removed."
         case .clean: "TinySift asks once more before it starts."
+        case .share: UsageSharingCopy.cardPromise
         case .access: nil
         }
     }
@@ -216,7 +225,8 @@ private struct GuidedScanDemo: View {
     private var tile: BoardTileContent {
         guard done < Self.places else {
             return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .value("8.7 GB found"),
-                                    caption: "scanned just now", graphic: .go, valueTone: .cleanable, segments: [0.47, 0.37, 0.16], barLane: true)
+                                    caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go, valueTone: .cleanable,
+                                    emphasis: .ready, shortCaption: BoardClean.reviewAndClean, segments: [0.47, 0.37, 0.16], barLane: true)
         }
         let name = Self.names[min(done * Self.names.count / Self.places, Self.names.count - 1)]
         return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .scanning,
@@ -337,6 +347,43 @@ private struct GuidedAccessSteps: View {
     }
 }
 
+/// What sharing sends and what it never sends, side by side, over what is sent apart from it; read by VoiceOver, since it is what the person agrees to.
+private struct GuidedUsageLists: View {
+    private static let width: CGFloat = 492
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+            HStack(alignment: .top, spacing: Theme.Space.s4) {
+                list(UsageSharingCopy.sentTitle, UsageSharingCopy.sentShort, symbol: "checkmark", tone: Theme.Look.Board.cleanable)
+                list(UsageSharingCopy.neverTitle, UsageSharingCopy.never, symbol: "xmark", tone: Theme.Look.Board.caption)
+            }
+            Text(UsageSharingCopy.sentApart).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Theme.Space.s6)
+        .frame(width: Self.width, alignment: .leading)
+        .background(Theme.Look.Board.tile, in: shape)
+        .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, lineWidth: 1) }
+        .shadow(color: Theme.Look.Board.popoverShadow, radius: Theme.Look.Board.popoverShadowRadius, y: Theme.Look.Board.popoverShadowY)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func list(_ title: String, _ lines: [String], symbol: String, tone: Color) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+            Text(title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            ForEach(lines, id: \.self) { line in
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Image(systemName: symbol).font(.icon(.micro, weight: .semibold)).foregroundStyle(tone).frame(width: Theme.Space.s3)
+                        .accessibilityHidden(true)
+                    Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
+    }
+}
+
 /// The board in the welcome, drawn by the board's own strips and tiles over fixed figures: never this Mac's, and never an old design.
 private struct GuidedPicture: View {
     private static let scale: CGFloat = 0.56
@@ -344,10 +391,13 @@ private struct GuidedPicture: View {
     var body: some View {
         ZStack(alignment: .top) {
             VStack(spacing: BoardLayout.stripGap) {
-                row(BoardSystem.storageLabel, [Self.disk], BoardClean.label, [Self.projects, Self.smartClean])
-                row(BoardTools.label, [Self.largeFiles, Self.duplicates], BoardApps.label, [Self.applications, Self.loginItems])
+                row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardApps.label, [Self.applications, Self.loginItems])
+                BoardStrip(label: BoardClean.label) {
+                    ForEach([Self.smartClean, Self.projects, Self.largeFiles, Self.duplicates, Self.browsers]) { BoardTile(content: $0) }
+                }
                 row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
+            .environment(\.boardBarLane, true)
             .padding(BoardLayout.stripGap)
             .background(Theme.Look.Board.window, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
             .fixedSize()
@@ -368,16 +418,22 @@ private struct GuidedPicture: View {
     }
 
     private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three,
-                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .dots(used: 31), lead: true)
+                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .dots(used: 31))
+    private static let trash = BoardTileContent(id: "guide-trash", label: BoardTrash.label, glyph: .symbol("trash"), width: .one,
+                                                state: .value("2.3 GB"), caption: BoardTrash.clickToEmpty)
     private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol(AppState.Screen.projects.icon), width: .two,
                                                    state: .value("12.4 GB"), caption: "1 day ago")
-    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .two,
-                                                     state: .value("8.7 GB found"), caption: "scanned just now", graphic: .go,
-                                                     valueTone: .cleanable, segments: [0.4, 0.37, 0.23], barLane: true)
+    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .wide,
+                                                     state: .value("8.7 GB found"),
+                                                     caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go,
+                                                     valueTone: .cleanable, emphasis: .ready, shortCaption: BoardClean.reviewAndClean,
+                                                     segments: [0.4, 0.37, 0.23], barLane: true)
     private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
-                                                     width: .two, state: .value("2.1 GB"), caption: "over 100 MB")
-    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .two,
+                                                     width: .one, state: .value("2.1 GB"), caption: "over 100 MB")
+    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .one,
                                                      state: .value("255 MB"), caption: "1 day ago")
+    private static let browsers = BoardTileContent(id: "guide-browsers", label: "Browsers", glyph: .symbol(AppState.Screen.browsers.icon), width: .one,
+                                                   state: .value("640 MB"), caption: "1 day ago")
     private static let applications = BoardTileContent(id: "guide-applications", label: "Applications", glyph: .symbol(AppState.Screen.apps.icon),
                                                        width: .two, state: .value("56"), caption: "apps")
     private static let loginItems = BoardTileContent(id: "guide-login-items", label: "Login Items", glyph: .symbol(AppState.Screen.loginItems.icon), width: .one,

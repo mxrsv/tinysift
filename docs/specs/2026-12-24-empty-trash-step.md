@@ -52,7 +52,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 | --- | --- | --- |
 | A1 | The older part is told by the date APFS recorded for each item, never by the run's own moved bytes, and is never said to be more than emptying frees: with clones or hard links in the Trash each part reads `up to`. The second box is `Since this clean`, not the picture's `From this clean`. | The Trash may have been emptied and filled again since, and something else may have gone there after the clean. One sentence with a count stood here until 2026-12-26: the owner then emptied 3.1 GB after a clean that had moved 0.3 GB. |
 | A2 | The Disk tile shows the whole Trash (`7.4 GB in Trash`), not only what TinySift moved. | It is what emptying takes, and it stays true when the person restores or adds a file. |
-| A3 | The switch is a new `DevFlag` case, `emptyTrashStep`. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A3 | On in every build since the owner's yes (2026-12-27); the `DevFlag` case that kept it out of releases is gone. | The [cut-over rule](../../AGENTS.md#native-macos-rules). |
 
 ## Behavior
 
@@ -63,7 +63,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
    in orange, with a quiet `Review Trash…` for the same confirmation; `The Trash may hold older items` when only undated ones could be, or the Trash could not be read. It is read again when the app comes back to the front.
 2. **Confirmation.** The same dialog, scan and preview as today
    ([`CleanCardsOperations.emptyTrash`](../../macos/Sources/Tiny/CleanCardsOperations.swift)). It counts every item at the top of the Trash,
-   says they are deleted for good and that other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
+   says they are deleted for good and that iCloud Drive's and other disks' Trash and anything added meanwhile go too, and lists the five largest by name,
    each with its size and since when it is there. From the Result sheet, with older items: the title is
    `Also delete 2.7 GB from before this clean?`, a box `There before this clean` lists the four largest, a box `Since this clean` counts
    the rest, and the red button says `Delete All 3.0 GB`. With an item core did not name or date the older figure reads `at least`, and the
@@ -76,7 +76,8 @@ and then reads how much the disk gained. Today the control exists but is easy to
    If the free space rose by less than half, the existing line about snapshots and purgeable space shows.
    On a tool's sheet that line takes the move's place, with a ×; a line that says what stayed stands under it.
 4. **Applications.** Its result line gets the same `Empty Trash…` beside Show Details.
-5. **Disk tile.** `of 494.4 GB · 7.4 GB in Trash`. The Trash is read when a TinySift move or an Empty Trash ends, never on a timer, and
+5. **Disk tile.** Replaced on 2026-12-26 by the board's Trash tile ([widget-board](2026-12-13-widget-board.md) D273 to D276), so
+   none of this is built; A2 and AC6 go with it. It was: `of 494.4 GB · 7.4 GB in Trash`. The Trash is read when a TinySift move or an Empty Trash ends, never on a timer, and
    again when the window becomes active while the caption is shown. No caption under 1 GB, without permission to read the Trash,
    or when the read failed. A 2x tile drops the caption rather than cut it.
 
@@ -85,7 +86,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 - The Trash's contents could not be read: the dialog keeps today's words and lists nothing.
 - Finder Automation refused: nothing is said to be freed; the place offers Open Automation Settings, as today.
 - Finder timed out or stopped part way: the title is `Trash not emptied`, and the row stays with what is still there and the reason.
-- The Trash was emptied in Finder meanwhile: the press says it is already empty, the row and the caption go.
+- The Trash was emptied in Finder meanwhile: the press says the Trash on this Mac's own disk is already empty (Finder may still hold other disks'), the row and the caption go.
 - Undo (Large Files, Duplicates, Browsers) still stands until the Trash is emptied; the confirmation says when emptying ends one.
 - Another scan or a write runs: the button is off with its reason.
 
@@ -93,7 +94,7 @@ and then reads how much the disk gained. Today the control exists but is easy to
 
 | ID | Check | How |
 | --- | --- | --- |
-| AC1 | With the switch off, every sheet and the tile are as before. | Native test and scenes |
+| AC1 | Retired with the switch on 2026-12-27. | |
 | AC2 | No path empties the Trash without a confirmed dialog; Return and Escape cancel. | Native test on `FakeCleanEngine` |
 | AC3 | The count covers every item; what was there before has its own box, is never overstated, and is a floor when an item is unnamed or undated. | Native test |
 | AC4 | After a fake empty, each of the six places shows core's freed figure and both disk readings. | Native test |
@@ -108,6 +109,6 @@ No check empties a real Trash except AC7.
 
 1. The switch, the Result sheet's row, the confirmation's split and the emptied result.
 2. Applications' button and the freed line in the other tools.
-3. The Disk tile's caption.
+3. The Disk tile's caption: replaced by the Trash tile (2026-12-26).
 
 Each step is one pull request, reviewed at High ([guide](../operations/review.md#pick-the-level)): they reach a permanent deletion.

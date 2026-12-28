@@ -160,7 +160,7 @@ import TinyEngine
         state.open(.settings(.clean))
         let asked = SettingsRoute.shared.section
         SettingsRoute.shared.section = nil
-        try check(asked == .clean && state.boardSheet == .largeFiles, "a setting asks for its section and leaves the board as it is")
+        try check(asked == .clean && state.settingsShowing && state.boardSheet == .largeFiles, "a setting opens Settings at its section and leaves the board as it is")
     }
 
     private static func theAppsOwnListIsSearchedWithoutTheRunningOnes() async throws {

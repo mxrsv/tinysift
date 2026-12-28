@@ -12,11 +12,11 @@ import TinyEngine
 //   BoardDiskSheet(inputs:level:)   the sheet at one level: the header's words, the summary, the crumb and the list
 //   BoardDiskSheet.Level            the disk, one group, `Not measured`, or one folder (drill-down in place, D31, D102)
 //   BoardDiskSheet.Sort             Largest or Name, on a group's items and a folder's entries (D31, D102)
-//   BoardDiskSheet.ToolLine         a group's way on: the tools that clean what it holds, or why there is none (`DiskToolsSwitch`, D283)
+//   BoardDiskSheet.ToolLine         a group's way on: the tools that clean what it holds, or why there is none (`DiskToolsSwitch`, D300)
 //   BoardDiskSheet.change(_:)       `Last 24 hours: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
 //   BoardDiskSheet.fullIn(_:)       `Full in about 21 days`, only while free space is falling and under a month
 
-/// The way from a group of the disk sheet to the tool that cleans it (spec 2026-12-13-widget-board, D283): on in a development or canary
+/// The way from a group of the disk sheet to the tool that cleans it (spec 2026-12-13-widget-board, D300): on in a development or canary
 /// build (`DevFlag.diskTools`), off for release.
 enum DiskToolsSwitch {
     nonisolated(unsafe) static var override: Bool?
@@ -61,7 +61,7 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
-    /// The line over a group's items (D283). With no tool it is one plain sentence.
+    /// The line over a group's items (D300). With no tool it is one plain sentence.
     struct ToolLine: Equatable {
         let title: String
         var detail: String?
@@ -149,7 +149,7 @@ struct BoardDiskSheet: Equatable {
         let largeFilesHelp: String?
     }
 
-    /// An app row's `Uninstall…` (D283): it opens that app's review on the Applications sheet. `held` is why TinySift will not uninstall it.
+    /// An app row's `Uninstall…` (D300): it opens that app's review on the Applications sheet. `held` is why TinySift will not uninstall it.
     struct Uninstall: Equatable {
         let ask: BoardUninstallAsk
         let held: String?
@@ -182,8 +182,10 @@ struct BoardDiskSheet: Equatable {
     struct Row: Equatable, Identifiable {
         enum Picture: Equatable {
             case symbol(String)
-            /// An item's own picture (an app's logo, a folder, a file, a volume).
-            case item(LookDiskItem.Picture)
+            /// The app's own icon, from its bundle's path.
+            case app(String)
+            /// What the item is, on a tile.
+            case mark(Mark)
             case none
         }
 
@@ -212,6 +214,50 @@ struct BoardDiskSheet: Equatable {
         /// Clean Inside This Folder and Find Large Files Here, for folder rows (D102, D103).
         var folderActions: FolderActions?
         var uninstall: Uninstall?
+    }
+
+    /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
+    enum Mark: CaseIterable, Equatable {
+        case appData, cache, logs, library, system, tools, swap, volume, folder, file
+        /// App data TinySift can tie to no installed app.
+        case missingApp
+
+        var symbol: String {
+            switch self {
+            case .appData: "square.stack.3d.up.fill"
+            // Smart Clean's own marks for App Caches and Logs (`SmartCleanGroupSymbol.tiles`).
+            case .cache: "cube.fill"
+            case .logs: "doc.text.fill"
+            case .library: "books.vertical.fill"
+            case .system: "gearshape.fill"
+            case .tools: "terminal.fill"
+            case .swap: "memorychip.fill"
+            case .volume: "internaldrive.fill"
+            case .folder: "folder.fill"
+            case .file: "doc.fill"
+            // Never the empty `app` square: it read as an unticked tick box (owner, 2026-12-27).
+            case .missingApp: "questionmark.app.dashed"
+            }
+        }
+
+        /// Core's name for the volume that holds swap (`disk_breakdown.rs`).
+        static let swapVolume = "Swap (VM volume)"
+        private static let dataVolume = "/System/Volumes/Data"
+        private static let places: [String: Mark] = [
+            "~/Library/Application Support": .appData, "/Library/Application Support": .appData,
+            "~/Library/Caches": .cache, "/Library/Caches": .cache,
+            "~/Library/Logs": .logs, "/Library/Logs": .logs, "/private/var": .logs, "/private/tmp": .logs,
+            "~/Library": .library, "/Library": .library, "/System": .system,
+            "/opt": .tools, "/usr": .tools, "/usr/local": .tools, "/opt/homebrew": .tools,
+        ]
+
+        /// A folder by the place it is, never by its name alone: a project's own `Caches` is a folder.
+        static func folder(at path: String, home: String) -> Mark {
+            var place = path
+            if place.hasPrefix(dataVolume + "/") { place.removeFirst(dataVolume.count) }
+            if place.hasPrefix(home + "/") { place = "~" + place.dropFirst(home.count) }
+            return places[place] ?? .folder
+        }
     }
 
     /// What fills the list's place when there is no list.
@@ -287,6 +333,13 @@ struct BoardDiskSheet: Equatable {
     let toolLine: ToolLine?
     /// True on the disk, group and `Not measured` levels; false on a folder level (so disk breakdown figures never mix with folder sizes).
     var showsDiskSummary: Bool { if case .folder = level { false } else { true } }
+    /// A group's items and a folder's entries lead with a tile and, having no part of the bar, no swatch (D293).
+    var leadsWithMarks: Bool {
+        switch level {
+        case .group, .folder: true
+        case .disk, .notMeasured: false
+        }
+    }
     /// Sort (Largest / Name) shows on a group's items and a folder's loaded entries (D31, D102).
     var offersSort: Bool {
         switch level {
@@ -306,6 +359,8 @@ struct BoardDiskSheet: Equatable {
 
     static let notMeasured = LookDiskBar.gapName
     static let freeName = "Free"
+    /// Only that the match failed: a shared group, a UUID or a helper's container may belong to an app that is installed.
+    static let missingApp = "No matching app"
     static let gapBlurb = "What TinySift could not read."
     static let introTitle = "See what holds your disk"
     static let incompleteFolderNote = "Sizes are lower bounds: some folders could not be read or were nested too deep."
@@ -522,8 +577,10 @@ struct BoardDiskSheet: Equatable {
         // The place under the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
         let folder = item.opensFolder ? item.path : nil
-        return Row(id: item.id, name: item.name, detail: place == item.name ? nil : place,
-                   size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: smaller ? .none : .item(item.picture),
+        let picture = Self.picture(item, home: inputs.home)
+        let detail = place == item.name ? nil : place
+        return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
+                   size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: picture,
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,
                    isFolder: item.picture == .folder,
                    folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) },
@@ -551,6 +608,18 @@ struct BoardDiskSheet: Equatable {
             return ToolLine(title: "Xcode data and downloaded packages", detail: "Smart Clean finds what can be made again", tools: [.smartClean])
         case .macOs: return ToolLine(title: "macOS needs this space. There is nothing to clean here.")
         case .iCloudDrive, .otherUsers, .systemData: return nil
+        }
+    }
+
+    private static func picture(_ item: LookDiskItem, home: String) -> Row.Picture {
+        switch item.picture {
+        case .app(let path): .app(path)
+        // Apple's own services keep containers no app claims, so theirs show as macOS's.
+        case .unknownApp: .mark(item.name.contains("com.apple.") ? .system : .missingApp)
+        case .folder: .mark(.folder(at: item.path ?? item.name, home: home))
+        case .file: .mark(.file)
+        case .volume: .mark(item.name == Mark.swapVolume ? .swap : .volume)
+        case .smaller: .none
         }
     }
 
@@ -616,9 +685,9 @@ struct BoardDiskSheet: Equatable {
             let lowerBound = (node.unreadable || node.depthLimited) && !opaque
             let size = opaque ? "Could not be read" : (lowerBound ? "at least \(BoardSystem.size(node.bytes))" : BoardSystem.size(node.bytes))
             let picture: Row.Picture = if node.isDirectory {
-                node.path.hasSuffix(".app") ? .item(.app(node.path)) : .item(.folder)
+                node.path.hasSuffix(".app") ? .app(node.path) : .mark(.folder(at: node.path, home: inputs.home))
             } else {
-                .item(.file)
+                .mark(.file)
             }
             let opens: Level? = node.isDirectory && !opaque ? .folder(node.path) : nil
             let folderActions = node.isDirectory

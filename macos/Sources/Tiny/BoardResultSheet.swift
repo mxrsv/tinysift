@@ -125,10 +125,6 @@ struct BoardResultSheetView: View {
                     Text(figure.text).font(.scaled(index == 0 ? .figure : .title, .title))
                         .foregroundStyle(index == 0 && result.leadIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
                     Text(figure.word).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
-                    if figure.kind == .moved, result.emptiesTrash, result.trashStep == nil {
-                        BoardSheetButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
-                            .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
-                    }
                 }
                 .numerals().lineLimit(1).fixedSize()
             }
@@ -308,7 +304,7 @@ struct BoardResultSheetHost: View {
     private var actions: BoardResultSheetView.Actions {
         let state = state
         let scanAgain: @MainActor @Sendable () -> Void = {
-            // The board's own scan in place, as the Review sheet's Scan Again: the sheet closes, the tile shows the scan.
+            // The board's own scan, as the Review sheet's Scan Again: this sheet closes and that one shows the scan.
             state.boardSheet = nil
             state.boardScanSmartClean()
         }

@@ -5,25 +5,33 @@ import TinyEngine
 /// no tool is stopped and nothing is cleaned.
 @MainActor enum SmartCleanHeldCachesTests {
     static func run() async throws {
-        HeldCachesSwitch.override = true
         SmartCleanSummarySwitch.override = true
         defer {
-            HeldCachesSwitch.override = nil
             SmartCleanSummarySwitch.override = nil
         }
         try theLineSaysWhatCanBeDone()
         try nestedFoldersCountOnce()
-        try await aHeldGroupIsListedAndNeverCounted()
-        try await theSwitchOffChangesNothing()
+        try await openAppsAreSaidOnceAndNeverCounted()
+        try await theListNamesTheAppsOnlyWhenTheScanTicksNothing()
+        try await anEmptyListOwnsWhatItSkipped()
+        try onlyWhatAScanTicksCounts()
+        try await theConfirmationNamesTheAppsItSkips()
+        try manyAppsAreOneLineAndOneNameIsOneRow()
+        try cleanAsksAgainOnlyWhenItsAnswerStands()
+        try await cleanComesBackAfterTheScanUnlessTheSheetClosed()
+        try anUnmeasuredFolderHasNoSize()
         try await aGoneAppScansItsCategoriesAndTicksWhatItHeld()
         try await aTickClearedBeforeTheAppOpenedStaysCleared()
         try aKeptFolderIsNotOffered()
         try await nothingScansUnlessTheAppIsGone()
         try await cancelLeavesTheRestToScan()
         try await aToolIsStoppedOnlyThroughItsConfirmation()
-        print("PASS: 10 held cache checks (the line's words and button for each state, nested folders once, a held group listed with its box off "
-              + "and outside the total, off as before, only the held categories scanned with the freed folders ticked and every other tick kept, "
-              + "a tick cleared before the app opened still cleared, a Kept folder never offered, no scan after a refusal, Cancel starts no scan and offers one, Stop asks first)")
+        print("PASS: 17 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
+              + "the total, named there only when the scan ticks nothing, an empty list that owns what it skipped, no app for what a scan never ticks, the confirmation with its apps, "
+              + "one line until Show and one name in one row, "
+              + "its return after a quit and none after a Cancel or a closed sheet, no size where none was measured, only the held categories scanned with the freed "
+              + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, no scan "
+              + "after a refusal, Cancel starts no scan and offers one, Stop asks first)")
     }
 
     private typealias T = CleanTests
@@ -107,46 +115,206 @@ import TinyEngine
     }
 
     /// AC4 on the app's side, behaviors 1 and 2.
-    private static func aHeldGroupIsListedAndNeverCounted() async throws {
+    private static func openAppsAreSaidOnceAndNeverCounted() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let flow = SmartCleanHeldFlow()
+        await flow.readTools(["sccache"]) { _ in .inUse(by: "cargo") }
+        try check(Held.skipped(review(clean, flow).openApps) == "1 open app skipped · \(CleanCopy.bytes(3_000))", "a tool in use offers nothing")
         await flow.readTools(["sccache"]) { _ in .stoppable }
         let sheet = review(clean, flow)
-        try check(sheet.rows.map(\.id) == ["logs", "user-caches", "browser-caches"], "a group held whole comes after the others: \(sheet.rows.map(\.id))")
-        let caches = sheet.rows[1], browsers = sheet.rows[2]
-        try check(caches.held.map(\.id) == ["sccache", "Google Chrome"] && caches.held.map(\.held.bytes) == [5_000, 3_000], "largest first")
-        try check(browsers.heldOnly && browsers.check == .off && !browsers.discloses && browsers.figure.isEmpty, "its box is off with nothing to open")
-        GroupReasonsSwitch.override = true
-        defer { GroupReasonsSwitch.override = nil }
-        let caption = CleanCatalog.smartCards.first { $0.card.id == "browser-caches" }?.card.caption
-        try check(caption != nil && review(clean, flow).rows[2].about == caption, "a group held whole still says what it is")
-        try check(sheet.heldLine == nil && !sheet.empty.contains { $0.id == "browser-caches" }
-                  && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "said once, in the group")
+        try check(sheet.rows.map(\.id) == ["logs", "user-caches"], "a group held whole is not listed: \(sheet.rows.map(\.id))")
+        try check(!sheet.empty.contains { $0.id == "browser-caches" }
+                  && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
+        try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
+                  "each app once, over its groups, largest first: \(sheet.openApps)")
+        try check(sheet.openApps.last.map { Set($0.groups) } == ["App Caches", "Browser Caches"], "with its groups")
         try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches"], "nothing held is in the total")
-        try check(sheet.summary?.more == "\(CleanCopy.bytes(8_000)) more if you close 2 apps", sheet.summary?.more ?? "nil")
-        try check(sheet.countWords.contains("2 of 2"), "a group with its box off is none to select: \(sheet.countWords)")
+        try check(Held.skipped(sheet.openApps) == "2 open apps skipped · \(CleanCopy.bytes(8_000))", Held.skipped(sheet.openApps) ?? "nil")
+        try check(sheet.countWords.contains("2 of 2") && sheet.listedApps.isEmpty, "the list has no line for them: \(sheet.countWords)")
         try check(sheet.canClean && sheet.cleanHeld == nil, "Clean works without quitting")
         try check(Held.name("sccache", appName: OpenAppName { _ in nil }) == "sccache", "a command keeps its own name")
     }
 
-    private static func theSwitchOffChangesNothing() async throws {
-        HeldCachesSwitch.override = false
-        defer { HeldCachesSwitch.override = true }
+    private static func theListNamesTheAppsOnlyWhenTheScanTicksNothing() async throws {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
-        let measured = await engine.requestedOptions.map(\.measureHeld)
-        try check(!measured.isEmpty && !measured.contains(true), "nothing is measured that nothing shows: \(measured)")
-        // A scan that ran while the switch was off sent no size: the line shows none, never "Zero KB".
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
+        try check(review(clean).listedApps.isEmpty, "no word of them beside groups to tick: \(review(clean).listedApps)")
+        var alone = before()
+        alone[0].candidates = []
+        alone[2].candidates = []
+        await engine.useCategories(alone)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let nothing = review(clean)
+        try check(nothing.body == .nothing && nothing.listedApps.map(\.id) == ["Google Chrome"], "nothing else was found: \(nothing.body)")
+        // sccache is held for a build here, so no line names it.
+        try check(nothing.skipsUnsaid, "it says only what could be scanned")
+        // A cache nothing can clean lists its group, with no box to tick.
+        alone[2].locked = [FfiLockedCache(path: "/s/v3", reason: .noMatchingPnpm, sizeBytes: 1_000)]
+        await engine.useCategories(alone)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let locked = review(clean)
+        try check(locked.body == .groups && locked.listedApps.map(\.id) == ["Google Chrome"], "nothing to tick: \(locked.rows.map(\.id))")
+        // Right after a clean: only what waits for the person's own tick is left, so Clean is off and no confirmation can name the app.
+        alone[2].locked = []
+        alone.append(T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 700, path: "/d/old.zip")]))
+        await engine.useCategories(alone)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let rest = review(clean)
+        try check(rest.rows.map(\.id) == ["downloads-old"] && !rest.canClean && rest.listedApps.map(\.id) == ["Google Chrome"],
+                  "nothing ticked: \(rest.rows.map(\.id)) \(rest.listedApps.map(\.id))")
+        // One group, two categories: a Kept rule holds what a scan ticks, and the archives beside it wait for the person.
+        alone.append(T.category("xcode-caches", candidates: [T.candidate("xcc-1", size: 900, path: "/x/caches")]))
+        alone.append(T.category("xcode-archives", risk: .review, candidates: [T.candidate("ar-1", risk: .review, size: 800, path: "/x/app.xcarchive")]))
+        await engine.configure { $0.addRule("/x/caches") }
+        await engine.useCategories(alone)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let kept = review(clean)
+        try check(clean.protection.heldIDs == ["xcc-1"], "the rule holds it: \(clean.protection.heldIDs)")
+        try check(!kept.canClean && kept.listedApps.map(\.id) == ["Google Chrome"], "kept, so not ticked: \(kept.rows.map(\.id))")
+    }
+
+    /// A build tool or an app whose files no scan ticks has no line, so an empty list never says all was looked at.
+    private static func anEmptyListOwnsWhatItSkipped() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        for (id, app) in [("cargo", "cargo"), ("mail-attachments", "Mail")] {
+            await engine.useCategories([T.category(id, status: .appRunning(app: app)), T.category("user-logs")])
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            let sheet = review(clean)
+            try check(sheet.body == .nothing && sheet.listedApps.isEmpty && sheet.skipsUnsaid
+                      && sheet.releasedCaption.hasPrefix(BoardReviewGap.nothingInTheRest), "\(id): \(sheet.releasedCaption)")
+        }
+        await engine.useCategories([T.category("user-logs")])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(!review(clean).skipsUnsaid, "nothing was skipped")
+    }
+
+    /// Offline Site Data is never ticked, so it is no reason to quit a browser and in no figure.
+    private static func onlyWhatAScanTicksCounts() throws {
+        let offline = held(T.category("browser-offline-data"), [("/c/Google/Offline", "Google Chrome", 9_000)])
+        func apps(_ categories: [FfiCleanCategory]) -> [Held.OpenApp] {
+            Held.apps(categories: categories, entries: CleanCatalog.smartCards, appName: OpenAppName { _ in nil }, line: { .init(held: $0, action: .quit) })
+        }
+        try check(apps([offline]).isEmpty, "nothing of it would be cleaned")
+        let both = [held(T.category("browser-caches"), [(chrome, "Google Chrome", 2_000)]), offline]
+        try check(apps(both).map(\.line.held.bytes) == [2_000] && apps(both).first?.groups == ["Browser Caches"], "only the caches: \(apps(both))")
+        try check(Held.skipped(apps(both)) == "1 open app skipped · \(CleanCopy.bytes(2_000))", "and the line agrees")
+        // Skipped whole and not measured: named without a size.
+        let editors = T.category("vscode", status: .appRunning(app: "Code"))
+        try check(apps([editors]).map(\.line.held.bytes) == [nil] && Held.skipped(apps([editors])) == "1 open app skipped", "no size, no figure")
+    }
+
+    private static func theConfirmationNamesTheAppsItSkips() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+        let scope = BoardReviewClean.scope(removal: removal, clean: clean)
+        let base = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean), scope: scope)
+        try check(base.title.contains("450") && !base.message.contains("the selected groups"), "the title says how much: \(base)")
+        let flow = SmartCleanHeldFlow()
+        await flow.readTools(["sccache"]) { _ in .inUse(by: "cargo") }
+        let asked = Held.confirmation(base, apps: review(clean, flow).openApps, added: "Added", note: "Still open", icon: { $0 })
+        try check(asked.apps.map(\.id) == ["Google Chrome"] && asked.apps.first?.button == "Quit…" && asked.apps.first?.icon == "Google Chrome",
+                  "a tool a build uses has no row: \(asked.apps)")
+        try check(asked.message == base.message && asked.appsLine == "1 open app skipped · \(CleanCopy.bytes(3_000))" && asked.title == base.title && asked.confirmLabel == base.confirmLabel
+                  && asked.isDestructive == base.isDestructive, "it says they are skipped and asks the same thing: \(asked)")
+        try check(asked.added == "Added" && asked.appsNote == "Still open", "with what the last one did")
+        try check(Held.confirmation(base, apps: []) == base, "no open app, no other word")
+        var trash = base
+        trash.sections = [ConfirmationCopy.Section(title: "In the Trash", amount: "1 KB", count: 1, bytes: 1_000)]
+        try check(Held.confirmation(trash, apps: review(clean, flow).openApps) == trash, "nor when only the Trash is emptied")
+        var ticking = asked
+        ticking.tick = ConfirmationCopy.Tick(label: "l", note: "n", startsOn: false, ids: ["dl-1"], title: "t", message: "m", confirmLabel: "Clean", rows: [])
+        let ticked = ticking.ticked
+        try check(ticked.title == "t" && ticked.apps == asked.apps && ticked.appsLine == asked.appsLine && ticked.added == "Added"
+                  && ticked.appsNote == "Still open", "ticking the box to delete for good keeps the open apps: \(ticked)")
+        for (response, runs, forGood) in [(ConfirmResponse.cancel, false, false), (.confirm, true, false), (.confirmTicked, true, true),
+                                          (.closeApp("Google Chrome", unticked: false), false, false)] {
+            var ran: Bool?, told = false
+            ConfirmDialog.answer(response, ticked: { told = true }, finish: { ran = $0 })
+            try check(ran == runs && told == forGood, "only the action's own button cleans: \(response)")
+        }
+        let folder = BoardReviewClean.scope(removal: removal, clean: clean, folder: "~/Developer")
+        try check(!folder.leadsWithFigure, "a folder's names the folder")
+    }
+
+    /// Seven open apps, `claude` and `Claude` among them, are one line and six rows behind its Show.
+    private static func manyAppsAreOneLineAndOneNameIsOneRow() throws {
+        let sizes: [(String, UInt64)] = [("claude", 37), ("Slack", 873), ("Claude", 14), ("Figma", 253), ("Notion", 63), ("Code", 23), ("Winch", 8)]
+        let category = held(T.category("user-caches"), sizes.map { ("/c/\($0.0)-\($0.1)", $0.0, $0.1) })
+        func apps(_ categories: [FfiCleanCategory], _ action: @escaping (String) -> Held.Action = { _ in .quit }) -> [Held.OpenApp] {
+            Held.apps(categories: categories, entries: CleanCatalog.smartCards, appName: OpenAppName { _ in nil },
+                      line: { .init(held: $0, action: action($0.process)) })
+        }
+        let six = apps([category])
+        try check(six.map(\.id) == ["Slack", "Figma", "Notion", "Claude", "Code", "Winch"], "largest first: \(six.map(\.id))")
+        try check(six[3].line.held.bytes == 51 && six[3].line.held.others == ["claude"] && six[3].groups == ["App Caches"], "one Claude: \(six[3])")
+        try check(Held.skipped(six) == "6 open apps skipped · \(CleanCopy.bytes(1_271))", "one line counts all of it")
+        let gone = apps([category]) { _ in .scan }
+        try check(gone[3].line.held.others == ["claude"], "still one once both are closed")
+        let base = ConfirmationCopy(title: "Clean?", message: "m", confirmLabel: "Clean", isDestructive: true)
+        let asked = Held.confirmation(base, apps: six), back = Held.confirmation(base, apps: six, open: true)
+        try check(asked.message == "m" && asked.apps.count == 6 && !asked.appsOpen && back.appsOpen, "the apps wait for Show, unless it was pressed")
+        // A command in a terminal is not the app of that name.
+        let apart = apps([category]) { $0 == "claude" ? .none : .quit }
+        try check(apart.first { $0.id == "Claude" }?.line.held.bytes == 14 && apart.contains { $0.id == "claude" }, "apart: \(apart.map(\.id))")
+        let whole = T.category("vscode", status: .appRunning(app: "claude"))
+        try check(Held.scope(of: six[3].line.held.processes, in: [category, whole, T.category("user-logs")]) == ["user-caches", "vscode"],
+                  "both are scanned again")
+    }
+
+    private static func cleanAsksAgainOnlyWhenItsAnswerStands() throws {
+        try check(Held.asksAgain(after: .scanned, refused: nil) && Held.asksAgain(after: .nothingHeld, refused: nil)
+                  && Held.asksAgain(after: .notClosed, refused: .declined) && Held.asksAgain(after: .notClosed, refused: .stillOpen), "it comes back")
+        try check(!Held.asksAgain(after: .notClosed, refused: .blocked) && !Held.asksAgain(after: .cancelled, refused: nil)
+                  && !Held.asksAgain(after: .notScanned, refused: nil), "not over another question, a Cancel or a stopped scan")
+        try check(Held.stayedOpen("Slack", .stillOpen) != nil && Held.stayedOpen("Slack", .declined) == nil
+                  && Held.stayedOpen("Slack", .refused("why")) == "why", "why it is open, unless the person said no")
+        try check(Held.added(from: "Slack", bytes: 0) == nil
+                  && Held.added(from: "Slack", bytes: 2_000) == "Added \(CleanCopy.bytes(2_000)) from Slack", "what it added")
+        let all = Set(after().flatMap(\.candidates).map(\.id))
+        try check(Held.freed(by: ["Google Chrome"], before: before(), now: after(), ticked: all) == 3_000,
+                  "its folders once, and no other item ticked meanwhile")
+        try check(Held.freed(by: ["Google Chrome"], before: before(), now: after(), ticked: ["uc-3", "lg-2"]) == 0, "none of it ticked")
+        let skipped = [T.category("browser-caches", status: .appRunning(app: "Google Chrome"))]
+        try check(Held.freed(by: ["Google Chrome"], before: skipped, now: after(), ticked: all) == 2_000, "a category kept back whole")
+    }
+
+    /// With no window to hold the dialog the board says it could not ask: that word is the sign that Clean came back.
+    private static func cleanComesBackAfterTheScanUnlessTheSheetClosed() async throws {
+        for closes in [false, true] {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-held-\(UUID().uuidString)")
+            let suite = "tinysift-held-\(UUID().uuidString)"
+            guard let defaults = UserDefaults(suiteName: suite) else { throw CheckFailure("no defaults") }
+            defer {
+                defaults.removePersistentDomain(forName: suite)
+                try? FileManager.default.removeItem(at: directory)
+            }
+            let engine = FakeCleanEngine()
+            await engine.useCategories(before())
+            let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
+            await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            state.openReviewSheet()
+            await engine.useCategories(after())
+            let line = Held.Line(held: .init(process: "Google Chrome", app: "Google Chrome", bytes: 3_000), action: .scan)
+            state.boardCloseHeld(line, in: state.clean, asksAgain: true)
+            if closes { state.boardSheet = nil }
+            for _ in 0..<400 where state.heldFlow.work != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            for _ in 0..<(closes ? 20 : 400) where state.clean.error == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            let removed = await engine.callLog.contains("execute")
+            try check(!removed && ticked(state.clean).contains(chrome), "nothing is cleaned and what it held is ticked")
+            try check((state.clean.error?.message == ActionCopy.confirmationUnavailable.text) == !closes,
+                      "closes \(closes): \(String(describing: state.clean.error))")
+        }
+    }
+
+    /// Core names a held folder in every scan and measures it only when asked: with no size the line shows none, never "Zero KB".
+    private static func anUnmeasuredFolderHasNoSize() throws {
         let unmeasured = [held(T.category("user-caches"), [("/c/Google", "Google Chrome", 0)])]
-        let lines = Held.byCard(categories: unmeasured, entries: clean.smartCards, appName: OpenAppName { _ in nil })
+        let lines = Held.byCard(categories: unmeasured, entries: CleanCatalog.smartCards, appName: OpenAppName { _ in nil })
         try check(lines.values.flatMap { $0 }.map(\.bytes) == [nil], "an unmeasured folder has no size: \(lines)")
-        let sheet = review(clean)
-        try check(sheet.rows.map(\.id) == ["logs", "user-caches"] && sheet.rows.allSatisfy(\.held.isEmpty) && sheet.summary?.more == nil, "no line")
-        let electron = Held.withoutHeld([held(T.category("electron-app-caches"), [("/s/Linear/Cache", "Linear", 5), ("/s/Linear/GPUCache", "Linear", 5)]),
-                                         held(T.category("browser-caches"), [(chrome, "Google Chrome", 5)])])
-        try check(electron[0].refused.map(\.reason) == ["Linear is running"] && electron[1].refused.isEmpty && electron.allSatisfy(\.held.isEmpty),
-                  "the words a running app had before stay")
     }
 
     /// A folder unticked while listed, then held by its app, comes back unticked; so does one in a category skipped whole. One that
@@ -198,7 +366,7 @@ import TinyEngine
     }
 
     private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {
-        guard let line = review(clean, flow).rows.flatMap(\.held).first(where: { $0.id == name }) else { throw CheckFailure("no line for \(name)") }
+        guard let line = review(clean, flow).openApps.first(where: { $0.id == name })?.line else { throw CheckFailure("no line for \(name)") }
         return line
     }
 
@@ -226,7 +394,7 @@ import TinyEngine
             return action == .quit
         }, scan: scan(clean))?.value
         try check(waiting?.footerWords == "Adding Browser Caches" && waiting?.cleanHeld != nil, "Clean waits and the footer says for what")
-        try check(waiting?.rows.last?.held.first?.working == .quitting, "the line waits")
+        try check(waiting?.openApps.first { $0.id == "Google Chrome" }?.line.working == .quitting, "the line waits")
         let asked = await engine.requestedOptions.last?.categories ?? []
         try check(Set(asked) == ["user-caches", "browser-caches"], "only what Chrome held is scanned: \(asked)")
         let measured = await engine.requestedOptions.map(\.measureHeld)
@@ -279,7 +447,7 @@ import TinyEngine
             try check(request.title == "Stop sccache?" && request.message == "The next Rust build starts it again.", request.title)
             actions.confirm(request)
             let result = await stopped
-            try check(result == isGone, "\(answer)")
+            try check(result.appIsGone == isGone && (isGone || result != .declined), "\(answer): \(result)")
         }
         let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, stopTool: { _ in .stopped },
                                   marker: InFlightMarker(directory: directory))
@@ -287,6 +455,6 @@ import TinyEngine
         while actions.pending == nil { await Task.yield() }
         actions.cancel()
         let result = await declined
-        try check(!result, "Cancel stops nothing")
+        try check(result == .declined, "Cancel stops nothing")
     }
 }

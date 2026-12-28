@@ -95,8 +95,10 @@ prune_newest() { # <directory> <entries to keep>
 # CI restores macos/Generated from a cache keyed on the Rust inputs and sets TINY_FFI_REUSE=1 on a hit (ci.yml), so an unchanged core
 # is not compiled again (~3 min a job). A distribution build always compiles: it must come from the exact tree it names.
 # A bridge for one processor is never reused for a universal app.
+# One processor per lipo call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
 holds_every_arch() {
-  [ "${TINY_UNIVERSAL:-0}" != 1 ] || lipo "$GENERATED/libtiny_ffi.a" -verify_arch arm64 x86_64
+  [ "${TINY_UNIVERSAL:-0}" != 1 ] ||
+    { lipo "$GENERATED/libtiny_ffi.a" -verify_arch arm64 && lipo "$GENERATED/libtiny_ffi.a" -verify_arch x86_64; }
 }
 if [ "${TINY_FFI_REUSE:-0}" = 1 ] && [ "${TINY_DISTRIBUTION:-0}" != 1 ] && holds_every_arch &&
   [ -s "$GENERATED/libtiny_ffi.a" ] && [ -s "$GENERATED/tiny_ffi.swift" ] && [ -s "$GENERATED/module.modulemap" ]; then

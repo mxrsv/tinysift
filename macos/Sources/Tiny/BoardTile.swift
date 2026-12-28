@@ -45,6 +45,10 @@ struct BoardTile: View {
     @Environment(\.boardOpenTiles) private var openTiles
     @State private var hovering = false
     @Environment(\.boardBarLane) private var stripLane
+    @Environment(\.boardGlow) private var glow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A clean just landed here (D278): the rim lights up and the figure moves to its new value.
+    @State private var lit = false
 
     private var ringed: Bool { selected || openTiles.contains(content.id) }
 
@@ -59,11 +63,26 @@ struct BoardTile: View {
 
     /// Smart Clean has something to clean (D271): the tile is blue, so everything on it is white.
     private var ready: Bool { content.emphasis == .ready }
-    private var captionInk: Color { ready ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
+    /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
+    private var tinted: Bool { ready || content.foundFill != nil }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
+        control
+            .anchorPreference(key: BoardTileAnchors.self, value: .bounds) { [content.id: $0] }
+            .onChange(of: glow?.id) {
+                guard let glow, glow.tiles.contains(content.id), !reduceMotion else { return }
+                withAnimation(Theme.Motion.quick) { lit = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    withAnimation(Theme.Motion.slow) { lit = false }
+                }
+            }
+    }
+
+    @ViewBuilder private var control: some View {
         if let open {
             face
                 .overlay {
@@ -73,7 +92,7 @@ struct BoardTile: View {
                     }
                 }
                 .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil,
-                                rim: ready ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
+                                rim: tinted ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
                 .handCursor(!content.clicksOnButton)
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
@@ -121,13 +140,19 @@ struct BoardTile: View {
                     .padding(.bottom, BoardLayout.tileInset)
             }
         }
+        // A tool's share of the blue lies over the plain tile (D292).
+        .background(Theme.Look.Board.readyFill.opacity(content.foundFill ?? 0), in: shape)
         .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
-        .overlay { if ringed { shape.strokeBorder(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay {
+            shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
+        }
+        .shadow(color: Theme.Look.Board.glow.opacity(lit ? 1 : 0), radius: lit ? Theme.Look.Board.glowRadius : 0)
         .contentShape(shape)
     }
 
@@ -222,6 +247,8 @@ struct BoardTile: View {
             } else if let figure = content.figure {
                 fitting { step, compact in
                     figureText(compact ?? figure, step: step)
+                        .contentTransition(lit ? .numericText() : .identity)
+                        .animation(lit ? Theme.Motion.slow : nil, value: figure)
                         .foregroundStyle(valueColor)
                         .opacity(content.dimmed ? Theme.Look.Board.dimmedFigure : 1)
                         .lineLimit(1)
@@ -326,7 +353,7 @@ private struct BoardDoorGlyph: View {
                 symbol(fallback)
             }
         case .ring, .tool, .broom:
-            // No door draws these (TOOLS tiles take a symbol or an app); the 14 pt glyph keeps any other tile honest.
+            // No door draws these (CLEAN's tools take a symbol or an app); the 14 pt glyph keeps any other tile honest.
             BoardGlyph(glyph: glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         }
     }
