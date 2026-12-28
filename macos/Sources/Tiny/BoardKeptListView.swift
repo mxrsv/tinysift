@@ -39,7 +39,7 @@ struct BoardKeptListView: View {
                               path: { id in rows.first { Self.rowID($0) == id }?.path }, openRow: .some(openRow), content: {
                     ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                         if let group = section.group { BoardToolGroupHeader(name: group) }
-                        ForEach(section.rows) { row in line(row) }
+                        BoardRows(section.rows) { row in line(row) }
                     }
                     if list.cut {
                         Text(KeptList.cutNote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
@@ -71,8 +71,8 @@ struct BoardKeptListView: View {
         let path = row.path
         return BoardToolRow(id: id, name: row.name, reason: row.reason, size: KeptList.size(row), sizeSpoken: KeptList.spokenSize(row),
                             sizeQuiet: true, reservesTick: hasGroups, open: open, pictureWidth: picture == .none ? 0 : BoardLayout.sheetPicture,
-                            detailsInset: BoardLayout.sheetRowInset + (hasGroups ? LookTickBox.side + Theme.Space.s3 : 0)
-                                + (picture == .none ? 0 : BoardLayout.sheetPicture + Theme.Space.s3),
+                            detailsInset: BoardLayout.sheetRowInset + (hasGroups ? BoardLayout.sheetTick + BoardLayout.sheetRowSpace : 0)
+                                + (picture == .none ? 0 : BoardLayout.sheetPicture + BoardLayout.sheetRowSpace),
                             focus: $focus,
                             quickLook: picture == .file ? path.map { path in { QuickLookPanel.shared.show(path) } } : nil,
                             actions: path.map { path in [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(path) }] } ?? [],
@@ -127,7 +127,7 @@ struct BoardKeptListView: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 }
