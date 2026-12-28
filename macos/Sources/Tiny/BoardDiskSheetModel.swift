@@ -297,7 +297,7 @@ struct BoardDiskSheet: Equatable {
 
     let level: Level
     let title: String
-    /// `Measured 2 days ago`, `Not measured yet`, `Measuring · 1.3M of 9.5M files`; while Measure is held, its reason after them
+    /// `Measured 2 days ago`, `Not measured yet`; while Measure is held, its reason after them
     /// (`Measured 2 days ago · Wait for Large Files to finish.`, D152).
     let status: String
     let measure: Measure
@@ -499,7 +499,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring, inputs.report == nil { return measuringWords(inputs.progress) }
+        // The first measurement's words and count stand in the body alone (D153).
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
             // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
             // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.
@@ -576,7 +576,7 @@ struct BoardDiskSheet: Equatable {
 
     private static func itemRow(_ item: LookDiskItem, of group: FfiDiskGroup, inputs: Inputs, isPackage: (String) -> Bool) -> Row {
         let smaller = item.picture == .smaller
-        // The place under the name, unless the name already is it (`~/.cargo`).
+        // The place after the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
         // Core reads no folder while it measures: the kept list's folders open again once it has ended. Its apps
         // offer no `Uninstall…` until then either, as the list is only to look at (D291).

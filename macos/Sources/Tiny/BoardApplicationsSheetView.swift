@@ -153,7 +153,7 @@ struct BoardApplicationsSheetView: View {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
                 } else {
                     // By path, the id the list scrolls to: a row not built yet is found by its `ForEach` id only.
-                    ForEach(rows, id: \.app.path) { row in
+                    BoardRows(rows, id: \.app.path) { row in
                         BoardApplicationsRow(sheet: sheet, row: row, group: group(row.app.path), focus: $focus,
                                              pointed: pointed == row.app.path || sheet.shownApp == row.app.path)
                             .id(row.app.path)
@@ -245,7 +245,7 @@ private struct BoardApplicationsColumnTitles: View {
 
     var body: some View {
         BoardApplicationsColumns {
-            title("Name", .name).padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
+            title("Name", .name).padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
         } kind: {
             title("Kind", .kind)
         } last: {
@@ -254,8 +254,8 @@ private struct BoardApplicationsColumnTitles: View {
             title("Size", .size)
         }
         .padding(.leading, BoardLayout.sheetInset + BoardLayout.sheetRowInset)
-        .padding(.trailing, BoardLayout.sheetInset + BoardLayout.sheetRowInset + BoardLayout.appsActions + Theme.Space.s3)
-        .padding(.bottom, Theme.Space.s2)
+        .padding(.trailing, BoardLayout.sheetInset + BoardLayout.sheetRowInset + BoardLayout.appsActions + BoardLayout.sheetRowSpace)
+        .padding(.bottom, Theme.Space.s1)
     }
 
     private func title(_ text: String, _ column: AppsTableSort.Column) -> some View {
@@ -281,9 +281,9 @@ private struct BoardApplicationsColumnTitles: View {
 
 // MARK: A row
 
-/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, the reason it cannot be uninstalled on the line under
-/// them (`Running` sits after the name), and its actions in a reserved slot, shown under the pointer or with keyboard focus, in its
-/// context menu and as accessibility actions.
+/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, the reason it
+/// cannot be uninstalled after the name (`Running` stands there too), and its actions in a reserved slot, shown under the pointer or
+/// with keyboard focus, in its context menu and as accessibility actions.
 private struct BoardApplicationsRow: View {
     let sheet: BoardApplicationsSheet
     let row: AppsTableRow
@@ -305,33 +305,31 @@ private struct BoardApplicationsRow: View {
 
     var body: some View {
         let caption = BoardApplicationsSheet.caption(of: row, active: active)
-        // A blocked row keeps room for its reason under the name and as much above it, so the name stands on the row's middle as every
-        // other row's does and does not move when the reason appears.
-        let reserves = row.app.blockedReason != nil
-        HStack(spacing: Theme.Space.s3) {
-            HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            HStack(spacing: BoardLayout.sheetRowSpace) {
                 ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
                     .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    if reserves { reasonLine(nil).hidden() }
-                    BoardApplicationsColumns {
-                        HStack(spacing: Theme.Space.s2) {
-                            Text(verbatim: row.app.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                                .lineLimit(1).truncationMode(.middle).mayCutOff()
-                            if row.running {
-                                Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
-                            }
-                            if let update = row.update { updatePill(update) }
+                BoardApplicationsColumns {
+                    HStack(spacing: Theme.Space.s2) {
+                        // The reason comes and goes with the pointer: it takes only what the name leaves, so the name never moves.
+                        Text(verbatim: row.app.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                            .lineLimit(1).truncationMode(.middle).mayCutOff().help(row.app.name).layoutPriority(1)
+                        if row.running {
+                            Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                         }
-                    } kind: {
-                        Text(AppsTableModel.kindTitle(row.kind)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                    } last: {
-                        lastUsed
-                    } size: {
-                        size
+                        if let update = row.update { updatePill(update) }
+                        if row.app.blockedReason != nil, let caption {
+                            Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                                .help(caption)
+                        }
                     }
-                    if reserves { reasonLine(caption) }
+                } kind: {
+                    Text(AppsTableModel.kindTitle(row.kind)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                } last: {
+                    lastUsed
+                } size: {
+                    size
                 }
             }
             .contentShape(Rectangle())
@@ -346,13 +344,9 @@ private struct BoardApplicationsRow: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(hovering || pointed ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace(hovering || pointed ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
-    }
-
-    private func reasonLine(_ reason: String?) -> some View {
-        Text(verbatim: reason ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
     }
 
     private var spoken: String {
@@ -399,7 +393,7 @@ private struct BoardApplicationsRow: View {
         } else if row.unread {
             Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("The size could not be read")
         } else {
-            Text(ResourceFormat.fileBytes(row.size ?? 0)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+            Text(ResourceFormat.fileBytes(row.size ?? 0)).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
                 .numerals().lineLimit(1).fixedSize()
         }
     }
@@ -459,7 +453,7 @@ private struct BoardApplicationsRow: View {
     private func reveal() { Finder.reveal(row.app.path) }
 }
 
-/// One action of a row: a round 24 pt symbol or a 24 pt capsule with its words. It takes focus through `statsActivatable` under an id of
+/// One action of a row: a round 20 pt symbol or a 20 pt capsule with its words. It takes focus through `statsActivatable` under an id of
 /// its row, so the row's actions stay drawn while the keyboard is on one. Off, it is gray, a press on a wait is still heard (the sheet
 /// names the wait), and its tooltip says why.
 struct BoardApplicationsRowAction: View {
@@ -479,7 +473,7 @@ struct BoardApplicationsRowAction: View {
                 Image(systemName: symbol).font(.icon(.micro, .value)).frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
             } else if let title {
                 Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
-                    .padding(.horizontal, Theme.Space.s3).frame(height: BoardLayout.rowButton)
+                    .padding(.horizontal, BoardLayout.sheetRowSpace).frame(height: BoardLayout.rowButton)
             }
         }
         .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
@@ -504,10 +498,12 @@ struct BoardApplicationsSheetHost: View {
 
     init(state: AppState) {
         self.state = state
-        _sheet = State(initialValue: BoardApplicationsSheet(
+        let sheet = BoardApplicationsSheet(
             uninstall: state.uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers,
             measuring: { state.breakdown.holdsSlot },
-            resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) }))
+            resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) })
+        if state.boardAppsOnLeftovers, sheet.offersLeftovers { sheet.segment = .leftovers }
+        _sheet = State(initialValue: sheet)
     }
 
     var body: some View {
@@ -562,6 +558,7 @@ struct BoardApplicationsSheetHost: View {
         }
         .onDisappear {
             _ = sheet.close()
+            state.boardAppsOnLeftovers = false
             state.leftovers.leave()
         }
     }

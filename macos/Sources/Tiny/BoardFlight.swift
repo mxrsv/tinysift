@@ -103,8 +103,8 @@ extension AppState {
         screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
     }
 
-    /// The person looks at the board's tab, or could: the window is on screen, in front, and not on Settings.
-    private var atBoard: Bool { visible && isFront() && !settingsShowing }
+    /// The person looks at the tab a flight crosses, or could: the window is on screen, in front, and not on Settings, Apps or Monitor.
+    private var atBoard: Bool { visible && isFront() && !settingsShowing && boardShowsClean }
 
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and
     /// the tiles it filled light up when the sheet closes. A clean takes long enough to go and do something else: one that ends while the
@@ -114,7 +114,11 @@ extension AppState {
         guard !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
         // A tile hidden in Edit Board has no place on the board to fly from or to.
         let hidden = boardEditor.arrangement.hidden
-        flight.streams.removeAll { hidden.contains(BoardArrangement.key($0.from)) || hidden.contains(BoardArrangement.key($0.to)) }
+        // Nor has Applications a place on the Clean tab.
+        flight.streams.removeAll {
+            hidden.contains(BoardArrangement.key($0.from)) || hidden.contains(BoardArrangement.key($0.to))
+                || BoardTabsSwitch.isOn && $0.from == BoardApps.applicationsID
+        }
         guard !flight.streams.isEmpty else { return }
         guard boardUncovered else {
             if boardSheet != nil { boardGlowWaits.formUnion(flight.reaches) }
@@ -173,6 +177,11 @@ extension AppState {
             if report.bytesMovedToTrash > 0 { trash.smartCleanMoved() }
             boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: report.bytesFreed, moved: report.bytesMovedToTrash))
         }
+    }
+
+    /// A clean that can free space runs, or its dots fly: the Disk tile waits for the landing, so the drop is seen whole.
+    var holdsDiskFigure: Bool {
+        boardFlight != nil || [clean, projects.clean, browsers.clean, smartCleanFolder?.clean].contains { $0?.phase == .executing }
     }
 
     /// A write ended: its figures change now, or as the dots land.

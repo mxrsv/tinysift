@@ -47,7 +47,7 @@ final class AppState {
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
-        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
+        /// (`ProjectsPageSwitch`, on). Smart Clean takes the idle build output too; DerivedData is only here.
         case projects = "Projects"
         /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
@@ -181,6 +181,10 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
+    /// The board's page, while it has them (`BoardTabsSwitch`).
+    var boardPage = BoardPage.clean
+    /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
+    @ObservationIgnored var boardAppsOnLeftovers = false
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
@@ -364,7 +368,9 @@ final class AppState {
     /// Claude Code runs but no session of it is seen (`UnseenClaudeCheck`): Active Agents says so instead of `No agents`.
     private(set) var unseenClaude = UnseenClaudeCheck()
     /// The delegate's one background record, for window screens to draw history from; `nil` in a release, until cut-over.
-    var machine: MachineRecorder?
+    var machine: MachineRecorder? {
+        didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
+    }
     /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
     /// (`nil` until `startBatteryWindow`).
     var batteryWindowEnergy: EnergyTracker?
@@ -609,6 +615,7 @@ final class AppState {
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
         actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
+        storage.holdsCapacity = { [weak self] in self?.holdsDiskFigure ?? false }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
@@ -654,7 +661,7 @@ final class AppState {
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
         clean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
         }
         clean.scanElsewhere = { [weak self] in
@@ -683,9 +690,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
-        // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
+        // A worktree takes its build output with it, which Smart Clean and Projects both list.
         worktrees.movedPaths = { [weak self] paths in
-            guard SmartCleanBuildOutputSwitch.isOn else { return }
             for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }

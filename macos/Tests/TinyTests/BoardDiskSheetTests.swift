@@ -409,8 +409,8 @@ import TinyEngine
         measuring.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
         try check(sheet.measure == .stop && sheet.level == .disk, "Stop, at the disk")
-        try check(sheet.status == "Measuring · \(LookDiskRows.walked(measuring.progress!))", "the walk's count: \(sheet.status)")
-        try check(sheet.body == .measuring(sheet.status, share: 1_300_000.0 / 9_500_000.0),
+        try check(sheet.status == "Not measured yet", "the count is not said twice: \(sheet.status)")
+        try check(sheet.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: 1_300_000.0 / 9_500_000.0),
                   "the list waits for the walk, its words and the share walked (D153): \(sheet.body)")
         measuring.progress = FfiProgress(operation: "disk", completed: 1_284_551, total: nil, message: "", foundBytes: nil, category: nil,
                                          currentCategory: nil)

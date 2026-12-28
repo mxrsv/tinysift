@@ -17,7 +17,7 @@ extension AppState {
     @discardableResult
     func scanEverything() -> Task<Void, Never>? {
         guard !boardScanAsks else { return nil }
-        return everything.start(everythingSources)
+        return everything.start(everythingSources) { [weak self] in self?.scanWrite(besides: $0.scan) }
     }
 
     private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
@@ -115,16 +115,21 @@ extension AppState {
             return .scanning(steps: steps, figures: figures, places: places, stopping: everything.stopping)
         }
         var found: [ScanEverythingFound] = []
-        var missing: [ScanEverythingTool: String] = [:]
+        var missing: [ScanEverythingTool: String] = [:], waitedFor: [ScanEverythingTool: BoardEverythingSheet.Waited] = [:]
         for tool in ScanEverythingTool.allCases {
             switch steps[tool] {
             case .done: if let part = everythingFound(tool, items: true) { found.append(part) }
             case .running: missing[tool] = BoardEverythingSheet.scanningNow
-            case .held: missing[tool] = BoardEverythingSheet.couldNotStart
+            case .held:
+                missing[tool] = BoardEverythingSheet.couldNotStart
+                waitedFor[tool] = everything.waitedFor[tool].map {
+                    .init(write: $0, next: queuedScans.contains(tool.scan) ? .queued : scanWrite(besides: tool.scan) == nil ? .free : .held)
+                }
             default: missing[tool] = BoardEverythingSheet.didNotFinish
             }
         }
-        return .results(ScanEverythingTotals(found), missing: missing, ticks: smartCleanTicks, finishedAt: everything.finishedAt, now: now)
+        return .results(ScanEverythingTotals(found), missing: missing, waitedFor: waitedFor, ticks: smartCleanTicks,
+                        finishedAt: everything.finishedAt, now: now)
     }
 
     /// Where the tool stands now. The run's word holds until the tool's own sheet scans again, during the run or after it: from then on that

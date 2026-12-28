@@ -32,24 +32,19 @@ extension CleanCatalog {
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
-    /// While `SmartCleanBuildOutputSwitch` is on it splits Project Output's fourth category too, and its pill says the found figure leaves
-    /// it out (D3 of the build-output spec).
-    static var recentProjects: Card {
-        let covered = SmartCleanBuildOutputSwitch.isOn
-        return Card(id: recentProjectsID, title: "Recent Projects", pill: covered ? SmartCleanBuildOutputCopy.notCounted : "Review first", tone: .warn,
-                    caption: "Build output of projects you are working on",
-                    categoryIDs: ["node-modules", "rust-targets", "build-folders"] + (covered ? ["python-caches"] : []), isGroup: true)
-    }
+    /// Its pill says the found figure leaves it out (D3 of the build-output spec).
+    static let recentProjects = Card(id: recentProjectsID, title: "Recent Projects", pill: SmartCleanBuildOutputCopy.notCounted, tone: .warn,
+                                     caption: "Build output of projects you are working on",
+                                     categoryIDs: ["node-modules", "rust-targets", "build-folders", "python-caches"], isGroup: true)
 
     static let projectOutputID = "out"
     static let recentProjectsID = "recent"
 
     /// Every Smart Clean card with its family and the build output it holds, in catalogue order: Recent Projects follows Project Output.
-    /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Project Output and Recent Projects are gone, and Xcode & Simulators
-    /// no longer holds the build files of one project (`xcode-derived`): the page owns them, so no cleanup is offered twice. With
-    /// `SmartCleanBuildOutputSwitch` on too, both cards are back and only `xcode-derived` is the page's; a folder one screen took then
-    /// leaves the other (`AppState.shareWrites`).
-    /// A folder's Smart Clean keeps them all (`CleanState.smartCards`): the page lists the whole home only.
+    /// While the Projects page is on (`ProjectsPageSwitch`, spec D9) Xcode & Simulators no longer holds the build files of one project
+    /// (`xcode-derived`): the page owns them. The page lists the rest of the build output too, and a folder one screen took leaves the
+    /// other (`AppState.shareWrites`), so no cleanup is offered twice.
+    /// A folder's Smart Clean keeps DerivedData (`CleanState.smartCards`): the page lists the whole home only.
     static var smartCards: [SmartEntry] { smartCards(projectsOn: ProjectsPageSwitch.isOn) }
 
     typealias SmartEntry = (card: Card, family: Screen, part: CleanBuildOutputPart)
@@ -59,11 +54,7 @@ extension CleanCatalog {
         return Screen.allCases.flatMap { screen in
             (cards[screen] ?? []).flatMap { card -> [SmartEntry] in
                 if card.id == projectOutputID {
-                    guard owned.isDisjoint(with: card.categoryIDs) else { return [] }
-                    let output = SmartCleanBuildOutputSwitch.isOn
-                        ? Card(id: card.id, title: card.title, pill: SmartCleanBuildOutputCopy.restores, tone: .ok, caption: card.caption,
-                               categoryIDs: card.categoryIDs, isGroup: card.isGroup) : card
-                    return [(output, screen, .idle), (recentProjects, screen, .recent)]
+                    return [(card, screen, .idle), (recentProjects, screen, .recent)]
                 }
                 if !owned.isDisjoint(with: card.categoryIDs) {
                     let kept = Card(id: card.id, title: card.title, pill: card.pill, tone: card.tone, caption: card.caption,
@@ -86,8 +77,8 @@ extension CleanCatalog {
 struct SmartCleanCard: Equatable, Identifiable {
     enum Mark: Equatable { case on, off, mixed }
 
-    /// Where a click on the whole card stands. Project Output's leaves `Not in git` to that line's own tick, so it can be done while the
-    /// card is partly ticked, or have nothing to take at all.
+    /// Where a click on the whole card stands. It leaves some build output to its own tick (`CleanHeadroomBasis.ownTicks`), so it can be
+    /// done while the card is partly ticked, or have nothing to take at all.
     enum Click: Equatable { case open, done, nothing }
 
     /// The catalogue group's ID.
@@ -96,16 +87,18 @@ struct SmartCleanCard: Equatable, Identifiable {
     let family: CleanCatalog.Screen
     let categoryIDs: [String]
     /// What the card's ticks take (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone. A click on the
-    /// card selects all of it but `Not in git` (`CleanHeadroomBasis.cardClick`).
+    /// card selects all of it but what asks for its own tick (`CleanHeadroomBasis.cardClick`).
     let available: CleanFigure
     let availableBytes: UInt64
     /// The part of the round button's scope inside this card (x), from the same pass as the button.
     let selected: CleanFigure
     let selectedBytes: UInt64
     let mark: Mark
-    /// Recent Projects while `SmartCleanBuildOutputSwitch` is on: projects someone works in, listed last. The found figure counts only what
+    /// Recent Projects: projects someone works in, listed last. The found figure counts only what
     /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
     var isInUse = false
+    /// Set when no build gives back anything in it, so its row must not say the next one does.
+    var noBuild: NoBuildRestores?
     /// All a click takes is caches no app claims (`CleanState.leavingUnclaimed`): Select all neither ticks nor waits for it, since only a
     /// click on the card itself is about them.
     var isUnclaimed = false
@@ -205,8 +198,8 @@ enum SmartCleanCards {
         for (index, entry) in entries.enumerated() {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
-            let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
-            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `Not in git` apart.
+            let isInUse = entry.part == .recent
+            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `ownTicks` apart.
             let own = basis.ownClean(in: ids, part: entry.part)
             let pool = own.candidateIDs
             let (bytes, mark) = CleanCardsAdapter.amount(own.totals)
@@ -235,7 +228,9 @@ enum SmartCleanCards {
             ranked.append((index, SmartCleanCard(id: entry.card.id, name: name, family: entry.family, categoryIDs: entry.card.categoryIDs,
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
-                                                 isInUse: isInUse, isUnclaimed: isUnclaimed,
+                                                 isInUse: isInUse,
+                                                 noBuild: entry.card.id == CleanCatalog.projectOutputID ? basis.noBuildRestores(in: ids, part: entry.part) : nil,
+                                                 isUnclaimed: isUnclaimed,
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
         let cards = ranked.sorted {
@@ -284,27 +279,46 @@ enum SmartCleanCards {
     }
 
     /// SL8, HC29: when a Clean takes Recent Projects' items, the projects it names, largest first: "app, kit and 3 more rebuild on their
-    /// next install or build." A project is the folder holding the build output.
+    /// next install or build." A project is the folder holding the build output. One that loses a folder no build gives
+    /// back, or not as it was, is not named.
     @MainActor static func rebuildNote(for removal: CleanRemoval, basis: CleanHeadroomBasis, categories: [FfiCleanCategory]) -> String? {
         let recent = basis.members(of: Set(CleanCatalog.recentProjects.categoryIDs), part: .recent).intersection(removal.candidateIDs)
         guard !recent.isEmpty else { return nil }
-        var bytes: [String: UInt64] = [:]
-        for item in categories.flatMap(\.candidates) where recent.contains(item.id) {
-            bytes[projectName(of: item.path), default: 0] += item.sizeBytes
+        // Project Output may take another folder of the same project.
+        let taken = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) }
+        let lost = taken.filter { CleanState.comesBackChanged($0) || CleanState.isVirtualenv($0) }
+        let changed = Set(lost.map { projectFolder(of: $0.path) })
+        var bytes: [URL: UInt64] = [:]
+        for item in taken where recent.contains(item.id) && !changed.contains(projectFolder(of: item.path)) {
+            bytes[projectFolder(of: item.path), default: 0] += item.sizeBytes
         }
-        let names = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
-        let listed = names.count > rebuildNoteNames
-            ? names.prefix(rebuildNoteNames).joined(separator: ", ") + " and \(names.count - rebuildNoteNames) more"
-            : list(names)
-        return "\(listed) \(names.count == 1 ? "rebuilds on its" : "rebuild on their") next install or build."
+        guard !bytes.isEmpty else { return nil }
+        return "\(listed(bytes)) \(bytes.count == 1 ? "rebuilds on its" : "rebuild on their") next install or build."
     }
 
-    /// The project a build output folder belongs to: the folder holding it, or the one above `target` when core offers a Rust target's
-    /// children because its `deploy/` holds a program keypair (CE-A2).
-    nonisolated static func projectName(of path: String) -> String {
-        let holder = URL(fileURLWithPath: path).deletingLastPathComponent()
-        return holder.lastPathComponent == "target" ? holder.deletingLastPathComponent().lastPathComponent : holder.lastPathComponent
+    /// The projects a confirmation names, by their folders, largest first: "app, kit, web and 3 more". Two of one name are told apart by
+    /// the folder each is in: "work/app and old/app". `withFolder`: the ones that always say it.
+    nonisolated static func listed(_ bytes: [URL: UInt64], withFolder: Set<URL> = []) -> String {
+        let folders = bytes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.path < $1.key.path }.map(\.key)
+        let end = { (folder: URL, depth: Int) in folder.pathComponents.filter { $0 != "/" }.suffix(depth).joined(separator: "/") }
+        var names = folders.map { end($0, withFolder.contains($0) ? 2 : 1) }
+        for depth in 2 ... max(2, folders.map(\.pathComponents.count).max() ?? 2) {
+            let shared = Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }
+            if shared.isEmpty { break }
+            for (index, folder) in folders.enumerated() where shared[names[index]] != nil { names[index] = end(folder, depth) }
+        }
+        return names.count > namedProjects ? names.prefix(namedProjects).joined(separator: ", ") + " and \(names.count - namedProjects) more" : list(names)
     }
+
+    /// The project a build output folder belongs to: the folder holding it, the one above `target` when core offers a Rust target's
+    /// children because its `deploy/` holds a program keypair (CE-A2), or the one above `vendor` for Bundler's `vendor/bundle`.
+    nonisolated static func projectFolder(of path: String) -> URL {
+        let folder = URL(fileURLWithPath: path), holder = folder.deletingLastPathComponent()
+        let isInside = holder.lastPathComponent == "target" || (holder.lastPathComponent == "vendor" && folder.lastPathComponent == "bundle")
+        return isInside ? holder.deletingLastPathComponent() : holder
+    }
+
+    nonisolated static func projectName(of path: String) -> String { projectFolder(of: path).lastPathComponent }
 
     /// What the round button's Clean confirms (HC27, SL8): its items, the figure the button shows (the selected cards added up, HC32) and
     /// the projects Recent Projects takes.
@@ -323,7 +337,7 @@ enum SmartCleanCards {
     }
 
     /// How many projects the confirmation names before "and N more".
-    static let rebuildNoteNames = 3
+    static let namedProjects = 3
 
     /// Every Smart Clean card's items by card ID: how one whole-selection pass is split per card.
     @MainActor static func groups(_ basis: CleanHeadroomBasis, _ entries: [CleanCatalog.SmartEntry]) -> [String: Set<String>] {
@@ -345,7 +359,7 @@ extension SmartCleanCards {
 extension CleanState {
     /// SL6, FG4: a click (or Space) on a card. Anything of the card selected clears all of its items; otherwise it selects what the card's
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
-    /// in use only on Recent Projects. Project Output's leaves `Not in git` out (`cardClick`).
+    /// in use only on Recent Projects. Build output that asks for a tick of its own stays out (`cardClick`).
     func toggle(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
@@ -354,11 +368,11 @@ extension CleanState {
         setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part) : [])
     }
 
-    /// Select all on one card: it ends with exactly what its click ticks, and a tick on `Not in git` stays as the user left it.
+    /// Select all on one card: it ends with exactly what its click ticks, and what asks for a tick of its own stays as the user left it.
     func fill(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
-        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.outsideGit(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
+        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.ownTicks(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
     }
 }

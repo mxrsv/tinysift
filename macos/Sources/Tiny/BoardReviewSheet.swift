@@ -135,7 +135,7 @@ struct BoardReviewSheetView: View {
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
                 aboveList
-                BoardSheetCentred { content }
+                BoardSheetCentred(givesWay: review.nextStep == nil) { content }
                     .padding(.horizontal, BoardLayout.sheetInset)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -145,7 +145,7 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.bottom, Theme.Space.s4)
                 .lookTableScroll(rows: review.rows.count + review.manual.count + review.emptySections.count + (review.scanList?.rows.count ?? 0),
-                                 target: target, anchor: review.scanList == nil ? .top : nil)
+                                 target: target, anchor: review.scanList == nil ? .top : nil, barInInset: true)
                 // A finished scan's groups are another list: it starts at its top, with the figure in view.
                 .id(review.scanList != nil)
                 .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
@@ -170,15 +170,15 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var aboveList: some View {
         if let led {
             BoardReviewCleanedView(cleaned: led, left: review.leftUnlisted, showResult: actions.showResult)
-                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
         } else if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
-                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
                 .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         }
         if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
-                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetRowGap)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetBlockGap)
         }
     }
 
@@ -267,7 +267,7 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var content: some View {
         if gapOpens, let gap = review.gap {
             BoardReviewGapGroups(groups: gap.groups)
-                .padding(.bottom, BoardLayout.sheetRowGap)
+                .padding(.bottom, BoardLayout.sheetBlockGap)
         }
         if alone { aloneBody } else { listBody }
     }
@@ -346,9 +346,9 @@ struct BoardReviewSheetView: View {
     }
 
     private var groupRows: some View {
-        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        VStack(alignment: .leading, spacing: 0) {
             if let check = review.allCheck { selectAll(check) }
-            ForEach(review.rows) { row in
+            BoardRows(review.rows) { row in
                 // Only the open group's items are built: the model walks every candidate of the group.
                 let opened = open == row.id ? items(row.id) : nil
                 BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
@@ -372,8 +372,8 @@ struct BoardReviewSheetView: View {
     private func selectAll(_ check: ListCheck) -> some View {
         let locked = review.locked
         let left: String? = led == nil ? nil : review.summary?.found
-        return HStack(spacing: Theme.Space.s3) {
-            LookTickBox(mark: check.tickMark).opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
+            LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick).opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             Text(BoardReview.selectAll).font(.scaled(.body, .value))
                 .foregroundStyle(locked == nil ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
             // The head says what the clean freed, so what is left is said here.
@@ -385,7 +385,6 @@ struct BoardReviewSheetView: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.top, Theme.Space.s2)
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { if locked == nil { actions.tickAll() } }
@@ -471,21 +470,19 @@ struct BoardReviewSheetView: View {
                 }
             }
             .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
-            .padding(.top, BoardLayout.sheetRowGap)
+            .padding(.top, BoardLayout.sheetBlockGap)
         }
     }
 
     /// What TinySift cannot remove (report-only, beside the groups), then the groups a scan found nothing to clean in.
     @ViewBuilder private var leftovers: some View {
-        // Each section keeps the rows' gap above its label.
         if !review.manual.isEmpty {
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+            VStack(alignment: .leading, spacing: 0) {
                 sectionLabel(SmartCleanManual.title)
-                ForEach(review.manual) { line in
+                BoardRows(review.manual) { line in
                     BoardReviewLockedRow(line: line, action: { actions.manual(line) })
                 }
             }
-            .padding(.top, BoardLayout.sheetRowGap)
         }
         ForEach(review.emptySections) { section in
             VStack(alignment: .leading, spacing: 0) {
@@ -493,14 +490,13 @@ struct BoardReviewSheetView: View {
                 if review.body != .nothing || section.reason != .nothing { sectionLabel(section.title) }
                 BoardReviewEmptyGrid(groups: section.groups)
             }
-            .padding(.top, BoardLayout.sheetRowGap)
         }
     }
 
     /// A quiet label over a section of the list.
     private func sectionLabel(_ text: String) -> some View {
         Text(text).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-            .padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s1).padding(.leading, BoardLayout.sheetRowInset)
+            .padding(.top, Theme.Space.s3).padding(.bottom, Theme.Space.s1).padding(.leading, BoardLayout.sheetRowInset)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -525,23 +521,11 @@ struct BoardReviewSheetView: View {
     // MARK: Footer
 
     /// The sheet has no list and its scan waits: `BoardSheetCentred` draws the waiting body.
-    private var waitsInBody: Bool { centred && hold?.waits == true }
-
-    /// The job the footer's button waits for; nil while that button can act.
-    private var footerHold: BoardHold? {
-        guard let hold else { return nil }
-        return switch review.body {
-        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
-        case .groups where review.footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
-        case .groups: !review.canClean || review.cleanHeld != nil ? hold : nil
-        case .kept: hold.waits ? hold : nil
-        case .never, .scanning, .nothing: nil
-        }
-    }
+    private var waitsInBody: Bool { centred && review.nextStep == nil && hold?.waits == true }
 
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
-        let held = footerHold
+        let held = review.footerHold(hold)
         return HStack(spacing: Theme.Space.s4) {
             if review.adding != nil, held?.job == nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
@@ -590,7 +574,7 @@ struct BoardReviewSheetView: View {
         // No button while a scan runs or nothing was found: the footer keeps a button's height, so its rim does not move.
         .frame(minHeight: BoardLayout.sheetButton)
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 }
@@ -634,12 +618,12 @@ private struct BoardReviewRowView<Items: View>: View {
             line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
             ForEach(row.locked) { cache in
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                    .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+                    .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
                 SmartCleanLockedLineView(line: cache)
             }
             if let sandboxed = row.sandboxed {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                    .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+                    .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
                 SandboxedAppsLineView(line: sandboxed, locked: locked ?? adding) { self.sandboxed(sandboxed) }
             }
             if open {
@@ -652,13 +636,13 @@ private struct BoardReviewRowView<Items: View>: View {
             }
         }
         .clipped()
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace()
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }
 
     private var line: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
                                       lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason,
@@ -666,23 +650,24 @@ private struct BoardReviewRowView<Items: View>: View {
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Theme.Space.s2) {
-                    Text(row.name).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).layoutPriority(1)
-                    Text(row.pill).font(.scaled(.caption)).foregroundStyle(row.pillWarns ? Theme.Look.Board.danger : Theme.Look.Board.caption)
-                        .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(row.pill).font(.scaled(.caption)).foregroundStyle(row.pillWarns ? Theme.Look.Board.danger : Theme.Look.Board.caption)
+                    .lineLimit(1).fixedSize()
+                if row.inUse != nil || row.about != nil {
+                    Text(verbatim: "·").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                 }
                 if let inUse = row.inUse {
-                    Text(inUse).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).lineLimit(1).mayCutOff()
+                    Text(inUse).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).lineLimit(1).mayCutOff().help(inUse)
                 } else if let about = row.about {
                     Text(about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(about)
                 }
             }
             Spacer(minLength: Theme.Space.s3)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
-                Text(row.figure).font(.scaled(.label, .value))
+                Text(row.figure).font(.scaled(.body, .value))
                     .foregroundStyle(row.quiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
-                if let of = row.of { Text(of).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption) }
+                if let of = row.of { Text(of).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption) }
             }
             .numerals().lineLimit(1).fixedSize()
             .accessibilityElement(children: .ignore)
@@ -690,7 +675,7 @@ private struct BoardReviewRowView<Items: View>: View {
             if let disclose {
                 // A button with the group's name and its state for VoiceOver, never a drawn glyph alone (build line (3)).
                 BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: row.name),
-                                 size: BoardLayout.rowButton, action: disclose)
+                                 size: BoardLayout.rowButton, filled: false, action: disclose)
                     .help(Self.discloseLabel(open: open, name: row.name))
                     .accessibilityValue(open ? "expanded" : "collapsed")
             } else {

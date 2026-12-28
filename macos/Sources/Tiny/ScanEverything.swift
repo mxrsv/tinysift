@@ -26,6 +26,17 @@ enum ScanEverythingTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Its scan, as the rest of the app names it.
+    var scan: RunningScan {
+        switch self {
+        case .smartClean: .clean
+        case .projects: .projects
+        case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
+        case .browsers: .browsers
+        }
+    }
+
     /// What it looks for, under its name while the scan runs.
     var looksFor: String {
         switch self {
@@ -64,12 +75,16 @@ final class ScanEverythingState {
 
     private(set) var phase: Phase = .idle
     private(set) var steps: [ScanEverythingTool: Step] = [:]
+    /// What each held tool had to wait for when its turn came, by name.
+    private(set) var waitedFor: [ScanEverythingTool: String] = [:]
     private(set) var startedAt: Date?
     private(set) var finishedAt: Date?
     /// Stop was pressed: the running tool is ending and no other starts.
     private(set) var stopping = false
     /// The scan this run started itself. One the person started before from the tool's own sheet is waited for, never stopped from here.
     @ObservationIgnored private var own: ScanEverythingTool?
+    /// The write that holds a tool's scan up now, by name; nil when nothing does.
+    @ObservationIgnored private var heldBy: @MainActor (ScanEverythingTool) -> String? = { _ in nil }
     @ObservationIgnored private var sources: [ScanEverythingTool: Source] = [:]
     @ObservationIgnored private let now: () -> Date
     /// How often a scan someone else started is looked at.
@@ -85,13 +100,15 @@ final class ScanEverythingState {
     var endedCount: Int { steps.values.filter { $0 != .waiting && $0 != .running }.count }
 
     @discardableResult
-    func start(_ sources: [ScanEverythingTool: Source]) -> Task<Void, Never>? {
+    func start(_ sources: [ScanEverythingTool: Source], heldBy: @escaping @MainActor (ScanEverythingTool) -> String? = { _ in nil }) -> Task<Void, Never>? {
         guard phase != .running else { return nil }
         self.sources = sources
+        self.heldBy = heldBy
         phase = .running
         stopping = false
         startedAt = now()
         finishedAt = nil
+        waitedFor = [:]
         steps = Dictionary(uniqueKeysWithValues: ScanEverythingTool.allCases.map { ($0, Step.waiting) })
         return Task {
             for tool in ScanEverythingTool.allCases {
@@ -114,7 +131,10 @@ final class ScanEverythingState {
             while source.isScanning(), !stopping { try? await Task.sleep(for: pace) }
             if stopping || whole { return whole && !source.isScanning() && source.finished() ? .done : .unfinished }
         }
-        guard let scan = source.start() else { return .held }
+        guard let scan = source.start() else {
+            waitedFor[tool] = heldBy(tool)
+            return .held
+        }
         own = tool
         await scan.value
         own = nil
@@ -354,6 +374,24 @@ struct BoardEverythingSheet: Equatable {
     static let scanningNow = "Scanning…"
     static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
     static let openAppsLine = "Open apps were skipped, so there may be more."
+    /// A job elsewhere that held a tool's scan up, and what comes next for that scan.
+    struct Waited: Hashable {
+        enum Next: Int { case held, free, queued }
+        /// "Homebrew", "the uninstall".
+        let write: String
+        let next: Next
+    }
+
+    /// Why `tools` have no size, and what to do about it.
+    static func waitedLine(_ tools: [ScanEverythingTool], for waited: Waited) -> String {
+        let one = tools.count == 1
+        let next = switch waited.next {
+        case .held: "Scan again when it’s done."
+        case .free: "Scan again."
+        case .queued: one ? "Its scan is next." : "Their scans are next."
+        }
+        return "\(one ? tools[0].title : "\(tools.count) tools") had to wait for \(waited.write), so there may be more. \(next)"
+    }
     static let missingLine = "Not every tool finished, so there may be more."
     static let unknownLine = "Some sizes are not known yet, so there may be more."
     static let floorLine = "A size with + is at least that much."
@@ -389,8 +427,9 @@ struct BoardEverythingSheet: Equatable {
         return BoardEverythingSheet(caption: stopping ? "stopping…" : "scanning · \(done) of \(tools.count) done", content: .scanning(rows))
     }
 
-    /// The results. `totals` holds the tools that finished; `missing` says why each of the others has no size, and makes the total a floor.
-    static func results(_ totals: ScanEverythingTotals, missing: [ScanEverythingTool: String], ticks: Ticks, finishedAt: Date?, now: Date) -> BoardEverythingSheet {
+    /// The results. `totals` holds the tools that finished; `missing` says why each of the others has no size, and makes the total a floor;
+    /// `waitedFor` names what held a missing one up.
+    static func results(_ totals: ScanEverythingTotals, missing: [ScanEverythingTool: String], waitedFor: [ScanEverythingTool: Waited] = [:], ticks: Ticks, finishedAt: Date?, now: Date) -> BoardEverythingSheet {
         var sized: [(bytes: UInt64, row: ResultRow)] = []
         for part in totals.found {
             let smart = part.tool == .smartClean
@@ -406,7 +445,13 @@ struct BoardEverythingSheet: Equatable {
         let amount = { (bytes: UInt64, mark: CleanSizeMark) -> String? in bytes > 0 ? CleanFigure.amount(bytes, mark: mark) : nil }
         let mark = CleanSizeMark.combined([totals.mark, .floor(!missing.isEmpty)])
         var notes: [String] = []
-        if !missing.isEmpty { notes.append(missingLine) }
+        var held: [(waited: Waited, tools: [ScanEverythingTool])] = []
+        for tool in ScanEverythingTool.allCases where missing[tool] != nil {
+            guard let waited = waitedFor[tool] else { continue }
+            if let index = held.firstIndex(where: { $0.waited == waited }) { held[index].tools.append(tool) } else { held.append((waited, [tool])) }
+        }
+        notes += held.map { waitedLine($0.tools, for: $0.waited) }
+        if missing.keys.contains(where: { waitedFor[$0] == nil }) { notes.append(missingLine) }
         if totals.unread { notes.append(unreadLine) }
         // A tool with no size yet has no row, so its `+` may stand nowhere: the line then says it in words.
         let total = amount(totals.total, mark), ticked = amount(totals.ticked, totals.tickedMark), toCheck = amount(totals.toCheck, mark)
