@@ -54,7 +54,7 @@ struct BoardTile: View {
 
     /// The value group stands `BoardLayout.barLane` higher: in a strip that can show a bar, or on a tile that can (the HIDDEN tray).
     private var lane: Bool {
-        stripLane || content.barLane || content.progress != nil || !(content.segments ?? []).isEmpty
+        stripLane || content.barLane || content.progress != nil || content.tickedShare != nil
             || (content.barShare != nil && BoardLayout.limitCaptionUnder)
     }
 
@@ -120,13 +120,14 @@ struct BoardTile: View {
         .overlay(alignment: .bottomLeading) {
             // A running scan's white bar (D34) on the bottom inset, in the lane its strip keeps under every value (D231), ending
             // before the Stop, its foot level with the Stop's.
-            // A result's green bar (D56) takes the same place.
+            // A result's bar, filled as far as it is ticked (D313), takes the same place.
             // A limit's bar takes the same place on the board (D136), across the whole tile, since a limit has no arrow.
             Group {
                 if let progress = content.progress {
                     BoardBar(share: progress)
-                } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
+                } else if let share = content.tickedShare {
+                    BoardTickedBar(share: share, fill: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable,
+                                   track: ready ? Theme.Look.Board.readyTrack : Theme.Look.Board.free)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
@@ -485,21 +486,22 @@ struct BoardBar: View {
     }
 }
 
-/// Smart Clean's found total as one full green bar (D56): a part for each of its largest groups and one for the rest, 2 pt apart, round ends;
-/// white on the blue tile (D271).
-private struct BoardSegmentBar: View {
-    let shares: [Double]
-    let color: Color
+/// What Smart Clean found as one bar, round only at its two ends (D313): filled as far as it is ticked, paler for the rest; white on the
+/// blue tile (D271).
+private struct BoardTickedBar: View {
+    let share: Double
+    let fill: Color
+    let track: Color
 
     var body: some View {
         GeometryReader { geometry in
-            HStack(spacing: BoardLayout.segmentGap) {
-                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width).enumerated()), id: \.offset) { _, width in
-                    Capsule().fill(color).frame(width: width)
+            Rectangle().fill(track)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(fill).frame(width: BoardLayout.tickedWidth(share, width: geometry.size.width))
                 }
-            }
         }
         .frame(height: BoardLayout.bar)
+        .clipShape(Capsule())
         .accessibilityHidden(true)
     }
 }

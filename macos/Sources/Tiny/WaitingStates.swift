@@ -137,7 +137,7 @@ extension BoardTileContent {
         } else {
             tile.state = .value(WaitingCopy.nextTile)
             tile.valueTone = .plain
-            tile.segments = nil
+            tile.tickedShare = nil
             tile.foundFill = nil
             tile.caption = after.map { "after \($0)" }
             tile.spokenFigure = nil

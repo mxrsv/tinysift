@@ -38,7 +38,7 @@ enum BoardTarget: Equatable, Sendable {
 
 // MARK: CLEAN
 
-/// Smart Clean's tile, first in the CLEAN strip (D273, D295): the found total, one green bar of its groups and the
+/// Smart Clean's tile, first in the CLEAN strip (D273, D295): the found total, a bar of how much of it is ticked and the
 /// arrow to its Review, which lists every group.
 struct BoardClean: Equatable {
     var smart: BoardTileContent
@@ -52,8 +52,6 @@ struct BoardClean: Equatable {
     private(set) var foundAmount: String?
 
     static let label = "Clean"
-    /// The groups with a part of their own in the green bar; the rest share one.
-    static let segmentCount = 4
 
     /// Smart Clean's own Clean while it runs (D78): what it has processed so far, `Cleaning… 3 of 12 · 25%`, the meter's level, and
     /// whether Stop is off, with the caption saying why: macOS's password dialog holds the run, or Stop was pressed and the run has not
@@ -203,12 +201,12 @@ struct BoardClean: Equatable {
         smart.state = .value("\(amount) \(Self.found)")
         smart.valueTone = .cleanable
         smart.caption = age
-        smart.segments = Self.segments(groups, total: total)
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
+            smart.tickedShare = Self.tickedShare(cards, held: heldTicks ? lastScan?.cards : nil, total: total)
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
             if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
@@ -241,12 +239,19 @@ struct BoardClean: Equatable {
         CleanSizeMark.combined(groups.map(\.mark))
     }
 
-    /// The green bar's parts (D56): the four largest groups' shares of the found total, then the rest's as one.
-    static func segments(_ groups: [Group], total: UInt64) -> [Double] {
-        guard total > 0 else { return [] }
-        let rest = groups.dropFirst(segmentCount).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let parts = groups.prefix(segmentCount).map(\.bytes) + (rest > 0 ? [rest] : [])
-        return parts.map { Double($0) / Double(total) }
+    /// The part of the found total that is ticked (D313), nil with nothing ticked. `held` is the scan's own record while a scheduled scan's
+    /// ticks wait for the Review to open: nothing is ticked yet, and the record has what will be.
+    static func tickedShare(_ cards: [SmartCleanCard], held: [CleanLastScan.Card]?, total: UInt64) -> Double? {
+        let found = Dictionary(cards.map { ($0.id, $0.foundBytes) }, uniquingKeysWith: { first, _ in first })
+        let parts = held.map { $0.map { (id: $0.id, ticked: $0.ticked) } } ?? cards.map { (id: $0.id, ticked: $0.selectedBytes) }
+        let ticked = parts.reduce(UInt64(0)) { $0.saturatingAdd(min($1.ticked, found[$1.id] ?? 0)) }
+        guard ticked > 0, total > 0 else { return nil }
+        return min(1, Double(ticked) / Double(total))
+    }
+
+    /// `72 percent selected`, `all selected`: the bar for VoiceOver.
+    static func spokenTicked(_ share: Double) -> String {
+        share >= 1 ? "all selected" : "\(min(99, max(1, Int((share * 100).rounded())))) percent selected"
     }
 
     /// `Scanning · Xcode · 21 of 54 places` (the scanning draft), `Scanning · 21 of 37 places` without the place, `Scanning…` before core's

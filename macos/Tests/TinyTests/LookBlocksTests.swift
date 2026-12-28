@@ -73,6 +73,8 @@ import SwiftUI
             try check(Theme.contrast(color, tile) >= 3, "the tile's \(name) reaches 3:1 (\(Theme.contrast(color, tile)))")
             try check(Theme.contrast(NSColor(board.value), color) >= 3, "a white fill stands 3:1 off the \(name)")
         }
+        let ready = NSColor(board.readyFill), readyTrack = whitened(ready, NSColor(board.readyTrack).alphaComponent)
+        try check(Theme.contrast(NSColor(board.readyInk), readyTrack) >= 3, "the blue tile's ticked part stands 3:1 off the rest")
         let kept = blended(ink, over: tile, CGFloat(board.dimmedFigure))
         try check(Theme.contrast(kept, tile) >= 4.5, "a kept figure reaches 4.5:1 (\(Theme.contrast(kept, tile)))")
         try check(Theme.contrast(NSColor(board.caption), tile) >= 4.5, "the caption reaches 4.5:1 on the tile")

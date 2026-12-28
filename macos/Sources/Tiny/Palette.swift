@@ -1008,6 +1008,8 @@ extension Theme.Look {
         static let readyFill = Theme.Look.action
         /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
         static let readyInk = Color.white
+        /// Its bar's part that is not ticked (D313): the lightest white over the fill that a white part still stands 3:1 off.
+        static let readyTrack = Color.white.opacity(0.27)
         static let readyFocusRim = Color.white.opacity(0.8)
         /// A clean's flight (D277): what was deleted for good in blues, light to deep, and what was moved to the Trash in white; and the
         /// light on a tile it lands on.

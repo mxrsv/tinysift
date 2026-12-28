@@ -59,11 +59,20 @@ enum BoardLayout {
     /// The room every strip of the board, and a menu bar row that can show a bar, keeps under its tiles' value groups, so the values share
     /// one baseline (D14) whether a bar shows or not: the bar and its gap.
     static let barLane: CGFloat = bar + barGap
-    /// Smart Clean's green bar (D56): its parts 2 pt apart, never told apart by a falling opacity.
+    /// The filled part of Smart Clean's tile bar (D313). While the share is neither nothing nor all, each side is at least the bar's height
+    /// wide, so a small one still shows.
+    static func tickedWidth(_ share: Double, width: CGFloat) -> CGFloat {
+        guard share > 0, width > 0 else { return 0 }
+        guard share < 1 else { return width }
+        let least = min(bar, width / 2)
+        return min(width - least, max(least, width * CGFloat(share)))
+    }
+
+    /// The Review sheet's bar (D254): its groups' parts 2 pt apart, never told apart by a falling opacity.
     static let segmentGap: CGFloat = 2
 
-    /// The green bar's parts across `width`, in order and `segmentGap` apart, filling it exactly. Each part is at least the bar's height
-    /// wide, so a small group still shows as a round dot; the larger parts give up what that takes, by share. Empty shares draw nothing.
+    /// The sheet bar's parts across `width`, in order and `segmentGap` apart, filling it exactly. Each part is at least the bar's height
+    /// wide, so a small group still shows; the larger parts give up what that takes, by share. Empty shares draw nothing.
     static func segmentWidths(_ shares: [Double], width: CGFloat) -> [CGFloat] {
         let parts = shares.filter { $0 > 0 }
         let total = parts.reduce(0, +)

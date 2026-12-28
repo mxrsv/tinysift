@@ -42,7 +42,7 @@ struct BoardReviewSummaryView: View {
         Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
     }
 
-    /// Smart Clean's tile bar (D56), taller and by group: a part's green is its ticked share.
+    /// The tile's bar (D313), taller and by group: a part's green is its ticked share.
     private var bar: some View {
         GeometryReader { geometry in
             let widths = BoardLayout.segmentWidths(summary.parts.map(\.share), width: geometry.size.width)

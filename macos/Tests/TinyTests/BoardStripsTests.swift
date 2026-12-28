@@ -15,7 +15,7 @@ import TinyEngine
         try theWindowHugsTheBoard()
         try theLeadFigureFitsItsTile()
         try everySizeFitsAOneTile()
-        try theGreenBarFollowsTheChildren()
+        try theBarFillsAsFarAsItIsTicked()
         try aCeilingFitsItsTile()
         try aToolWithNoFigureIsADoor()
         try aFirstScanSaysWhatToPress()
@@ -118,7 +118,7 @@ import TinyEngine
         try check(some.smart.figure == "\(CleanFigure.amount(13_700_000_000, mark: .upTo)) freed" && some.smart.valueTone == .cleanable,
                   "what it freed, with its mark, in green: \(some.smart.figure ?? "nil")")
         try check(some.smart.caption == "\(amount) left to review" && some.smart.shortCaption == "\(amount) left", "then what is left: \(some.smart.caption ?? "nil")")
-        try check(some.smart.emphasis == .done && some.smart.segments == nil && some.smart.target == .smartClean, "a gray arrow to the Review, no bar")
+        try check(some.smart.emphasis == .done && some.smart.tickedShare == nil && some.smart.target == .smartClean, "a gray arrow to the Review, no bar")
         try check(some.foundAmount == amount && some.foundBytes == 587_000_000, "a line that says `found` gets what is left: \(some.foundAmount ?? "nil")")
         let none = clean([])
         try check(none.smart.figure == some.smart.figure && none.smart.caption == BoardClean.nothingLeft && none.foundAmount == nil,
@@ -469,27 +469,35 @@ import TinyEngine
         Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.pill) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// D56: Smart Clean's green bar has a part for each of the four largest groups, then one for the rest, adding up to the found
-    /// total; it fills its width with 2 pt gaps, keeps a small part visible and shows only on a result (a scan's white bar, a failure and the menu bar's tile, M17, have none).
-    private static func theGreenBarFollowsTheChildren() throws {
-        let list: [(String, UInt64)] = [("xc", 12_000_000_000), ("models", 8_000_000_000), ("user-caches", 5_000_000_000),
-                                         ("homebrew", 4_000_000_000), ("pkg", 900_000_000), ("trash", 100_000_000)]
-        let clean = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 2), pills: pills, now: now)
-        let segments = clean.smart.segments ?? []
-        try check(segments.count == 5 && abs(segments.reduce(0, +) - 1) < 1e-9, "the four largest groups and the rest, the whole total: \(segments)")
-        let expected = [12.0, 8, 5, 4, 1].map { $0 / 30 }
-        try check(zip(segments, expected).allSatisfy { abs($0 - $1) < 1e-9 }, "largest first, the rest last: \(segments)")
-        let widths = BoardLayout.segmentWidths(segments + [0.0001], width: 200)
+    /// D313: Smart Clean's bar is filled as far as what it found is ticked, and shows only where something is ticked in results that can be
+    /// cleaned (a scan's white bar, a failure, a kept scan and the menu bar's tile, M17, have none). The Review sheet's parts fill its bar.
+    private static func theBarFillsAsFarAsItIsTicked() throws {
+        let list: [(String, UInt64)] = [("xc", 12_000_000_000), ("models", 8_000_000_000), ("user-caches", 5_000_000_000)]
+        let last = scan(list, daysAgo: 0)
+        func tile(_ ids: Set<String>, last: CleanLastScan? = nil, cleanable: Bool = true, held: Bool = false, failed: Bool = false) -> BoardClean {
+            BoardClean(phase: .results, cards: cards(list).map { ids.contains($0.id) ? ticked($0) : $0 }, lastScan: last, pills: pills,
+                       failed: failed, cleanable: cleanable, heldTicks: held, now: now)
+        }
+        let some = tile(["xc", "models"], last: last), all = tile(["xc", "models", "user-caches"], last: last)
+        try check(abs((some.smart.tickedShare ?? 0) - 0.8) < 1e-9 && all.smart.tickedShare == 1, "the ticked part of the total: \(String(describing: some.smart.tickedShare))")
+        try check(some.smart.spoken.hasSuffix("80 percent selected") && all.smart.spoken.hasSuffix("all selected"), "VoiceOver says it: \(some.smart.spoken)")
+        var record = last
+        record.cards = list.map { CleanLastScan.Card(id: $0.0, found: $0.1, ticked: $0.0 == "models" ? $0.1 : 0) }
+        try check(abs((tile([], last: record, held: true).smart.tickedShare ?? 0) - 0.32) < 1e-9, "a scheduled scan's ticks, held until the Review opens, count")
+        try check(tile([], last: record).smart.tickedShare == nil, "and only while they are held")
+        let rescan = BoardClean(phase: .scanning, cards: [], lastScan: last, pills: pills, now: now)
+        let none = [tile([], last: last), tile(["xc"], last: last, cleanable: false), tile(["xc"], last: last, failed: true), rescan]
+        try check(none.allSatisfy { $0.smart.tickedShare == nil }, "no bar with nothing ticked, on a kept scan, a failure or a rescan")
+        try check(MenuBarBoard.smartClean(some).tickedShare == nil, "the menu bar's Smart Clean tile has no bar (M17)")
+        try check(BoardLayout.tickedWidth(0.5, width: 200) == 100 && BoardLayout.tickedWidth(1, width: 200) == 200, "the fill is its share")
+        try check(BoardLayout.tickedWidth(0.001, width: 200) == BoardLayout.bar && BoardLayout.tickedWidth(0.999, width: 200) == 200 - BoardLayout.bar,
+                  "a small part still shows on either side")
+        let widths = BoardLayout.segmentWidths([12.0, 8, 5, 4, 1].map { $0 / 30 } + [0.0001], width: 200)
         let filled = widths.reduce(0, +) + BoardLayout.segmentGap * CGFloat(widths.count - 1)
-        try check(abs(filled - 200) < 0.001, "the parts and gaps fill the bar: \(filled)")
-        try check(widths.allSatisfy { $0 >= BoardLayout.bar - 0.001 }, "a small part still shows as a dot: \(widths)")
+        try check(abs(filled - 200) < 0.001, "the sheet's parts and gaps fill its bar: \(filled)")
+        try check(widths.allSatisfy { $0 >= BoardLayout.bar - 0.001 }, "a small part still shows: \(widths)")
         try check(zip(widths.prefix(5), widths.prefix(5).dropFirst()).allSatisfy { $0 >= $1 }, "larger groups stay wider: \(widths)")
         try check(BoardLayout.segmentWidths([], width: 200).isEmpty && BoardLayout.segmentWidths([0, 0], width: 200).isEmpty, "nothing to draw")
-        let rescan = BoardClean(phase: .scanning, cards: [], lastScan: scan(list, daysAgo: 1), pills: pills, now: now)
-        let failed = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 1), pills: pills, failed: true, now: now)
-        let empty = BoardClean(phase: .results, cards: [], lastScan: scan([], daysAgo: 0), pills: pills, now: now)
-        try check([rescan, failed, empty].allSatisfy { $0.smart.segments == nil }, "only a result draws the green bar")
-        try check(MenuBarBoard.smartClean(clean).segments == nil, "the menu bar's Smart Clean tile has no bar (M17)")
     }
 
     /// B13 (owner's real-window walk, 2026-12-21), D260: after the first scan the owner looked for a Clean button on Smart Clean's tile. This
