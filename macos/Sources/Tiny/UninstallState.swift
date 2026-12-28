@@ -358,7 +358,8 @@ final class UninstallState {
         pendingConfirmation = preview.previewId
         let chosen = selectedItems
         return UninstallCopy.confirmation(app: app.name, names: chosen.map { ($0.path as NSString).lastPathComponent },
-                                          bytes: selectedBytes, dataCount: chosen.filter(\.ownership.isPersonsData).count)
+                                          bytes: selectedBytes, dataCount: chosen.filter(\.ownership.isPersonsData).count,
+                                          named: chosen.filter { $0.ownership == .named }.map(\.path))
     }
 
     /// Maps the confirmation once: only a confirmed, still-pending preview executes.

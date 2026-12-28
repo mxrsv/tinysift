@@ -244,12 +244,20 @@ enum UninstallCopy {
         "Uninstall “\(app)”: move \(CleanCopy.items(count)) (\(CleanCopy.bytes(bytes))) to Trash"
     }
 
-    static func confirmation(app: String, names: [String], bytes: UInt64, dataCount: Int) -> ConfirmationCopy {
+    private static let confirmedPaths = 6
+
+    /// `named` are the chosen folders found only by the app's name: the one part of the move that may not be the app's, so each is shown.
+    static func confirmation(app: String, names: [String], bytes: UInt64, dataCount: Int, named: [String] = []) -> ConfirmationCopy {
         let data = dataCount > 0 ? ", including \(dataCount) with your data" : ""
-        return ConfirmationCopy(
+        var copy = ConfirmationCopy(
             title: "Move “\(app)” to the Trash?",
             message: "\(CleanCopy.items(names.count)), \(CleanCopy.bytes(bytes))\(data). \(names.count == 1 ? "It stays" : "They stay") in the Trash until you empty it.",
             confirmLabel: "Move to Trash", isDestructive: false)
+        guard !named.isEmpty else { return copy }
+        copy.paths = Array(named.prefix(confirmedPaths))
+        copy.pathsMore = named.count > confirmedPaths ? "and \(named.count - confirmedPaths) more" : nil
+        copy.note = "Matched by name only. Cancel if \(named.count == 1 ? "this is" : "any of these is") not from “\(app)”."
+        return copy
     }
 
     // MARK: Errors and refusals

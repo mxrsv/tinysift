@@ -327,7 +327,8 @@ extension Main {
         let node = FfiProcessInfo(pid: 48_213, name: "node", user: NSUserName(), isCurrentUser: true, parentPid: nil, startTime: 1,
                                   cpuPercent: 1, cpuMeasured: true, memoryBytes: 200_000_000, executablePath: "/usr/local/bin/node", refusal: nil)
         let copies = [hero.requestMove(), clean.requestMove(), ActionCopy.request(node, kind: .graceful).copy, ActionCopy.request(node, kind: .force).copy,
-                      UninstallCopy.confirmation(app: "Slack", names: ["Slack", "Slack data", "Slack caches"], bytes: 412_000_000, dataCount: 1),
+                      UninstallCopy.confirmation(app: "Slack", names: ["Slack", "Slack data", "Slack caches"], bytes: 412_000_000, dataCount: 1,
+                                                 named: ["/Users/alice/Library/Application Support/Slack"]),
                       SupportNavigation.failureCopy(SupportNavigation.userGuide)].compactMap { $0 }
         try await render(ZStack {
             Backdrop()

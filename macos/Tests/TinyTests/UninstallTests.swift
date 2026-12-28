@@ -467,6 +467,12 @@ import TinyEngine
         try check(second.selection == ["app", "cache", "named"], "it takes a tick; a locked one does not")
         let asked = second.requestMove()
         try check(asked?.message.contains("including 1 with your data") == true, "the confirmation counts it as the person's data")
+        try check(asked?.paths == review.items.filter { $0.itemId == "named" }.map(\.path) && asked?.note?.hasPrefix("Matched by name only.") == true,
+                  "and names the folder matched by name, not the other items")
+        let many = UninstallCopy.confirmation(app: "Slack", names: ["Slack"], bytes: 1, dataCount: 8, named: (1...8).map { "/x/\($0)" })
+        let none = UninstallCopy.confirmation(app: "Slack", names: ["Slack"], bytes: 1, dataCount: 0)
+        try check(many.paths.count == 6 && many.pathsMore == "and 2 more", "a long list says how many it leaves out")
+        try check(none.paths.isEmpty && none.note == nil, "nothing matched by name, nothing said")
         await secondEngine.useReport(report([("app", .movedToTrash), ("cache", .movedToTrash),
                                              ("named", .skipped(reason: .heldByProcess, detail: nil))], stopped: nil))
         if let id = second.pendingConfirmation { await second.finishConfirmation(true, previewId: id)?.value }
