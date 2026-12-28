@@ -44,6 +44,11 @@ import TinyEngine
         let bar = bar(report: nil)
         try check(bar.parts.map(\.name) == ["Used", BoardDiskSheet.freeName] && bar.legend.isEmpty, "used, then free, with no names: \(bar)")
         try check(bar.spoken.isEmpty, "and nothing more to say")
+        var empty = DiskBreakdownTests.report()
+        empty.groups = []
+        try check(self.bar(report: empty).legend.map(\.name) == [BoardDiskSheet.notMeasured], "a measurement that read nothing names only the gap")
+        empty.notMeasuredBytes = 0
+        try check(self.bar(report: empty).parts.map(\.name) == bar.parts.map(\.name), "and one with no bytes at all is one piece again")
     }
 
     private static func record(_ samples: [(daysAgo: Double, freeGB: Double)]) -> DiskRecord {
@@ -57,6 +62,7 @@ import TinyEngine
         try check(change([(6.9, 59.8)], freeGB: 80) == "\u{2212}\(size(20_200_000_000)) this week", "a clean shows in it at once, on the tile's own figure")
         try check(change([(3, 50)]) == "+\(size(8_800_000_000)) in 3 days" && change([(1, 50)]) == "+\(size(8_800_000_000)) in a day", "a shorter record says how long")
         try check(change([(0.5, 80)]) == nil && change([(6.9, 41.9)]) == nil && change([]) == nil, "nothing under a day or a gigabyte")
+        try check(change([(-3, 90)]) == nil, "a sample dated ahead (the clock was set back) is no span")
         try check(change([(30, 90)]) == nil, "a sample from before the week, with the app closed since, is no week")
     }
 
@@ -67,7 +73,7 @@ import TinyEngine
         let tile = disk(bar(record: record([(6.9, 59.8)]))), plain = disk(nil)
         try check(tile.diskBar != nil && tile.graphic == nil && plain.graphic != nil && plain.diskBar == nil, "the bar or the dots, never both")
         try check(tile.figure == plain.figure && tile.caption == plain.caption && tile.low == plain.low, "the same reading")
-        try check(tile.spoken.contains("this week") && tile.spoken.contains("mostly System Data, Not measured"), "VoiceOver says the change and the largest: \(tile.spoken)")
+        try check(tile.spoken.contains("\(BoardSystem.size(18_600_000_000)) more used this week") && tile.spoken.contains("mostly System Data, Not measured"), "VoiceOver says the change and the largest: \(tile.spoken)")
         let run = BoardRun.measuring(nil, share: nil), measuring = disk(bar(), measuring: run)
         try check(measuring.diskBar?.measuring == run.caption && measuring.caption == plain.caption && measuring.progress == nil,
                   "a measurement says so in the names' place: \(measuring)")

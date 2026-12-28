@@ -638,7 +638,7 @@ they become app-wide at cut-over is an open question in the spec.
   (`BoardTileSize`): never stretch a tile to fill a window. A figure carries its unit or what it counts beside the number (`60 apps`), and the line
   under it only adds to it, or is absent. A 6 pt orange dot on a tab's name says something there runs low. A new tile goes to the tab of
   its purpose: frees space, Clean; an app's life, Apps; a live reading, Monitor.
-- The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
+- The board leads with what needs you: the Disk's figure is the only one at `hero` (at `figure` over its coloured bar, D323), and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
@@ -800,7 +800,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   except where the earlier list comes back, which keeps its total with its own date (D280, D291).
 - A tool that cleans, moves or puts back reads the same way (spec D290): its dimmed last figure over
   `Cleaning · 3 of 12`, with the 4 pt white bar the full width of the tile where the total is known, and the words alone where it is not.
-  The Disk tile does so while it measures, its live figure undimmed. The click opens the sheet, which holds Stop (scene `board-running`).
+  The Disk tile does so while it measures, its live figure undimmed (over its coloured bar, D323, the words alone). The click opens the sheet, which holds Stop (scene `board-running`).
 - A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the tools,
   Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
   `Show why`.
@@ -821,7 +821,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `ResourceFormat.diskSize`, which the disk toast writes too); memory's `14.8 GB` over `62% of 24 GB` is `LookMemoryModel.reading` | Agent, step 1; memory: owner, 2026-12-22 (D253) |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
-| Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2); the Disk's `hero` (37.8), where it fits | Owner, D41, D258 |
+| Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2); the Disk's `hero` (37.8), where it fits, but `figure` over its coloured bar (`diskGrowth`, D323) | Owner, D41, D258 |
 | Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
 | Narrow window | A row too wide for the window wraps strip by strip (three limits put AGENTS below SYSTEM at the 1024 pt minimum); a strip never splits, a tile never shrinks; the strips scroll when the window is shorter than them (D52, which superseded D50's minimum size) | Owner, D42, D52 |
 

@@ -43,7 +43,7 @@ extension EnvironmentValues {
 }
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
-/// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
+/// tile is in (D14); only the Disk over its coloured bar stands higher (D323). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
 /// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
 struct BoardTile: View {
     let content: BoardTileContent
@@ -601,7 +601,7 @@ private struct BoardDiskBarView: View {
                 Text(verbatim: " ").font(.scaled(.micro, by: scale)).hidden()
                 if let words = bar.measuring {
                     Text(words).font(.scaled(.micro, by: scale)).foregroundStyle(ink).numerals().lineLimit(1).fixedSize()
-                } else {
+                } else if !bar.legend.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
                             names(bar.legend.prefix(last + 1), scale: scale)
@@ -614,11 +614,20 @@ private struct BoardDiskBarView: View {
         .accessibilityHidden(true)
     }
 
+    /// `Not measured` is a hollow dot: the bar's stripes do not show at this size, and a gray one would read as a group.
+    @ViewBuilder private func dot(_ fill: BoardDiskSheet.Part.Fill, scale: CGFloat) -> some View {
+        if fill == .hatched {
+            Circle().strokeBorder(ink, lineWidth: scale)
+        } else {
+            Circle().fill(BoardDiskSheetView.color(fill))
+        }
+    }
+
     private func names(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
         HStack(spacing: BoardLayout.gap * scale) {
             ForEach(Array(parts)) { part in
                 HStack(spacing: Theme.Space.s1 * scale) {
-                    Circle().fill(BoardDiskSheetView.color(part.fill)).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
+                    dot(part.fill, scale: scale).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
                     Text(part.name).font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
                 }
             }

@@ -22,6 +22,8 @@ struct BoardDiskBar: Equatable {
     let legend: [Part]
     /// `+18.6 GB this week`; nil under `minimumChange` or without a day of samples.
     let change: String?
+    /// The change in words, `18.6 GB more used this week`: beside a free figure a spoken sign would read backwards.
+    let spokenChange: String?
     /// The words of a measurement that runs, in the names' place.
     var measuring: String?
 
@@ -44,23 +46,25 @@ struct BoardDiskBar: Equatable {
             : [Part(name: "Used", share: used, fill: .shade(0))]
         parts = (split + [Part(name: BoardDiskSheet.freeName, share: 1 - used, fill: .free)]).filter { $0.share > 0 }
         legend = sum > 0 ? Array(split.filter { $0.share > 0 }.sorted { $0.share > $1.share }.prefix(Self.named)) : []
-        change = Self.change(free: free, record: record, now: now)
+        let moved = Self.change(free: free, record: record, now: now)
+        change = moved.map { "\($0.freed ? "\u{2212}" : "+")\($0.size) \($0.when)" }
+        spokenChange = moved.map { "\($0.size) \($0.freed ? "freed" : "more used") \($0.when)" }
     }
 
     /// From the oldest sample of the last week to the figure on the tile: both are free space, so a clean shows in it at once.
-    private static func change(free: UInt64, record: DiskRecord, now: Date) -> String? {
+    private static func change(free: UInt64, record: DiskRecord, now: Date) -> (freed: Bool, size: String, when: String)? {
         guard let oldest = record.samples.first(where: { now.timeIntervalSince($0.at) <= DiskRecord.retention }) else { return nil }
         let span = now.timeIntervalSince(oldest.at)
         let moved = free > oldest.free ? free - oldest.free : oldest.free - free
         guard span >= minimumSpan, moved >= minimumChange else { return nil }
         let days = max(1, Int((span / 86_400).rounded()))
         let when = days >= 6 ? "this week" : days == 1 ? "in a day" : "in \(days) days"
-        return "\(free > oldest.free ? "\u{2212}" : "+")\(BoardSystem.size(moved)) \(when)"
+        return (free > oldest.free, BoardSystem.size(moved), when)
     }
 
     /// What VoiceOver adds to the tile's figure: the change, then the largest parts or the measurement's words.
     var spoken: [String] {
         let most = legend.isEmpty ? nil : "mostly " + legend.map(\.name).joined(separator: ", ")
-        return [change, measuring ?? most].compactMap { $0 }
+        return [spokenChange, measuring ?? most].compactMap { $0 }
     }
 }

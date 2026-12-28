@@ -28,7 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case foundFill = "TinyDevFoundFill"
     /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
     case boardTabs = "TinyDevBoardTabs"
-    /// The daily disk measurement and the Disk sheet's What Changed (`DiskGrowthSwitch`).
+    /// The daily disk measurement, the Disk sheet's What Changed and the Disk's coloured bar (`DiskGrowthSwitch`).
     case diskGrowth = "TinyDevDiskGrowth"
 
     var id: String { rawValue }

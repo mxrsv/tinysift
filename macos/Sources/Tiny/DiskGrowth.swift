@@ -7,7 +7,7 @@ import Foundation
 //   DiskGrowth(from:to:apps:)     the comparison: `total`, `grew`, `shrank`, `smaller`
 //   DiskGrowthSwitch.isOn         on in a development or canary build, off for release
 
-/// The daily measurement and the Disk sheet's What Changed.
+/// The daily measurement, the Disk sheet's What Changed, and the coloured bar on the Disk tile and sheet (D323).
 enum DiskGrowthSwitch {
     static var isOn: Bool { DevFlags.shared.isOn(.diskGrowth) }
 }
