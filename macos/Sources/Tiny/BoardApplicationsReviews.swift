@@ -522,9 +522,7 @@ struct BoardUninstallReport: View {
                 }
                 if let homebrew = sheet.uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName,
                                                                                                   emptied: sheet.uninstall.payoffTrash == .emptied) {
-                    BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) {
-                        if UninstallCopy.homebrewOffersCommand(homebrew.outcome) { copyCommand(homebrew.command) }
-                    }
+                    BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) {}
                 }
                 BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
                 if !payoff.left.isEmpty {

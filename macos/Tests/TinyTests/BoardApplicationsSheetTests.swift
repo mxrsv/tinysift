@@ -358,7 +358,7 @@ import TinyEngine
         let rig = await make()
         defer { rig.cleanup() }
         let sheet = rig.sheet, uninstall = sheet.uninstall
-        func removal(_ outcome: FfiHomebrewOutcome) -> FfiHomebrewRemoval { FfiHomebrewRemoval(token: "discord", command: "", outcome: outcome) }
+        func removal(_ outcome: FfiHomebrewOutcome) -> FfiHomebrewRemoval { FfiHomebrewRemoval(token: "discord", outcome: outcome) }
         var report = UninstallTests.report([("app", .movedToTrash)], stopped: nil)
         report.homebrew = removal(.stillListed(detail: "Error: it broke"))
         await rig.uninstall.useReport(report)

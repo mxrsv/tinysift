@@ -543,7 +543,7 @@ import TinyEngine
     /// D321. The app is in the Trash and Homebrew failed: the result says so, Try Again runs Homebrew alone, and the line is then a plain one.
     private static func homebrewIsTriedAgainAlone() async throws {
         func removal(_ outcome: FfiHomebrewOutcome) -> FfiHomebrewRemoval {
-            FfiHomebrewRemoval(token: "discord", command: "brew uninstall --cask discord", outcome: outcome)
+            FfiHomebrewRemoval(token: "discord", outcome: outcome)
         }
         let (state, engine, _, cleanup) = await opened()
         defer { cleanup() }
@@ -568,8 +568,6 @@ import TinyEngine
         try check(state.homebrew == nil, "the record goes with the result")
         try check(UninstallCopy.homebrewLeft(.removed, app: "X", emptied: false) == nil
                   && UninstallCopy.homebrewSaid(.stillListed(detail: "Error: it broke")).contains("it broke"), "the report carries Homebrew's words")
-        let offered = [FfiHomebrewOutcome.stillListed(detail: ""), .unsure, .appPresent, .recordChanged].map(UninstallCopy.homebrewOffersCommand)
-        try check(offered == [true, true, false, false], "no command where it would delete an app the person has")
         let left = UninstallCopy.homebrewLeft(.stillListed(detail: ""), app: "X", emptied: true)
         try check(left?.text.contains("in the Trash") == false, "an emptied Trash no longer holds the app")
     }
