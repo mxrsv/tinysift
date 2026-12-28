@@ -52,9 +52,9 @@ import TinyEngine
         return [row(3_001, 60_110), row(52_993, 59_953), row(5_173, 64_410)]
     }
 
-    /// The sidebar's pages, as a development build lists them.
+    /// As `AppState.searchPages`: no Overview, and Applications beside the listed pages.
     static var pages: [(screen: AppState.Screen, title: String)] {
-        AppState.Screen.listed.map { (screen: $0, title: $0.title) }
+        (AppState.Screen.listed.filter { $0 != .overview } + [.apps]).map { (screen: $0, title: $0.title) }
     }
 
     /// Two apps that are not running, one whose size is still being read.
@@ -63,11 +63,9 @@ import TinyEngine
         SearchSources.InstalledApp(name: "Sketch", path: "/Applications/Sketch.app", bytes: nil),
     ]
 
-    static func sources(locked: Bool = false, words: Bool = false) -> SearchSources {
-        // As `AppState.searchPages`: no Overview, and Applications beside the listed pages.
-        let board = pages.filter { $0.screen != .overview } + [(screen: .apps, title: AppState.Screen.apps.title)]
-        return SearchSources(groups: groups, sessions: sessions, ports: ports, pages: words ? board : pages, installed: words ? installed : [],
-                      settings: words ? SearchWords.settings : [], words: words, sessionsLocked: locked)
+    static func sources(locked: Bool = false) -> SearchSources {
+        SearchSources(groups: groups, sessions: sessions, ports: ports, pages: pages, installed: installed,
+                      settings: SearchWords.settings, sessionsLocked: locked)
     }
 }
 #endif

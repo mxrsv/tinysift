@@ -157,7 +157,7 @@ struct BoardBrowsersSheetView: View {
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
         if let freed { freed }
         if let result { resultLine(result) }
-        if case .failed(let message) = browsers.phase {
+        if let message = browsers.scanFailure {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
         let ids = page.profiles.map { Self.rowID($0.key) }
@@ -165,10 +165,10 @@ struct BoardBrowsersSheetView: View {
                       openRow: .some(browsers.detail.map(Self.rowID)),
                       above: AnyView(VStack(alignment: .leading, spacing: 0) { aboveProfiles(page, sheet) })) {
             ForEach(Array(page.groups.enumerated()), id: \.element.id) { index, group in
-                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                VStack(alignment: .leading, spacing: 0) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
-                    ForEach(group.profiles) { profile in row(profile, page: page) }
-                    if group.aiModelBytes > 0 { aiModelRow(group) }
+                    BoardRows(group.profiles, closes: group.aiModelBytes == 0) { profile in row(profile, page: page) }
+                    if group.aiModelBytes > 0 { aiModelRow(group).environment(\.boardRowEnds, BoardRowEnds(top: group.profiles.isEmpty)) }
                 }
                 .padding(.bottom, Theme.Space.s2)
             }
@@ -225,12 +225,12 @@ struct BoardBrowsersSheetView: View {
 
     /// A group's line: the browser's own icon and name, and over the first group the names of the two figure columns.
     private func groupLine(_ browser: BrowserIdentity, title: String, note: String? = nil, columns: Bool = false) -> some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             // The icon in the ticks' column, then the rows' gap, so the name starts where a row's picture does.
-            HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: BoardLayout.sheetRowSpace) {
                 Image(nsImage: BrowserPictures.icon(browser.bundleID)).resizable().interpolation(.high).scaledToFit()
                     .frame(width: BoardLayout.sheetGroupIcon, height: BoardLayout.sheetGroupIcon).accessibilityHidden(true)
-                Text(verbatim: title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
+                Text(verbatim: title).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff()
                 if let note {
                     Text(verbatim: note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
@@ -248,7 +248,7 @@ struct BoardBrowsersSheetView: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.rowButton)
+        .frame(minHeight: BoardLayout.sheetItemMore)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -267,7 +267,7 @@ struct BoardBrowsersSheetView: View {
                             reason: profile.locked ? BrowsersCopy.accessTitle : profile.account ?? BrowsersCopy.notSignedIn,
                             reasonWarns: profile.locked, size: BoardBrowsersSheet.size(of: profile, ticks: browsers.ticks), sizeWidth: Self.sizeColumn,
                             column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: page.plan(profile.key).isEmpty, tick: tick, open: open,
-                            pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3, focus: $focus,
+                            pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace, focus: $focus,
                             disclose: { if open { browsers.closeDetail() } else { browsers.openDetail(profile.key) } },
                             picture: { EmptyView() }, hover: { EmptyView() },
                             details: { details(profile, page: page) })
@@ -278,23 +278,21 @@ struct BoardBrowsersSheetView: View {
     private func aiModelRow(_ group: BrowserGroupModel) -> some View {
         // Opening Chrome during a Clean, this sheet's or another's, would hold back the caches that Clean is taking.
         let held = browsers.isWorking ? BoardBrowsersSheet.waitForClean : browsers.writeElsewhere().map(RunningScan.waitFor)
-        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            HStack(spacing: Theme.Space.s3) {
-                Text(BrowsersCopy.aiModelTitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                Spacer(minLength: Theme.Space.s3)
-                Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption)
-                    .lineLimit(1).fixedSize()
-                BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
-                    .disabled(held != nil).opacity(held == nil ? 1 : Theme.Look.Board.dimmed)
-                    .help(held ?? BrowsersCopy.aiModelAction)
-            }
-            caption(BrowsersCopy.aiModelDetail)
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
+            BoardRowSentence(name: BrowsersCopy.aiModelTitle, sentence: BrowsersCopy.aiModelDetail, weight: .text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.body)).foregroundStyle(Theme.Look.Board.caption)
+                .lineLimit(1).fixedSize()
+            BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
+                .disabled(held != nil).opacity(held == nil ? 1 : Theme.Look.Board.dimmed)
+                .help(held ?? BrowsersCopy.aiModelAction)
         }
         // The name starts where a profile's does, after the room of its tick.
-        .padding(.leading, LookTickBox.side + Theme.Space.s3)
+        .padding(.leading, BoardLayout.sheetTick + BoardLayout.sheetRowSpace)
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s3)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .padding(.vertical, Theme.Space.s1)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .boardRowFace()
         .accessibilityElement(children: .contain)
     }
 
@@ -312,7 +310,7 @@ struct BoardBrowsersSheetView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(notes, id: \.self) { note in caption(note) }
                 }
-                .padding(.leading, LookTickBox.side + Theme.Space.s3)
+                .padding(.leading, BoardLayout.sheetTick + BoardLayout.sheetRowSpace)
             }
             HStack(spacing: Theme.Space.s2) {
                 if profile.locked {
@@ -326,19 +324,19 @@ struct BoardBrowsersSheetView: View {
                 }
                 .disabled(off).opacity(off ? Theme.Look.Board.dimmed : 1).help(help)
             }
-            .padding(.leading, LookTickBox.side + Theme.Space.s3)
+            .padding(.leading, BoardLayout.sheetTick + BoardLayout.sheetRowSpace)
             .padding(.top, Theme.Space.s1)
         }
     }
 
     private func partLine(_ part: BoardBrowsersSheet.Part, of profile: BrowserProfileModel) -> some View {
         let ticked = browsers.isTicked(part.part, of: profile)
-        return HStack(alignment: .top, spacing: Theme.Space.s3) {
+        return HStack(alignment: .top, spacing: BoardLayout.sheetRowSpace) {
             if part.tickable {
                 BoardToolTickView(tick: BoardToolTick(mark: ticked ? .on : .off, label: part.title,
                                                       locked: browsers.isScanning || browsers.isWorking) { browsers.toggle(part.part, of: profile.key) })
             } else {
-                Color.clear.frame(width: LookTickBox.side, height: 1)
+                Color.clear.frame(width: BoardLayout.sheetTick, height: 1)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(part.title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
@@ -351,7 +349,7 @@ struct BoardBrowsersSheetView: View {
                     .foregroundStyle(ticked ? Theme.Look.Board.value : Theme.Look.Board.caption)
                     .fixedSize(horizontal: false, vertical: true)
                     // The row's chevron column, so the figure ends where the row's size does.
-                    .padding(.trailing, BoardLayout.rowButton + Theme.Space.s3)
+                    .padding(.trailing, BoardLayout.rowButton + BoardLayout.sheetRowSpace)
             }
         }
     }
@@ -371,10 +369,10 @@ struct BoardBrowsersSheetView: View {
         let ids = groups.flatMap { group in shown(group).map { Self.extensionID($0, in: group.profile) } }
         return BoardToolList(ids: ids, rows: ids.count + groups.count, focus: $focus, path: Self.noPath) {
             ForEach(groups) { group in
-                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                VStack(alignment: .leading, spacing: 0) {
                     groupLine(group.profile.browser, title: group.title)
                     if let note = group.note { quietLine(note) }
-                    ForEach(shown(group), id: \.id) { item in extensionRow(item, in: group.profile) }
+                    BoardRows(shown(group), id: \.id) { item in extensionRow(item, in: group.profile) }
                     let open = expanded.contains(Self.rowID(group.id))
                     if group.extensions.count > limit {
                         moreLine(open ? BrowsersCopy.fewer : BoardBrowsersSheet.moreTitle(hidden: Array(group.extensions.dropFirst(limit))), open: open) {
@@ -422,7 +420,7 @@ struct BoardBrowsersSheetView: View {
         let ids = list.flatMap { browser in shownTabs(browser).map { Self.tabID($0, in: browser) } }
         BoardToolList(ids: ids, rows: ids.count + list.count, focus: $focus, path: Self.noPath) {
             ForEach(list, id: \.kind) { browser in
-                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+                VStack(alignment: .leading, spacing: 0) {
                     groupLine(browser, title: browser.shortName, note: tabsCount(browser))
                     tabsContent(browser)
                 }
@@ -489,7 +487,7 @@ struct BoardBrowsersSheetView: View {
                 problem(message, action: BrowsersCopy.tryAgain) { tabs.open(Self.target(browser)) }
             case .loaded(let list)?:
                 if list.isEmpty { quietLine(BrowsersCopy.noTabs) }
-                ForEach(shownTabs(browser)) { tab in tabRow(tab, in: browser) }
+                BoardRows(shownTabs(browser)) { tab in tabRow(tab, in: browser) }
                 if list.count > BoardBrowsersSheet.listLimit {
                     let open = expanded.contains(Self.tabsID(browser))
                     moreLine(open ? BrowsersCopy.fewer : BrowsersCopy.moreTabs(list.count - BoardBrowsersSheet.listLimit), open: open) {
@@ -528,22 +526,19 @@ struct BoardBrowsersSheetView: View {
 
     /// The row that asks for Automation or points to Settings, at the list's row height.
     private func gate(title: String, detail: String, action: String, pending: Bool, perform: @escaping () -> Void) -> some View {
-        HStack(spacing: Theme.Space.s3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
-                caption(detail)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            BoardRowSentence(name: title, sentence: detail, weight: .text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
             ZStack {
                 // The button keeps its place while macOS asks, so nothing beside it moves.
                 BoardRowButton(title: action, action: perform).opacity(pending ? 0 : 1).disabled(pending)
                 if pending { ProgressView().controlSize(.small).accessibilityLabel("Waiting for macOS") }
             }
         }
-        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace()
     }
 
     private func problem(_ text: String, action: String?, perform: @escaping () -> Void) -> some View {
@@ -564,7 +559,7 @@ struct BoardBrowsersSheetView: View {
             Image(systemName: open ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
         }
         .foregroundStyle(Theme.Look.Board.value)
-        .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+        .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Radius.small, action: action)
         .accessibilityElement(children: .ignore)
@@ -575,7 +570,7 @@ struct BoardBrowsersSheetView: View {
     }
 }
 
-/// One row of the Extensions and Open tabs lists (D96: no tick): a 28 pt picture, the name over one gray line, a figure where the list
+/// One row of the Extensions and Open tabs lists (D96: no tick): an 18 pt picture, the name with its gray words after it, a figure where the list
 /// has one, and the row's one control in a slot of a fixed width, so figures end on one edge. The control shows on hover and on
 /// keyboard focus and is the row's accessibility action.
 struct BoardBrowsersItemRow<Picture: View>: View {
@@ -605,11 +600,11 @@ struct BoardBrowsersItemRow<Picture: View>: View {
     @State private var focused = false
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            HStack(spacing: BoardLayout.sheetRowSpace) {
                 picture().frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(verbatim: name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                         .lineLimit(1).truncationMode(.middle).mayCutOff()
                     if let caption {
                         HStack(spacing: Theme.Space.s1) {
@@ -620,11 +615,13 @@ struct BoardBrowsersItemRow<Picture: View>: View {
                             Text(verbatim: caption).lineLimit(1).truncationMode(.middle).mayCutOff()
                         }
                         .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                        // Why the row carries a triangle is read before the end of a long name.
+                        .layoutPriority(warns ? 1 : 0)
                     }
                 }
                 Spacer(minLength: Theme.Space.s2)
                 if let figure {
-                    Text(verbatim: figure).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+                    Text(verbatim: figure).font(Theme.number(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -636,7 +633,7 @@ struct BoardBrowsersItemRow<Picture: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .onHover { hovering = $0 }
         .help(name)
         .accessibilityElement(children: .contain)
@@ -673,7 +670,7 @@ struct BoardBrowsersItemRow<Picture: View>: View {
             }
         }
         .foregroundStyle(Theme.Look.Board.value)
-        .padding(.horizontal, control.title == nil ? 0 : Theme.Space.s3)
+        .padding(.horizontal, control.title == nil ? 0 : BoardLayout.sheetRowSpace)
         .frame(height: BoardLayout.rowButton)
         .background(Theme.Look.Board.button, in: Capsule())
         .contentShape(Capsule())

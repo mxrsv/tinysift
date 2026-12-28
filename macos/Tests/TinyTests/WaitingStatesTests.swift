@@ -15,13 +15,15 @@ import TinyEngine
         try await theFeaturesOwnCleanUsesTheQueuedScanUp()
         try await aQueuedScanWaitsForAConfirmationOnItsWay()
         try await onlyTheScanStarts()
+        try await aQueuedScanWaitsForAStoppedOne()
         try await aQueuedScanOpensNoSheet()
         try await theFirstScansQuestionComesBeforeTheQueueInTheSheet()
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
         try await dockersScanWaitsForDockersOwnUpdate()
         try await tilesSayWhatRunsAndWhatIsNext()
+        try await scanEverythingRunsBesideHomebrewAndSaysWhatWaited()
         try aKeptListWithNothingLeftNeverAsksForAQueuedScan()
-        print("PASS: 16 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, a kept list with nothing left)")
+        print("PASS: 18 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a stopped scan core still ends, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, a kept list with nothing left, Scan Everything beside Homebrew)")
     }
 
     private struct Rig {
@@ -42,7 +44,8 @@ import TinyEngine
         await largeFiles.use([FfiLargeFile(id: "l1-0", path: "/Users/alice/Downloads/Cap.dmg", name: "Cap installer", group: "installers",
                                            reason: "Cap is installed in Applications", freesBytes: 600_000_000, freesIsExact: true,
                                            matchedAppPath: "/Applications/Cap.app")])
-        let state = AppState(cleanEngine: clean, largeFilesEngine: largeFiles, caskEngine: cask,
+        let state = AppState(cleanEngine: clean, largeFilesEngine: largeFiles, duplicatesEngine: FakeDuplicatesEngine(), caskEngine: cask,
+                             worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
                              browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()),
                              markerDirectory: directory, permissions: permissions, cleanDefaults: UserDefaults(suiteName: suite)!)
         return Rig(state: state, clean: clean, cask: cask, largeFiles: largeFiles, cleanup: {
@@ -356,6 +359,22 @@ import TinyEngine
         try check(removed.isEmpty && moved.isEmpty && updates == 1, "no Clean, move or update starts from the queue")
     }
 
+    /// D291: core still ends a scan Stop was pressed on, so the queued scan waits for it and is not dropped as already started.
+    private static func aQueuedScanWaitsForAStoppedOne() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let state = rig.state
+        await state.largeFiles.scan()?.value
+        let stopped = state.largeFiles.scan()
+        state.largeFiles.cancel()
+        try check(state.largeFiles.isEndingScan, "core still ends the stopped scan")
+        state.queueScan(.largeFiles)
+        try check(state.queuedScans == [.largeFiles], "the queued scan waits for it")
+        await stopped?.value
+        try await waitFor("the queued scan") { await rig.largeFiles.scanRoots.count == 3 && !state.largeFiles.isBusy }
+        try check(state.queuedScans.isEmpty && state.largeFiles.phase == .found, "it runs once the stopped one has ended")
+    }
+
     /// AC7.
     private static func aClosedReviewHoldsTheGateUntilHomebrewAnswers() async throws {
         let rig = await make()
@@ -372,6 +391,33 @@ import TinyEngine
         await rig.cask.releasePreview()
         await preview?.value
         try check(!cask.holdsGate && !rig.state.clean.scanBlocked, "the answer frees it")
+    }
+
+    /// Scan Everything during an update: four tools scan, and Smart Clean, which Homebrew would disturb, says what it waited for.
+    private static func scanEverythingRunsBesideHomebrewAndSaysWhatWaited() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let state = rig.state
+        let run = try await startUpdates(rig)
+        await state.scanEverything()?.value
+        let steps = state.everything.steps
+        try check(steps[.smartClean] == .held && steps.values.filter { $0 == .done }.count == 4, "only Smart Clean waits for Homebrew: \(steps)")
+        guard case .results(let shown) = state.boardEverything(now: Date()).content else { return try check(false, "no results") }
+        let line = "Smart Clean had to wait for Homebrew, so there may be more."
+        func says(_ next: String) -> Bool {
+            guard case .results(let results) = state.boardEverything(now: Date()).content else { return false }
+            return results.notes.first == "\(line) \(next)" && !results.notes.contains(BoardEverythingSheet.missingLine)
+        }
+        try check(says("Scan again when it’s done."), "the sheet names what held it up: \(shown.notes)")
+        state.queueScan(.clean)
+        try check(says("Its scan is next."), "and asks for no scan that comes by itself")
+        state.cancelQueuedScan(.clean)
+        await rig.cask.release(report: ghostty)
+        await run?.value
+        try check(says("Scan again."), "nor for a wait once the update has ended")
+        await state.scanEverything()?.value
+        guard case .results(let after) = state.boardEverything(now: Date()).content else { return try check(false, "no results") }
+        try check(state.everything.steps[.smartClean] == .done && !after.notes.contains { $0.hasPrefix(line) }, "and nothing waits after it: \(after.notes)")
     }
 
     private static func aKeptListWithNothingLeftNeverAsksForAQueuedScan() throws {

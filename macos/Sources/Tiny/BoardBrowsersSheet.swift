@@ -315,7 +315,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
                 return Result(mark: .running, title: run.title, detail: nil,
                               actions: [.stop(title: run.stopTitle, enabled: run.canStop, help: run.stopHelp)], dismissable: false)
             }
-            if RunningStatesSwitch.isOn, browsers.cleaning {
+            if browsers.cleaning {
                 return Result(mark: .running, title: BoardRun.puttingBack.caption, detail: nil, actions: [], dismissable: false)
             }
             guard let notice = browsers.notice else { return nil }

@@ -24,11 +24,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{execute_per_item, home, root_as_item, CleanProvider};
+use super::{home, root_as_item, CleanProvider};
 use crate::clean::fs_safe::list_children;
 use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::error::Result;
 
 pub(crate) const ID: &str = "agent-releases";
@@ -228,19 +228,8 @@ impl CleanProvider for AgentReleases {
         Ok(self.discover_in(ctx, &home))
     }
     /// A backup only ever goes to the Trash, from the CLI too.
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        let (backups, releases): (Vec<CleanItem>, Vec<CleanItem>) = items
-            .iter()
-            .cloned()
-            .partition(|item| action == ExecAction::HardDelete && is_backup_item(item));
-        let mut report = execute_per_item(&releases, action, ID)?;
-        report.merge(super::refuse_every_item(
-            &backups,
-            action,
-            ID,
-            BACKUP_TRASH_ONLY,
-        )?);
-        Ok(report)
+    fn hard_delete_refusal(&self, item: &CleanItem) -> Option<&'static str> {
+        is_backup_item(item).then_some(BACKUP_TRASH_ONLY)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -763,12 +752,9 @@ mod tests {
                 "{mode:?}"
             );
         }
-        let report = nobody()
-            .execute(std::slice::from_ref(kept), ExecAction::HardDelete)
-            .unwrap();
-        assert!(report.removed_paths.is_empty());
-        assert_eq!(report.failed[0].1, BACKUP_TRASH_ONLY);
-        assert!(backup.exists());
+        // `sift clean --hard` asks this instead of a mode.
+        assert_eq!(nobody().hard_delete_refusal(kept), Some(BACKUP_TRASH_ONLY));
+        assert_eq!(nobody().hard_delete_refusal(release), None);
     }
 
     #[test]

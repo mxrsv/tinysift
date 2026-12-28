@@ -20,11 +20,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::{execute_per_item, home, pid_alive, root_as_item, CleanProvider};
+use super::{home, pid_alive, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::error::Result;
 
 pub(crate) const TRANSCRIPTS_ID: &str = "agent-transcripts";
@@ -99,11 +99,8 @@ impl CleanProvider for AgentTranscripts {
             .unwrap_or_default())
     }
     /// A conversation only ever goes to the Trash (I1), from the CLI too.
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        if action == ExecAction::HardDelete {
-            return super::refuse_every_item(items, action, TRANSCRIPTS_ID, TRASH_ONLY);
-        }
-        execute_per_item(items, action, TRANSCRIPTS_ID)
+    fn hard_delete_refusal(&self, _: &CleanItem) -> Option<&'static str> {
+        Some(TRASH_ONLY)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -134,9 +131,6 @@ impl CleanProvider for AgentLogs {
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(home().map(|h| logs(ctx, &h)).unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, LOGS_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -800,17 +794,13 @@ mod tests {
         let item = CleanItem {
             category_id: TRANSCRIPTS_ID.into(),
             category_label: TRANSCRIPTS_LABEL.into(),
-            path: path.clone(),
+            path,
             size: 1,
             risk: RiskLevel::Review,
             evidence: Vec::new(),
         };
-        let report = AgentTranscripts::with_open_files(Arc::new(HeldPaths::default()))
-            .execute(&[item], ExecAction::HardDelete)
-            .unwrap();
-        assert!(report.removed_paths.is_empty());
-        assert_eq!(report.failed[0].1, TRASH_ONLY);
-        assert!(path.exists());
+        let provider = AgentTranscripts::with_open_files(Arc::new(HeldPaths::default()));
+        assert_eq!(provider.hard_delete_refusal(&item), Some(TRASH_ONLY));
     }
 
     /// I1: two weeks without a change, never less.

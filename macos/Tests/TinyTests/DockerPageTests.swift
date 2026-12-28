@@ -136,8 +136,6 @@ import TinyEngine
 
     /// D291: Scan Again keeps the list with its ticks until the engine answers, and nothing can be ticked or removed meanwhile.
     private static func aRescanKeepsTheListToLookAt() async throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: markers) }
         let actions = ActionState(terminate: { _, _ in throw CancellationError() }, quitApp: { _ in fatalError() },

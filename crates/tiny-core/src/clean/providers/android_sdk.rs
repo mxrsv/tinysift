@@ -2,9 +2,9 @@ use super::home;
 
 use crate::error::Result;
 
-use super::{execute_per_item, is_idle, root_as_item, CleanProvider};
+use super::{is_idle, root_as_item, CleanProvider};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "android-sdk";
 const LABEL: &str = "Android SDK caches";
@@ -73,9 +73,6 @@ impl CleanProvider for AndroidSdk {
             items.extend(root_as_item(ctx, &sys, ID, LABEL, RiskLevel::Review));
         }
         Ok(items)
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

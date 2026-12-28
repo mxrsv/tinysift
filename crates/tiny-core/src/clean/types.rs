@@ -172,6 +172,10 @@ pub struct ExecReport {
     /// (`xcrun simctl runtime delete`): not removed, and not freed, yet.
     #[serde(default)]
     pub removal_requested: Vec<PathBuf>,
+    /// Folders a Hard delete took only part of, with the bytes it freed for
+    /// good. Each is in `failed` too, with why the rest stayed.
+    #[serde(default)]
+    pub partly_removed: Vec<(PathBuf, u64)>,
     pub failed: Vec<(PathBuf, String)>,
     pub skipped_running_app: Option<String>,
 }
@@ -180,6 +184,7 @@ impl ExecReport {
     pub fn merge(&mut self, other: ExecReport) {
         self.removed_paths.extend(other.removed_paths);
         self.removal_requested.extend(other.removal_requested);
+        self.partly_removed.extend(other.partly_removed);
         self.failed.extend(other.failed);
         if self.skipped_running_app.is_none() {
             self.skipped_running_app = other.skipped_running_app;
