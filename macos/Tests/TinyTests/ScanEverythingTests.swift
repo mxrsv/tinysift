@@ -402,6 +402,13 @@ import TinyEngine
             let part = state.everythingFound(.smartClean, items: false)
             try check(part?.skipsOpenApps == skips && part?.mark == .exact, "\(what): \(String(describing: part))")
         }
+        // Projects' own scan passes over Xcode's build files the same way.
+        for (what, status, skips) in [("Xcode is closed", FfiCategoryStatus.found, false), ("Xcode is open", .appRunning(app: "Xcode"), true)] {
+            await rig.clean.useCategories([CleanTests.category("xcode-derived", status: status)])
+            await state.projects.scan()?.value
+            let part = state.everythingFound(.projects, items: false)
+            try check(part?.skipsOpenApps == skips && part?.mark == .exact, "\(what): \(String(describing: part))")
+        }
         let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .smartClean, bytes: 0, skipsOpenApps: true)]), missing: [:],
                                          ticks: .safe, finishedAt: now, now: now))
         try check(empty.notes == [BoardEverythingSheet.openAppsLine] && empty.total == nil, "nothing found is not said without it")

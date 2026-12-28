@@ -5,15 +5,13 @@ import SwiftUI
 /// `Scan Everything` (spec 2026-12-13-widget-board, D285 to D288) over the `board` scene's board, from fixed figures: nothing is scanned. Each is a
 /// render, not the running app. `board-everything-scanning`: two tools done, Large Files running. `board-everything`: the results, a file two
 /// tools list counted once. `board-everything-stopped`: stopped after two tools, a person's own ticks in Smart Clean, at the window's minimum
-/// width. `board-everything-ask`: the Full Disk Access question before the first scan. `board-everything-button`: the board with its button.
+/// width. `board-everything-ask`: the Full Disk Access question before the first scan.
 extension Main {
-    static let boardEverythingScenes: Set<SnapshotScene> = [.boardEverything, .boardEverythingScanning, .boardEverythingStopped, .boardEverythingAsk,
-                                                            .boardEverythingButton]
+    static let boardEverythingScenes: Set<SnapshotScene> = [.boardEverything, .boardEverythingScanning, .boardEverythingStopped, .boardEverythingAsk]
 
     @MainActor static func renderBoardEverything(_ scene: SnapshotScene, to url: URL) async throws {
         let now = Date()
-        let sheet: BoardEverythingSheet? = switch scene {
-        case .boardEverythingButton: nil
+        let sheet: BoardEverythingSheet = switch scene {
         case .boardEverythingScanning, .boardEverythingAsk:
             BoardEverythingSheet.scanning(steps: [.smartClean: .done, .projects: .done, .largeFiles: .running],
                                           figures: [.smartClean: CleanFigure.sizeText(9_400_000_000), .projects: CleanFigure.sizeText(45_200_000_000)],
@@ -29,7 +27,7 @@ extension Main {
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         var content = BoardFixture.busy()
         let phase: ScanEverythingState.Phase = switch scene {
-        case .boardEverythingButton, .boardEverythingAsk: .idle
+        case .boardEverythingAsk: .idle
         case .boardEverythingScanning: .running
         default: .ended
         }
@@ -37,9 +35,7 @@ extension Main {
         let ask = scene == .boardEverythingAsk ? ScanAccessAsk(scanWithout: {}, allow: {}) : nil
         let shown = BoardView(content: content, openSearch: {})
             .overlay {
-                if let sheet {
-                    BoardSheetFrame(close: {}) { BoardEverythingSheetView(sheet: sheet, ask: ask) }
-                }
+                BoardSheetFrame(close: {}) { BoardEverythingSheetView(sheet: sheet, ask: ask) }
             }
         try await renderInTitledWindow(shown.ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark), size: size, to: url)
         print("Rendered \(scene.rawValue) on fixed figures to \(url.path)")

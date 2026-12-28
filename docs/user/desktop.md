@@ -201,9 +201,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
   and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
-  group, one level down into a group's ten largest items. A group's level leads to the tools that clean what it holds: Applications,
-  Large Files, Duplicates and Projects, or Smart Clean; for macOS it says there is nothing to clean. An app's row there has **Uninstall…**,
-  which opens that app's review. A folder there opens its own level in place, with Back (⌘[); the
+  group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
+  that clean what they hold; macOS says there is nothing to clean. An app's row shows **Uninstall…** under the pointer or on keyboard focus,
+  which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
