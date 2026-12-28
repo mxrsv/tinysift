@@ -329,6 +329,8 @@ struct BoardDiskSheet: Equatable {
     let footnote: String?
     /// A folder level's own summary from `StorageState.report`; nil on disk levels or while a folder has no loaded scan.
     let folderSummary: FolderSummary?
+    /// The measurement running over the one on the sheet; nil while none does, and on a folder's level.
+    let rescan: BoardRescan?
     /// The way on from a group's level; nil elsewhere, on a group no tool cleans, and with the switch off.
     let toolLine: ToolLine?
     /// True on the disk, group and `Not measured` levels; false on a folder level (so disk breakdown figures never mix with folder sizes).
@@ -354,7 +356,8 @@ struct BoardDiskSheet: Equatable {
             && lhs.total == rhs.total && lhs.parts == rhs.parts && lhs.change == rhs.change && lhs.fullIn == rhs.fullIn
             && lhs.smartClean == rhs.smartClean && lhs.crumbs.map(\.name) == rhs.crumbs.map(\.name)
             && lhs.crumbs.map(\.level) == rhs.crumbs.map(\.level) && lhs.body == rhs.body && lhs.action == rhs.action
-            && lhs.footnote == rhs.footnote && lhs.folderSummary == rhs.folderSummary && lhs.toolLine == rhs.toolLine
+            && lhs.footnote == rhs.footnote && lhs.rescan == rhs.rescan
+            && lhs.folderSummary == rhs.folderSummary && lhs.toolLine == rhs.toolLine
     }
 
     static let notMeasured = LookDiskBar.gapName
@@ -367,7 +370,9 @@ struct BoardDiskSheet: Equatable {
 
     @MainActor init(inputs: Inputs, level requested: Level = .disk, apps: LookDiskApps = .system,
                     isPackage: (String) -> Bool = FolderScopePath.isPackage) {
-        let report = inputs.measuring ? nil : inputs.report
+        // D291: a new measurement keeps the last one on the sheet until it finishes.
+        let keeps = RunningStatesSwitch.isOn && inputs.measuring && inputs.report != nil
+        let report = inputs.measuring && !keeps ? nil : inputs.report
         // A disk-breakdown level below the disk needs a result to show; without one (a new measurement started) the sheet is back at the
         // disk. A folder level carries its own scan and stays even before a disk breakdown has run.
         let level: Level = switch requested {
@@ -403,6 +408,14 @@ struct BoardDiskSheet: Equatable {
         change = current ? Self.change(inputs.record) : nil
         fullIn = current ? Self.fullIn(inputs.record) : nil
         smartClean = inputs.smartCleanFound.map { "Smart Clean found \($0)" }
+
+        var isFolder = false
+        if case .folder = level { isFolder = true }
+        let walked = inputs.progress.flatMap { progress in
+            progress.total.flatMap { $0 > 0 ? min(1, Double(progress.completed) / Double($0)) : nil }
+        }
+        rescan = keeps && !isFolder ? BoardRescan(words: ["Measuring again", inputs.progress.map(LookDiskRows.walked)].compactMap { $0 }
+            .joined(separator: " · "), share: walked) : nil
 
         if case .folder(let path) = level {
             let folder = inputs.folder
@@ -452,10 +465,7 @@ struct BoardDiskSheet: Equatable {
             action = nil
             footnote = nil
             if inputs.measuring {
-                let share = inputs.progress.flatMap { progress in
-                    progress.total.flatMap { $0 > 0 ? min(1, Double(progress.completed) / Double($0)) : nil }
-                }
-                body = .measuring(Self.measuringWords(inputs.progress), share: share)
+                body = .measuring(Self.measuringWords(inputs.progress), share: walked)
             } else if let failure = inputs.failure {
                 body = .failed(DiskBreakdownState.failureDetail(failure))
             } else {
@@ -478,7 +488,7 @@ struct BoardDiskSheet: Equatable {
         case .notMeasured:
             let gap = LookDiskGap(report: report, accessObserved: inputs.accessObserved, measuredWithAccess: inputs.measuredWithAccess)
             body = .rows(gap.causes.map(Self.causeRow))
-            action = gap.action.map { $0 == .grantAccess ? .grantAccess : .measureAgain }
+            action = keeps ? nil : gap.action.map { $0 == .grantAccess ? .grantAccess : .measureAgain }
             footnote = gap.line
         case .folder:
             body = .rows([])
@@ -497,7 +507,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring { return measuringWords(inputs.progress) }
+        if inputs.measuring, !RunningStatesSwitch.isOn || inputs.report == nil { return measuringWords(inputs.progress) }
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
             // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
             // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.
@@ -576,7 +586,9 @@ struct BoardDiskSheet: Equatable {
         let smaller = item.picture == .smaller
         // The place under the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        let folder = item.opensFolder ? item.path : nil
+        // Core reads no folder while it measures: the kept list's folders open again once it has ended. Its apps
+        // offer no `Uninstall…` until then either, as the list is only to look at (D291).
+        let folder = item.opensFolder && !inputs.measuring ? item.path : nil
         let picture = Self.picture(item, home: inputs.home)
         let detail = place == item.name ? nil : place
         return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
@@ -584,7 +596,7 @@ struct BoardDiskSheet: Equatable {
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,
                    isFolder: item.picture == .folder,
                    folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) },
-                   uninstall: group == .applications ? Self.uninstall(item, installed: inputs.installed) : nil)
+                   uninstall: group == .applications && !inputs.measuring ? Self.uninstall(item, installed: inputs.installed) : nil)
     }
 
     /// An app bundle's `Uninstall…`. Before the names are in every bundle has it, and the Applications sheet answers; after, only a listed

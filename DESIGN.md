@@ -789,7 +789,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,
   which the tool's sheet holds. A 1x tile falls back to the count alone (`41,203 checked`; from 100,000 on `1.3M checked`,
   inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
-  scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred).
+  scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred),
+  except where the earlier list comes back, which keeps its total with its own date (D280, D291).
+- A tool that cleans, moves or puts back reads the same way (spec D290, behind `runningStates`): its dimmed last figure over
+  `Cleaning · 3 of 12`, with the 4 pt white bar the full width of the tile where the total is known, and the words alone where it is not.
+  The Disk tile does so while it measures, its live figure undimmed. The click opens the sheet, which holds Stop (scene `board-running`).
 - A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the tools,
   Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
   `Show why`.
@@ -911,7 +915,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
-  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
+  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
+  (spec D291, behind `runningStates`), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
   the five largest, then `Show N more`, one open at a time while their project stays open (D270). Their ticks share the folders' column under its symbol.

@@ -84,8 +84,8 @@ enum SceneSurface: Equatable {
         (.view("BoardSessionPopoverView"), ["board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
-        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
-                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
+        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-running", "board-ready", "board-freed",
+                                "board-worst", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardEverythingButton"), ["board-everything-button"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
@@ -109,6 +109,7 @@ enum SceneSurface: Equatable {
         (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
+                                             "board-large-files-rescanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
                                              "board-large-files-from-disk", "board-large-files-emptied"]),
         (.view("BoardLargeFilesLeftOutView"), ["board-large-files-left-out"]),

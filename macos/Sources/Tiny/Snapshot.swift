@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
              boardFlight = "board-flight"
@@ -95,7 +96,8 @@ extension Main {
              boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
-             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
+             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesRescanning = "board-large-files-rescanning",
+             boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
              boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesEmptied = "board-large-files-emptied",
              boardLargeFilesLeftOut = "board-large-files-left-out",
