@@ -2,15 +2,6 @@ import Foundation
 import Observation
 import TinyEngine
 
-/// Whether a review also lists the folders an app keeps under its own name, and says after the run what was left (spec
-/// 2026-12-22-uninstall-leftovers-by-name): on in development and canary builds, where the Develop menu turns it off and on; off in
-/// a release until the owner says it is on.
-enum NamedLeftoversSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.namedLeftovers) }
-}
-
 /// The uninstall calls the Apps screen needs; `Engine` in the app, a fake in checks.
 protocol UninstallEngine: Sendable {
     func uninstallListApps() async throws -> [FfiInstalledApp]
@@ -303,10 +294,10 @@ final class UninstallState {
         if !keepingMessage { setMessage(nil) }
         previewRequest = request
         previewLoading = true
-        let engine = engine, byName = NamedLeftoversSwitch.isOn
+        let engine = engine
         return Task {
             do {
-                let result = try await engine.uninstallPreview(app.appId, byName: byName, homebrew: true)
+                let result = try await engine.uninstallPreview(app.appId, byName: true, homebrew: true)
                 guard previewRequest == request, phase == .reviewing else { return }
                 previewRequest = nil
                 previewLoading = false
@@ -564,8 +555,7 @@ struct UninstallPayoff: Equatable, Identifiable {
     /// `nil` when the result could not be confirmed; then there is no moved amount.
     let report: FfiUninstallReport?
     let figures: HeroFigures.Uninstall?
-    /// The person's data in the review that was not asked to move: unticked, or held by an Always keep rule. Empty while
-    /// `NamedLeftoversSwitch` is off, and `leftBytes` is then 0.
+    /// The person's data in the review that was not asked to move: unticked, or held by an Always keep rule.
     let left: [Left]
     /// The person's data that is still on the Mac: `left`, and what was asked to move, did not, and is still in its place.
     let leftBytes: UInt64
@@ -590,7 +580,7 @@ struct UninstallPayoff: Equatable, Identifiable {
         figures = report.map { HeroFigures.Uninstall($0, items: items, chosen: ids) }
         let unselected = items.filter { !ids.contains($0.itemId) }
         unselectedCount = unselected.count
-        let data = NamedLeftoversSwitch.isOn ? items.filter(\.ownership.isPersonsData) : []
+        let data = items.filter(\.ownership.isPersonsData)
         left = data.filter { !ids.contains($0.itemId) }.map {
             Left(path: $0.path, sizeBytes: $0.sizeBytes, status: $0.heldBy.map(CleanCopy.protectionPill) ?? "Not selected")
         }

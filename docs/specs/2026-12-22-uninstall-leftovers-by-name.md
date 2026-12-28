@@ -125,8 +125,9 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 
 ## Status
 
-- Next: Build order step 4 (Homebrew's record), in its own pull request. Then the owner looks at the review in the real window and
-  says whether the switch `namedLeftovers` is on for release; the cut-over deletes the switch.
+- On for release: the owner chose it for the release after 0.17 on 2026-12-26, on condition that the review is
+  checked on a real Mac before the merge. The cut-over deletes the switch `namedLeftovers`: every review looks by name.
+- Next: Build order step 4 (Homebrew's record), in its own pull request.
 - Issues: this spec → MXR-251. Steps 1 to 3 → MXR-253. Step 4 → MXR-254.
 - Checkout / branch / PR: steps 1 to 3 on `feat/uninstall-leftovers-by-name`, see the PR.
 - Checks run (2026-12-22): AC1, AC2, AC4, AC8 and AC3's command half by the Rust tests and checks, the app build included; AC7 with

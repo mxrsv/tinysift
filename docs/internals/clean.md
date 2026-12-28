@@ -844,9 +844,8 @@ or under an O5 doubt. The desktop also holds it when a folder of apps could not 
 (`claims_known`), and refuses the run with `ClaimsUnknown` when that is found only then. A run with a
 selected named folder that a running program uses (its executable, working folder or an open file, as
 Clean asks) is refused with `FolderInUse` before the bundle moves, and the folder is skipped if a
-program starts using it after that. A command-line tool that uses the same name is not visible to core. The app
-asks for `by_name` only while [`NamedLeftoversSwitch`](../../macos/Sources/Tiny/UninstallState.swift)
-is on, so a release build does not look.
+program starts using it after that. A command-line tool that uses the same name is not visible to core. Every review
+of [the app](../../macos/Sources/Tiny/UninstallState.swift) asks for `by_name`.
 
 **The app's other entries and its parts.** With `by_name`, [`family.rs`](../../crates/tiny-core/src/uninstall/family.rs) also looks for the
 app's own identifier in the places the exact rule leaves out, which are its data like the rest, and for identifiers that extend it
