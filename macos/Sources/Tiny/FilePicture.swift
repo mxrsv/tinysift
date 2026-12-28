@@ -1,6 +1,6 @@
 import Foundation
 
-// What a file's row leads with on a board sheet (spec 2026-12-13-widget-board, D321), as macOS's own Storage list shows it: a photo, a
+// What a file's row leads with on a board sheet (spec 2026-12-13-widget-board, D332), as macOS's own Storage list shows it: a photo, a
 // video or a PDF is its own Quick Look picture, whole and in its own shape; every other file is the icon Finder shows for it.
 //
 // Logic only; `FilePictureView` draws it.

@@ -3,7 +3,7 @@ import SwiftUI
 // Look v2's recognition slot for a Large Files row (LV-L7, V29, V30; BM5), Look v2 mock
 // `lgPic`, `.lgpic`, `lgSys`. Every row has the same slot,
 // 36 pt high, its picture starting at the same left edge (the pick cell, then the slot, then the name): a video its frame with its length,
-// an installer the icon of the app it installs, a photo or a PDF itself (`FilePicture`, D321), every other file or folder the icon the system draws for it (`NSWorkspace.icon(forFile:)`
+// an installer the icon of the app it installs, a photo or a PDF itself (`FilePicture`, D332), every other file or folder the icon the system draws for it (`NSWorkspace.icon(forFile:)`
 // through `ItemIcon`'s `.file`), so a folder looks as it does in Finder. A row an app owns (group 5) keeps that app as a small mark.
 // The slot takes the row's `ListIcon` as the engine gives it (RW1); only the drawing is look v2's.
 //
@@ -58,7 +58,7 @@ struct LookRecognitionSlot: View {
         }
     }
 
-    /// LV-L7's rule as D321 amends it: a video's frame stays a frame, and a photo or a PDF shows itself too; anything else is the system's
+    /// LV-L7's rule as D332 amends it: a video's frame stays a frame, and a photo or a PDF shows itself too; anything else is the system's
     /// icon for its path, so no row draws a kind glyph the system icon already says.
     static func picture(of icon: ListIcon) -> Picture {
         guard let first = icon.sources.first else { return .none }
