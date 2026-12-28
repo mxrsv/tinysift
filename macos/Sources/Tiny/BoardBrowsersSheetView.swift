@@ -157,7 +157,7 @@ struct BoardBrowsersSheetView: View {
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
         if let freed { freed }
         if let result { resultLine(result) }
-        if case .failed(let message) = browsers.phase {
+        if let message = browsers.scanFailure {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
         let ids = page.profiles.map { Self.rowID($0.key) }

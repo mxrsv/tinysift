@@ -141,7 +141,7 @@ import TinyEngine
         @MainActor static func of(_ files: LargeFilesState, finder: PermissionObservation) -> Result? {
             // A new scan ends the last move's line; Stop brings it back.
             if files.isScanning { return nil }
-            if RunningStatesSwitch.isOn, files.holdsActionGuard, files.moving == nil {
+            if files.holdsActionGuard, files.moving == nil {
                 return Result(mark: .running, title: BoardRun.puttingBack.caption, detail: nil, undoHelp: nil, actions: [], dismissable: false)
             }
             guard let toast = LargeFilesToast.of(files, finder: finder) else { return nil }
@@ -156,7 +156,7 @@ import TinyEngine
             var actions: [Action] = []
             if files.canUndo { actions.append(.undo) }
             if let move = files.lastMove, move.moved > 0 {
-                actions.append(toast.finderOff ? .openAutomation : .emptyTrash(enabled: !files.isWorking && files.moveBlockedReason == nil))
+                actions.append(toast.finderOff ? .openAutomation : .emptyTrash(enabled: !files.isBusy && files.moveBlockedReason == nil))
             }
             let undoLine = toast.detail == LargeFilesToast.undoLine
             // Scan Again stays on while Undo stands, as on Browsers, so the line says what it costs (detail review 2026-12-19).

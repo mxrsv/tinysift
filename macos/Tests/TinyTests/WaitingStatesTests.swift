@@ -17,6 +17,7 @@ import TinyEngine
         try await theFeaturesOwnCleanUsesTheQueuedScanUp()
         try await aQueuedScanWaitsForAConfirmationOnItsWay()
         try await onlyTheScanStarts()
+        try await aQueuedScanWaitsForAStoppedOne()
         try await aQueuedScanOpensNoSheet()
         try await theFirstScansQuestionComesBeforeTheQueueInTheSheet()
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
@@ -25,7 +26,7 @@ import TinyEngine
         WaitingStatesSwitch.override = false
         try await withTheSwitchOffNothingChanges()
         try await turningTheSwitchOffEmptiesTheQueue()
-        print("PASS: 17 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, the switch)")
+        print("PASS: 18 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a stopped scan core still ends, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, the switch)")
     }
 
     private struct Rig {
@@ -358,6 +359,22 @@ import TinyEngine
         try await Task.sleep(for: .milliseconds(20))
         let removed = await rig.clean.executed, moved = await rig.largeFiles.moveRequests, updates = await rig.cask.executeCount
         try check(removed.isEmpty && moved.isEmpty && updates == 1, "no Clean, move or update starts from the queue")
+    }
+
+    /// D291: core still ends a scan Stop was pressed on, so the queued scan waits for it and is not dropped as already started.
+    private static func aQueuedScanWaitsForAStoppedOne() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let state = rig.state
+        await state.largeFiles.scan()?.value
+        let stopped = state.largeFiles.scan()
+        state.largeFiles.cancel()
+        try check(state.largeFiles.isEndingScan, "core still ends the stopped scan")
+        state.queueScan(.largeFiles)
+        try check(state.queuedScans == [.largeFiles], "the queued scan waits for it")
+        await stopped?.value
+        try await waitFor("the queued scan") { await rig.largeFiles.scanRoots.count == 3 && !state.largeFiles.isBusy }
+        try check(state.queuedScans.isEmpty && state.largeFiles.phase == .found, "it runs once the stopped one has ended")
     }
 
     /// AC7.

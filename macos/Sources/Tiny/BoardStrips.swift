@@ -320,7 +320,7 @@ struct BoardTools: Equatable {
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
                 if var tile = docker.map({ Self.docker($0, app: dockerApp) }) {
-                    tile.barLane = RunningStatesSwitch.isOn
+                    tile.barLane = true
                     if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
                     tiles.append(tile)
                 }
@@ -392,7 +392,7 @@ struct BoardTools: Equatable {
                     tile.caption = Self.notScannedYet
                 }
             }
-            tile.barLane = RunningStatesSwitch.isOn
+            tile.barLane = true
             if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
             tiles.append(tile)
         }

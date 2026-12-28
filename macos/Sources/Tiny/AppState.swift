@@ -789,9 +789,9 @@ final class AppState {
         if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
-        if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
+        if largeFiles.holdsSlot || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
-        if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
+        if duplicates.holdsSlot || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         if docker.isScanning { scans.append(.docker) }

@@ -357,8 +357,6 @@ import TinyEngine
         try check(listed[0].uninstall == BoardDiskSheet.Uninstall(ask: BoardUninstallAsk(path: "/Applications/Cursor.app", name: "Cursor"), held: nil),
                   "a listed app: \(String(describing: listed[0].uninstall))")
         read.measuring = true
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let kept = try rows(.applications)
         try check(kept.count == listed.count && kept.allSatisfy { $0.uninstall == nil }, "a list kept while the disk is measured again is only to look at (D291)")
         read.measuring = false
@@ -406,7 +404,7 @@ import TinyEngine
 
     /// While measuring the walk's count shows, the button is Stop, and the sheet stays at the disk.
     private static func measuringShowsTheWalkAndKeepsNoLevel() throws {
-        var measuring = inputs()
+        var measuring = inputs(report: nil)
         measuring.measuring = true
         measuring.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
@@ -423,8 +421,6 @@ import TinyEngine
 
     /// D291: Measure Again keeps the last measurement on the sheet, dated, with the walk's line and bar over it.
     private static func measuringAgainKeepsTheMeasurement() throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         var again = inputs()
         let settled = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
         again.measuring = true

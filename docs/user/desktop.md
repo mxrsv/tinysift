@@ -274,7 +274,7 @@ only with Full Disk Access, and without it nothing can be moved. An app on a dri
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
-In development and canary builds only, a tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
+A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
 **Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
 is off by then, its sheet says so instead ([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
