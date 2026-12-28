@@ -8,13 +8,13 @@
 //!   `--include-destructive` adds Destructive.
 
 use crate::error::Result;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
-use super::fs_safe::dir_size_checked;
+use super::fs_safe::{dir_size_checked, PathFingerprint};
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
@@ -33,6 +33,44 @@ pub struct CategoryGroup {
     pub risk: RiskLevel,
     pub items: Vec<CleanItem>,
     pub total_size: u64,
+    /// What the scan saw of the items on disk. Execution checks each path
+    /// against it, so a group without it removes no path.
+    #[serde(skip)]
+    pub seen: SeenAtScan,
+}
+
+/// What a scan saw of one category's items on disk, compared again right
+/// before each is removed.
+#[derive(Debug, Clone, Default)]
+pub struct SeenAtScan {
+    /// Each path as it was; a tool's placeholder and a path that could not
+    /// be read have none.
+    pub fingerprints: HashMap<PathBuf, PathFingerprint>,
+    /// Directories discovery listed or walked for the category.
+    pub roots: Vec<PathBuf>,
+}
+
+impl SeenAtScan {
+    /// Reads `items` now. `listing` also remembers when a folder's entries
+    /// changed (`PathFingerprint::of_listing`), for the Trash row.
+    pub fn of(items: &[CleanItem], roots: Vec<PathBuf>, listing: bool) -> Self {
+        let fingerprints = items
+            .iter()
+            .filter(|item| item.path.is_absolute())
+            .filter_map(|item| {
+                let meta = std::fs::symlink_metadata(&item.path).ok()?;
+                let fingerprint = match listing {
+                    true => PathFingerprint::of_listing(&meta),
+                    false => PathFingerprint::of(&meta),
+                };
+                Some((item.path.clone(), fingerprint))
+            })
+            .collect();
+        Self {
+            fingerprints,
+            roots,
+        }
+    }
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -282,7 +320,7 @@ fn cli_discovery(
         }
     }
     CliDiscovery {
-        report: legacy_report(checked),
+        report: legacy_report(checked, providers),
         diagnostics,
         failed: !failed_categories.is_empty(),
         failed_categories,
@@ -327,24 +365,32 @@ fn discover_inner(
     let providers = select_providers(opts);
     let probe = Lenient(checker);
     let ctx = ScanContext::new(None, &probe);
-    Ok(legacy_report(discover_checked(&providers, &ctx, progress)))
+    let checked = discover_checked(&providers, &ctx, progress);
+    Ok(legacy_report(checked, &providers))
 }
 
 /// Maps checked discovery to the CLI's report: unavailable, failed and
 /// empty categories are dropped, as the CLI showed nothing for them before.
-fn legacy_report(checked: CheckedDiscovery) -> DiscoveryReport {
+fn legacy_report(
+    checked: CheckedDiscovery,
+    providers: &[Box<dyn CleanProvider>],
+) -> DiscoveryReport {
     let mut report = DiscoveryReport {
         groups: Vec::new(),
         skipped_running: Vec::new(),
     };
     for category in checked.categories {
         match category.outcome {
-            CategoryOutcome::Found { items, .. } if !items.is_empty() => {
+            CategoryOutcome::Found { items, roots, .. } if !items.is_empty() => {
                 let items: Vec<CleanItem> = items.into_iter().map(|c| c.item).collect();
                 let total_size = items
                     .iter()
                     .fold(0u64, |sum, item| sum.saturating_add(item.size));
+                let listing = providers
+                    .iter()
+                    .any(|p| p.id() == category.id && p.desktop_empties_trash());
                 report.groups.push(CategoryGroup {
+                    seen: SeenAtScan::of(&items, roots, listing),
                     id: category.id,
                     label: category.label,
                     risk: category.risk,
