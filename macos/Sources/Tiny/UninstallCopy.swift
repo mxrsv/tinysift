@@ -28,9 +28,9 @@ enum UninstallCopy {
         }
     }
 
-    /// Why the app cannot be reviewed here (a system app, a Homebrew cask).
+    /// Why the app cannot be reviewed here (part of macOS, a Homebrew cask).
     static func blocked(_ reason: String) -> String {
-        if reason.contains("system app") { return "Part of macOS. TinySift never uninstalls it." }
+        if reason.contains("system app") { return "Part of macOS, can’t be removed." }
         if reason.contains("Homebrew") { return "Installed with Homebrew. Uninstall it with Homebrew so it stays in sync." }
         return sentence(reason.replacingOccurrences(of: " — refuse", with: ""))
     }

@@ -755,7 +755,7 @@ The CLI never runs `sudo`: `execute` refuses a `needs_admin` category with
 built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
-   display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
+   display, size, last-used days, and a `blocked_reason` for an app that is part of macOS or a Homebrew cask). It
    replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
    form for the Apps table: same records with size 0 and no last use, each with its architecture
    (`FfiNamedApp.kind`, `FfiAppKind`, from the executable's Mach-O header), holding the Apps scan
