@@ -167,7 +167,7 @@ final class ProjectsState {
 
     /// A scan ended with no list of its own while the last one stands: that one is back, and a failure says why on its line.
     private func keepList(failure: String? = nil) {
-        if let failure { problem = LargeFilesState.rescanFailed(failure) }
+        if let failure { problem = [problem, LargeFilesState.rescanFailed(failure)].compactMap { $0 }.joined(separator: " ") }
         keepsList = false
         phase = .ready
     }
@@ -217,19 +217,24 @@ final class ProjectsState {
         let listing = open()
         return Task {
             await task.value
-            guard generation == mine else { return }
-            // Clean stays ready on its earlier discovery after a Stop or a failure, so those come first: grouping that discovery again would
-            // read git after Stop, date the earlier list as new and put the start ticks over the person's.
-            if clean.scanCancelled {
-                // The person's Stop is not a failure: the page goes back to what it showed before.
-                if scannedAt == nil { phase = .idle } else { keepList() }
-            } else if clean.phase == .ready, !clean.scanFailed {
-                await group(generation: mine)
-            } else {
-                let failure = clean.scanFailure ?? clean.error?.message ?? CleanCopy.scanStoppedMessage
-                if projects.isEmpty { phase = .failed(failure) } else { keepList(failure: failure) }
-            }
+            await finishScan(generation: mine)
             await listing?.value
+        }
+    }
+
+    /// The Clean half of scan `mine` has ended: its folders are grouped, or the list from before it comes back.
+    private func finishScan(generation mine: Int) async {
+        guard generation == mine else { return }
+        // Clean stays ready on its earlier discovery after a Stop or a failure, so those come first: grouping that discovery again would
+        // read git after Stop, date the earlier list as new and put the start ticks over the person's.
+        if clean.scanCancelled {
+            // The person's Stop is not a failure: the page goes back to what it showed before.
+            if scannedAt == nil { phase = .idle } else { keepList() }
+        } else if clean.phase == .ready, !clean.scanFailed {
+            await group(generation: mine)
+        } else {
+            let failure = clean.scanFailure ?? clean.error?.message ?? CleanCopy.scanStoppedMessage
+            if projects.isEmpty { phase = .failed(failure) } else { keepList(failure: failure) }
         }
     }
 
@@ -551,10 +556,10 @@ final class ProjectsState {
             if clean.error?.needsRescan == true, let task = clean.scan(categoryIDs: Self.categoryIDs, keepingFeedback: true) {
                 generation += 1
                 let mine = generation
+                keepsList = !projects.isEmpty
                 phase = .scanning
                 await task.value
-                if generation == mine, clean.phase == .ready { await group(generation: mine) }
-                if generation == mine, phase == .scanning { phase = projects.isEmpty ? .idle : .ready }
+                await finishScan(generation: mine)
             }
             await open()?.value
         }

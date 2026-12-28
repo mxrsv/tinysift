@@ -1252,5 +1252,6 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 - 2026-12-26: D290 and D291 built on `claude/running-states` behind `runningStates`: `BoardRunning.swift`, `BoardToolRescan`; scenes
   `board-running` and `board-large-files-rescanning`. Native checks: not run. Real window not checked.
 - 2026-12-27: D290 and D291 on for release: `DevFlag.runningStates` and `RunningStatesSwitch` are gone with what they replaced. A write
-  elsewhere now waits until core has ended a stopped Large Files or Duplicates scan (`holdsSlot`), and `Left out of this list` stays open
-  while a scan runs over the list. Real window not checked.
+  elsewhere now waits until core has ended a stopped Large Files or Duplicates rescan (`holdsSlot`), and `Left out of this list` stays open
+  while a scan runs over the list. Browsers keeps its earlier date when only its profile half ended whole, and Projects keeps its list when
+  the scan after a Clean that threw is stopped or fails. Native checks: not run. Real window not checked.

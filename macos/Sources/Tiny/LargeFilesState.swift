@@ -267,7 +267,7 @@ final class LargeFilesState {
     /// The stopped scan core has not answered yet, by its generation, while the list from before it is back on the page.
     private var endingScan: Int?
     var isEndingScan: Bool { endingScan != nil }
-    /// Core holds its scan slot for this state: a scan runs, or a stopped one has not ended yet. A write elsewhere waits for it.
+    /// Core holds its scan slot for this state: a scan runs, or a stopped rescan has not ended yet. A write elsewhere waits for it.
     var holdsSlot: Bool { isScanning || isEndingScan }
     /// The scan core runs for this state now, stopped or not; it ends when core has answered.
     var scanInCore: Task<Void, Never>? { holdsSlot ? inFlight : nil }
