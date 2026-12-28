@@ -291,7 +291,7 @@ and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/T
 
 **Uninstall** in Applications opens a review of the app and what it keeps in `~/Library`. Folders found only by the app's name have a group of
 their own, **Under this app’s name**, and start unticked: look at one yourself in Finder before you tick it. The confirmation names
-each one you ticked. One that another app uses too is under **Shown, never moved**. The result line says how much of your data was left
+those you ticked, six at most, then how many more. One that another app uses too is under **Shown, never moved**. The result line says how much of your data was left
 ([rules](../internals/clean.md#the-desktops-checked-uninstall)).
 
 In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
