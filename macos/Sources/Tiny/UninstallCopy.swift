@@ -28,16 +28,57 @@ enum UninstallCopy {
         }
     }
 
-    /// Why the app cannot be reviewed here (part of macOS, a Homebrew cask).
+    /// Why the app cannot be reviewed here (part of macOS).
     static func blocked(_ reason: String) -> String {
         if reason.contains("system app") { return "Part of macOS, can’t be removed." }
-        if reason.contains("Homebrew") { return "Installed with Homebrew. Uninstall it with Homebrew so it stays in sync." }
         return sentence(reason.replacingOccurrences(of: " — refuse", with: ""))
     }
 
     /// Uninstall… asked to quit a running app first, and once that ended the review could not open (another scan, a list being read).
     static func reviewAfterQuitUnavailable(_ app: String) -> String {
         "The uninstall review for \(app) could not open now. Click Uninstall… again."
+    }
+
+    // MARK: Homebrew (D321)
+
+    static let withHomebrew = "With Homebrew"
+    static func installedWithHomebrew(_ token: String) -> String { "Installed with Homebrew as \(token)" }
+    static let homebrewReview = "Choose what moves to the Trash. TinySift then has Homebrew take the app off its list."
+    static func removingFromHomebrew(_ app: String) -> String { "Taking \(app) off Homebrew’s list…" }
+    static func homebrewSummary(_ app: String) -> String { "Take “\(app)” off Homebrew’s list" }
+
+    /// Why only Terminal removes this app, and the step. Nothing has moved.
+    static func homebrewRefusal(_ refusal: FfiHomebrewRefusal, app: String) -> (title: String, text: String) {
+        switch refusal {
+        case .needsPassword: ("Homebrew needs your password to remove \(app).", terminalStep)
+        case .moreThanTheApp: ("Homebrew removes more than the app for \(app).", terminalStep)
+        case .neededByAnother: ("Another Homebrew app needs \(app).", "Homebrew removes it only after that app.")
+        case .unreadable: ("TinySift can’t tell what Homebrew removes with \(app).", terminalStep)
+        }
+    }
+
+    private static let terminalStep = "Run the command in Terminal. Homebrew deletes the app without the Trash."
+
+    /// The result line while Homebrew's record is still there; nil once it is gone. `emptied`: the Trash was emptied since.
+    static func homebrewLeft(_ outcome: FfiHomebrewOutcome, app: String, emptied: Bool) -> (title: String, text: String)? {
+        switch outcome {
+        case .removed: nil
+        case .stillListed: ("Homebrew still lists \(app)", emptied ? "The app itself is gone." : "The app is in the Trash.")
+        case .appPresent: ("Homebrew still lists \(app)", "An app is in its place again, so TinySift did not run Homebrew.")
+        case .recordChanged: ("Homebrew still lists \(app)", "It might delete another copy of the app now, so TinySift did not run it.")
+        case .unsure: ("Homebrew still lists \(app)", "TinySift can’t tell what Homebrew would remove now, so it did not run it.")
+        }
+    }
+
+    /// Homebrew's own words, for the report.
+    static func homebrewSaid(_ outcome: FfiHomebrewOutcome) -> String {
+        guard case .stillListed(let detail) = outcome, !detail.isEmpty else { return "" }
+        return "\n" + detail
+    }
+
+    static func homebrewRetryFailed(_ app: String, _ error: any Error) -> String {
+        if case FfiError.Busy = error { return "Another operation is running. Try again when it finishes." }
+        return "TinySift could not ask Homebrew to take \(app) off its list. \(ActionCopy.describe(error))"
     }
 
     static func expired(after seconds: UInt64?) -> String {
@@ -327,8 +368,10 @@ enum UninstallCopy {
     /// The result line's words: what went and, once the app itself did, how much of the person's data is still here. A folder another app
     /// may own is not counted as theirs.
     /// `emptied`: the Trash was emptied since.
-    static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall, emptied: Bool = false) -> String {
+    static func movedLine(_ payoff: UninstallPayoff, figures: HeroFigures.Uninstall, emptied: Bool = false,
+                          offHomebrew: Bool = false) -> String {
         let moved = "\(CleanCopy.bytes(figures.movedBytes)) moved\(emptied ? " · the Trash was emptied" : " to the Trash")"
+            + (offHomebrew ? " · removed from Homebrew" : "")
         guard figures.appMoved, payoff.leftBytes > 0 else { return moved }
         return "\(moved) · \(CleanCopy.bytes(payoff.leftBytes)) of its data left"
     }
