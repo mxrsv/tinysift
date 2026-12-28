@@ -28,6 +28,8 @@ enum BoardTarget: Equatable, Sendable {
     case popover(BoardPopoverKind)
     /// The disk's sheet (D31): the Disk tile and the disk chip.
     case diskSheet
+    /// The Applications sheet on its Leftovers list.
+    case leftovers
     /// The Trash tile's Empty Trash: its confirmation first (D275).
     case emptyTrash
     /// The Full Disk Access guide, from a Trash tile macOS refuses (D274).
@@ -95,7 +97,7 @@ struct BoardClean: Equatable {
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
          heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
-        var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .wide,
+        var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: BoardLayout.smartCleanWidth,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
         smart.barLane = true
@@ -276,8 +278,10 @@ struct BoardClean: Equatable {
     static let inTheTrash = "in the Trash"
     static let smartCleanID = "smart-clean"
 
-    /// CLEAN's strip (D295): Smart Clean, then every tool with a scan of its own.
-    static func strip(smart: BoardTileContent, tools: [BoardTileContent]) -> [BoardTileContent] { [smart] + tools }
+    /// CLEAN's strip (D295): Smart Clean, then every tool with a scan of its own; with the tabs Projects alone, the others in TOOLS (D310).
+    static func strip(smart: BoardTileContent, tools: [BoardTileContent]) -> [BoardTileContent] {
+        [smart] + (BoardTabsSwitch.isOn ? tools.filter(BoardTools.standsInClean) : tools)
+    }
 
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
     static let reviewAndClean = "Review and clean"
@@ -294,6 +298,12 @@ struct BoardClean: Equatable {
 /// age joins the caption (D47).
 struct BoardTools: Equatable {
     var tiles: [BoardTileContent]
+
+    /// The Clean tab's strip under CLEAN (D310), and the one tool that stays beside Smart Clean.
+    static let label = "Tools"
+    static func standsInClean(_ tile: BoardTileContent) -> Bool { tile.id == AppState.Screen.projects.rawValue }
+    /// TOOLS' strip; empty on the one board, whose CLEAN holds every tool.
+    static func strip(_ tools: [BoardTileContent]) -> [BoardTileContent] { BoardTabsSwitch.isOn ? tools.filter { !standsInClean($0) } : [] }
 
     /// One scan-backed page's standing: its live phase, the total kept with its finish time, and while it scans the entries its scan has
     /// checked so far (Large Files, Duplicates; nil for a scan that reports no count, or before its first).
@@ -459,8 +469,12 @@ struct BoardTools: Equatable {
 /// The APPS strip (D13): Applications 2x with the installed count and Homebrew's updates, Login Items 1x with the items turned on.
 struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
+    /// MANAGE's, on the Apps tab (D310); empty on the one board.
+    let manage: [BoardTileContent]
 
     static let label = "Apps"
+    static let applicationsID = "applications"
+    static let manageLabel = "Manage"
     /// The Applications tile's caption when an app's name does not fit.
     static let updating = "Updating…"
     static let installing = "Installing…"
@@ -478,11 +492,18 @@ struct BoardApps: Equatable {
         var short = BoardApps.updating
     }
 
+    /// Homebrew's outdated list, as the Updates tile says it.
+    enum Updates: Equatable {
+        case reading, failed, noHomebrew, count(Int)
+    }
+
     /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
     /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
-    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil) {
+    /// `outdated` is the same list for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false) {
+        let tabs = BoardTabsSwitch.isOn
         let apps = AppState.Screen.apps
-        var applications = BoardTileContent(id: "applications", label: apps.title, glyph: .symbol(apps.icon), width: .two,
+        var applications = BoardTileContent(id: Self.applicationsID, label: apps.title, glyph: .symbol(apps.icon), width: .two,
                                             state: .warming, target: .screen(.apps))
         switch installed {
         case .reading: break
@@ -493,8 +514,17 @@ struct BoardApps: Equatable {
         case .count(let count):
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
-            applications.caption = updates.map { $0 > 0 ? "\(noun) · \($0) \($0 == 1 ? "update" : "updates")" : noun } ?? noun
+            let waiting = updates.flatMap { $0 > 0 ? "\($0) \($0 == 1 ? "update" : "updates")" : nil }
+            if tabs {
+                // D311: the figure says what it counts, and the caption only what it adds.
+                applications.state = .value("\(count) \(noun)")
+                applications.caption = waiting
+            } else {
+                applications.caption = waiting.map { "\(noun) · \($0)" } ?? noun
+            }
         }
+        // A run's bar comes and goes: the strip keeps its room, so no value moves.
+        applications.barLane = tabs
         if let run {
             if let count = run.count { applications.state = .value(count) }
             applications.caption = run.caption
@@ -517,9 +547,39 @@ struct BoardApps: Equatable {
             items.state = .value("\(count)")
             // The sheet's words (D242): the figure counts background items too, so it is not only what opens at login.
             items.caption = LoginItemsCopy.itemsOn(count)
+            if tabs {
+                items.state = .value("\(count) \(BoardFigure.on)")
+                items.caption = nil
+            }
         }
-        tiles = [applications, items]
+        tiles = tabs ? [applications, Self.updatesTile(outdated), items] : [applications, items]
+        manage = tabs && leftovers ? [Self.leftoversTile] : []
     }
+
+    /// The updates Homebrew has ready, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
+    private static func updatesTile(_ outdated: Updates) -> BoardTileContent {
+        var tile = BoardTileContent(id: "updates", label: "Updates", glyph: .symbol("arrow.down.circle"), width: .one, state: .warming,
+                                    target: .screen(.apps))
+        switch outdated {
+        case .reading: break
+        case .failed: tile.state = .unavailable
+        case .noHomebrew: tile.state = .notInstalled(noHomebrew)
+        case .count(0): tile.state = .value(upToDate)
+        case .count(let count): tile.state = .value("\(count) \(BoardFigure.ready)")
+        }
+        return tile
+    }
+
+    static let upToDate = "Up to date"
+    static let noHomebrew = "Homebrew isn’t on this Mac"
+
+    /// A door: the sheet forgets its list when it closes, so there is never a figure to show.
+    private static let leftoversTile: BoardTileContent = {
+        var tile = BoardTileContent(id: "leftovers", label: "Leftovers", glyph: .symbol("shippingbox"), width: .one, state: .neverScanned,
+                                    target: .leftovers)
+        tile.caption = "of removed apps"
+        return tile
+    }()
 }
 
 // MARK: AGENTS
@@ -612,6 +672,11 @@ struct BoardAgents: Equatable {
     }
 
     init(limits: [Limit], sessions: [Session]) {
+        guard !BoardTabsSwitch.isOn else {
+            // ACTIVITY has the sessions (`BoardMonitor.sessions`), and the strip goes when no tool has a limit.
+            tiles = Self.limitTiles(limits, tab: false)
+            return
+        }
         let tiles = Self.limitTiles(limits, tab: false) + (sessions.isEmpty ? [] : [Self.sessionsTile(sessions)])
         self.tiles = tiles.isEmpty ? [Self.none] : tiles
     }

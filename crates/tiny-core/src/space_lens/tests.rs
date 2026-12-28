@@ -232,11 +232,14 @@ fn shared_for<'a>(
     root_dev: u64,
     counter: &'a AtomicU64,
     links: &'a Mutex<HashSet<(u64, u64)>>,
+    families: &'a Mutex<HashSet<(u64, u64)>>,
 ) -> Shared<'a> {
     Shared {
         counter,
         cancel: None,
         links,
+        families,
+        sharing: sharing_of,
         root,
         root_dev,
         max_depth: MAX_DEPTH,
@@ -246,8 +249,9 @@ fn shared_for<'a>(
 #[test]
 fn vanished_entries_are_ignored_but_other_errors_are_lower_bounds() {
     let dir = temp();
-    let (counter, links) = (AtomicU64::new(0), Mutex::new(HashSet::new()));
-    let mut walker = Walker::new(shared_for(dir.path(), 0, &counter, &links));
+    let counter = AtomicU64::new(0);
+    let (links, families) = (Mutex::new(HashSet::new()), Mutex::new(HashSet::new()));
+    let mut walker = Walker::new(shared_for(dir.path(), 0, &counter, &links, &families));
     let gone = dir.path().join("gone");
     assert!(
         matches!(walker.walk(&gone, 0), Visit::Ignored),
@@ -294,9 +298,16 @@ fn other_volume_directories_are_counted_not_entered_or_unreadable() {
     fs::create_dir(dir.path().join("mnt")).unwrap();
     fs::write(dir.path().join("mnt/f"), b"abc").unwrap();
     let real_dev = device(&fs::symlink_metadata(dir.path()).unwrap());
-    let (counter, links) = (AtomicU64::new(0), Mutex::new(HashSet::new()));
+    let counter = AtomicU64::new(0);
+    let (links, families) = (Mutex::new(HashSet::new()), Mutex::new(HashSet::new()));
     // A different root device makes every directory look like a foreign mount.
-    let mut walker = Walker::new(shared_for(dir.path(), real_dev ^ 1, &counter, &links));
+    let mut walker = Walker::new(shared_for(
+        dir.path(),
+        real_dev ^ 1,
+        &counter,
+        &links,
+        &families,
+    ));
     assert!(matches!(
         walker.walk(&dir.path().join("mnt"), 0),
         Visit::Ignored
@@ -385,11 +396,12 @@ fn cancelled_directory_iterator_is_not_drained() {
         fs::write(dir.path().join(format!("f{i}")), b"x").unwrap();
     }
     let meta = fs::symlink_metadata(dir.path()).unwrap();
-    let (counter, links) = (AtomicU64::new(0), Mutex::new(HashSet::new()));
+    let counter = AtomicU64::new(0);
+    let (links, families) = (Mutex::new(HashSet::new()), Mutex::new(HashSet::new()));
     let flag = AtomicBool::new(false);
     let mut walker = Walker::new(Shared {
         cancel: Some(&flag),
-        ..shared_for(dir.path(), device(&meta), &counter, &links)
+        ..shared_for(dir.path(), device(&meta), &counter, &links, &families)
     });
     let consumed = AtomicU64::new(0);
     let entries = fs::read_dir(dir.path()).unwrap().inspect(|_| {
@@ -477,4 +489,100 @@ fn pool_width_does_not_change_the_report() {
             assert_eq!(comparable(&wide), comparable(&single), "{threads} threads");
         }
     }
+}
+
+/// How the files the clone tests make share their blocks, told by name as an APFS volume would.
+fn sharing_by_name(path: &Path) -> Sharing {
+    match path.file_name().unwrap().to_str().unwrap() {
+        name if name.starts_with("clone") => Sharing::Clone { id: 7, members: 9 },
+        name if name.starts_with("other") => Sharing::Clone { id: 8, members: 2 },
+        name if name.starts_with("edited") => Sharing::Partial { private: 4096 },
+        name if name.starts_with("alone") => Sharing::Unshared,
+        _ => Sharing::Unknown,
+    }
+}
+
+#[test]
+fn a_clone_family_counts_once_across_parallel_branches() {
+    let dir = temp();
+    // `x/y` is deep enough for the walk that keeps no nodes.
+    for branch in ["a", "b", "c/x/y"] {
+        fs::create_dir_all(dir.path().join(branch)).unwrap();
+        fs::write(dir.path().join(branch).join("clone"), vec![1u8; 100_000]).unwrap();
+    }
+    fs::write(dir.path().join("a/other"), vec![1u8; 50_000]).unwrap();
+    fs::write(dir.path().join("b/alone"), vec![1u8; 20_000]).unwrap();
+    fs::write(dir.path().join("b/unknown"), vec![1u8; 20_000]).unwrap();
+    let counted =
+        on_disk(&["a/clone", "a/other", "b/alone", "b/unknown"].map(|f| dir.path().join(f)));
+    // Which branch gets the family's bytes is not deterministic, so only the root total is asserted.
+    for _ in 0..20 {
+        let result = scan_sharing(
+            dir.path(),
+            None,
+            None,
+            MAX_DEPTH,
+            WALK_THREADS,
+            sharing_by_name,
+        )
+        .unwrap();
+        assert_eq!(result.root.bytes, counted);
+        assert_eq!(result.files_scanned, 6, "a clone is a file of its own");
+        assert!(!result.incomplete);
+    }
+}
+
+#[test]
+fn a_counted_clone_stays_listed_at_zero() {
+    let dir = temp();
+    for name in ["clone1", "clone2"] {
+        fs::write(dir.path().join(name), vec![1u8; 100_000]).unwrap();
+    }
+    let result = scan_sharing(dir.path(), None, None, MAX_DEPTH, 1, sharing_by_name).unwrap();
+    let sizes: Vec<u64> = result.root.children.iter().map(|c| c.bytes).collect();
+    assert_eq!(sizes, [on_disk(&[dir.path().join("clone1")]), 0]);
+}
+
+#[test]
+fn a_partly_shared_file_counts_what_is_its_own() {
+    let dir = temp();
+    let deep = dir.path().join("a/b/c");
+    fs::create_dir_all(&deep).unwrap();
+    for folder in [dir.path(), &deep] {
+        fs::write(folder.join("edited"), vec![1u8; 100_000]).unwrap();
+    }
+    let result = scan_sharing(dir.path(), None, None, MAX_DEPTH, 1, sharing_by_name).unwrap();
+    assert_eq!(result.root.bytes, 2 * 4096);
+}
+
+#[test]
+fn a_hard_linked_clone_counts_once_with_its_family() {
+    let dir = temp();
+    fs::write(dir.path().join("clone1"), vec![1u8; 100_000]).unwrap();
+    fs::hard_link(dir.path().join("clone1"), dir.path().join("clone-link")).unwrap();
+    fs::write(dir.path().join("clone2"), vec![1u8; 100_000]).unwrap();
+    let result = scan_sharing(dir.path(), None, None, MAX_DEPTH, 1, sharing_by_name).unwrap();
+    assert_eq!(result.root.bytes, on_disk(&[dir.path().join("clone1")]));
+}
+
+/// The bug as it was seen: Chrome keeps clones of its own app under `/private/var/folders`, and opening that folder counted each.
+#[cfg(target_os = "macos")]
+#[test]
+fn real_apfs_clones_count_once() {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let dir = temp();
+    let original = dir.path().join("original");
+    fs::write(&original, vec![7u8; 1_000_000]).unwrap();
+    let c = |path: &Path| CString::new(path.as_os_str().as_bytes()).unwrap();
+    for name in ["copy1", "copy2"] {
+        // SAFETY: both paths are NUL-terminated.
+        if unsafe { libc::clonefile(c(&original).as_ptr(), c(&dir.path().join(name)).as_ptr(), 0) }
+            != 0
+        {
+            return; // Not APFS: files share nothing there.
+        }
+    }
+    let result = scan(dir.path(), None, None).unwrap();
+    assert_eq!(result.root.bytes, on_disk(&[original]));
+    assert_eq!(result.files_scanned, 3);
 }
