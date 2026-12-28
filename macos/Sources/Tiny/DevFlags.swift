@@ -36,12 +36,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case runningStates = "TinyDevRunningStates"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
-    /// The way from a group of the Startup disk sheet to the tool that cleans it (`DiskToolsSwitch`).
-    case diskTools = "TinyDevDiskTools"
-    /// Search by everyday words, over installed apps and over Settings (`SearchWordsSwitch`).
-    case searchWords = "TinyDevSearchWords"
-    /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
-    case scanEverything = "TinyDevScanEverything"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
     /// The Smart Clean sheet's next step after a clean (`SmartCleanNextStepSwitch`).
@@ -67,9 +61,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .runningStates: "Running Work on Tiles and Lists"
         case .smartCleanScanList: "Smart Clean Scan List"
-        case .diskTools: "Tools on the Disk Sheet"
-        case .searchWords: "Search by Everyday Words"
-        case .scanEverything: "Scan Everything"
         case .foundFill: "Tile Blue by Size Found"
         case .cleanNextStep: "Next Step After a Clean"
         }

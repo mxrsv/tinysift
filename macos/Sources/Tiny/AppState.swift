@@ -878,8 +878,6 @@ final class AppState {
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
         case .everything:
-            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
-            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
             // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
             if boardSheet == nil {
                 boardTrail = []

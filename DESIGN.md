@@ -637,7 +637,7 @@ they become app-wide at cut-over is an open question in the spec.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
   whose menu holds Edit Board, Search (⌘K) and Show Welcome.
-- Behind `DevFlag.searchWords` (off for release), a search row is two lines: its name, and its detail under it in `caption`, which for a page
+- A search row is two lines: its name, and its detail under it in `caption`, which for a page
   is one line on what it is for. The bar names ↵ by where it goes (`Open Applications`, `Show in Applications`, `Open Settings`), and
   shows Actions only when there is more than that (owner, 2026-12-26, spec D284; scenes `search-words`, `search-installed`, `search-setting`).
 - Monochrome white on near-black; colour appears only on live data.
@@ -881,7 +881,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
-  Behind `DiskToolsSwitch` (spec D300) a group's level has one line between the crumb and the list: what to do in `value`, a quiet
+  A group's level has one line between the crumb and the list (spec D300): what to do in `value`, a quiet
   `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
   on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
   `board-disk-group`, `board-disk-macos`).
@@ -973,7 +973,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
-- **Scan Everything** (spec D285 to D288; `ScanEverythingSwitch`, development and canary builds until it is on for release; scenes `board-everything*`): the
+- **Scan Everything** (spec D285 to D288; scenes `board-everything*`): the
   top bar's one blue button, gray once pressed. Its sheet lists the five tools as 52 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
   (white when the person ticked some of it or some may not come back by itself) with the

@@ -5,19 +5,10 @@ import Observation
 // to the tools and `BoardEverythingSheetView` draws it. It reads and scans; nothing here cleans, ticks or moves anything.
 //
 // Public API
-//   ScanEverythingSwitch   on in development and canary builds only
 //   ScanEverythingTool     the five tools, in the order they run
 //   ScanEverythingState    runs their scans one after the other, with Stop
 //   ScanEverythingTotals   what they found, a path two of them list counted once
 //   BoardEverythingSheet   every word the sheet shows
-
-/// Whether the board offers `Scan Everything`: on in development and canary builds, where the Develop menu turns it off and on; off in a
-/// release until the owner says it is on. Checks set `override`.
-enum ScanEverythingSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.scanEverything) }
-}
 
 /// The tools one press scans, in the order they run and in the order a shared path is counted: the first one that lists it keeps it.
 enum ScanEverythingTool: String, CaseIterable, Identifiable, Sendable {

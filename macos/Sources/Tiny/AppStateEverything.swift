@@ -7,7 +7,6 @@ extension AppState {
     /// The top bar's button. The first press opens the sheet and scans; while that scan runs, and once it has ended, a press opens the sheet
     /// alone, whose Scan Again scans.
     func openEverything() {
-        guard ScanEverythingSwitch.isOn else { return }
         boardAfterDisk = nil
         boardTrail = []
         boardSheet = .everything
@@ -17,7 +16,7 @@ extension AppState {
     /// Scans every tool in turn. While the first scan's Full Disk Access question stands the sheet asks it and nothing runs.
     @discardableResult
     func scanEverything() -> Task<Void, Never>? {
-        guard ScanEverythingSwitch.isOn, !boardScanAsks else { return nil }
+        guard !boardScanAsks else { return nil }
         return everything.start(everythingSources)
     }
 

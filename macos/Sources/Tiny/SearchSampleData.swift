@@ -63,11 +63,11 @@ import TinyEngine
         SearchSources.InstalledApp(name: "Sketch", path: "/Applications/Sketch.app", bytes: nil),
     ]
 
-    static func sources(locked: Bool = false, words: Bool = false) -> SearchSources {
+    static func sources(locked: Bool = false) -> SearchSources {
         // As `AppState.searchPages`: no Overview, and Applications beside the listed pages.
         let board = pages.filter { $0.screen != .overview } + [(screen: .apps, title: AppState.Screen.apps.title)]
-        return SearchSources(groups: groups, sessions: sessions, ports: ports, pages: words ? board : pages, installed: words ? installed : [],
-                      settings: words ? SearchWords.settings : [], words: words, sessionsLocked: locked)
+        return SearchSources(groups: groups, sessions: sessions, ports: ports, pages: board, installed: installed,
+                             settings: SearchWords.settings, sessionsLocked: locked)
     }
 }
 #endif

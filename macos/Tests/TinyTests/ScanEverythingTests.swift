@@ -5,8 +5,6 @@ import TinyEngine
 /// sheet's words. The runs use scripted sources, and `FakeCleanEngine` where the app's state is needed: nothing here reads this Mac's files.
 @MainActor enum ScanEverythingTests {
     static func run() async throws {
-        defer { ScanEverythingSwitch.override = nil }
-        ScanEverythingSwitch.override = true
         try aSharedFileCountsOnce()
         try aFolderCountsWithoutWhatIsAlreadyCounted()
         try aToolNeverLosesMoreThanItHolds()
@@ -28,9 +26,8 @@ import TinyEngine
         try await skippedOpenAppsAreSaid()
         try await aLateScanTakesNoSheetsPlace()
         try await smartCleansUnreadFolderIsSaid()
-        try offInAReleaseNothingOpens()
-        print("PASS: 22 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, open apps skipped, a late scan over another sheet, the switch)")
+        print("PASS: 21 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, open apps skipped, a late scan over another sheet)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -455,15 +452,6 @@ import TinyEngine
         try check(none.noTotal == BoardEverythingSheet.nothingFinished && stopped.caption == "scanned 0 of 5 · just now", "no tool finished: \(stopped)")
         let some = try results(.results(ScanEverythingTotals([found(.smartClean, [])]), missing: [.browsers: ""], ticks: .safe, finishedAt: now, now: now))
         try check(some.total == nil && some.noTotal == BoardEverythingSheet.nothingYet, "one finished and found nothing: \(some)")
-    }
-
-    private static func offInAReleaseNothingOpens() throws {
-        ScanEverythingSwitch.override = false
-        defer { ScanEverythingSwitch.override = true }
-        let rig = make(fullDisk: .observed("read")), state = rig.state
-        defer { rig.end() }
-        state.openEverything()
-        try check(state.boardSheet == nil && state.everything.phase == .idle && state.scanEverything() == nil, "off, the button's action does nothing")
     }
 
     /// Every tool's engine is a fake: whatever Stop does, nothing here can scan this Mac.
