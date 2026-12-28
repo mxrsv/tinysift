@@ -16,6 +16,20 @@ enum BoardTileSize: Equatable, Sendable {
     var wrappedStep: TypeScale.Step { self == .large ? .caption : .micro }
 }
 
+/// One try of a tile's caption in `ViewThatFits`: its words at a step. That view stops the app when two of its children share an id, across
+/// its `ForEach`es too, so every try comes from one list.
+struct BoardCaptionTry: Identifiable, Equatable {
+    let id: Int
+    let words: String
+    let step: TypeScale.Step
+
+    /// Each of `words`, the longest first, at each step before the next words.
+    static func all(_ words: [String?], steps: [TypeScale.Step]) -> [BoardCaptionTry] {
+        words.compactMap { $0 }.flatMap { words in steps.map { (words, $0) } }.enumerated()
+            .map { BoardCaptionTry(id: $0.offset, words: $0.element.0, step: $0.element.1) }
+    }
+}
+
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths (Smart Clean's own is a fifth, D295); the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
 /// padding and gap are the board's exception to Visual axes rule 3: the approved widths depend on them. A logic type: no view.
