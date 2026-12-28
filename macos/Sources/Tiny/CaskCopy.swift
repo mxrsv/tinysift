@@ -156,7 +156,7 @@ enum CaskCopy {
     static let closeAndRefresh = "Close and Refresh"
     static let checkingUpdates = "Checking the updates with Homebrew…"
 
-    static func selected(_ chosen: Int, of total: Int) -> String { "\(chosen) of \(total) apps selected" }
+    static func selected(_ chosen: Int, of total: Int) -> String { "\(chosen) of \(total) \(total == 1 ? "app" : "apps") selected" }
 
     static func updateForward(_ chosen: Int) -> String {
         chosen == 0 ? "Update" : "Update \(chosen) \(chosen == 1 ? "app" : "apps")"
