@@ -103,15 +103,9 @@ import TinyEngine
                   "archives Clean only reports are not said to be lost")
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
-        GroupReasonsSwitch.override = true
-        defer { GroupReasonsSwitch.override = nil }
         let trash = try items("trash", in: clean), caches = try items("user-caches", in: clean)
         try check(trash.after == CleanCopy.afterTrash, "the Trash says it is for good")
         try check(caches.after == nil, "caches that rebuild themselves say nothing")
-        GroupReasonsSwitch.override = false
-        let off = try items("trash", in: clean)
-        try check(off.after == nil, "off, no line")
-        GroupReasonsSwitch.override = true
         SmartCleanBuildOutputSwitch.override = true
         let output = try require(CleanCatalog.smartCards.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])

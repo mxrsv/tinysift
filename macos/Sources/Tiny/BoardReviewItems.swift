@@ -94,7 +94,7 @@ import TinyEngine
         self.panel = panel
         items = tickable + rest
         showsTool = panel.sections.count > 1
-        after = GroupReasonsSwitch.isOn ? clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
+        after = clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
             let ids = Set(entry.card.categoryIDs)
             // Recent Projects and Project Output share their categories: each line follows its own items.
             let own = clean.categories.filter { ids.contains($0.id) }.map { category in
@@ -103,7 +103,7 @@ import TinyEngine
                 return left
             }
             return CleanCopy.afterCleaning(entry.card, categories: own)
-        } : nil
+        }
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }
 
