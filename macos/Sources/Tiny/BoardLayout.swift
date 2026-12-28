@@ -338,7 +338,7 @@ enum BoardLayout {
     static let appsKind: CGFloat = 84
     static let appsLastUsed: CGFloat = 58
     static let appsSize: CGFloat = 72
-    static let appsActions: CGFloat = 124
+    static let appsActions: CGFloat = 128
     static let appsTag: CGFloat = 48
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10

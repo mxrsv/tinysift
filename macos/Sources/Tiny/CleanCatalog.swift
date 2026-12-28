@@ -82,7 +82,7 @@ enum CleanCatalog {
             card("out", "Project build files", "Review first", .warn, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
-            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support, simulators",
+            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support and more",
                  ["xcode-derived", "xcode-archives", "xcode-devicesupport", "xcode-caches", "ios-simulators", "simulator-devices", "system-simulator-caches",
                   "simulator-runtimes", "simulator-runtime-images"]),
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),

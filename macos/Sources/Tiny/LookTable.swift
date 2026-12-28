@@ -88,7 +88,7 @@ struct LookTableScroll: ViewModifier {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     content.frame(maxWidth: barInInset ? .infinity : nil, alignment: .leading)
-                        .padding(.trailing, barInInset ? -max(0, fullWidth - listWidth) : 0)
+                        .padding(.trailing, barInInset && listWidth > 0 ? -max(0, fullWidth - listWidth) : 0)
                         .onGeometryChange(for: CGFloat.self, of: \.size.width) { if barInInset { listWidth = $0 } }
                         .modifier(Censused(probe: probe, part: \.content))
                 }

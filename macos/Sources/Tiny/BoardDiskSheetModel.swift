@@ -297,7 +297,7 @@ struct BoardDiskSheet: Equatable {
 
     let level: Level
     let title: String
-    /// `Measured 2 days ago`, `Not measured yet`, `Measuring · 1.3M of 9.5M files`; while Measure is held, its reason after them
+    /// `Measured 2 days ago`, `Not measured yet`; while Measure is held, its reason after them
     /// (`Measured 2 days ago · Wait for Large Files to finish.`, D152).
     let status: String
     let measure: Measure
