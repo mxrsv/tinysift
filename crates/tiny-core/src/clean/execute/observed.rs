@@ -11,7 +11,9 @@ use crate::error::Result;
 use super::super::discover::CategoryGroup;
 use super::super::protection_store::ProtectionStore;
 use super::super::types::{CleanAction, CleanItem, ExecReport};
-use super::{execute_group, policy_failure, reviewed_items, GroupRun, ReviewExclusion, Routes};
+use super::{
+    execute_group, policy_failure, reviewed_items, run_order, GroupRun, ReviewExclusion, Routes,
+};
 
 /// What one group did, handed to `execute_observed`'s observer right after
 /// the group ran: the paths it removed, the removals it requested, the
@@ -27,7 +29,7 @@ pub struct GroupOutcome {
 }
 
 /// The result of `execute_observed`: every group's report merged, and the
-/// categories a `Break` left unrun, in plan order. A group that did not run
+/// categories a `Break` left unrun, in `run_order`. A group that did not run
 /// is neither removed nor failed.
 #[derive(Debug, Default, Clone)]
 pub struct ObservedRun {
@@ -64,6 +66,7 @@ pub(super) fn execute_observed_in(
         })
     };
     let review = ReviewExclusion::new(excluded_paths);
+    let groups = run_order(groups);
     let handed: Vec<&CleanItem> = groups
         .iter()
         .flat_map(|group| &group.items)
@@ -94,6 +97,7 @@ pub(super) fn execute_observed_in(
                     seen: &group.seen,
                     handed: &handed,
                     action,
+                    rules_lost: &stopped,
                 };
                 match (items.is_empty(), provider) {
                     (true, _) => Ok(()),

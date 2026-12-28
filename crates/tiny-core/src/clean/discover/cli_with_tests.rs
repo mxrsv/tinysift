@@ -13,6 +13,7 @@ struct Listed {
     id: &'static str,
     sizes: &'static [u64],
     fail: bool,
+    from_tool: bool,
 }
 
 impl CleanProvider for Listed {
@@ -27,6 +28,9 @@ impl CleanProvider for Listed {
     }
     fn inclusion_reason(&self) -> String {
         "fixture".into()
+    }
+    fn roots_from_tool_output(&self) -> bool {
+        self.from_tool
     }
     fn discover(&self, _ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         if self.fail {
@@ -57,16 +61,19 @@ fn providers(fail_second: bool) -> Vec<Box<dyn CleanProvider>> {
             id: "first",
             sizes: &[5, 7],
             fail: false,
+            from_tool: false,
         }),
         Box::new(Listed {
             id: "second",
             sizes: &[11],
             fail: fail_second,
+            from_tool: false,
         }),
         Box::new(Listed {
             id: "third",
             sizes: &[13],
             fail: false,
+            from_tool: false,
         }),
     ]
 }
@@ -168,6 +175,22 @@ fn a_cancelled_discovery_lists_what_was_read_and_counts_as_failed() {
     );
     assert!(found.failed);
     assert!(found.report.groups.is_empty());
+}
+
+/// The executor refuses it, so no plan or total may count it.
+#[test]
+fn a_tool_cache_outside_the_home_folder_is_not_offered() {
+    let tool: Vec<Box<dyn CleanProvider>> = vec![Box::new(Listed {
+        id: "npm",
+        sizes: &[5],
+        fail: false,
+        from_tool: true,
+    })];
+    let probe = MockChecker::none();
+    let found = cli_discovery_of(&tool, &opts(), &probe, None, None);
+    assert!(found.report.groups.is_empty());
+    assert_eq!(found.diagnostics, ["npm: 1 paths refused by safety checks"]);
+    assert!(!found.failed);
 }
 
 #[test]

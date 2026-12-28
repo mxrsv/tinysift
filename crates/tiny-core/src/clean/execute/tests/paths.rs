@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::clean::finder_trash::TrashError;
+use crate::clean::fs_safe::{FileIdentity, TreeRemoval};
 use crate::clean::open_files::HeldPaths;
 use crate::clean::scan_context::ScanContext;
 
@@ -81,6 +82,8 @@ struct Sinks {
     trash: PathBuf,
     log: Mutex<Vec<String>>,
     deny: bool,
+    /// A Hard delete leaves entries of this name.
+    stuck: Option<&'static str>,
     /// Runs after each move.
     after: Option<Box<dyn Fn() + Send + Sync>>,
 }
@@ -118,6 +121,26 @@ impl Delete for Sinks {
         self.note("delete", path);
         SafeDelete.delete(path)
     }
+
+    fn delete_each(&self, path: &Path, identity: Option<FileIdentity>) -> TreeRemoval {
+        let Some(stuck) = self
+            .stuck
+            .map(|name| path.join(name))
+            .filter(|p| p.exists())
+        else {
+            self.note("delete", path);
+            return SafeDelete.delete_each(path, identity);
+        };
+        let mut done = TreeRemoval::failed_at(&stuck, std::io::Error::other("it is locked"));
+        for entry in fs::read_dir(path).unwrap().map(|e| e.unwrap().path()) {
+            if entry != stuck {
+                let went = SafeDelete.delete_each(&entry, None);
+                done.removed_entries += went.removed_entries;
+                done.freed += went.freed;
+            }
+        }
+        done
+    }
 }
 
 /// A home with a `caches` folder the scan listed.
@@ -149,6 +172,7 @@ impl Home {
                 trash,
                 log: Mutex::default(),
                 deny: false,
+                stuck: None,
                 after: None,
             },
             store: TestStore::empty(),
@@ -357,6 +381,53 @@ fn a_rule_saved_during_the_run_stops_the_paths_after_it() {
     assert_eq!(home.sinks.log(), ["move a"]);
 }
 
+/// One failed check of the rules ends the run, even if they read the same
+/// again a moment later.
+#[test]
+fn rules_that_changed_once_stop_the_categories_after_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut home = Home::with(&["a", "b", "c", "other"]);
+    home.store
+        .keep(&home.caches.join("other"), RuleScope::Directory);
+    let rules = home.store.store.dir().join("rules.json");
+    let saved = fs::read_to_string(&rules).unwrap();
+    let write = |rules: &Path, text: &str| {
+        let next = rules.with_file_name("rules.next");
+        fs::write(&next, text).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::rename(&next, rules).unwrap();
+    };
+    let (file, other) = (rules.clone(), saved.replace("other", "another"));
+    home.sinks.after = Some(Box::new(move || write(&file, &other)));
+    let logs = home.scan("user-logs", &["a", "b"]);
+    let reports = home.scan("crash-reports", &["c"]);
+    let providers: Vec<Box<dyn CleanProvider>> = vec![
+        Box::new(paths("user-logs")),
+        Box::new(paths("crash-reports")),
+    ];
+    let routes = Routes {
+        providers: &providers,
+        home: &home.root,
+        probe: &MockChecker::none(),
+        open_files: &NoOpenFiles,
+        trash: &home.sinks,
+        delete: &home.sinks,
+    };
+    execute_observed_in(
+        &home.store.store,
+        &[&logs, &reports],
+        CleanAction::Trash,
+        &HashSet::new(),
+        &routes,
+        &mut |_| {
+            write(&rules, &saved);
+            ControlFlow::Continue(())
+        },
+    )
+    .unwrap();
+    assert_eq!(home.sinks.log(), ["move a"]);
+}
+
 #[test]
 fn a_denied_finder_move_says_why_and_deletes_nothing() {
     let mut home = Home::with(&["a", "b"]);
@@ -465,6 +536,54 @@ fn the_trash_is_emptied_only_while_it_holds_what_the_scan_listed() {
         assert_eq!(report.removed_paths.is_empty(), changed);
         assert_eq!(home.sinks.log().is_empty(), changed);
     }
+}
+
+/// A model goes to the Trash under Hard delete too: it must neither keep the
+/// Trash from being emptied nor be emptied with it.
+#[test]
+fn the_trash_is_emptied_before_the_run_moves_anything_there() {
+    let home = Home::with(&["model"]);
+    let bin = home.sinks.trash.clone();
+    let items = vec![item(bin.to_str().unwrap(), "trash")];
+    let group = CategoryGroup {
+        seen: SeenAtScan::of(&items, vec![bin], true),
+        ..group_with(items, "trash")
+    };
+    let models = home.scan("huggingface", &["model"]);
+    let trash = Paths {
+        empties_trash: true,
+        ..paths("trash")
+    };
+    let report = home.run(
+        &[&models, &group],
+        CleanAction::HardDelete,
+        vec![paths("huggingface"), trash],
+    );
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(home.sinks.log(), ["empty", "move model"]);
+}
+
+/// What went of a folder whose rest stayed is gone for good, so it is said.
+#[test]
+fn a_folder_deleted_in_part_is_reported_with_what_it_freed() {
+    let mut home = Home::with(&["a"]);
+    fs::write(home.caches.join("a/locked"), b"stays").unwrap();
+    home.sinks.stuck = Some("locked");
+    let group = home.scan("user-logs", &["a"]);
+    let report = home.run(&[&group], CleanAction::HardDelete, vec![paths("user-logs")]);
+    let a = home.caches.join("a");
+    assert!(!a.join("old.txt").exists() && a.join("locked").exists());
+    assert!(report.removed_paths.is_empty());
+    let [(path, freed)] = &report.partly_removed[..] else {
+        panic!("{:?}", report.partly_removed);
+    };
+    assert_eq!(path, &a);
+    assert!(*freed > 0);
+    let (_, reason) = &report.failed[0];
+    assert!(
+        reason.starts_with("partly deleted, the rest stays: "),
+        "{reason}"
+    );
 }
 
 #[test]

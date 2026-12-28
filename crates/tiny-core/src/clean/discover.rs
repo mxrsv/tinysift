@@ -232,6 +232,17 @@ pub fn discover_for_cli_with(
     Ok(cli_discovery_of(&providers, opts, &probe, progress, cancel))
 }
 
+/// A scan for `sift clean`: it leaves out what the executor would refuse
+/// (`protected_reason`), such as a tool's cache outside the home folder, so
+/// no plan offers it. Without an absolute `HOME` no provider finds anything.
+fn cli_context<'a>(cancel: Option<&'a AtomicBool>, probe: &'a dyn AppProbe) -> ScanContext<'a> {
+    let ctx = ScanContext::new(cancel, probe);
+    match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(home) if home.is_absolute() => ctx.refusing_protected_paths(home),
+        _ => ctx,
+    }
+}
+
 /// The CLI's checked discovery of `providers`, so tests can pass fixtures.
 fn cli_discovery_of(
     providers: &[Box<dyn CleanProvider>],
@@ -240,7 +251,7 @@ fn cli_discovery_of(
     progress: crate::progress::ProgressCallback<'_>,
     cancel: Option<&AtomicBool>,
 ) -> CliDiscovery {
-    let ctx = ScanContext::new(cancel, probe);
+    let ctx = cli_context(cancel, probe);
     let checked = discover_checked(providers, &ctx, progress);
     let cancelled = checked.cancelled;
     let mut found = cli_discovery(checked, opts, providers);
@@ -364,7 +375,7 @@ fn discover_inner(
 ) -> Result<DiscoveryReport> {
     let providers = select_providers(opts);
     let probe = Lenient(checker);
-    let ctx = ScanContext::new(None, &probe);
+    let ctx = cli_context(None, &probe);
     let checked = discover_checked(&providers, &ctx, progress);
     Ok(legacy_report(checked, &providers))
 }

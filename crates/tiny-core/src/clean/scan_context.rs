@@ -111,7 +111,7 @@ static WORKER_PROBE: NoProbe = NoProbe;
 pub struct ScanContext<'a> {
     cancel: Option<&'a AtomicBool>,
     probe: &'a dyn AppProbe,
-    /// Set by the desktop only: refuse protected paths at discovery.
+    /// Set by the desktop and the CLI: refuse protected paths at discovery.
     protected_home: Option<PathBuf>,
     findings: RefCell<ScanFindings>,
     /// Each dev root walked once for every project provider of this scan.
@@ -159,9 +159,8 @@ impl<'a> ScanContext<'a> {
         }
     }
 
-    /// Desktop discovery: leave out `/`, `home`, its ancestors and
-    /// tool-printed paths outside `home` (`trash_plan::protected_reason`).
-    /// The CLI never sets this, so it lists exactly what it always did.
+    /// Leave out `/`, `home`, its ancestors and tool-printed paths outside
+    /// `home` (`trash_plan::protected_reason`), which the executor refuses.
     pub fn refusing_protected_paths(self, home: PathBuf) -> Self {
         Self {
             protected_home: Some(home),

@@ -9,6 +9,7 @@
 //! - `CleanAction::HardDelete` → `ExecAction::EmptyTrash` for the Trash
 //!   provider, `ExecAction::HardDelete` for everyone else.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ use crate::error::Result;
 
 use crate::options::CleanOptions as CleanOpts;
 
-use super::checked_execute::{ancestors_are_real_dirs, execute_checked, ExecContext};
+use super::checked_execute::{ancestors_are_real_dirs, execute_checked, ExecContext, StopReason};
 use super::discover::{CategoryGroup, SeenAtScan};
 use super::elevated_delete::{ElevatedDelete, ElevatedError};
 use super::finder_trash::{FinderTrash, Trash};
@@ -40,6 +41,16 @@ use observed::execute_observed_in;
 pub use observed::{GroupOutcome, ObservedRun};
 
 const TRASH_ID: &str = "trash";
+
+/// The order a run takes its groups in: the Trash is emptied first, before
+/// another category (an AI model under Hard delete) moves something there
+/// that must not go for good, and that would make the Trash differ from what
+/// the scan listed. The rest keep their order.
+fn run_order<'a>(groups: &[&'a CategoryGroup]) -> Vec<&'a CategoryGroup> {
+    let mut groups = groups.to_vec();
+    groups.sort_by_key(|group| group.id != TRASH_ID);
+    groups
+}
 
 /// The paths unticked during review, and the rule the executor applies to
 /// them: an item is kept when it is one of them, lies inside one, or contains
@@ -153,6 +164,9 @@ struct GroupRun<'a> {
     seen: &'a SeenAtScan,
     handed: &'a [&'a CleanItem],
     action: CleanAction,
+    /// Set when the saved rules changed or could not be read again: nothing
+    /// more goes in this run.
+    rules_lost: &'a Cell<bool>,
 }
 
 fn execute_group(
@@ -231,18 +245,28 @@ fn remove_paths(
             policy: lease,
         },
     );
+    if matches!(
+        ran.stopped,
+        Some(StopReason::ProtectionChanged | StopReason::ProtectionUnavailable(_))
+    ) {
+        group.rules_lost.set(true);
+    }
     report.merge(outcome::exec_report(ran));
     report
 }
 
 /// The other items of the run at or inside `item`'s path that are still
 /// there: removing it takes them too, so their categories' guards must hold.
+/// One that cannot be read counts as still there.
 fn carried_along(item: &CleanItem, handed: &[&CleanItem]) -> Vec<CleanItem> {
     handed
         .iter()
         .filter(|other| other.path.starts_with(&item.path))
         .filter(|other| other.path != item.path || other.category_id != item.category_id)
-        .filter(|other| std::fs::symlink_metadata(&other.path).is_ok())
+        .filter(|other| match std::fs::symlink_metadata(&other.path) {
+            Ok(_) => true,
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        })
         .map(|other| (*other).clone())
         .collect()
 }

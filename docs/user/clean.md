@@ -308,8 +308,10 @@ private-looking downloads and never ticks them for you.
   app runs or that check fails, when a process holds a file in it, or when it is on another volume than your
   home folder. The Trash is not emptied when something entered or left it since the scan.
   Tool-backed categories are checked before their batch command.
-- **Hard delete goes on past what it cannot delete.** A locked file inside a folder stays and is reported; the
-  rest of the folder is deleted.
+- **Hard delete goes on past what it cannot delete.** A locked file inside a folder stays and is reported, with
+  how much of the folder was deleted; the rest of the folder is gone for good.
+- **A tool's cache outside your home folder is left out** (`npm`, `yarn`, `go-cache` pointed elsewhere), and `sift` says
+  how many paths it refused.
 
 > Move to Trash is still deletion if macOS empties the Trash automatically
 > (System Settings → General → Storage). Turn that off or use `--dry-run` first.

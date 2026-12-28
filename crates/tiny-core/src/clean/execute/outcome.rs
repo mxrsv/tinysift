@@ -1,6 +1,8 @@
 //! A checked run's outcomes in the words `sift clean` prints.
 
-use super::super::checked_execute::{CheckedExecReport, ItemOutcome, SkipReason, StopReason};
+use super::super::checked_execute::{
+    CheckedExecReport, ItemOutcome, RemovalExtent, SkipReason, StopReason,
+};
 use super::super::types::ExecReport;
 
 /// The CLI's report of a checked run: what it kept starts with `kept: `, and
@@ -10,6 +12,12 @@ pub(super) fn exec_report(ran: CheckedExecReport) -> ExecReport {
     let mut report = ExecReport::default();
     for result in ran.results {
         let path = result.item.path;
+        let partly = result.extent == RemovalExtent::PartlyRemoved;
+        if partly {
+            report
+                .partly_removed
+                .push((path.clone(), result.bytes_freed));
+        }
         let reason = match result.outcome {
             ItemOutcome::MovedToTrash
             | ItemOutcome::Deleted
@@ -28,6 +36,10 @@ pub(super) fn exec_report(ran: CheckedExecReport) -> ExecReport {
             ItemOutcome::NotAttempted => {
                 format!("not attempted: {}", stopped_because(stopped.as_ref()))
             }
+        };
+        let reason = match partly {
+            true => format!("partly deleted, the rest stays: {reason}"),
+            false => reason,
         };
         report.failed.push((path, reason));
     }

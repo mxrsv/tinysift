@@ -61,9 +61,9 @@ Review, and `Destructive` only for the Trash row when it sets `include_trash`
 
 `discover_checked` runs each provider in isolation and records found, app running, unavailable
 (missing tool or failed probe) or failed. The CLI collapses that to its old report: unavailable
-and failed categories vanish silently. The app keeps every outcome and also refuses `/`, the
+and failed categories vanish silently. The app keeps every outcome. Both leave out `/`, the
 home folder, its ancestors and tool-printed paths outside home
-([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)).
+([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)), which the executor would refuse.
 
 App gating has two mechanisms, both `pgrep -a -x` on a process name (`pnpm` adds a third check, below). `-a` counts
 `pgrep`'s own ancestors, so `sift clean` sees the terminal, editor, agent or package script it runs inside. `quit_apps()` (default
@@ -271,6 +271,10 @@ is `Removal::HardDelete`, which the desktop never plans, except that `trash_in_e
 and an item with a `hard_delete_refusal` stays; the Trash row is `EmptyTrash`. `execute_checked` compares each item with
 what the scan saw: `CategoryGroup.seen` (`SeenAtScan`) carries the fingerprints and discovery roots the CLI's own
 discovery recorded. It is never serialized, and a path without a fingerprint is not removed.
+
+The Trash row runs first (`run_order`): a model that Hard delete moves to the Trash must not be emptied with it, nor
+make the Trash differ from what the scan listed. A folder deleted only in part is in `ExecReport.partly_removed` with
+the bytes it freed, as well as in `failed`.
 
 Excluded paths and overlapping selected ancestors/descendants leave each group before
 anything runs; retained overlaps are explained in the existing failure report. A path that fails or is kept is
