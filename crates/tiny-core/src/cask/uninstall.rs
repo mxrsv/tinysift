@@ -117,12 +117,6 @@ impl CaskRecord {
         format!("{} uninstall --cask {}", self.program(), self.token)
     }
 
-    /// What clears the record in Terminal once the app itself has gone.
-    pub fn forget_command(&self) -> String {
-        let program = self.program();
-        format!("{program} uninstall --cask --force {}", self.token)
-    }
-
     /// `brew`, or its path when a Terminal may find another one first.
     fn program(&self) -> String {
         if self.brew == Path::new("/opt/homebrew/bin/brew") {

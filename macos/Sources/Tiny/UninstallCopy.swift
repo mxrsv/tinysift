@@ -71,14 +71,6 @@ enum UninstallCopy {
         }
     }
 
-    /// The Terminal command goes with the outcomes after which it cannot delete an app the person still has.
-    static func homebrewOffersCommand(_ outcome: FfiHomebrewOutcome) -> Bool {
-        switch outcome {
-        case .stillListed, .unsure: true
-        case .removed, .appPresent, .recordChanged: false
-        }
-    }
-
     /// Homebrew's own words, for the report.
     static func homebrewSaid(_ outcome: FfiHomebrewOutcome) -> String {
         guard case .stillListed(let detail) = outcome, !detail.isEmpty else { return "" }

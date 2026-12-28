@@ -152,13 +152,11 @@ pub enum FfiHomebrewRefusal {
     Unreadable,
 }
 
-/// What became of Homebrew's record once the app was in the Trash.
+/// What became of Homebrew's record once the app was in the Trash. No Terminal command goes with it: run later,
+/// with none of the checks, `brew uninstall --force` can delete another copy of the app.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiHomebrewRemoval {
     pub token: String,
-    /// What clears the record in Terminal, for `StillListed` and `Unsure`: after
-    /// `AppPresent` or `RecordChanged` it would delete an app.
-    pub command: String,
     pub outcome: FfiHomebrewOutcome,
 }
 
@@ -291,7 +289,6 @@ pub(super) fn homebrew_removal(
 ) -> FfiHomebrewRemoval {
     FfiHomebrewRemoval {
         token: record.token.clone(),
-        command: record.forget_command(),
         outcome: match result {
             Ok(()) => FfiHomebrewOutcome::Removed,
             Err(ForgetError::AppPresent) => FfiHomebrewOutcome::AppPresent,
