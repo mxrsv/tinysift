@@ -206,6 +206,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
+  APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in
+  ([sizes](analyze.md#reading-the-list)).
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the

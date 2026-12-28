@@ -175,6 +175,11 @@ extension AppState {
         }
     }
 
+    /// A clean that can free space runs, or its dots fly: the Disk tile waits for the landing, so the drop is seen whole.
+    var holdsDiskFigure: Bool {
+        boardFlight != nil || [clean, projects.clean, browsers.clean, smartCleanFolder?.clean].contains { $0?.phase == .executing }
+    }
+
     /// A write ended: its figures change now, or as the dots land.
     func trackedWriteEnded() {
         if boardFlight == nil { readDiskAndTrash() }
