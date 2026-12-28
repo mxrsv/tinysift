@@ -1251,3 +1251,5 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   Real window not checked.
 - 2026-12-26: D290 and D291 built on `claude/running-states` behind `runningStates`: `BoardRunning.swift`, `BoardToolRescan`; scenes
   `board-running` and `board-large-files-rescanning`. Native checks: not run. Real window not checked.
+- 2026-12-28: D302 on for release (owner, "Merge và bật hết đợt 1"): `DevFlag.cleanNextStep`, `SmartCleanNextStepSwitch` and D84's `Last clean` line
+  are deleted; the sheet's head opens the Result sheet instead. Scene render and real window not looked at.

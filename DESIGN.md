@@ -955,8 +955,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
-  the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
-  Behind `cleanNextStep` (spec D302; scene `board-review-after-clean`) that line and the found figure give way to what the clean freed, at
+  the blue Review over a 1 pt rim. While the run's report stands
+  (spec D302; scene `board-review-after-clean`) the Review sheet's found figure gives way to what the clean freed, at
   `hero` in `cleanable` with Show Result at the right, and what is left stands on the Select all line in caption gray. With nothing ticked
   the footer's one blue button is `Select 1.1 GB`, or `Done` when what is left is the person's call or nothing is.
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
