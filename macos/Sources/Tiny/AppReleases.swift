@@ -448,15 +448,16 @@ enum AppReleaseCheck {
     }
 
     private static func electronFeeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching) async -> Part? {
-        guard !apps.isEmpty else { return nil }
+        // An app whose own version cannot be compared is not asked for, so it says nothing of the network either.
+        let sources = apps.compactMap { app in
+            if let feed = app.electron, let installed = SemanticVersion(app.version) { (app: app, feed: feed, installed: installed) } else { nil }
+        }
+        guard !sources.isEmpty else { return nil }
         return await withTaskGroup(of: (AppBundleFacts, ElectronFeed.Answer?).self) { group in
-            var part = Part(asked: apps.count), waiting = apps[...]
+            var part = Part(asked: sources.count), waiting = sources[...]
             func next() {
-                guard let app = waiting.popFirst() else { return }
-                group.addTask {
-                    guard let feed = app.electron, let installed = SemanticVersion(app.version) else { return (app, .useless) }
-                    return (app, try? await feed.answer(for: installed, fetcher))
-                }
+                guard let (app, feed, installed) = waiting.popFirst() else { return }
+                group.addTask { (app, try? await feed.answer(for: installed, fetcher)) }
             }
             for _ in 0..<feedsAtOnce { next() }
             while let (app, answer) = await group.next() {

@@ -336,6 +336,9 @@ import TinyEngine
         try check(all.incomplete && !all.offline && all.releases.count == 1 && all.unanswered == [other.path], "every one of several silent is asked again soon")
         let dead = await answer([:])
         try check(dead.offline && dead.unanswered == [app.path], "nobody answered")
+        let odd = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1.2", build: "1", electron: source)
+        let unasked = await AppReleaseCheck.run([odd], with: Web([:]), country: "US", system: "15.1")
+        try check(unasked.offline && unasked.incomplete, "an app whose source is not asked does not make the Mac online")
     }
 
     // MARK: The sheet

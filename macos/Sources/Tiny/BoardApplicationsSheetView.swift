@@ -341,6 +341,8 @@ private struct BoardApplicationsRow: View {
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
                 focus.wrappedValue = id
             }
+            // It holds a button, so it is not one itself: VoiceOver may take a button for a leaf.
+            .accessibilityRemoveTraits(.isButton)
             .accessibilityLabel(spoken)
             .accessibilityActions { menuItems }
             actions
