@@ -44,9 +44,9 @@ struct BroomGlyph: View {
     let point: CGFloat
     let weight: Font.Weight
 
-    /// Sized like `.icon(token, weight:)`.
-    init(icon: TypeScale.Icon, weight: Font.Weight = .regular) {
-        self.init(point: icon.rawValue * TypeScale.factor, weight: weight)
+    /// Sized like `.icon(token, weight:)`; `scale` as on an enlarged board tile.
+    init(icon: TypeScale.Icon, weight: Font.Weight = .regular, by scale: CGFloat = 1) {
+        self.init(point: icon.rawValue * TypeScale.factor * scale, weight: weight)
     }
 
     /// Sized like a symbol that inherits the font of the text step beside it (a sidebar row), at that text's weight.
