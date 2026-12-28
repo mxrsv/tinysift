@@ -356,7 +356,7 @@ private struct BoardDoorGlyph: View {
                 symbol(fallback)
             }
         case .ring, .tool, .broom:
-            // No door draws these (TOOLS tiles take a symbol or an app); the 14 pt glyph keeps any other tile honest.
+            // No door draws these (CLEAN's tools take a symbol or an app); the 14 pt glyph keeps any other tile honest.
             BoardGlyph(glyph: glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         }
     }

@@ -265,8 +265,9 @@ import TinyEngine
         await engine.configure { $0.addRule("/Users/alice/npm/item") }
         said = try await headline(clean, scope)
         try check(said.figure == figure(2, 400, .upTo), "a rule Swift has not read holds npm: one item and its size fewer: \(said)")
-        try check(said.message.contains("\(CleanFigure.amount(400, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")) can’t be put back."),
-                  "the same number as the sentence below: \(said.message)")
+        let opening = CleanFigure.amount(400, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "up", with: "Up")
+        try check(said.message.contains("\(opening) can’t be put back."),
+                  "the same number as the sentence below, which it opens: \(said.message)")
 
         await engine.configure { $0.addRule("/Users/alice/cargo/item") }
         said = try await headline(clean, scope)
