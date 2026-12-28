@@ -48,6 +48,16 @@ pub struct FfiDiskItem {
     pub path: Option<String>,
     pub bytes: u64,
     pub kind: FfiDiskItemKind,
+    /// The large folders one and two levels inside it, by name; a folder's bytes include the folders under it.
+    #[uniffi(default = [])]
+    pub inside: Vec<FfiDiskSpot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDiskSpot {
+    /// Its path below the item (`Xcode/DerivedData`).
+    pub name: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -126,6 +136,14 @@ impl From<DiskItem> for FfiDiskItem {
             path: item.path,
             bytes: item.bytes,
             kind: item.kind.into(),
+            inside: item
+                .inside
+                .into_iter()
+                .map(|spot| FfiDiskSpot {
+                    name: spot.name,
+                    bytes: spot.bytes,
+                })
+                .collect(),
         }
     }
 }
@@ -252,6 +270,10 @@ mod tests {
                     path: Some("/x".into()),
                     bytes: 50,
                     kind: ItemKind::Container,
+                    inside: vec![tiny_core::disk_breakdown::DiskSpot {
+                        name: "Data".into(),
+                        bytes: 45,
+                    }],
                 }],
                 smaller_count: 1,
                 smaller_bytes: 10,
@@ -270,6 +292,13 @@ mod tests {
         );
         assert_eq!(ffi.groups[0].group, FfiDiskGroup::SystemData);
         assert_eq!(ffi.groups[0].items[0].kind, FfiDiskItemKind::Container);
+        assert_eq!(
+            ffi.groups[0].items[0].inside,
+            [FfiDiskSpot {
+                name: "Data".into(),
+                bytes: 45
+            }]
+        );
         assert_eq!(ffi.refused[0].refusal, FfiDiskRefusal::Privacy);
         assert_eq!(ffi.refused[0].paths, vec!["~/Library/Mail".to_string()]);
     }
