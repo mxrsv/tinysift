@@ -28,6 +28,8 @@ enum ProjectsModel {
         let name: String
         /// `~/path · output folders`, or the reason it is kept.
         let detail: String
+        /// `detail` with nothing in it that was true only during the scan, for the list kept after a quit.
+        let keptDetail: String
         let when: String
         let mark: Mark
         /// The kinds of the cleanable folders: `node_modules, .next`.
@@ -218,7 +220,8 @@ enum ProjectsModel {
         var rows: [Row] = []
         for project in shown {
             let attached = worktrees[project.root] ?? []
-            rows.append(Row(id: project.root, name: project.name, detail: detail(project, home: home), when: whenText(project, now: now),
+            rows.append(Row(id: project.root, name: project.name, detail: detail(project, home: home),
+                            keptDetail: detail(project, home: home, lasting: true), when: whenText(project, now: now),
                             mark: mark(project), kinds: kinds(project), bytes: takes(project),
                             tickedBytes: tickedTakes(project, ticked: ticked), tick: tick(project, ticked: ticked),
                             candidateIDs: cleanable(project).compactMap(\.candidateId),
@@ -408,21 +411,22 @@ enum ProjectsModel {
 
     /// `~/Code/app · node_modules, .next`, or `~/Code/app · Kept: git tracks files inside it`; `not in git` when core could not prove
     /// the activity; `in use by <app>` for a folder a process held at the scan.
-    static func detail(_ project: FfiProject, home: String) -> String {
+    /// `lasting` leaves out what a process held, which is true only at the scan (`KeptList`).
+    static func detail(_ project: FfiProject, home: String, lasting: Bool = false) -> String {
         let path = abbreviate(project.root, home: home)
         let outputs = cleanable(project)
         if project.outputs.isEmpty { return "\(path) · No build folders left" }
         if outputs.isEmpty, let reason = project.outputs.compactMap(\.keptReason).first { return "\(path) · Kept: \(reason)" }
         let kept = project.outputs.contains { $0.keptReason != nil } ? " · Some output is kept" : ""
         let git = !project.activityProven && project.activitySource == .manifest ? " · not in git" : ""
-        return "\(path) · \(kinds(project))\(git)\(kept)"
+        return "\(path) · \(kinds(project, lasting: lasting))\(git)\(kept)"
     }
 
     /// `node_modules, .next`, each kind once, with `in use by <app>` for a folder a process held at the scan.
-    static func kinds(_ project: FfiProject) -> String {
+    static func kinds(_ project: FfiProject, lasting: Bool = false) -> String {
         var kinds: [String] = []
         for output in cleanable(project) {
-            let held = output.inUseBy.map { ", in use by \($0)" } ?? ""
+            let held = lasting ? "" : output.inUseBy.map { ", in use by \($0)" } ?? ""
             let name = output.kind + held
             if !kinds.contains(name) { kinds.append(name) }
         }
