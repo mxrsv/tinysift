@@ -195,13 +195,13 @@ to that run's operation: the board's tile says `Stopping…` and is no button me
 
 `ProjectsPageSwitch` lists the page in every build (on since 2026-12-06). `ProjectsState` runs on the page's own `CleanState` (its scan,
 ticks, preview, confirmation and run; Kept rules are shared through core): it scans the five project categories, asks core to group them (`cleanProjects`), then sets the ticks itself
-(`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean drops the
-Project Output and Recent Projects cards, and `xcode-derived` from its Xcode card, while the switch is on (`CleanCatalog.smartCards`,
-`smartCleanIDs`). Only the whole home's state drops them: a folder's state (`recordsLastScan` false) keeps every card, since the page
+(`ProjectsModel.initialTicks`). A row tick is the set of its folders' candidate IDs; a kept folder has no candidate. Smart Clean leaves
+`xcode-derived` out of its Xcode card, since the page alone offers it (`ProjectsPageSwitch.ownedIDs`, `CleanCatalog.smartCards`,
+`smartCleanIDs`). Only the whole home's state leaves it out: a folder's state (`recordsLastScan` false) keeps it, since the page
 lists the whole home only (`CleanState.smartCards`, `smartScanSet`).
 
-[`SmartCleanBuildOutputSwitch`](../../macos/Sources/Tiny/SmartCleanBuildOutput.swift) (off in a release) gives Smart Clean those two cards
-back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). While it is on:
+Smart Clean lists the same build output for whoever never opens the page
+([`SmartCleanBuildOutput`](../../macos/Sources/Tiny/SmartCleanBuildOutput.swift)):
 
 - A scan ticks exactly the Safe items of the four categories (`CleanState.preselected`), which core judges by its
   [work-stopped rule](clean.md#project-build-output). A rescan ticks them as a first scan would, since time alone makes a
@@ -215,8 +215,12 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
   `Evidence::IdleProject`; one in use stays in Recent Projects, whose click leaves it out as well. Only a line's tick, or a
   folder's own, takes the last two: the group's box and Select all never do, Select all is on without them, and in a group that holds nothing
   else the box opens and closes the row until something in it is ticked (`BoardReview.Row.opensToTick`), then clears it.
-  A group with nothing but such folders says `Hard to get back` in place of `Next build restores it` (`SmartCleanCard.isHardToGetBack`),
-  and the confirmation names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`).
+  A group with nothing but such folders says `Hard to get back` in place of `Next build restores it`, and one with nothing but
+  virtualenvs besides says `Review first` (`NoBuildRestores`); the last scan keeps that for its row after a relaunch. The confirmation
+  names no project that loses one, or a virtualenv, as one that rebuilds (`rebuildNote`), and gives the commands for a virtualenv with a
+  package list, which the person installs again (`CleanCopy.installedAgain`). Its orange line says how much of the Clean is hard to get
+  back and in which projects, whatever line ticked it; a virtualenv with no package list is named itself, with the folder it is in
+  (`SmartCleanBuildOutputCopy.hardToGetBackLine`).
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 

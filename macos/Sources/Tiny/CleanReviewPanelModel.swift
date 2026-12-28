@@ -215,7 +215,7 @@ import TinyEngine
     /// only, so Recent Projects never repeats it.
     private static func refusedNote(_ category: FfiCleanCategory, items: [CleanReviewPanesModel.Item], part: CleanBuildOutputPart) -> String? {
         var refused = category.refused
-        if CleanState.group(of: category) == .buildOutput || SmartCleanBuildOutputSwitch.covers(category.id) {
+        if CleanState.group(of: category) == .buildOutput || SmartCleanBuildOutput.covers(category.id) {
             let holder = { (path: String) in (path as NSString).deletingLastPathComponent }
             let here = Set(items.map { holder($0.fullPath) })
             let listed = Set(category.candidates.map { holder($0.path) })

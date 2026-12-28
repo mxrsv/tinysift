@@ -82,15 +82,14 @@ struct HeadroomReading: Equatable, Sendable {
 
 /// Which build output a card holds (HC29, SL3). `idle`: everything but the build output of
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
-/// section, so `python-caches` (idle virtualenvs, section Rebuilt) stays in Project Output. While `SmartCleanBuildOutputSwitch` is on,
-/// all four of Project Output's categories split, and what a scan leaves to the person though nobody works on it stays in Project Output
-/// (`CleanState.isIdleUnticked`, D4).
+/// section and all of Project Output's categories (`SmartCleanBuildOutput`), `python-caches` among them. What a scan leaves to the person
+/// though nobody works on it stays in Project Output (`CleanState.isIdleUnticked`, D4).
 enum CleanBuildOutputPart: Hashable, Sendable {
     case idle, recent
 
     /// The items of `category` this part holds.
     func items(of category: FfiCleanCategory) -> [FfiCleanCandidate] {
-        let covered = SmartCleanBuildOutputSwitch.covers(category.id)
+        let covered = SmartCleanBuildOutput.covers(category.id)
         guard covered || CleanState.group(of: category) == .buildOutput else { return self == .idle ? category.candidates : [] }
         return category.candidates.filter { candidate in
             let inUse = candidate.risk != .safe && !(covered && CleanState.isIdleUnticked(candidate))
@@ -182,7 +181,7 @@ struct CleanRemoval: Equatable {
 
     /// A row's, group's, tile's or category list's Clean (CS2): every item of its categories except those the app never chooses
     /// for the user from a card or row click: active or unknown-activity build output (Recent Projects' own click takes it), a virtualenv outside git (`isIdleUnproven`;
-    /// while `SmartCleanBuildOutputSwitch` is on Project Output's figure counts it and `cardClick` leaves it out), private-looking items,
+    /// Project Output's figure counts it and `cardClick` leaves it out), private-looking items,
     /// items a running process holds (`isHeldByProcess`), Kept paths, report-only categories, and caches no app claims beside ones an
     /// app does (`CleanState.leavingUnclaimed`).
     /// Review risk alone does not exclude (App Caches is Review and is in CS1); your files and the Trash are included.
@@ -206,10 +205,10 @@ struct CleanRemoval: Equatable {
         return click
     }
 
-    /// Build output that asks for a tick of its own while `SmartCleanBuildOutputSwitch` is on: Project Output's `Not in git` and `Hard to get
+    /// Build output that asks for a tick of its own: Project Output's `Not in git` and `Hard to get
     /// back`, ticked on those lines or one by one, and what is hard to get back in Recent Projects, ticked one by one.
     func ownTicks(in categoryIDs: Set<String>) -> Set<String> {
-        Set(live.filter { categoryIDs.contains($0.id) && SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        Set(live.filter { categoryIDs.contains($0.id) && SmartCleanBuildOutput.covers($0.id) }.flatMap(\.candidates)
             .filter(CleanState.asksForItsOwnTick).map(\.id))
     }
 
@@ -270,9 +269,11 @@ struct CleanRemoval: Equatable {
         return (removal(of: all, scope: scope), groups.mapValues { removal(of: all, items: $0).totals })
     }
 
-    /// Every item a card's figure counts is one no build gives back as it was.
-    func isHardToGetBack(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Bool {
-        ownItems(in: categoryIDs, part: part).allSatisfy(CleanState.comesBackChanged)
+    /// Why no build restores any item a card's figure counts; nil when one restores some of it.
+    func noBuildRestores(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> NoBuildRestores? {
+        let rest = ownItems(in: categoryIDs, part: part).filter { !CleanState.comesBackChanged($0) }
+        if rest.isEmpty { return .hardToGetBack }
+        return rest.allSatisfy(CleanState.isVirtualenv) ? .byHand : nil
     }
 
     // MARK: Item sets
@@ -280,7 +281,7 @@ struct CleanRemoval: Equatable {
     private func ownItems(in ids: Set<String>, part: CleanBuildOutputPart = .idle) -> [FfiCleanCandidate] {
         // Over every category asked for, so a card of two (App Caches) leaves unclaimed caches out while either has something else.
         CleanState.leavingUnclaimed(live.filter { ids.contains($0.id) && isCleanable($0) }.flatMap { category -> [FfiCleanCandidate] in
-            let covered = SmartCleanBuildOutputSwitch.covers(category.id)
+            let covered = SmartCleanBuildOutput.covers(category.id)
             return part.items(of: category).filter { candidate in
                 !held.contains(candidate.id) && !CleanState.isSensitive(candidate) && (covered || !CleanState.isIdleUnproven(candidate))
                     && !CleanState.isHeldByProcess(candidate)

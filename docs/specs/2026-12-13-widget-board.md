@@ -388,7 +388,7 @@ names do not.
 | CLEAN · Smart Clean (240 pt, D295) | found total, age, segmented bar | `SmartCleanScanFigures` found bytes ([`SmartCleanRefreshModel.swift`](../../macos/Sources/Tiny/SmartCleanRefreshModel.swift)); age `CleanLastScan` ([`CleanLastScan.swift`](../../macos/Sources/Tiny/CleanLastScan.swift), `freshFor` 7 days); places `SmartCleanPlaces` ([`SmartCleanModel.swift`](../../macos/Sources/Tiny/SmartCleanModel.swift)) | The places count follows `ProjectsPageSwitch`; a second count (`cleanPlaces` from core) is not exported yet. |
 | CLEAN · Large files 1x | count, "over 100 MB" | Core floor `SCAN_FLOOR_BYTES` ([`discovery.rs`](../../crates/tiny-core/src/clean/large_files/discovery.rs)); Swift filter `LargeFilesFilter.minBytes` | Undo exists (`LargeFilesState.canUndo`). |
 | CLEAN · Duplicates 1x | count or size, or "Scan" | `DuplicatesState` ([`DuplicatesState.swift`](../../macos/Sources/Tiny/DuplicatesState.swift)) | Undo exists. |
-| CLEAN · Projects 1x, 2x without Docker (D295) | size, "N sleeping projects" | Core [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs); owns `ProjectsPageSwitch.categoryIDs` | Not in Smart Clean's total. |
+| CLEAN · Projects 1x, 2x without Docker (D295) | size, "N sleeping projects" | Core [`projects.rs`](../../crates/tiny-core/src/clean/projects.rs); owns `ProjectsPageSwitch.categoryIDs` | Smart Clean's total counts its idle build output too, not DerivedData or worktrees. |
 | CLEAN · Docker 1x | size | `DockerPageSwitch` ([`DockerPageSwitch.swift`](../../macos/Sources/Tiny/DockerPageSwitch.swift)) | Development builds only; `neverOffered` in `CleanCatalog`. |
 | CLEAN · Browsers 1x | count | `BrowsersState` ([`BrowsersState.swift`](../../macos/Sources/Tiny/BrowsersState.swift)) | The app's blocked copy is "Full Disk Access needed" (`BrowsersCopy`); "Safari needs access" is not in the code. Undo exists. |
 | APPS · Applications 2x | installed count, updates | Core `list_apps_in` ([`user_apps.rs`](../../crates/tiny-core/src/cask/user_apps.rs)), `list_outdated` ([`outdated.rs`](../../crates/tiny-core/src/cask/outdated.rs)); `AppUpdatesJob` | Updates come from Homebrew casks only. |
@@ -426,8 +426,7 @@ Popovers and sheets:
   computes it today. The tile never shows a selected figure, because nothing is ticked on the board.
 - **CLEAN adds up.** The four children plus More equal the Smart Clean total for the same scan. Children are the four
   largest groups by size; ties keep the catalogue's order. Docker is never a child or part of the total (`neverOffered`),
-  and Projects' build outputs (`ProjectsPageSwitch.ownedIDs`) are not in it either, so the Xcode child has no DerivedData. With
-  `DevFlag.smartCleanBuildOutput` on, only DerivedData is left out
+  and Xcode's DerivedData (`ProjectsPageSwitch.ownedIDs`) is not in it either: Projects offers it. The other build output is in both
   ([smart-clean-build-output](2026-12-24-smart-clean-build-output.md)).
 - **The Smart Clean arrow** opens the Review sheet (or starts the first scan); it never cleans. Its accessible name is
   "Review Smart Clean" ("Scan this Mac" before a scan). A clean runs only from the Review sheet's confirmation.

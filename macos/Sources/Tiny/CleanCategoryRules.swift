@@ -75,8 +75,11 @@ extension CleanState {
     /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
     /// confirmation holding one says so.
     nonisolated static func isVirtualenv(_ candidate: FfiCleanCandidate) -> Bool {
-        SmartCleanBuildOutputSwitch.isOn && candidate.evidence.contains(.venvMarker)
+        candidate.evidence.contains(.venvMarker)
     }
+
+    /// A virtualenv the person makes again from its package list; one with none, or with edits inside, is hard to get back instead.
+    nonisolated static func isMadeByHand(_ candidate: FfiCleanCandidate) -> Bool { isVirtualenv(candidate) && !comesBackChanged(candidate) }
 
     /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
     /// it, as it never ticks unknown-activity build output (Fable review 2026-11-10, SC24).
@@ -109,10 +112,10 @@ extension CleanState {
     }
 
     /// Apps and tools make the item again by themselves: rebuilt data or build output, never a model, an item no app claims, one that would
-    /// not come back as it was, one someone must install again, nothing a scan leaves to a tick by category (`tickedAhead`, `ticksSafeItemsOnly`), and nothing
+    /// not come back as it was, one someone must install again, nothing a scan leaves to a tick by category (`startsSelected`, `ticksSafeItemsOnly`), and nothing
     /// without a Trash route while Settings moves rebuilt items there (`mode`), as `preselected`.
     static func isMadeAgain(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory, mode: FfiDeleteMode) -> Bool {
-        (group(of: category) == .buildOutput || group(of: category) == .rebuilt && CleanCatalog.tickedAhead.contains(category.id))
+        (group(of: category) == .buildOutput || group(of: category) == .rebuilt && CleanCatalog.startsSelected.contains(category.id))
             && !(mode == .trash && isPermanentByNature(category)) && !CleanModelNames.categories.contains(category.id)
             && !isUnclaimed(candidate) && !isVirtualenv(candidate) && !isIdleUnproven(candidate) && !staysUnticked(candidate)
             && !CleanCatalog.notMadeAgain.contains(category.id)
@@ -129,8 +132,8 @@ extension CleanState {
     nonisolated static func isHeldByProcess(_ candidate: FfiCleanCandidate) -> Bool { candidate.inUseBy != nil }
 
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
-    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
-    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, build output core
+    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project Output's
+    /// categories (`SmartCleanBuildOutput`): only core's Safe items, what nobody works on. Your files and the Trash row: nothing. Private-looking items, build output core
     /// leaves to the person (`staysUnticked`), caches no app claims (`isUnclaimed`), items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
@@ -147,7 +150,7 @@ extension CleanState {
                 && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
                 && !(mode == .trash && isPermanentByNature($0)) }
             .flatMap { category -> [FfiCleanCandidate] in
-                let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
+                let safeOnly = SmartCleanBuildOutput.covers(category.id)
                 return category.candidates.filter { candidate in
                     guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
                           !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }

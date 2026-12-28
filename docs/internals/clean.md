@@ -150,8 +150,8 @@ program may write one (`cache_tag`).
 A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
 engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
-lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
-beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). The Projects sheet ticks build output
+beyond the Safe items (a sleeping project), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
 these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
 ([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
 When the mark is all that keeps such a folder from Safe, `leave_to_user` adds `Evidence::IdleProject`, so Smart Clean can tell it from one in use.
@@ -166,7 +166,7 @@ tree's, asked once per repository per scan from its root (`repository_activity`)
 of a repository in use still serves the rest of it. The category stays Review, so Swift preselects exactly
 the Safe items by risk. Do not add a separate "preselected" flag that bypasses risk.
 
-With `quiet_worktrees` on top (Smart Clean behind `DevFlag.smartCleanBuildOutput`; the Projects page and the CLI never set it) Safe
+With `quiet_worktrees` on top (every Smart Clean scan; the Projects page and the CLI never set it) Safe
 asks instead when the work on the project stopped
 ([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs),
 [spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges
@@ -249,9 +249,9 @@ must not tick it for the user. Kept output (tracked files, a program keypair) ha
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
-as idle (Safe, or with `Evidence::IdleProject`: `offered_as_idle`), or on a virtualenv, the desktop
-executor asks `recheck_idle`, which judges the project again by the same rule (`refuse_if_used_since`)
-and skips it with "its project was used since the scan"
+as idle (Safe, or with `Evidence::IdleProject`: `offered_as_idle`), or on a virtualenv, the checked
+executor, the app's and `sift clean`'s, asks `recheck_idle`, which judges the project again by the
+same rule (`refuse_if_used_since`) and skips it with "its project was used since the scan"
 ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
 lasts the whole run, so a project is judged once however many of its folders go. Other Review build
 output, of a project in use or outside git that the user ticked on purpose, is not judged again. A

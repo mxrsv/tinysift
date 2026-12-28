@@ -134,7 +134,8 @@ smaller window sizes.
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
-  many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
+  many days. For a git worktree Smart Clean waits a day, or 4 hours once its branch is merged, whatever the number;
+  a Python environment in one waits the chosen days too. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
@@ -226,6 +227,10 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
   Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
   versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  **Project Output** is what builds and installs left in your projects (`node_modules`, `target` and the like). A scan ticks the folders of
+  projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
+  get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to
+  get back in orange. **Recent Projects**, the last group, is build output in use: no scan ticks it and the total leaves it out.
   Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the

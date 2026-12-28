@@ -460,14 +460,15 @@ struct BoardReview: Equatable {
         let catalogue = CleanCatalog.smartCards(projectsOn: ProjectsPageSwitch.isOn)
         let entries = Dictionary(catalogue.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
         let groups = BoardClean.ordered(cards.filter { entries[$0.id] != nil }.map { (id: $0.id, bytes: $0.found, mark: $0.foundMark ?? .exact) })
+        let noBuild = Dictionary(cards.compactMap { card in card.noBuild.map { (card.id, $0) } }, uniquingKeysWith: { first, _ in first })
         let rows = groups.compactMap { group -> Row? in
             guard let entry = entries[group.id] else { return nil }
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
             // The scan kept a group in use for what was ticked of it, so that part is counted.
-            let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
+            let isInUse = group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
-                       pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
+                       pill: isInUse ? SmartCleanBuildOutputCopy.inUse : noBuild[group.id]?.pill ?? entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
                        inUse: nil, about: GroupReasonsSwitch.isOn ? entry.caption : nil)
         }
         let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
