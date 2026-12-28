@@ -165,12 +165,13 @@ import TinyEngine
         try check(rest.rows.map(\.id) == ["downloads-old"] && !rest.canClean && rest.listedApps.map(\.id) == ["Google Chrome"],
                   "nothing ticked: \(rest.rows.map(\.id)) \(rest.listedApps.map(\.id))")
         // One group, two categories: a Kept rule holds what a scan ticks, and the archives beside it wait for the person.
-        alone.append(T.category("xcode-derived", candidates: [T.candidate("dd-1", size: 900, path: "/x/derived")]))
+        alone.append(T.category("xcode-caches", candidates: [T.candidate("xcc-1", size: 900, path: "/x/caches")]))
         alone.append(T.category("xcode-archives", risk: .review, candidates: [T.candidate("ar-1", risk: .review, size: 800, path: "/x/app.xcarchive")]))
-        await engine.configure { $0.addRule("/x/derived") }
+        await engine.configure { $0.addRule("/x/caches") }
         await engine.useCategories(alone)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let kept = review(clean)
+        try check(clean.protection.heldIDs == ["xcc-1"], "the rule holds it: \(clean.protection.heldIDs)")
         try check(!kept.canClean && kept.listedApps.map(\.id) == ["Google Chrome"], "kept, so not ticked: \(kept.rows.map(\.id))")
     }
 
