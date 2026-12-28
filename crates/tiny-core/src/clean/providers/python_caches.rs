@@ -10,9 +10,9 @@ use super::project_activity::{
 };
 use super::project_quiet::{judge, refuse_if_in_use, refuse_if_worked_in, Project};
 use super::project_walk::{project_walk, Walker};
-use super::{dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
+use super::{dev_search_roots, is_idle, search_roots, CleanProvider};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::{CommandRunner, RealRunner};
 
@@ -217,9 +217,6 @@ impl CleanProvider for PythonCaches {
             }
         }
         Ok(size_and_guard(candidates, ID, self.label(), ctx))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

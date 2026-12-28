@@ -12,6 +12,7 @@ import TinyEngine
 //   BoardDiskSheet(inputs:level:)   the sheet at one level: the header's words, the summary, the crumb and the list
 //   BoardDiskSheet.Level            the disk, one group, `Not measured`, or one folder (drill-down in place, D31, D102)
 //   BoardDiskSheet.Sort             Largest or Name, on a group's items and a folder's entries (D31, D102)
+//   BoardDiskSheet.ToolLine         a group's way on: the tools that clean what it holds, or why there is none (D300)
 //   BoardDiskSheet.change(_:)       `Last 24 hours: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
 //   BoardDiskSheet.fullIn(_:)       `Full in about 21 days`, only while free space is falling and under a month
 
@@ -34,6 +35,40 @@ struct BoardDiskSheet: Equatable {
             case .largest: "Largest"
             case .name: "Name"
             }
+        }
+    }
+
+    /// A tool a group leads to. Its button only opens the tool's sheet: nothing is scanned, ticked or removed by it.
+    enum Tool: CaseIterable, Hashable {
+        case applications, largeFiles, duplicates, projects, smartClean
+
+        var title: String {
+            switch self {
+            case .applications: "Open Applications"
+            case .largeFiles: "Large Files"
+            case .duplicates: "Duplicates"
+            case .projects: "Projects"
+            case .smartClean: "Review Smart Clean"
+            }
+        }
+    }
+
+    /// The line over a group's items (D300). With no tool it is one plain sentence.
+    struct ToolLine: Equatable {
+        let title: String
+        var detail: String?
+        var tools: [Tool] = []
+    }
+
+    /// The apps the Applications sheet lists, once their names are read: how many, and which it will not uninstall and why.
+    struct Installed: Equatable {
+        let paths: Set<String>
+        /// Core's reason by bundle path.
+        let blocked: [String: String]
+
+        init(_ apps: [FfiInstalledApp]) {
+            paths = Set(apps.map(\.path))
+            blocked = Dictionary(apps.compactMap { app in app.blockedReason.map { (app.path, $0) } }, uniquingKeysWith: { first, _ in first })
         }
     }
 
@@ -90,6 +125,8 @@ struct BoardDiskSheet: Equatable {
         var folder = Folder()
         var sort: Sort = .largest
         var query = ""
+        /// Nil until the app names are in.
+        var installed: Installed?
         var home = NSHomeDirectory()
     }
     static let measuredBeforeClean = "Measured before this clean"
@@ -102,6 +139,12 @@ struct BoardDiskSheet: Equatable {
         let cleanInsideHelp: String?
         let canFindLargeFiles: Bool
         let largeFilesHelp: String?
+    }
+
+    /// An app row's `Uninstall…` (D300): it opens that app's review on the Applications sheet. `held` is why TinySift will not uninstall it.
+    struct Uninstall: Equatable {
+        let ask: BoardUninstallAsk
+        let held: String?
     }
 
     /// A folder level's own summary, from its one `FfiStorageReport` measurement (AGENTS.md: never mixed with disk breakdown figures).
@@ -162,6 +205,7 @@ struct BoardDiskSheet: Equatable {
         var isFolder = false
         /// Clean Inside This Folder and Find Large Files Here, for folder rows (D102, D103).
         var folderActions: FolderActions?
+        var uninstall: Uninstall?
     }
 
     /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
@@ -277,6 +321,10 @@ struct BoardDiskSheet: Equatable {
     let footnote: String?
     /// A folder level's own summary from `StorageState.report`; nil on disk levels or while a folder has no loaded scan.
     let folderSummary: FolderSummary?
+    /// The measurement running over the one on the sheet; nil while none does, and on a folder's level.
+    let rescan: BoardRescan?
+    /// The way on from a group's level; nil elsewhere, and on a group no tool cleans.
+    let toolLine: ToolLine?
     /// True on the disk, group and `Not measured` levels; false on a folder level (so disk breakdown figures never mix with folder sizes).
     var showsDiskSummary: Bool { if case .folder = level { false } else { true } }
     /// A group's items and a folder's entries lead with a tile and, having no part of the bar, no swatch (D293).
@@ -300,7 +348,8 @@ struct BoardDiskSheet: Equatable {
             && lhs.total == rhs.total && lhs.parts == rhs.parts && lhs.change == rhs.change && lhs.fullIn == rhs.fullIn
             && lhs.smartClean == rhs.smartClean && lhs.crumbs.map(\.name) == rhs.crumbs.map(\.name)
             && lhs.crumbs.map(\.level) == rhs.crumbs.map(\.level) && lhs.body == rhs.body && lhs.action == rhs.action
-            && lhs.footnote == rhs.footnote && lhs.folderSummary == rhs.folderSummary
+            && lhs.footnote == rhs.footnote && lhs.rescan == rhs.rescan
+            && lhs.folderSummary == rhs.folderSummary && lhs.toolLine == rhs.toolLine
     }
 
     static let notMeasured = LookDiskBar.gapName
@@ -313,7 +362,9 @@ struct BoardDiskSheet: Equatable {
 
     @MainActor init(inputs: Inputs, level requested: Level = .disk, apps: LookDiskApps = .system,
                     isPackage: (String) -> Bool = FolderScopePath.isPackage) {
-        let report = inputs.measuring ? nil : inputs.report
+        // D291: a new measurement keeps the last one on the sheet until it finishes.
+        let keeps = inputs.measuring && inputs.report != nil
+        let report = inputs.measuring && !keeps ? nil : inputs.report
         // A disk-breakdown level below the disk needs a result to show; without one (a new measurement started) the sheet is back at the
         // disk. A folder level carries its own scan and stays even before a disk breakdown has run.
         let level: Level = switch requested {
@@ -323,6 +374,7 @@ struct BoardDiskSheet: Equatable {
         }
         self.level = level
         title = inputs.diskName
+        toolLine = if case .group(let group) = level { Self.toolLine(for: group, installed: inputs.installed) } else { nil }
         let trimmedQuery = inputs.query.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // One measurement for every number of the summary (AGENTS.md): the result's own capacity beside its groups, the live reading
@@ -348,6 +400,14 @@ struct BoardDiskSheet: Equatable {
         change = current ? Self.change(inputs.record) : nil
         fullIn = current ? Self.fullIn(inputs.record) : nil
         smartClean = inputs.smartCleanFound.map { "Smart Clean found \($0)" }
+
+        var isFolder = false
+        if case .folder = level { isFolder = true }
+        let walked = inputs.progress.flatMap { progress in
+            progress.total.flatMap { $0 > 0 ? min(1, Double(progress.completed) / Double($0)) : nil }
+        }
+        rescan = keeps && !isFolder ? BoardRescan(words: ["Measuring again", inputs.progress.map(LookDiskRows.walked)].compactMap { $0 }
+            .joined(separator: " · "), share: walked) : nil
 
         if case .folder(let path) = level {
             let folder = inputs.folder
@@ -397,10 +457,7 @@ struct BoardDiskSheet: Equatable {
             action = nil
             footnote = nil
             if inputs.measuring {
-                let share = inputs.progress.flatMap { progress in
-                    progress.total.flatMap { $0 > 0 ? min(1, Double(progress.completed) / Double($0)) : nil }
-                }
-                body = .measuring(Self.measuringWords(inputs.progress), share: share)
+                body = .measuring(Self.measuringWords(inputs.progress), share: walked)
             } else if let failure = inputs.failure {
                 body = .failed(DiskBreakdownState.failureDetail(failure))
             } else {
@@ -416,14 +473,14 @@ struct BoardDiskSheet: Equatable {
             footnote = nil
         case .group(let group):
             let items = report.groups.first { $0.group == group }.map { LookDiskItems.items(of: $0, apps: apps) } ?? []
-            let rows = Self.groupItemRows(items, inputs: inputs, query: trimmedQuery, isPackage: isPackage)
+            let rows = Self.groupItemRows(items, of: group, inputs: inputs, query: trimmedQuery, isPackage: isPackage)
             body = rows.isEmpty && !trimmedQuery.isEmpty ? .noMatch(trimmedQuery) : .rows(rows)
             action = nil
             footnote = nil
         case .notMeasured:
             let gap = LookDiskGap(report: report, accessObserved: inputs.accessObserved, measuredWithAccess: inputs.measuredWithAccess)
             body = .rows(gap.causes.map(Self.causeRow))
-            action = gap.action.map { $0 == .grantAccess ? .grantAccess : .measureAgain }
+            action = keeps ? nil : gap.action.map { $0 == .grantAccess ? .grantAccess : .measureAgain }
             footnote = gap.line
         case .folder:
             body = .rows([])
@@ -442,7 +499,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring { return measuringWords(inputs.progress) }
+        if inputs.measuring, inputs.report == nil { return measuringWords(inputs.progress) }
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
             // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
             // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.
@@ -501,7 +558,7 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
-    private static func groupItemRows(_ items: [LookDiskItem], inputs: Inputs, query: String,
+    private static func groupItemRows(_ items: [LookDiskItem], of group: FfiDiskGroup, inputs: Inputs, query: String,
                                       isPackage: (String) -> Bool) -> [Row] {
         let named = items.filter { $0.picture != .smaller }
         let smaller = items.first { $0.picture == .smaller }
@@ -510,25 +567,52 @@ struct BoardDiskSheet: Equatable {
                 || item.path.map { matches(($0 as NSString).abbreviatingWithTildeInPath, query: query) } == true
         }
         let ordered = sort(filtered, by: inputs.sort, bytes: \.bytes, name: \.name)
-        var rows = ordered.map { Self.itemRow($0, inputs: inputs, isPackage: isPackage) }
+        var rows = ordered.map { Self.itemRow($0, of: group, inputs: inputs, isPackage: isPackage) }
         if query.isEmpty, let smaller {
-            rows.append(Self.itemRow(smaller, inputs: inputs, isPackage: isPackage))
+            rows.append(Self.itemRow(smaller, of: group, inputs: inputs, isPackage: isPackage))
         }
         return rows
     }
 
-    private static func itemRow(_ item: LookDiskItem, inputs: Inputs, isPackage: (String) -> Bool) -> Row {
+    private static func itemRow(_ item: LookDiskItem, of group: FfiDiskGroup, inputs: Inputs, isPackage: (String) -> Bool) -> Row {
         let smaller = item.picture == .smaller
-        // The place under the name, unless the name already is it (`~/.cargo`).
+        // The place after the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
-        let folder = item.opensFolder ? item.path : nil
+        // Core reads no folder while it measures: the kept list's folders open again once it has ended. Its apps
+        // offer no `Uninstall…` until then either, as the list is only to look at (D291).
+        let folder = item.opensFolder && !inputs.measuring ? item.path : nil
         let picture = Self.picture(item, home: inputs.home)
         let detail = place == item.name ? nil : place
         return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
                    size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: picture,
                    quietSize: smaller, opens: folder.map(Level.folder), reveal: item.path, mayCut: !smaller,
                    isFolder: item.picture == .folder,
-                   folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) })
+                   folderActions: folder.flatMap { Self.folderActions(for: $0, opaque: false, inputs: inputs, isPackage: isPackage) },
+                   uninstall: group == .applications && !inputs.measuring ? Self.uninstall(item, installed: inputs.installed) : nil)
+    }
+
+    /// An app bundle's `Uninstall…`. Before the names are in every bundle has it, and the Applications sheet answers; after, only a listed
+    /// app does, off with its reason when TinySift will not uninstall it.
+    private static func uninstall(_ item: LookDiskItem, installed: Installed?) -> Uninstall? {
+        guard case .app(let path) = item.picture, path.hasSuffix(".app") else { return nil }
+        if let installed, !installed.paths.contains(path) { return nil }
+        return Uninstall(ask: BoardUninstallAsk(path: path, name: item.name), held: installed?.blocked[path].map(UninstallCopy.blocked))
+    }
+
+    static func toolLine(for group: FfiDiskGroup, installed: Installed?) -> ToolLine? {
+        switch group {
+        case .applications:
+            let count = installed.map(\.paths.count) ?? 0
+            return ToolLine(title: "Remove apps you don’t use",
+                            detail: count > 0 ? "\(count.formatted()) \(count == 1 ? "app" : "apps") on this Mac" : nil, tools: [.applications])
+        case .documents:
+            return ToolLine(title: "Find what takes the space", detail: "Your files are never ticked for you",
+                            tools: [.largeFiles, .duplicates, .projects])
+        case .developer:
+            return ToolLine(title: "Xcode data and downloaded packages", detail: "Smart Clean finds what can be made again", tools: [.smartClean])
+        case .macOs: return ToolLine(title: "macOS needs this space. There is nothing to clean here.")
+        case .iCloudDrive, .otherUsers, .systemData: return nil
+        }
     }
 
     private static func picture(_ item: LookDiskItem, home: String) -> Row.Picture {

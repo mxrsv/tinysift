@@ -354,45 +354,53 @@ enum BoardLayout {
     static let sheetHeightShare: CGFloat = 0.85
     /// How far below its place a sheet's card starts as it enters (D74): DESIGN.md's largest translate, none under reduced motion.
     static func sheetRise(reduceMotion: Bool) -> CGFloat { reduceMotion ? 0 : Theme.Motion.distance }
-    /// Its inside: 24 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
-    static let sheetInset: CGFloat = 24
+    /// Its inside: 20 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
+    static let sheetInset: CGFloat = 20
     static let handleWidth: CGFloat = 40
     static let handleHeight: CGFloat = 4
     static let handleTop: CGFloat = 10
-    /// The header's round buttons and the close button: 32 pt tall.
-    static let sheetButton: CGFloat = 32
+    /// The header's round buttons, the footer's and the close button: 28 pt tall. A popover's own buttons stay 32.
+    static let sheetButton: CGFloat = 28
+    static let popoverButton: CGFloat = 32
     /// A sheet's scanning bar (D153): as wide as a 3x tile, whose bar it repeats.
     static let sheetScanBar = Width.three.points
-    /// A list row: 52 pt tall, 6 pt apart, 14 pt inside; its swatch 8 pt; a hover button 24 pt.
-    static let sheetRow: CGFloat = 52
-    static let sheetRowGap: CGFloat = 6
-    static let sheetRowInset: CGFloat = 14
-    /// A row's name over its caption or reason: 2 pt apart.
+    /// A list row: one line, 28 pt tall and 12 pt inside, its parts 10 pt apart, its tick 14 pt; a button in it 20 pt. Rows stand on each
+    /// other as one block (`BoardRows`), and blocks stand 8 pt apart (owner, 2026-12-28; 52 pt rows showed too few).
+    static let sheetRow: CGFloat = 28
+    static let sheetBlockGap: CGFloat = 8
+    /// Above and below what stands in a summary card and in a footer.
+    static let sheetCard: CGFloat = 10
+    static let sheetRowInset: CGFloat = 12
+    static let sheetRowSpace: CGFloat = 10
+    static let sheetTick: CGFloat = 14
+    /// Two lines of one block of words: 2 pt apart.
     static let sheetRowLine: CGFloat = 2
     /// A session line in the Agents sheet sits under its repo's name, past the repo row's chevron and folder.
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
-    static let rowButton: CGFloat = 24
+    static let rowButton: CGFloat = 20
     /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
-    static let sheetRowMark: CGFloat = 28
-    /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
-    static let sheetItemRow: CGFloat = 36
-    static let sheetItemMore: CGFloat = 32
-    /// The Smart Clean sheet's groups with nothing to clean (D256): 30 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
+    static let sheetRowMark: CGFloat = 18
+    /// An item inside an open Review row, `Show N more`, a group's line and Select all: 26 pt tall.
+    static let sheetItemRow: CGFloat = 26
+    static let sheetItemMore: CGFloat = 26
+    /// The Smart Clean sheet's groups with nothing to clean (D256): 24 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
     /// holds three and a narrow window two.
-    static let sheetNameRow: CGFloat = 30
+    static let sheetNameRow: CGFloat = 24
     static let sheetNameColumn: CGFloat = 200
-    /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
-    static let sheetChip: CGFloat = 28
-    static let sheetPicture: CGFloat = 28
+    /// A tool sheet's filter chip (24 pt) and the picture in its rows (18 pt; render "TinySift — Large Files Sheet").
+    static let sheetChip: CGFloat = 24
+    static let sheetPicture: CGFloat = 18
+    /// The owning app at the corner of a file's picture.
+    static let sheetOwnerMark: CGFloat = 8
     /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for the worst scene's
     /// `987.65 GB of 1.08 TB`, so no size pushes its row's state off the column (owner, 2026-12-19; 104 held only `640 MB of 3.2 GB`).
     static let sheetStateColumn: CGFloat = 130
-    static let sheetSizeColumn: CGFloat = 132
+    static let sheetSizeColumn: CGFloat = 124
     /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
     static let sheetMessagePicture: CGFloat = 40
     /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
-    static let sheetGroupIcon: CGFloat = 16
+    static let sheetGroupIcon: CGFloat = 14
     static let sheetExtensionControl: CGFloat = 196
     /// The Applications sheet's fixed columns (render "TinySift — Applications Sheet"): Kind, Last Used, Size, and the slot its row
     /// actions keep whether they show or not; the uninstall review's tag column.

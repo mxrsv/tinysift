@@ -52,7 +52,7 @@ import TinyEngine
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
         // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
         let waiting = files.phase == .found && !files.isBusy && files.writeBlocked && files.moveBlockedReason == nil
-        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." }
+        let held = files.keepsList ? CleanCopy.waitForScan : files.moveBlockedReason.map { "\($0). Wait for it to finish." }
             ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.writeHeldReason ?? Self.waitForOperation : nil)
         let words: String
         // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
@@ -95,10 +95,10 @@ import TinyEngine
         switch files.phase {
         // After a relaunch the tile shows the saved total with its age; the caption dates the same scan, its body is the page's idle hub.
         case .idle: return savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
-        case .scanning: return "scanning…"
+        case .scanning where !files.keepsList: return "scanning…"
         case .cancelled: return "scan stopped"
         case .failed(let message): return message == LargeFilesState.busyMessage ? "another operation is running" : "scan failed"
-        case .found:
+        case .found, .scanning:
             return files.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         }
     }
@@ -139,6 +139,11 @@ import TinyEngine
         let dismissable: Bool
 
         @MainActor static func of(_ files: LargeFilesState, finder: PermissionObservation) -> Result? {
+            // A new scan ends the last move's line; Stop brings it back.
+            if files.isScanning { return nil }
+            if files.holdsActionGuard, files.moving == nil {
+                return Result(mark: .running, title: BoardRun.puttingBack.caption, detail: nil, undoHelp: nil, actions: [], dismissable: false)
+            }
             guard let toast = LargeFilesToast.of(files, finder: finder) else { return nil }
             let mark: BoardToolMark = switch toast.mark {
             case .running: .running
@@ -151,7 +156,7 @@ import TinyEngine
             var actions: [Action] = []
             if files.canUndo { actions.append(.undo) }
             if let move = files.lastMove, move.moved > 0 {
-                actions.append(toast.finderOff ? .openAutomation : .emptyTrash(enabled: !files.isWorking && files.moveBlockedReason == nil))
+                actions.append(toast.finderOff ? .openAutomation : .emptyTrash(enabled: !files.isBusy && files.moveBlockedReason == nil))
             }
             let undoLine = toast.detail == LargeFilesToast.undoLine
             // Scan Again stays on while Undo stands, as on Browsers, so the line says what it costs (detail review 2026-12-19).

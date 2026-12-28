@@ -60,14 +60,14 @@ struct BoardLargeFilesSheetView: View {
     /// A group lists ten files before `Show N more` (D108), not the page's five.
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
-    private var listed: Bool { files.phase == .found && !files.found.isEmpty }
+    private var listed: Bool { (files.phase == .found || files.keepsList) && !files.found.isEmpty }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
     private var problem: String? { if case .failed(let message) = files.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
-        if showsLeftOut, files.phase == .found, let leftOut = sheet.leftOut {
+        if showsLeftOut, files.phase == .found || files.keepsList, let leftOut = sheet.leftOut {
             BoardLargeFilesLeftOutView(leftOut: leftOut, folderHeld: folderHeld, back: { showsLeftOut = false }, scanFolder: actions.scanFolder,
                                        close: actions.close)
         } else {
@@ -90,6 +90,7 @@ struct BoardLargeFilesSheetView: View {
             let result = BoardLargeFilesSheet.Result.of(files, finder: finder)
             if let freed { freed }
             if let result { resultLine(result) }
+            if let rescan = files.rescan { BoardToolRescan(rescan: rescan) }
             if listed, !files.unreadableFolders.isEmpty { unreadNotice }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -99,7 +100,8 @@ struct BoardLargeFilesSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(files.keepsList)
+                list.boardKept(files.keepsList)
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: files.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
@@ -198,9 +200,9 @@ struct BoardLargeFilesSheetView: View {
         let group = section.group
         let open = expanded.contains(group)
         let hidden = section.hidden(limit: Self.sectionLimit)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             groupHeader(section)
-            ForEach(section.shown(expanded: open, limit: Self.sectionLimit), id: \.id) { file in row(file) }
+            BoardRows(section.shown(expanded: open, limit: Self.sectionLimit), id: \.id) { file in row(file) }
             if !open, !hidden.isEmpty {
                 let picked = hidden.filter { files.isPicked($0.id) }.count
                 BoardToolMoreLine(title: "Show \(hidden.count) more · \(LargeFilesFigure(files: hidden).text)",
@@ -216,7 +218,7 @@ struct BoardLargeFilesSheetView: View {
         var tick: BoardToolTick?
         if group.canPickAll {
             tick = BoardToolTick(mark: count == 0 ? .off : section.allPicked ? .on : .mixed,
-                                 label: section.allPicked ? "Clear \(group.title)" : "Select all of \(group.title)", locked: files.isWorking) {
+                                 label: section.allPicked ? "Clear \(group.title)" : "Select all of \(group.title)", locked: files.ticksLocked) {
                 files.togglePickAll(group)
             }
         }
@@ -269,7 +271,7 @@ struct BoardLargeFilesSheetView: View {
         if let owner { rowActions.append(BoardToolRowAction(title: owner) { LargeFilesPageActions.openOwner(file) }) }
         var tick: BoardToolTick?
         if !file.isElsewhere {
-            tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.isWorking) { files.toggle(file.id) }
+            tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.ticksLocked) { files.toggle(file.id) }
         }
         return BoardToolRow(id: file.id, name: file.title, reason: reason(file), size: figure.text, sizeSpoken: figure.spoken,
                             sizeQuiet: !picked, tick: tick, open: open, focus: $focus,
@@ -352,7 +354,7 @@ struct BoardLargeFilesSheetView: View {
                 BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind\(files.listedWider ? " and age" : ""), at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
-                BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)
+                BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.ticksLocked)
             }
         }
     }
@@ -429,7 +431,7 @@ struct BoardLargeFilesLeftOutView: View {
     }
 }
 
-/// A file's picture at the row's 28 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
+/// A file's picture at the row's 18 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
 /// the picture's corner. The same pictures the page draws (`LookRecognitionSlot.picture(of:)`).
 struct BoardLargeFilesPicture: View {
     let file: FfiLargeFile
@@ -444,7 +446,7 @@ struct BoardLargeFilesPicture: View {
         case .app(let source), .system(let source): ItemIcon(source: source, size: Self.icon)
         case .marked(let source, let owner):
             ItemIcon(source: source, size: Self.icon).overlay(alignment: .bottomTrailing) {
-                ItemIcon(source: owner, size: CGSize(width: LookLargeFilesMetrics.mark, height: LookLargeFilesMetrics.mark))
+                ItemIcon(source: owner, size: CGSize(width: BoardLayout.sheetOwnerMark, height: BoardLayout.sheetOwnerMark))
                     .offset(LookLargeFilesMetrics.markOffset)
             }
         case .kit: ListIconView(icon: file.slotIcon)

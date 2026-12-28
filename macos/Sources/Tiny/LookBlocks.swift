@@ -404,12 +404,14 @@ struct LookTickBox: View {
     var round = false
     /// The Review modal's smaller box (RM7).
     var compact = false
+    /// A box in a board sheet's rows (`BoardLayout.sheetTick`); nil takes the app's own size.
+    var size: CGFloat?
 
     var body: some View {
         if round { face(Circle()) } else { face(RoundedRectangle(cornerRadius: Theme.Radius.small)) }
     }
 
-    private var side: CGFloat { compact ? Theme.LookSize.modalTick : Self.side }
+    private var side: CGFloat { size ?? (compact ? Theme.LookSize.modalTick : Self.side) }
 
     private func face(_ shape: some InsettableShape) -> some View {
         ZStack {

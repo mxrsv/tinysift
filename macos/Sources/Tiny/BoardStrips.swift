@@ -320,14 +320,20 @@ struct BoardTools: Equatable {
         case unavailable(String)
     }
 
-    /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol.
-    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String, now: Date) {
+    /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol. `runs`: the tools at
+    /// work now (`AppState.boardRuns`), whose tiles say so in place of their standing (D290).
+    init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String,
+         runs: [AppState.Screen: BoardRun] = [:], now: Date) {
         var tiles: [BoardTileContent] = []
         /// What each tile's figure stands for, by tile (D292).
         var sizes: [String: UInt64] = [:]
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
-                if let docker { tiles.append(Self.docker(docker, app: dockerApp)) }
+                if var tile = docker.map({ Self.docker($0, app: dockerApp) }) {
+                    tile.barLane = true
+                    if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
+                    tiles.append(tile)
+                }
                 if case .found(let bytes, _)? = docker { sizes[screen.rawValue] = bytes }
                 continue
             }
@@ -396,11 +402,14 @@ struct BoardTools: Equatable {
                     tile.caption = Self.notScannedYet
                 }
             }
+            tile.barLane = true
+            if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
             tiles.append(tile)
         }
         if FoundFillSwitch.isOn {
             let shares = FoundFill.shares(of: sizes)
-            for index in tiles.indices { tiles[index].foundFill = shares[tiles[index].id] }
+            // A tool at work stays gray, as one that scans does (D290, D292).
+            for index in tiles.indices where !tiles[index].dimmed { tiles[index].foundFill = shares[tiles[index].id] }
         }
         self.tiles = tiles
     }

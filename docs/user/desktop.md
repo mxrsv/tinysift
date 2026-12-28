@@ -8,6 +8,12 @@ details in a popover or a sheet, never inside the tile. What it reads stays on y
 the total cleaned on tinysift.app** under Settings) and, if you turn it on, anonymous usage (**Share anonymous usage**), and removing files requires confirmation. TinySift is free and open source under
 GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-13-widget-board.md).
 
+**Scan Everything** ([sheet](../../macos/Sources/Tiny/ScanEverything.swift)) on the top
+bar runs the Smart Clean, Projects, Large Files, Duplicates and Browsers scans one after the other and adds them up. A file two of them
+list counts once in the total. It deletes nothing: **Review and Clean…** opens Smart Clean's review, and each other row opens its tool. You
+can close the sheet while it scans; **Stop** keeps what the finished tools found,
+and the sheet then says how many it scanned and that there may be more.
+
 ## Build
 
 You need macOS 14 or later, Swift 6.2 or newer, the Xcode Command Line Tools and Rust 1.91 or newer; the
@@ -89,7 +95,9 @@ smaller window sizes.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
-  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)).
+  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
+  everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
+  Clean, and an app that is not running or a setting is found by name. Return opens the place; Search itself changes nothing.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
@@ -193,7 +201,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
   and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
-  group, one level down into a group's ten largest items. A folder there opens its own level in place, with Back (⌘[); the
+  group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
+  that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
+  which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
@@ -208,7 +218,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
-  it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again; a folder's Smart Clean has no such line
+  it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again (a tool a build uses has no button); a folder's Smart Clean has no such line
   ([open apps](../../macos/Sources/Tiny/SmartCleanHeldCaches.swift)). An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
   confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
@@ -220,7 +230,10 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
   says what was freed, what moved to the Trash and what stayed. What moved still takes up space, so a row offers **Empty Trash…**, or
   **Review Trash…** when the Trash also held older items; the confirmation then puts those apart. Large Files, Duplicates, Projects,
-  Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. Until the next scan the tile
+  Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. The Review sheet then
+  [leads on](../../macos/Sources/Tiny/SmartCleanNextStep.swift): what the clean freed, with **Show Result**, stands over what is left, and with nothing ticked its blue
+  button is **Select** with a size, which ticks what apps and tools make again and cleans nothing by itself, or **Done**.
+  Until the next scan the tile
   says what that clean deleted for good (*13.7 GB freed*) over what it left in the Trash or what is left to review; a clean that only moved
   things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so and offer **Allow Full Disk Access** while macOS does not grant it; the result names the groups,
   and the Review sheet lists them with why when you open its line
@@ -245,7 +258,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 In development and canary builds only ([switch](../../macos/Sources/Tiny/BoardPages.swift)), the board is three tabs beside **Settings**, with
 larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile for Homebrew's, and MANAGE, with **Leftovers** while that
 list is offered) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
-of these only Heat opens anything, CPU's popover. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
+of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
 arranges the tab it is opened on.
 
 ### Sheets
@@ -255,10 +268,10 @@ process list open as sheets over the board; so does Docker, in development and c
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
-In development and canary builds only, a sheet that has to wait shows what runs, how far it is and a button to it, such as **Show
+A sheet that has to wait shows what runs, how far it is and a button to it, such as **Show
 Updates**. **Scan When Done** leaves its scan to start by itself once that ends; **Cancel Scan** takes it back, and quitting TinySift
-drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects,
-Browsers and Docker can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
+drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects
+and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
 
 In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
@@ -269,6 +282,11 @@ only with Full Disk Access, and without it nothing can be moved. An app on a dri
 
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
+
+A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
+**Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
+Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
+is off by then, its sheet says so instead ([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
 
 Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
 projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the

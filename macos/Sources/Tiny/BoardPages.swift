@@ -30,6 +30,18 @@ enum BoardTab: Hashable {
     case page(BoardPage)
     case settings
 
+    /// `Scan Everything` scans Clean's tools, so with the tabs it stands on Clean alone, where the disk chip gives it its room: the four tabs
+    /// leave none for both, and Clean's own Disk tile warns. The one board keeps its room on Settings, so the chip stands still (D285).
+    var holdsEverything: Bool {
+        switch self {
+        case .board: true
+        case .page(let page): page == .clean
+        case .settings: !BoardTabsSwitch.isOn
+        }
+    }
+
+    var holdsChip: Bool { self != .page(.clean) }
+
     static var shown: [BoardTab] { (BoardTabsSwitch.isOn ? BoardPage.allCases.map(BoardTab.page) : [.board]) + [.settings] }
 
     var title: String {

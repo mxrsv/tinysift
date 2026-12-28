@@ -39,6 +39,8 @@ struct BoardContent: Equatable {
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
     var shown: BoardShownPopover? = nil
+    /// `Scan Everything` on the top bar of a scene, at rest when nil; the window reads its own state.
+    var everything: BoardEverythingButton? = nil
 }
 
 /// A popover a scene shows open: the tile it hangs from, what it shows, and a row drawn as under the pointer.
@@ -156,6 +158,7 @@ struct BoardWindow: View {
         case .agents: AgentsSheetHost(state: state)
         case .loginItems: BoardLoginItemsSheetHost(state: state)
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
+        case .everything: BoardEverythingSheetHost(state: state)
         }
     }
 
@@ -215,7 +218,8 @@ private struct BoardTopBarHost: View {
                     boardWaits: state.settingsShowing && state.clean.protection.isWriting,
                     pickTab: { state.pick($0) },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
-                    welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }))
+                    welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }),
+                    everything: BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }))
     }
 }
 
@@ -393,7 +397,8 @@ extension AppState {
     fileprivate var boardSystem: BoardSystem {
         BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
                     awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press),
-                    extras: BoardTabsSwitch.isOn ? [BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 } : [])
+                    extras: BoardTabsSwitch.isOn ? [BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 } : [],
+                    measuring: boardMeasuring)
     }
 
     /// A strip's tiles as derived.
@@ -421,7 +426,7 @@ extension AppState {
     fileprivate func boardTools(now: Date) -> BoardTools {
         BoardTools(listed: NavigationSections.listed, found: boardToolsFound, docker: boardDocker,
                    dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
-                   largeFilesFloor: largeFiles.floorShort, now: now)
+                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, now: now)
     }
 
     /// CLEAN's strip (`BoardClean.strip`).
@@ -638,7 +643,8 @@ extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
         self.openSearch = openSearch
         let tab: BoardTab = page != nil ? .settings : BoardTabsSwitch.isOn ? .page(shows) : .board
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
-                                       openSearch: openSearch, tab: tab, attention: content.attention, edit: editor.map { editor in { editor.begin() } })) }
+                                       openSearch: openSearch, tab: tab, attention: content.attention, edit: editor.map { editor in { editor.begin() } },
+                                       everything: content.everything ?? BoardEverythingButton(phase: .idle, ended: 0))) }
         inlinePopover = content.shown.map { shown in
             switch shown.content {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
@@ -886,6 +892,8 @@ private struct BoardTopBar: View {
     var edit: (() -> Void)? = nil
     /// `Show Welcome`; nil leaves it out of the menu.
     var welcome: BoardWelcome? = nil
+    /// `Scan Everything` before the `…` button (D285).
+    let everything: BoardEverythingButton
 
     var body: some View {
         ZStack {
@@ -893,14 +901,17 @@ private struct BoardTopBar: View {
             HStack(spacing: Theme.Space.s3) {
                 BoardWordmark().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if let chip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
-                LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
-                    .help("More")
-                    .padding(.trailing, Theme.Space.s4)
-                    // Edit Board and Search belong to the board. It keeps its room, so the chip stands still between the tabs.
-                    .opacity(tab == .settings ? 0 : 1)
-                    .disabled(tab == .settings)
-                    .accessibilityHidden(tab == .settings)
+                if let chip, tab.holdsChip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
+                HStack(spacing: Theme.Space.s3) {
+                    if tab.holdsEverything { everything }
+                    LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
+                        .help("More")
+                        .padding(.trailing, Theme.Space.s4)
+                }
+                // Scan Everything, Edit Board and Search belong to the board. They keep their room, so the chip stands still between the tabs.
+                .opacity(tab == .settings ? 0 : 1)
+                .disabled(tab == .settings)
+                .accessibilityHidden(tab == .settings)
             }
             LookSegmented(items: BoardTab.shown.map { step in
                 var item = LookSegmented<BoardTab>.Item(id: step, title: step.title, enabled: step == .settings || !boardWaits)

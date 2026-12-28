@@ -14,7 +14,6 @@ import TinyEngine
 //   BoardResult.Left                                        what the scan still lists after the run, opening the Review sheet (D71)
 //   BoardResult.left(clean:)                                what is left after the run (D71)
 //   BoardResult.unread(clean:)                              the groups the scan could not read in full (release 0.17 T3)
-//   BoardResult.lastClean                                   the Review sheet's line that opens a closed Result sheet again (D84)
 
 struct BoardResult: Equatable {
     enum Kind: Equatable { case freed, moved, stayed }
@@ -126,6 +125,8 @@ struct BoardResult: Equatable {
     let title: String
     /// `Smart Clean · just now`.
     let subtitle: String
+    /// `just now`: when the run ended; nil when that is not known.
+    var age: String?
     /// The run's figures, the one that leads first: freed when it is above zero, else the larger of the Trash and stayed (D76). A figure
     /// of zero is left out, except freed when nothing else has a figure (a Stop before the first item).
     let figures: [Figure]
@@ -201,7 +202,7 @@ struct BoardResult: Equatable {
         case nil: done.stopped ? stoppedTitle : completeTitle
         }
         return BoardResult(title: title,
-                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
+                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "), age: age,
                            figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
                            freeLine: freeSpace?.line, notes: notes, stayed: stayed,
@@ -243,11 +244,6 @@ struct BoardResult: Equatable {
     /// What the scan could not read, its groups in the Review sheet's order.
     @MainActor static func unread(clean: CleanState) -> [String] {
         SmartCleanUnread.names(clean: clean, rowOrder: SmartCleanRefreshResults.make(clean: clean).rows.map(\.id))
-    }
-
-    /// `Last clean: 17.1 GB freed · 1.1 GB stayed`: the Review sheet's line while the run's report stands (D84).
-    var lastClean: String {
-        "Last clean: " + figures.map { "\($0.text) \($0.word)" }.joined(separator: " · ")
     }
 
     /// What VoiceOver says for the figures row.

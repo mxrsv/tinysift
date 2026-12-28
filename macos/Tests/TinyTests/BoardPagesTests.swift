@@ -31,8 +31,11 @@ import TinyEngine
 
     private static func theBarHasATabForEachPage() throws {
         try check(BoardTab.shown.map(\.title) == ["Clean", "Apps", "Monitor", "Settings"], "the tabs: \(BoardTab.shown.map(\.title))")
+        try check(BoardTab.shown.filter(\.holdsEverything) == [.page(.clean)], "Scan Everything stands on Clean")
+        try check(BoardTab.shown.allSatisfy { $0.holdsEverything != $0.holdsChip }, "and the disk chip on every other tab: there is no room for both")
         BoardTabsSwitch.override = false
         defer { BoardTabsSwitch.override = true }
+        try check(BoardTab.shown.allSatisfy { $0.holdsEverything && $0.holdsChip }, "off: the top bar keeps both")
         try check(BoardTab.shown == [.board, .settings], "off: the board and Settings")
         try check(BoardStripID.allCases == [.storage, .apps, .clean, .system, .agents] && BoardRowID.allCases.count == 3, "off: the one board's strips")
     }
@@ -55,6 +58,7 @@ import TinyEngine
         for battery in [true, false] {
             let extras = (battery ? [tile(BoardMonitor.batteryID)] : []) + [BoardMonitor.heat(.nominal)]
             let system = BoardSystem(usage: nil, capacity: nil, sampling: false, awaitsDisk: false, trash: tile("trash"), extras: extras)
+            try check(system.storage.contains(where: \.barLane), "STORAGE keeps the lane a measurement's bar takes")
             try check(width(system.tiles) == four && width(system.storage) == four, "SYSTEM and STORAGE fill their rows, a battery or none")
         }
         try check(width(apps().tiles) == four, "APPS fills its row")
