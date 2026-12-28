@@ -45,6 +45,7 @@ pub fn found(
         comes_back: Some(back),
         route,
         finding: Finding::Found(CategoryGroup {
+            seen: Default::default(),
             id: id.into(),
             label: label.into(),
             risk,

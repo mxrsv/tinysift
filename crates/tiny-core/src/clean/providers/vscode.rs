@@ -1,10 +1,13 @@
+use std::path::{Path, PathBuf};
+
 use super::home;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
+use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "vscode";
 const LABEL: &str = "VS Code caches";
@@ -18,6 +21,15 @@ pub(super) const VSCODE_SUBDIRS: &[&str] = &[
 ];
 
 pub struct VsCode;
+
+/// The folders that exist now, links left out: a size is read through none.
+fn cache_folders(home: &Path) -> Vec<PathBuf> {
+    VSCODE_SUBDIRS
+        .iter()
+        .map(|sub| home.join(sub))
+        .filter(|path| is_dir_safe(path))
+        .collect()
+}
 
 impl CleanProvider for VsCode {
     fn id(&self) -> &'static str {
@@ -37,6 +49,9 @@ impl CleanProvider for VsCode {
     }
     fn requires_app_quit(&self) -> Option<&'static str> {
         Some(APP)
+    }
+    fn folders_while_open(&self) -> Vec<PathBuf> {
+        home().map(|h| cache_folders(&h)).unwrap_or_default()
     }
     fn available(&self) -> bool {
         let h = match home() {
@@ -62,9 +77,6 @@ impl CleanProvider for VsCode {
         }
         Ok(items)
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
-    }
 }
 
 #[cfg(test)]
@@ -80,5 +92,15 @@ mod tests {
     #[test]
     fn vscode_gates_the_running_editor() {
         assert_eq!(VsCode.requires_app_quit(), Some("Code"));
+    }
+
+    #[test]
+    fn the_folders_an_open_editor_holds_are_the_ones_a_scan_offers() {
+        let home = tempfile::tempdir().unwrap();
+        let support = home.path().join("Library/Application Support/Code");
+        std::fs::create_dir_all(support.join("CachedData")).unwrap();
+        std::fs::create_dir_all(support.join("User")).unwrap();
+        std::os::unix::fs::symlink(support.join("User"), support.join("logs")).unwrap();
+        assert_eq!(cache_folders(home.path()), [support.join("CachedData")]);
     }
 }

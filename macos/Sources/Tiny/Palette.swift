@@ -858,7 +858,7 @@ extension Theme.Look {
     static let deepBottom = action
 }
 
-// The board on Liquid Glass (D295).
+// The board on Liquid Glass (D336).
 extension Theme.Look.Glass {
     /// The window behind the strips: a standard material, not glass, as Apple's guidelines ask of an app's background, under `page` at
     /// 80%, so the wallpaper only leans it a little warm or cool.
@@ -1115,6 +1115,9 @@ extension Theme.Look {
         static let rowHover = Color.white.opacity(0.08)
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
+        /// The disk sheet's line to the tool for a group (D300): the action blue thin enough that `value` and `caption` keep their contrast.
+        static let toolLine = action.opacity(0.16)
+        static let toolLineRim = action.opacity(0.5)
         /// An item's tile on the Startup disk sheet (D293): one tone per kind; macOS's own data, a plain folder and a file share slate.
         static func diskTile(_ mark: BoardDiskSheet.Mark) -> Color {
             switch mark {

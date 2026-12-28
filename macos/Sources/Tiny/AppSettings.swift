@@ -32,7 +32,7 @@ final class AppSettings {
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
-        /// The look picked since Liquid Glass became the automatic one (D295). `look` cannot say it: every launch without a look stored
+        /// The look picked since Liquid Glass became the automatic one (D336). `look` cannot say it: every launch without a look stored
         /// Default there (`FirstRunLook`), so a stored Default is not a person's choice.
         static let pickedLook = "settings.pickedLook"
         static let refreshInterval = "settings.refreshInterval"
@@ -425,7 +425,7 @@ final class AppSettings {
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days, "
-                + "deleting your files for good and automatic scans return to their defaults. " + (KeptListsSwitch.isOn ? "The lists kept from your last scans are deleted. " : "") + "Kept paths, permissions, Open at login, "
+                + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

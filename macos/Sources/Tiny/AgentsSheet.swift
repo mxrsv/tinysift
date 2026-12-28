@@ -181,7 +181,7 @@ struct AgentsSheetView: View {
 
     private var panel: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             if let empty = model.empty {
                 HStack {
                     Text(empty)
@@ -209,8 +209,9 @@ struct AgentsSheetView: View {
             }
             if !model.sessions.ended.isEmpty { ended }
         }
+        .font(.scaled(.body))
         .padding(.horizontal, BoardLayout.stripPadding)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, Theme.Space.s3)
         .lookSurface(.board(.inset), in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
     }
@@ -226,7 +227,7 @@ struct AgentsSheetView: View {
                 .help(reason ?? "End Idle Sessions…")
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.bottom, BoardLayout.gap)
+        .padding(.bottom, Theme.Space.s2)
     }
 
     private var ended: some View {
@@ -285,7 +286,7 @@ private struct AgentsRepoRow: View {
                 Image(systemName: "folder").font(.icon(.small))
                 // The name over its warning, as a tool sheet's row puts a reason under its name: the sheet has no room for a pill beside it.
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                    Text(row.name).font(.scaled(.label, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
+                    Text(row.name).font(.scaled(.body, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
                     if let pill = row.pillText {
                         HStack(spacing: Theme.Space.s1) {
                             AgentsSheetWarning()
@@ -301,7 +302,9 @@ private struct AgentsRepoRow: View {
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.leading, BoardLayout.sheetRowInset)
             .padding(.trailing, AgentsColumns.controls + BoardLayout.gap - BoardLayout.rowButton)
-            .frame(height: BoardLayout.sheetRow)
+            // A repo with a warning is as tall as its two lines.
+            .padding(.vertical, Theme.Space.s1)
+            .frame(minHeight: BoardLayout.sheetRow)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
             .handCursor()
@@ -317,6 +320,7 @@ private struct AgentsRepoRow: View {
         .background(Theme.Look.Board.tile, in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1).opacity(hovering ? 1 : 0) }
         .onHover { hovering = $0 }
+        .padding(.top, Theme.Space.s1)
         if expanded {
             let labels = AgentsSheetModel.labels(row.sessions)
             ForEach(row.sessions) { session in
@@ -421,8 +425,10 @@ private struct AgentsSessionLineView<Info: View, Controls: View>: View {
 
 /// D137 is the board's single exception to the line triangle.
 struct AgentsSheetWarning: View {
+    @Environment(\.boardTileSize) private var size
+
     var body: some View {
-        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro, by: size.scale)).foregroundStyle(Theme.Look.Board.warning)
     }
 }
 

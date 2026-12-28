@@ -35,7 +35,7 @@ import SwiftUI
 //                                            edge, a sheet's or popover's whole background, the floating notice (`field`), a
 //                                            detail panel laid over a page's content
 //   .board(.window | .strip | .sheet | .popover | .inset)
-//                                            the widget board's surfaces (spec 2026-12-13-widget-board, D295): solid whatever the look
+//                                            the widget board's surfaces (spec 2026-12-13-widget-board, D336): solid whatever the look
 //                                            while `BoardGlassSwitch` is off
 //   .primary, .primary(.lit | .pressed | .deep)
 //                                            the one filled button: action, its hover and press steps, Smart Clean's (`deepTop` to
@@ -149,7 +149,7 @@ struct LookSurfaceRole: Equatable {
         }
     }
 
-    /// The widget board (D295). Its window is a standard material and its strips a shade: Apple keeps Liquid Glass out of the content
+    /// The widget board (D336). Its window is a standard material and its strips a shade: Apple keeps Liquid Glass out of the content
     /// and an app's background. What floats, a sheet and a popover, is the system's glass. A tile stays its solid self (`BoardTile`).
     /// `inset` is a panel inside a sheet, which would be glass on glass.
     static func board(_ face: Board) -> Self {
@@ -514,11 +514,12 @@ private struct LookCastShadow: ViewModifier {
 }
 
 private struct BoardStripSurface: ViewModifier {
+    let scale: CGFloat
     @Environment(\.lookMaterial) private var material
 
     func body(content: Content) -> some View {
         content
-            .lookSurface(.board(.strip), in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
+            .lookSurface(.board(.strip), in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
             .shadow(color: material.drawsBoardGlass ? .clear : Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius,
                     y: Theme.Look.Board.stripShadowY)
     }
@@ -547,7 +548,7 @@ extension View {
     func lookCastShadow(radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { modifier(LookCastShadow(radius: radius, x: x, y: y)) }
 
     /// A board strip's surface (D10); on Liquid Glass a shade with no shadow, which would show through it.
-    func boardStripSurface() -> some View { modifier(BoardStripSurface()) }
+    func boardStripSurface(scale: CGFloat = 1) -> some View { modifier(BoardStripSurface(scale: scale)) }
 
     /// Sibling glass controls, such as a page header's, sampled as one group so they read as one layer; nothing on solid.
     func lookGlassGroup(spacing: CGFloat) -> some View { modifier(LookGlassGroup(spacing: spacing)) }

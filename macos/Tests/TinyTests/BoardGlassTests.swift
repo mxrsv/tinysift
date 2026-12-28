@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The board on Liquid Glass (spec 2026-12-13-widget-board, D295, D296): which look a Mac starts in, whose pick is kept, and that the
+/// The board on Liquid Glass (spec 2026-12-13-widget-board, D336, D296): which look a Mac starts in, whose pick is kept, and that the
 /// one blue and the neutral grays stay legible. Throwaway defaults suites only.
 @MainActor enum BoardGlassTests {
     static func run() throws {

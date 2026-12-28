@@ -1,6 +1,6 @@
 import Foundation
 
-// The board on Liquid Glass, picked on its own from macOS 26 on (spec 2026-12-13-widget-board, D295). Which surfaces are glass is
+// The board on Liquid Glass, picked on its own from macOS 26 on (spec 2026-12-13-widget-board, D336). Which surfaces are glass is
 // `LookSurfaceRole.board` in LookSurface.swift; the values are `Theme.Look.Glass.board…` in Palette.swift.
 //
 // Public API
@@ -17,7 +17,7 @@ enum BoardGlassSwitch {
 }
 
 extension AppLook {
-    /// The look while nobody has picked one (D295): the system's own from macOS 26 on, solid below it.
+    /// The look while nobody has picked one (D336): the system's own from macOS 26 on, solid below it.
     static func automatic(systemHasGlass: Bool) -> Self { systemHasGlass ? .liquidGlass : .standard }
 }
 

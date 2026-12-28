@@ -12,7 +12,7 @@ extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
         case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none"
+             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
              boardFlight = "board-flight"
@@ -71,18 +72,24 @@ extension Main {
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
+        case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked"
+             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
+             boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
-             boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
+             boardReviewHeldCaches = "board-review-held-caches",
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
-             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
+             boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
+             boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
-             boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
+             boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
+             boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
+        case boardApps = "board-apps", boardAppsWorst = "board-apps-worst", boardMonitor = "board-monitor", boardMonitorWorst = "board-monitor-worst"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
@@ -91,7 +98,8 @@ extension Main {
              boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
              boardLargeFiles = "board-large-files", boardLargeFilesMoved = "board-large-files-moved", boardLargeFilesNever = "board-large-files-never",
-             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesNone = "board-large-files-none",
+             boardLargeFilesScanning = "board-large-files-scanning", boardLargeFilesRescanning = "board-large-files-rescanning",
+             boardLargeFilesNone = "board-large-files-none",
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
              boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesEmptied = "board-large-files-emptied",
              boardLargeFilesLeftOut = "board-large-files-left-out",
@@ -139,6 +147,8 @@ extension Main {
              onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
              onboardingAccessNote = "onboarding-access-note"
         case boardReviewAsk = "board-review-ask"
+        case boardEverything = "board-everything", boardEverythingScanning = "board-everything-scanning",
+             boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
@@ -182,8 +192,6 @@ extension Main {
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
         snapshotAppearance = light ? .aqua : .darkAqua
-        // One scene draws build output in Smart Clean; the others scan what a release scans until the switch is on for it.
-        SmartCleanBuildOutputSwitch.override = scene == .boardReviewBuildOutput
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-snapshot-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)
@@ -194,6 +202,10 @@ extension Main {
         }
         if boardScenes.contains(scene) {
             try await renderBoard(scene, to: url)
+            return
+        }
+        if boardEverythingScenes.contains(scene) {
+            try await renderBoardEverything(scene, to: url)
             return
         }
         if boardDiskScenes.contains(scene) {

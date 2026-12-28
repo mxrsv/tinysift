@@ -89,10 +89,10 @@ struct BoardLoginItemsSheetView: View {
 
     private func summary(_ summary: BoardLoginItemsSheet.Summary) -> some View {
         let whole = Double(summary.parts.reduce(0) { $0 + $1.count })
-        return VStack(alignment: .leading, spacing: Theme.Space.s3) {
+        return VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(summary.figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                Text(summary.counts).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                Text(summary.figure).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(summary.counts).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
             }
             LookStackedBar(segments: summary.parts.map { part in
                 LookStackedBar.Segment(name: part.name, value: "\(part.count)", share: whole > 0 ? Double(part.count) / whole : 0,
@@ -106,7 +106,7 @@ struct BoardLoginItemsSheetView: View {
         }
         // The rows' inset at the sides, so the figure, the bar and the legend start and end where the rows do.
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary.spoken)
@@ -138,9 +138,9 @@ struct BoardLoginItemsSheetView: View {
     private func groupView(_ group: BoardLoginItemsSheet.Group) -> some View {
         let rows = shown(group)
         let hidden = group.rows.count - rows.count
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             BoardToolGroupHeader(name: group.title, note: group.note, figure: group.figure)
-            ForEach(rows) { row in
+            BoardRows(rows) { row in
                 BoardLoginItemRow(row: row, busy: items.changing[row.id] != nil, focus: $focus) { items.toggle(row.id) }
             }
             if hidden > 0 {
@@ -151,8 +151,8 @@ struct BoardLoginItemsSheetView: View {
     }
 }
 
-/// One item (D244, D245): the tick's room (a lock where only System Settings can switch it), the owner's logo, the name over its second
-/// line, and the switch. The row opens nothing. A locked switch is dimmed in place, says why on hover and answers a press with the
+/// One item (D244, D245): the tick's room (a lock where only System Settings can switch it), the owner's logo, the name with its second
+/// line after it, and the switch. The row opens nothing. A locked switch is dimmed in place, says why on hover and answers a press with the
 /// result line (`LoginItemsState.toggle`).
 private struct BoardLoginItemRow: View {
     let row: BoardLoginItemsSheet.Row
@@ -162,17 +162,17 @@ private struct BoardLoginItemRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             if let help = row.lockedHelp {
                 Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
-                    .frame(width: LookTickBox.side, height: LookTickBox.side).help(help).accessibilityHidden(true)
+                    .frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick).help(help).accessibilityHidden(true)
             } else {
-                Color.clear.frame(width: LookTickBox.side, height: 1)
+                Color.clear.frame(width: BoardLayout.sheetTick, height: 1)
             }
             ItemIcon(source: logo, size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
                 .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                Text(verbatim: row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.tail).mayCutOff().help(row.name)
                 second
             }
@@ -188,7 +188,7 @@ private struct BoardLoginItemRow: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
     }

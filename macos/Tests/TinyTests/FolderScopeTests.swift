@@ -159,8 +159,10 @@ import TinyEngine
         try check(folder.clean.discovery?.categories.map(\.id) == ["node-modules"], "and the folder's results stay")
         let folderCards = folder.clean.smartCards.map(\.card.id), homeCards = rig.state.clean.smartCards.map(\.card.id)
         try check(folderCards.contains("out") && folderCards.contains("recent") && folder.clean.smartScanSet.contains("node-modules"),
-                  "a folder's Smart Clean keeps its build-output cards, whatever the Projects page does: \(folderCards)")
-        try check(ProjectsPageSwitch.isOn == !homeCards.contains("out"), "the whole home's drops them only while the Projects page is on")
+                  "a folder's Smart Clean lists build output: \(folderCards)")
+        try check(homeCards.contains("out") && homeCards.contains("recent"), "and so does the whole home's: \(homeCards)")
+        try check(folder.clean.smartScanSet.contains("xcode-derived") && rig.state.clean.smartScanSet.contains("xcode-derived") != ProjectsPageSwitch.isOn,
+                  "the whole home's leaves DerivedData to Projects only while that page is on")
     }
 
     private static func toolFoldersAreLargeFilesOnly() async throws {
@@ -302,10 +304,18 @@ import TinyEngine
         let rescan = files.scan()
         files.cancel()
         try check(rescan != nil && files.phase == .found, "Stop gives the folder's list back")
+        try check(state.runningScans == [.largeFiles] && state.emptyTrashHeld != nil, "and no write starts beside the scan core still ends")
         state.leaveLargeFilesFolder()
         try check(state.largeFilesFolder == nil && state.largeFilesFolderBusy, "the folder is gone and its scan still holds the slot")
         await rescan?.value
         try await waitUntil("the slot is free once core has ended the scan") { !state.largeFilesFolderBusy }
+        try check(state.runningScans.isEmpty && state.emptyTrashHeld == nil, "writes too")
+        let whole = state.largeFiles.scan()
+        state.largeFiles.cancel()
+        try check(state.largeFiles.phase == .found && state.runningScan(besides: .duplicates) == .largeFiles && state.runningScan(besides: .largeFiles) == nil,
+                  "a stopped scan of the whole home holds the others' writes the same way")
+        await whole?.value
+        try check(state.runningScans.isEmpty, "until it has ended")
     }
 
     // MARK: Rig
