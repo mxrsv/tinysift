@@ -37,12 +37,18 @@ extension EnvironmentValues {
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
+    /// What a click beside the round Stop does while a scan runs (`BoardTileContent.faceTarget`, D280); `open` is then the Stop's alone.
+    var openFace: (() -> Void)? = nil
     /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
     /// The open sheet's tile shows the same ring behind the dim.
     @Environment(\.boardOpenTiles) private var openTiles
     @State private var hovering = false
     @Environment(\.boardBarLane) private var stripLane
+    @Environment(\.boardGlow) private var glow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A clean just landed here (D278): the rim lights up and the figure moves to its new value.
+    @State private var lit = false
 
     private var ringed: Bool { selected || openTiles.contains(content.id) }
 
@@ -55,19 +61,48 @@ struct BoardTile: View {
     /// The brighter rim says the whole tile takes a click, so a tile that opens nothing, or takes clicks on Stop alone, keeps its own.
     private var rimLit: Bool { hovering && open != nil && !content.clicksOnButton }
 
+    /// Smart Clean has something to clean (D271): the tile is blue, so everything on it is white.
+    private var ready: Bool { content.emphasis == .ready }
+    /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
+    private var tinted: Bool { ready || content.foundFill != nil }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.caption }
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous) }
 
     var body: some View {
+        control
+            .anchorPreference(key: BoardTileAnchors.self, value: .bounds) { [content.id: $0] }
+            .onChange(of: glow?.id) {
+                guard let glow, glow.tiles.contains(content.id), !reduceMotion else { return }
+                withAnimation(Theme.Motion.quick) { lit = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    withAnimation(Theme.Motion.slow) { lit = false }
+                }
+            }
+    }
+
+    @ViewBuilder private var control: some View {
         if let open {
             face
-                .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil, open: open)
+                .overlay {
+                    if openFace != nil {
+                        // Above the tile's own click, so the Stop never opens the sheet.
+                        Color.clear.contentShape(BoardButtonArea()).onTapGesture(perform: open)
+                    }
+                }
+                .boardTileFocus(id: content.id, clickArea: content.clicksOnButton ? AnyShape(BoardButtonArea()) : nil,
+                                rim: tinted ? Theme.Look.Board.readyFocusRim : Theme.Look.Board.focusRim, open: openFace ?? open)
                 .handCursor(!content.clicksOnButton)
                 .onHover { hovering = $0 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(content.spoken)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                 // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
-                .accessibilityAction(.default, open)
+                .accessibilityAction(.default, openFace ?? open)
+                .accessibilityActions {
+                    if openFace != nil { Button(BoardTileContent.stop, action: open) }
+                }
         } else {
             face
                 .accessibilityElement(children: .ignore)
@@ -91,11 +126,12 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments)
+                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
-            .padding(.trailing, BoardLayout.tileSideInset + BoardLayout.goButton + BoardLayout.gap)
+            // A tile with no round button (a tool at work, D290) gives its bar the whole width.
+            .padding(.trailing, BoardLayout.tileSideInset + (content.hasRoundButton ? BoardLayout.goButton + BoardLayout.gap : 0))
             .padding(.bottom, BoardLayout.tileInset)
         }
         .overlay(alignment: .bottomLeading) {
@@ -105,13 +141,19 @@ struct BoardTile: View {
                     .padding(.bottom, BoardLayout.tileInset)
             }
         }
-        .background(Theme.Look.Board.tile, in: shape)
+        // A tool's share of the blue lies over the plain tile (D292).
+        .background(Theme.Look.Board.readyFill.opacity(content.foundFill ?? 0), in: shape)
+        .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
             // The 1 pt highlight along the top edge, between the corners.
             Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius)
         }
         .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
-        .overlay { if ringed { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
+        .overlay {
+            shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
+        }
+        .shadow(color: Theme.Look.Board.glow.opacity(lit ? 1 : 0), radius: lit ? Theme.Look.Board.glowRadius : 0)
         .contentShape(shape)
     }
 
@@ -131,7 +173,7 @@ struct BoardTile: View {
                 Spacer(minLength: 0)
                 if let graphic = content.graphic, content.barShare == nil {
                     // A dot grid stands on the caption's baseline, so it rises with the caption.
-                    BoardTileGraphic(graphic: graphic).padding(.leading, BoardLayout.gap)
+                    BoardTileGraphic(graphic: graphic, emphasis: content.emphasis).padding(.leading, BoardLayout.gap)
                         .padding(.bottom, lane && graphic.isDots ? BoardLayout.barLane : 0)
                 }
             }
@@ -184,7 +226,8 @@ struct BoardTile: View {
     }
 
     private var labelText: some View {
-        Text(content.label).font(.scaled(.caption, BoardLayout.labelWeight)).foregroundStyle(Theme.Look.Board.tileLabel).lineLimit(1)
+        Text(content.label).font(.scaled(.caption, BoardLayout.labelWeight))
+            .foregroundStyle(ready ? Theme.Look.Board.readyInk : Theme.Look.Board.tileLabel).lineLimit(1)
             .allowsTightening(true)
     }
 
@@ -205,6 +248,8 @@ struct BoardTile: View {
             } else if let figure = content.figure {
                 fitting { step, compact in
                     figureText(compact ?? figure, step: step)
+                        .contentTransition(lit ? .numericText() : .identity)
+                        .animation(lit ? Theme.Motion.slow : nil, value: figure)
                         .foregroundStyle(valueColor)
                         .opacity(content.dimmed ? Theme.Look.Board.dimmedFigure : 1)
                         .lineLimit(1)
@@ -238,7 +283,7 @@ struct BoardTile: View {
             if case .failed = content.state {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
             }
-            Text(text).font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
+            Text(text).font(.scaled(.micro)).foregroundStyle(captionInk)
                 .lineLimit(content.state.wraps ? 2 : 1)
                 .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)
         }
@@ -246,11 +291,12 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title) }
 
-    /// White; green for Smart Clean's found total (D8); orange while what the tile counts down runs low (D259); a reading in warning takes
-    /// its tone (menu bar spec M14).
+    /// White; green for Smart Clean's found total (D8), white on its blue tile (D271), and for what a Clean freed (D272); orange while what
+    /// the tile counts down runs low (D259); a reading in warning takes its tone (menu bar spec M14).
     private var valueColor: Color {
         if content.low { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
+        if ready { return Theme.Look.Board.readyInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
     }
 
@@ -308,7 +354,7 @@ private struct BoardDoorGlyph: View {
                 symbol(fallback)
             }
         case .ring, .tool, .broom:
-            // No door draws these (TOOLS tiles take a symbol or an app); the 14 pt glyph keeps any other tile honest.
+            // No door draws these (CLEAN's tools take a symbol or an app); the 14 pt glyph keeps any other tile honest.
             BoardGlyph(glyph: glyph).frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
         }
     }
@@ -375,6 +421,16 @@ struct BoardRingGlyph: View {
 /// A tile's one graphic, trailing its value group.
 private struct BoardTileGraphic: View {
     let graphic: BoardTileContent.Graphic
+    let emphasis: BoardTileContent.Emphasis
+
+    /// The round arrow's fill: blue; white on the blue tile (D271); the Stop's gray once a Clean is over (D272).
+    private var goFill: Color {
+        switch emphasis {
+        case .none: Theme.Look.Board.action
+        case .ready: Theme.Look.Board.readyInk
+        case .done: Theme.Look.Board.stopFill
+        }
+    }
 
     var body: some View {
         switch graphic {
@@ -385,9 +441,10 @@ private struct BoardTileGraphic: View {
                 .padding(.bottom, BoardLayout.captionDescent)
         case .go:
             // Decoration: the whole tile is the button, so the arrow takes no focus of its own.
-            Image(systemName: "arrow.right").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+            Image(systemName: "arrow.right").font(.icon(.small, .value))
+                .foregroundStyle(emphasis == .ready ? Theme.Look.Board.readyFill : Theme.Look.Board.value)
                 .frame(width: BoardLayout.goButton, height: BoardLayout.goButton)
-                .background(Theme.Look.Board.action, in: Circle())
+                .background(goFill, in: Circle())
                 .accessibilityHidden(true)
         case .stop:
             // Drawn only: the tile takes the click here and nowhere else (`BoardButtonArea`, D265), and is the one control for the keys.
@@ -428,15 +485,17 @@ struct BoardBar: View {
     }
 }
 
-/// Smart Clean's found total as one full green bar (D56): a part for each of its largest groups and one for the rest, 2 pt apart, round ends.
+/// Smart Clean's found total as one full green bar (D56): a part for each of its largest groups and one for the rest, 2 pt apart, round ends;
+/// white on the blue tile (D271).
 private struct BoardSegmentBar: View {
     let shares: [Double]
+    let color: Color
 
     var body: some View {
         GeometryReader { geometry in
             HStack(spacing: BoardLayout.segmentGap) {
                 ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width).enumerated()), id: \.offset) { _, width in
-                    Capsule().fill(Theme.Look.Board.cleanable).frame(width: width)
+                    Capsule().fill(color).frame(width: width)
                 }
             }
         }

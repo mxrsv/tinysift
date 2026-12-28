@@ -44,6 +44,11 @@ struct CleanPageEngine: CleanEngine {
         try await base.cleanRemove(previewId, token: token, progress: progress)
     }
 
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        try await base.cleanRemove(previewId, forGood: forGood, token: token, progress: progress)
+    }
+
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { try await base.cleanProjects(token: token) }
 
     /// A page names no places (its own copy says what it checks).
@@ -108,10 +113,14 @@ extension AppState {
     /// for a write elsewhere, its writes for any scan elsewhere, and it sorts by the same idle days and records its runs as Smart Clean's.
     func followClean(_ state: CleanState, as own: RunningScan) {
         state.writeElsewhere = { [weak self] in self?.runningWrite(besides: own) != nil }
+        state.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(own) == true }
+        state.heldBy = { [weak self] in self?.runningWrite(besides: own) }
         state.scanElsewhere = { [weak self] in self?.runningScan(besides: own)?.holdsUp }
         state.buildOutputIdleDays = { [weak self] in self?.clean.buildOutputIdleDays() ?? AppSettings.Default.buildOutputIdleDays }
         // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
         Self.recordRuns(state.runRecorder, as: clean.runRecorder)
         state.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
+        state.scanFinished = { [weak self] in self?.clean.scanFinished() }
+        state.runRemoved = { [weak self] in self?.clean.runRemoved() }
     }
 }

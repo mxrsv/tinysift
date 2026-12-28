@@ -6,10 +6,10 @@ import TinyEngine
 /// The widget board's scenes (spec 2026-12-13-widget-board, build steps 1 and 2), over fixture readings; nothing is sampled. Each is a
 /// render, not the running app. `board`: the board at its default window size (D49) with the busy Mac of the other scenes (36% CPU on
 /// 12 cores, 14.8 of 24 GB, 69.5 GB free of 494.4 GB) and a Smart Clean scan from 2 days ago. `board-first-scan`: never scanned, so
-/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-first-scan-ask`: the same board after `Scan this Mac` was pressed
-/// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
+/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
+/// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D290).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), a third limit running low, at the minimum width, where AGENTS wraps below SYSTEM (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -20,7 +20,8 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
+                                                  .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
@@ -44,7 +45,7 @@ extension Main {
             }
             let listed = NavigationSections.listed
             let width = BoardLayout.defaultWindow(listed: listed).width
-            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, openSettings: {})
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {})
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: NSSize(width: width, height: BoardLayout.height(rows: 6)), to: url)
         default:
@@ -56,9 +57,14 @@ extension Main {
             case .boardScanFailed: BoardFixture.scanFailed()
             case .boardReasonWorst: BoardFixture.reasonWorst()
             case .boardFirstScan: BoardFixture.firstScan()
-            case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
+            case .boardRunning: BoardFixture.running()
+            case .boardReady: BoardFixture.ready()
+            case .boardFreed: BoardFixture.freed()
+            case .boardTrashEmpty: BoardFixture.trashShown(.holds(bytes: 0, items: 0, mark: .exact))
+            case .boardTrashAccess: BoardFixture.trashShown(.needsAccess, moved: 2_300_000_000)
+            case .boardFlight: BoardFixture.trashShown(.holds(bytes: 2_300_000_000, items: 6, mark: .exact), freed: 13_700_000_000, moved: 2_300_000_000)
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
@@ -68,13 +74,22 @@ extension Main {
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
                 : NSSize(width: BoardLayout.defaultWindow(listed: listed).width,
                          height: BoardLayout.defaultWindow(listed: listed).height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
-            try await renderInTitledWindow(BoardView(content: content, openSearch: {}, openSettings: {})
+            let flight = scene == .boardFlight
+                ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
+            try await renderInTitledWindow(BoardView(content: content, openSearch: {})
+                                                .environment(\.boardFlight, flight).environment(\.boardFlightStill, 0.75)
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: size, to: url)
+            if let flight, BoardFlightLayer.stillPaths != flight.streams.count {
+                throw BoardFlightMissing(description: "\(scene.rawValue) drew \(BoardFlightLayer.stillPaths) of \(flight.streams.count) streams")
+            }
         }
         print("Rendered \(scene.rawValue) on fixture readings to \(url.path)")
     }
 }
+
+/// A flight's scene whose dots had no tile to leave or reach.
+private struct BoardFlightMissing: Error, CustomStringConvertible { let description: String }
 
 /// The scenes' readings: plain values, as the sampler would hand them over.
 enum BoardFixture {
@@ -113,13 +128,14 @@ extension BoardFixture {
     /// Tool-run groups whose figure is a ceiling, as Homebrew's and the package managers' own estimates are (D55, D250).
     static let ceilings: Set<String> = ["homebrew", "pkg"]
 
-    static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = []) -> [SmartCleanCard] {
+    static func cards(_ list: [(String, UInt64)], ceilings: Set<String> = [], ticked: Set<String> = []) -> [SmartCleanCard] {
         let families = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.family) }, uniquingKeysWith: { first, _ in first })
         return list.compactMap { id, bytes in
-            families[id].map { family in
-                SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [],
+            families[id].map { family -> SmartCleanCard in
+                let selected = ticked.contains(id) ? bytes : 0
+                return SmartCleanCard(id: id, name: CleanCatalog.cardNames[id] ?? id, family: family, categoryIDs: [],
                                available: CleanFigure(bytes: bytes, mark: ceilings.contains(id) ? .upTo : .exact),
-                               availableBytes: bytes, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+                               availableBytes: bytes, selected: CleanFigure(bytes: selected), selectedBytes: selected, mark: selected > 0 ? .on : .off)
             }
         }
     }
@@ -148,9 +164,9 @@ extension BoardFixture {
         BoardAgents.Session(id: "e", tool: .codex, label: "tiny-cli", cpu: nil),
     ]
 
-    static func system(free: Double = 69.5) -> BoardSystem {
+    static func system(free: Double = 69.5, trash: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardSystem {
         BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
-                    awaitsDisk: false)
+                    awaitsDisk: false, trash: trashTile(trash))
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
@@ -185,13 +201,6 @@ extension BoardFixture {
             chip: nil)
     }
 
-    /// `board-first-scan-ask`: `Scan this Mac` pressed before the first-scan question was answered (D32).
-    static func firstScanAsk() -> BoardContent {
-        var content = firstScan()
-        content.shown = BoardShownPopover(tile: "smart-clean", content: .scanAsk)
-        return content
-    }
-
     /// Smart Clean's scan 21 places in, checking Xcode's (the scanning draft), of the places the never-scanned tile names.
     static let scanLine = SmartCleanScanLine(screen: nil, place: "Xcode", completed: 21, total: SmartCleanPlaces.placeCount)
 
@@ -220,6 +229,56 @@ extension BoardFixture {
         return content
     }
 
+    /// `board-running`: tools at work, with a bar where the total is known (D290).
+    static func running() -> BoardContent {
+        var content = busy()
+        let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5), sampling: false,
+                                     awaitsDisk: false, trash: trashTile(),
+                                     measuring: .measuring(walk, share: 0.14))
+        content.tools = BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
+                                                          .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
+                                   docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
+                                   runs: [.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .duplicates: .puttingBack,
+                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], now: now)
+        return content
+    }
+
+    /// `board-ready`: this session's scan ticked something, so Smart Clean's tile is blue (D271).
+    static func ready() -> BoardContent {
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings, ticked: ["user-caches", "logs", "homebrew"]),
+                                   lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings), pills: pills, cleanable: true, now: now)
+        return content
+    }
+
+    /// `board-freed`: a Clean just ended; what it freed leads and what it left stands under it (D272).
+    static func freed() -> BoardContent {
+        let left: [(String, UInt64)] = [("downloads-old", 420_000_000), ("chat", 167_000_000)]
+        var content = busy()
+        content.clean = BoardClean(phase: .results, cards: cards(left), lastScan: lastScan(left, at: now), pills: pills, cleanable: true,
+                                   freed: BoardFreed(bytes: 13_700_000_000, mark: .exact), now: now)
+        return content
+    }
+
+    /// The Trash beside the Disk, where the board has it (D273).
+    static func trashTile(_ phase: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardTileContent? {
+        BoardTrash.tile(phase)
+    }
+
+    /// `board-trash-empty`, `board-trash-access`, and `board-flight` a moment into the dots of a Clean that just ended (D274, D276, D277).
+    static func trashShown(_ phase: TrashTileState.Phase, freed: UInt64 = 0, moved: UInt64 = 0) -> BoardContent {
+        let left: [(String, UInt64)] = [("downloads-old", 420_000_000), ("chat", 167_000_000)]
+        var content = busy()
+        content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5),
+                                     sampling: false, awaitsDisk: false, trash: trashTile(phase))
+        if freed > 0 || moved > 0 {
+            content.clean = BoardClean(phase: .results, cards: cards(left), lastScan: lastScan(left, at: now), pills: pills, cleanable: true,
+                                       freed: BoardFreed(bytes: freed, mark: .exact, moved: moved), now: now)
+        }
+        return content
+    }
+
     /// `board-worst`'s ceilings: Smart Clean's total is a ceiling too, its longest figure (`up to`, D250).
     static let worstCeilings: Set<String> = ["font-quicklook-caches", "chat"]
 
@@ -230,7 +289,7 @@ extension BoardFixture {
         let worstDisk = disk(freeGB: 3.2)
         return BoardContent(
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
-                                awaitsDisk: false),
+                                awaitsDisk: false, trash: trashTile(.holds(bytes: 987_600_000_000, items: 1_234, mark: .atLeast))),
             clean: BoardClean(phase: .results, cards: cards(long, ceilings: worstCeilings),
                               lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills,
                               cleanable: true, now: now),
@@ -288,8 +347,8 @@ private struct BoardTilesSpecimen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
             BoardStrip(label: "Width classes") {
-                ForEach(BoardLayout.Width.allCases, id: \.self) { width in
-                    BoardTile(content: tile("w\(width.rawValue)", "\(width.rawValue)x tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
+                ForEach([("1x", .one), ("2x", .two), ("3x", .three), ("4x", .four)] as [(String, BoardLayout.Width)], id: \.0) { name, width in
+                    BoardTile(content: tile("w\(name)", "\(name) tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
                 }
             }
             BoardStrip(label: "Live readings") {
@@ -379,7 +438,7 @@ extension BoardFixture {
 
     static func cpuPopover() -> BoardContent {
         var content = busy()
-        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile())
         let rows = [app("xcode", "Xcode", "/Applications/Xcode.app", percent(12.4)), app("safari", "Safari", "/Applications/Safari.app", percent(8.1)),
                     BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: percent(5.2), quits: false),
                     app("music", "Music", "/System/Applications/Music.app", percent(2.6)), app("mail", "Mail", "/System/Applications/Mail.app", percent(1.9))]
@@ -391,7 +450,7 @@ extension BoardFixture {
 
     static func memoryPopover() -> BoardContent {
         var content = busy()
-        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile())
         let rows = [app("safari", "Safari", "/Applications/Safari.app", bytes(3.1e9)), app("xcode", "Xcode", "/Applications/Xcode.app", bytes(2.4e9)),
                     app("mail", "Mail", "/System/Applications/Mail.app", bytes(1.2e9)),
                     BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: bytes(942e6), quits: false),
@@ -406,7 +465,7 @@ extension BoardFixture {
     static func memoryPopoverWorst() -> BoardContent {
         var content = busy()
         let usage = popoverUsage(pressure: .critical, swapGiB: 6.4, split: false)
-        content.system = BoardSystem(usage: usage, capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false)
+        content.system = BoardSystem(usage: usage, capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile())
         let rows = [app("safari", "Safari Technology Preview with a very long window title", "/Applications/Safari.app", bytes(12.8e9) + "+"),
                     BoardPopoverRow(id: "s1", name: "Claude Code · an-agent-session-folder-with-a-long-name", icon: .tool(.claudeCode),
                                     figure: bytes(4.1e9), quits: false),

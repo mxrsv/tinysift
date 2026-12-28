@@ -114,7 +114,7 @@ extension Main {
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         let face = sheet.face
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardApplicationsSheetView(sheet: sheet, running: state.runningBundlePaths,

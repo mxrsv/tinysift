@@ -640,7 +640,7 @@ extension Theme.Look {
         }
     }
     /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
-    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
+    /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set (but `Board.diskToolsTile`).
     enum CategoryTone {
         static let violet = Color(hex: 0x9B4FD0)
         static let indigo = Color(hex: 0x5458D6)
@@ -664,7 +664,7 @@ extension Theme.Look {
     static func categoryTile(_ id: String) -> Color {
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "agent-versions", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
-                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers"]
+                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data"]
         let index = order.firstIndex(of: id) ?? order.count
         return CategoryTone.all[index % CategoryTone.all.count]
     }
@@ -1003,6 +1003,19 @@ extension Theme.Look {
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
         static let action = Color(nsColor: .systemBlue)
+        /// Smart Clean's tile while there is something to clean (D271): the app's own action blue, which holds white text at 4.76:1 where
+        /// System Blue holds it at 4.0:1. Its focused rim is lighter than `focusRim`, which reads 2.3:1 on it.
+        static let readyFill = Theme.Look.action
+        /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
+        static let readyInk = Color.white
+        static let readyFocusRim = Color.white.opacity(0.8)
+        /// A clean's flight (D277): what was deleted for good in blues, light to deep, and what was moved to the Trash in white; and the
+        /// light on a tile it lands on.
+        static let flightFreed = [Color(hex: 0xD6E6FF), Color(hex: 0x6DB2FF), Color(hex: 0x2F7DFF)]
+        static let flightMoved = Color(hex: 0xEBEEF5)
+        static let glowRim = flightFreed[1]
+        static let glow = flightFreed[2]
+        static let glowRadius: CGFloat = 16
         /// A tile's `Scan failed` triangle (D38).
         static let warning = Color(nsColor: .systemOrange)
         /// The Review sheet's "Can't undo" pill, red text (D30): the app's critical red.
@@ -1068,12 +1081,32 @@ extension Theme.Look {
         static let sheetShadowRadius: CGFloat = 32
         /// The board behind a sheet: black at the board's `dimmed` share.
         static let sheetScrim = Color(white: 0, opacity: dimmed)
+        /// What an onboarding card dims: the board behind it stays readable as a place.
+        static let guideScrim = Color(white: 0, opacity: 0.62)
         static let grabHandle = Color.white.opacity(0.25)
         /// A sheet's card and rows (5% white), a hovered row (8%), a round button (10%, 16% hovered).
         static let row = Color.white.opacity(0.05)
         static let rowHover = Color.white.opacity(0.08)
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
+        /// The disk sheet's line to the tool for a group (D300): the action blue thin enough that `value` and `caption` keep their contrast.
+        static let toolLine = action.opacity(0.16)
+        static let toolLineRim = action.opacity(0.5)
+        /// An item's tile on the Startup disk sheet (D293): one tone per kind; macOS's own data, a plain folder and a file share slate.
+        static func diskTile(_ mark: BoardDiskSheet.Mark) -> Color {
+            switch mark {
+            case .appData: CategoryTone.indigo
+            case .cache: CategoryTone.cyan
+            case .logs: CategoryTone.brown
+            case .library: CategoryTone.lavender
+            case .tools: diskToolsTile
+            case .swap: CategoryTone.magenta
+            case .volume: CategoryTone.sea
+            case .system, .folder, .file, .missingApp: tileNeutral
+            }
+        }
+        /// Command-line tools' graphite, as a terminal window's.
+        private static let diskToolsTile = Color(hex: 0x4A4D55)
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }

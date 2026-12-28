@@ -30,12 +30,17 @@ struct BoardReviewItemsList: View {
     @Environment(\.keepDialogClosures) private var keepDialogClosures
 
     /// Where an item's tick starts: under the group's symbol, after the group's tick and its gap.
-    static let lead = BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3
+    static let lead = BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace
     /// Where an item's size ends: at the group's figure, before the row's open button and its gap.
-    static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3
+    static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let after = items.after {
+                Text("\(Text(CleanCopy.afterCleaningLead).fontWeight(TypeScale.Weight.value.font)) \(after)")
+                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Self.lead).padding(.trailing, Self.trail).padding(.vertical, Theme.Space.s2)
+            }
             if let trash = items.trash {
                 trashList(trash)
             } else {
@@ -44,7 +49,7 @@ struct BoardReviewItemsList: View {
                 }
                 let shown = items.shown(expanded: expanded)
                 ForEach(shown) { item in
-                    BoardReviewItemRow(item: item, showsTool: items.showsTool, ticked: ticked.contains(item.id), locked: locked,
+                    BoardReviewItemRow(item: item, showsTool: items.showsTool, mark: item.mark(ticked), locked: locked,
                                        keep: keep(item),
                                        focus: $focused, tick: { tick(item) })
                 }
@@ -80,7 +85,7 @@ struct BoardReviewItemsList: View {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
             }
             .foregroundStyle(Theme.Look.Board.value)
-            .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+            .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) {
                 if expanded {
@@ -108,7 +113,7 @@ struct BoardReviewItemsList: View {
         if let rest = trash.rest {
             Text([rest, trash.restSize].compactMap { $0 }.joined(separator: " · ")).font(.scaled(.caption))
                 .foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
-                .padding(.leading, Self.lead + BoardLayout.glyph + Theme.Space.s3).frame(minHeight: BoardLayout.sheetItemMore)
+                .padding(.leading, Self.lead + BoardLayout.glyph + BoardLayout.sheetRowSpace).frame(minHeight: BoardLayout.sheetItemMore)
         }
     }
 
@@ -152,8 +157,8 @@ private struct BoardReviewPartRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            LookTickBox(mark: check.tickMark)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick)
                 .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
                 .frame(width: BoardLayout.glyph)
             Text(part.title).font(.scaled(.body)).foregroundStyle(check == .off ? Theme.Look.Board.label : Theme.Look.Board.value).lineLimit(1)
@@ -185,7 +190,7 @@ private struct BoardReviewPartRow: View {
 private struct BoardReviewItemRow: View {
     let item: BoardReviewItems.Item
     let showsTool: Bool
-    let ticked: Bool
+    let mark: ListCheck
     let locked: String?
     let keep: CleanReviewKeep?
     var focus: FocusState<String?>.Binding
@@ -197,18 +202,18 @@ private struct BoardReviewItemRow: View {
     /// Under the pointer, on the keyboard's item, or (scenes) the item a scene draws as hovered.
     private var showsActions: Bool { hovering || focused || previewed == item.id }
     /// A tickable item left unticked reads gray, as the group's figure does.
-    private var quiet: Bool { item.tickable && !ticked }
+    private var quiet: Bool { item.tickable && mark == .off }
 
     private var line: String {
         [item.row.line(head: showsTool), item.row.folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Group {
                 if item.tickable {
                     // No focus stop of its own: the row is the stop, and Return ticks it (as the Review panel's rows).
-                    LookTickBox(mark: ticked ? .on : .off)
+                    LookTickBox(mark: mark == .off ? .off : mark == .on ? .on : .mixed, size: BoardLayout.sheetTick)
                         .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
                         .tickPress(enabled: locked == nil, keyboard: false, action: tick)
                         .help(locked ?? "")
@@ -218,12 +223,13 @@ private struct BoardReviewItemRow: View {
                 }
             }
             .frame(width: BoardLayout.glyph)
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: item.row.name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
-                    .lineLimit(1).mayCutOff()
+                    .lineLimit(1).mayCutOff().help(item.row.name)
                 if !line.isEmpty {
                     Text(verbatim: line).font(.scaled(.caption))
                         .foregroundStyle(item.warns ? Theme.Look.Board.warning : Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                        .help(line)
                 }
             }
             Spacer(minLength: Theme.Space.s2)
@@ -240,7 +246,7 @@ private struct BoardReviewItemRow: View {
                           onSpace: quickLook, onReturn: tick) { focus.wrappedValue = item.id }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.row.name, line, item.row.size].filter { !$0.isEmpty }.joined(separator: ", "))
-        .accessibilityValue(item.tickable ? CleanReviewTick.spoken(ticked ? .on : .off) : "")
+        .accessibilityValue(item.tickable ? CleanReviewTick.spoken(mark) : "")
         .accessibilityAddTraits(item.tickable ? .isToggle : [])
         .accessibilityAction(.default) { if item.tickable, locked == nil { tick() } }
         .accessibilityAction(named: "Quick Look") { quickLook() }
@@ -291,12 +297,12 @@ private struct BoardReviewTrashRow: View {
     private var focused: Bool { focus.wrappedValue == item.id }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Color.clear.frame(width: BoardLayout.glyph, height: 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
                 if let added = item.added {
-                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                 }
             }
             Spacer(minLength: Theme.Space.s2)

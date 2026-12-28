@@ -7,6 +7,9 @@
 //! store: nothing outside `CHROMIUM_CACHES`, `CRASHPAD_COMPLETED` and
 //! `HTTP_CACHES` is ever offered.
 //!
+//! With `CleanOptions::web_app_profiles` the same folders are offered in the
+//! profiles an app nests deeper (`web_profiles`), each proven on its own.
+//!
 //! An app is left alone while it runs (D4): its `SingletonLock` link
 //! (`<host>-<pid>`) names a live process, another Mac, or cannot be read; a
 //! process holds a file in its folder (`OpenFiles::holder_inside`); or a
@@ -15,16 +18,18 @@
 //! and `browser-profiles'`, and the paths `chat-caches`, `vscode` and
 //! `streaming-caches` list are theirs, so no path is listed twice.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use super::{execute_per_item, fully_read_item, home, pid_alive, CleanProvider};
+use super::{fully_read_item, home, pid_alive, web_profiles, CleanProvider};
 use crate::browsers::BrowserKind;
 use crate::clean::fs_safe::{is_dir_safe, list_children};
-use crate::clean::open_files::{OpenFiles, ProcessOpenFiles};
+use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
+use crate::options::CleanOptions;
 
 pub(crate) const ID: &str = "electron-app-caches";
 const LABEL: &str = "App caches (Electron)";
@@ -47,8 +52,29 @@ pub(crate) const CRASHPAD_COMPLETED: &str = "Crashpad/completed";
 /// The HTTP caches, offered only beside one of `CHROMIUM_CACHES`.
 pub(crate) const HTTP_CACHES: &[&str] = &["Cache", "CachedData"];
 
+/// The profiles a check right before a removal found to be Chromium's, kept
+/// for the rest of the run: a Clean takes the caches that prove a profile,
+/// and what it takes from that profile next must not be refused for that.
+/// Shared by the two categories that read the same profiles.
+#[derive(Clone, Default)]
+pub(super) struct ProvenProfiles(Arc<Mutex<BTreeSet<PathBuf>>>);
+
+impl ProvenProfiles {
+    /// Whether `profile` is Chromium's now, or was at an earlier check.
+    pub(super) fn check(&self, profile: &Path) -> bool {
+        let mut proven = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if is_chromium(profile) {
+            proven.insert(profile.to_path_buf());
+        }
+        proven.contains(profile)
+    }
+}
+
 pub struct ElectronAppCaches {
     open_files: Arc<dyn OpenFiles + Send + Sync>,
+    proven: ProvenProfiles,
+    /// Look in nested profiles too (`CleanOptions::web_app_profiles`).
+    nested: bool,
 }
 
 impl ElectronAppCaches {
@@ -57,59 +83,185 @@ impl ElectronAppCaches {
     }
 
     pub fn with_open_files(open_files: Arc<dyn OpenFiles + Send + Sync>) -> Self {
-        Self { open_files }
+        Self {
+            open_files,
+            proven: ProvenProfiles::default(),
+            nested: false,
+        }
     }
 
-    /// Why `app` must be left alone now, or `None` when it is not running.
-    fn in_use(&self, app: &Path) -> Option<String> {
-        if let Some(why) = singleton_lock_in_use(app) {
-            return Some(why);
+    pub(super) fn with_options(
+        opts: &CleanOptions,
+        open_files: Arc<dyn OpenFiles + Send + Sync>,
+        proven: ProvenProfiles,
+    ) -> Self {
+        Self {
+            open_files,
+            proven,
+            nested: opts.web_app_profiles,
         }
-        self.open_files
-            .holder_inside(app)
-            .map(|process| format!("a running process uses it ({process})"))
+    }
+
+    /// `proves` says whether a folder is a Chromium profile.
+    fn offered(&self, home: &Path, app: &Path, proves: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+        let mut caches = offered_caches(home, app, proves(app));
+        if self.nested {
+            // Crash reports alone prove nothing about a nested folder.
+            let profiles = web_profiles::nested(app).into_iter();
+            for profile in profiles.filter(|p| proves(p)) {
+                caches.extend(offered_caches(home, &profile, true));
+            }
+        }
+        caches
     }
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
-        let root = home.join(APP_SUPPORT);
-        let mut items = Vec::new();
-        for app in list_children(&root, ctx) {
-            if !is_dir_safe(&app) || is_excluded_app(home, &app) || ctx.is_cancelled() {
-                continue;
-            }
-            let caches = offered_caches(home, &app);
-            if caches.is_empty() {
-                continue;
-            }
-            if let Some(name) = app_name(&app).filter(|name| ctx.known_running(name)) {
-                for cache in &caches {
-                    ctx.note_held(cache, name);
-                }
-                continue;
-            }
-            if let Some(why) = self.in_use(&app) {
-                ctx.note_refused(&app, why);
-                continue;
-            }
-            // An empty folder is not worth a row.
-            for cache in caches {
-                let listed = fully_read_item(ctx, &cache, ID, LABEL, RiskLevel::Review);
-                items.extend(listed.into_iter().filter(|item| item.size > 0));
-            }
-        }
-        items
+        let open_files = self.open_files.as_ref();
+        discover_app_folders(open_files, ctx, home, ID, LABEL, self.nested, &|app| {
+            self.offered(home, app, &is_chromium)
+        })
     }
 
     fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
-        let app = app_of(home, path).ok_or("not an app cache folder")?;
-        if !offered_caches(home, &app).iter().any(|c| c == path) {
-            return Err("not an app cache folder".into());
-        }
-        match self.in_use(&app) {
-            Some(why) => Err(why),
-            None => Ok(()),
+        check_app_folder(self.open_files.as_ref(), home, path, &|app| {
+            self.offered(home, app, &|p| self.proven.check(p))
+        })?;
+        match self.nested {
+            true => known_not_running(self.open_files.as_ref(), home, path),
+            false => Ok(()),
         }
     }
+}
+
+/// Refuses when the process list cannot be read, for every path of a scan
+/// that asked for nested profiles: a profile's app may write
+/// no `SingletonLock` and run under another name than its folder's, and
+/// `holder_inside` then takes silence for nobody.
+pub(super) fn known_not_running(
+    open_files: &dyn OpenFiles,
+    home: &Path,
+    path: &Path,
+) -> std::result::Result<(), String> {
+    match app_of(home, path).map(|app| open_files.started_from(&app)) {
+        Some(Running::Nobody) => Ok(()),
+        Some(Running::By(process)) => Err(format!("a running process uses it ({process})")),
+        Some(Running::CannotTell(why)) => Err(why),
+        None => Err("not an app cache folder".into()),
+    }
+}
+
+/// Why `app` must be left alone now, or `None` when it is not running.
+fn in_use(open_files: &dyn OpenFiles, app: &Path) -> Option<String> {
+    if let Some(why) = singleton_lock_in_use(app) {
+        return Some(why);
+    }
+    open_files
+        .holder_inside(app)
+        .map(|process| format!("a running process uses it ({process})"))
+}
+
+/// The app a Chromium helper process belongs to, by the name Chromium gives
+/// it (`Lark Helper (Renderer)`); any other process is its own.
+fn without_helper(process: &str) -> &str {
+    match process.split_once(" Helper") {
+        Some((app, kind)) if !app.is_empty() && (kind.is_empty() || kind.starts_with(" (")) => app,
+        _ => process,
+    }
+}
+
+/// Items for the folders `offered` names in each app's data folder, for the
+/// two categories that read them. A running app's are held, or refused when only
+/// its lock says it runs. `must_know` refuses an app no answer can be given
+/// for, as `known_not_running` will: what a scan ticks, a Clean takes.
+pub(super) fn discover_app_folders(
+    open_files: &dyn OpenFiles,
+    ctx: &ScanContext<'_>,
+    home: &Path,
+    id: &str,
+    label: &str,
+    must_know: bool,
+    offered: &dyn Fn(&Path) -> Vec<PathBuf>,
+) -> Vec<CleanItem> {
+    let root = home.join(APP_SUPPORT);
+    let mut items = Vec::new();
+    for app in list_children(&root, ctx) {
+        if !is_dir_safe(&app) || is_excluded_app(home, &app) || ctx.is_cancelled() {
+            continue;
+        }
+        let folders = offered(&app);
+        if folders.is_empty() {
+            continue;
+        }
+        let named = app_name(&app).filter(|name| ctx.known_running(name));
+        // An app whose process is not called what its folder is (Lark keeps
+        // `LarkShell`) is found by what it holds.
+        let holder = match named {
+            Some(name) => Some(name.to_string()),
+            None => open_files.holder_inside(&app).map(|process| {
+                // Only an app that runs under that name can be quit by it.
+                let app = without_helper(&process);
+                let known = app != process && ctx.known_running(app);
+                if known { app } else { &process }.to_string()
+            }),
+        };
+        if let Some(process) = holder {
+            for folder in &folders {
+                ctx.note_held(folder, &process);
+            }
+            continue;
+        }
+        if let Some(why) = singleton_lock_in_use(&app) {
+            ctx.note_refused(&app, why);
+            continue;
+        }
+        if must_know {
+            match open_files.started_from(&app) {
+                Running::Nobody => {}
+                Running::By(process) => {
+                    for folder in &folders {
+                        ctx.note_held(folder, &process);
+                    }
+                    continue;
+                }
+                Running::CannotTell(why) => {
+                    ctx.note_refused(&app, why);
+                    continue;
+                }
+            }
+        }
+        // An empty folder is not worth a row.
+        for folder in folders {
+            let listed = fully_read_item(ctx, &folder, id, label, RiskLevel::Review);
+            items.extend(listed.into_iter().filter(|item| item.size > 0));
+        }
+    }
+    items
+}
+
+/// The same rules asked again right before `path` is removed.
+pub(super) fn check_app_folder(
+    open_files: &dyn OpenFiles,
+    home: &Path,
+    path: &Path,
+    offered: &dyn Fn(&Path) -> Vec<PathBuf>,
+) -> std::result::Result<(), String> {
+    let app = app_of(home, path).ok_or("not an app cache folder")?;
+    if is_excluded_app(home, &app) || !offered(&app).iter().any(|c| c == path) {
+        return Err("not an app cache folder".into());
+    }
+    match in_use(open_files, &app) {
+        Some(why) => Err(why),
+        None => Ok(()),
+    }
+}
+
+/// The app whose process must not run when `path` is acted on.
+pub(super) fn item_app(path: &Path) -> Vec<String> {
+    home()
+        .and_then(|h| app_of(&h, path))
+        .and_then(|app| app_name(&app).map(str::to_string))
+        .into_iter()
+        .collect()
 }
 
 impl Default for ElectronAppCaches {
@@ -139,15 +291,8 @@ impl CleanProvider for ElectronAppCaches {
             .map(|h| self.discover_in(ctx, &h))
             .unwrap_or_default())
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
-    }
     fn item_apps(&self, path: &Path) -> Vec<String> {
-        home()
-            .and_then(|h| app_of(&h, path))
-            .and_then(|app| app_name(&app).map(str::to_string))
-            .into_iter()
-            .collect()
+        item_app(path)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -166,34 +311,42 @@ fn app_of(home: &Path, path: &Path) -> Option<PathBuf> {
     Some(root.join(first.as_os_str()))
 }
 
-/// The allow-listed folders of `app` that exist as real folders, without
-/// the paths another category lists.
-fn offered_caches(home: &Path, app: &Path) -> Vec<PathBuf> {
-    let real = |name: &str| {
-        let path = app.join(name);
-        // Every component below `app` must be a real folder.
-        let mut at = app.to_path_buf();
-        Path::new(name)
-            .components()
-            .all(|c| {
-                at.push(c);
-                is_dir_safe(&at)
-            })
-            .then_some(path)
-    };
-    let chromium: Vec<PathBuf> = CHROMIUM_CACHES.iter().filter_map(|n| real(n)).collect();
-    let mut out = chromium.clone();
-    out.extend(real(CRASHPAD_COMPLETED));
-    if !chromium.is_empty() {
-        out.extend(HTTP_CACHES.iter().filter_map(|n| real(n)));
+/// `base/relative` when every folder below `base` is a real folder.
+pub(super) fn real_below(base: &Path, relative: &str) -> Option<PathBuf> {
+    let mut at = base.to_path_buf();
+    Path::new(relative)
+        .components()
+        .all(|c| {
+            at.push(c);
+            is_dir_safe(&at)
+        })
+        .then_some(at)
+}
+
+/// Whether one of Chromium's own caches proves `profile` is Chromium's.
+pub(super) fn is_chromium(profile: &Path) -> bool {
+    CHROMIUM_CACHES
+        .iter()
+        .any(|name| real_below(profile, name).is_some())
+}
+
+/// The allow-listed folders of `profile` (an app's data folder or a profile
+/// in it) that exist as real folders, without the paths another category
+/// lists. The HTTP caches only when it is `proven` Chromium's.
+fn offered_caches(home: &Path, profile: &Path, proven: bool) -> Vec<PathBuf> {
+    let real = |name: &&str| real_below(profile, name);
+    let mut out: Vec<PathBuf> = CHROMIUM_CACHES.iter().filter_map(real).collect();
+    if proven {
+        out.extend(HTTP_CACHES.iter().filter_map(real));
     }
+    out.extend(real(&CRASHPAD_COMPLETED));
     let listed = listed_elsewhere(home);
     out.retain(|path| !listed.iter().any(|l| l == path));
     out
 }
 
 /// Paths `chat-caches`, `vscode` and `streaming-caches` list.
-fn listed_elsewhere(home: &Path) -> Vec<PathBuf> {
+pub(super) fn listed_elsewhere(home: &Path) -> Vec<PathBuf> {
     super::chat_caches::CHAT_PATHS
         .iter()
         .map(|(rel, _)| *rel)
@@ -270,6 +423,15 @@ mod tests {
 
     fn provider(held: HeldPaths) -> ElectronAppCaches {
         ElectronAppCaches::with_open_files(Arc::new(held))
+    }
+
+    /// One for a scan that looks in nested profiles.
+    fn asking(held: HeldPaths) -> ElectronAppCaches {
+        let asked = CleanOptions {
+            web_app_profiles: true,
+            ..CleanOptions::default()
+        };
+        ElectronAppCaches::with_options(&asked, Arc::new(held), ProvenProfiles::default())
     }
 
     /// `Application Support/<app>` with `dirs` (each holding a file).
@@ -397,7 +559,12 @@ mod tests {
         let refused = findings.refused;
         assert!(refused[&locked].contains(&format!("pid {me}")));
         assert!(refused[&elsewhere].contains("Other-Mac.local"));
-        assert!(refused[&held].contains("Cursor Helper"));
+        assert!(!refused.contains_key(&held));
+        assert_eq!(
+            findings.held[&held.join("GPUCache")],
+            "Cursor Helper",
+            "no process is named Cursor, so its helper is"
+        );
         assert!(!refused.contains_key(&named));
         assert_eq!(findings.held[&named.join("GPUCache")], "Linear");
         // The same answers right before the removal.
@@ -429,6 +596,15 @@ mod tests {
         assert_eq!(offered(&items, &code), ["Code Cache", "GPUCache"]);
         assert!(offered(&items, &chrome).is_empty());
         assert!(offered(&items, &vivaldi).is_empty());
+    }
+
+    #[test]
+    fn a_helper_is_named_by_its_app() {
+        assert_eq!(without_helper("Lark Helper (Renderer)"), "Lark");
+        assert_eq!(without_helper("Lark Helper"), "Lark");
+        for own in ["Lark", "node", "Mail Helpers", " Helper"] {
+            assert_eq!(without_helper(own), own);
+        }
     }
 
     /// macOS refuses another app's folder without Full Disk Access (Discord's,
@@ -467,5 +643,98 @@ mod tests {
         let idle = MockChecker::none();
         let items = provider(HeldPaths::default()).discover_in(&ScanContext::new(None, &idle), h);
         assert_eq!(offered(&items, &a), ["Code Cache"]);
+    }
+
+    /// Notion's partition, Figma's versioned profile and a second profile,
+    /// each proven by its own Chromium cache and offered only when asked.
+    #[test]
+    fn nested_profiles_are_offered_only_when_the_scan_asks() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let notion = app(
+            h,
+            "Notion",
+            &[
+                "Partitions/notion/Cache",
+                "Partitions/notion/Code Cache/js",
+                "Partitions/notion/IndexedDB",
+                "Partitions/notion/Local Storage",
+                "Partitions/notion/Service Worker/CacheStorage",
+                // No Chromium cache beside it: another kind of folder.
+                "Partitions/plain/Cache",
+                // Not one of the places.
+                "Workspaces/one/GPUCache",
+            ],
+        );
+        fs::write(notion.join("Partitions/notion/Cookies"), b"c").unwrap();
+        let figma = app(h, "Figma", &["DesktopProfile/v39/GPUCache"]);
+        // Crash reports alone prove no Chromium in a nested folder.
+        let tool = app(h, "Tool", &["Default/Crashpad/completed"]);
+        let idle = MockChecker::none();
+        let today = provider(HeldPaths::default());
+        let ctx = ScanContext::new(None, &idle);
+        assert!(today.discover_in(&ctx, h).is_empty());
+        let cache = notion.join("Partitions/notion/Cache");
+        assert!(today.check_in(h, &cache).is_err());
+
+        let p = asking(HeldPaths::default());
+        let items = p.discover_in(&ctx, h);
+        assert_eq!(
+            offered(&items, &notion),
+            ["Partitions/notion/Cache", "Partitions/notion/Code Cache"]
+        );
+        assert_eq!(offered(&items, &figma), ["DesktopProfile/v39/GPUCache"]);
+        assert!(offered(&items, &tool).is_empty());
+        assert_eq!(p.check_in(h, &cache), Ok(()));
+        let unread = HeldPaths::default().with_executables_unread("no process list");
+        let blind = asking(unread);
+        assert_eq!(blind.check_in(h, &cache), Err("no process list".into()));
+        // A helper another app's update left without its file changes nothing.
+        let updated = asking(HeldPaths::default().with_deleted_executables("1 process"));
+        assert_eq!(updated.discover_in(&ctx, h).len(), 3);
+        assert_eq!(updated.check_in(h, &cache), Ok(()));
+        // What the check would refuse is not offered.
+        let ctx = ScanContext::new(None, &idle);
+        assert!(blind.discover_in(&ctx, h).is_empty());
+        assert_eq!(ctx.take_findings().refused[&notion], "no process list");
+        for state in ["Cookies", "IndexedDB", "Service Worker/CacheStorage"] {
+            let path = notion.join("Partitions/notion").join(state);
+            assert!(p.check_in(h, &path).is_err(), "{state}");
+        }
+        assert!(p
+            .check_in(h, &notion.join("Partitions/plain/Cache"))
+            .is_err());
+        // The app's own lock covers its nested profiles.
+        symlink("Other-Mac.local-12", notion.join(SINGLETON_LOCK)).unwrap();
+        assert!(p.check_in(h, &cache).is_err());
+    }
+
+    /// A Clean takes the caches that prove a profile before the HTTP cache
+    /// beside them: that one is still what the scan listed.
+    #[test]
+    fn taking_the_caches_that_prove_a_profile_leaves_the_rest_allowed() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let dirs = ["Cache", "Code Cache", "Partitions/main/Cache"];
+        let notion = app(h, "Notion", &dirs);
+        app(
+            h,
+            "Notion",
+            &["Partitions/main/GPUCache", "Crashpad/completed"],
+        );
+        app(h, "Notion", &["Partitions/main/Crashpad/completed"]);
+        let idle = MockChecker::none();
+        let p = asking(HeldPaths::default());
+        let mut items = p.discover_in(&ScanContext::new(None, &idle), h);
+        assert_eq!(items.len(), 6);
+        items.sort_by_key(|item| !CHROMIUM_CACHES.iter().any(|c| item.path.ends_with(c)));
+        for item in &items {
+            assert_eq!(p.check_in(h, &item.path), Ok(()), "{:?}", item.path);
+            fs::remove_dir_all(&item.path).unwrap();
+        }
+        // A run that never saw the proof still refuses.
+        app(h, "Notion", &dirs[..1]);
+        let later = asking(HeldPaths::default());
+        assert!(later.check_in(h, &notion.join("Cache")).is_err());
     }
 }

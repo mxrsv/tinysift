@@ -98,6 +98,8 @@ fn the_desktop_option_reaches_core_options() {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
     };
@@ -122,6 +124,8 @@ fn the_safe_days_reach_core_options_and_fewer_than_7_are_refused() {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
     };

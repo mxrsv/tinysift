@@ -44,10 +44,10 @@ struct BoardCleanHistorySheetView: View {
         let ids = sections.flatMap { $0.rows.map(\.id) }
         return BoardToolList(ids: ids, rows: ids.count, focus: $focus, path: { _ in nil }, openRow: .some(opened), content: {
             ForEach(sections) { section in
-                Text(section.title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.horizontal, BoardLayout.sheetRowInset).padding(.top, Theme.Space.s2)
+                Text(section.title).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value)
+                    .padding(.horizontal, BoardLayout.sheetRowInset).padding(.top, Theme.Space.s2).padding(.bottom, Theme.Space.s1)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(section.rows) { row in runRow(row).id(row.id) }
+                BoardRows(section.rows) { row in runRow(row).id(row.id) }
             }
         })
     }
@@ -56,7 +56,7 @@ struct BoardCleanHistorySheetView: View {
         let open = opened == row.id
         return BoardToolRow(id: row.id, name: row.title, reason: row.detail, size: row.size, reservesTick: false, open: open,
                             columns: BoardToolRowColumns(state: row.time, sizeWidth: BoardLayout.sheetSizeColumn,
-                                                         detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetPicture + Theme.Space.s3),
+                                                         detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetPicture + BoardLayout.sheetRowSpace),
                             focus: $focus, disclose: row.items.isEmpty ? nil : { opened = open ? nil : row.id },
                             picture: {
                                 Image(systemName: row.items.isEmpty ? "hammer" : "arrow.triangle.branch").font(.icon(.small, .value))
@@ -70,7 +70,7 @@ struct BoardCleanHistorySheetView: View {
 
     /// A moved worktree: its path, the branch and commit that bring its code back, what git ignored in it, and where it is now.
     private func itemLine(_ item: CleanHistory.Item) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+        HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 Text(verbatim: item.path).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
@@ -88,7 +88,7 @@ struct BoardCleanHistorySheetView: View {
                 }
             }
             Text(item.state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
-            Text(verbatim: item.size).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+            Text(verbatim: item.size).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             // The row's chevron column, so the size ends where every size does.
             Color.clear.frame(width: BoardLayout.rowButton, height: 1)
         }

@@ -70,7 +70,7 @@ struct GlobalShortcutRow: View {
 private struct ShortcutKeyCapture: ViewModifier {
     let controller: GlobalShortcutController?
     @State private var monitor: Any?
-    /// The Settings window that hosts the row: only it resigning key cancels, not the popover or another window doing so.
+    /// The main window that hosts the row: only it resigning key cancels, not the popover or another window doing so.
     @State private var hostWindow: NSWindow?
 
     func body(content: Content) -> some View {

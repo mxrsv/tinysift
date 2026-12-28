@@ -56,6 +56,16 @@ pub struct FfiCleanOptions {
     /// so set it only where the size is shown.
     #[uniffi(default = false)]
     pub measure_held: bool,
+    /// Also look in the web profiles apps nest in their data folders
+    /// (`electron-app-caches`) and list their offline copies
+    /// (`app-offline-data`).
+    #[uniffi(default = false)]
+    pub web_app_profiles: bool,
+    /// Read other apps' containers (`sandbox-caches`, `group-caches`). Set it
+    /// only with Full Disk Access seen on: without it macOS asks the person.
+    /// Off, the two are not scanned even when named.
+    #[uniffi(default = false)]
+    pub app_containers: bool,
     /// List every pnpm store on the Mac, each pruned by a pnpm that owns it
     /// (`RemoveWithTool`, no Trash route), not only the store of the pnpm
     /// found first.
@@ -491,6 +501,10 @@ pub struct FfiPreviewItem {
     /// (a lock marker). Always `permanent`.
     #[uniffi(default = false)]
     pub needs_admin: bool,
+    /// Moves to the Trash, and `clean_remove_for_good` may delete it for
+    /// good instead when the person asks. Never with `permanent`.
+    #[uniffi(default = false)]
+    pub can_skip_trash: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -677,6 +691,8 @@ impl From<FfiCleanOptions> for CleanOptions {
             include_trash: options.include_trash,
             tool_commands: options.tool_commands,
             measure_held: options.measure_held,
+            web_app_profiles: options.web_app_profiles,
+            app_containers: options.app_containers,
             every_pnpm_store: options.every_pnpm_store,
             headless_chrome: options.headless_chrome,
             // Only `clean_discover_in` sets a folder, once it checked it.

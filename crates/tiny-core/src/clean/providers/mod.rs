@@ -1,12 +1,11 @@
 use crate::engine_error;
 use crate::error::Result;
 use crate::runner::{CommandOutcome, CommandRunner, RealRunner, TOOL_TIMEOUT};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::fs_safe::{dir_size_checked, list_children, remove_recursive_safe};
+use super::fs_safe::{dir_size_checked, list_children};
 use super::scan_context::ScanContext;
-use super::trash_plan::inside_system;
 use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 
 pub(crate) use project_roots::dev_search_roots;
@@ -16,6 +15,8 @@ pub mod agent_releases;
 pub mod agent_transcripts;
 pub mod ai_models;
 pub mod android_sdk;
+pub mod app_containers;
+pub mod app_offline_data;
 pub mod app_orphans;
 pub mod browser_caches;
 pub mod browser_offline_data;
@@ -67,6 +68,7 @@ pub mod trash;
 pub mod user_caches;
 pub mod user_logs;
 pub mod vscode;
+mod web_profiles;
 pub mod xcode;
 
 /// Top-level grouping for the hierarchical picker. Source of truth lives in
@@ -128,6 +130,8 @@ pub fn category_family(category_id: &str) -> Family {
         // System family
         "user-logs" | "user-caches" | "trash" => Family::System,
         "electron-app-caches" => Family::System,
+        "sandbox-caches" | "group-caches" => Family::System,
+        "app-offline-data" => Family::UserStorage,
         "quarantine" | "crash-reports" | "font-quicklook-caches" => Family::System,
         "app-orphans" | "time-machine-local" => Family::System,
         "macos-installers" => Family::System,
@@ -174,6 +178,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
             Some(ComesBack::AppRecreates)
         }
         "electron-app-caches" => Some(ComesBack::AppRecreates),
+        "sandbox-caches" | "group-caches" => Some(ComesBack::AppRecreates),
         "xcode-devicesupport" | "browser-caches" | "quarantine" | "crash-reports" => {
             Some(ComesBack::AppRecreates)
         }
@@ -191,7 +196,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "app-orphans" => Some(ComesBack::TrashOnly),
         // Sites download their offline copies again, but files a user
         // saved for offline reading are gone: only the Trash restores them.
-        "browser-offline-data" => Some(ComesBack::TrashOnly),
+        "browser-offline-data" | "app-offline-data" => Some(ComesBack::TrashOnly),
         "time-machine-local" | "trash" | "docker-volumes" => Some(ComesBack::NotRecoverable),
         _ => None,
     }
@@ -215,6 +220,18 @@ pub fn trash_in_every_mode(category_id: &str) -> bool {
 /// release (owner, 2026-11-30).
 pub fn item_trash_only(item: &CleanItem) -> bool {
     agent_releases::is_backup_item(item)
+}
+
+/// Your files that Clean may delete for good when the person ticks the box
+/// for it on that Clean's confirmation (docs/specs/2026-12-26-delete-for-good.md).
+/// Deny by default: only categories that list single files a person knows by
+/// name. Xcode archives and saved offline data are folders whose contents the
+/// confirmation could not name, so they stay in the Trash.
+pub fn may_skip_trash(category_id: &str) -> bool {
+    matches!(
+        category_id,
+        "downloads-old" | "screenshots-old" | "mail-attachments"
+    )
 }
 
 /// The desktop section a category sits in, by what the user can expect
@@ -266,10 +283,25 @@ pub trait CleanProvider {
         None
     }
 
+    /// False when a scan with `opts` must not run this category, named or
+    /// not: it reads what macOS asks the person about, or what a client has
+    /// not said it shows.
+    fn allowed_by(&self, _opts: &crate::options::CleanOptions) -> bool {
+        true
+    }
+
     /// Every process name that must NOT be running before discover/execute:
     /// `requires_app_quit`, unless the provider gates on more than one app.
     fn quit_apps(&self) -> Vec<&'static str> {
         self.requires_app_quit().into_iter().collect()
+    }
+
+    /// The folders `discover` would offer, named without reading them. A scan
+    /// that measures held caches ([`ScanContext::measures_held`]) reports them
+    /// under the app that keeps the whole category back, so it has a size.
+    /// Empty: the category only says that its app runs.
+    fn folders_while_open(&self) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     /// Returns false when the provider is fundamentally unavailable on this
@@ -289,7 +321,18 @@ pub trait CleanProvider {
     /// cancellation and record what could not be read.
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>>;
 
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport>;
+    /// Runs the category's own tool on `items` for `sift clean`. A category
+    /// of paths (`desktop_trash_paths`, `desktop_empties_trash`) keeps this
+    /// refusal: only `checked_execute` removes a path.
+    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        refuse_every_item(items, action, self.id(), NO_TOOL)
+    }
+
+    /// Why `sift clean`'s Hard delete never takes `item`, when only the Trash
+    /// may. `None` lets the person's choice stand.
+    fn hard_delete_refusal(&self, _item: &CleanItem) -> Option<&'static str> {
+        None
+    }
 
     /// Deny by default. True only when cleanup is exactly "move each listed
     /// path to Trash": the desktop then moves those paths itself and never
@@ -385,6 +428,9 @@ pub trait CleanProvider {
     }
 }
 
+/// Why `CleanProvider::execute` refuses a category that has no tool of its own.
+const NO_TOOL: &str = "removed only through the checked executor";
+
 /// Why the CLI refuses a category that `needs_admin`.
 pub(crate) const NEEDS_ADMIN: &str = "needs administrator rights; the sift CLI never runs sudo";
 
@@ -439,6 +485,12 @@ pub fn all_providers_with(
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
     let pins = toolchains::PinWalk::new(dev_search_roots());
+    // One pass over the running processes for the categories of apps' own folders.
+    let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
+    // What one of the two categories of Chromium profiles proved, the other knows.
+    let proven = electron_app_caches::ProvenProfiles::default();
+    // One question to Spotlight for the two categories of containers.
+    let installed = app_containers::InstalledApps::new(runner.clone());
     let stores = pnpm_stores::SharedStores::default();
     vec![
         Box::new(user_logs::UserLogs),
@@ -448,7 +500,20 @@ pub fn all_providers_with(
             runner.clone(),
             stores.clone(),
         )),
-        Box::new(electron_app_caches::ElectronAppCaches::new()),
+        Box::new(electron_app_caches::ElectronAppCaches::with_options(
+            opts,
+            open_files.clone(),
+            proven.clone(),
+        )),
+        Box::new(app_offline_data::AppOfflineData::new(
+            open_files.clone(),
+            proven,
+        )),
+        Box::new(app_containers::SandboxCaches::new(
+            installed.clone(),
+            open_files.clone(),
+        )),
+        Box::new(app_containers::GroupCaches::new(installed, open_files)),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
@@ -588,6 +653,9 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-derived",
         "user-caches",
         "electron-app-caches",
+        "app-offline-data",
+        "sandbox-caches",
+        "group-caches",
         "xcode-archives",
         "xcode-devicesupport",
         "xcode-previews",
@@ -874,41 +942,6 @@ pub(crate) fn run_tool(
         .map_err(|e| engine_error!("{e}"))
 }
 
-/// Default per-item executor used by every provider except Trash. Rejects
-/// `ExecAction::EmptyTrash`, and refuses any path inside `/System`.
-pub(crate) fn execute_per_item(
-    items: &[CleanItem],
-    action: ExecAction,
-    provider_id: &'static str,
-) -> Result<ExecReport> {
-    if matches!(action, ExecAction::EmptyTrash) {
-        return Err(engine_error!(
-            "{} provider does not accept EmptyTrash",
-            provider_id
-        ));
-    }
-    let mut report = ExecReport::default();
-    for item in items {
-        if inside_system(&item.path) {
-            report
-                .failed
-                .push((item.path.clone(), "inside /System".to_string()));
-            continue;
-        }
-        let result = match action {
-            ExecAction::Trash => move_to_trash(&item.path),
-            ExecAction::HardDelete => remove_recursive_safe(&item.path)
-                .map_err(|e| engine_error!("remove {}: {}", item.path.display(), e)),
-            ExecAction::EmptyTrash => unreachable!(),
-        };
-        match result {
-            Ok(()) => report.removed_paths.push(item.path.clone()),
-            Err(e) => report.failed.push((item.path.clone(), e.to_string())),
-        }
-    }
-    Ok(report)
-}
-
 /// Runs a tool's own cleanup (`bin args...`) once for all `items`: the tool
 /// decides what it removes, so every item shares the outcome. Unbounded, like
 /// Docker's prune, because pruning a large cache can take minutes. Rejects
@@ -945,14 +978,6 @@ pub(crate) fn execute_tool_command(
         }
     }
     Ok(report)
-}
-
-/// Move a path to the user's Trash via Finder, never through a symlink.
-pub(crate) fn move_to_trash(path: &Path) -> Result<()> {
-    use super::finder_trash::{FinderTrash, Trash};
-    FinderTrash
-        .move_to_trash(path)
-        .map_err(|e| engine_error!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

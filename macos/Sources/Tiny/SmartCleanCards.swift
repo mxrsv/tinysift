@@ -10,7 +10,7 @@ import TinyEngine
 //   SmartCleanCard                               one card: family, figure, the selected part, its mark (on, off, mixed)
 //   SmartCleanCards.make(clean:basis:)           the cards with something found, largest first, the groups an open app held back and
 //                                                the scanned groups with nothing to clean, each with why (`SmartCleanEmptyCard`)
-//   CleanState.toggle(card:)                     a click on a card: select what its figure counts, or clear all of its items (FG4)
+//   CleanState.toggle(card:)                     a click on a card: select its `cardClick`, or clear all of its items (FG4)
 
 extension CleanCatalog {
     /// The names a Smart Clean card shows (the spec's group table, shortened as the approved mock shows them). The card screens keep
@@ -22,6 +22,7 @@ extension CleanCatalog {
         "agent-versions": "Old Agent Versions", "test-browsers": "Test Browsers", "tools": "Old Toolchains",
         "android-sdk": "Android SDK", "xcode-previews": "Xcode Previews", "homebrew": "Homebrew",
         "downloads-old": "Old Downloads", "screenshots-old": "Old Screenshots", "mail-attachments": "Mail Attachments",
+        "group-caches": "Shared App Caches", "app-offline-data": "Offline App Data",
         "browser-offline-data": "Offline Site Data", "agent-transcripts": "Agent Transcripts", "installers": "Updates & Installers", "trash": "Trash",
     ]
 
@@ -85,12 +86,17 @@ extension CleanCatalog {
 struct SmartCleanCard: Equatable, Identifiable {
     enum Mark: Equatable { case on, off, mixed }
 
+    /// Where a click on the whole card stands. Project Output's leaves `Not in git` to that line's own tick, so it can be done while the
+    /// card is partly ticked, or have nothing to take at all.
+    enum Click: Equatable { case open, done, nothing }
+
     /// The catalogue group's ID.
     let id: String
     let name: String
     let family: CleanCatalog.Screen
     let categoryIDs: [String]
-    /// What a click on the card selects (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone.
+    /// What the card's ticks take (y, FG4): its `ownClean`, each path once, nothing Kept, private-looking or already gone. A click on the
+    /// card selects all of it but `Not in git` (`CleanHeadroomBasis.cardClick`).
     let available: CleanFigure
     let availableBytes: UInt64
     /// The part of the round button's scope inside this card (x), from the same pass as the button.
@@ -100,6 +106,10 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// Recent Projects while `SmartCleanBuildOutputSwitch` is on: projects someone works in, listed last. The found figure counts only what
     /// is ticked of it, and Select all leaves it out (D3 of the build-output spec).
     var isInUse = false
+    /// All a click takes is caches no app claims (`CleanState.leavingUnclaimed`): Select all neither ticks nor waits for it, since only a
+    /// click on the card itself is about them.
+    var isUnclaimed = false
+    var click = Click.open
 
     var isSelected: Bool { mark != .off }
     /// The card's part of what a scan found, as the found figure, its bar and Last scan count it.
@@ -108,7 +118,9 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// "3.10 GB" when the whole card or none of it is selected; the partial card reads "3.10 GB of 9.30 GB" (SL5).
     var shown: CleanFigure { mark == .mixed || selectedBytes > availableBytes ? selected : available }
     var figure: String { shown.text }
-    var of: String? { mark == .mixed ? "of \(available.text)" : nil }
+    /// Ticked in Review beyond what a click takes: "5 GB", never "5 GB of 300 MB".
+    var isPart: Bool { mark == .mixed && selectedBytes <= availableBytes }
+    var of: String? { isPart ? "of \(available.text)" : nil }
 
     /// VoiceOver's value for the checkbox, the words `CleanCheckbox` uses (SL6: a checkbox with a mixed state).
     var accessibilityValue: String {
@@ -120,7 +132,7 @@ struct SmartCleanCard: Equatable, Identifiable {
     }
 
     var accessibilityLabel: String {
-        if mark == .mixed { return "\(name), \(selected.spoken) of \(available.spoken)" }
+        if isPart { return "\(name), \(selected.spoken) of \(available.spoken)" }
         return "\(name), \(selectedBytes > availableBytes ? selected.spoken : available.spoken)"
     }
 }
@@ -139,26 +151,14 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case needsAdministrator
         /// Its app is open, so the scan skipped it (SL4a): core's process name.
         case held(app: String)
-        /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): the group is named in `BoardUnreadNotice` too.
+        /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): `BoardReviewGap` names the group.
         case unread
         /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
         case needsAccess
+        /// It offers nothing, and left these apps' data out because it could not read or check it (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         /// The scan of one of its categories failed.
         case failed
-
-        /// The row's words: `Nothing found`, `Quit Google Chrome to scan`.
-        @MainActor func text(_ appName: OpenAppName) -> String {
-            switch self {
-            case .nothingFound: "Nothing found"
-            case .cleaned: "Cleaned"
-            case .nothingToClean: "Nothing to clean"
-            case .needsAdministrator: "Needs an administrator"
-            case .held(let app): "Quit \(appName(app)) to scan"
-            case .unread: "Could not be read"
-            case .needsAccess: Self.needsAccessText
-            case .failed: "Scan failed"
-            }
-        }
 
         /// Safari's is the one folder core refuses for want of Full Disk Access (`FfiRefusedPath.needsAccess`).
         static let needsAccessText = "Needs Full Disk Access to read Safari"
@@ -182,29 +182,12 @@ enum SmartCleanCards {
         /// HC32: the round button's figure, the sum of the selected cards (`SmartCleanButton.sum`).
         var sum = CleanFigure(bytes: 0)
         var sumBytes: UInt64 = 0
-        /// Groups the scan skipped because their app is open, by core's process name in first-seen order (SL4a).
-        var skipped: [(app: String, names: [String])] = []
         /// UR-M4: the cards a scan left out because macOS refused the read (nothing found and unreadable paths listed), by their names,
         /// largest first as the catalogue lists them. A scan that failed in another way is not here.
         var refused: [String] = []
         /// The scanned groups with nothing a tick takes, in the catalogue's order, each with why. A group no category of which has a
         /// result (a folder's scan reads build output only) was not looked at and is not here.
         var empty: [SmartCleanEmptyCard] = []
-
-        /// SL4a, HC35–HC37: "Quit Visual Studio Code and Codex to scan Editors and AI & Automation."; nil when nothing was skipped.
-        @MainActor func skippedLine(_ appName: OpenAppName) -> String? {
-            guard !skipped.isEmpty else { return nil }
-            return "Quit \(SmartCleanCards.list(skippedApps(appName))) to scan \(SmartCleanCards.list(skipped.flatMap(\.names)))."
-        }
-
-        /// The apps the line names, as it names them (UR-M3's Quit says them to VoiceOver).
-        @MainActor func skippedApps(_ appName: OpenAppName) -> [String] { skipped.map { appName($0.app) } }
-
-        static func == (lhs: Layout, rhs: Layout) -> Bool {
-            lhs.cards == rhs.cards && lhs.selection == rhs.selection && lhs.familyBytes == rhs.familyBytes
-                && lhs.skipped.elementsEqual(rhs.skipped) { $0.app == $1.app && $0.names == $1.names } && lhs.sum == rhs.sum && lhs.sumBytes == rhs.sumBytes
-                && lhs.refused == rhs.refused && lhs.empty == rhs.empty
-        }
     }
 
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis) -> Layout {
@@ -214,7 +197,6 @@ enum SmartCleanCards {
         let (selection, selectedByGroup) = basis.selection(clean.selection, in: scope, groups: cardItems)
         let ticked = clean.selection
         var ranked: [(index: Int, card: SmartCleanCard)] = []
-        var skipped: [(app: String, names: [String])] = []
         var refused: [String] = []
         var empty: [SmartCleanEmptyCard] = []
         let gone = clean.goneIDs
@@ -224,36 +206,37 @@ enum SmartCleanCards {
             let ids = Set(entry.card.categoryIDs)
             let name = CleanCatalog.cardNames[entry.card.id] ?? entry.card.title
             let isInUse = entry.part == .recent && SmartCleanBuildOutputSwitch.isOn
-            // FG4: the figure is exactly what a click selects, so a click never shows less than the card promised.
-            let click = basis.ownClean(in: ids, part: entry.part)
-            let pool = click.candidateIDs
-            let (bytes, mark) = CleanCardsAdapter.amount(click.totals)
+            // FG4: the figure is exactly what the card's ticks take, so a click never shows less than the card promised, `Not in git` apart.
+            let own = basis.ownClean(in: ids, part: entry.part)
+            let pool = own.candidateIDs
+            let (bytes, mark) = CleanCardsAdapter.amount(own.totals)
             guard !pool.isEmpty, bytes > 0 else {
                 // Nobody works in a project: there is nothing to say, and Project Output says what the same categories could not read.
                 if isInUse { continue }
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
-                // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
-                // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
+                // Every scanned group with nothing to clean is listed with why (`empty`), a run that took everything the card held
+                // included (HC39).
                 let held = found.lazy.compactMap { if case .appRunning(let app) = $0.status { app } else { nil } }.first
-                if let app = held {
-                    if let at = skipped.firstIndex(where: { $0.app == app }) { skipped[at].names.append(name) } else { skipped.append((app, [name])) }
-                } else if isRefused(found) {
-                    refused.append(name)
-                }
+                if held == nil, isRefused(found) { refused.append(name) }
                 if let reason = emptyReason(found, heldBy: held, gone: gone) {
                     empty.append(SmartCleanEmptyCard(id: entry.card.id, name: name, reason: reason))
                 }
                 continue
             }
+            let isUnclaimed = entry.card.categoryIDs.contains { id in
+                byID[id]?.candidates.contains { pool.contains($0.id) && CleanState.isUnclaimed($0) } == true
+            }
             // Every ticked item the card holds counts, a private-looking one ticked in Review too, so the mark matches the part the button adds.
             let on = (cardItems[entry.card.id] ?? pool).intersection(ticked)
             let state: SmartCleanCard.Mark = on.isEmpty ? .off : on.isSuperset(of: pool) ? .on : .mixed
+            let clicked = basis.cardClick(in: ids, part: entry.part)
             let part = selectedByGroup[entry.card.id] ?? CleanScopeTotals()
             let (partBytes, partMark) = CleanCardsAdapter.amount(part)
             ranked.append((index, SmartCleanCard(id: entry.card.id, name: name, family: entry.family, categoryIDs: entry.card.categoryIDs,
                                                  available: CleanFigure(bytes: bytes, mark: mark), availableBytes: bytes,
                                                  selected: CleanFigure(bytes: partBytes, mark: partMark), selectedBytes: partBytes, mark: state,
-                                                 isInUse: isInUse)))
+                                                 isInUse: isInUse, isUnclaimed: isUnclaimed,
+                                                 click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open)))
         }
         let cards = ranked.sorted {
             if $0.card.isInUse != $1.card.isInUse { return $1.card.isInUse }
@@ -263,7 +246,7 @@ enum SmartCleanCards {
         for entry in entries { families[entry.family, default: 0] += selectedByGroup[entry.card.id]?.bytes ?? 0 }
         let sum = SmartCleanButton.sum(whole: selection, byGroup: selectedByGroup)
         return Layout(cards: cards, selection: selection, familyBytes: families,
-                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused, empty: empty)
+                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, refused: refused, empty: empty)
     }
 
     /// Why a group with nothing a tick takes is empty; nil when the scan has no result for any of its categories, so nothing can be
@@ -279,9 +262,12 @@ enum SmartCleanCards {
         let unread = found.contains { category in
             !category.unreadable.isEmpty || category.candidates.contains { $0.unreadableEntries > 0 && !gone.contains($0.id) }
         }
-        if !left.isEmpty { return unread ? .unread : .nothingToClean }
+        // Said before "nothing to clean" too: what is there may be Kept while another app's data was left out.
+        let leftOut = SandboxAndWebCaches.leftOut(found)
+        if !left.isEmpty { return unread ? .unread : leftOut.isEmpty ? .nothingToClean : .leftOut(leftOut) }
         if found.contains(where: { !$0.candidates.isEmpty }) { return .cleaned }
-        return needsAccess(found) ? .needsAccess : .nothingFound
+        if needsAccess(found) { return .needsAccess }
+        return leftOut.isEmpty ? .nothingFound : .leftOut(leftOut)
     }
 
     /// Core left a folder out because macOS keeps it private without Full Disk Access. It is refused, not unreadable, so what else the
@@ -359,12 +345,20 @@ extension SmartCleanCards {
 extension CleanState {
     /// SL6, FG4: a click (or Space) on a card. Anything of the card selected clears all of its items; otherwise it selects what the card's
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
-    /// in use only on Recent Projects.
+    /// in use only on Recent Projects. Project Output's leaves `Not in git` out (`cardClick`).
     func toggle(card id: String) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
         let members = basis.members(of: ids, part: entry.part)
-        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.ownClean(in: ids, part: entry.part).candidateIDs : [])
+        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part) : [])
+    }
+
+    /// Select all on one card: it ends with exactly what its click ticks, and a tick on `Not in git` stays as the user left it.
+    func fill(card id: String) {
+        guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
+        let ids = Set(entry.card.categoryIDs)
+        let basis = cachedHeadroomBasis
+        setTicks(of: basis.members(of: ids, part: entry.part).subtracting(basis.outsideGit(in: ids)), to: basis.cardClick(in: ids, part: entry.part))
     }
 }

@@ -5,11 +5,13 @@
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::SystemTime;
 
 use bytes::Bytes;
 use tempfile::TempDir;
 
+use super::copies::{find_pairs, VideoEntry};
 use super::last_used::NoLastUsed;
 use super::video_facts::read_video_facts;
 use super::*;
@@ -22,6 +24,8 @@ struct Clip {
     height: u16,
     audio: u32,
     megabytes: usize,
+    /// What the picture data is filled with: another value is another picture.
+    picture: u8,
 }
 
 impl Clip {
@@ -32,15 +36,15 @@ impl Clip {
             height: 1080,
             audio: 1,
             megabytes: 2,
+            picture: 9,
         }
-    }
-    fn size(mut self, width: u16, height: u16) -> Self {
-        self.width = width;
-        self.height = height;
-        self
     }
     fn audio(mut self, tracks: u32) -> Self {
         self.audio = tracks;
+        self
+    }
+    fn picture(mut self, picture: u8) -> Self {
+        self.picture = picture;
         self
     }
     fn megabytes(mut self, megabytes: usize) -> Self {
@@ -81,7 +85,7 @@ fn mp4_bytes(clip: &Clip) -> Vec<u8> {
         bytes: Bytes::from(bytes),
     };
     writer
-        .write_sample(1, &sample(vec![9u8; clip.megabytes * MB]))
+        .write_sample(1, &sample(vec![clip.picture; clip.megabytes * MB]))
         .unwrap();
     for track in 0..clip.audio {
         writer
@@ -210,6 +214,14 @@ fn copies(scan: &HomeScan) -> Vec<&LargeFile> {
         .collect()
 }
 
+fn only_copies(scan: &HomeScan) -> Vec<PathBuf> {
+    scan.files
+        .iter()
+        .filter(|f| f.group == Group::OnlyCopy)
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 #[test]
 fn the_fixtures_read_back_with_their_facts() {
     let home = Home::new();
@@ -238,65 +250,78 @@ fn the_fixtures_read_back_with_their_facts() {
 }
 
 #[test]
-fn a_matching_pair_is_a_copy_and_the_mp4_stays() {
+fn the_same_bytes_twice_are_a_copy_and_one_file_stays() {
     let home = Home::new();
-    let mp4 = home.mp4("Raw/2025-07-13 11-57-38.mp4", Clip::new(1_195_300));
-    let mkv = home.mkv("Backup_MKV/2025-07-13 11-57-38.mkv", Clip::new(1_195_333));
+    let stays = home.mp4("Backup/2025-07-13 11-57-38.mp4", Clip::new(1_195_300));
+    let goes = home.mp4("Raw/2025-07-13 11-57-38.mp4", Clip::new(1_195_300));
     let scan = home.scan();
     let rows = copies(&scan);
     assert_eq!(rows.len(), 1);
     let row = rows[0];
-    assert_eq!(row.path, mkv);
+    assert_eq!(row.path, goes);
     assert_eq!(row.name, "2025-07-13 11-57-38");
     let copy = row.copy.as_ref().unwrap();
-    assert_eq!(copy.keeper, mp4);
-    assert_eq!(copy.keep_rule, KeepRule::Mp4);
-    assert_eq!(copy.facts.duration_ms, 1_195_333);
+    assert_eq!(copy.keeper, stays);
+    assert_eq!(copy.keep_rule, KeepRule::Either);
+    assert_eq!(copy.facts.duration_ms, 1_195_300);
     assert_eq!(copy.keeper_duration_ms, 1_195_300);
     assert!(row.frees.bytes >= 2 * MB as u64);
     // The row leaves "Only copy"; the file that stays remains there.
-    let only: Vec<_> = scan
-        .files
-        .iter()
-        .filter(|f| f.group == Group::OnlyCopy)
-        .map(|f| f.path.clone())
-        .collect();
-    assert_eq!(only, vec![mp4]);
+    assert_eq!(only_copies(&scan), vec![stays]);
 }
 
+/// Cameras restart their numbering: two recordings can share a name, a length,
+/// a picture size and even a file size. Both are the only copy of themselves.
 #[test]
-fn a_pair_in_one_folder_counts_and_the_gap_must_be_under_half_a_second() {
+fn two_recordings_with_the_same_name_and_headers_are_not_copies() {
     let home = Home::new();
-    home.mp4("x.mp4", Clip::new(10_000));
-    home.mkv("x.mkv", Clip::new(10_499));
-    home.mp4("y.mp4", Clip::new(10_000));
-    home.mkv("y.mkv", Clip::new(10_500));
+    let first = home.mp4("Trip/100GOPRO/GX010001.mp4", Clip::new(10_000).picture(1));
+    let second = home.mp4("Trip/101GOPRO/GX010001.mp4", Clip::new(10_000).picture(2));
+    assert_eq!(
+        fs::metadata(&first).unwrap().len(),
+        fs::metadata(&second).unwrap().len()
+    );
     let scan = home.scan();
-    let names: Vec<_> = copies(&scan).iter().map(|f| f.name.clone()).collect();
-    assert_eq!(names, vec!["x"]);
+    assert!(copies(&scan).is_empty());
+    let mut only = only_copies(&scan);
+    only.sort();
+    assert_eq!(only, vec![first, second]);
 }
 
+/// One byte in the last chunk is a difference too.
 #[test]
-fn another_resolution_or_audio_track_count_is_not_a_copy() {
+fn a_difference_at_the_end_is_found() {
     let home = Home::new();
-    home.mp4("Raw/size.mp4", Clip::new(10_000));
-    home.mkv("Backup/size.mkv", Clip::new(10_000).size(1280, 720));
-    home.mp4("Raw/audio.mp4", Clip::new(10_000));
-    home.mkv("Backup/audio.mkv", Clip::new(10_000).audio(2));
+    let bytes = mp4_bytes(&Clip::new(10_000).megabytes(3));
+    home.put("Raw/end.mp4", &bytes);
+    let mut other = bytes;
+    // Inside the last audio sample's box data, never a header the facts read.
+    let at = other.windows(16).rposition(|w| w == [1u8; 16]).unwrap() + 15;
+    other[at] = 2;
+    home.put("Backup/end.mp4", &other);
+    assert!(copies(&home.scan()).is_empty());
+}
+
+/// A smaller export beside its master matches in every header fact.
+#[test]
+fn a_file_of_another_size_or_kind_is_never_a_copy() {
+    let home = Home::new();
+    home.mp4("Raw/export.mp4", Clip::new(10_000).megabytes(1));
+    home.mp4("Masters/export.mov", Clip::new(10_000).megabytes(3));
+    home.mp4("Raw/obs.mp4", Clip::new(10_000));
+    home.mkv("Backup_MKV/obs.mkv", Clip::new(10_000));
     assert!(copies(&home.scan()).is_empty());
 }
 
 #[test]
 fn an_unreadable_or_durationless_file_is_never_a_copy() {
     let home = Home::new();
-    home.mp4("Raw/broken.mp4", Clip::new(10_000));
-    home.put("Backup/broken.mkv", &vec![5u8; 2 * MB]);
-    home.mp4("Raw/open.mp4", Clip::new(10_000));
-    home.put("Backup/open.mkv", &mkv_bytes(&Clip::new(10_000), false));
-    home.mp4("Raw/cut.mp4", Clip::new(10_000));
-    let mut cut = mkv_bytes(&Clip::new(10_000), true);
-    cut.truncate(40);
-    home.put("Backup/cut.mkv", &cut);
+    let broken = vec![5u8; 2 * MB];
+    let open = mkv_bytes(&Clip::new(10_000), false);
+    for folder in ["Raw", "Backup"] {
+        home.put(&format!("{folder}/broken.mkv"), &broken);
+        home.put(&format!("{folder}/open.mkv"), &open);
+    }
     assert!(read_video_facts(&home.root.join("Backup/open.mkv")).is_none());
     assert!(copies(&home.scan()).is_empty());
 }
@@ -305,42 +330,77 @@ fn an_unreadable_or_durationless_file_is_never_a_copy() {
 fn the_same_stem_in_unrelated_folders_is_not_a_pair() {
     let home = Home::new();
     home.mp4("Work/Raw/talk.mp4", Clip::new(10_000));
-    home.mkv("Play/Backup/talk.mkv", Clip::new(10_000));
+    home.mp4("Play/Backup/talk.mp4", Clip::new(10_000));
     home.mp4("Deep/a/b/talk.mp4", Clip::new(10_000));
-    home.mkv("Deep/a/talk.mkv", Clip::new(10_000));
+    home.mp4("Deep/a/talk.mp4", Clip::new(10_000));
     assert!(copies(&home.scan()).is_empty());
 }
 
 #[test]
-fn without_an_mp4_the_mov_stays_and_otherwise_the_larger_file() {
+fn the_mp4_stays_then_the_mov_then_the_first_path() {
     let home = Home::new();
-    let mov = home.mp4("Raw/m.mov", Clip::new(10_000));
-    let mkv = home.mkv("Backup/m.mkv", Clip::new(10_000));
-    let big = home.mkv("Raw/l.mkv", Clip::new(10_000).megabytes(3));
-    let small = home.mp4("Backup/l.mov", Clip::new(10_000).megabytes(1));
-    let big_mov = home.mp4("Raw/n.mov", Clip::new(10_000).megabytes(3));
-    let small_mov = home.mp4("Backup/n.mov", Clip::new(10_000));
+    let clip = || Clip::new(10_000);
+    let mp4 = home.mp4("Raw/a.mp4", clip());
+    let mov = home.mp4("Backup/a.mov", clip());
+    let kept_mov = home.mp4("Raw/b.mov", clip());
+    let m4v = home.mp4("Backup/b.m4v", clip());
+    let first = home.mkv("Backup/c.mkv", clip());
+    let second = home.mkv("Raw/c.mkv", clip());
+    let third = home.mkv("Third/c.mkv", clip());
     let scan = home.scan();
-    let by_row: std::collections::HashMap<_, _> = copies(&scan)
+    let rows: Vec<_> = copies(&scan)
         .into_iter()
-        .map(|f| (f.path.clone(), f.copy.as_ref().unwrap()))
+        .map(|f| {
+            let copy = f.copy.as_ref().unwrap();
+            (f.path.clone(), copy.keeper.clone(), copy.keep_rule)
+        })
         .collect();
-    assert_eq!(by_row[&mkv].keeper, mov);
-    assert_eq!(by_row[&mkv].keep_rule, KeepRule::Mov);
-    // A .mov outranks a larger .mkv.
-    assert_eq!(by_row[&big].keeper, small);
-    assert_eq!(by_row[&big].keep_rule, KeepRule::Mov);
-    // Two files of one kind: the larger stays.
-    assert_eq!(by_row[&small_mov].keeper, big_mov);
-    assert_eq!(by_row[&small_mov].keep_rule, KeepRule::Larger);
+    assert_eq!(rows.len(), 4);
+    for expected in [
+        (mov, mp4, KeepRule::Mp4),
+        (m4v, kept_mov, KeepRule::Mov),
+        (second, first.clone(), KeepRule::Either),
+        (third, first, KeepRule::Either),
+    ] {
+        assert!(rows.contains(&expected), "{expected:?} in {rows:?}");
+    }
 }
 
 #[test]
 fn a_row_under_the_size_floor_is_not_offered() {
     let home = Home::new();
     home.mp4("Raw/s.mp4", Clip::new(10_000));
-    home.mkv("Backup/s.mkv", Clip::new(10_000));
+    home.mp4("Backup/s.mp4", Clip::new(10_000));
     assert!(copies(&home.scan_with(10 * MB as u64)).is_empty());
+}
+
+fn entry(path: &Path) -> VideoEntry {
+    let meta = fs::symlink_metadata(path).unwrap();
+    VideoEntry {
+        path: path.to_path_buf(),
+        bytes: meta.len(),
+        fingerprint: PathFingerprint::of(&meta),
+    }
+}
+
+#[test]
+fn nothing_is_paired_without_a_finished_reading() {
+    let home = Home::new();
+    let a = entry(&home.mp4("Raw/x.mp4", Clip::new(10_000)));
+    let b = entry(&home.mp4("Backup/x.mp4", Clip::new(10_000)));
+    let videos = [a.clone(), b.clone()];
+    let any = |_: &Path| true;
+    assert_eq!(find_pairs(&videos, &any, None).len(), 1);
+    // Stopped before the end.
+    let stop = AtomicBool::new(true);
+    assert!(find_pairs(&videos, &any, Some(&stop)).is_empty());
+    // Not worth offering, so not read either.
+    assert!(find_pairs(&videos, &|_| false, None).is_empty());
+    // Replaced since the walk, by the same bytes: no longer the file it saw.
+    let bytes = fs::read(&a.path).unwrap();
+    fs::rename(&a.path, home.root.join("Raw/moved.mp4")).unwrap();
+    fs::write(&a.path, bytes).unwrap();
+    assert!(find_pairs(&videos, &any, None).is_empty());
 }
 
 #[test]
@@ -429,11 +489,11 @@ fn one_file_met_twice_is_no_copy_of_itself() {
     fs::hard_link(&first, &again).unwrap();
     let seen = [first, again].map(|path| {
         let meta = fs::symlink_metadata(&path).unwrap();
-        super::copies::VideoEntry {
+        VideoEntry {
             bytes: meta.len(),
             fingerprint: PathFingerprint::of(&meta),
             path,
         }
     });
-    assert!(super::copies::find_pairs(&seen).is_empty());
+    assert!(find_pairs(&seen, &|_| true, None).is_empty());
 }

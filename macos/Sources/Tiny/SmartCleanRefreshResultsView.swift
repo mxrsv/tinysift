@@ -59,7 +59,7 @@ enum SmartCleanRefreshTableLayout {
     static let itemsWidth: CGFloat = 64
     static let sizeWidth: CGFloat = 66
     static let chevronWidth: CGFloat = 22
-    /// How far a tick box takes clicks beyond its 15 pt square: the mock's 29 × 30 target.
+    /// How far a tick box takes clicks beyond its 14 pt square: a 28 pt target.
     static let tickReach: CGFloat = 7
     /// SC-U33: below this width the Items column hides, so names keep their width.
     static let narrowWidth: CGFloat = 480
@@ -81,20 +81,22 @@ struct SmartCleanRefreshTick: View {
     let locked: Bool
     /// Why a locked box cannot change, in the words of whatever holds it.
     var lockedReason = CleanReviewPanelModel.lockedReason
+    /// What a click does when it ticks nothing.
+    var hint = ""
     let action: () -> Void
 
     var body: some View {
-        LookTickBox(mark: check.tickMark)
+        LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick)
             .opacity(locked ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             .padding(SmartCleanRefreshTableLayout.tickReach)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) { if !locked { action() } }
             .padding(-SmartCleanRefreshTableLayout.tickReach)
-            .help(locked ? lockedReason : "")
+            .help(locked ? lockedReason : hint)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(check.spoken)
-            .accessibilityHint(locked ? lockedReason : "")
+            .accessibilityHint(locked ? lockedReason : hint)
             // `children: .ignore` drops the ones `statsActivatable` gave, and VoiceOver could not tick the box.
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if !locked { action() } }

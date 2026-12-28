@@ -1,4 +1,5 @@
-//! Superseded toolchains (I3), Review and never ticked ahead by the app.
+//! Superseded toolchains (I3), Review. The app ticks the Rust ones ahead, never
+//! the Node versions.
 //!
 //! `nvm-versions`: Node versions in `~/.nvm/versions/node` that neither the
 //! `default` alias, `~/.nvm/current`, a `.nvmrc` or `.node-version` under the
@@ -443,9 +444,6 @@ impl CleanProvider for NvmVersions {
             return Ok(Vec::new());
         };
         Ok(self.discover_in(ctx, &home))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        super::execute_per_item(items, action, NVM_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;

@@ -8,13 +8,13 @@
 //!   `--include-destructive` adds Destructive.
 
 use crate::error::Result;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
-use super::fs_safe::dir_size_checked;
+use super::fs_safe::{dir_size_checked, PathFingerprint};
 use super::process::{AppProbe, PgrepChecker, ProcessChecker};
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
@@ -22,6 +22,7 @@ use super::scan_context::{LockedCache, ScanContext, Unreadable};
 use super::trash_plan::protected_reason;
 use super::types::{CleanItem, RiskLevel};
 use crate::options::CleanOptions as CleanOpts;
+use crate::progress::ScanPlace;
 use crate::runner::CommandRunner;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -32,6 +33,44 @@ pub struct CategoryGroup {
     pub risk: RiskLevel,
     pub items: Vec<CleanItem>,
     pub total_size: u64,
+    /// What the scan saw of the items on disk. Execution checks each path
+    /// against it, so a group without it removes no path.
+    #[serde(skip)]
+    pub seen: SeenAtScan,
+}
+
+/// What a scan saw of one category's items on disk, compared again right
+/// before each is removed.
+#[derive(Debug, Clone, Default)]
+pub struct SeenAtScan {
+    /// Each path as it was; a tool's placeholder and a path that could not
+    /// be read have none.
+    pub fingerprints: HashMap<PathBuf, PathFingerprint>,
+    /// Directories discovery listed or walked for the category.
+    pub roots: Vec<PathBuf>,
+}
+
+impl SeenAtScan {
+    /// Reads `items` now. `listing` also remembers when a folder's entries
+    /// changed (`PathFingerprint::of_listing`), for the Trash row.
+    pub fn of(items: &[CleanItem], roots: Vec<PathBuf>, listing: bool) -> Self {
+        let fingerprints = items
+            .iter()
+            .filter(|item| item.path.is_absolute())
+            .filter_map(|item| {
+                let meta = std::fs::symlink_metadata(&item.path).ok()?;
+                let fingerprint = match listing {
+                    true => PathFingerprint::of_listing(&meta),
+                    false => PathFingerprint::of(&meta),
+                };
+                Some((item.path.clone(), fingerprint))
+            })
+            .collect();
+        Self {
+            fingerprints,
+            roots,
+        }
+    }
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -135,21 +174,20 @@ fn filter_providers(
     opts: &CleanOpts,
     all: Vec<Box<dyn CleanProvider>>,
 ) -> Vec<Box<dyn CleanProvider>> {
+    let all = all.into_iter().filter(|p| p.allowed_by(opts));
     if !opts.category.is_empty() {
         return all
-            .into_iter()
             .filter(|p| opts.category.iter().any(|c| c == p.id()))
             .collect();
     }
-    all.into_iter()
-        .filter(|p| match p.risk() {
-            RiskLevel::Safe => true,
-            RiskLevel::Review => opts.include_review,
-            RiskLevel::Destructive => {
-                opts.include_destructive || (opts.include_trash && p.desktop_empties_trash())
-            }
-        })
-        .collect()
+    all.filter(|p| match p.risk() {
+        RiskLevel::Safe => true,
+        RiskLevel::Review => opts.include_review,
+        RiskLevel::Destructive => {
+            opts.include_destructive || (opts.include_trash && p.desktop_empties_trash())
+        }
+    })
+    .collect()
 }
 
 pub fn validate_options(opts: &CleanOpts) -> Result<()> {
@@ -194,6 +232,19 @@ pub fn discover_for_cli_with(
     Ok(cli_discovery_of(&providers, opts, &probe, progress, cancel))
 }
 
+/// A scan for `sift clean`: it leaves out what the executor would refuse
+/// (`protected_reason`), such as npm's cache outside the home folder, so no
+/// plan offers it. A cache its own tool empties (uv, pnpm) stays listed. Without an absolute `HOME` no provider finds anything.
+fn cli_context<'a>(cancel: Option<&'a AtomicBool>, probe: &'a dyn AppProbe) -> ScanContext<'a> {
+    let ctx = ScanContext::new(cancel, probe);
+    match std::env::var_os("HOME").map(PathBuf::from) {
+        Some(home) if home.is_absolute() => ctx
+            .refusing_protected_paths(home)
+            .letting_tools_reach_outside_home(),
+        _ => ctx,
+    }
+}
+
 /// The CLI's checked discovery of `providers`, so tests can pass fixtures.
 fn cli_discovery_of(
     providers: &[Box<dyn CleanProvider>],
@@ -202,7 +253,7 @@ fn cli_discovery_of(
     progress: crate::progress::ProgressCallback<'_>,
     cancel: Option<&AtomicBool>,
 ) -> CliDiscovery {
-    let ctx = ScanContext::new(cancel, probe);
+    let ctx = cli_context(cancel, probe);
     let checked = discover_checked(providers, &ctx, progress);
     let cancelled = checked.cancelled;
     let mut found = cli_discovery(checked, opts, providers);
@@ -282,7 +333,7 @@ fn cli_discovery(
         }
     }
     CliDiscovery {
-        report: legacy_report(checked),
+        report: legacy_report(checked, providers),
         diagnostics,
         failed: !failed_categories.is_empty(),
         failed_categories,
@@ -326,25 +377,33 @@ fn discover_inner(
 ) -> Result<DiscoveryReport> {
     let providers = select_providers(opts);
     let probe = Lenient(checker);
-    let ctx = ScanContext::new(None, &probe);
-    Ok(legacy_report(discover_checked(&providers, &ctx, progress)))
+    let ctx = cli_context(None, &probe);
+    let checked = discover_checked(&providers, &ctx, progress);
+    Ok(legacy_report(checked, &providers))
 }
 
 /// Maps checked discovery to the CLI's report: unavailable, failed and
 /// empty categories are dropped, as the CLI showed nothing for them before.
-fn legacy_report(checked: CheckedDiscovery) -> DiscoveryReport {
+fn legacy_report(
+    checked: CheckedDiscovery,
+    providers: &[Box<dyn CleanProvider>],
+) -> DiscoveryReport {
     let mut report = DiscoveryReport {
         groups: Vec::new(),
         skipped_running: Vec::new(),
     };
     for category in checked.categories {
         match category.outcome {
-            CategoryOutcome::Found { items, .. } if !items.is_empty() => {
+            CategoryOutcome::Found { items, roots, .. } if !items.is_empty() => {
                 let items: Vec<CleanItem> = items.into_iter().map(|c| c.item).collect();
                 let total_size = items
                     .iter()
                     .fold(0u64, |sum, item| sum.saturating_add(item.size));
+                let listing = providers
+                    .iter()
+                    .any(|p| p.id() == category.id && p.desktop_empties_trash());
                 report.groups.push(CategoryGroup {
+                    seen: SeenAtScan::of(&items, roots, listing),
                     id: category.id,
                     label: category.label,
                     risk: category.risk,
@@ -460,7 +519,7 @@ fn discover_each(
 ) -> Discovering {
     let total = providers.len() as u64;
     let mut categories = Vec::new();
-    let mut so_far = FoundSoFar::default();
+    let mut so_far = FoundSoFar::new(providers);
     let mut sent = false;
     for (index, provider) in providers.iter().enumerate() {
         if ctx.is_cancelled() {
@@ -489,14 +548,20 @@ fn discover_each(
                 cancelled: true,
             };
         }
+        // An open app's folders are named here and sized later, so the category's
+        // figure is not all it holds.
+        let mut holds_back = false;
         let outcome = match outcome {
             Some(Ok(items)) => {
+                let inside_home_only = provider.roots_from_tool_output()
+                    && (provider.desktop_trash_paths() || !ctx.tools_reach_outside_home());
                 let protected = |path: &Path| {
                     let home = ctx.protected_home()?;
-                    protected_reason(path, Some(home), provider.roots_from_tool_output())
+                    protected_reason(path, Some(home), inside_home_only)
                 };
                 let mut folders = std::mem::take(&mut findings.held);
                 folders.retain(|path, _| protected(path).is_none());
+                holds_back = !folders.is_empty();
                 let held = if ctx.measures_held() {
                     if !folders.is_empty() {
                         sent = true;
@@ -510,9 +575,20 @@ fn discover_each(
                 found(items, findings, held, protected)
             }
             Some(Err(outcome)) => outcome,
-            None => continue,
+            None => {
+                so_far.skip(index);
+                continue;
+            }
         };
-        so_far.add(provider.id(), &outcome, counts(provider.as_ref()));
+        let missing_tool =
+            matches!(outcome, CategoryOutcome::Unavailable { .. }) && !provider.available();
+        so_far.add(
+            index,
+            &outcome,
+            counts(provider.as_ref()),
+            holds_back,
+            missing_tool,
+        );
         // Empty categories stay: the desktop lists what was checked and found nothing.
         categories.push(CheckedCategory {
             id: provider.id().to_string(),
@@ -534,23 +610,83 @@ fn discover_each(
 /// progress. A path listed by several categories counts once; a path inside
 /// another listed path counts in both, so this can exceed what a Clean
 /// would free.
-#[derive(Default)]
 struct FoundSoFar {
     bytes: u64,
     paths: std::collections::HashSet<PathBuf>,
     last_category: Option<String>,
+    /// One per provider, in scan order.
+    places: Vec<ScanPlace>,
 }
 
 impl FoundSoFar {
-    fn add(&mut self, id: &str, outcome: &CategoryOutcome, counted: bool) {
-        if let CategoryOutcome::Found { items, .. } = outcome {
-            for checked in items.iter().filter(|_| counted) {
-                if self.paths.insert(checked.item.path.clone()) {
-                    self.bytes = self.bytes.saturating_add(checked.item.size);
-                }
-            }
+    fn new(providers: &[Box<dyn CleanProvider>]) -> Self {
+        let places = providers
+            .iter()
+            .map(|provider| ScanPlace {
+                category: provider.id().to_string(),
+                found_bytes: None,
+                more: false,
+                upper_bound: false,
+            })
+            .collect();
+        Self {
+            bytes: 0,
+            paths: std::collections::HashSet::new(),
+            last_category: None,
+            places,
         }
-        self.last_category = Some(id.to_string());
+    }
+
+    /// The category at `index` does not apply on this Mac: read, and empty.
+    fn skip(&mut self, index: usize) {
+        self.places[index].found_bytes = Some(0);
+    }
+
+    /// `holds_back`: an open app keeps some of the category's folders.
+    /// `missing_tool`: the category's tool is not on this Mac, so there is
+    /// nothing of it to find.
+    fn add(
+        &mut self,
+        index: usize,
+        outcome: &CategoryOutcome,
+        counted: bool,
+        holds_back: bool,
+        missing_tool: bool,
+    ) {
+        let before = self.bytes;
+        let mut more = holds_back;
+        let mut upper_bound = false;
+        match outcome {
+            CategoryOutcome::Found {
+                items,
+                unreadable,
+                refused,
+                locked,
+                ..
+            } => {
+                for checked in items {
+                    if counted && self.paths.insert(checked.item.path.clone()) {
+                        self.bytes = self.bytes.saturating_add(checked.item.size);
+                        more |= checked.unreadable.is_some();
+                        upper_bound |= checked.size_is_upper_bound;
+                    } else {
+                        more = true;
+                    }
+                }
+                more |= !unreadable.is_empty()
+                    || !locked.is_empty()
+                    || refused
+                        .iter()
+                        .any(|(_, reason)| refusal_needs_access(reason));
+            }
+            CategoryOutcome::Unavailable { .. } => more |= !missing_tool,
+            CategoryOutcome::AppRunning { .. } | CategoryOutcome::Failed { .. } => more = true,
+        }
+        let place = &mut self.places[index];
+        place.found_bytes = Some(self.bytes - before);
+        place.more = more;
+        place.upper_bound = upper_bound;
+        self.last_category = Some(place.category.clone());
     }
 
     fn report(
@@ -569,6 +705,7 @@ impl FoundSoFar {
             self.bytes,
             self.last_category.as_deref(),
             current,
+            &self.places,
         );
     }
 }
@@ -588,9 +725,18 @@ fn discover_one(
         match ctx.app_running(app) {
             Ok(false) => {}
             Ok(true) => {
+                if ctx.measures_held() {
+                    let folders = provider.folders_while_open();
+                    if !folders.is_empty() {
+                        for folder in &folders {
+                            ctx.note_held(folder, app);
+                        }
+                        return Some(Ok(Vec::new()));
+                    }
+                }
                 return Some(Err(CategoryOutcome::AppRunning {
                     app: app.to_string(),
-                }))
+                }));
             }
             Err(e) => {
                 return Some(Err(CategoryOutcome::Unavailable {

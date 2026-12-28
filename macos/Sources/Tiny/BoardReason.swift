@@ -117,7 +117,7 @@ extension AppState {
         case .scan(.duplicates): return held(duplicates.scanBlocked, besides: .duplicates)
         case .scan(.projects): return held(projects.cleaning || projects.clean.scanBlocked || projects.clean.reviewing, besides: .projects)
         case .scan(.browsers):
-            return held(browsers.ownScanRunning || browsers.cleaning || browsers.offersUndo || browsers.writeElsewhere() != nil, besides: .browsers)
+            return held(browsers.ownScanRunning || browsers.cleaning || browsers.offersUndo || browsers.scanWaitsFor != nil, besides: .browsers)
         case .scan(.docker): return docker.scanHeld
         case .scan: return nil
         case .applications: return held(uninstall.phase != .closed || uninstall.isReplacingListing, besides: .appList)

@@ -172,7 +172,7 @@ enum LargeFilesCopy {
     /// A scan that found nothing but could not read every folder (the sentence naming them comes first).
     static let unreadTitle = "Some folders couldn’t be read"
     static let unreadRest = "The other folders hold no large files to move."
-    static let emptyTrashHelp = "Empties the whole Trash, on your other disks too"
+    static let emptyTrashHelp = "Empties the whole Trash, in iCloud Drive and on your other disks too"
 
     /// Why a move ended before its last file, and how many files it did not attempt (they are not moved, whatever they were doing).
     static func stopped(_ reason: FfiStopReason, notAttempted: Int) -> String {

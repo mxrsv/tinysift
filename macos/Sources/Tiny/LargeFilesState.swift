@@ -64,14 +64,21 @@ final class LargeFilesState {
     /// How many files the running move is taking to the Trash; nil outside a move (a preview or an Undo is not one). UR-L1's notice
     /// shows while it is set and the move's own result replaces it.
     private(set) var moving: Int?
+    /// How many of them the move is through, from core's progress.
+    private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
     private(set) var stopping = false
+    /// The running scan keeps the last list on the page, to look at only, until it finishes (D291): not on a
+    /// first scan, over an empty list, and for another folder.
+    private(set) var keepsList = false
     /// Entries the running scan has looked at, from core's progress (status-display SR7); 0 before the first report.
     private(set) var checked: UInt64 = 0
     /// The latest move, until the next scan: what it did, with Undo while core still holds it.
     private(set) var lastMove: LargeFilesMoveSummary?
     /// When the last scan of this session finished with a list; nil before one. The board sheet's `scanned <age>`.
     private(set) var scannedAt: Date?
+    /// The date of the list on the page, or of the one a running scan gives back when it stops.
+    var listDate: Date? { scannedAt ?? beforeScan?.scannedAt }
     /// What the last move or Undo says, in one sentence.
     private(set) var notice: String?
     /// A refusal or failure from the last request (a preview, a move, an Undo), in words.
@@ -87,6 +94,8 @@ final class LargeFilesState {
     /// Another feature's running scan, in the words the Move button shows ("Clean is scanning"); nil when none. A move and an
     /// Undo are writes, and core refuses a write while any scan runs (PR10). Set by `AppState`.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var token: CancellationToken?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -104,20 +113,24 @@ final class LargeFilesState {
     }
 
     var isScanning: Bool { phase == .scanning }
-    /// A scan, a preview, a move or an Undo of this screen is running.
-    var isBusy: Bool { isScanning || isWorking }
-    var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
+    /// A scan, a preview, a move or an Undo of this screen is running, or core still ends the scan Stop was pressed on.
+    var isBusy: Bool { isScanning || isWorking || isEndingScan }
+    var scanBlocked: Bool { runsBesideWrite() ? isBusy : writeBlocked }
+    /// A move and an Undo wait for every write and for this screen's own work.
+    var writeBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// The write on another screen holding the scan up, by name (`AppState.runningWrite`).
     @ObservationIgnored var heldBy: () -> String? = { nil }
     /// A held Scan says why in its tooltip (SR6).
-    var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
+    var scanHeldReason: String? { runsBesideWrite() ? nil : writeHeldReason }
+    /// The write a move waits for, by name.
+    var writeHeldReason: String? { heldBy().map(RunningScan.waitFor) }
     /// Why Move to Trash waits although files are picked: another feature's scan runs. Nil when nothing holds it up.
     var moveBlockedReason: String? { scanElsewhere() }
     /// The groups the list shows under both filters; an empty group is not drawn.
     var sections: [LargeFilesSection] { LargeFilesSection.sections(of: found.filter(filter.shows), picked: picked) }
     /// Every pick, whether a filter shows it or not: exactly what Move to Trash takes (`requestMove`).
     var pickedFiles: [FfiLargeFile] { found.filter { picked.contains($0.id) } }
-    var canMove: Bool { !picked.isEmpty && phase == .found && !isWorking && !scanBlocked && moveBlockedReason == nil }
+    var canMove: Bool { !picked.isEmpty && phase == .found && !isWorking && !writeBlocked && moveBlockedReason == nil }
 
     // MARK: Scan
 
@@ -125,8 +138,8 @@ final class LargeFilesState {
     /// for the whole home. Scan Again keeps it; `scan(in: nil)` goes back to the whole home.
     private(set) var root: String?
 
-    /// An explicit scan of the current folder (the whole home unless `scan(in:)` chose one). Replaces the earlier result, picks and the
-    /// move's Undo.
+    /// An explicit scan of the current folder (the whole home unless `scan(in:)` chose one). A scan that finishes replaces the earlier
+    /// result, picks and the move's Undo; one that stops or fails gives them back (`beforeScan`).
     @discardableResult
     func scan() -> Task<Void, Never>? { scan(in: root) }
 
@@ -134,27 +147,23 @@ final class LargeFilesState {
     @discardableResult
     func scan(in folder: String?) -> Task<Void, Never>? {
         guard !scanBlocked else { return nil }
+        // The line of an earlier failed scan is not kept: this scan's own end says what happened to it.
+        var ownProblem = problem
+        if let failedScan, problem == failedScan.line { ownProblem = failedScan.kept }
+        failedScan = nil
+        beforeScan = phase == .found ? BeforeScan(root: root, found: found, picked: picked, scannedAt: scannedAt, filter: filter, focusedID: focusedID,
+                                                  lastMove: lastMove, notice: notice, problem: ownProblem, emptyTrashRefused: emptyTrashRefused) : nil
         // The home itself is the whole scan.
-        root = folder == NSHomeDirectory() ? nil : folder
+        let next = folder == NSHomeDirectory() ? nil : folder
+        keepsList = phase == .found && !found.isEmpty && next == root
+        root = next
         supersede()
         let id = generation
         let token = CancellationToken()
         self.token = token
         phase = .scanning
-        found = []
-        picked = []
-        scannedAt = nil
-        // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
-        // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
-        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
         let wider = LargeFilesWiderSwitch.isOn
-        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
-        focusedID = nil
-        detailsID = nil
-        lastMove = nil
-        notice = nil
-        problem = nil
-        emptyTrashRefused = false
+        if keepsList { problem = ownProblem } else { clearList(wider: wider) }
         checked = 0
         let engine = engine
         let asked = root
@@ -163,7 +172,19 @@ final class LargeFilesState {
         let task = Task {
             do {
                 let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, wider: wider, token: token, progress: relay)
-                guard generation == id else { return }
+                if endingScan == id {
+                    // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
+                    // the list Stop gave back would no longer move anything.
+                    endingScan = nil
+                    root = asked
+                    clearList(wider: wider)
+                } else if generation != id {
+                    return
+                } else if keepsList {
+                    keepsList = false
+                    clearList(wider: wider)
+                }
+                beforeScan = nil
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
                 uncheckedProjects = scan.uncheckedProjects
@@ -171,12 +192,30 @@ final class LargeFilesState {
                 scannedAt = now()
                 phase = .found
             } catch {
+                if endingScan == id { endingScan = nil }
                 guard generation == id else { return }
-                phase = Self.failure(error)
+                end(with: Self.failure(error))
             }
         }
         inFlight = task
         return task
+    }
+
+    /// Empties the page for a new scan's list.
+    private func clearList(wider: Bool) {
+        found = []
+        picked = []
+        scannedAt = nil
+        // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
+        // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
+        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
+        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
+        focusedID = nil
+        detailsID = nil
+        lastMove = nil
+        notice = nil
+        problem = nil
+        emptyTrashRefused = false
     }
 
     /// Core counts entries visited in `completed`; its first and last events are markers (0 and 1), so only a larger count is kept.
@@ -200,12 +239,72 @@ final class LargeFilesState {
         token?.cancel()
     }
 
-    /// Stops the scan and keeps no result.
+    /// Stops the scan and keeps none of its result. The list from before it comes back at once; its Move and Undo wait until core has
+    /// ended the scan (`endingScan`), which would refuse them as busy.
     func cancel() {
         guard isScanning else { return }
+        if beforeScan != nil { endingScan = generation }
         supersede()
-        phase = .cancelled
+        end(with: .cancelled)
     }
+
+    /// The finished list a running scan would replace, with what the person did on it; nil when there was none. Core keeps its own list
+    /// and the move's Undo until a scan finishes, so after a failure or a Stop core took the same ids still move and Undo still works.
+    private struct BeforeScan {
+        let root: String?
+        let found: [FfiLargeFile]
+        let picked: Set<String>
+        let scannedAt: Date?
+        let filter: LargeFilesFilter
+        let focusedID: String?
+        var lastMove: LargeFilesMoveSummary?
+        var notice: String?
+        let problem: String?
+        var emptyTrashRefused: Bool
+    }
+
+    @ObservationIgnored private var beforeScan: BeforeScan?
+    /// The stopped scan core has not answered yet, by its generation, while the list from before it is back on the page.
+    private var endingScan: Int?
+    var isEndingScan: Bool { endingScan != nil }
+    /// Core holds its scan slot for this state: a scan runs, or a stopped rescan has not ended yet. A write elsewhere waits for it.
+    var holdsSlot: Bool { isScanning || isEndingScan }
+    /// The scan core runs for this state now, stopped or not; it ends when core has answered.
+    var scanInCore: Task<Void, Never>? { holdsSlot ? inFlight : nil }
+    /// The line a failed scan left on the list it gave back, and what the line said before it.
+    @ObservationIgnored private var failedScan: (line: String, kept: String?)?
+
+    /// A scan ended with no list of its own: the list from before it comes back as it was, and a failure says why on its line. With no
+    /// earlier list the page shows `outcome`.
+    private func end(with outcome: Phase) {
+        guard let before = beforeScan else { phase = outcome; return }
+        beforeScan = nil
+        // A list kept on the page is still there, with whatever the person opened or filtered while the scan ran.
+        if !keepsList { restore(before) }
+        keepsList = false
+        if case .failed(let message) = outcome {
+            let line = [before.problem, message == Self.busyMessage ? message : Self.rescanFailed(message)].compactMap { $0 }.joined(separator: " · ")
+            problem = line
+            failedScan = (line, before.problem)
+        }
+        phase = .found
+    }
+
+    private func restore(_ before: BeforeScan) {
+        root = before.root
+        found = before.found
+        picked = before.picked
+        scannedAt = before.scannedAt
+        filter = before.filter
+        focusedID = before.focusedID
+        lastMove = before.lastMove
+        notice = before.notice
+        problem = before.problem
+        emptyTrashRefused = before.emptyTrashRefused
+    }
+
+    /// A scan that failed over an earlier list, which stays.
+    static func rescanFailed(_ message: String) -> String { "The new scan failed, so this is still the earlier list. \(message)" }
 
     private func supersede() {
         generation += 1
@@ -223,22 +322,25 @@ final class LargeFilesState {
 
     // MARK: Picks
 
+    /// The picks wait while a move, a preview or an Undo runs, and while a scan reads the disk again under the kept list.
+    var ticksLocked: Bool { isWorking || isScanning }
+
     func isPicked(_ id: String) -> Bool { picked.contains(id) }
 
     func toggle(_ id: String) {
         // Only a row the list shows; a pick a filter hides is cleared with Clear or after Show.
-        guard !isWorking, sections.contains(where: { $0.files.contains { $0.id == id && !$0.isElsewhere } }) else { return }
+        guard !ticksLocked, sections.contains(where: { $0.files.contains { $0.id == id && !$0.isElsewhere } }) else { return }
         if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
     }
 
     /// Picks every row of the group, or clears them when they are all picked already.
     func togglePickAll(_ group: LargeFilesGroup) {
-        guard !isWorking, group.canPickAll, let section = sections.first(where: { $0.group == group }) else { return }
+        guard !ticksLocked, group.canPickAll, let section = sections.first(where: { $0.group == group }) else { return }
         let ids = Set(section.files.map(\.id))
         if section.allPicked { picked.subtract(ids) } else { picked.formUnion(ids) }
     }
 
-    func clearPicks() { if !isWorking { picked = [] } }
+    func clearPicks() { if !ticksLocked { picked = [] } }
 
     // MARK: Details
 
@@ -332,7 +434,7 @@ final class LargeFilesState {
     @discardableResult
     func requestMove(only id: String? = nil, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         let asked = id.map { [$0] } ?? pickedFiles.map(\.id)
-        guard !asked.isEmpty, phase == .found, !isWorking, !scanBlocked, moveBlockedReason == nil, asked.allSatisfy({ ask in found.contains { $0.id == ask && !$0.isElsewhere } })
+        guard !asked.isEmpty, phase == .found, !isWorking, !writeBlocked, moveBlockedReason == nil, asked.allSatisfy({ ask in found.contains { $0.id == ask && !$0.isElsewhere } })
         else { return nil }
         // A copy and what it needs to stay in one move: core refuses the whole preview, so the page names the pair first.
         let askedFiles = found.filter { asked.contains($0.id) }
@@ -362,7 +464,7 @@ final class LargeFilesState {
     }
 
     /// The preview whose confirmation is open: only it can run, and only once.
-    @ObservationIgnored private var previewed: FfiLargeFilesPreview?
+    private var previewed: FfiLargeFilesPreview?
     /// A preview, a move or an Undo runs, or a move's confirmation is open: a folder's list in any of these stays on its page
     /// (FS8), so the answer never reaches a list the page no longer draws.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
@@ -389,16 +491,23 @@ final class LargeFilesState {
         isWorking = true
         holdsActionGuard = true
         moving = preview.items.count
+        movedSoFar = 0
         notice = nil
         problem = nil
         emptyTrashRefused = false
-        let relay = ProgressRelay { _ in }
+        let relay = ProgressRelay { update in
+            Task { @MainActor [weak self] in
+                guard let self, let total = self.moving, update.operation == "trash" else { return }
+                movedSoFar = min(total, max(movedSoFar, Int(clamping: update.completed)))
+            }
+        }
         return Task {
             defer { actions.endTracked(marker); isWorking = false; holdsActionGuard = false; moving = nil; stopping = false }
             do {
                 let report = try await engine.largeFilesMove(preview.previewId, token: token, progress: relay)
                 runRecorder.finishRun(report, items: preview.items, at: now())
                 applyMove(report, shown: preview.items)
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.largeFiles.rawValue, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 runRecorder.fail(String(describing: error), at: now())
                 problem = Self.refusal(error)
@@ -426,7 +535,7 @@ final class LargeFilesState {
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.
-    var canUndo: Bool { lastMove?.moveID != nil && !isWorking && !actions.isRunning && scanElsewhere() == nil }
+    var canUndo: Bool { lastMove?.moveID != nil && !isBusy && !actions.isRunning && scanElsewhere() == nil }
 
     // MARK: Undo
 
@@ -465,16 +574,37 @@ final class LargeFilesState {
         lastMove = nil
         notice = nil
         emptyTrashRefused = false
+        beforeScan?.lastMove = nil
+        beforeScan?.notice = nil
+        beforeScan?.emptyTrashRefused = false
     }
 
     /// A Clean elsewhere emptied the Trash (`AppState.trashEmptied(by:)`): nothing is left there to put back or to empty, so Undo and
     /// Empty Trash end as they do once an Undo put every file back. The line stays with what moved and what stayed.
     func trashEmptied() {
+        // A scan that runs meanwhile must not bring back an Undo whose files are gone.
+        if let move = beforeScan?.lastMove {
+            if beforeScan?.notice == LargeFilesCopy.moved(move) { beforeScan?.notice = LargeFilesCopy.emptied(move) }
+            beforeScan?.lastMove = nil
+            beforeScan?.emptyTrashRefused = false
+        }
         guard let move = lastMove else { return }
         // An Undo's own line (`2 files put back`) already says what happened; only the move's line promises space.
-        if notice == LargeFilesCopy.moved(move) { notice = LargeFilesCopy.emptied(move) }
+        if notice == LargeFilesCopy.moved(move) {
+            notice = LargeFilesCopy.emptied(move)
+            if move.stayed == 0 { settledNotice = notice }
+        }
         lastMove = nil
         emptyTrashRefused = false
+    }
+
+    /// The notice of a move that left nothing behind, once its Trash was emptied.
+    @ObservationIgnored private var settledNotice: String?
+
+    /// Empty Trash on the sheet emptied the Trash. The sheet then says what that freed, so a move's line ends unless
+    /// it says what stayed.
+    func trashEmptiedHere() {
+        guard notice != settledNotice else { return dismissMove() }
     }
 
     /// Empty Trash ended on macOS refusing Finder Automation (R4): the move's notice stays, and says why.
@@ -505,19 +635,23 @@ extension LargeFilesMoveSummary {
 /// Empty Trash after a Large Files move: the Trash row's own scan, preview and red confirmation, the way Smart Clean's done view
 /// does it (FG3).
 @MainActor enum LargeFilesTrash {
-    /// `confirm` replaces the app's own dialog; checks pass theirs.
-    static func empty(clean: CleanState, navigation: CleanCardsNavigation,
+    /// `confirm` replaces the app's own dialog; checks pass theirs. `read` runs once the Trash was
+    /// scanned for it, `started` when the confirmed run began, `unasked` when the press ended with no confirmation shown.
+    static func empty(clean: CleanState, navigation: CleanCardsNavigation, ask: CleanAsk = CleanAsk(),
                       confirm: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
-                      finished: @escaping @MainActor () -> Void) {
+                      read: @escaping @MainActor () -> Void = {}, started: @escaping @MainActor () -> Void = {},
+                      unasked: @escaping @MainActor () -> Void = {}, finished: @escaping @MainActor () -> Void) {
         var operations = CleanCardsOperations(
             clean: clean, navigation: navigation, screen: .filesTrash,
             hooks: CleanRowsHooks(cleanConfirmed: { confirmed in
+                if confirmed.run != nil { started() }
                 Task {
                     await confirmed.run?.value
                     finished()
                 }
-            }))
+            }, noConfirmation: unasked, trashNotRead: { if clean.scanFailed { unasked() } }, trashScanned: read))
         if let confirm { operations.showConfirmation = confirm }
+        operations.ask = ask
         operations.emptyTrash()
     }
 

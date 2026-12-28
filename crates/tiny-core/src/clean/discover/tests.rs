@@ -13,6 +13,8 @@ fn opts() -> CleanOpts {
         include_trash: false,
         tool_commands: false,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
         root: None,
@@ -355,7 +357,7 @@ mod checked {
             ],
             cancelled: false,
         };
-        let report = legacy_report(checked);
+        let report = legacy_report(checked, &[]);
         assert_eq!(report.groups.len(), 1);
         assert_eq!(report.groups[0].id, "found");
         assert_eq!(report.groups[0].total_size, 7);
@@ -363,6 +365,24 @@ mod checked {
             report.skipped_running,
             vec![("running".to_string(), "Mail".to_string())]
         );
+    }
+
+    /// `sift clean` compares each path with this right before it goes.
+    #[test]
+    fn the_cli_report_keeps_what_the_scan_saw_of_each_path() {
+        let root = fixture_root("seen");
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("logs", &root))];
+        let probe = MockChecker::none();
+        let ctx = ScanContext::new(None, &probe);
+        let checked = discover_checked(&providers, &ctx, None);
+        let report = legacy_report(checked, &providers);
+        let group = &report.groups[0];
+        assert!(!group.items.is_empty());
+        for item in &group.items {
+            let now = PathFingerprint::of(&std::fs::symlink_metadata(&item.path).unwrap());
+            assert_eq!(group.seen.fingerprints.get(&item.path), Some(&now));
+        }
+        assert_eq!(group.seen.roots, [root]);
     }
 
     #[test]
@@ -430,6 +450,66 @@ mod checked {
             ]
         );
         assert!(size > 0);
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn every_event_says_where_each_category_stands_in_scan_order() {
+        use std::sync::Mutex;
+        let root = fixture_root("places");
+        let missing = std::env::temp_dir().join("tiny-discover-places-missing");
+        let mut broken = Fixture::new("broken", &root);
+        broken.fail = true;
+        let mut open = Fixture::new("open", &root);
+        open.app = Some("Slack");
+        // "twin" lists what "first" already counted.
+        let providers: Vec<Box<dyn CleanProvider>> = vec![
+            Box::new(Fixture::new("first", &root)),
+            Box::new(Fixture::new("twin", &root)),
+            Box::new(Fixture::new("empty", &missing)),
+            Box::new(broken),
+            Box::new(open),
+        ];
+        let events = Mutex::new(Vec::new());
+        let record = |p: crate::progress::Progress| events.lock().unwrap().push(p);
+        let probe = MockChecker::with_running(["Slack"]);
+        let ctx = ScanContext::new(None, &probe);
+        discover_checked(&providers, &ctx, Some(&record));
+        let events = events.into_inner().unwrap();
+        let ids = ["first", "twin", "empty", "broken", "open"];
+        for (done, event) in events.iter().enumerate() {
+            assert!(event.places.iter().map(|p| p.category.as_str()).eq(ids));
+            for (index, place) in event.places.iter().enumerate() {
+                assert_eq!(
+                    place.found_bytes.is_some(),
+                    index < done,
+                    "{done} {place:?}"
+                );
+            }
+        }
+        let last = events.last().unwrap();
+        let sum: u64 = last.places.iter().filter_map(|p| p.found_bytes).sum();
+        assert_eq!(Some(sum), last.found_bytes);
+        assert!(sum > 0 && last.places[0].found_bytes == Some(sum));
+        // Only "empty" may be called empty: "twin" holds counted files, and the others were not read.
+        let more: Vec<bool> = last.places.iter().map(|p| p.more).collect();
+        assert_eq!(more, [false, true, false, true, true]);
+        let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
+    }
+
+    #[test]
+    fn a_category_left_out_of_the_figure_is_not_called_empty() {
+        use std::sync::Mutex;
+        let root = fixture_root("places-uncounted");
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("asked", &root))];
+        let last = Mutex::new(None);
+        let record = |p: crate::progress::Progress| *last.lock().unwrap() = Some(p);
+        let ctx = ScanContext::unchecked();
+        discover_checked_counting(&providers, &ctx, Some(&record), &|_| false);
+        let last = last.into_inner().unwrap().unwrap();
+        assert_eq!(last.places[0].found_bytes, Some(0));
+        assert!(last.places[0].more);
+        assert!(!last.places[0].upper_bound);
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 
@@ -572,6 +652,59 @@ mod checked {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    /// Skipped whole while `Code` runs, but names the folder it would offer.
+    struct Skipped(PathBuf);
+
+    impl CleanProvider for Skipped {
+        fn id(&self) -> &'static str {
+            "skipped"
+        }
+        fn label(&self) -> &'static str {
+            "skipped"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Review
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn requires_app_quit(&self) -> Option<&'static str> {
+            Some("Code")
+        }
+        fn folders_while_open(&self) -> Vec<PathBuf> {
+            vec![self.0.clone()]
+        }
+        fn discover(&self, _: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
+            unreachable!("the app is open")
+        }
+        fn execute(&self, _: &[CleanItem], _: ExecAction) -> Result<ExecReport> {
+            unreachable!("discovery tests never execute")
+        }
+    }
+
+    #[test]
+    fn a_category_skipped_whole_is_measured_only_when_the_scan_asks() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("f"), vec![1u8; 8192]).unwrap();
+        let running = MockChecker::with_running(["Code"]);
+        let scan = |measures: bool| {
+            let providers: Vec<Box<dyn CleanProvider>> =
+                vec![Box::new(Skipped(folder.path().to_path_buf()))];
+            let ctx = ScanContext::new(None, &running).measuring_held(measures);
+            outcome(&discover_checked(&providers, &ctx, None), "skipped").clone()
+        };
+        match scan(true) {
+            CategoryOutcome::Found { items, held, .. } => {
+                assert!(items.is_empty());
+                assert_eq!(held.len(), 1);
+                assert_eq!(held[0].process, "Code");
+                assert!(held[0].size >= 8192);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(matches!(scan(false), CategoryOutcome::AppRunning { app } if app == "Code"));
     }
 
     /// Held folders are sized on another thread, so each must land in the
@@ -755,12 +888,18 @@ mod checked {
         };
         let mut findings = crate::clean::scan_context::ScanFindings::default();
         findings.size_upper_bound.insert(PathBuf::from("/x/hfs"));
-        match found(
+        let outcome = found(
             vec![item("/x/hfs"), item("/x/apfs")],
             findings,
             Vec::new(),
             |_| None,
-        ) {
+        );
+        let providers: Vec<Box<dyn CleanProvider>> =
+            vec![Box::new(Fixture::new("a", Path::new("/x")))];
+        let mut so_far = FoundSoFar::new(&providers);
+        so_far.add(0, &outcome, true, false, false);
+        assert!(so_far.places[0].upper_bound && !so_far.places[0].more);
+        match outcome {
             CategoryOutcome::Found { items, .. } => {
                 let flags: Vec<bool> = items.iter().map(|i| i.size_is_upper_bound).collect();
                 assert_eq!(flags, vec![true, false]);

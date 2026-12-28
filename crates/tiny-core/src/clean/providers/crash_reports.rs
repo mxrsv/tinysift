@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use crate::error::Result;
 
-use super::{execute_per_item, top_level_entries, CleanProvider};
+use super::{top_level_entries, CleanProvider};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "crash-reports";
 const LABEL: &str = "Crash reports / DiagnosticReports";
@@ -50,9 +50,6 @@ impl CleanProvider for CrashReports {
             RiskLevel::Safe,
         ));
         Ok(items)
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

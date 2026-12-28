@@ -19,7 +19,7 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-63 categories in three families. Each has a risk level that decides whether you see it by
+66 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
@@ -33,7 +33,7 @@ default.
 **User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`, `device-updates`,
 `streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`, `browser-profiles`.
 
-**System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `trash`, `quarantine`, `crash-reports`,
+**System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `app-offline-data`, `sandbox-caches`, `group-caches`, `trash`, `quarantine`, `crash-reports`,
 `app-orphans`, `time-machine-local`, `font-quicklook-caches`, `macos-installers`.
 
 | Risk        | Shown                        | Categories                                                                                      |
@@ -47,6 +47,9 @@ then ignored. `system-simulator-caches` is Safe but needs administrator rights, 
 never asks for: plain `sift clean` leaves it out, and naming it lists it and then refuses it.
 The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
+
+`app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
+other apps' containers, so macOS may ask whether your terminal may access data from other apps.
 
 ## Choosing what to clean
 
@@ -142,6 +145,13 @@ along. Those overlapping selections are retained and explained in the final repo
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
   app runs: a live `SingletonLock`, a process holding a file in the folder, or a process of the folder's name
   ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
+- `app-offline-data` offers the copies an app built on Chromium keeps to work offline (`Service Worker/CacheStorage`),
+  in its data folder and in the web profiles inside it. They can hold what you saved to read offline, so they always go to the Trash
+  ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)).
+- `sandbox-caches` offers what an installed app keeps in `~/Library/Containers/<app>/Data/Library/Caches`, and `group-caches` what one
+  developer's apps share in `~/Library/Group Containers/<group>/Library/Caches`: the entries, never the folder, never while one of those
+  apps runs, and never for Apple's apps, password managers, cloud drives, VPN and proxy tools, input methods or security agents
+  ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)).
 - `dev-tool-caches` offers only the cache folder of each tool, never the folder of settings and installs
   around it: `~/.pub-cache/hosted` and `git` (Dart and Flutter), `~/.bundle/cache` (Bundler), `~/.composer/cache`,
   and NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches. Terraform's plugin cache and Bazel's
@@ -196,6 +206,8 @@ along. Those overlapping selections are retained and explained in the final repo
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out
   just the folders of apps that are running, and a note names each app. Quit the app and run again
   to see them.
+- `streaming-caches` never lists Spotify's folders: they may hold songs you downloaded for offline listening.
+  Clear Spotify's cache in Spotify's own settings.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
   and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in
@@ -233,8 +245,8 @@ afresh. How the app presents this is in the [desktop guide](https://tinysift.app
 
 ## Your own files
 
-`downloads-old`, `screenshots-old`, `mail-attachments` and `browser-offline-data` hold files nothing recreates; once
-removed, only the Trash brings them back. Selecting one of these categories selects every
+`downloads-old`, `screenshots-old`, `mail-attachments`, `browser-offline-data` and `app-offline-data` hold files nothing
+recreates; once removed, only the Trash brings them back. `app-offline-data` refuses `--hard` for that reason. Selecting one of these categories selects every
 file it lists, including ones that look private such as keys or recovery codes. Read the
 plan, and untick what you want to keep with `--review-paths`. The desktop app flags
 private-looking downloads and never ticks them for you.
@@ -290,10 +302,16 @@ private-looking downloads and never ticks them for you.
   apply here too.** A kept path, or a folder that holds one, is reported as kept and left in
   place, for Move to Trash and Hard delete alike. If the saved rules cannot be read, nothing
   is cleaned.
-- **App checks run again before cleanup.** For file-based categories, the
-  [executor](../../crates/tiny-core/src/clean/execute.rs) checks each item's owning apps and
-  provider guard immediately before acting. A running app or a failed check keeps the item;
-  tool-backed categories are checked before their batch command.
+- **Every item is checked again before it goes**, with the same
+  [executor](../../crates/tiny-core/src/clean/checked_execute.rs) the desktop app uses. An item stays, with the reason
+  in the report, when it changed since the scan (a file was edited, another folder took its place), when its
+  app runs or that check fails, when a process holds a file in it, or when it is on another volume than your
+  home folder. The Trash is not emptied when something entered or left it since the scan.
+  Tool-backed categories are checked before their batch command.
+- **Hard delete goes on past what it cannot delete.** A locked file inside a folder stays and is reported, with
+  how much of the folder was deleted; the rest of the folder is gone for good.
+- **A tool's cache outside your home folder is left out** (`npm`, `yarn`, `go-cache` pointed elsewhere), and the
+  command says how many paths it refused. `uv`, `pnpm` and the others that run their own tool still clean one there.
 
 > Move to Trash is still deletion if macOS empties the Trash automatically
 > (System Settings → General → Storage). Turn that off or use `--dry-run` first.

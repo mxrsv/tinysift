@@ -8,10 +8,10 @@ extension CleanState {
     static let appOrphansID = "app-orphans"
     /// The only IDs a scoped scan may name. Core ignores unknown IDs, and names like `docker-volumes` bypass its risk
     /// filter, so this list is what keeps them out.
-    static let requestableIDs: Set<String> = Set(CleanCatalog.offeredIDs).union([appOrphansID])
+    static var requestableIDs: Set<String> { Set(CleanCatalog.offeredIDs).union([appOrphansID]) }
 
     /// What an all-categories scan (`options.categories` empty) covers.
-    static let fullScanIDs = requestableIDs
+    static var fullScanIDs: Set<String> { requestableIDs }
 
     /// The scan refreshed every category the card screens offer: the old all-categories scan, or Smart Clean's list of them all.
     static func isFullScan(_ requested: [String]) -> Bool {
@@ -137,21 +137,23 @@ extension CleanState {
     /// The ticks went from `old` to `new` by the person's hand: remembers what they cleared, by path, until they tick it again.
     func notePersonTicks(from old: Set<String>, to new: Set<String>) {
         let changed = old.symmetricDifference(new)
-        guard HeldCachesSwitch.isOn, !changed.isEmpty else { return }
+        guard !changed.isEmpty else { return }
         for candidate in categories.lazy.flatMap(\.candidates) where changed.contains(candidate.id) {
             if new.contains(candidate.id) { personCleared.remove(candidate.path) } else { personCleared.insert(candidate.path) }
         }
     }
 
-    /// What an app held at the last scan (a folder, or a whole category in `skipped`) and the person had unticked before: listed again, it
-    /// stays unticked. Every other category without a result starts as in a first scan.
-    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, skipped: Set<String>) -> Set<String> {
+    /// What the person had unticked before it left the results (its app held it, a tool was in use, a scan failed): listed again, it stays
+    /// unticked, whether its folder was held (`released`) or its category had no item left to carry a tick. A category in `stale` starts as
+    /// in a first scan (CA1), and one with items follows its own carried ticks.
+    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, carried: Set<String>, stale: Set<String>) -> Set<String> {
         guard !personCleared.isEmpty else { return [] }
-        return personCleared.intersection(released.union(found.filter { skipped.contains($0.id) }.flatMap(\.candidates).map(\.path)))
+        let again = found.filter { !carried.contains($0.id) && !stale.contains($0.id) }.flatMap(\.candidates).map(\.path)
+        return personCleared.intersection(released.union(again))
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
-    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
+    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), a cache whose app is gone since, or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
     /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
     static func needsMoreCare(_ new: FfiCleanCandidate, than old: FfiCleanCandidate) -> Bool {
         let rank = { (risk: FfiRisk) -> Int in
@@ -163,6 +165,7 @@ extension CleanState {
         }
         return rank(new.risk) > rank(old.risk) || (isSensitive(new) && !isSensitive(old)) || (isIdleUnproven(new) && !isIdleUnproven(old))
             || (isHeldByProcess(new) && !isHeldByProcess(old)) || careMarks(new).contains { !careMarks(old).contains($0) }
+            || (isUnclaimed(new) && !isUnclaimed(old))
     }
 
     /// CS1 and the consent rules together. A category without an earlier result starts with the existing preselection

@@ -61,6 +61,11 @@ extension AppState {
         if NavigationSections.developmentOnly.contains(screen), !NavigationSections.listed.contains(screen) { screen = .overview }
         // The Docker sheet goes with its page's switch, open or waiting in the trail (it would stay fully working otherwise).
         if !DockerPageSwitch.isOn { boardDrop(.docker) }
+        // The kept lists follow their switch at once: off deletes them, on keeps what the pages hold now.
+        if let store = keptListStore {
+            keepLists(in: store)
+            recordFound()
+        }
     }
 
     /// The pages this build has. Monitor's old `Sidebar pages` switches no longer filter it: the board has no sidebar, Settings no

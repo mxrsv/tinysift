@@ -185,6 +185,8 @@ import TinyEngine
         try check(BoardDuplicatesSheet.Result.share(state)?.title == "Sharing 3 of 3 files · \(size(1_400 * megabyte)) of \(size(2_800 * megabyte))",
                   "the running line: \(BoardDuplicatesSheet.Result.share(state)?.title ?? "nil")")
         try check(sheet(state).caption.hasSuffix("sharing space…") && !state.canMove && !state.canChoose && state.scan() == nil, "the sheet waits for the run")
+        try check(state.boardRun == .counted("Sharing", separator: " ", done: 3, of: 3)
+                      && BoardDuplicatesSheet.Result.of(state, finder: .observed("read")) == nil, "the tile names the run, and nothing says files are being put back")
         state.stopShare()
         try check(BoardDuplicatesSheet.Result.share(state)?.actions == [.stop(enabled: false)], "Stop is pressed once")
         await run?.value

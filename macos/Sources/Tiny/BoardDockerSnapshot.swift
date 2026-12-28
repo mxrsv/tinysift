@@ -10,13 +10,14 @@ import TinyEngine
 /// `board-docker-done` (D117): right after a removal that kept one volume: the result line, the recounted kinds, Scan Again in the footer.
 /// `board-docker-not-running` (D119): Docker Desktop off, `Open Docker Desktop` beside Scan Again. `board-docker-first` (D94): before any
 /// scan. `board-docker-empty`: Docker holds nothing. `board-docker-failed`: a scan that threw. `board-docker-more`: more images than ten,
-/// at the window's minimum width, `Show N more` with the untagged row still under it.
+/// at the window's minimum width, the untagged row first and `Show N more` under the tenth.
 extension Main {
     static let boardDockerScenes: Set<SnapshotScene> = [.boardDocker, .boardDockerRemoving, .boardDockerDone, .boardDockerNotRunning,
                                                         .boardDockerFirst, .boardDockerEmpty, .boardDockerFailed, .boardDockerMore]
 
-    /// Tall enough that the tenth image, `Show N more` and the untagged row under it are on the picture.
-    static let boardDockerTall: CGFloat = 1500
+    /// Tall enough that the untagged row, the tenth image and `Show N more` are on the picture, and short enough that the list scrolls
+    /// (scripts/table-scenes.txt).
+    static let boardDockerTall: CGFloat = 1000
 
     @MainActor static func renderBoardDocker(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         DockerPageSwitch.override = true
@@ -39,7 +40,7 @@ extension Main {
         // The runtime counts as installed, whatever this Mac has, so the render always shows `Open Docker Desktop`.
         let actions = BoardDockerSheetView.Actions(open: { _ in {} })
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardDockerSheetView(docker: docker, now: Date().addingTimeInterval(125), actions: actions)

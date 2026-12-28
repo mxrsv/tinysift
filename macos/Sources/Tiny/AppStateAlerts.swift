@@ -47,10 +47,13 @@ extension AppState {
         showBoardPopover(kind)
     }
 
-    /// The popover under its tile: any sheet closes, and so does what waited behind the disk sheet (it would open late, over nothing).
+    /// The popover under its tile: any sheet closes, and so does what waited behind the disk sheet or a flight still to play (it would
+    /// open late, over nothing).
     func showBoardPopover(_ kind: BoardPopoverKind) {
         boardAfterDisk = nil
+        boardResultWaits = nil
         boardSheet = nil
+        guidedGivesWay()
         boardPopoverAsked = kind
     }
 

@@ -123,7 +123,7 @@ struct PermissionGuideView: View {
         if !isObserved {
             VStack(alignment: .leading, spacing: Theme.Space.s3) {
                 ForEach(Array(PermissionCopy.fullDiskSteps.enumerated()), id: \.offset) { index, step in
-                    numberedRow(index, spoken: step.spoken) { step.text(icon: appIcon) }
+                    numberedRow(index, spoken: step.spoken) { step.text(icon: Self.appIcon) }
                 }
             }.font(.scaled(.lead)).foregroundStyle(Theme.text)
         }
@@ -145,7 +145,7 @@ struct PermissionGuideView: View {
     }
 
     /// The running app's icon at the size of a line of text, so the person knows which app to add.
-    private var appIcon: Image {
+    static var appIcon: Image {
         let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
         let small = (icon.copy() as? NSImage) ?? icon
         small.size = NSSize(width: 18, height: 18)

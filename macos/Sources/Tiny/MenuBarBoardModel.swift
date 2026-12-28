@@ -60,11 +60,13 @@ struct MenuBarBoard: Equatable {
         let board = clean.smart
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .four, state: board.state, target: .smartClean)
         // A result keeps its scan's age here: the board's caption names its Review instead (D260).
-        let result = board.valueTone == .cleanable
+        // After a Clean the board's caption says what is left, which holds here too (D272).
+        let result = board.valueTone == .cleanable && board.emphasis != .done
         tile.caption = result ? clean.age : board.caption
         tile.shortCaption = result ? nil : board.shortCaption
         tile.valueTone = board.valueTone
         tile.progress = board.progress
+        tile.soFar = board.soFar
         tile.barLane = true
         tile.graphic = .go
         if board.target == .smartCleanScan || board.state == .neverScanned {

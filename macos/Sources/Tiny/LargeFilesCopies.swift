@@ -2,7 +2,7 @@ import Foundation
 import TinyEngine
 
 // "Copies — the original stays" (GR1 group 1, CP1, RW1, LR1): one recording saved twice. Core
-// read both files' headers and checked the length, picture size and audio tracks; this words it. Every sentence is built here from
+// compared every byte of both files; this words it. Every sentence is built here from
 // core's structured fields (extensions, folders, milliseconds), so no number is formatted in core text and a missing fact leaves
 // its sentence out.
 //
@@ -31,7 +31,7 @@ extension FfiLargeFile {
     private static let thumbnailExtensions: Set<String> = ["mp4", "mov", "m4v"]
 
     /// The video frame for the row and the panel: the app's own picture when core gave one, else Quick Look's frame of the file or of
-    /// the file that stays (same length and resolution), else the file's Finder icon.
+    /// the file that stays (the same bytes), else the file's Finder icon.
     var frameSource: ItemIconSource {
         if let previewPath { return .thumbnail(previewPath) }
         for candidate in [path, keeperPath].compactMap({ $0 }) where Self.thumbnailExtensions.contains(URL(fileURLWithPath: candidate).pathExtension.lowercased()) {
@@ -83,7 +83,7 @@ enum LargeFilesCopiesCopy {
         let own = kind(file.path)
         switch file.keepRule {
         case "mov": facts.append("There is no .mp4 in the pair, so the .mov stays.")
-        case "larger": facts.append("Both are \(own), so the larger file stays.")
+        case "either": facts.append("Both are \(own) with the same contents, so either could stay.")
         default: break
         }
         return facts.joined(separator: " ")
@@ -92,8 +92,8 @@ enum LargeFilesCopiesCopy {
     /// "If you remove it": what stays, so the recording is not lost.
     static func ifRemoved(_ file: FfiLargeFile) -> String {
         guard let keeper = file.keeperPath else { return LargeFilesDetails.trashSentence }
-        let larger = file.keepRule == "larger" ? "larger " : ""
-        return "The \(larger)\(kind(keeper)) stays, so the recording is not lost."
+        let other = file.keepRule == "either" ? "other " : ""
+        return "The \(other)\(kind(keeper)) stays, so the recording is not lost."
     }
 
     /// The panel's two lines: the file that goes and the file that stays, each with its length.

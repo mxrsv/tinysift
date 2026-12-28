@@ -63,7 +63,7 @@ Result sheet says what was taken, group by group, and a history of past cleans a
 | A card that now holds ticked and unticked categories (Old toolchains: `rustup-toolchains` ticked, `nvm-versions` not) shows as partly ticked and keeps its pill. | Agent's choice |
 | Codex releases and test browsers are skipped while their apps run ([`codex_releases.rs`](../../crates/tiny-core/src/clean/providers/codex_releases.rs), [`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)); with agents always running, they may show under Stayed often. | Inference, not measured |
 | "Clean history ›" sits at the right end of the Smart Clean tile's header row, in the tile's fine-print size, with a hit area of at least 24 pt; it is hidden while there is no report, so the history's empty state is reached only if a report is lost. | Agent's proposal (mock "TinySift — Board — Last Clean on Smart Clean"); the owner chose its words (D13), not yet its place |
-| Every byte figure on the Result sheet, a history row and a past clean's sheet goes through `CleanCopy.bytes`, so one run reads the same in all of them and on D84's `Last clean:` line. | Mock review, 2026-12-21: the mocks mixed one and two decimals, and their total (125.9 GB) did not match the reports (125.84 GB) |
+| Every byte figure on the Result sheet, a history row and a past clean's sheet goes through `CleanCopy.bytes`, so one run reads the same in all of them and on the Review sheet's head after a clean (D302). | Mock review, 2026-12-21: the mocks mixed one and two decimals, and their total (125.9 GB) did not match the reports (125.84 GB) |
 | A group's size is the sum over its items of `freedBytes` for deleted, pruned and emptied items and `plannedBytes` for items moved to the Trash, so the groups add up to freed plus moved. | Mock review, 2026-12-21: planned sizes overstated a pruned `uv` cache by 52.5 MB (Dec 11, 17:04) and understated Rust build files by 72 MB (Dec 11, 17:26) |
 | The Planned line sums the report's `confirmed*` fields. What a tool's prune planned but kept is its own part; a failed item counts under stayed with its own Stayed row per cause; when a run freed more than it planned, the line names the difference. | Mock review, 2026-12-21, on D3: the Dec 11, 17:04 run planned 7.02 GB, its freed, moved and stayed parts add to 6.97 GB, and the 52.5 MB gap is the `uv` prune |
 | Cleaned lists every group that took more than 0 bytes, and its count matches the list. | Mock review, 2026-12-21: the mock left out Logs & Crash Reports (612 KB) |
@@ -100,7 +100,7 @@ Result sheet says what was taken, group by group, and a history of past cleans a
   | A group with more than ten items | Ten, then "Show N more" (D81). |
   | Reports that cannot be read | One unreadable file is skipped and the rest show; a folder that cannot be read says "TinySift couldn't read its clean records." instead of the empty state. |
 
-- Touches existing features: D84's `Last clean` line on the Review sheet header, the Result sheet (D70 to D77, D83, D156 of
+- Touches existing features: D84's way back to the result on the Review sheet, the Result sheet (D70 to D77, D83, D156 of
   [widget-board](2026-12-13-widget-board.md)), the confirmation's opening line (`rebuildsAll`), Large Files and the page cleans
   (they now write `source`).
 
@@ -152,8 +152,13 @@ Result sheet says what was taken, group by group, and a history of past cleans a
 - Done: intent locked and decisions D1 to D10 settled with the owner (2026-12-20); spec written. Mocks for the Cleaned list, the
   history, a past clean and the tile link drawn in Stitch and reviewed twice by a read-only reviewer against the owner's 12 real
   reports (2026-12-21); D11 to D13 settled; the review's figure rules, undrawn states and AC3, AC5, AC6 and AC9 written in.
-- Next: the owner's look at the mocks and the inferred figure rules; then the pre-build test and the build in two parts (tick rule
-  and copy; Result sheet, history, past clean and `source`).
+- Built (2026-12-26): the tick rule and its copy (D1, D2, D4, D9, D10; AC1, AC2, AC7) in one pull request, with
+  `DefaultTicksTests`. Smart Clean's own scan always names its categories, so its start narrows by `startsSelected`. The review
+  found that `xcode-devicesupport` and `device-updates` are deleted for good and may not come back (Xcode copies device support only from a
+  device on that OS version; the newest update file is offered too, and Apple stops offering old ones). The owner, told that, kept all eight
+  ticked (2026-12-26), an exception to the Goal. The recommended week of ticking by hand did not run first.
+- Next: the owner's look at the mocks and the inferred figure rules; then the build of the second part (Result sheet, history, past clean and
+  `source`).
 - Checkout / branch / PR: `.claude/worktrees/smart-clean-history-spec` / `docs/smart-clean-history-spec` / see the PR.
 - Checks run: read-only `cargo run -p tinysift -- clean --dry-run --include-review --category …` on the owner's Mac → 0.98 GB
   across the D2 candidates; mock review rounds 1 and 2 (2026-12-21; mock shell check fails on Stitch exports, layout check not run

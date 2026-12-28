@@ -28,6 +28,12 @@ enum DisplayPreviews {
     }
 }
 
+/// Holds a fixture's scans from the moment a scene says so: its first scan lists the files, the next one runs until it is stopped.
+actor DisplayScanHold {
+    private(set) var holds = false
+    func hold() { holds = true }
+}
+
 /// Display-only Large Files answers: a scan finds the fixture files, a preview lists the asked ones, a move reports each as in the
 /// Trash (nothing is touched) and Undo reports each as put back.
 struct DisplayLargeFilesEngine: LargeFilesEngine {
@@ -35,6 +41,8 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     var unreadable: [String] = []
     /// The scan reports 18,420 entries, then waits until it is stopped.
     var held = false
+    /// The same wait for a scan after the first (`board-large-files-rescanning`).
+    var rescans: DisplayScanHold?
     /// Look v2's worst case: huge figures, long names, one group far past its limit, a kind with no file.
     var worst = false
     /// UTM is open: group 5's panel says so (look v2, mock `elsewhere_run`).
@@ -93,7 +101,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
     }
 
-    /// Group 1 (CP1): livestreams saved twice, the `.mkv` in Backup_MKV goes and the `.mp4` in Raw stays. (date-time stem, MB, length in ms)
+    /// Group 1 (CP1): livestreams saved twice, the `.mov` in Backup goes and the `.mp4` in Raw, the same bytes, stays. (date-time stem, MB, length in ms)
     private static let recordingCopies: [(stem: String, megabytes: UInt64, milliseconds: UInt64)] = [
         ("2026-07-14 12-47-59", 767, 995_333), ("2026-07-13 11-57-38", 921, 1_195_300), ("2026-07-13 00-49-36", 720, 935_200),
         ("2026-07-13 01-05-32", 695, 902_200), ("2026-07-16 15-05-58", 563, 730_733), ("2026-07-13 11-49-36", 325, 422_733),
@@ -104,11 +112,11 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         let first = installers.count + videos.count + others.count + elsewhere.count
         let set = "\(home)/Documents/Creator/01_Livestream"
         return recordingCopies.enumerated().map { index, row in
-            FfiLargeFile(id: "l1-\(first + index)", path: "\(set)/Backup_MKV/\(row.stem).mkv", name: row.stem, group: "copies",
-                         reason: "Same length and resolution as \(row.stem).mp4", freesBytes: row.megabytes * 1_000_000, freesIsExact: true,
+            FfiLargeFile(id: "l1-\(first + index)", path: "\(set)/Backup/\(row.stem).mov", name: row.stem, group: "copies",
+                         reason: "Same content as \(row.stem).mp4", freesBytes: row.megabytes * 1_000_000, freesIsExact: true,
                          matchedAppPath: nil, previewPath: DisplayPreviews.image("copy\(index)", hue: 0.55 + Double(index) * 0.06),
-                         keeperPath: "\(set)/Raw/\(row.stem).mp4", keeperBytes: row.megabytes * 1_000_000 * 11 / 10, keepRule: "mp4",
-                         durationMs: row.milliseconds, keeperDurationMs: row.milliseconds - (index == 0 ? 34 : 0), width: 1920, height: 1080,
+                         keeperPath: "\(set)/Raw/\(row.stem).mp4", keeperBytes: row.megabytes * 1_000_000, keepRule: "mp4",
+                         durationMs: row.milliseconds, keeperDurationMs: row.milliseconds, width: 1920, height: 1080,
                          audioTracks: 1, lens: "video")
         }
     }
@@ -175,7 +183,8 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
 
     func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
-        if held {
+        let waits = await rescans?.holds ?? false
+        if held || waits {
             for completed: UInt64 in [0, 18_420] {
                 progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,
                                                           category: nil, currentCategory: nil))
@@ -202,7 +211,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
             let bytes: UInt64 = 987_654_321_098_765 - UInt64(index) * 1_000_000_000
             let name = "\(long) \(index)"
             return FfiLargeFile(id: "w-c\(index)", path: "\(home)/Movies/Exports/\(name).mov", name: name, group: "copies",
-                                reason: "Same length as the .mp4 in a folder whose name is also far too long to fit beside it; the .mp4 stays",
+                                reason: "Same content as the .mp4 in a folder whose name is also far too long to fit beside it; the .mp4 stays",
                                 freesBytes: bytes, freesIsExact: index % 2 == 0, matchedAppPath: nil, lens: "video")
         }
         let archive = FfiLargeFile(id: "w-a", path: "\(home)/Downloads/\(long).zip", name: long, group: "copies",

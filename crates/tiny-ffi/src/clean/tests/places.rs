@@ -19,6 +19,8 @@ fn desktop_options() -> FfiCleanOptions {
         include_trash: true,
         tool_commands: true,
         measure_held: false,
+        web_app_profiles: false,
+        app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
     }
@@ -43,7 +45,8 @@ fn the_places_are_the_registry_minus_what_the_desktop_never_scans() {
             let options = CleanOptions::from(desktop_options());
             let providers = all_providers_with(&options, app_runner());
             let provider = providers.iter().find(|p| p.id() == *id).unwrap();
-            provider.risk() != RiskLevel::Destructive || provider.desktop_empties_trash()
+            (provider.risk() != RiskLevel::Destructive || provider.desktop_empties_trash())
+                && provider.allowed_by(&options)
         })
         .collect();
     assert_eq!(ids, expected);
@@ -54,10 +57,29 @@ fn the_places_are_the_registry_minus_what_the_desktop_never_scans() {
     );
 }
 
+/// Everything the app can ask for, the opt-in places included.
+fn all_options() -> FfiCleanOptions {
+    FfiCleanOptions {
+        web_app_profiles: true,
+        app_containers: true,
+        ..desktop_options()
+    }
+}
+
+#[test]
+fn other_apps_containers_and_offline_copies_are_places_only_when_asked_for() {
+    let opt_in = ["app-offline-data", "sandbox-caches", "group-caches"];
+    let without = place_ids(desktop_options());
+    assert!(opt_in.iter().all(|id| !without.contains(&id.to_string())));
+    let with = place_ids(all_options());
+    assert!(opt_in.iter().all(|id| with.contains(&id.to_string())));
+    assert_eq!(with.len(), without.len() + opt_in.len());
+}
+
 #[test]
 fn every_place_has_a_section_and_a_label() {
     let session = TestSession::new();
-    for place in session.clean_places(desktop_options()) {
+    for place in session.clean_places(all_options()) {
         assert!(!place.label.is_empty(), "{} has no label", place.id);
         assert!(
             category_section(&place.id).is_some(),

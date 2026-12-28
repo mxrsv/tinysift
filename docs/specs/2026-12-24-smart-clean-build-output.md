@@ -65,6 +65,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
 | Select all leaves Recent Projects out; clearing it clears a hand tick there too. | Agent's choice: "not counted" would otherwise turn into 20 GB with one click |
+| Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name |
 | A `__pycache__` follows the new rule, since Python writes it again by itself; only virtualenvs keep the old one. | Agent's choice |
 | Once a work tree's `HEAD`, index or last commit is recent enough to keep it in use, the scan asks git nothing more about it: the answer cannot change, and git is the slow part. | Agent's choice: scan time |
 | Project Output's open row lists `Merged or idle` and `Not in git`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |

@@ -17,8 +17,8 @@ import TinyEngine
         T.candidate(id, risk: risk, size: size, path: path)
     }
 
-    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; Old Agent Versions holds an old Codex version
-    /// (unselected) and an old agent release (selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
+    /// App Caches and Package Caches rebuild themselves; Project Output has an idle and an active project; Old Agent Versions holds an installer's backup
+    /// (Review, unselected) and an old release (Safe, selected); Old Downloads, the Trash and Android SDK (here a prune, an "up to") start unselected; the dyld
     /// cache is report only.
     private static func universe() -> [FfiCleanCategory] {
         [
@@ -26,8 +26,8 @@ import TinyEngine
             T.category("cargo", candidates: [item("cargo-1", 300, "/d/cargo")]),
             T.category("node-modules", risk: .review, candidates: [item("nm-idle", 500, "/p/idle/node_modules"),
                                                                   item("nm-active", 700, "/p/active/node_modules", risk: .review)]),
-            T.category("codex-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review)], comesBack: .redownload),
-            T.category("agent-releases", candidates: [item("ar-1", 50, "/h/agent-releases")], comesBack: .redownload),
+            T.category("agent-releases", risk: .review, candidates: [item("cx-1", 4000, "/h/codex", risk: .review), item("ar-1", 50, "/h/agent-releases")],
+                       comesBack: .redownload),
             T.category("android-sdk", risk: .review, desktop: .removeWithTool, candidates: [item("sdk-1", 5000, "/u/Library/Android/sdk/system-images", risk: .review)],
                        comesBack: .redownload, prunes: true),
             T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
@@ -65,11 +65,9 @@ import TinyEngine
         try check(layout.empty.map(\.reason) == [.nothingFound, .held(app: "Slack"), .unread, .needsAdministrator, .failed],
                   "each with why: \(layout.empty.map(\.reason))")
         try check(Set(layout.cards.map(\.id)).isDisjoint(with: layout.empty.map(\.id)), "a group is found or empty, never both")
-        let names = OpenAppName { $0 == "Slack" ? "Slack" : nil }
-        let shown = SmartCleanRefreshResults.make(clean: clean, appName: names)
-        try check(shown.empty.map(\.reason) == ["Nothing found", "Quit Slack to scan", "Could not be read", "Needs an administrator", "Scan failed"]
-                  && shown.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
-                  "the rows' words: \(shown.empty)")
+        try check(layout.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
+                  "by the names the groups found have: \(layout.empty.map(\.name))")
+        let shown = SmartCleanRefreshResults.make(clean: clean, appName: OpenAppName { $0 })
         try check(shown.rows.map(\.id) == layout.cards.map(\.id) && shown.footer.hasPrefix("\(shown.selectedCount) of \(layout.cards.count) selected"),
                   "the table's rows, its tick-all and its count stay the groups found: \(shown.footer)")
         let found = T.category("trash", candidates: [item("t-1", 0, "/u/.Trash")])
@@ -88,7 +86,7 @@ import TinyEngine
         let safari = FfiRefusedPath(path: "/Users/alice/Library/Containers/com.apple.Safari/Data/Library/Caches",
                                     reason: "macOS keeps Safari's data private without Full Disk Access", needsAccess: true)
         let closed = SmartCleanCards.emptyReason([T.category("browser-caches", refused: [safari])], heldBy: nil, gone: [])
-        try check(closed == .needsAccess && closed?.text(names) == "Needs Full Disk Access to read Safari", "Safari kept private is no empty Safari")
+        try check(closed == .needsAccess && BoardReviewGap.Cause.needsAccess.reason == "Needs Full Disk Access to read Safari", "Safari kept private is no empty Safari")
         try check(CleanState.reading(of: T.category("browser-caches", refused: [safari]), gone: []) == .noPermission, "nor for a card of its own")
         let kept = T.category("browser-caches", refused: [FfiRefusedPath(path: "/p", reason: "git")])
         try check(SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .nothingFound, "a path a safety check refused asks for no access")
