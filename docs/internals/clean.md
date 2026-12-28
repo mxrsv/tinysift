@@ -1219,7 +1219,7 @@ of the gate, so the page can draw the browsers it will scan while a scan or a wr
 its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
 them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
 On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
-(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
+([`BrowserGroupModel.aiModelBytes`](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

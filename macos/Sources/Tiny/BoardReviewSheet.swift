@@ -145,7 +145,7 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.bottom, Theme.Space.s4)
                 .lookTableScroll(rows: review.rows.count + review.manual.count + review.emptySections.count + review.workRows,
-                                 target: target, anchor: review.workList == nil ? .top : nil)
+                                 target: target, anchor: review.workList == nil ? .top : nil, barInInset: true)
                 // A finished scan's groups are another list: it starts at its top, with the figure in view.
                 .id(review.workList)
                 .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
