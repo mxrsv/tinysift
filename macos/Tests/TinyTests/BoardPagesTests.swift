@@ -19,7 +19,8 @@ import TinyEngine
         try theAppsTabHasItsTiles()
         try theMonitorTilesSayTheirReadings()
         try theTabsSwitchPages()
-        print("PASS: 11 board tab checks (a tab for each page, every strip on one page and none wider than four units, one window size, rows move on their page, TOOLS keeps CLEAN's order, a strip wraps, a drag crosses lines, a unit beside its number, the Apps and Monitor tiles, a press on a tab)")
+        try everyCaptionTryHasItsOwnID()
+        print("PASS: 12 board tab checks (a tab for each page, every strip on one page and none wider than four units, one window size, rows move on their page, TOOLS keeps CLEAN's order, a strip wraps, a drag crosses lines, a unit beside its number, the Apps and Monitor tiles, a press on a tab, a caption's tries told apart)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -163,6 +164,15 @@ import TinyEngine
         let idle = BoardMonitor.sessions([BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: nil)])
         try check(idle.figure == "1 open" && idle.caption != nil && BoardMonitor.sessions([]).caption == nil, "sessions: \(idle)")
         try check(BoardAgents(limits: [], sessions: []).tiles.isEmpty, "AGENTS goes with no limit")
+    }
+
+    /// Two children of one `ViewThatFits` with the same id stop the app as it draws the board, at either size.
+    private static func everyCaptionTryHasItsOwnID() throws {
+        for size in [BoardTileSize.standard, .large] {
+            let tries = BoardCaptionTry.all(["10 updates", nil, "10"], steps: size.captionSteps)
+            try check(Set(tries.map(\.id)).count == tries.count && tries.count == 2 * size.captionSteps.count, "one id each: \(tries)")
+            try check(tries.first == BoardCaptionTry(id: 0, words: "10 updates", step: size.captionSteps[0]) && tries.last?.words == "10", "the longest words first")
+        }
     }
 
     private static func theTabsSwitchPages() throws {
