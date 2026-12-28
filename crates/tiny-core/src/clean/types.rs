@@ -32,6 +32,14 @@ pub struct CleanItem {
     pub evidence: Vec<Evidence>,
 }
 
+impl CleanItem {
+    /// Build output listed because nobody works in its project: Safe, or kept
+    /// from it only by what no build gives back. A run judges the project again.
+    pub(crate) fn offered_as_idle(&self) -> bool {
+        self.risk == RiskLevel::Safe || self.evidence.contains(&Evidence::IdleProject)
+    }
+}
+
 /// One checkable fact behind a candidate. Times are Unix seconds.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -55,6 +63,9 @@ pub enum Evidence {
     WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
+    /// Nobody works in the project any more: only `HardToRestore` or
+    /// `EditedInside` beside this keeps the folder from Safe.
+    IdleProject,
     /// Nothing brings the folder back quickly or exactly: an import that takes
     /// hours, or packages no lockfile names. Never offered as Safe.
     HardToRestore,
