@@ -501,6 +501,10 @@ pub struct FfiPreviewItem {
     /// (a lock marker). Always `permanent`.
     #[uniffi(default = false)]
     pub needs_admin: bool,
+    /// Moves to the Trash, and `clean_remove_for_good` may delete it for
+    /// good instead when the person asks. Never with `permanent`.
+    #[uniffi(default = false)]
+    pub can_skip_trash: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

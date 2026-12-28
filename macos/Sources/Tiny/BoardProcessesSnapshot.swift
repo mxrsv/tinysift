@@ -23,7 +23,7 @@ extension Main {
         let listed = NavigationSections.listed
         let size = scene == .boardProcessesWorst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
-        let board = BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+        let board = BoardView(content: BoardFixture.busy(), openSearch: {})
         switch scene {
         case .boardProcessesDetail, .boardProcessesDetailMemory, .boardProcessesSession, .boardProcessesFold, .boardProcessesRefused,
              .boardProcessesEnded:

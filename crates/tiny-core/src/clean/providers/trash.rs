@@ -1,6 +1,7 @@
 use crate::engine_error;
 use crate::error::Result;
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -68,6 +69,81 @@ impl CleanProvider for TrashProvider {
     }
 }
 
+/// What a home's Trash holds now, read without scanning anything else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrashReading {
+    /// `items` counts the top-level entries, Finder's own files left out.
+    Holds {
+        bytes: u64,
+        items: u64,
+        /// Emptying may free less: some blocks could not be shown as unshared.
+        upper_bound: bool,
+        /// Something inside could not be read, so `bytes` may miss some.
+        incomplete: bool,
+    },
+    /// macOS refused the folder: the app has no Full Disk Access.
+    NeedsAccess,
+    /// Any other failure, or a `.Trash` that is not a folder.
+    Unreadable,
+}
+
+/// Measures `home`'s Trash as the cleanup scan would. Read-only.
+pub fn read_trash(home: &Path) -> TrashReading {
+    let root = home.join(".Trash");
+    match std::fs::symlink_metadata(&root) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return TrashReading::Unreadable,
+        // Finder makes the folder on the first move to the Trash.
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return TrashReading::Holds {
+                bytes: 0,
+                items: 0,
+                upper_bound: false,
+                incomplete: false,
+            }
+        }
+        Err(e) => return refused(&e),
+    }
+    let listing = match std::fs::read_dir(&root) {
+        Ok(listing) => listing,
+        Err(e) => return refused(&e),
+    };
+    let mut items = 0;
+    let mut unlisted = false;
+    for entry in listing {
+        match entry {
+            Ok(entry) if is_finder_file(&entry.file_name().to_string_lossy()) => {}
+            Ok(_) => items += 1,
+            Err(_) => unlisted = true,
+        }
+    }
+    let ctx = ScanContext::unchecked();
+    let bytes = if items == 0 {
+        0
+    } else {
+        size_by_entry(&root, &ctx).0
+    };
+    let findings = ctx.take_findings();
+    TrashReading::Holds {
+        bytes,
+        items,
+        upper_bound: !findings.size_upper_bound.is_empty(),
+        incomplete: unlisted || !findings.unreadable.is_empty(),
+    }
+}
+
+fn refused(error: &std::io::Error) -> TrashReading {
+    if error.kind() == ErrorKind::PermissionDenied {
+        TrashReading::NeedsAccess
+    } else {
+        TrashReading::Unreadable
+    }
+}
+
+fn is_finder_file(name: &str) -> bool {
+    FINDER_FILES.contains(&name)
+}
+
 /// What the Trash already held at a moment, by the date each item arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrashOlder {
@@ -112,7 +188,7 @@ fn older_in(root: &Path, before: i64, added: impl Fn(&Path) -> Option<i64>) -> O
             older.incomplete = true;
             continue;
         };
-        if FINDER_FILES.contains(&entry.file_name().to_string_lossy().as_ref()) {
+        if is_finder_file(&entry.file_name().to_string_lossy()) {
             continue;
         }
         let path = entry.path();
@@ -180,8 +256,7 @@ fn contents(root: &Path, sizes: &HashMap<PathBuf, u64>, listed: usize) -> Vec<Ev
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter_map(|path| {
             let name = path.file_name()?.to_string_lossy().into_owned();
-            (!FINDER_FILES.contains(&name.as_str()))
-                .then(|| (name, sizes.get(&path).copied().unwrap_or(0), path))
+            (!is_finder_file(&name)).then(|| (name, sizes.get(&path).copied().unwrap_or(0), path))
         })
         .collect();
     entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -364,6 +439,58 @@ mod tests {
             .evidence
             .iter()
             .any(|e| matches!(e, Evidence::TrashRest { .. })));
+    }
+
+    fn holds(home: &Path) -> (u64, u64, bool) {
+        match read_trash(home) {
+            TrashReading::Holds {
+                bytes,
+                items,
+                incomplete,
+                ..
+            } => (bytes, items, incomplete),
+            other => panic!("expected contents, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn reads_what_the_trash_holds() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(holds(home.path()), (0, 0, false), "no Trash folder yet");
+        let root = home.path().join(".Trash");
+        std::fs::create_dir(&root).unwrap();
+        write(&root.join(".DS_Store"), 6 * 1024);
+        assert_eq!(holds(home.path()), (0, 0, false), "Finder's file alone");
+        write(&root.join("a.dmg"), 64 * 1024);
+        std::fs::create_dir(root.join("folder")).unwrap();
+        write(&root.join("folder").join("inside"), 128 * 1024);
+        let (bytes, items, incomplete) = holds(home.path());
+        assert_eq!((items, incomplete), (2, false));
+        // The figure is the cleanup scan's own, so the tile and the
+        // confirmation agree.
+        assert_eq!(bytes, trash_item(root, &ScanContext::unchecked()).size);
+    }
+
+    #[test]
+    fn a_trash_it_cannot_read_is_never_empty() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".Trash");
+        std::fs::create_dir(&root).unwrap();
+        write(&root.join("kept"), 4096);
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads any folder, so only an ordinary account sees the refusal.
+        let refuses = std::fs::read_dir(&root).is_err();
+        let reading = read_trash(home.path());
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+        if refuses {
+            assert_eq!(reading, TrashReading::NeedsAccess);
+        }
+
+        let linked = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(&root, linked.path().join(".Trash")).unwrap();
+        assert_eq!(read_trash(linked.path()), TrashReading::Unreadable);
     }
 
     #[test]

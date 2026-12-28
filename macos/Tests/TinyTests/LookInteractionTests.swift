@@ -131,18 +131,17 @@ import TinyEngine
 
     /// The review: under `Light` the search modal, the sheets and the confirmation drew light over the dark window, and the rule set only
     /// SwiftUI's colour scheme, so AppKit's menus and scrollers followed the Mac. Since DS91 every window takes the dark appearance, the
-    /// main window, its sheets, the confirmation and Settings alike; the menu bar item's window keeps following the menu bar.
+    /// main window, its sheets and the confirmation alike; the menu bar item's window keeps following the menu bar.
     private static func theDarkWindowKeepsItsSheetsAndDialogs() async throws {
         let appearance = WindowAppearance()
         _ = NSApplication.shared
-        let main = window(), sheet = window(), dialog = window(), settingsWindow = window(), status = window()
+        let main = window(), sheet = window(), dialog = window(), status = window()
         appearance.statusItemWindow = { status }
-        for each in [main, sheet, dialog, settingsWindow, status] { appearance.apply(to: each) }
+        for each in [main, sheet, dialog, status] { appearance.apply(to: each) }
         try check(main.appearance?.name == .darkAqua, "the main window is dark, so its menus and scrollers are")
         try check(sheet.appearance?.name == .darkAqua && dialog.appearance?.name == .darkAqua, "a sheet and the confirmation are dark")
-        try check(settingsWindow.appearance?.name == .darkAqua, "the Settings window is dark")
         try check(status.appearance == nil, "the menu bar item's window never takes it")
-        for each in [main, settingsWindow, status, sheet, dialog] { each.close() }
+        for each in [main, status, sheet, dialog] { each.close() }
     }
 
     // MARK: 3. Menu

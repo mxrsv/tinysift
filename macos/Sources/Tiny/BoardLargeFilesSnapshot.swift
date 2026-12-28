@@ -56,7 +56,7 @@ extension Main {
         let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.line)
         let modified = Date().addingTimeInterval(-90 * 86_400)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .environment(\.boardOpenTiles, BoardSheet.largeFiles.tiles)
                 .overlay {
                     BoardSheetFrame(close: {}) {

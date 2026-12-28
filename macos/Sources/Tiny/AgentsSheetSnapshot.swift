@@ -34,7 +34,7 @@ extension Main {
             }
         }
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay { BoardSheetFrame(close: {}) { sheet } }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: true)

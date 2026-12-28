@@ -4,8 +4,6 @@ import TinyEngine
 /// The Empty Trash step after a clean (spec 2026-12-24-empty-trash-step, step 1). Every engine is `FakeCleanEngine`: no Trash is emptied.
 @MainActor enum EmptyTrashStepTests {
     static func run() async throws {
-        defer { EmptyTrashSwitch.override = nil }
-        EmptyTrashSwitch.override = true
         try theConfirmationNamesWhatGoes()
         try whatWasThereBeforeIsNeverOverstated()
         try theTrashAmongOtherGroupsSaysSo()
@@ -16,11 +14,9 @@ import TinyEngine
         try await anEmptiedTrashHasItsOwnResult()
         try await aTrashEmptiedElsewhereEndsTheStep()
         try await aFailedEmptyKeepsTheStep()
-        EmptyTrashSwitch.override = false
-        try await offDrawsWhatItDid()
-        print("PASS: 11 Empty Trash step checks (the confirmation counts and names what goes, puts what was "
+        print("PASS: 10 Empty Trash step checks (the confirmation counts and names what goes, puts what was "
               + "there before the clean apart and only as a floor when it cannot know, since when, the row only after a move to the Trash, its older part, the emptied result, "
-              + "a Trash found empty, a failed one that keeps the step, and the switch off)")
+              + "a Trash found empty, and a failed one that keeps the step)")
     }
 
     private typealias T = CleanTests
@@ -142,7 +138,7 @@ import TinyEngine
 
     // MARK: On the board
 
-    static func make(storage: (any StorageEngine)? = nil) async -> (AppState, FakeCleanEngine, () -> Void) {
+    static func make(storage: any StorageEngine = FakeStorageEngine()) async -> (AppState, FakeCleanEngine, () -> Void) {
         let name = "tinysift-empty-trash-step-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -155,6 +151,10 @@ import TinyEngine
         let state = AppState(cleanEngine: engine, storageEngine: storage, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
         state.clean.runRecorder.readFreeSpace = { nil }
         state.clean.runRecorder.settleDelay = .zero
+        // A flight over the board holds the Result sheet back for its whole length (D277).
+        state.boardFlightTimes = BoardFlightTimes(lands: .zero, rest: .zero)
+        // The checks' process has no window in front, and a flight waits for one (D294).
+        state.isFront = { true }
         await engine.useCategories(caches)
         await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         return (state, engine, {
@@ -201,11 +201,11 @@ import TinyEngine
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         let freed = try await clean(state, engine, report("uc-1", "user-caches", .deleted, .removed, freed: 200))
-        try check(freed.trashStep == nil && !freed.emptiesTrash && freed.title == BoardResult.completeTitle, "everything freed: no step")
+        try check(freed.trashStep == nil && freed.title == BoardResult.completeTitle, "everything freed: no step")
         let (other, otherEngine, otherCleanup) = await make()
         defer { otherCleanup() }
         let result = try await clean(other, otherEngine, moved)
-        try check(result.trashStep == BoardResult.stepText(CleanCopy.bytes(200)) && result.emptiesTrash,
+        try check(result.trashStep == BoardResult.stepText(CleanCopy.bytes(200)),
                   "something moved: the step says how much: \(String(describing: result.trashStep))")
     }
 
@@ -293,10 +293,11 @@ import TinyEngine
         try check(afterCancel == ran && state.boardResult(now: Date())?.trashStep != nil, "a Cancel runs nothing and the step stays")
         await engine.answerRemoval(with: report("tr-1", "trash", .trashEmptied, .removed, freed: 300))
         state.boardEmptyTrash(present: { _, copy, _, decide in asked.append(copy); decide(true) })
-        try await until { state.boardResult(now: Date())?.title == BoardResult.emptiedTitle && state.boardSheet == .result }
+        try await until { state.boardResult(now: Date())?.title == BoardResult.emptiedTitle && state.boardCleanRun == nil }
         let emptied = state.boardResult(now: Date())
         try check(emptied?.figures.map(\.kind) == [.freed] && emptied?.leadIsCleanable == true && emptied?.trashStep == nil,
                   "freed leads in green, no step left: \(String(describing: emptied?.figures))")
+        try check(state.boardSheet == nil, "read from the Review sheet's `Last clean` line: no sheet opens by itself (D283)")
     }
 
     /// Emptied in Finder since: the press says so and the step goes, so the sheet never asks for what is done.
@@ -310,7 +311,7 @@ import TinyEngine
         state.boardEmptyTrash(present: { _, _, _, decide in asked += 1; decide(true) })
         try await until { state.actions.notice?.text == CleanCopy.trashAlreadyEmpty }
         let result = state.boardResult(now: Date())
-        try check(asked == 0 && result != nil && result?.trashStep == nil && result?.emptiesTrash == false, "nothing asks and the step goes")
+        try check(asked == 0 && result != nil && result?.trashStep == nil, "nothing asks and the step goes")
         try check(result?.figures.map(\.kind) == [.moved], "what the run did is still said")
     }
 
@@ -348,19 +349,5 @@ import TinyEngine
         state.boardEmptyTrash(present: { _, _, _, decide in decide(true) })
         try await until { state.boardResult(now: Date())?.title == BoardResult.emptiedTitle }
         try check(state.clean.cleanBeforeTrash == nil, "an emptied Trash has no clean before it")
-    }
-
-    /// AC1: a release draws the gray button, today's title and today's dialog.
-    private static func offDrawsWhatItDid() async throws {
-        let (state, engine, cleanup) = await make()
-        defer { cleanup() }
-        let result = try await clean(state, engine, moved)
-        try check(result.trashStep == nil && result.emptiesTrash, "the gray button, no row")
-        await engine.useCategories(caches + [trash([entry("a.mov", 100, 1)], size: 100)])
-        await engine.answerRemoval(with: report("tr-1", "trash", .trashEmptied, .removed, freed: 100))
-        var asked: ConfirmationCopy?
-        state.boardEmptyTrash(present: { _, copy, _, decide in asked = copy; decide(true) })
-        try await until { state.boardSheet == .result && state.boardResult(now: Date())?.leadIsCleanable == true }
-        try check(asked?.sections.isEmpty == true && asked?.trashFolder == nil && state.boardResult(now: Date())?.title == BoardResult.completeTitle, "today's dialog and title")
     }
 }

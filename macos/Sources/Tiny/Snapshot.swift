@@ -32,8 +32,8 @@ extension Main {
              settingsMenuBarWarn = "settings-menu-bar-warn", settingsMenuBarWide = "settings-menu-bar-wide",
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
-             settingsPermissionsNotifications = "settings-permissions-notifications", settingsPanes = "settings-panes",
-             settingsGeneralApproval = "settings-general-approval", settingsTab = "settings-tab"
+             settingsPermissionsNotifications = "settings-permissions-notifications",
+             settingsGeneralApproval = "settings-general-approval"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
@@ -60,24 +60,29 @@ extension Main {
         case agentsSheetSessionPopover = "agents-sheet-session-popover"
         case boardSessionPopoverWorst = "board-session-popover-worst"
         // The widget board
-        case board, boardFirstScan = "board-first-scan", boardFirstScanAsk = "board-first-scan-ask",
+        case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
         case boardReady = "board-ready", boardFreed = "board-freed"
+        case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
+             boardFlight = "board-flight"
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
-        case boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
+        case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash"
+             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
+             boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
              boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
-             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewLocked = "board-review-locked",
+             boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
+             boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
+             boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output"
@@ -134,7 +139,7 @@ extension Main {
              boardApplicationsUninstalled = "board-applications-uninstalled", boardApplicationsReport = "board-applications-report",
              boardApplicationsLeftovers = "board-applications-leftovers"
         // The onboarding cards over the board, and the Full Disk Access question in Smart Clean's sheet
-        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean",
+        case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean", onboardingShare = "onboarding-share",
              onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
              onboardingAccessNote = "onboarding-access-note"
         case boardReviewAsk = "board-review-ask"

@@ -287,7 +287,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 
 /// Why `name` looks like private data, or `None`. Sensitive files are still
 /// offered; the reason only becomes evidence.
-fn sensitive_reason(name: &str) -> Option<String> {
+pub(crate) fn sensitive_reason(name: &str) -> Option<String> {
     let lower = name.to_lowercase();
     let path = Path::new(&lower);
     let ext = path.extension().and_then(|e| e.to_str());

@@ -38,7 +38,7 @@ final class BoardApplicationsSheet {
         var action: Action?
         /// What the line's × clears; nil draws no ×.
         var dismiss: Dismiss?
-        /// The uninstall's way on to the freed space, after Show Details (`EmptyTrashSwitch`).
+        /// The uninstall's way on to the freed space, after Show Details.
         var trash: Trash?
 
         enum Trash: Equatable { case empty, openAutomation }
@@ -63,7 +63,7 @@ final class BoardApplicationsSheet {
 
     /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
     /// Picking one, a filter or a sort lets go of the row Search opened the sheet at, and it or a held press (`waitPressed`) drops an ask
-    /// from another sheet: the person has moved on (D283, D284).
+    /// from another sheet: the person has moved on (D300, D284).
     var segment = Segment.installed { didSet { if segment != oldValue { movedOn() } } }
     var query = "" { didSet { if query != oldValue { movedOn() } } }
     var sort = AppsTableSort() { didSet { movedOn() } }
@@ -250,7 +250,7 @@ final class BoardApplicationsSheet {
         return startUninstall(row)
     }
 
-    /// Another sheet's `Uninstall…` (D283). It waits here until it can be answered, with a line that says for what; the person moving on in
+    /// Another sheet's `Uninstall…` (D300). It waits here until it can be answered, with a line that says for what; the person moving on in
     /// this sheet, its × or leaving drops it. A newer ask also ends one whose app is still quitting: that app's review does not open.
     func ask(_ ask: BoardUninstallAsk) {
         generation += 1
@@ -457,7 +457,7 @@ final class BoardApplicationsSheet {
                 let trash = trashAction(figures)
                 let refused = trash == .openAutomation && uninstall.payoffTrash == .refused
                 let why = refused ? PermissionCopy.trashNotEmptied : trash == .openAutomation ? PermissionCopy.finderTurnedOff : nil
-                let emptied = EmptyTrashSwitch.isOn && uninstall.payoffTrash == .emptied
+                let emptied = uninstall.payoffTrash == .emptied
                 let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied)
                 return Line(mark: figures.notMoved.count > 0 || refused ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
@@ -472,7 +472,7 @@ final class BoardApplicationsSheet {
 
     /// Empty Trash beside an uninstall's result, as on the other tools' lines: System Settings instead while macOS keeps Finder from TinySift.
     private func trashAction(_ figures: HeroFigures.Uninstall) -> Line.Trash? {
-        guard EmptyTrashSwitch.isOn, figures.movedBytes > 0, uninstall.payoffTrash != .emptied else { return nil }
+        guard figures.movedBytes > 0, uninstall.payoffTrash != .emptied else { return nil }
         return switch finder() {
         case .blocked: .openAutomation
         case .observed: .empty

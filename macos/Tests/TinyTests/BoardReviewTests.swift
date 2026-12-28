@@ -132,7 +132,7 @@ import TinyEngine
                   "a kept scan ticks nothing and asks for a scan")
     }
 
-    /// D255, D256: a group the scan could not read, skipped or failed on is in the warning row with its reason, and never in the grid.
+    /// D255, D256: a group the scan could not read or failed on is in the warning row with its reason, and never in the grid.
     private static func everyGroupNotReadIsInOneRow() async throws {
         var partly = T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")])
         partly.unreadable = [FfiUnreadablePath(path: "/c/locked", entries: 1, detail: "Operation not permitted")]
@@ -142,8 +142,9 @@ import TinyEngine
                                                  T.category("homebrew", status: .failed(detail: "brew exited 1")), T.category("browser-caches")])
         defer { cleanup() }
         let sheet = BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { $0 }, xcode: .absent)
-        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "chat", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
-        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .held(app: "Slack", process: "Slack"), .failed], "each with its cause")
+        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
+        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .failed], "each with its cause")
+        try check(sheet.openApps.map(\.id) == ["Slack"], "a group an open app holds is not in the row: Clean's confirmation names its app")
         try check(sheet.gap?.accessHelps == true, "two of them were not read")
         try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
 
@@ -506,15 +507,15 @@ extension BoardReviewTests {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         tick(["pkg", "android-sdk"], in: clean)
-        func headline(_ items: Int, _ bytes: UInt64) -> String {
+        func headline(_ bytes: UInt64) -> String {
             let amount = CleanFigure.amount(bytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
-            return "\(CleanCopy.items(items)) · \(amount) from \(SmartCleanRefreshConfirmation.scopeName)."
+            return "Clean \(amount)?"
         }
         let asked = try await pressClean(clean, answer: false).copy
-        try check(asked?.message.hasPrefix(headline(3, 1_500)) == true, "the button's figure while the preview agrees: \(String(describing: asked?.message))")
+        try check(asked?.title == headline(1_500), "the button's figure while the preview agrees: \(String(describing: asked?.title))")
         await engine.configure { $0.addRule("/d/cargo/cg-2") }
         let left = try await pressClean(clean, answer: false).copy
-        try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+        try check(left?.title == headline(1_000), "without the item a new rule keeps: \(String(describing: left?.title))")
     }
 
     /// A press whose every ticked item core keeps (rules made since the scan) has nothing to confirm: it says why instead of ending in

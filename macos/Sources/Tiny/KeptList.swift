@@ -204,12 +204,12 @@ extension AppState {
         scheduleKeptExpiry()
     }
 
-    /// When `screen`'s list was scanned, so neither a move, an Undo nor a stopped rescan gives an old list 7 more days. Nil while nothing is
-    /// kept: the figure alone is then dated as it was before kept lists.
+    /// When `screen`'s list was scanned, also while a scan runs that may give it back, so neither a move, an Undo nor a stopped rescan gives an old list 7 more days. Nil while nothing is
+    /// kept: the figure alone is then dated by `recordFound`.
     func keptScanDate(_ screen: Screen) -> Date? {
         guard KeptListsSwitch.isOn, keptListStore != nil else { return nil }
         return switch screen {
-        case .largeFiles: largeFiles.scannedAt
+        case .largeFiles: largeFiles.listDate
         case .duplicates: duplicates.scannedAt
         case .projects: projects.scannedAt
         case .browsers: browsers.scannedAt

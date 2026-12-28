@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -14,13 +15,14 @@ import TinyEngine
         try aLevelReplacesTheList()
         try groupItemsSortAndFilter()
         try folderLevelWalksAndFilters()
+        try itemsLeadWithWhatTheyAre()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
         try aMeasurementFromBeforeTheCleanSaysSo()
         try aGroupLeadsToItsTools()
         try anAppRowOffersItsUninstall()
         try await aToolOpensInPlaceAndBackReturns()
-        print("PASS: 14 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean, a group's tools, an app row's uninstall, a tool in place with Back)")
+        print("PASS: 15 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, item tiles, the change and days to full, measuring, a measurement from before the clean, a group's tools, an app row's uninstall, a tool in place with Back)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -221,6 +223,58 @@ import TinyEngine
         try check(scanning.body == .measuring("Scanning Projects · 4 of 10 items", share: 0.4), "folder scan progress: \(scanning.body)")
     }
 
+    /// D293: an item's tile says what it is, an installed app shows its own icon, and a missing app never looks like a tick box.
+    private static func itemsLeadWithWhatTheyAre() throws {
+        let home = "/Users/alice"
+        func marks(_ items: [FfiDiskItem], apps: LookDiskApps) throws -> [BoardDiskSheet.Row] {
+            let bytes = items.reduce(UInt64(0)) { $0 + $1.bytes }
+            var read = inputs(report: FfiDiskBreakdown(
+                containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000, measuredBytes: 300_000_000_000,
+                notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+                groups: [FfiDiskGroupReport(group: .systemData, bytes: bytes, items: items, smallerCount: 0, smallerBytes: 0)], refused: []))
+            read.home = home
+            let sheet = BoardDiskSheet(inputs: read, level: .group(.systemData), apps: apps)
+            guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }
+            try check(sheet.leadsWithMarks, "a group's items lead with tiles")
+            return rows
+        }
+        func item(_ name: String, _ path: String?, _ kind: FfiDiskItemKind) -> FfiDiskItem {
+            FfiDiskItem(name: name, path: path, bytes: 1_000_000_000, kind: kind)
+        }
+        let places: [(FfiDiskItem, BoardDiskSheet.Mark)] = [
+            (item("~/Library/Application Support", "\(home)/Library/Application Support", .folder), .appData),
+            (item("~/Library/Caches", "\(home)/Library/Caches", .folder), .cache),
+            (item("/private/var", "/private/var", .folder), .logs), (item("/private/tmp", "/private/tmp", .folder), .logs),
+            (item("/Library", "/Library", .folder), .library),
+            (item("/System", "/System/Volumes/Data/System", .folder), .system), (item("/opt", "/opt", .folder), .tools),
+            (item("Swap (VM volume)", nil, .volume), .swap), (item("Preboot", nil, .volume), .volume),
+            (item("Caches", "\(home)/Developer/app/Library/Caches", .folder), .folder),
+        ]
+        let rows = try marks(places.map(\.0), apps: apps)
+        for (place, mark) in places {
+            try check(rows.first { $0.name == place.name }?.picture == .mark(mark), "\(place.path ?? place.name) is \(mark)")
+        }
+        let containers = "\(home)/Library/Containers"
+        let utm = item("com.utmapp.UTM", "\(containers)/com.utmapp.UTM", .container)
+        let gone = try marks([utm, item("com.apple.mediaanalysisd", "\(containers)/com.apple.mediaanalysisd", .container)], apps: apps)
+        let missing = gone.first { $0.name == "com.utmapp.UTM" }
+        try check(missing?.picture == .mark(.missingApp) && missing?.detail?.hasPrefix("No matching app · ") == true,
+                  "app data with no installed app says so: \(String(describing: missing?.detail))")
+        let service = gone.first { $0.name == "com.apple.mediaanalysisd" }
+        try check(service?.picture == .mark(.system) && service?.detail?.contains("No matching app") == false, "macOS's own service is not a missing app")
+        let uuid = "1C989124-A596-4874-98AE-E96369D06A7B"
+        let unclear = try marks([item("UBF8T346G9.Office", "\(home)/Library/Group Containers/UBF8T346G9.Office", .container),
+                                 item(uuid, "\(containers)/\(uuid)", .container)], apps: apps)
+        try check(unclear.count == 2 && unclear.allSatisfy { $0.picture == .mark(.missingApp) && $0.detail?.hasPrefix("No matching app · ") == true },
+                  "a shared group and a UUID say no app matched: \(unclear.map(\.detail))")
+        let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
+        try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
+        try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
+        for mark in BoardDiskSheet.Mark.allCases {
+            try check(NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil) != nil, "\(mark.symbol) exists on this macOS")
+        }
+    }
+
     /// DA3, OV5: the last day's change and the days to full come from the kept samples, a shorter record says its real span.
     private static func theChangeAndTheDaysToFull() throws {
         var record = DiskRecord()
@@ -249,7 +303,7 @@ import TinyEngine
         try check(BoardDiskSheet.change(DiskRecord()) == nil, "no samples, no line")
     }
 
-    /// D283: each group names the tools that clean what it holds, macOS says there is nothing to clean, the other groups and levels have no
+    /// D300: each group names the tools that clean what it holds, macOS says there is nothing to clean, the other groups and levels have no
     /// line, and with the switch off none does.
     private static func aGroupLeadsToItsTools() throws {
         defer { DiskToolsSwitch.override = nil }
@@ -274,7 +328,7 @@ import TinyEngine
         FfiInstalledApp(appId: path, name: path, bundleId: nil, path: path, sizeBytes: 0, lastUsedDays: nil, blockedReason: blocked)
     }
 
-    /// D283: only an app bundle in Applications has `Uninstall…`; a listed app TinySift will not uninstall says why, one that is not listed
+    /// D300: only an app bundle in Applications has `Uninstall…`; a listed app TinySift will not uninstall says why, one that is not listed
     /// has none.
     private static func anAppRowOffersItsUninstall() throws {
         defer { DiskToolsSwitch.override = nil }
@@ -314,7 +368,7 @@ import TinyEngine
         try check(listed[2].uninstall == nil, "an app the Applications sheet does not list")
     }
 
-    /// D283, D154: a tool takes the disk sheet's place, which waits for Back; an uninstall ask goes when the Applications sheet does.
+    /// D300, D154: a tool takes the disk sheet's place, which waits for Back; an uninstall ask goes when the Applications sheet does.
     private static func aToolOpensInPlaceAndBackReturns() async throws {
         let suite = "tinysift-board-disk-\(UUID().uuidString)"
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)

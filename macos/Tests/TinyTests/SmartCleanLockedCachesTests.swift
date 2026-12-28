@@ -7,12 +7,9 @@ import TinyEngine
     static func run() async throws {
         ToolLeftoversSwitch.override = true
         SmartCleanSummarySwitch.override = true
-        // The locked lines stand without the held caches' switch.
-        HeldCachesSwitch.override = false
         defer {
             ToolLeftoversSwitch.override = nil
             SmartCleanSummarySwitch.override = nil
-            HeldCachesSwitch.override = nil
         }
         try await theScanAsksOnlyWithTheSwitch()
         try await aStoreAndTheLeftoversSayWhatTheyAre()
@@ -93,7 +90,7 @@ import TinyEngine
         try check(packages.locked.map(\.name) == ["pnpm store v3"] && packages.locked.map(\.reason) == ["No installed pnpm can clean it"],
                   "\(packages.locked)")
         try check(caches.locked.map(\.name) == ["Headless Chrome leftovers"] && caches.locked.map(\.bytes) == [800], "\(caches.locked)")
-        try check(!packages.heldOnly && packages.discloses && sheet.summary?.more == nil, "the group stays as it is, with nothing to quit for")
+        try check(!packages.heldOnly && packages.discloses && sheet.openApps.isEmpty, "the group stays as it is, with nothing to quit for")
         try check(caches.figure == CleanCopy.bytes(100), "a locked size is in no figure: \(caches.figure)")
     }
 

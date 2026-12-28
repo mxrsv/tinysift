@@ -35,7 +35,7 @@ extension Main {
         }
         content.everything = BoardEverythingButton(phase: phase, ended: 2)
         let ask = scene == .boardEverythingAsk ? ScanAccessAsk(scanWithout: {}, allow: {}) : nil
-        let shown = BoardView(content: content, openSearch: {}, openSettings: {})
+        let shown = BoardView(content: content, openSearch: {})
             .overlay {
                 if let sheet {
                     BoardSheetFrame(close: {}) { BoardEverythingSheetView(sheet: sheet, ask: ask) }

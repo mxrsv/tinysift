@@ -64,8 +64,7 @@ extension AppState {
             screen = .apps
             boardAppShown = path
         case .settings(let section):
-            // The modal opens the Settings window, which takes this.
-            SettingsRoute.shared.section = section
+            showSettings(section)
         case .item(let screen, let item):
             guard let region = screen.statsRegion, shows(region) else {
                 openOnLegacyPage(screen, item)
