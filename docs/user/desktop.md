@@ -1,7 +1,7 @@
 # Desktop app
 
 TinySift is the native Mac app (a local build is named TinySift Dev). Its main window is one
-[board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in six dark strips, **STORAGE**, **CLEAN**, **TOOLS**, **APPS**, **SYSTEM**
+[board](../../macos/Sources/Tiny/BoardView.swift) of live tiles in five dark strips, **STORAGE**, **APPS**, **CLEAN**, **SYSTEM**
 and **AGENTS** ([strips](../../macos/Sources/Tiny/BoardStrips.swift)), under a thin top bar with the wordmark, the
 **Board** and **Settings** tabs, a warning chip when an alert stands, and a **…** menu (Edit Board, Search, Show Welcome). There is no sidebar. Each tile shows one real figure and opens its
 details in a popover or a sheet, never inside the tile. What it reads stays on your Mac, apart from one number per Clean (see **Add to
@@ -201,7 +201,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the
   Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
   deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
-- **CLEAN** holds **Smart Clean** and **Projects**, which opens its own sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
+- **CLEAN** holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
   Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows its total over **Review and clean**, turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
@@ -222,7 +222,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so, name the
   groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
-- **TOOLS**, **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [TOOLS tile](../../macos/Sources/Tiny/BoardTile.swift) with no
+- **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
   7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
