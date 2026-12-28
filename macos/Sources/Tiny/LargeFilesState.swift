@@ -508,7 +508,7 @@ final class LargeFilesState {
                 runRecorder.finishRun(report, items: preview.items, at: now())
                 applyMove(report, shown: preview.items)
                 actions.onRemoved(BoardRemoval(tile: AppState.Screen.largeFiles.rawValue, moved: report.bytesMovedToTrash,
-                                               wentWrong: report.failedCount > 0 || report.stopped != nil))
+                                               wentWrong: report.failedCount > 0 || report.skippedCount > 0 || report.stopped != nil))
             } catch let error as FfiError {
                 runRecorder.fail(String(describing: error), at: now())
                 problem = Self.refusal(error)

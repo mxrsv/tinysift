@@ -442,7 +442,7 @@ final class UninstallState {
                 report = result
                 payoff = UninstallPayoff(app: app, report: result, items: preview.items, chosen: chosen, unknownDetail: nil)
                 actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: result.bytesMovedToTrash,
-                                               wentWrong: result.failedCount > 0 || result.stopped != nil))
+                                               wentWrong: result.failedCount > 0 || result.skippedCount > 0 || result.stopped != nil))
                 phase = .finished
             } catch let error as FfiError {
                 refused(error)

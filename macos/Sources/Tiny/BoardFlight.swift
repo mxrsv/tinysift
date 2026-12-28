@@ -18,7 +18,7 @@ struct BoardRemoval: Equatable, Sendable {
     /// Deleted for good, so the disk has it back.
     var freed: UInt64 = 0
     var moved: UInt64 = 0
-    /// Something in the run failed or stopped it: the open sheet says what, so it stays in view.
+    /// Something in the run failed, was left out or stopped it: the open sheet says what, so it stays in view.
     var wentWrong = false
 }
 

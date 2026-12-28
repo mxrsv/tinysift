@@ -639,7 +639,7 @@ final class AppState {
         for (page, tile) in [(projects.clean, Screen.projects), (browsers.clean, Screen.browsers)] {
             page.reportArrived = { [weak self] in
                 self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash,
-                                                wentWrong: $0.failedCount > 0 || $0.stopped != nil))
+                                                wentWrong: $0.failedCount > 0 || $0.skippedCount > 0 || $0.stopped != nil))
             }
         }
         clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }

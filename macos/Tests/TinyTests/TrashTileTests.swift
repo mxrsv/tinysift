@@ -29,6 +29,7 @@ import TinyEngine
         try await theOpenSheetStepsAside()
         try await aSheetInUseStays()
         try await theResultReplacesTheRunningSheet()
+        try await aRunUnderTheDiskSheetBringsItBack()
         try await theSheetStepsAsideOnTheReturn()
         try await anotherSheetEndsTheWait()
         try await reduceMotionShowsNeither()
@@ -36,9 +37,9 @@ import TinyEngine
         try await theWaitingFlightOutlivesAnotherWrite()
         try await aCleanEndedBehindSettingsFliesOnTheBoard()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 31 Trash tile checks (the Disk figure waits for the landing, its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 32 Trash tile checks (the Disk figure waits for the landing, its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, a sheet that steps aside, one in use, the result in place of the running sheet, one on the return, another sheet meanwhile, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, a sheet that steps aside, one in use, the result in place of the running sheet, the disk sheet back before its result, one on the return, another sheet meanwhile, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -473,6 +474,30 @@ import TinyEngine
         }
     }
 
+    /// The disk's sheet comes back and the result waits behind it; a running sheet brought back by a click and in use again stays.
+    private static func aRunUnderTheDiskSheetBringsItBack() async throws {
+        for disk in [true, false] {
+            let (state, engine, _, cleanup) = try await makeStepping()
+            defer { cleanup() }
+            await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+            await engine.holdRemoval()
+            pressClean(state)
+            try await EmptyTrashStepTests.until { await engine.removalHeld }
+            if disk { state.openDiskSheet() } else { state.openReviewSheet() }
+            await engine.releaseRemoval()
+            try await EmptyTrashStepTests.until { state.boardSheetAside && state.boardResultFollows }
+            if !disk {
+                state.boardSheetReturns()
+                state.usesSheet = { true }
+            }
+            try await EmptyTrashStepTests.until { !state.boardResultFollows }
+            try check(!state.boardSheetAside && state.boardSheet?.kind == (disk ? .disk : .review), "the sheet the person had is in view")
+            guard disk else { continue }
+            state.closeDiskSheet()
+            try check(state.boardSheet == .result, "and the result opens after the disk's")
+        }
+    }
+
     private static func theSheetStepsAsideOnTheReturn() async throws {
         let (state, _, _, cleanup) = try await makeStepping()
         defer { cleanup() }
@@ -618,7 +643,7 @@ import TinyEngine
         let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
         SheetStepsAsideSwitch.override = true
         state.usesSheet = { false }
-        state.boardFlightTimes = BoardFlightTimes(settles: .zero, fades: .milliseconds(50), lands: .milliseconds(50), rest: .milliseconds(150))
+        state.boardFlightTimes = BoardFlightTimes(settles: .zero, fades: .milliseconds(50), lands: .milliseconds(50), rest: .milliseconds(400))
         return (state, engine, storage, {
             SheetStepsAsideSwitch.override = nil
             cleanup()

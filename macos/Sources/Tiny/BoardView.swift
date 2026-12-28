@@ -113,11 +113,13 @@ struct BoardWindow: View {
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
             .animation(BoardSheetMotion.exit, value: state.boardSheetAside)
         }
-        // The board is only looked at meanwhile: a click brings the sheet back at once.
+        // The board is only looked at meanwhile: a click or Esc brings the sheet back at once.
         .overlay {
             if state.boardSheetAside, !onSettings {
-                Color.clear.contentShape(Rectangle())
-                    .onTapGesture { state.boardSheetReturns() }
+                Button { state.boardSheetReturns() } label: { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.handPlain)
+                    .focusEffectDisabled()
+                    .keyboardShortcut(.cancelAction)
                     .overlay(alignment: .top) { LookWindowDragArea().frame(height: BoardLayout.topBar) }
                     .accessibilityHidden(true)
             }
