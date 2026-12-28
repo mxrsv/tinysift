@@ -209,7 +209,7 @@ import TinyEngine
         try check(rows.map(\.name) == ["zeta", "alpha.zip", "Tool.app", "Private", "5 smaller items"],
                   "largest first with omitted last: \(rows.map(\.name))")
         try check(rows[1].picture == .file("\(rootPath)/alpha.zip") && rows[0].picture == .mark(.folder) && rows[2].picture == .app("\(rootPath)/Tool.app"),
-                  "a file leads with itself, a folder with its tile, an app with its icon (D332): \(rows.map(\.picture))")
+                  "a file leads with itself, a folder with its tile, an app with its icon (D333): \(rows.map(\.picture))")
         try check(rows[0].opens == .folder("\(rootPath)/zeta") && rows[0].folderActions?.canCleanInside == true
                   && rows[0].folderActions?.canFindLargeFiles == true, "project folder opens and allows both actions")
         try check(rows[2].folderActions?.canCleanInside == false && rows[2].folderActions?.canFindLargeFiles == true,
@@ -273,7 +273,7 @@ import TinyEngine
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
-        // D332: a file is itself once its folder was read, or with Full Disk Access; else a tile, so no icon asks for a folder.
+        // D333: a file is itself once its folder was read, or with Full Disk Access; else a tile, so no icon asks for a folder.
         var report = inputs(report: FfiDiskBreakdown(
             containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000, measuredBytes: 300_000_000_000,
             notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,

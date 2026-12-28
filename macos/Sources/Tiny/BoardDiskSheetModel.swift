@@ -176,7 +176,7 @@ struct BoardDiskSheet: Equatable {
             case symbol(String)
             /// The app's own icon, from its bundle's path.
             case app(String)
-            /// A file by its path: its own picture or Finder's icon (`FilePicture`, D332).
+            /// A file by its path: its own picture or Finder's icon (`FilePicture`, D333).
             case file(String)
             /// What the item is, on a tile.
             case mark(Mark)

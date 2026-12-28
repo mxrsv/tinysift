@@ -434,7 +434,7 @@ struct BoardLargeFilesLeftOutView: View {
     }
 }
 
-/// A file's picture (D90, D332): a photo, a video or a PDF as itself, an installer's app, the system's icon for the rest, and for group 5
+/// A file's picture (D90, D333): a photo, a video or a PDF as itself, an installer's app, the system's icon for the rest, and for group 5
 /// the owning app at the picture's corner (`LookRecognitionSlot.picture(of:)`).
 struct BoardLargeFilesPicture: View {
     let file: FfiLargeFile
