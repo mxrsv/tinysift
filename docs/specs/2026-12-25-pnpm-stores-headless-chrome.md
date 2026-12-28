@@ -68,7 +68,8 @@ sees why not.
 
 - `pnpm store prune` also clears pnpm's metadata cache and, from pnpm 12, pinned releases, Python environments and Cargo crates it no longer
   uses. The row's words name only the packages.
-- pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Not measured on a Mac.
+- pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Asked one after another, the
+  installs of a Mac with several took 2.3 s, over the 1 s a scan may gain (2026-12-28); after the first, those of a round run at the same time.
 - A store in the caches that no pnpm names is searched for in `~/Library/Caches`, in each folder there, and in a folder below one named
   `store` or `*pnpm*`. One deeper than that stays part of its App Caches folder.
 
