@@ -289,6 +289,12 @@ never moved. Tick an app and **Move to Trash…** moves everything it left,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
 
+Large Files, Duplicates, Projects and Browsers keep their [last list](../../macos/Sources/Tiny/KeptList.swift) after you quit TinySift, for 7 days
+from its scan. It is for reading, in gray and with no ticks: scan again to choose what to clean. The old list stays in sight while that scan
+runs. TinySift keeps it in `~/Library/Application Support/com.mxrsv.tinysift/last-lists/`: names, folders, sizes and the reason on each row, at most
+500 rows a tool, and for Browsers only the browser, the profile's name and its size. Only your account can read it, Time Machine leaves it
+out, and it is never sent anywhere. **Reset all settings** deletes it.
+
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
