@@ -321,8 +321,8 @@ extension AppState {
     func boardFollow(_ next: BoardSheet) {
         // With the Docker page's switch off the sheet is not reachable from another sheet either.
         if next.kind == .docker, !DockerPageSwitch.isOn { return }
-        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
-        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
+        // The Review sheet's head opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
+        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's head (D84).
         // The disk sheet's other tools (D300) ask for something else too.
         if [.review, .largeFiles, .duplicates, .projects, .applications].contains(next.kind) { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
@@ -402,7 +402,7 @@ extension AppState {
 
     /// The Startup disk sheet's Close (its button, Esc, a click on the dimmed board): a run that ended while it was open opens what it
     /// would have opened with no sheet open (D70), its Result sheet, or the Review sheet that says why it threw. `openingWaiting` false
-    /// (Find Large Files, which asks for something else) only forgets it; the Review sheet's `Last clean` line still opens the result.
+    /// (Find Large Files, which asks for something else) only forgets it; the Review sheet's head still opens the result.
     func closeDiskSheet(openingWaiting: Bool = true) {
         let waiting = boardAfterDisk
         boardAfterDisk = nil
@@ -500,7 +500,7 @@ extension AppState {
     /// Whole-home entries leave an idle folder Smart Clean so the sheet shows the whole Mac; an active folder Clean or confirmation holds
     /// the folder in place (FS8).
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
-        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
+        // The Review sheet's head opens a result that waited behind the disk sheet (D84).
         boardAfterDisk = nil
         // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
         boardTrail = []
@@ -655,7 +655,7 @@ extension AppState {
 
     /// The run `mark` ended. With its report, the Result sheet opens (D70), in place of the Review sheet if the person opened it meanwhile
     /// (its ticks were locked for the run); the Startup disk sheet stays, and the result opens when it closes (`closeDiskSheet`), or
-    /// from the Review sheet's `Last clean` line (D84).
+    /// from the Review sheet's head (D84).
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
     /// While the run's flight plays over the board (D277), the sheet waits for it. An Empty Trash that emptied it opens nothing: the board
     /// stays in view and one toast says what was freed, as from the Trash tile (D283).
@@ -682,7 +682,7 @@ extension AppState {
         Task { [weak self] in
             await flight?.value
             // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
-            // press on the Trash tile is what the person wants now: the Review sheet's `Last clean` line still opens the result.
+            // press on the Trash tile is what the person wants now: the Review sheet's head still opens the result.
             guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
                   !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
             showCleanEnd(mark)

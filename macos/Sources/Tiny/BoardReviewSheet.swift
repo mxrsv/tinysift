@@ -109,7 +109,8 @@ struct BoardReviewSheetView: View {
     /// The body stands alone: the question, never scanned, or the first scan.
     private var alone: Bool { ask != nil || review.standsAlone }
 
-    /// The clean's figure leads what it left, or an empty list. A scan of the person's drops it; one that is a step of an action does not.
+    /// The clean's figure leads what it left, or an empty list. A scan started by hand drops it; Empty Trash's own scan,
+    /// and one that waited for the clean to end, do not.
     private var led: BoardReviewCleaned? { review.body == .groups || review.body == .nothing ? cleaned : nil }
 
     var body: some View {
@@ -213,7 +214,7 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            let scanned = review.scanning ? review.caption : led?.caption ?? review.caption
+            let scanned = review.scanning || review.stopped ? review.caption : led?.caption ?? review.caption
             if let caption = !alone ? scanned : ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : scanned {
                 Text(WaitingCopy.caption(caption, queued: hold?.queued == true && !waitsInBody)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }

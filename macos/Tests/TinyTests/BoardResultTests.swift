@@ -5,7 +5,7 @@ import TinyEngine
 /// Result sheet opens by itself when the run's report arrives (D70); a run that threw opens the Review sheet, which says why; another sheet
 /// opened meanwhile stays; the figures are the report's, freed first and green only when above zero, else the larger of the Trash and stayed
 /// (D72, D76), in the code's words (D83); Stayed has one row per cause with its action (D73); the GitHub invite asks only after a run that
-/// freed something and left nothing; the Review sheet's `Last clean` line stands while the report does and goes with the next scan (D84).
+/// freed something and left nothing; the Review sheet's head stands while the report does and goes with the next scan (D84).
 /// Every engine is `FakeCleanEngine`: nothing is cleaned.
 @MainActor enum BoardResultTests {
     static func run() async throws {
@@ -256,7 +256,7 @@ import TinyEngine
         try check(state.boardClean(now: Date()).smart.emphasis == .none, "the tile is not blue: its Review asks for a new scan first")
     }
 
-    /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's `Last clean` line (D84).
+    /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's head (D84).
     private static func anotherOpenSheetStays() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
@@ -281,7 +281,7 @@ import TinyEngine
     }
 
     /// A run that ended under the disk sheet, then the person went elsewhere (a CPU popover from the menu bar, Find Large Files): the
-    /// result does not pop up late on a later close of the disk sheet; the Review sheet's `Last clean` line still opens it (D84).
+    /// result does not pop up late on a later close of the disk sheet; the Review sheet's head still opens it (D84).
     private static func aWaitingResultIsForgottenElsewhere() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }

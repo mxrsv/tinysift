@@ -226,11 +226,12 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
-  says what was freed, what moved to the Trash and what stayed. The Review sheet then
-  [leads on](../../macos/Sources/Tiny/SmartCleanNextStep.swift): what the clean freed, with **Show Result**, stands over what is left, and with nothing ticked its blue
-  button is **Select** with a size, which ticks what apps and tools make again and cleans nothing by itself, or **Done**. What moved still takes up space, so a row offers **Empty Trash…**, or
+  says what was freed, what moved to the Trash and what stayed. What moved still takes up space, so a row offers **Empty Trash…**, or
   **Review Trash…** when the Trash also held older items; the confirmation then puts those apart. Large Files, Duplicates, Projects,
-  Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. Until the next scan the tile
+  Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. The Review sheet then
+  [leads on](../../macos/Sources/Tiny/SmartCleanNextStep.swift): what the clean freed, with **Show Result**, stands over what is left, and with nothing ticked its blue
+  button is **Select** with a size, which ticks what apps and tools make again and cleans nothing by itself, or **Done**.
+  Until the next scan the tile
   says what that clean deleted for good (*13.7 GB freed*) over what it left in the Trash or what is left to review; a clean that only moved
   things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so and offer **Allow Full Disk Access** while macOS does not grant it; the result names the groups,
   and the Review sheet lists them with why when you open its line
