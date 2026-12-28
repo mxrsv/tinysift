@@ -210,7 +210,7 @@ struct BoardDiskSheet: Equatable {
         var uninstall: Uninstall?
     }
 
-    /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
+    /// What a level's item is, told apart by its symbol on one gray tile (D293, D331). An installed app shows its own icon instead.
     enum Mark: CaseIterable, Equatable {
         case appData, cache, logs, library, system, tools, swap, volume, folder, file
         /// App data TinySift can tie to no installed app.

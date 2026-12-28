@@ -393,8 +393,8 @@ enum BoardLayout {
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 20
-    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
-    static let sheetRowMark: CGFloat = 18
+    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293, D331).
+    static let sheetRowMark: CGFloat = 20
     /// An item inside an open Review row, `Show N more`, a group's line and Select all: 26 pt tall.
     static let sheetItemRow: CGFloat = 26
     static let sheetItemMore: CGFloat = 26
