@@ -205,7 +205,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     }
 
     static func parts(of profile: BrowserProfileModel, accessAllowed: Bool = false) -> [Part] {
-        var parts = [space(of: profile)]
+        var parts = [space(of: profile, accessAllowed: accessAllowed)]
         if let offline = profile.offline.bytes, offline.bytes > 0 {
             var lines = [BrowsersCopy.offlineNote]
             // A running browser's offline data has no tick and says why (D2).
@@ -217,14 +217,15 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         return parts
     }
 
-    private static func space(of profile: BrowserProfileModel) -> Part {
+    private static func space(of profile: BrowserProfileModel, accessAllowed: Bool) -> Part {
         var part = Part(part: .space, title: BrowsersCopy.spaceTitle, tickable: profile.canTick(.space))
         switch profile.space {
         case .scanning: part.lines = ["Scanning…"]
         case .unread:
             part.figure = BrowsersCopy.unread
             part.lines = [BrowsersCopy.rebuilds(profile.browser.shortName)]
-        case .found(let bytes) where bytes.bytes == 0: part.lines = [BrowsersCopy.nothingToClean]
+        case .found(let bytes) where bytes.bytes == 0:
+            part.lines = [profile.locked ? BrowsersCopy.lockedWords(allowed: accessAllowed) : BrowsersCopy.nothingToClean]
         case .found(let bytes):
             part.figure = BrowsersCopy.bytes(bytes.bytes, floor: bytes.isFloor)
             let kinds = BrowserSpaceKind.allCases.compactMap { kind -> String? in
