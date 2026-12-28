@@ -2,10 +2,10 @@ use std::path::Path;
 
 use crate::error::Result;
 
-use super::{execute_per_item, CleanProvider};
+use super::CleanProvider;
 use crate::clean::fs_safe::{dir_size_checked, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "user-logs";
 const LABEL: &str = "User logs";
@@ -73,25 +73,11 @@ impl CleanProvider for UserLogs {
         };
         Ok(log_entries(ctx, &home.join(LOGS_DIR)))
     }
-
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn rejects_empty_trash_action() {
-        let p = UserLogs;
-        let err = p.execute(&[], ExecAction::EmptyTrash).unwrap_err();
-        assert!(
-            err.to_string().contains("does not accept EmptyTrash"),
-            "expected EmptyTrash rejection, got: {err}"
-        );
-    }
 
     #[test]
     fn discover_returns_empty_when_logs_dir_missing() {

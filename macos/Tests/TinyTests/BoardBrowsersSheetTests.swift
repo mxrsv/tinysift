@@ -30,7 +30,8 @@ import TinyEngine
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
         try await everyProfileLockedSaysFullDiskAccess()
         try await chromesAIModelIsShownAndNeverCounted()
-        print("PASS: 18 board Browsers sheet checks (Chrome's AI model is shown and in no Clean figure, every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        try await aScanCutShortKeepsTheDateOfItsSizes()
+        print("PASS: 19 board Browsers sheet checks (a scan whose cache half stopped or failed keeps the earlier date and a failure says so, Chrome's AI model is shown and in no Clean figure, every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
               + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
               + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
@@ -54,10 +55,8 @@ import TinyEngine
         try check(sheet(open).footerWords != BrowsersCopy.accessTitle, "a readable profile keeps the selection's words")
     }
 
-    /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it, and it is off with its switch.
+    /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it.
     private static func chromesAIModelIsShownAndNeverCounted() async throws {
-        defer { BrowserAIModelSwitch.override = nil }
-        BrowserAIModelSwitch.override = true
         let (without, _, cleanup) = await make()
         defer { cleanup() }
         var report = P.report()
@@ -71,10 +70,37 @@ import TinyEngine
         try check(drawn.figure == bare.figure && drawn.legend == bare.legend && drawn.cleanTitle == bare.cleanTitle && drawn.share == bare.share,
                   "the card and the button leave the model out: \(drawn.figure) / \(drawn.cleanTitle)")
         try check(BrowsersCopy.aiSettingsURL?.absoluteString == "chrome://settings/?search=On-device%20AI", "Chrome's own settings")
-        BrowserAIModelSwitch.override = false
-        let (off, _, end) = await make(report)
-        defer { end() }
-        try check(off.page.groups.allSatisfy { $0.aiModelBytes == 0 }, "with the switch off the row is gone")
+    }
+
+    /// D291: a scan has two halves. With the cache half stopped or failed its sizes are still the earlier scan's, so the date stays theirs,
+    /// and a failure says so though the profiles were read.
+    private static func aScanCutShortKeepsTheDateOfItsSizes() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories(P.categories())
+        var time = Date(timeIntervalSince1970: 1_000_000)
+        let first = time
+        let state = BrowsersState(engine: FakeBrowsersEngine(report: P.report()), clean: clean, actions: clean.actions, now: { time })
+        state.safariData = { .observed("readable") }
+        await state.scan()?.value
+        try check(state.scannedAt == first && state.scanFailure == nil, "a whole scan sets the date")
+        time += 3_600
+        await engine.failDiscover(with: .Unsupported(detail: "The disk went away"))
+        await state.scan()?.value
+        try check(state.phase == .ready && state.scannedAt == first && state.scanFailure != nil,
+                  "a failed cache half keeps the date and says why: \(state.phase), \(String(describing: state.scanFailure))")
+        await engine.failDiscover(with: nil)
+        await engine.stopHeldDiscoveryWhenCancelled()
+        await engine.holdDiscovery()
+        let stopped = state.scan()
+        for _ in 0..<400 where state.phase == .scanning { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.phase == .ready && state.keepsList && state.scannedAt == first, "the profiles are in, the caches not yet: \(state.phase)")
+        state.cancel()
+        await engine.releaseDiscovery()
+        await stopped?.value
+        try check(state.scannedAt == first && state.scanFailure == nil && !state.keepsList, "a Stop then keeps the date and is no failure")
+        await state.scan()?.value
+        try check(state.scannedAt == time, "the next whole scan dates it anew")
     }
 
     // MARK: Fixtures

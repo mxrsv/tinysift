@@ -1,11 +1,41 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use super::super::{execute_with_policy, ReviewExclusion};
+use super::super::tests::{tool_routes, TestStore};
+use super::super::ReviewExclusion;
 use super::*;
 use crate::clean::process::test_support::MockChecker;
+use crate::clean::process::AppProbe;
 use crate::clean::protection_store::StoreError;
-use crate::clean::types::{CleanItem, ExecAction, RiskLevel};
+use crate::clean::providers::CleanProvider;
+use crate::clean::types::{ExecAction, RiskLevel};
+
+/// `execute_observed` over categories a tool cleans.
+fn observe(
+    groups: &[&CategoryGroup],
+    action: CleanAction,
+    excluded: &HashSet<PathBuf>,
+    store: &TestStore,
+    providers: &[Box<dyn CleanProvider>],
+    probe: &dyn AppProbe,
+    on_group: &mut dyn FnMut(&GroupOutcome) -> ControlFlow<()>,
+) -> Result<ObservedRun> {
+    let routes = tool_routes(providers, probe);
+    execute_observed_in(&store.store, groups, action, excluded, &routes, on_group)
+}
+
+/// `execute`: the same run with an observer that never stops it.
+fn unobserved(
+    groups: &[&CategoryGroup],
+    action: CleanAction,
+    excluded: &HashSet<PathBuf>,
+    store: &TestStore,
+    providers: &[Box<dyn CleanProvider>],
+    probe: &dyn AppProbe,
+) -> Result<ExecReport> {
+    let go_on = &mut |_: &GroupOutcome| ControlFlow::Continue(());
+    observe(groups, action, excluded, store, providers, probe, go_on).map(|run| run.report)
+}
 
 /// Removes every item except those named `failure`, counting its calls;
 /// an item named `explodes` makes the whole call fail.
@@ -64,6 +94,7 @@ fn group(id: &str, paths: &[&str]) -> CategoryGroup {
         label: id.into(),
         risk: RiskLevel::Safe,
         total_size: 0,
+        seen: Default::default(),
         items: paths
             .iter()
             .map(|path| CleanItem {
@@ -121,16 +152,15 @@ fn each_group_is_observed_with_what_it_did_and_execute_returns_the_same() {
     let groups = fixture_groups();
     let refs: Vec<&CategoryGroup> = groups.iter().collect();
     let excluded = HashSet::from([PathBuf::from("/excluded")]);
-    let policy = PolicySnapshot::absent(Vec::new());
+    let store = TestStore::empty();
     let mut seen = Vec::new();
-    let observed = observed_with_policy(
+    let observed = observe(
         &refs,
         CleanAction::Trash,
         &excluded,
-        &policy,
+        &store,
         &providers(&counters()),
         &MockChecker::none(),
-        &|| Ok(()),
         &mut |outcome| {
             seen.push(outcome.clone());
             ControlFlow::Continue(())
@@ -183,14 +213,13 @@ fn each_group_is_observed_with_what_it_did_and_execute_returns_the_same() {
         vec![],
     );
     assert_eq!(summary(&observed.report), expected);
-    let through_execute = execute_with_policy(
+    let through_execute = unobserved(
         &refs,
         CleanAction::Trash,
         &excluded,
-        &policy,
+        &store,
         &providers(&counters()),
         &MockChecker::none(),
-        &|| Ok(()),
     )
     .unwrap();
     assert_eq!(summary(&through_execute), expected);
@@ -204,17 +233,16 @@ fn a_group_that_errors_is_observed_as_stopped_and_the_run_returns_its_error() {
         group(IDS[2], &["/e"]),
     ];
     let refs: Vec<&CategoryGroup> = groups.iter().collect();
-    let policy = PolicySnapshot::absent(Vec::new());
+    let store = TestStore::empty();
     let calls = counters();
     let mut seen = Vec::new();
-    let result = observed_with_policy(
+    let result = observe(
         &refs,
         CleanAction::Trash,
         &HashSet::new(),
-        &policy,
+        &store,
         &providers(&calls),
         &MockChecker::none(),
-        &|| Ok(()),
         &mut |outcome| {
             seen.push((outcome.category_id.clone(), outcome.stopped.clone()));
             ControlFlow::Continue(())
@@ -231,14 +259,13 @@ fn a_group_that_errors_is_observed_as_stopped_and_the_run_returns_its_error() {
     );
     assert_eq!(calls[2].load(Ordering::SeqCst), 0, "nothing ran after it");
     // `execute` still fails with the same error.
-    let through_execute = execute_with_policy(
+    let through_execute = unobserved(
         &refs,
         CleanAction::Trash,
         &HashSet::new(),
-        &policy,
+        &store,
         &providers(&counters()),
         &MockChecker::none(),
-        &|| Ok(()),
     );
     assert_eq!(through_execute.unwrap_err().to_string(), error);
 }
@@ -253,14 +280,13 @@ fn the_review_rule_is_what_the_run_keeps() {
     ];
     let refs: Vec<&CategoryGroup> = groups.iter().collect();
     let excluded = HashSet::from([PathBuf::from("/x/cache/sub/file")]);
-    let run = observed_with_policy(
+    let run = observe(
         &refs,
         CleanAction::Trash,
         &excluded,
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers(&counters()),
         &MockChecker::none(),
-        &|| Ok(()),
         &mut |_| ControlFlow::Continue(()),
     )
     .unwrap();
@@ -281,14 +307,13 @@ fn break_stops_before_the_next_group_and_reports_it_not_run() {
     let refs: Vec<&CategoryGroup> = groups.iter().collect();
     let calls = counters();
     let mut observed_ids = Vec::new();
-    let run = observed_with_policy(
+    let run = observe(
         &refs,
         CleanAction::HardDelete,
         &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers(&calls),
         &MockChecker::none(),
-        &|| Ok(()),
         &mut |outcome| {
             observed_ids.push(outcome.category_id.clone());
             ControlFlow::Break(())
@@ -340,8 +365,7 @@ fn one_lease_is_held_from_the_first_group_to_the_last() {
         &refs,
         CleanAction::Trash,
         &HashSet::new(),
-        &providers(&counters()),
-        &MockChecker::none(),
+        &tool_routes(&providers(&counters()), &MockChecker::none()),
         &mut |_| {
             let other = ProtectionStore::at(store.dir().to_path_buf());
             busy_between_groups.push(matches!(other.lease(), Err(StoreError::Busy)));
@@ -371,8 +395,7 @@ fn a_busy_store_refuses_the_run_before_any_group() {
         &refs,
         CleanAction::Trash,
         &HashSet::new(),
-        &providers(&calls),
-        &MockChecker::none(),
+        &tool_routes(&providers(&calls), &MockChecker::none()),
         &mut |_| {
             observed += 1;
             ControlFlow::Continue(())

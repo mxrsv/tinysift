@@ -186,6 +186,7 @@ mod tests {
 
     fn group(id: &str, risk: RiskLevel, size: u64) -> CategoryGroup {
         CategoryGroup {
+            seen: Default::default(),
             id: id.into(),
             label: id.into(),
             risk,

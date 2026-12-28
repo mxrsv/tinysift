@@ -44,7 +44,7 @@ struct SearchActionsPanel: View {
     /// One symbol per action, each with one meaning.
     private static func symbol(_ action: SearchAction) -> String {
         switch action {
-        case .open: "arrow.up.right"
+        case .open, .openPage, .showIn, .openSettings: "arrow.up.right"
         case .quit: "power"
         case .forceQuit: "xmark.circle"
         case .copyPID: "doc.on.doc"

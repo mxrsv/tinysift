@@ -19,7 +19,7 @@ struct CleanControlScope: Equatable {
     /// Smart Clean on one folder: the folder's `~/` path, which the confirmation names in place of the scope's name and figure
     /// (FS9).
     var folder: String?
-    /// The confirmation leads with the figure (`Clean 6.7 GB?`) instead of the scope's name: Smart Clean's with `HeldCachesSwitch` on.
+    /// The confirmation leads with the figure (`Clean 6.7 GB?`) instead of the scope's name: the whole Mac's Smart Clean.
     var leadsWithFigure = false
 
     struct Shown: Equatable {
@@ -67,7 +67,8 @@ struct CleanControlScope: Equatable {
     }
 }
 
-/// The confirmation of a row's or the round button's Clean (CS4): the existing copy for the preview, with the scope named.
+/// The confirmation of a row's or the round button's Clean (CS4): the existing copy for the preview, with the scope named and the orange
+/// line kept.
 /// Cancel takes Return and Escape and the action is red only when it cannot be undone: both come from `ConfirmDialog` and
 /// from `CleanCopy.confirmation`, which this adds to and does not replace.
 enum CleanCardsConfirmation {
@@ -80,6 +81,7 @@ enum CleanCardsConfirmation {
                                         confirmLabel: base.isDestructive ? "Clean \(amount)" : base.confirmLabel, isDestructive: base.isDestructive)
             copy.cancelLabel = base.cancelLabel
             copy.detail = base.detail
+            copy.warning = base.warning
             return copy
         }
         let title: String
@@ -96,6 +98,6 @@ enum CleanCardsConfirmation {
             .filter { !$0.isEmpty }.joined(separator: " ")
         return ConfirmationCopy(title: title, message: message,
                                 confirmLabel: scope.emptiesTrash ? "Empty Trash" : base.confirmLabel, isDestructive: base.isDestructive,
-                                cancelLabel: base.cancelLabel, detail: base.detail)
+                                cancelLabel: base.cancelLabel, detail: base.detail, warning: base.warning)
     }
 }

@@ -110,9 +110,4 @@ enum CaskCopy {
     // MARK: Reading and failing to read a list
 
     static let tryAgain = "Try Again"
-
-    // MARK: No Homebrew
-
-    static let checkAgain = "Check Again"
-    static let openBrewSite = "Open brew.sh"
 }

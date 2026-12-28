@@ -47,7 +47,7 @@ final class AppState {
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
-        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
+        /// (`ProjectsPageSwitch`, on). Smart Clean takes the idle build output too; DerivedData is only here.
         case projects = "Projects"
         /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
@@ -141,6 +141,8 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// `Scan Everything`: its run and where each tool stands in it.
+    @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
     @ObservationIgnored var usage: UsageSharing?
     /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
@@ -179,6 +181,10 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
+    /// The board's page, while it has them (`BoardTabsSwitch`).
+    var boardPage = BoardPage.clean
+    /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
+    @ObservationIgnored var boardAppsOnLeftovers = false
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
@@ -187,6 +193,8 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
+            if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
@@ -221,6 +229,12 @@ final class AppState {
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []
+    /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
+    var boardUninstallAsk: BoardUninstallAsk?
+    /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
+    var boardAppShown: String?
+    /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
+    @ObservationIgnored var searchRunning: @MainActor () -> SearchRunning = { .now() }
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {
         let editor = BoardEditor(defaults: defaults)
@@ -354,7 +368,9 @@ final class AppState {
     /// Claude Code runs but no session of it is seen (`UnseenClaudeCheck`): Active Agents says so instead of `No agents`.
     private(set) var unseenClaude = UnseenClaudeCheck()
     /// The delegate's one background record, for window screens to draw history from; `nil` in a release, until cut-over.
-    var machine: MachineRecorder?
+    var machine: MachineRecorder? {
+        didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
+    }
     /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
     /// (`nil` until `startBatteryWindow`).
     var batteryWindowEnergy: EnergyTracker?
@@ -407,6 +423,8 @@ final class AppState {
     let clean: CleanState
     /// The Quit or Stop at work on Smart Clean's sheet for a cache an open app holds.
     let heldFlow = SmartCleanHeldFlow()
+    /// The apps macOS lists as open now, replaced in checks (`openAppGroups`).
+    @ObservationIgnored var runningApps: @MainActor () -> [RunningApp] = RunningApp.now
     /// Read-only folder sizes and the startup-disk capacity; nothing scans until the user asks.
     let storage: StorageState
     /// Why the disk is full: Storage Explorer's first level in look v2.
@@ -432,9 +450,8 @@ final class AppState {
     /// What a folder left behind in core, in order (a stopped scan ending, its results' discard): the next folder scan waits for it, so it
     /// never meets a slot still held or has its results cleared.
     @ObservationIgnored var folderDiscard: Task<Void, Never>?
-    /// The running folder scan of each page, for the work that must wait for it to end in core.
+    /// Smart Clean's running folder scan, for the work that must wait for it to end in core.
     @ObservationIgnored var smartCleanFolderScan: Task<Void, Never>?
-    @ObservationIgnored var duplicatesFolderScan: Task<Void, Never>?
     /// A folder's Smart Clean state left with ✕ while it scanned: core holds Smart Clean's scan slot until that scan ends, when its
     /// `phase` leaves `.scanning`.
     var smartCleanFolderLeaving: CleanState?
@@ -461,6 +478,8 @@ final class AppState {
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
     let cask: CaskState
+    /// Newer versions of apps from anywhere but Homebrew; nil without `releaseServices`, so a check or a scene never asks the network.
+    let releases: AppReleasesState?
     /// The background check for app updates (P1); it starts only with `appUpdatesOn`.
     @ObservationIgnored let appUpdates: AppUpdatesJob
     /// P1 is on: development builds until its release removes the switch (AU21). A property so the checks can run both.
@@ -542,7 +561,7 @@ final class AppState {
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
          duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          leftoversEngine: (any LeftoversEngine)? = nil,
-         caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
+         caskEngine: (any CaskEngine)? = nil, releaseServices: AppReleasesState.Services? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
@@ -590,7 +609,9 @@ final class AppState {
         leftovers = LeftoversState(engine: leftoversEngine ?? engine, actions: actions, now: now)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
+        releases = releaseServices.map { AppReleasesState(services: $0, actions: sharedActions, now: now) }
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
+        releases?.onUpdated = { [uninstall] in uninstall.list(keepingRows: true) }
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
         actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }
@@ -598,6 +619,7 @@ final class AppState {
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
         actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
+        storage.holdsCapacity = { [weak self] in self?.holdsDiskFigure ?? false }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
@@ -643,7 +665,7 @@ final class AppState {
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
         clean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
         }
         clean.scanElsewhere = { [weak self] in
@@ -672,9 +694,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
-        // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
+        // A worktree takes its build output with it, which Smart Clean and Projects both list.
         worktrees.movedPaths = { [weak self] paths in
-            guard SmartCleanBuildOutputSwitch.isOn else { return }
             for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
@@ -778,9 +799,9 @@ final class AppState {
         if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
-        if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
+        if largeFiles.holdsSlot || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
-        if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
+        if duplicates.holdsSlot || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         if docker.isScanning { scans.append(.docker) }
@@ -868,6 +889,13 @@ final class AppState {
             // The person already asked for this scan: held, it is next.
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
+        case .everything:
+            // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
+            if boardSheet == nil {
+                boardTrail = []
+                boardSheet = .everything
+            }
+            return scanEverything()
         }
     }
 

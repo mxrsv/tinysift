@@ -1,0 +1,236 @@
+name: Release TinySift app
+# Builds, signs, notarizes and publishes the app on GitHub's Macs with scripts/release-app.sh, the script a release from the
+# maintainer's Mac uses. Manual only, on main only. Setup, secrets and how to start it: docs/operations/release.md#release-on-github.
+# `publish` waits for the maintainer's approval: the `release-publish` environment names them as required reviewer, and GitHub hands
+# that job its secrets only after the approval. Nothing here restores a cache, which other workflow runs can write.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 0.18.0
+        type: string
+        required: true
+      notes:
+        description: Release notes in Markdown, items 1 to 4 of the release guide (easier with `gh workflow run -F notes=@notes.md`)
+        type: string
+        required: true
+permissions: {}
+env:
+  # The same Rust as ci.yml, which checked the commit (scripts/test-release-safety.py compares them).
+  RUST_TOOLCHAIN: "1.99.0"
+  # The Xcode the releases from the maintainer's Mac were built with: the SDK decides how macOS draws the app.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  # Everything that can refuse a release without a Mac or a secret.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Refuse any branch but main
+        env:
+          REF: ${{ github.ref }}
+        run: '[ "$REF" = refs/heads/main ] || { echo "::error::Start the release on main, not on $REF."; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version and notes
+        env:
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version must look like 0.18.0."; exit 1; }
+          [ -n "${NOTES//[[:space:]]/}" ] || { echo "::error::The release notes are empty."; exit 1; }
+          case "$NOTES" in *"<"*) echo "::error::The release notes still hold a <placeholder>."; exit 1 ;; esac
+      - name: Check the environments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release-policy.py environments
+      # Without both, release-app.sh would run the checks itself, for half an hour on the Mac that holds the certificate.
+      - name: Require a green full CI run on main for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release-policy.py core-ci "$GITHUB_SHA"
+          python3 scripts/release-policy.py app-ci . "$GITHUB_SHA"
+
+  build:
+    needs: check
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: release-signing
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.collect.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: x86_64-apple-darwin
+      - run: cargo install cargo-about --locked --version 0.9.3 --features cli
+      - name: Import the signing certificate and notary key
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+        run: |
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY_P8; do
+            [ -n "${!name}" ] || { echo "::error::Secret $name is missing from the release-signing environment."; exit 1; }
+          done
+          umask 077
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Lets codesign use the key with no window asking for permission, which nobody could answer here.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-identity -v -p codesigning "$keychain" | grep -q '"Developer ID Application:' ||
+            { echo "::error::DEVELOPER_ID_P12 holds no valid Developer ID Application identity."; exit 1; }
+      - name: Build, sign and notarize
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+          TINY_RELEASE_COMMIT: ${{ github.sha }}
+          TINY_LIVE_FEED: "1"
+          TINY_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          TINY_NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          export TINY_NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+          mkdir -p "$HOME/.tinysift-release/$VERSION"
+          printf '%s\n' "$NOTES" > "$HOME/.tinysift-release/$VERSION/notes.md"
+          scripts/release-app.sh prepare "$VERSION"
+      - name: Remove the certificate and notary key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
+      - name: Collect the release and show it for approval
+        id: collect
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          work="$HOME/.tinysift-release/$VERSION"
+          mkdir -p "$RUNNER_TEMP/release"
+          cp "$work/TinySift-$VERSION.dmg" "$work/commit" "$work/notes.md" "$RUNNER_TEMP/release/"
+          sha="$(shasum -a 256 "$RUNNER_TEMP/release/TinySift-$VERSION.dmg" | cut -d' ' -f1)"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          {
+            printf '## TinySift %s is ready to publish\n\n' "$VERSION"
+            printf 'Commit `%s`, SHA-256 `%s`. The signed DMG is in this run'"'"'s `release` artifact.\n\n' "$GITHUB_SHA" "$sha"
+            printf 'Approving `publish` puts it on GitHub Releases, the update feed, the website and Homebrew.\n\n### Release notes\n\n'
+            cat "$work/notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Public, like every artifact of a public repository: anyone signed in to GitHub can download the DMG before the approval.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          # A run waits at most 30 days for its approval.
+          overwrite: true
+          retention-days: 30
+      # What a crash report of this build needs to be read, kept as long as GitHub allows, and the log of a failed build.
+      - name: Collect the debug symbols and log
+        if: always()
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          work="$HOME/.tinysift-release/$VERSION"
+          mkdir -p "$RUNNER_TEMP/symbols"
+          [ ! -f "$work/build.log" ] || cp "$work/build.log" "$RUNNER_TEMP/symbols/"
+          for processor in arm64 x86_64; do
+            symbols="$work/src/macos/.build/symbols/$processor"
+            if [ -d "$symbols" ]; then ditto "$symbols" "$RUNNER_TEMP/symbols/$processor"
+            else echo "::warning::No debug symbols for $processor: crash reports from those Macs cannot be read."; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: symbols-and-log
+          path: ${{ runner.temp }}/symbols
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 90
+
+  # Waits for the maintainer. A failed run is safe to start again with "Re-run failed jobs" and a second approval: the script finds
+  # what is already published and does the rest.
+  publish:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 45
+    environment:
+      name: release-publish
+      url: https://github.com/mxrsv/tinysift/releases/tag/app-v${{ inputs.version }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The website's repository, whose update feed and changelog the script commits and pushes. The token stays in this checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mxrsv/tinycore
+          token: ${{ secrets.RELEASE_TOKEN }}
+          path: website
+          fetch-depth: 0
+      - name: Fetch the DMG this run built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          work="$HOME/.tinysift-release/$VERSION"
+          mkdir -p "$work"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release -D "$work"
+          echo "$SHA256  $work/TinySift-$VERSION.dmg" | shasum -a 256 -c -
+      # Before anything is public: a token that misses one repository would stop the release halfway. An unreferenced blob needs the
+      # same permission as the release, the feed push and the cask update, and changes nothing.
+      - name: Check the token can write to all three repositories
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          for repo in mxrsv/tinysift mxrsv/tinycore mxrsv/homebrew-tap; do
+            gh api -X POST "repos/$repo/git/blobs" -f content=release -f encoding=utf-8 > /dev/null ||
+              { echo "::error::RELEASE_TOKEN cannot write to $repo (Contents: read and write)."; exit 1; }
+          done
+      - name: Publish
+        env:
+          # The maintainer's own token: only a repository admin may create an app-v* tag, and the job's token reaches no other repository.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TINY_SITE_PATH: ${{ github.workspace }}/website/site
+          VERSION: ${{ inputs.version }}
+        run: |
+          [ -n "$SPARKLE_PRIVATE_KEY" ] || { echo "::error::Secret SPARKLE_PRIVATE_KEY is missing from the release-publish environment."; exit 1; }
+          export TINY_SPARKLE_KEY_FILE="$RUNNER_TEMP/sparkle-key"
+          trap 'rm -f "$TINY_SPARKLE_KEY_FILE"' EXIT
+          (umask 077; printf '%s' "$SPARKLE_PRIVATE_KEY" > "$TINY_SPARKLE_KEY_FILE")
+          unset SPARKLE_PRIVATE_KEY
+          # The website deploys commits of its owner: sign the feed commit as the last one was.
+          identity() { git -C "$TINY_SITE_PATH" log -1 --format="$1" -- public/updates/appcast.xml; }
+          GIT_AUTHOR_NAME="$(identity %an)"; GIT_AUTHOR_EMAIL="$(identity %ae)"
+          export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          scripts/release-app.sh publish "$VERSION" --dry-run
+          scripts/release-app.sh publish "$VERSION"

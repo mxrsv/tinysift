@@ -45,7 +45,7 @@ enum DeleteForGood {
         let after = preview.deletingForGood(Set(ids))
         let split = HeroFigures.CleanSplit(after, categories: clean.categories)
         let models = CleanModelNames.confirmationLine(after.items.map { (categoryID: $0.categoryId, path: $0.path) })
-        let words = CleanCardsConfirmation.copy(CleanCopy.confirmation(after, split: split, byHand: CleanCopy.installedAgain(clean.previewCategoryIDs), models: models),
+        let words = CleanCardsConfirmation.copy(CleanCopy.confirmation(after, split: split, byHand: clean.previewInstalledAgain, models: models),
                                                 scope: scope.taking(items: after.items.count, split: split))
         let candidates = Dictionary(clean.categories.flatMap(\.candidates).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let limits = CleanSizeUncertainty(ids.compactMap { candidates[$0] })

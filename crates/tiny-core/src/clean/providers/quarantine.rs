@@ -2,9 +2,9 @@ use super::home;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "quarantine";
 const LABEL: &str = "Gatekeeper quarantine events";
@@ -45,9 +45,6 @@ impl CleanProvider for Quarantine {
             LABEL,
             RiskLevel::Review,
         ))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

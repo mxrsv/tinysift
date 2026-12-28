@@ -9,8 +9,6 @@ import TinyEngine
     private static let mb: UInt64 = 1_000_000
 
     static func run() async throws {
-        KeptListsSwitch.override = true
-        defer { KeptListsSwitch.override = nil }
         try await everyToolsListComesBackAfterARelaunch()
         try await theKeptRowsStandWhileAScanRunsAndAfterItStopsOrFails()
         try await aStoppedFirstScanOfTheOtherToolsKeepsTheirLists()
@@ -22,11 +20,12 @@ import TinyEngine
         try aProjectsRowCountsTheWorktreesItsFigureDoes()
         try theLargest500RowsStayInTheirOrder()
         try onlyAPathThatIsGoneIsLeftOut()
-        try await switchedOffItKeepsNothingAndDeletesWhatWasKept()
-        print("PASS: 12 kept list checks (a project's row counts its worktrees that are not locked, a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
+        try await aFigureWithNoListIsForgottenByAFailedScan()
+        try await aLargeFilesRowNamesTheDayItsFileChanged()
+        print("PASS: 13 kept list checks (a project's row counts its worktrees that are not locked, a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
               + "scan and after a stop or a failure, a new scan replaces them and an empty one drops them, a stale, damaged or foreign file is "
               + "deleted, Reset deletes all and a later tick writes none back, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
-              + "off keeps nothing)")
+              + "a figure with no list is forgotten by a failed scan, a Large Files row names the day its file changed)")
     }
 
     // MARK: Fixtures
@@ -67,7 +66,7 @@ import TinyEngine
                 T.category("node-modules", risk: .review, candidates: [T.candidate("s-node", risk: .review, size: 900 * KeptListTests.mb, path: "/Users/alice/Code/shop/node_modules")]),
             ])
             let output = FfiProjectOutput(candidateId: "s-node", path: "/Users/alice/Code/shop/node_modules", kind: "node_modules",
-                                          sizeBytes: 900 * KeptListTests.mb, keptReason: nil, inUseBy: nil)
+                                          sizeBytes: 900 * KeptListTests.mb, keptReason: nil, inUseBy: "node")
             await clean.useProjects([FfiProject(root: "/Users/alice/Code/shop", name: "shop", gitRoot: "/Users/alice/Code/shop", outputs: [output],
                                                 totalBytes: output.sizeBytes, lastActivityAt: nil, activitySource: .commit, sleeping: true,
                                                 activityProven: true, linkedWorktree: false)])
@@ -119,6 +118,9 @@ import TinyEngine
                   "under the sheet's headings, a ceiling still marked: \(files.rows)")
         try check(KeptList.size(files.rows[1]).hasPrefix("up to"), "and written so: \(KeptList.size(files.rows[1]))")
         try check(second.keptLists[Screen.projects.rawValue]?.rows.first?.path == "/Users/alice/Code/shop", "a project's row is its folder")
+        try check(first.projects.rows.first?.detail.contains("in use by node") == true
+                  && second.keptLists[Screen.projects.rawValue]?.rows.first?.reason?.contains("in use") == false,
+                  "what a process held during the scan is not kept as if it still were")
         let callsAfter = await rig.largeFiles.calls, comparedAfter = await rig.duplicates.calls, scansAfter = await rig.browsers.scans
         try check(callsAfter == calls && comparedAfter == compared && scansAfter == scans, "a kept list asks no engine for anything")
         try check(second.largeFiles.phase == .idle && second.duplicates.phase == .notScanned && second.projects.ticked.isEmpty,
@@ -310,7 +312,7 @@ import TinyEngine
                                       bytes: bytes, locked: locked, unmeasurable: false, ticked: false)
         }
         func project(_ name: String, _ bytes: UInt64, _ worktrees: [ProjectsModel.WorktreeRow]) -> ProjectsModel.Row {
-            ProjectsModel.Row(id: "/c/\(name)", name: name, detail: "~/c/\(name)", when: "", mark: .sleeping, kinds: "", bytes: bytes, tickedBytes: 0,
+            ProjectsModel.Row(id: "/c/\(name)", name: name, detail: "~/c/\(name)", keptDetail: "~/c/\(name)", when: "", mark: .sleeping, kinds: "", bytes: bytes, tickedBytes: 0,
                               tick: .off, candidateIDs: [], worktrees: worktrees, sleeping: true)
         }
         let rows = KeptList.rows(of: [
@@ -361,28 +363,49 @@ import TinyEngine
         try check(shown.map(\.id) == [0, 1, 3, 9], "its row is left out, one with no path stays: \(shown.map(\.id))")
     }
 
-    /// AC9: off, no list is kept or shown, a failed scan forgets the figure as before, and what an earlier build kept is deleted.
-    private static func switchedOffItKeepsNothingAndDeletesWhatWasKept() async throws {
+    /// A figure with no list behind it, as an update from an app that kept none has: the sheet has nothing to show, and a failed scan forgets
+    /// the figure, while one that failed over this session's own list gives that list back (D289).
+    private static func aFigureWithNoListIsForgottenByAFailedScan() async throws {
         let rig = Rig()
         defer { rig.end() }
         await rig.useEverything()
-        await rig.scanEverything(rig.launch())
-        KeptListsSwitch.override = false
-        defer { KeptListsSwitch.override = true }
         let state = rig.launch()
-        for screen in AppState.foundScreens {
-            try check(state.keptList(screen, now: rig.clock.date) == nil && !exists(rig.store.file(screen)), "\(screen.rawValue): no list, no file")
-        }
         await rig.scanEverything(state)
-        try check(state.keptLists.isEmpty && !exists(rig.store.file(.largeFiles)), "a scan keeps none")
+        rig.store.remove(.largeFiles)
         await rig.largeFiles.failScan(FfiError.Cancelled)
         await state.largeFiles.scan()?.value
         state.recordFound()
         try check(state.foundTotals[Screen.largeFiles.rawValue] != nil, "a stopped scan gives this session's list back with its figure (D289)")
+        rig.store.remove(.largeFiles)
         let next = rig.launch()
+        try check(next.foundTotals[Screen.largeFiles.rawValue] != nil && next.keptList(.largeFiles, now: rig.clock.date) == nil, "a figure, no list")
         await next.largeFiles.scan()?.value
         next.recordFound()
-        try check(next.foundTotals[Screen.largeFiles.rawValue] == nil, "and with no list to give back it forgets the figure")
-        try check(!AppSettings.resetCopy(namesLook: false).message.contains("lists kept"), "Reset names no lists")
+        try check(next.foundTotals[Screen.largeFiles.rawValue] == nil, "with no list to give back it forgets the figure")
+    }
+
+    /// Core's age counts from the scan: a kept row names the day, so a list read days later never says a file changed today.
+    private static func aLargeFilesRowNamesTheDayItsFileChanged() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        await rig.useEverything()
+        let changed = Int64(rig.clock.date.timeIntervalSince1970) - 3_600
+        let day = Date(timeIntervalSince1970: TimeInterval(changed)).formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits))
+        var film = file("film.mov", "only_copy", 2_000)
+        film.reason = "Video from example.com · changed today"
+        film.lastChanged = changed
+        await rig.largeFiles.use([film])
+        let state = rig.launch()
+        await rig.scanEverything(state)
+        let row = try require(rig.launch().keptList(.largeFiles, now: rig.clock.date)?.rows.first, "the kept row")
+        try check(row.reason == "Video from example.com · changed \(day)", "the day, not today: \(String(describing: row.reason))")
+        for reason in ["AI model · changed 1 day ago", "Video · changed 40 days ago"] {
+            let lead = reason.components(separatedBy: " · ")[0]
+            try check(KeptList.lasting(reason, changed: changed) == "\(lead) · changed \(day)", reason)
+            try check(KeptList.lasting(reason, changed: nil) == reason, "with no date known the sentence stays")
+        }
+        for reason in ["Video in project web-film · git has no copy", "Archive · not changed for 120 days", "Frees nothing: UTM uses the same 8 GB"] {
+            try check(KeptList.lasting(reason, changed: changed) == reason, "a sentence with no age from the scan stays: \(reason)")
+        }
     }
 }

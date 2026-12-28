@@ -26,9 +26,11 @@ import TinyEngine
         try await payoffIsRetainedUntilDone()
         try await aFolderFoundByNameIsThePersonsChoice()
         try await theSwitchDecidesWhetherNamesAreSearched()
+        try await aHomebrewAppIsReviewedLikeAnyOther()
+        try await homebrewIsTriedAgainAlone()
         try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
-            "PASS: 20 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, the switch, loading arc lists what core lists)"
+            "PASS: 22 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, the switch, Homebrew apps by their switch, Homebrew tried again alone, loading arc lists what core lists)"
         )
     }
 
@@ -354,8 +356,6 @@ import TinyEngine
         try check(UninstallCopy.lastUsed(days: nil, running: false) == "Not recorded", "no record is not 'never opened'")
         try check(UninstallCopy.lastUsed(days: 0, running: false) == "Today" && UninstallCopy.lastUsed(days: 400, running: true) == "Now",
                   "last used")
-        let brew = UninstallCopy.blocked("looks like a Homebrew cask — use `brew uninstall --cask x` (or pass --force)")
-        try check(!brew.contains("--force") && brew.contains("Homebrew"), "no CLI flags in the window")
         try check(ActionCopy.describe(FfiError.UninstallRefused(refusal: .executableUnknown)).contains("process name"),
                   "the shared error copy covers uninstall refusals")
         try check(UninstallCopy.ownershipReason("is a symbolic link").hasPrefix("It is a symbolic link"), "core reasons read as sentences")
@@ -512,6 +512,61 @@ import TinyEngine
         }
     }
 
+    /// D321. A cask core refuses by its name for `sift` opens its review here, unless only Terminal removes it.
+    private static func aHomebrewAppIsReviewedLikeAnyOther() async throws {
+        let reason = "looks like a Homebrew cask — use `brew uninstall --cask x` (or pass --force)"
+        func app(_ id: String, _ refusal: FfiHomebrewRefusal?, blocked: String?) -> FfiInstalledApp {
+            FfiInstalledApp(appId: id, name: id, bundleId: nil, path: "/Applications/\(id).app", sizeBytes: 1, lastUsedDays: nil, blockedReason: blocked,
+                            homebrew: FfiHomebrewCask(token: id, command: "brew uninstall --cask \(id)", refusal: refusal))
+        }
+        let (state, engine, _, cleanup) = make()
+        defer { cleanup() }
+        await engine.useApps([app("cask", nil, blocked: reason), app("pkg", .needsPassword, blocked: nil), app("own", nil, blocked: "system app (own) — refuse")])
+        await state.list()?.value
+        func listed(_ id: String) throws -> FfiInstalledApp {
+            guard let app = state.apps.first(where: { $0.appId == id }) else { throw failure("\(id) is listed") }
+            return app
+        }
+        let cask = try listed("cask"), pkg = try listed("pkg"), own = try listed("own")
+        try check(cask.blockedReason == nil && cask.homebrew != nil, "the name alone refuses nothing")
+        try check(state.openReview(pkg) == nil && state.openReview(own) == nil, "only Terminal removes one, nothing the other")
+        await state.openReview(cask)?.value
+        let asked = await engine.askedHomebrew
+        try check(state.isOpen && asked == [true], "core is asked about Homebrew")
+    }
+
+    /// D321. The app is in the Trash and Homebrew failed: the result says so, Try Again runs Homebrew alone, and the line is then a plain one.
+    private static func homebrewIsTriedAgainAlone() async throws {
+        func removal(_ outcome: FfiHomebrewOutcome) -> FfiHomebrewRemoval {
+            FfiHomebrewRemoval(token: "discord", outcome: outcome)
+        }
+        let (state, engine, _, cleanup) = await opened()
+        defer { cleanup() }
+        var first = report([("app", .movedToTrash)], stopped: nil)
+        first.homebrew = removal(.stillListed(detail: "Error: it broke"))
+        await engine.useReport(first)
+        await engine.useRetries([removal(.appPresent), removal(.removed)])
+        await execute(state)
+        try check(state.retryHomebrew() == nil, "nothing runs while the review is still up")
+        state.close()
+        state.trashEmptiedHere()
+        try check(state.payoff != nil && state.homebrew == first.homebrew, "emptying the Trash does not end a result Homebrew still holds open")
+        await state.retryHomebrew()?.value
+        try check(state.homebrew?.outcome == .appPresent, "the retry's own answer shows")
+        await state.retryHomebrew()?.value
+        try check(state.homebrew?.outcome == .removed && !state.retryingHomebrew && !state.actions.isRunning, "then Homebrew has forgotten it")
+        try check(state.retryHomebrew() == nil, "and there is nothing left to try")
+        let calls = await engine.calls, marked = await engine.markersDuringExecute
+        try check(calls.filter { $0 == "execute" }.count == 1 && calls.filter { $0 == "retryHomebrew" }.count == 2, "the move ran once")
+        try check(marked.last == UninstallCopy.homebrewSummary("Discord"), "the retry leaves an in-flight marker")
+        state.dismissPayoff()
+        try check(state.homebrew == nil, "the record goes with the result")
+        try check(UninstallCopy.homebrewLeft(.removed, app: "X", emptied: false) == nil
+                  && UninstallCopy.homebrewSaid(.stillListed(detail: "Error: it broke")).contains("it broke"), "the report carries Homebrew's words")
+        let left = UninstallCopy.homebrewLeft(.stillListed(detail: ""), app: "X", emptied: true)
+        try check(left?.text.contains("in the Trash") == false, "an emptied Trash no longer holds the app")
+    }
+
     // MARK: Fixtures
 
     static func make(now: @escaping () -> Date = Date.init) -> (UninstallState, FakeUninstallEngine, InFlightMarker, () -> Void) {
@@ -592,8 +647,10 @@ import TinyEngine
 /// Scripted uninstall engine; it never touches the filesystem.
 actor FakeUninstallEngine: UninstallEngine {
     private(set) var calls: [String] = []
-    /// `byName` of each preview asked for.
+    /// `byName` and `homebrew` of each preview asked for.
     private(set) var askedByName: [Bool] = []
+    private(set) var askedHomebrew: [Bool] = []
+    private var retries: [FfiHomebrewRemoval] = []
     private(set) var executions: [(preview: String, items: [String])] = []
     private(set) var markersDuringExecute: [String] = []
     private(set) var lastToken: CancellationToken?
@@ -627,6 +684,7 @@ actor FakeUninstallEngine: UninstallEngine {
     func panicExecute() { panics = true }
     func usePreview(_ preview: FfiUninstallPreview) { nextPreview = preview }
     func useReport(_ report: FfiUninstallReport) { nextReport = report }
+    func useRetries(_ answers: [FfiHomebrewRemoval]) { retries = answers }
     func holdExecute() { holdingExecute = true }
     func holdPreview() { holdingPreview = true }
     func holdList() { holdingList = true }
@@ -654,9 +712,10 @@ actor FakeUninstallEngine: UninstallEngine {
                                 sizeBytes: 10, lastUsedDays: 2, blockedReason: "system app (com.apple.Safari) — refuse")]
     }
 
-    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview {
         calls.append("preview")
         askedByName.append(byName)
+        askedHomebrew.append(homebrew)
         let failure = previewError, answer = nextPreview
         if holdingPreview { await withCheckedContinuation { heldPreview = $0 } }
         if let failure { throw failure }
@@ -674,5 +733,12 @@ actor FakeUninstallEngine: UninstallEngine {
         progress.onProgress(progress: FfiProgress(operation: "uninstall", completed: 1, total: UInt64(itemIds.count), message: "fixture"))
         if holdingExecute { return await withCheckedContinuation { heldExecute = $0 } }
         return nextReport
+    }
+
+    func uninstallRetryHomebrew() async throws -> FfiHomebrewRemoval {
+        calls.append("retryHomebrew")
+        markersDuringExecute.append(contentsOf: marker.pending.map(\.summary))
+        guard !retries.isEmpty else { throw FfiError.PreviewInvalid(detail: "nothing to try again") }
+        return retries.removeFirst()
     }
 }

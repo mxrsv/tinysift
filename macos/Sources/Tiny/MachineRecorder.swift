@@ -54,6 +54,8 @@ final class MachineRecorder {
     @ObservationIgnored private var ticks = 0
     /// Told after each reading that landed: the alerts look at it then (AL6), so they need no timer of their own.
     @ObservationIgnored var onSample: @MainActor () -> Void = {}
+    /// Told each disk reading of the recorder's own that it kept, so the window shows it too. A reading it adopted came from the window.
+    @ObservationIgnored var onDisk: @MainActor (FfiDiskCapacity?) -> Void = { _ in }
     /// The first read after waking is thrown away: it averages the whole sleep.
     @ObservationIgnored private var discardNext = false
     /// One whole-machine call made by the menu bar's source, with the time it covers: since the previous call from anyone, because core
@@ -74,6 +76,7 @@ final class MachineRecorder {
     @ObservationIgnored private var latestRead: (usage: FfiSystemUsage, at: Date)?
     @ObservationIgnored private var cachedHistory: (revision: UInt64, history: LookHistory)?
     @ObservationIgnored private var cachedCPULane: (revision: UInt64, range: LookRange, line: LookLine, span: TimeInterval)?
+    @ObservationIgnored private var cachedNetworkLane: (revision: UInt64, line: LookLine)?
     @ObservationIgnored private var cachedMemoryLane: (revision: UInt64, range: LookRange, totalBytes: UInt64, line: LookLine, span: TimeInterval)?
     /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
@@ -139,6 +142,18 @@ final class MachineRecorder {
         let line = LookOverviewModel.cpuLine(history, span: span)
         cachedCPULane = (revision, range, line, span)
         return (line, span)
+    }
+
+    /// Cached download line of the last hour, for the board's Network tile; recomputed only when history advances.
+    func networkLane() -> LookLine {
+        let revision = historyRevision
+        if let cached = cachedNetworkLane, cached.revision == revision { return cached.line }
+        let history = lookHistory()
+        let span = history.drawnSpan(for: .hour, of: .download)
+        let runs = history.runs(last: span, of: .download)
+        let line = LookLine(runs: runs, span: span, newest: history.newest, ceiling: LookLine.networkCeiling(runs))
+        cachedNetworkLane = (revision, line)
+        return line
     }
 
     /// Cached Memory lane line and drawn span, recomputed only when history, range, or total RAM changes.
@@ -240,7 +255,10 @@ final class MachineRecorder {
             let adopted = adoptedDisks
             let reading = await engine.diskCapacity()
             // A reading adopted meanwhile may follow a clean that this one began before: it stays.
-            if adopted == adoptedDisks { disk = reading }
+            if adopted == adoptedDisks {
+                disk = reading
+                onDisk(reading)
+            }
         }
         // A sleep that began during the read makes this reading average the sleep too.
         guard !asleep else { return }

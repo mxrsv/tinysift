@@ -54,6 +54,8 @@ struct LookSegmented<ID: Hashable>: View {
         var spinning = false
         /// What VoiceOver says for the step when the title and count do not say it.
         var spoken: String?
+        /// Something behind the step wants a look: a small orange dot after its title, which moves nothing.
+        var attention = false
     }
 
     let items: [Item]
@@ -80,6 +82,12 @@ struct LookSegmented<ID: Hashable>: View {
                 HStack(spacing: Theme.Space.s1) {
                     if item.spinning { ProgressView().controlSize(.mini) }
                     Text(item.title).font(.scaled(font, .value))
+                        .overlay(alignment: .trailing) {
+                            if item.attention {
+                                Circle().fill(Theme.Look.Board.warning).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+                                    .offset(x: BoardLayout.captionDot + Theme.Space.s1)
+                            }
+                        }
                     if let count = item.count {
                         Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? Theme.Look.pickedCount : Theme.Look.ink3)
                     }
@@ -383,12 +391,14 @@ struct LookTickBox: View {
     var round = false
     /// The Review modal's smaller box (RM7).
     var compact = false
+    /// A box in a board sheet's rows (`BoardLayout.sheetTick`); nil takes the app's own size.
+    var size: CGFloat?
 
     var body: some View {
         if round { face(Circle()) } else { face(RoundedRectangle(cornerRadius: Theme.Radius.small)) }
     }
 
-    private var side: CGFloat { compact ? Theme.LookSize.modalTick : Self.side }
+    private var side: CGFloat { size ?? (compact ? Theme.LookSize.modalTick : Self.side) }
 
     private func face(_ shape: some InsettableShape) -> some View {
         ZStack {

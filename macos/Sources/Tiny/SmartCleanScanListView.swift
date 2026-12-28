@@ -14,15 +14,15 @@ struct SmartCleanScanListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: BoardLayout.gap) {
+            VStack(alignment: .leading, spacing: Theme.Space.s2) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     if let figure = list.figure {
-                        Text(figure).font(Theme.number(.hero)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                        Text(figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                             .accessibilityLabel(CleanSizeMark.spoken(written: figure))
                         quiet(SmartCleanScanList.foundSoFar)
                     } else {
                         // The figure's height, so the list does not move when the first one comes.
-                        Text(verbatim: "0").font(Theme.number(.hero)).hidden().frame(width: 0)
+                        Text(verbatim: "0").font(Theme.number(.figure)).hidden().frame(width: 0)
                         quiet(SmartCleanScanList.nothingYet)
                     }
                 }
@@ -34,7 +34,7 @@ struct SmartCleanScanListView: View {
             VStack(spacing: 0) {
                 ForEach(list.rows) { row in SmartCleanScanRow(row: row).id(row.id) }
             }
-            .padding(.top, Theme.Space.s3)
+            .padding(.top, Theme.Space.s2)
         }
     }
 
@@ -45,7 +45,7 @@ struct SmartCleanScanListView: View {
     }
 
     private func quiet(_ text: String) -> some View {
-        Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
     }
 }
 
@@ -77,11 +77,11 @@ private struct SmartCleanScanRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            mark.frame(width: LookTickBox.side, height: LookTickBox.side)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            mark.frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
             Image(systemName: row.symbol).font(.icon(.small)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            Text(row.name).font(.scaled(.label, waits ? .text : .value))
+            Text(row.name).font(.scaled(.body, waits ? .text : .value))
                 .foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1)
             Spacer(minLength: Theme.Space.s3)
             if let words = row.words {
@@ -113,14 +113,14 @@ private struct SmartCleanScanRow: View {
 }
 
 /// The turning mark of what is being checked now; under Reduce Motion a still quarter ring.
-private struct SmartCleanScanSpinner: View {
+struct SmartCleanScanSpinner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if reduceMotion {
             SmartCleanScanRing(share: 0.25)
         } else {
-            ProgressView().progressViewStyle(.circular).controlSize(.small)
+            ProgressView().progressViewStyle(.circular).controlSize(.mini)
         }
     }
 }
@@ -147,15 +147,15 @@ struct SmartCleanRescanLine: View {
     let share: Double
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            SmartCleanScanSpinner().frame(width: LookTickBox.side, height: LookTickBox.side)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            SmartCleanScanSpinner().frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
             VStack(alignment: .leading, spacing: Theme.Space.s2) {
                 SmartCleanScanWords(lead: ([SmartCleanScanList.scanningAgain, line.place].compactMap { $0 }).joined(separator: " · "), count: line.count)
                 BoardBar(share: share)
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetRow)
+        .padding(.vertical, Theme.Space.s2)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
         .accessibilityElement(children: .combine)

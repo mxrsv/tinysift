@@ -1,4 +1,5 @@
 use crate::{
+    clean::freed_size::{sharing_of, Sharing},
     error::{Error, Result},
     progress::{report, ProgressCallback},
 };
@@ -33,7 +34,7 @@ const DATA_VOLUME: &str = "/System/Volumes/Data";
 /// allocated, not the length: a sparse disk image or a file not downloaded
 /// yet counts what it holds), and always covers the whole subtree that could
 /// be read, including children that are not retained in `children`. Blocks
-/// that clones share are counted once per file.
+/// that APFS clones share count once per scan (see [`Shared::file_bytes`]).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpaceNode {
@@ -94,8 +95,9 @@ pub fn validate_path(path: &Path) -> Result<()> {
 
 /// Scans `root` into a depth-limited size tree. Stops early once `cancel` is set.
 ///
-/// A regular file with several hard links counts once per scan. Other volumes are not entered
-/// (see [`is_other_volume`]).
+/// A regular file with several hard links counts once per scan, and so do the blocks a family of
+/// APFS clones shares: the first member met takes them, the others are listed at 0. Other volumes
+/// are not entered (see [`is_other_volume`]).
 pub fn scan(
     root: &Path,
     cancel: Option<&AtomicBool>,
@@ -104,13 +106,26 @@ pub fn scan(
     scan_with(root, cancel, progress, MAX_DEPTH, WALK_THREADS)
 }
 
-/// Runs the scan on its own `threads`-wide pool, so it never occupies Rayon's global pool.
+/// `scan` with its limits as arguments.
 fn scan_with(
     root: &Path,
     cancel: Option<&AtomicBool>,
     progress: ProgressCallback<'_>,
     max_depth: usize,
     threads: usize,
+) -> Result<SpaceReport> {
+    scan_sharing(root, cancel, progress, max_depth, threads, sharing_of)
+}
+
+/// Runs the scan on its own `threads`-wide pool, so it never occupies Rayon's global pool.
+/// `sharing` tells how a file's blocks are shared; tests replace it.
+fn scan_sharing(
+    root: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+    max_depth: usize,
+    threads: usize,
+    sharing: fn(&Path) -> Sharing,
 ) -> Result<SpaceReport> {
     validate_path(root)?;
     let root_meta = fs::symlink_metadata(root)?;
@@ -119,10 +134,13 @@ fn scan_with(
     }
     let counter = AtomicU64::new(0);
     let links = Mutex::new(HashSet::new());
+    let families = Mutex::new(HashSet::new());
     let shared = Shared {
         counter: &counter,
         cancel,
         links: &links,
+        families: &families,
+        sharing,
         root,
         root_dev: device(&root_meta),
         max_depth,
@@ -229,9 +247,38 @@ struct Shared<'a> {
     cancel: Option<&'a AtomicBool>,
     /// `(dev, ino)` of multi-link files already counted in this scan.
     links: &'a Mutex<HashSet<(u64, u64)>>,
+    /// `(dev, clone ID)` of APFS clone families whose blocks are already counted in this scan.
+    families: &'a Mutex<HashSet<(u64, u64)>>,
+    sharing: fn(&Path) -> Sharing,
     root: &'a Path,
     root_dev: u64,
     max_depth: usize,
+}
+
+impl Shared<'_> {
+    /// The bytes the file at `path` adds to this scan, by the rule the disk breakdown uses: a full
+    /// clone counts its blocks for the first member of its family met and 0 for the rest, a partly
+    /// shared file counts what is its own, and anything else its allocated blocks. A family with
+    /// members outside the scan still counts here, because this folder does hold those blocks.
+    fn file_bytes(&self, path: &Path, meta: &fs::Metadata) -> u64 {
+        let allocated = allocated(meta);
+        if allocated == 0 {
+            // Nothing to share, so the volume need not be asked.
+            return 0;
+        }
+        match (self.sharing)(path) {
+            Sharing::Clone { id, .. } => {
+                let mut seen = self.families.lock().unwrap_or_else(|e| e.into_inner());
+                if seen.insert((device(meta), id)) {
+                    allocated
+                } else {
+                    0
+                }
+            }
+            Sharing::Partial { private } => private.min(allocated),
+            Sharing::Unshared | Sharing::Unknown => allocated,
+        }
+    }
 }
 
 /// Walks one subtree and tallies what it met; the tallies of parallel subtrees are merged in order.
@@ -334,7 +381,7 @@ impl<'a> Walker<'a> {
             }
             self.shared.counter.fetch_add(1, Ordering::Relaxed);
             return Visit::Summary(Summary {
-                bytes: allocated(&meta),
+                bytes: self.shared.file_bytes(path, &meta),
                 unreadable: false,
                 depth_limited: false,
             });
@@ -433,7 +480,7 @@ impl<'a> Walker<'a> {
         }
         let mut node = new_node(path, meta);
         self.shared.counter.fetch_add(1, Ordering::Relaxed);
-        node.bytes = allocated(meta);
+        node.bytes = self.shared.file_bytes(path, meta);
         Visit::Node(node)
     }
 

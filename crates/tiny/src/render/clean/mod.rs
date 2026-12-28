@@ -168,6 +168,19 @@ fn print_exec_report(report: &types::ExecReport) {
             plural(requested, "item")
         );
     }
+    let partly = report.partly_removed.len();
+    if partly > 0 {
+        let freed = report
+            .partly_removed
+            .iter()
+            .fold(0u64, |sum, (_, bytes)| sum.saturating_add(*bytes));
+        println!(
+            "◐ deleted part of {} path{} for good (about {} freed)",
+            partly,
+            if partly == 1 { "" } else { "s" },
+            format_bytes(freed)
+        );
+    }
     if !report.failed.is_empty() {
         println!();
         println!("Failures ({}):", report.failed.len());
@@ -182,7 +195,6 @@ fn print_exec_report(report: &types::ExecReport) {
             app, app
         );
     }
-    let _ = format_bytes; // keep import warning quiet for now
 }
 
 fn require_complete(report: &types::ExecReport) -> Result<()> {

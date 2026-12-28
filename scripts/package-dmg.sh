@@ -1,6 +1,7 @@
 #!/bin/bash
 # Packages the signed distribution app into a DMG. Run build-native-app.sh --distribution first.
-# Notarizes and staples when the notarytool keychain profile named by TINY_NOTARY_PROFILE exists.
+# Notarizes and staples with the App Store Connect API key in TINY_NOTARY_KEY_FILE (with TINY_NOTARY_KEY_ID and
+# TINY_NOTARY_ISSUER_ID), else with the notarytool keychain profile named by TINY_NOTARY_PROFILE.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/macos/.build/TinySift.app"
@@ -49,11 +50,15 @@ done
 } >> "$NOTICES"
 hdiutil create -volname "TinySift" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG" >/dev/null
 codesign --force --sign "$TINY_SIGN_IDENTITY" --timestamp "$DMG"
-if [ -n "${TINY_NOTARY_PROFILE:-}" ]; then
-  xcrun notarytool submit "$DMG" --keychain-profile "$TINY_NOTARY_PROFILE" --wait
+NOTARY_LOGIN=()
+if [ -n "${TINY_NOTARY_KEY_FILE:-}" ]; then
+  NOTARY_LOGIN=(--key "$TINY_NOTARY_KEY_FILE" --key-id "${TINY_NOTARY_KEY_ID:?}" --issuer "${TINY_NOTARY_ISSUER_ID:?}")
+elif [ -n "${TINY_NOTARY_PROFILE:-}" ]; then NOTARY_LOGIN=(--keychain-profile "$TINY_NOTARY_PROFILE"); fi
+if [ "${#NOTARY_LOGIN[@]}" -gt 0 ]; then
+  xcrun notarytool submit "$DMG" "${NOTARY_LOGIN[@]}" --wait
   xcrun stapler staple "$DMG"
   xcrun stapler validate "$DMG"
 else
-  printf 'TINY_NOTARY_PROFILE unset: DMG is signed but NOT notarized.\n' >&2
+  printf 'No notary login: DMG is signed but NOT notarized.\n' >&2
 fi
 printf 'Packaged: %s\n' "$DMG"

@@ -2,8 +2,9 @@
 import Foundation
 import TinyEngine
 
-/// Where an app came from, as far as the app can tell (NL-F42, DS80). Core says when an app is a Homebrew cask or part of macOS (its
-/// `blockedReason`); an App Store app carries Apple's receipt in its bundle. Anything else is unknown, and the card shows no line.
+/// Where an app came from, as far as the app can tell (NL-F42, DS80). Core says when an app is a Homebrew cask (its `homebrew`, or
+/// by name its `blockedReason`) or part of macOS (`blockedReason`); an App Store app carries Apple's receipt in its bundle. Anything else is
+/// unknown, and the card shows no line.
 enum LookAppSource: Equatable, Sendable {
     case homebrew, macOS, appStore
 
@@ -24,7 +25,7 @@ enum LookAppSource: Equatable, Sendable {
     }
 
     static func of(_ app: FfiInstalledApp, bundle: LookBundleFacts) -> LookAppSource? {
-        engine(app.blockedReason) ?? (bundle.appStore ? .appStore : nil)
+        engine(app.blockedReason) ?? (app.homebrew != nil ? .homebrew : bundle.appStore ? .appStore : nil)
     }
 }
 
@@ -89,7 +90,7 @@ struct LookInstalled {
                                 figure: ResourceFormat.fileBytes(app.sizeBytes), share: Double(app.sizeBytes) / Double(largest),
                                 last: .text(UninstallCopy.lastUsed(days: app.lastUsedDays, running: isRunning)), value: Double(app.sizeBytes),
                                 lastValue: Self.lastUsedRank(days: app.lastUsedDays, running: isRunning), running: isRunning,
-                                note: LookAppSource.engine(app.blockedReason) == .homebrew ? Self.homebrewNote : nil)
+                                note: app.homebrew != nil || LookAppSource.engine(app.blockedReason) == .homebrew ? Self.homebrewNote : nil)
         })
         totalBytes = apps.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
         runningCount = apps.filter { running.contains($0.path) }.count

@@ -1,6 +1,35 @@
 import AppKit
 import SwiftUI
 
+/// How large a tile is drawn. Every size here is a tile's own; `large` draws it all a quarter larger, its text, glyphs and marks too, so a
+/// tile keeps its proportions (D311). Only the main window's board is `large`: the menu bar popover, the sheets and the onboarding cards
+/// keep `standard`.
+enum BoardTileSize: Equatable, Sendable {
+    case standard, large
+
+    var scale: CGFloat { self == .large ? 1.25 : 1 }
+    /// Between a value and the line under it.
+    var captionGap: CGFloat { self == .large ? 2 : 0 }
+    /// The steps the line under a value tries, until one fits.
+    var captionSteps: [TypeScale.Step] { self == .large ? [.body, .caption, .micro] : [.micro] }
+    /// The step of words that take two lines there (`Docker isn’t on this Mac`).
+    var wrappedStep: TypeScale.Step { self == .large ? .caption : .micro }
+}
+
+/// One try of a tile's caption in `ViewThatFits`: its words at a step. That view stops the app when two of its children share an id, across
+/// its `ForEach`es too, so every try comes from one list.
+struct BoardCaptionTry: Identifiable, Equatable {
+    let id: Int
+    let words: String
+    let step: TypeScale.Step
+
+    /// Each of `words`, the longest first, at each step before the next words.
+    static func all(_ words: [String?], steps: [TypeScale.Step]) -> [BoardCaptionTry] {
+        words.compactMap { $0 }.flatMap { words in steps.map { (words, $0) } }.enumerated()
+            .map { BoardCaptionTry(id: $0.offset, words: $0.element.0, step: $0.element.1) }
+    }
+}
+
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths (Smart Clean's own is a fifth, D295); the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
 /// padding and gap are the board's exception to Visual axes rule 3: the approved widths depend on them. A logic type: no view.
@@ -81,7 +110,12 @@ enum BoardLayout {
     }
     /// A tile caption's descent (`micro`), from its baseline to the foot of its line: a dot grid stops this far above the tile's inset, so
     /// its last row stands on the caption's baseline rather than in the descenders' room (owner, 2026-12-19).
-    static var captionDescent: CGFloat { -NSFont.systemFont(ofSize: TypeScale.size(.micro)).descender }
+    static func captionDescent(_ size: BoardTileSize) -> CGFloat {
+        let font = size == .large ? NSFont.systemFont(ofSize: TypeScale.size(.body)) : NSFont.systemFont(ofSize: TypeScale.size(.micro))
+        return -font.descender * size.scale
+    }
+    /// Network's line beside its rates.
+    static let line = CGSize(width: 62, height: 36)
     /// The startup disk's dot grid (3x): ten columns of five rows, one dot per 2% of the disk.
     static let dotColumns = 10
     static let dotRows = 5
@@ -103,7 +137,7 @@ enum BoardLayout {
         static let lift: CGFloat = 1.03
         static let dragStart: CGFloat = 4
         static let dash = StrokeStyle(lineWidth: 1, dash: [4, 4])
-        static let trayRoom = Width.four.points + gap + Width.two.points
+        static var trayRoom: CGFloat { stripRoom ?? Width.four.points + gap + Width.two.points }
     }
 
     /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
@@ -150,6 +184,23 @@ enum BoardLayout {
         return tiles.reduce(0) { $0 + $1.points } + CGFloat(tiles.count - 1) * gap + 2 * stripPadding
     }
 
+    /// How much wider a strip's line of tiles may be before the next tile goes under it: four units with the tabs, the widest
+    /// a strip gets there (D310); nil on the one board, whose strips never wrap.
+    static var stripRoom: CGFloat? { BoardTabsSwitch.isOn ? Width.four.points : nil }
+
+    /// Where a strip's tiles stand: `gap` apart on a line, a new line where the next would pass `room` (nil: one line). `size` enlarges it all.
+    static func tileFrames(_ widths: [CGFloat], room: CGFloat?, size: BoardTileSize = .standard) -> [CGRect] {
+        var x: CGFloat = 0, y: CGFloat = 0
+        return widths.map { width in
+            if x > 0, let room, x + width > room {
+                x = 0
+                y += tileHeight + gap
+            }
+            defer { x += width + gap }
+            return CGRect(x: x * size.scale, y: y * size.scale, width: width * size.scale, height: tileHeight * size.scale)
+        }
+    }
+
     /// A strip's height: one tile and its padding.
     static var stripHeight: CGFloat { tileHeight + 2 * stripPadding }
 
@@ -173,15 +224,19 @@ enum BoardLayout {
     static let agentTiles: [Width] = [.two, .two, .one]
     /// CLEAN's for the pages a build lists: Smart Clean, then the tools.
     static func cleanTiles(listed: [AppState.Screen]) -> [Width] {
-        [.wide] + toolScreens.filter(listed.contains).map { toolWidth(for: $0, listed: listed) }
+        [smartCleanWidth] + toolScreens.filter(listed.contains).map { toolWidth(for: $0, listed: listed) }
     }
 
     /// The screens with a scan of their own in display order, and each one's width class: 1x, and Projects 2x where Docker's page is not
     /// listed, so CLEAN fills its row either way (D295).
     static let toolScreens: [AppState.Screen] = [.projects, .largeFiles, .duplicates, .docker, .browsers]
+    /// With the tabs Projects is 2x beside Smart Clean, and Large Files takes Docker's room in TOOLS (D310).
     static func toolWidth(for screen: AppState.Screen, listed: [AppState.Screen]) -> Width {
-        screen == .projects && !listed.contains(.docker) ? .two : .one
+        if BoardTabsSwitch.isOn { return screen == .projects || screen == .largeFiles && !listed.contains(.docker) ? .two : .one }
+        return screen == .projects && !listed.contains(.docker) ? .two : .one
     }
+
+    static var smartCleanWidth: Width { BoardTabsSwitch.isOn ? .two : .wide }
 
     /// APPS's two.
     static let appTiles: [Width] = [.two, .one]
@@ -233,9 +288,10 @@ enum BoardLayout {
     static func valueRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset }
 
     /// A strip's label line: the `caption` step's line height in the label's weight, rounded up.
-    static var labelLine: CGFloat {
+    static var labelLine: CGFloat { labelLine(.standard) }
+    static func labelLine(_ size: BoardTileSize) -> CGFloat {
         let font = NSFont.systemFont(ofSize: TypeScale.size(.caption), weight: .medium)
-        return ceil(font.ascender - font.descender + font.leading)
+        return ceil((font.ascender - font.descender + font.leading) * size.scale)
     }
 
     /// The height of `rows` rows of strips under the top bar, with the board's padding above and below.
@@ -243,6 +299,32 @@ enum BoardLayout {
         let row = labelLine + labelGap + stripHeight
         return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
     }
+
+    /// The tabs' window (D310): one size for all three, holding `rows` strips and the same clear room above and below them.
+    enum Tabs {
+        static let rows = 3
+        static let margin: CGFloat = 40
+        /// A sheet keeps its whole 760 pt and its inset on both sides; the strips, 562.5 pt, stand in the middle.
+        static var width: CGFloat { sheetWidth + 2 * sheetInset }
+        static var height: CGFloat {
+            let scale = BoardTileSize.large.scale
+            let row = labelLine(.large) + (labelGap + stripHeight) * scale
+            return ceil(topBar + 2 * margin + CGFloat(rows) * row + CGFloat(rows - 1) * stripGap * scale)
+        }
+
+        /// A window kept from the one board takes this size once: under the same middle and top edge, whole on its screen.
+        static func frame(from kept: CGRect, in visible: CGRect) -> CGRect {
+            let size = CGSize(width: min(width, visible.width), height: min(height, visible.height))
+            let x = min(max(kept.midX - size.width / 2, visible.minX), visible.maxX - size.width)
+            let y = min(max(kept.maxY - size.height, visible.minY), visible.maxY - size.height)
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
+    }
+
+    /// The board's own tile size: a quarter larger with the tabs (D311).
+    static var boardTileSize: BoardTileSize { BoardTabsSwitch.isOn ? .large : .standard }
+    /// The clear room around the strips, inside the scroll.
+    static var boardPadding: CGFloat { BoardTabsSwitch.isOn ? Tabs.margin : stripGap }
 
     /// `BoardRowLayout`'s arithmetic: where strips of `sizes` go in `width` (nil: as much as they
     /// like), and the row's own size. Stacked strips are centred.
@@ -276,7 +358,8 @@ enum BoardLayout {
     /// The window's default size (D49, D258): the widest row and 40 pt each side, never under the window's own minimum width, by
     /// `windowRows` rows' height. Computed from the geometry, never typed; the user can still resize.
     static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
-        CGSize(width: max(widestRow(listed: listed) + 2 * windowMargin, WindowLayout.minimumWidth), height: height(rows: windowRows))
+        if BoardTabsSwitch.isOn { return CGSize(width: Tabs.width, height: Tabs.height) }
+        return CGSize(width: max(widestRow(listed: listed) + 2 * windowMargin, WindowLayout.minimumWidth), height: height(rows: windowRows))
     }
 
     // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet's render, D31): 760 pt wide, 85% of the window's height,
@@ -285,52 +368,62 @@ enum BoardLayout {
     static let sheetHeightShare: CGFloat = 0.85
     /// How far below its place a sheet's card starts as it enters (D74): DESIGN.md's largest translate, none under reduced motion.
     static func sheetRise(reduceMotion: Bool) -> CGFloat { reduceMotion ? 0 : Theme.Motion.distance }
-    /// Its inside: 24 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
-    static let sheetInset: CGFloat = 24
+    /// Its inside: 20 pt at the sides and the header's top, a grab handle 40 by 4 pt, 10 pt from the top edge.
+    static let sheetInset: CGFloat = 20
     static let handleWidth: CGFloat = 40
     static let handleHeight: CGFloat = 4
     static let handleTop: CGFloat = 10
-    /// The header's round buttons and the close button: 32 pt tall.
-    static let sheetButton: CGFloat = 32
+    /// The header's round buttons, the footer's and the close button: 28 pt tall. A popover's own buttons stay 32.
+    static let sheetButton: CGFloat = 28
+    static let popoverButton: CGFloat = 32
     /// A sheet's scanning bar (D153): as wide as a 3x tile, whose bar it repeats.
     static let sheetScanBar = Width.three.points
-    /// A list row: 52 pt tall, 6 pt apart, 14 pt inside; its swatch 8 pt; a hover button 24 pt.
-    static let sheetRow: CGFloat = 52
-    static let sheetRowGap: CGFloat = 6
-    static let sheetRowInset: CGFloat = 14
-    /// A row's name over its caption or reason: 2 pt apart.
+    /// A list row: one line, 28 pt tall and 12 pt inside, its parts 10 pt apart, its tick 14 pt; a button in it 20 pt. Rows stand on each
+    /// other as one block (`BoardRows`), and blocks stand 8 pt apart (owner, 2026-12-28; 52 pt rows showed too few).
+    static let sheetRow: CGFloat = 28
+    /// A row of a list that never grows, the disk's groups and Scan Everything's tools: 40 pt, its name one step up (D330).
+    static let sheetGroupRow: CGFloat = 40
+    static let sheetBlockGap: CGFloat = 8
+    /// Above and below what stands in a summary card and in a footer.
+    static let sheetCard: CGFloat = 10
+    static let sheetRowInset: CGFloat = 12
+    static let sheetRowSpace: CGFloat = 10
+    static let sheetTick: CGFloat = 14
+    /// Two lines of one block of words: 2 pt apart.
     static let sheetRowLine: CGFloat = 2
     /// A session line in the Agents sheet sits under its repo's name, past the repo row's chevron and folder.
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
-    static let rowButton: CGFloat = 24
-    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
-    static let sheetRowMark: CGFloat = 28
-    /// An item inside an open Review row: 36 pt tall; `Show N more` 32 pt (render "TinySift — Review Sheet — App Caches").
-    static let sheetItemRow: CGFloat = 36
-    static let sheetItemMore: CGFloat = 32
-    /// The Smart Clean sheet's groups with nothing to clean (D256): 30 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
+    static let rowButton: CGFloat = 20
+    /// The tile that leads an item of the Startup disk sheet, the artwork of an app's icon there (D293), and the box of a disk group's symbol.
+    static let sheetRowMark: CGFloat = 18
+    /// An item inside an open Review row, `Show N more`, a group's line and Select all: 26 pt tall.
+    static let sheetItemRow: CGFloat = 26
+    static let sheetItemMore: CGFloat = 26
+    /// The Smart Clean sheet's groups with nothing to clean (D256): 24 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
     /// holds three and a narrow window two.
-    static let sheetNameRow: CGFloat = 30
+    static let sheetNameRow: CGFloat = 24
     static let sheetNameColumn: CGFloat = 200
-    /// A tool sheet's filter chip (28 pt) and the picture in its rows (28 pt; render "TinySift — Large Files Sheet").
-    static let sheetChip: CGFloat = 28
-    static let sheetPicture: CGFloat = 28
+    /// A tool sheet's filter chip (24 pt) and the picture in its rows (18 pt; render "TinySift — Large Files Sheet").
+    static let sheetChip: CGFloat = 24
+    static let sheetPicture: CGFloat = 18
+    /// The owning app at the corner of a file's picture.
+    static let sheetOwnerMark: CGFloat = 8
     /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for the worst scene's
     /// `987.65 GB of 1.08 TB`, so no size pushes its row's state off the column (owner, 2026-12-19; 104 held only `640 MB of 3.2 GB`).
     static let sheetStateColumn: CGFloat = 130
-    static let sheetSizeColumn: CGFloat = 132
+    static let sheetSizeColumn: CGFloat = 124
     /// The app icon over a tool sheet's message (40 pt; render "TinySift — Docker Sheet — Not running").
     static let sheetMessagePicture: CGFloat = 40
     /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
-    static let sheetGroupIcon: CGFloat = 16
+    static let sheetGroupIcon: CGFloat = 14
     static let sheetExtensionControl: CGFloat = 196
     /// The Applications sheet's fixed columns (render "TinySift — Applications Sheet"): Kind, Last Used, Size, and the slot its row
     /// actions keep whether they show or not; the uninstall review's tag column.
     static let appsKind: CGFloat = 84
     static let appsLastUsed: CGFloat = 58
     static let appsSize: CGFloat = 72
-    static let appsActions: CGFloat = 148
+    static let appsActions: CGFloat = 128
     static let appsTag: CGFloat = 48
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10
