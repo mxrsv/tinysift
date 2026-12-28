@@ -475,7 +475,7 @@ pub fn all_providers_with(
     // One pass over the running processes for the categories of apps' own folders.
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
     // What one of the two categories of Chromium profiles proved, the other knows.
-    let proven = electron_app_caches::ProvenProfiles::default();
+    let proven = electron_app_caches::ProvenProfiles::of_this_process();
     // One question to Spotlight for the two categories of containers.
     let installed = app_containers::InstalledApps::new(runner.clone());
     let stores = pnpm_stores::SharedStores::default();

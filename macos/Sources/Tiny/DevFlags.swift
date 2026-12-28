@@ -14,8 +14,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
-    case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
     case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
@@ -32,7 +30,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"

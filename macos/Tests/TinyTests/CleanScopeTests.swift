@@ -112,6 +112,8 @@ import TinyEngine
         var expected = CleanState.options
         expected.categories = ["cargo", "npm"]
         expected.measureHeld = true
+        expected.webAppProfiles = true
+        expected.appContainers = true
         expected.everyPnpmStore = true
         expected.headlessChrome = true
         let sent = await engine.requestedOptions

@@ -524,8 +524,8 @@ final class CleanState {
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
         // Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
         options.measureHeld = recordsLastScan
-        options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
-        options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
+        options.webAppProfiles = true
+        options.appContainers = readsContainers()
         options.everyPnpmStore = recordsLastScan
         options.headlessChrome = recordsLastScan
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.

@@ -18,6 +18,7 @@ import Foundation
         "crash-reports", "app-orphans", "font-quicklook-caches", "trash", "browser-offline-data",
         "electron-app-caches", "xcode-caches", "agent-releases", "agent-transcripts", "agent-logs", "dev-tool-caches", "conda-cache",
         "nvm-versions", "rustup-toolchains", "device-updates", "macos-installers", "browser-profiles", "playwright", "cypress",
+        "sandbox-caches", "group-caches", "app-offline-data",
     ]
 
     static func run() async throws {
@@ -37,12 +38,12 @@ import Foundation
         let ids = C.offeredIDs
         try check(Set(ids).count == ids.count, "no category appears on two cards")
         try check(Set(ids).isSubset(of: enginePlaces), "every offered ID is one the engine returns")
-        // The 61 places are the 59 offered ones, app-orphans, which belongs to Applications, and Docker, which the Docker page owns (DK6).
+        // The 64 places are the 62 offered ones, app-orphans, which belongs to Applications, and Docker, which the Docker page owns (DK6).
         try check(enginePlaces.subtracting(ids) == ["app-orphans", "docker"], "only app-orphans and docker are left out: \(enginePlaces.subtracting(ids))")
         try check(C.Screen.allCases.allSatisfy { !(C.cards[$0] ?? []).isEmpty }, "every card screen has cards")
-        try check(C.cards[.filesTrash]?.map(\.id) == ["downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "agent-transcripts",
-                                                     "installers", "trash"], "Files & Trash order")
-        try check(C.cards[.developer]?.count == 11 && C.cards[.cachesLogs]?.count == 6, "eleven Developer cards and six Caches & Logs cards")
+        try check(C.cards[.filesTrash]?.map(\.id) == ["downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "app-offline-data",
+                                                     "agent-transcripts", "installers", "trash"], "Files & Trash order")
+        try check(C.cards[.developer]?.count == 11 && C.cards[.cachesLogs]?.count == 7, "eleven Developer cards and seven Caches & Logs cards")
         // AM1, AM10, AC-M5: the models have their own card; old agent versions and test browsers each have theirs (2026-12-16).
         try check(C.card(containing: "huggingface")?.categoryIDs == ["huggingface", "lmstudio-models", "ollama-models"]
                   && C.card(containing: "huggingface")?.id == "models" && C.cardNames["models"] == "AI Models", "the AI Models card")

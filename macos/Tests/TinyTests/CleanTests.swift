@@ -774,6 +774,8 @@ import TinyEngine
         let store = defaults ?? UserDefaults(suiteName: domain)!
         if defaults == nil { store.removePersistentDomain(forName: domain) }
         let clean = CleanState(engine: engine, actions: actions, defaults: store, now: now, recordsLastScan: recordsLastScan)
+        // With Full Disk Access, so no list carries the line about sandboxed apps; `SandboxAndWebCachesTests` checks it without.
+        clean.readsContainers = { true }
         // RM4: every check run writes its run reports into this temporary folder, never Application Support; no disk is read.
         clean.runRecorder.store = CleanRunReportStore(directory: directory.appendingPathComponent("clean-runs"))
         clean.runRecorder.readFreeSpace = { nil }

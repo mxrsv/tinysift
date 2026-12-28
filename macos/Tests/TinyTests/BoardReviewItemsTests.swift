@@ -68,11 +68,7 @@ import TinyEngine
     /// does, with build output in Smart Clean and without; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
     private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
         let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
-        SandboxAndWebCachesSwitch.override = true
-        defer {
-            SmartCleanBuildOutputSwitch.override = nil
-            SandboxAndWebCachesSwitch.override = nil
-        }
+        defer { SmartCleanBuildOutputSwitch.override = nil }
         for buildOutput in [false, true] {
             SmartCleanBuildOutputSwitch.override = buildOutput
             let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)

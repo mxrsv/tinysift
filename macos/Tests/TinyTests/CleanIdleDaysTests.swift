@@ -44,6 +44,8 @@ import TinyEngine
         var expected = CleanState.options
         expected.categories = []
         expected.measureHeld = true
+        expected.webAppProfiles = true
+        expected.appContainers = true
         expected.everyPnpmStore = true
         expected.headlessChrome = true
         try check(options.last == expected, "the other options are the ones the scan always had")
