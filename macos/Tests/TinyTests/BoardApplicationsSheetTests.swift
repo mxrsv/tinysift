@@ -326,9 +326,6 @@ import TinyEngine
 
     /// D321: nothing would follow the quit, so the app is not asked to.
     private static func anAppOnlyTerminalRemovesSaysSoBeforeAnyQuit() async throws {
-        let before = HomebrewUninstallSwitch.override
-        defer { HomebrewUninstallSwitch.override = before }
-        HomebrewUninstallSwitch.override = true
         let rig = await make(live: true)
         defer { rig.cleanup() }
         let sheet = rig.sheet, command = "brew uninstall --cask discord"

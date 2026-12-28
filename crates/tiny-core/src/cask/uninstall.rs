@@ -508,7 +508,7 @@ fn stands_alone(brew: &Brew<'_>, record: &CaskRecord) -> Option<Vec<String>> {
 }
 
 /// Runs `brew uninstall --cask --force <token>` for an app already in the
-/// Trash, after every check of the review once more. Whether it worked is read
+/// Trash, after the record and `brew info` are checked once more. Whether it worked is read
 /// from the Caskroom, not from `brew`'s exit code: with `--force`, `brew` also
 /// succeeds on a cask it does not find.
 pub fn forget_cask(

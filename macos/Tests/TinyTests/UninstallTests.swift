@@ -26,7 +26,7 @@ import TinyEngine
         try await payoffIsRetainedUntilDone()
         try await aFolderFoundByNameIsThePersonsChoice()
         try await theSwitchDecidesWhetherNamesAreSearched()
-        try await theSwitchDecidesWhetherHomebrewAppsAreUninstalled()
+        try await aHomebrewAppIsReviewedLikeAnyOther()
         try await homebrewIsTriedAgainAlone()
         try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
@@ -356,8 +356,6 @@ import TinyEngine
         try check(UninstallCopy.lastUsed(days: nil, running: false) == "Not recorded", "no record is not 'never opened'")
         try check(UninstallCopy.lastUsed(days: 0, running: false) == "Today" && UninstallCopy.lastUsed(days: 400, running: true) == "Now",
                   "last used")
-        let brew = UninstallCopy.blocked("looks like a Homebrew cask — use `brew uninstall --cask x` (or pass --force)")
-        try check(!brew.contains("--force") && brew.contains("Homebrew"), "no CLI flags in the window")
         try check(ActionCopy.describe(FfiError.UninstallRefused(refusal: .executableUnknown)).contains("process name"),
                   "the shared error copy covers uninstall refusals")
         try check(UninstallCopy.ownershipReason("is a symbolic link").hasPrefix("It is a symbolic link"), "core reasons read as sentences")
@@ -514,30 +512,27 @@ import TinyEngine
         }
     }
 
-    /// D321. Off, a cask is refused by name as before and core is not asked about it; on, its review opens unless only Terminal removes it.
-    private static func theSwitchDecidesWhetherHomebrewAppsAreUninstalled() async throws {
-        let before = HomebrewUninstallSwitch.override
-        defer { HomebrewUninstallSwitch.override = before }
+    /// D321. A cask core refuses by its name for `sift` opens its review here, unless only Terminal removes it.
+    private static func aHomebrewAppIsReviewedLikeAnyOther() async throws {
         let reason = "looks like a Homebrew cask — use `brew uninstall --cask x` (or pass --force)"
         func app(_ id: String, _ refusal: FfiHomebrewRefusal?, blocked: String?) -> FfiInstalledApp {
             FfiInstalledApp(appId: id, name: id, bundleId: nil, path: "/Applications/\(id).app", sizeBytes: 1, lastUsedDays: nil, blockedReason: blocked,
                             homebrew: FfiHomebrewCask(token: id, command: "brew uninstall --cask \(id)", refusal: refusal))
         }
-        for on in [true, false] {
-            HomebrewUninstallSwitch.override = on
-            let (state, engine, _, cleanup) = make()
-            defer { cleanup() }
-            await engine.useApps([app("cask", nil, blocked: reason), app("pkg", .needsPassword, blocked: nil)])
-            await state.list()?.value
-            guard let cask = state.apps.first(where: { $0.appId == "cask" }), let pkg = state.apps.first(where: { $0.appId == "pkg" })
-            else { throw failure("listed") }
-            try check((cask.blockedReason == nil) == on && (cask.homebrew != nil) == on, "a cask is refused by name only while the switch is off")
-            try check((state.openReview(pkg) == nil) == on, "a cask only Terminal removes opens no review; off, nothing knows it is one")
-            state.close()
-            await state.openReview(cask)?.value
-            let asked = await engine.askedHomebrew
-            try check(state.isOpen == on && asked.allSatisfy { $0 == on }, "core is asked about Homebrew by the switch")
+        let (state, engine, _, cleanup) = make()
+        defer { cleanup() }
+        await engine.useApps([app("cask", nil, blocked: reason), app("pkg", .needsPassword, blocked: nil), app("own", nil, blocked: "system app (own) — refuse")])
+        await state.list()?.value
+        func listed(_ id: String) throws -> FfiInstalledApp {
+            guard let app = state.apps.first(where: { $0.appId == id }) else { throw failure("\(id) is listed") }
+            return app
         }
+        let cask = try listed("cask"), pkg = try listed("pkg"), own = try listed("own")
+        try check(cask.blockedReason == nil && cask.homebrew != nil, "the name alone refuses nothing")
+        try check(state.openReview(pkg) == nil && state.openReview(own) == nil, "only Terminal removes one, nothing the other")
+        await state.openReview(cask)?.value
+        let asked = await engine.askedHomebrew
+        try check(state.isOpen && asked == [true], "core is asked about Homebrew")
     }
 
     /// D321. The app is in the Trash and Homebrew failed: the result says so, Try Again runs Homebrew alone, and the line is then a plain one.
