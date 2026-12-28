@@ -74,12 +74,9 @@ struct BoardReviewSummaryView: View {
 struct BoardReviewGapRow: View {
     let gap: BoardReviewGap
     let access: UnreadAccess
-    /// Why a scan cannot start now.
-    let locked: String?
     let open: Bool
     let disclose: () -> Void
     let allow: () -> Void
-    let scanAgain: () -> Void
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
@@ -87,17 +84,13 @@ struct BoardReviewGapRow: View {
                 .frame(width: LookTickBox.side).accessibilityHidden(true)
             Text(gap.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s3)
-            if gap.heldOnly {
-                BoardReviewHeldAction(apps: gap.heldApps, face: .sheet, locked: locked, scanAgain: scanAgain)
-            } else {
-                if gap.accessHelps, access.offersReview {
-                    BoardSheetButton(title: PermissionCopy.allowFullDisk, action: allow).help(PermissionCopy.reviewHelp)
-                }
-                BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open),
-                                 size: BoardLayout.rowButton, action: disclose)
-                    .help(Self.discloseLabel(open: open))
-                    .accessibilityValue(open ? "expanded" : "collapsed")
+            if gap.accessHelps, access.offersReview {
+                BoardSheetButton(title: PermissionCopy.allowFullDisk, action: allow).help(PermissionCopy.reviewHelp)
             }
+            BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open),
+                             size: BoardLayout.rowButton, action: disclose)
+                .help(Self.discloseLabel(open: open))
+                .accessibilityValue(open ? "expanded" : "collapsed")
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.vertical, Theme.Space.s2)
@@ -115,8 +108,6 @@ struct BoardReviewGapRow: View {
 /// The opened warning row's groups: a 1 pt rule, then a 36 pt line for each with its reason.
 struct BoardReviewGapGroups: View {
     let groups: [BoardReviewGap.Group]
-    let locked: String?
-    let scanAgain: () -> Void
 
     /// Where a group's symbol starts: under the sentence, after the tick column and its gap.
     private static var lead: CGFloat { BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3 }
@@ -145,44 +136,10 @@ struct BoardReviewGapGroups: View {
             Spacer(minLength: Theme.Space.s3)
             // An app's name may be any length.
             Text(group.cause.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-            if case .held(let app, let process) = group.cause {
-                BoardReviewHeldAction(apps: [(app, process)], face: .line, locked: locked, scanAgain: scanAgain)
-            }
         }
         .padding(.leading, Self.lead).padding(.trailing, Self.trail)
         .frame(minHeight: BoardLayout.sheetItemRow)
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// What a held group's line does: Quit, which scans again once the apps are gone, where every one is an app TinySift can quit
-/// (`SmartCleanHeldQuitRules`); Scan Again otherwise, for a command-line tool the person ends.
-private struct BoardReviewHeldAction: View {
-    let apps: [(app: String, process: String)]
-    let face: SmartCleanHeldQuitButton.Face
-    let locked: String?
-    let scanAgain: () -> Void
-    @Environment(\.smartCleanHeldQuit) private var held
-
-    var body: some View {
-        // An item line's button does not dim itself (`BoardRowButton`).
-        action.opacity(face == .line && locked != nil ? Theme.Look.Board.dimmed : 1)
-    }
-
-    @ViewBuilder private var action: some View {
-        let processes = apps.map(\.process)
-        if let held, SmartCleanHeldQuitRules.groups(named: processes, in: held.groups()) != nil {
-            SmartCleanHeldQuitButton(processes: processes, names: apps.map(\.app), blockedReason: locked, rescan: scanAgain, face: face)
-        } else {
-            Group {
-                if face == .line {
-                    BoardRowButton(title: BoardReview.scanAgain, action: scanAgain)
-                } else {
-                    BoardSheetButton(title: BoardReview.scanAgain, action: scanAgain)
-                }
-            }
-            .disabled(locked != nil).help(locked ?? "")
-        }
     }
 }
 

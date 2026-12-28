@@ -131,7 +131,6 @@ import TinyEngine
         let floor = results(held)
         try check(floor.band.figure.mark == .atLeast && floor.band.figureText.hasSuffix("+"),
                   "FG5: a group an open app kept from the scan makes the band a floor: \(floor.band.figureText)")
-        try check(floor.heldLine == "Quit Google Chrome to scan Browser Caches.", "SC-U32: the held-back line is today's (HC35–HC38)")
     }
 
     private static func rowsAreTheGroupsLargestFirst() async throws {

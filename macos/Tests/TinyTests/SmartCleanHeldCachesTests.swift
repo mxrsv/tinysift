@@ -5,10 +5,8 @@ import TinyEngine
 /// no tool is stopped and nothing is cleaned.
 @MainActor enum SmartCleanHeldCachesTests {
     static func run() async throws {
-        HeldCachesSwitch.override = true
         SmartCleanSummarySwitch.override = true
         defer {
-            HeldCachesSwitch.override = nil
             SmartCleanSummarySwitch.override = nil
         }
         try theLineSaysWhatCanBeDone()
@@ -20,7 +18,7 @@ import TinyEngine
         try manyAppsAreOneLineAndOneNameIsOneRow()
         try cleanAsksAgainOnlyWhenItsAnswerStands()
         try await cleanComesBackAfterTheScanUnlessTheSheetClosed()
-        try await theSwitchOffChangesNothing()
+        try anUnmeasuredFolderHasNoSize()
         try await aGoneAppScansItsCategoriesAndTicksWhatItHeld()
         try await aTickClearedBeforeTheAppOpenedStaysCleared()
         try aKeptFolderIsNotOffered()
@@ -30,7 +28,7 @@ import TinyEngine
         print("PASS: 16 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
               + "the total, named there only when nothing else is found, no app for what a scan never ticks, the confirmation with its apps, "
               + "one line until Show and one name in one row, "
-              + "its return after a quit and none after a Cancel or a closed sheet, off as before, only the held categories scanned with the freed "
+              + "its return after a quit and none after a Cancel or a closed sheet, no size where none was measured, only the held categories scanned with the freed "
               + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, no scan "
               + "after a refusal, Cancel starts no scan and offers one, Stop asks first)")
     }
@@ -125,7 +123,7 @@ import TinyEngine
         await flow.readTools(["sccache"]) { _ in .stoppable }
         let sheet = review(clean, flow)
         try check(sheet.rows.map(\.id) == ["logs", "user-caches"], "a group held whole is not listed: \(sheet.rows.map(\.id))")
-        try check(sheet.heldLine == nil && !sheet.empty.contains { $0.id == "browser-caches" }
+        try check(!sheet.empty.contains { $0.id == "browser-caches" }
                   && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
         try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
                   "each app once, over its groups, largest first: \(sheet.openApps)")
@@ -276,23 +274,11 @@ import TinyEngine
         }
     }
 
-    private static func theSwitchOffChangesNothing() async throws {
-        HeldCachesSwitch.override = false
-        defer { HeldCachesSwitch.override = true }
-        let (clean, engine, cleanup) = await scanned()
-        defer { cleanup() }
-        let measured = await engine.requestedOptions.map(\.measureHeld)
-        try check(!measured.isEmpty && !measured.contains(true), "nothing is measured that nothing shows: \(measured)")
-        // A scan that ran while the switch was off sent no size: the line shows none, never "Zero KB".
+    /// Core names a held folder in every scan and measures it only when asked: with no size the line shows none, never "Zero KB".
+    private static func anUnmeasuredFolderHasNoSize() throws {
         let unmeasured = [held(T.category("user-caches"), [("/c/Google", "Google Chrome", 0)])]
-        let lines = Held.byCard(categories: unmeasured, entries: clean.smartCards, appName: OpenAppName { _ in nil })
+        let lines = Held.byCard(categories: unmeasured, entries: CleanCatalog.smartCards, appName: OpenAppName { _ in nil })
         try check(lines.values.flatMap { $0 }.map(\.bytes) == [nil], "an unmeasured folder has no size: \(lines)")
-        let sheet = review(clean)
-        try check(sheet.rows.map(\.id) == ["logs", "user-caches"] && sheet.openApps.isEmpty, "no word")
-        let electron = Held.withoutHeld([held(T.category("electron-app-caches"), [("/s/Linear/Cache", "Linear", 5), ("/s/Linear/GPUCache", "Linear", 5)]),
-                                         held(T.category("browser-caches"), [(chrome, "Google Chrome", 5)])])
-        try check(electron[0].refused.map(\.reason) == ["Linear is running"] && electron[1].refused.isEmpty && electron.allSatisfy(\.held.isEmpty),
-                  "the words a running app had before stay")
     }
 
     /// A folder unticked while listed, then held by its app, comes back unticked; so does one in a category skipped whole. One that

@@ -26,8 +26,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case keptLists = "TinyDevKeptLists"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
-    /// What open apps hold back, named in Smart Clean's confirmation (`HeldCachesSwitch`).
-    case heldCaches = "TinyDevHeldCaches"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
@@ -56,7 +54,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
         case .largeFilesWider: "Wider Large Files Scan"
-        case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"

@@ -93,26 +93,24 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | The confirmation replaces the line above the groups while the switch is on. | The same app would be named twice. |
+| A1 | The confirmation replaces the line above the groups. | The same app would be named twice. |
 | A7 | VS Code's category, skipped whole while it runs, names its folders so a scan that measures can size them (`folders_while_open`). Other categories skipped whole have a row without a size. | The owner's picture shows its size. The rest are Xcode's and build tools', where a size means a long read beside a running build. |
 | A8 | A group whose only find is something an app holds and no scan ticks is not mentioned. | Its place is the list, once the app is closed. |
-| A2 | A new `DevFlag` case, `heldCaches`, covers the app's part. Core names the held folders in either case and measures them only when a scan asks (`measure_held`), as the app does while the switch is on. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A2 | Core names the held folders in every scan and measures them only when a scan asks (`measure_held`), as the app's Smart Clean does. The `DevFlag` case `heldCaches` that covered the app's part is gone since 2026-12-27. | The owner turned it on for release. |
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
-| A6 | With the switch off, the two providers that said `Linear is running` still do. | A release says no less than before. |
 | A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
 
 ## Build
 
 1. Core: `ScanContext::note_held(path, process)` beside `note_refused`, and `held` on `CategoryOutcome::Found`, sized in one place, on a
    thread beside the providers, so a large held cache does not hold up the categories after it. The eight providers call it where they skip. Refused stays for paths that must never be cleaned, so the two that use it for a running app move
-   over. Held folders are sized like offered ones, so the scan's added time is measured before and after; `sift` and a build with the
-   switch off do not size them.
+   over. Held folders are sized like offered ones, so the scan's added time is measured before and after; `sift` does not size them.
 2. FFI: `held` on `FfiCleanCategory`, with no candidate ID, so no consent can name it.
 3. FFI: the sccache stop, under the session's write claim. Review level High, as is step 4's Quit.
 4. App: the line, wait and scan, then scenes.
-5. `sift clean` names held apps in its notes, and [clean.md](../user/clean.md) says so. The [desktop guide](../user/desktop.md) changes
-   when `heldCaches` is turned on for release.
+5. `sift clean` names held apps in its notes, and [clean.md](../user/clean.md) says so. The [desktop guide](../user/desktop.md) says
+   what the confirmation does.
 
 ## Acceptance criteria
 
@@ -135,3 +133,5 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 - 2026-12-25: picture approved, spec written. Core, FFI and the app built behind `heldCaches`, off for release; not in 0.17.
 - 2026-12-26: the owner found the line in every group noise and chose, on a picture, to be asked once at Clean (D5). Built on that; still
   behind `heldCaches`, off for release. The same day the owner chose the quieter form, one line with Show (D6).
+- 2026-12-27: on for release (owner). `DevFlag.heldCaches`, its switch, the line over the list with its Quit, and the held group's line in the
+  warning row are deleted. Not yet looked at in the running app.

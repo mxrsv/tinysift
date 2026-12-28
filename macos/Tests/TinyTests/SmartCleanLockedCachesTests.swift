@@ -7,12 +7,9 @@ import TinyEngine
     static func run() async throws {
         ToolLeftoversSwitch.override = true
         SmartCleanSummarySwitch.override = true
-        // The locked lines stand without the held caches' switch.
-        HeldCachesSwitch.override = false
         defer {
             ToolLeftoversSwitch.override = nil
             SmartCleanSummarySwitch.override = nil
-            HeldCachesSwitch.override = nil
         }
         try await theScanAsksOnlyWithTheSwitch()
         try await aStoreAndTheLeftoversSayWhatTheyAre()

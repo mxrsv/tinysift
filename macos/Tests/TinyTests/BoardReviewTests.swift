@@ -132,7 +132,7 @@ import TinyEngine
                   "a kept scan ticks nothing and asks for a scan")
     }
 
-    /// D255, D256: a group the scan could not read, skipped or failed on is in the warning row with its reason, and never in the grid.
+    /// D255, D256: a group the scan could not read or failed on is in the warning row with its reason, and never in the grid.
     private static func everyGroupNotReadIsInOneRow() async throws {
         var partly = T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")])
         partly.unreadable = [FfiUnreadablePath(path: "/c/locked", entries: 1, detail: "Operation not permitted")]
@@ -142,8 +142,9 @@ import TinyEngine
                                                  T.category("homebrew", status: .failed(detail: "brew exited 1")), T.category("browser-caches")])
         defer { cleanup() }
         let sheet = BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { $0 }, xcode: .absent)
-        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "chat", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
-        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .held(app: "Slack", process: "Slack"), .failed], "each with its cause")
+        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
+        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .failed], "each with its cause")
+        try check(sheet.openApps.map(\.id) == ["Slack"], "a group an open app holds is not in the row: Clean's confirmation names its app")
         try check(sheet.gap?.accessHelps == true, "two of them were not read")
         try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
 
