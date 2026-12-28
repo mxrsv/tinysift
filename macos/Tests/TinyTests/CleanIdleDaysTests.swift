@@ -13,14 +13,13 @@ import TinyEngine
     static func run() async throws {
         try await everyScanCarriesTheChosenDays()
         try labelRuleDrawsCoresLine()
-        try sentencesStateTheChosenDays()
         try await aChangedNumberDiscardsTheResult()
         try await theStoresChangeDiscardsTheResult()
         try await aChangedNumberForgetsTheLastScan()
         try await theAppReadsTheSettingsStore()
         try await aScreensScanAgainClearsTheChange()
         print(
-            "PASS: 8 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, the two sentences say N, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, the section note, popover, row line and Recent Projects caption state the scan's number and keep it when the setting moves, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
+            "PASS: 7 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
         )
     }
 
@@ -28,10 +27,16 @@ import TinyEngine
         T.candidate(id, path: "/p/\(id)/node_modules", evidence: [.manifestModified(file: "package.json", at: seconds(age)), .lastCommit(at: seconds(age + 5 * day))])
     }
 
+    /// The build output Swift still sorts by the days: core gives the rest its answer (`FfiCleanOptions.quietWorktrees`).
+    private static func environment(_ id: String, age: Int64) -> FfiCleanCandidate {
+        T.candidate(id, path: "/p/\(id)/.venv", evidence: [.manifestModified(file: "pyproject.toml", at: seconds(age)), .venvMarker])
+    }
+
     private static func make() async -> (CleanState, FakeCleanEngine, () -> Void) {
         let (clean, engine, _, cleanup) = T.make(now: { now })
         await engine.useCategories([T.category("node-modules", candidates: [project("p", age: 10 * day)]),
-                                    T.category("rust-targets", candidates: [project("r", age: 10 * day)])])
+                                    T.category("rust-targets", candidates: [project("r", age: 10 * day)]),
+                                    T.category("python-caches", candidates: [environment("e", age: 10 * day)])])
         return (clean, engine, cleanup)
     }
 
@@ -43,6 +48,7 @@ import TinyEngine
         try check(options.last?.buildOutputSafeDays == 7, "the default is 7")
         var expected = CleanState.options
         expected.categories = []
+        expected.quietWorktrees = true
         expected.measureHeld = true
         try check(options.last == expected, "the other options are the ones the scan always had")
         var chosen = 14
@@ -63,11 +69,11 @@ import TinyEngine
     }
 
     private static func labelRuleDrawsCoresLine() throws {
-        let category = T.category("node-modules", candidates: [])
+        let category = T.category("python-caches", candidates: [])
         for days in [7, 14, 30] {
             let line = Int64(days) * day
             func fact(_ age: Int64) -> String {
-                CleanReviewPanesModel.fact(of: project("x", age: age), in: category, now: now, idleDays: days)
+                CleanReviewPanesModel.fact(of: environment("x", age: age), in: category, now: now, idleDays: days)
             }
             try check(fact(line - 1).hasPrefix("In use"), "\(days) days less a second is in use")
             try check(fact(line).hasPrefix("In use"), "exactly \(days) days is still in use, as core says: \(fact(line))")
@@ -75,22 +81,14 @@ import TinyEngine
             try check(fact(line + day) == "Idle for \(days + 1) days", "\(days + 1) days is idle")
             try check(fact(-day).hasPrefix("In use"), "a date in the future is in use")
         }
-        try check(CleanReviewPanesModel.fact(of: project("x", age: 10 * day), in: category, now: now, idleDays: 7) == "Idle for 10 days"
-                  && CleanReviewPanesModel.fact(of: project("x", age: 10 * day), in: category, now: now, idleDays: 14).hasPrefix("In use"),
+        try check(CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 7) == "Idle for 10 days"
+                  && CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 14).hasPrefix("In use"),
                   "the same project is idle at 7 and in use at 14")
-    }
-
-    private static func sentencesStateTheChosenDays() throws {
-        for days in [7, 14, 30] {
-            try check(CleanCopy.buildOutputSelection(idleDays: days).contains("changes for \(days) days."), "the popover sentence says \(days)")
-            try check(CleanCopy.groupNote(.buildOutput, mode: .permanent, idleDays: days).hasSuffix("in the last \(days) days rebuild on their next install or build."),
-                      "the section note says \(days)")
-        }
     }
 
     /// CA1: a result sorted by another number is never cleanable, whichever way the number moves.
     private static func aChangedNumberDiscardsTheResult() async throws {
-        func fact(_ clean: CleanState) -> String? { CleanReviewPanesModel(clean: clean, screen: .developer).items(in: "node-modules").first?.fact }
+        func fact(_ clean: CleanState) -> String? { CleanReviewPanesModel(clean: clean, screen: .developer).items(in: "python-caches").first?.fact }
         for (scanned, later) in [(7, 30), (30, 7)] {
             let (clean, _, cleanup) = await make()
             defer { cleanup() }

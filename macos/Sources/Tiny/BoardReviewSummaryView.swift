@@ -5,6 +5,7 @@ import SwiftUI
 //
 // Public API
 //   BoardReviewSummaryView   the found figure in green, the ticked amount, the bar and the confirmation's split
+//   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D302)
 //   BoardReviewGapRow        the groups the scan could not read in full: one row over the list
 //   BoardReviewGapGroups     its groups and why, at the head of the list while the row is open
 //   BoardReviewEmptyGrid     the groups with nothing to clean, three names across under one heading
@@ -67,6 +68,37 @@ struct BoardReviewSummaryView: View {
             return part.offset == 0 ? amount : Text("\(line)\(Text(verbatim: "  ·  ").foregroundStyle(Theme.Look.Board.caption))\(amount)")
         }
         return line.font(.scaled(.body)).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// D302: after a clean the sheet leads with what it freed; what is left is counted over the list.
+struct BoardReviewCleanedView: View {
+    let cleaned: BoardReviewCleaned
+    /// What is left, where no Select all line says it.
+    let left: String?
+    let showResult: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.gap) {
+            HStack(spacing: Theme.Space.s3) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(cleaned.figure).font(Theme.number(.hero))
+                        .foregroundStyle(cleaned.isCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value).lineLimit(1)
+                    Text(cleaned.word).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(cleaned.spoken)
+                Spacer(minLength: Theme.Space.s3)
+                BoardSheetButton(title: BoardResult.showResult, action: showResult)
+            }
+            if let rest = cleaned.rest { line(rest).accessibilityHidden(true) }
+            if let left { line("\(left) still here") }
+        }
+        .padding(.vertical, Theme.Space.s1)
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -79,7 +79,7 @@ enum CleanCatalog {
         .developer: [
             card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, Yarn, uv, Bun, pip, Go, Gradle & Maven, conda and more",
                  ["cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
-            card("out", "Project build files", "Review first", .warn, "node_modules, Rust target, build folders, Python environments",
+            card("out", "Project build files", "Next build restores it", .ok, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
             card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support, documentation, simulators",

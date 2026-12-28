@@ -16,6 +16,7 @@ import TinyEngine
         try await groupsComeInOrderEmptyOnesAreAbsentAndOnlyInstallersHavePickAll()
         try await scanFailuresAreSaidInWords()
         try await aRescanThatStopsOrFailsGivesTheListBack()
+        try await aRescanKeepsTheListToLookAt()
         try await picksAndPickAll()
         try figuresAreMarkedWhenCoreCannotVouchForThem()
         try await theConfirmationNamesTheLargestFiveThenTheRest()
@@ -27,7 +28,7 @@ import TinyEngine
         try await emptyTrashAsksInRedThroughTheTrashRow()
         try await stopEndsTheMoveBeforeTheNextFile()
         print(
-            "PASS: 14 Large Files checks (no scan on init, Installers in core's order, the three groups in GR1 order with Pick all on Installers only and N more, scan failures, a stopped or failed rescan gives the list, picks and Undo back, picks and Pick all, inexact figures, confirmation of the largest five then N more, one preview run once with its run report, cancel spends nothing, causes for files that stay, Undo, held and stale previews, red Empty Trash, Stop ends a move before the next file with the notice's words and Undo for what moved)"
+            "PASS: 15 Large Files checks (no scan on init, Installers in core's order, the three groups in GR1 order with Pick all on Installers only and N more, scan failures, a stopped or failed rescan gives the list, picks and Undo back, a rescan keeps the list on the sheet with its ticks locked, picks and Pick all, inexact figures, confirmation of the largest five then N more, one preview run once with its run report, cancel spends nothing, causes for files that stay, Undo, held and stale previews, red Empty Trash, Stop ends a move before the next file with the notice's words and Undo for what moved)"
         )
     }
 
@@ -228,6 +229,48 @@ import TinyEngine
         await late?.value
         try check(rig.state.phase == .found && rig.state.found.map(\.id) == ["l1-7"] && rig.state.picked.isEmpty && !rig.state.scanBlocked,
                   "then the page shows the list core holds: \(rig.state.found.map(\.id))")
+    }
+
+    /// D291: while a scan runs again the sheet keeps the earlier list to look at, with its ticks locked and one line over it.
+    private static func aRescanKeepsTheListToLookAt() async throws {
+        RunningStatesSwitch.override = true
+        defer { RunningStatesSwitch.override = nil }
+        let rig = await make([file(0, 600), file(1, 300), file(2, 150)])
+        defer { rig.cleanup() }
+        let first = rig.state.scan()
+        try check(!rig.state.keepsList && rig.state.rescan == nil, "a first scan has no list to keep")
+        await first?.value
+        rig.state.toggle("l1-0")
+        var shown: [String] = []
+        await rig.state.requestMove { shown.append($1) }?.value
+        await rig.state.finishConfirmation(true, previewId: shown[0])?.value
+        rig.state.toggle("l1-2")
+        let caption = BoardLargeFilesSheet.make(files: rig.state, folder: nil, now: Date()).caption
+        let stopped = rig.state.scan()
+        try check(rig.state.keepsList && rig.state.found.map(\.id) == ["l1-1", "l1-2"] && rig.state.picked == ["l1-2"], "the list and its tick stay")
+        rig.state.toggle("l1-1")
+        rig.state.togglePickAll(.installers)
+        rig.state.clearPicks()
+        try check(rig.state.ticksLocked && rig.state.picked == ["l1-2"] && !rig.state.canMove && !rig.state.canUndo, "and nothing changes or moves it")
+        try check(rig.state.rescan?.words.hasPrefix("Scanning again") == true, "the line says a scan runs again")
+        let sheet = BoardLargeFilesSheet.make(files: rig.state, folder: nil, now: Date())
+        try check(sheet.caption == caption && sheet.footerWords == CleanCopy.waitForScan && sheet.moveHeld == CleanCopy.waitForScan,
+                  "the caption dates the list shown and the footer says what Move waits for: \(sheet.caption), \(sheet.footerWords)")
+        try check(BoardLargeFilesSheet.Result.of(rig.state, finder: .observed("read")) == nil, "the last move's line is away while the scan runs")
+        rig.state.showKind(.other)
+        rig.state.cancel()
+        try check(rig.state.phase == .found && !rig.state.keepsList && rig.state.picked == ["l1-2"] && rig.state.filter.kind == .other,
+                  "Stop leaves the list as it is on screen, with the chip pressed meanwhile")
+        await stopped?.value
+        try check(rig.state.canUndo && BoardLargeFilesSheet.Result.of(rig.state, finder: .observed("read")) != nil, "and Undo is back once core has ended")
+        await rig.engine.failScan(.Unsupported(detail: "The disk went away"))
+        await rig.state.scan()?.value
+        try check(rig.state.phase == .found && rig.state.found.count == 2 && rig.state.problem?.hasPrefix(LargeFilesState.rescanFailed("")) == true,
+                  "a failure keeps it and says so: \(String(describing: rig.state.problem))")
+        await rig.engine.failScan(nil)
+        await rig.state.scan()?.value
+        try check(rig.state.found.count == 3 && rig.state.picked.isEmpty && rig.state.filter.kind == nil && rig.state.lastMove == nil && rig.state.problem == nil,
+                  "a finished scan starts a new list")
     }
 
     private static func picksAndPickAll() async throws {
