@@ -111,11 +111,8 @@ import TinyEngine
     }
 
     /// The next scan finds each in use, so its category has no items: Codex's is skipped, Cypress's holds its version and rustup's refuses
-    /// the toolchain. Free again, each is listed as cleared. Holds in a release too, where what an open app holds is not shown
-    /// (`HeldCachesSwitch` off).
+    /// the toolchain. Free again, each is listed as cleared.
     private static func aClearedTickStaysClearedAfterItWasInUse() async throws {
-        HeldCachesSwitch.override = false
-        defer { HeldCachesSwitch.override = nil }
         let (clean, engine, _, cleanup) = T.make()
         defer { cleanup() }
         var cypress = T.category("cypress")

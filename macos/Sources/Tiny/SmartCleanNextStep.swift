@@ -10,12 +10,11 @@ import TinyEngine
 //   BoardReviewCleaned               the head of the sheet after a clean: what it freed, in place of what the scan found
 
 /// Whether the sheet leads on after a clean: on in development and canary builds, where the Develop menu turns it off and on; off in a
-/// release until the owner says it is on. It needs the sheet's summary (`SmartCleanSummarySwitch`), whose place its head takes. Checks and
-/// scenes set `override`.
+/// release until the owner says it is on. Checks and scenes set `override`.
 enum SmartCleanNextStepSwitch {
     nonisolated(unsafe) static var override: Bool?
 
-    static var isOn: Bool { override ?? (DevFlags.shared.isOn(.cleanNextStep) && SmartCleanSummarySwitch.isOn) }
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanNextStep) }
 }
 
 struct SmartCleanNextStep: Equatable {

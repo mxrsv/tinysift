@@ -8,38 +8,17 @@ import TinyEngine
 // sheet.
 //
 // Public API
-//   HeldCachesSwitch            on in development and canary builds only
 //   SmartCleanHeldCaches        what a scan left out, per group and per app, the confirmation's line and rows
 //   SmartCleanHeldFlow          one Quit or Stop at a time: it waits, then scans only what that app held
 
-/// Whether Smart Clean says what open apps hold back: on in development and canary builds, where the Develop menu turns it off and on;
-/// off in a release until the owner says it is on. Checks and scenes set `override`.
-enum HeldCachesSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.heldCaches) }
-}
-
 enum SmartCleanHeldCaches {
-    /// The categories that say a running app's folder was left out while the switch is off: two did before core reported it as held.
-    private static let toldAsRefused: Set<String> = ["electron-app-caches", "dev-tool-caches", "sandbox-caches", "group-caches", "app-offline-data"]
-
-    private static let cardsOfTheirOwn: Set<String> = ["group-caches", "app-offline-data"]
-
-    /// `categories` while the switch is off: no held folder, and the words such a category had before (`Linear is running`), one per app.
-    static func withoutHeld(_ categories: [FfiCleanCategory]) -> [FfiCleanCategory] {
+    /// `categories` without the folders TinySift itself holds: it always runs, so it would name itself and offer to quit itself in every
+    /// scan. `own` is this app's executable, the name core reports a holder by.
+    static func withoutOwn(_ categories: [FfiCleanCategory], own: String = ProcessInfo.processInfo.processName) -> [FfiCleanCategory] {
         categories.map { category in
-            guard !category.held.isEmpty else { return category }
+            guard category.held.contains(where: { $0.process == own }) else { return category }
             var category = category
-            // A group with nothing else in it draws no refused line: say its app is open, never that nothing was found.
-            if cardsOfTheirOwn.contains(category.id), category.candidates.isEmpty, category.status == .found {
-                category.status = .appRunning(app: category.held[0].process)
-            } else if toldAsRefused.contains(category.id) {
-                var seen: Set<String> = []
-                category.refused += category.held.filter { seen.insert($0.process).inserted }
-                    .map { FfiRefusedPath(path: $0.path, reason: "\($0.process) is running") }
-            }
-            category.held = []
+            category.held.removeAll { $0.process == own }
             return category
         }
     }
