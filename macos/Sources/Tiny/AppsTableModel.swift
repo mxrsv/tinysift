@@ -18,6 +18,8 @@ struct AppsTableRow: Identifiable, Equatable {
     let running: Bool
     /// The app's Homebrew update, when it has one.
     let update: CaskUpdate?
+    /// Its newer version from anywhere else (`AnyAppUpdatesSwitch`).
+    var release: AppRelease?
 
     var loading: Bool { size == nil }
 }
@@ -81,8 +83,10 @@ enum AppsTableCopy {
 enum AppsTableModel {
     /// The rows from the listing: the names-first rows while their details arrive (`sizing`), else the loaded list with its sizes.
     static func rows(listed: [FfiInstalledApp], sizing: Bool, kinds: [String: FfiAppKind], details: [String: FfiAppDetails],
-                     failed: Set<String>, running: Set<String>, updates: [CaskUpdate]) -> [AppsTableRow] {
+                     failed: Set<String>, running: Set<String>, updates: [CaskUpdate],
+                     releases: [AppRelease] = []) -> [AppsTableRow] {
         let byPath = Dictionary(updates.compactMap { update in update.appPath.map { (Self.key($0), update) } }, uniquingKeysWith: { first, _ in first })
+        let released = Dictionary(releases.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         return listed.map { app in
             let read = details[app.path], didFail = failed.contains(app.path)
             // While sizes arrive a row waits for its read; a loaded list carries every size (a background refresh's are newer).
@@ -90,7 +94,7 @@ enum AppsTableModel {
             let lastUsed = read?.lastUsedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
             // A failed read keeps a size the listing already had (a fake that lists with sizes); only an unknown one reads `—`.
             return AppsTableRow(app: app, size: size, unread: didFail && size == 0, kind: kinds[app.path], lastUsed: lastUsed,
-                                running: running.contains(app.path), update: byPath[Self.key(app.path)])
+                                running: running.contains(app.path), update: byPath[Self.key(app.path)], release: released[app.path])
         }
     }
 
@@ -148,10 +152,10 @@ enum AppsTableModel {
     }
 
     /// A row's `Update`: present only on a row with an update; off while an update runs or other work holds the gate.
-    static func rowUpdate(_ update: CaskUpdate, name: String, busy: Bool, wait: AppsTableWait?) -> AppsTableControl {
+    static func rowUpdate(to version: String, name: String, busy: Bool, wait: AppsTableWait?) -> AppsTableControl {
         if let wait { return AppsTableControl(enabled: false, help: wait.text, waits: true) }
         if busy { return AppsTableControl(enabled: false, help: AppsTableCopy.busy) }
-        return AppsTableControl(enabled: true, help: AppsTableCopy.updateTo(name, update.to))
+        return AppsTableControl(enabled: true, help: AppsTableCopy.updateTo(name, version))
     }
 
     private static func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult { a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame }

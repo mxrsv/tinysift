@@ -478,6 +478,8 @@ final class AppState {
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
     let cask: CaskState
+    /// Newer versions of apps from anywhere but Homebrew; nil without `releaseServices`, so a check or a scene never asks the network.
+    let releases: AppReleasesState?
     /// The background check for app updates (P1); it starts only with `appUpdatesOn`.
     @ObservationIgnored let appUpdates: AppUpdatesJob
     /// P1 is on: development builds until its release removes the switch (AU21). A property so the checks can run both.
@@ -559,7 +561,7 @@ final class AppState {
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
          duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          leftoversEngine: (any LeftoversEngine)? = nil,
-         caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
+         caskEngine: (any CaskEngine)? = nil, releaseServices: AppReleasesState.Services? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
@@ -607,7 +609,9 @@ final class AppState {
         leftovers = LeftoversState(engine: leftoversEngine ?? engine, actions: actions, now: now)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
+        releases = releaseServices.map { AppReleasesState(services: $0, actions: sharedActions, now: now) }
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
+        releases?.onUpdated = { [uninstall] in uninstall.list(keepingRows: true) }
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
         actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }

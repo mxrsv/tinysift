@@ -40,7 +40,7 @@ struct BoardApplicationsSheetView: View {
         case .list:
             if let leftovers = sheet.shownLeftovers { leftoversList(leftovers) } else { list }
         case .review: BoardUninstallReview(sheet: sheet, group: group, close: close)
-        case .updates: BoardUpdateReview(sheet: sheet, close: close)
+        case .updates: BoardUpdateReview(sheet: sheet, running: running, close: close)
         case .report:
             if let payoff = sheet.uninstall.payoff, let report = payoff.report {
                 BoardUninstallReport(sheet: sheet, payoff: payoff, report: report, close: close)
@@ -102,8 +102,10 @@ struct BoardApplicationsSheetView: View {
         case .idle, .loading, .waiting: false
         }
         return [LookMenuItem(title: "Refresh Apps", enabled: settled && !uninstall.isOpen) { uninstall.list() },
-                LookMenuItem(title: "Check for Updates", enabled: sheet.homebrewOn && !cask.isOpen && !cask.refreshing && !cask.isExecuting) {
+                LookMenuItem(title: "Check for Updates", enabled: (sheet.homebrewOn || sheet.releases != nil) && !cask.isOpen && !cask.refreshing
+                    && !cask.isExecuting && sheet.releases?.holds != true) {
                     cask.loadOutdated()
+                    sheet.checkReleases(again: true)
                 }]
     }
 
@@ -114,8 +116,8 @@ struct BoardApplicationsSheetView: View {
         case nil: break
         case .stopMeasurement?: actions = [.init(title: "Stop", run: stopMeasurement)]
         case .stopUpdate(let enabled)?:
-            actions = [.init(title: enabled ? "Stop" : "Stopping…", enabled: enabled, run: { sheet.cask.cancel() })]
-        case .done?: actions = [.init(title: "Done", run: { _ = sheet.finishRun() })]
+            actions = [.init(title: enabled ? "Stop" : "Stopping…", enabled: enabled, run: { sheet.stopUpdates() })]
+        case .done?: actions = [.init(title: "Done", run: { sheet.finishUpdates() })]
         case .showDetails?: actions = [details]
         case .copyCommand(let command)?:
             actions = [.init(title: "Copy Command", help: command, run: { SmartCleanManual.copy(command, to: .general) })]
@@ -189,7 +191,7 @@ struct BoardApplicationsSheetView: View {
         return HStack(spacing: Theme.Space.s3) {
             LookFilterField(text: $sheet.query, prompt: LookInstalled.filterPrompt)
             Spacer(minLength: Theme.Space.s3)
-            BoardSheetButton(title: AppsTableCopy.updateAll(sheet.updates.count)) { sheet.updateAllPressed() }
+            BoardSheetButton(title: AppsTableCopy.updateAll(sheet.updateCount)) { sheet.updateAllPressed() }
                 .disabled(!control.enabled)
                 .help(control.help)
                 .pressWhileDisabled(control.waits ? { sheet.waitPressed = true } : nil, help: control.help)
@@ -201,7 +203,12 @@ struct BoardApplicationsSheetView: View {
     /// Homebrew missing or the update check failed: one line with what recovers it, in the page's words.
     @ViewBuilder private var homebrewLine: some View {
         let cask = sheet.cask
-        if cask.homebrew == .missing {
+        if let releases = sheet.releases, releases.offline {
+            BoardToolNotice(text: AppReleasesCopy.offline) {
+                BoardSheetButton(title: "Try Again") { sheet.checkReleases(again: true) }.disabled(releases.checking)
+            }
+        }
+        if cask.homebrew == .missing, sheet.releases == nil {
             HStack(spacing: Theme.Space.s2) {
                 Text("Install Homebrew to see and run app updates here.").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
                     .fixedSize(horizontal: false, vertical: true)
@@ -322,7 +329,11 @@ private struct BoardApplicationsRow: View {
                         if row.running {
                             Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                         }
-                        if let update = row.update { updatePill(update) }
+                        if let update = row.update {
+                            updatePill(updating: sheet.isUpdating(update), control: sheet.rowUpdateControl(row, update)) { sheet.updatePressed(row, update) }
+                        } else if let release = row.release {
+                            updatePill(updating: sheet.isUpdating(release), control: sheet.rowUpdateControl(release)) { sheet.updatePressed(release) }
+                        }
                         if let caption {
                             Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
                                 .help(caption)
@@ -361,16 +372,15 @@ private struct BoardApplicationsRow: View {
         return parts.joined(separator: ", ")
     }
 
-    @ViewBuilder private func updatePill(_ update: CaskUpdate) -> some View {
-        if sheet.isUpdating(update) {
+    @ViewBuilder private func updatePill(updating: Bool, control: AppsTableControl, press: @escaping () -> Void) -> some View {
+        if updating {
             HStack(spacing: Theme.Space.s1) {
                 ProgressView().controlSize(.mini)
                 Text("Updating…").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label)
             }
             .fixedSize()
         } else {
-            let control = sheet.rowUpdateControl(row, update)
-            BoardRowButton(title: "Update", ink: Theme.Look.actionText) { sheet.updatePressed(row, update) }
+            BoardRowButton(title: "Update", ink: Theme.Look.actionText, action: press)
                 .fixedSize()
                 .disabled(!control.enabled)
                 .opacity(control.enabled ? 1 : Theme.Look.Board.dimmed)
@@ -507,7 +517,7 @@ struct BoardApplicationsSheetHost: View {
     init(state: AppState) {
         self.state = state
         let sheet = BoardApplicationsSheet(
-            uninstall: state.uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers,
+            uninstall: state.uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers, releases: state.releases,
             measuring: { state.breakdown.holdsSlot },
             resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) })
         if state.boardAppsOnLeftovers, sheet.offersLeftovers { sheet.segment = .leftovers }
@@ -539,6 +549,7 @@ struct BoardApplicationsSheetHost: View {
         .scanEndsTrashFreed(state, scanning: state.leftovers.isScanning)
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
         .task { cask.loadOutdatedIfNeeded() }
+        .onChange(of: sheet.namesAreIn, initial: true) { _, ready in if ready { sheet.checkReleases() } }
         // The Finder probe runs when a result with Empty Trash appears, so a switched-off Finder shows before it is pressed.
         .task(id: uninstall.payoff?.id) { if uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
         // `initial`: a run that finished while no sheet drew it ends in the list and its result line (D97).

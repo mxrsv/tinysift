@@ -215,7 +215,11 @@ import TinyEngine
         // Default when no look is stored (I2).
         FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
+#if TINY_LOGIC_CHECKS
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
+#else
+        state = AppState(engine: engine, releaseServices: .live, claudeServer: .live, settings: AppSettings())
+#endif
         ConfirmDialog.settings = state.settings
         if fresh { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()

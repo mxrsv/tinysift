@@ -1,0 +1,364 @@
+import Foundation
+import TinyEngine
+
+/// Updates from any source (spec 2026-12-13-widget-board, D322; `AppReleases`, `AppReleasesState`): what counts as newer, what a Sparkle
+/// feed, the App Store's lookup and Homebrew's list say, which source an app is looked for in, and the Applications sheet's review and run
+/// over them. Files, network and updates are fakes: nothing is fetched or replaced.
+@MainActor enum AppReleasesTests {
+    static func run() async throws {
+        defer { AnyAppUpdatesSwitch.override = nil }
+        AnyAppUpdatesSwitch.override = true
+        try onlyPlainNumbersCompare()
+        try aFeedGivesItsNewestReleaseForThisMac()
+        try onlyAnHTTPSFeedIsRead()
+        try theBundleSaysWhereItsUpdatesComeFrom()
+        try theAppStoreAnswersForMacAppsAlone()
+        try anAppIsKnownByNameAndIdentifier()
+        try await eachAppIsLookedForInOnePlace()
+        try await theReviewTicksWhatCanBeReplacedNow()
+        try await aRunReplacesOneAppAfterAnotherAndSaysHowItEnded()
+        try await stopLeavesTheRest()
+        try await homebrewGoesFirstAndARefusalKeepsTheReview()
+        try await stopDuringHomebrewStartsNothingElse()
+        try await aMacWithoutHomebrewStillUpdates()
+        try await withTheSwitchOffNothingIsAsked()
+        print("PASS: 14 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part, no Homebrew, the switch off)")
+    }
+
+    // MARK: Sources
+
+    private static func onlyPlainNumbersCompare() throws {
+        for (new, old) in [("1.10", "1.9"), ("2", "1.99.9"), ("1.0.1", "1.0"), ("151.0.2", "151.0.1")] {
+            try check(AppVersion.isNewer(new, than: old) && !AppVersion.isNewer(old, than: new), "\(new) is newer than \(old)")
+        }
+        for (a, b) in [("1.0", "1"), ("2.0b1", "1.0"), ("latest", "1"), ("", "1"), ("1..2", "1"), ("-1", "0"), ("99999999999999999999", "1")] {
+            try check(!AppVersion.isNewer(a, than: b), "\(a) is not called newer than \(b)")
+        }
+        try check(AppVersion.runs(minimum: nil, on: "15.1") && AppVersion.runs(minimum: "15.1", on: "15.1.0") && !AppVersion.runs(minimum: "16", on: "15.9"),
+                  "the least macOS an update needs")
+        try check(!AppVersion.runs(minimum: "Sonoma", on: "15.1"), "an unreadable minimum is not met")
+    }
+
+    private static func item(_ inner: String, _ enclosure: String = "") -> String {
+        "<item>\(inner)<enclosure url=\"https://a.example/x.zip\" \(enclosure)/></item>"
+    }
+
+    private static func feed(_ items: String...) -> Data {
+        Data("""
+        <?xml version="1.0"?><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>App</title>
+        \(items.joined())</channel></rss>
+        """.utf8)
+    }
+
+    private static func aFeedGivesItsNewestReleaseForThisMac() throws {
+        let old = item("<sparkle:version>90</sparkle:version><sparkle:shortVersionString>1.9</sparkle:shortVersionString>")
+        let new = item("", "sparkle:version=\"100\" sparkle:shortVersionString=\"2.0\"")
+        func newest(_ items: String...) -> String? { AppcastReader.newest(in: feed(items.joined()), system: "15.1")?.version }
+        try check(newest(old, new) == "2.0" && newest(new, old) == "2.0", "elements and attributes, in either order")
+        let left: [(String, String)] = [
+            ("a beta channel", item("<sparkle:version>200</sparkle:version><sparkle:channel>beta</sparkle:channel>")),
+            ("a newer macOS", item("<sparkle:version>200</sparkle:version><sparkle:minimumSystemVersion>16.0</sparkle:minimumSystemVersion>")),
+            ("an older macOS", item("<sparkle:version>200</sparkle:version><sparkle:maximumSystemVersion>14.9</sparkle:maximumSystemVersion>")),
+            ("a page to read", item("<sparkle:version>200</sparkle:version><sparkle:informationalUpdate/>")),
+            ("an installer package", item("<sparkle:version>200</sparkle:version>", "sparkle:installationType=\"package\"")),
+            ("another system", item("<sparkle:version>200</sparkle:version>", "sparkle:os=\"windows\"")),
+            ("no version", item("<title>200</title>")),
+        ]
+        for (what, item) in left { try check(newest(old, item) == "1.9", "\(what) is left out") }
+        try check(AppcastReader.newest(in: Data("<html>".utf8), system: "15.1") == nil, "a page that is no feed says nothing")
+
+        let app = AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: "1.9", build: "90", replaceable: false)
+        let release = AppReleaseCheck.release(of: app, in: feed(old, new), system: "15.1")
+        try check(release?.way == .itself && release?.to == "2.0", "an app TinySift may not replace updates itself")
+        let current = AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: "2.0", build: "100")
+        try check(AppReleaseCheck.release(of: current, in: feed(old, new), system: "15.1") == nil, "the newest is installed")
+    }
+
+    private static func onlyAnHTTPSFeedIsRead() throws {
+        try check(AppBundleFacts.feed(" https://a.example/appcast.xml\n")?.host == "a.example", "spaces are dropped")
+        for text in [nil, "", "http://a.example/appcast.xml", "file:///etc/passwd", "https://me:secret@a.example/a.xml", "https://"] as [String?] {
+            try check(AppBundleFacts.feed(text) == nil, "\(text ?? "nil") is not read")
+        }
+    }
+
+    private static func theBundleSaysWhereItsUpdatesComeFrom() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-releases-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let contents = folder.appendingPathComponent("A.app/Contents"), path = folder.appendingPathComponent("A.app").path
+        try FileManager.default.createDirectory(at: contents.appendingPathComponent("_MASReceipt"), withIntermediateDirectories: true)
+        func write(_ version: String) throws {
+            let info = ["CFBundleIdentifier": "com.example.a", "CFBundleShortVersionString": version, "CFBundleVersion": "7", "SUFeedURL": "https://a.example/a.xml"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        try write("1.0")
+        let facts = AppBundleFacts.read(path: path, name: "A")
+        try check(facts?.identifier == "com.example.a" && facts?.version == "1.0" && facts?.build == "7" && facts?.feed != nil && facts?.replaceable == true,
+                  "what Info.plist says")
+        try check(facts?.fromAppStore == false, "a folder with no receipt in it is not the App Store's")
+        try Data("x".utf8).write(to: contents.appendingPathComponent("_MASReceipt/receipt"))
+        try write("1.1")
+        let again = AppBundleFacts.read(path: path, name: "A")
+        try check(again?.fromAppStore == true && again?.version == "1.1", "read from the file again, not kept from before the update")
+        try check(AppBundleFacts.read(path: folder.path, name: "none") == nil, "no Info.plist, no facts")
+    }
+
+    private static func theAppStoreAnswersForMacAppsAlone() throws {
+        let answer = Data("""
+        {"results":[
+         {"kind":"mac-software","bundleId":"com.example.mac","version":"3.0","minimumOsVersion":"14.0","trackViewUrl":"https://apps.apple.com/us/app/x/id1?mt=12&uo=4"},
+         {"kind":"software","bundleId":"com.example.pad","version":"9.0","trackViewUrl":"https://apps.apple.com/us/app/y/id2"},
+         {"kind":"mac-software","bundleId":"com.example.odd","version":"9.0","trackViewUrl":"https://evil.example/id3"}]}
+        """.utf8)
+        let entries = AppStoreLookup.entries(in: answer)
+        try check(entries.count == 1 && entries["com.example.mac"]?.page.absoluteString == "macappstore://apps.apple.com/us/app/x/id1",
+                  "the Mac app's page, in the App Store app: \(entries)")
+        let url = AppStoreLookup.url(["a.b", "c.d"], country: "VN")?.absoluteString ?? ""
+        try check(url.contains("bundleId=a.b,c.d") && url.contains("country=VN") && url.contains("entity=desktopSoftware"), url)
+    }
+
+    private static let list = Data("""
+    [{"token":"claude","version":"2.1,99","auto_updates":true,"depends_on":{"macos":{">=":["13"]}},
+      "artifacts":[{"app":["Claude.app"]},{"zap":[{"trash":["~/Library/Caches/com.example.claude"]}]}]},
+     {"token":"old","version":"5.0","auto_updates":null,"artifacts":[{"app":["Old.app"]},{"uninstall":[{"quit":"com.example.old"}]}]},
+     {"token":"renamed","version":"4.0","auto_updates":true,"artifacts":[{"app":["Source.app",{"target":"Shown.app"}]},{"uninstall":[{"quit":"com.example.shown"}]}]},
+     {"token":"rolling","version":"latest","auto_updates":true,"artifacts":[{"app":["Rolling.app"]},{"uninstall":[{"quit":"com.example.rolling"}]}]}]
+    """.utf8)
+
+    private static func plain(_ name: String, _ identifier: String, version: String = "1.0") -> AppBundleFacts {
+        AppBundleFacts(path: "/Applications/\(name).app", name: name, identifier: identifier, version: version, build: version)
+    }
+
+    private static func anAppIsKnownByNameAndIdentifier() throws {
+        let known = try SelfUpdatingApps(data: list)
+        try check(known.entry(for: plain("Claude", "com.example.claude"))?.version == "2.1", "the version before the comma")
+        try check(known.entry(for: plain("Claude", "com.example.claude2")) == nil && known.entry(for: plain("Claude", "com.example.claud")) == nil
+            && known.entry(for: plain("Claude", "example.claude")) == nil, "another developer's app of the same name is not it")
+        try check(known.entry(for: plain("Old", "com.example.old")) == nil, "an app that does not update itself is not offered")
+        try check(known.entry(for: plain("Shown", "com.example.shown"))?.version == "4.0", "by the name it is installed under")
+    }
+
+    // MARK: One check
+
+    /// Answers by host and counts what was asked.
+    private actor Web: ReleaseFetching {
+        var answers: [String: Data]
+        private(set) var asked: [String] = []
+        init(_ answers: [String: Data]) { self.answers = answers }
+        func fetch(_ url: URL) async throws -> Data {
+            asked.append(url.host ?? "")
+            guard let data = answers[url.host ?? ""] else { throw URLError(.notConnectedToInternet) }
+            return data
+        }
+    }
+
+    private static let shop = Data("""
+    {"results":[{"kind":"mac-software","bundleId":"com.apple.dt.Xcode","version":"27.2","trackViewUrl":"https://apps.apple.com/us/app/xcode/id497799835"}]}
+    """.utf8)
+
+    private static func newer(_ build: String, _ version: String) -> Data {
+        feed(item("<sparkle:version>\(build)</sparkle:version><sparkle:shortVersionString>\(version)</sparkle:shortVersionString>"))
+    }
+
+    private static func eachAppIsLookedForInOnePlace() async throws {
+        let xcode = AppBundleFacts(path: "/Applications/Xcode.app", name: "Xcode", identifier: "com.apple.dt.Xcode", version: "27.1", build: "1",
+                                   feed: URL(string: "https://never.example/x"), fromAppStore: true)
+        let fed = AppBundleFacts(path: "/Applications/Fed.app", name: "Fed", identifier: "com.example.fed", version: "1.0", build: "10",
+                                 feed: URL(string: "https://fed.example/a.xml"))
+        let apps = [xcode, fed, plain("Claude", "com.example.claude"), plain("Rolling", "com.example.rolling"), plain("Unknown", "com.example.unknown")]
+        let web = Web(["itunes.apple.com": shop, "fed.example": newer("11", "1.1"), "formulae.brew.sh": list])
+        let answer = await AppReleaseCheck.run(apps, with: web, country: "US", system: "15.1")
+        try check(answer.releases.map(\.name) == ["Claude", "Fed", "Xcode"] && !answer.offline, "three newer versions, by name: \(answer)")
+        try check(answer.releases.map(\.to) == ["2.1", "1.1", "27.2"], "their versions")
+        try check(answer.releases[0].way == .itself && answer.releases[1].way == .here && answer.releases[2].way != .here, "who installs each")
+        let asked = await web.asked
+        try check(asked.sorted() == ["fed.example", "formulae.brew.sh", "itunes.apple.com"], "each source once, and no feed for a store app: \(asked)")
+        let alone = await AppReleaseCheck.run([fed], with: Web(["fed.example": newer("10", "1.0")]), country: "US", system: "15.1")
+        try check(alone == AppReleaseCheck.Answer(), "nothing newer is not a failure")
+        let dead = await AppReleaseCheck.run(apps, with: Web([:]), country: "US", system: "15.1")
+        try check(dead.offline && dead.releases.isEmpty, "nobody answered")
+        let none = await AppReleaseCheck.run([], with: Web([:]), country: "US", system: "15.1")
+        try check(!none.offline, "nothing to ask is not offline")
+    }
+
+    // MARK: The sheet
+
+    /// The apps on a pretend Mac, and what its updates did.
+    private final class Disk: @unchecked Sendable {
+        private let lock = NSLock()
+        private var builds: [String: String] = ["Fed": "10", "Two": "10", "Three": "10"]
+        func build(_ name: String) -> String? { lock.withLock { builds[name] } }
+        func set(_ name: String, _ build: String) { lock.withLock { builds[name] = build } }
+    }
+
+    @MainActor private final class World {
+        let disk = Disk()
+        var open: Set<String> = []
+        var outcomes: [String: AppReplaceOutcome] = [:]
+        var replaced: [String] = []
+        /// Held until Stop.
+        var held: String?
+    }
+
+    private struct Rig {
+        let sheet: BoardApplicationsSheet, releases: AppReleasesState, cask: FakeCaskEngine, world: World, actions: ActionState, web: Web
+        let cleanup: () -> Void
+    }
+
+    private static func make(homebrew: HomebrewStatus = .present) async -> Rig {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-any-updates-\(UUID().uuidString)")
+        let marker = InFlightMarker(directory: directory)
+        let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
+        let engine = FakeUninstallEngine(marker: marker), caskEngine = FakeCaskEngine(marker: marker), world = World(), disk = world.disk
+        await caskEngine.useStatus(homebrew)
+        await engine.useApps(["Fed", "Two", "Three", "Claude", "Brewed"].map {
+            FfiInstalledApp(appId: $0, name: $0, bundleId: nil, path: "/Applications/\($0).app", sizeBytes: 1, lastUsedDays: nil,
+                            blockedReason: $0 == "Brewed" ? "managed by Homebrew" : nil)
+        })
+        let web = Web(["fed.example": newer("11", "1.1"), "formulae.brew.sh": list])
+        let services = AppReleasesState.Services(fetcher: web, facts: { path, name in
+            if let build = disk.build(name) {
+                return AppBundleFacts(path: path, name: name, identifier: "com.example.\(name)", version: build == "10" ? "1.0" : "1.1", build: build,
+                                      feed: URL(string: "https://fed.example/\(name).xml"))
+            }
+            return AppBundleFacts(path: path, name: name, identifier: "com.example.\(name.lowercased())", version: "1.0", build: "1")
+        }, isOpen: { world.open.contains($0) }, replace: { path, _ in
+            let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+            world.replaced.append(name)
+            if world.held == name {
+                while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+                return .stopped
+            }
+            let outcome = world.outcomes[name] ?? .replaced
+            if outcome == .replaced, world.outcomes[name] == nil { disk.set(name, "11") }
+            return outcome
+        }, country: "US", system: "15.1", own: "com.mxrsv.tinysift")
+        let releases = AppReleasesState(services: services, actions: actions)
+        let uninstall = UninstallState(engine: engine, actions: actions), cask = CaskState(engine: caskEngine, actions: actions)
+        let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: cask, actions: actions, releases: releases, measuring: { false },
+                                           isLive: { _ in false }, resolveQuit: { _, _ in .unavailable("") })
+        sheet.finishRun = { cask.close() }
+        await uninstall.list()?.value
+        await cask.loadOutdated()?.value
+        await releases.checkIfNeeded(uninstall.apps)?.value
+        return Rig(sheet: sheet, releases: releases, cask: caskEngine, world: world, actions: actions, web: web,
+                   cleanup: { try? FileManager.default.removeItem(at: directory) })
+    }
+
+    private static func theReviewTicksWhatCanBeReplacedNow() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let sheet = rig.sheet
+        try check(sheet.newer.map(\.name) == ["Claude", "Fed", "Three", "Two"], "four newer versions, none for Homebrew's app: \(sheet.newer.map(\.name))")
+        let again = rig.releases.checkIfNeeded(sheet.uninstall.apps)
+        try check(again == nil, "a fresh check is not repeated")
+        try check(sheet.updateCount == sheet.updates.count + 4 && sheet.updateAllControl.enabled, "Update All counts both")
+        try check(sheet.rows(running: []).first { $0.app.name == "Fed" }?.release?.to == "1.1", "the row carries its newer version")
+        rig.world.open = ["/Applications/Two.app"]
+        await sheet.updateAllPressed()?.value
+        try check(sheet.face == .updates && !sheet.updateAllControl.enabled && sheet.uninstallBusy, "the review holds the sheet's other writes")
+        try check(rig.releases.selection == ["/Applications/Fed.app", "/Applications/Three.app"], "an open app and one that updates itself are not ticked")
+        rig.releases.toggle("/Applications/Claude.app")
+        try check(rig.releases.selection.count == 2, "what TinySift cannot replace cannot be ticked")
+        try check(rig.releases.chosen(running: ["/Applications/Fed.app"]).map(\.name) == ["Three"], "an app opened since is left out")
+        sheet.back()
+        try check(sheet.face == .list && rig.releases.reviewing == nil && rig.world.replaced.isEmpty, "Back replaces nothing")
+        guard let claude = sheet.newer.first else { throw CheckFailure(message: "Claude") }
+        sheet.updatePressed(claude)
+        try check(sheet.face == .updates && rig.releases.reviewed == [claude] && !sheet.canUpdate(running: []), "one row's own review, with nothing to replace")
+        try check(sheet.close() && rig.releases.reviewing == nil, "Close drops it")
+    }
+
+    private static func aRunReplacesOneAppAfterAnotherAndSaysHowItEnded() async throws {
+        let rig = await make(homebrew: .missing)
+        defer { rig.cleanup() }
+        let sheet = rig.sheet
+        // Two says it was replaced and is still the old build; Three was opened meanwhile.
+        rig.world.outcomes = ["Two": .replaced, "Three": .open]
+        var relisted = 0
+        rig.releases.onUpdated = { relisted += 1 }
+        await sheet.updateAllPressed()?.value
+        await sheet.updateChosen(running: [])?.value
+        try check(rig.world.replaced == ["Fed", "Three", "Two"] && relisted == 1, "one after the other: \(rig.world.replaced)")
+        try check(rig.releases.report?.updated.map(\.name) == ["Fed"] && rig.releases.report?.failed.map(\.name) == ["Three", "Two"],
+                  "the bundle's own version decides: \(String(describing: rig.releases.report))")
+        try check(sheet.line?.title == "2 updates failed" && sheet.line?.detail?.contains("Quit it") == true && sheet.line?.action == .done, "the line says why")
+        try check(sheet.newer.map(\.name) == ["Claude", "Three", "Two"], "the updated app is off the list")
+        try check(rig.actions.running == nil && sheet.updateAllControl.enabled, "nothing is held after the run")
+        sheet.finishUpdates()
+        try check(sheet.line == nil && rig.releases.report == nil, "Done clears it")
+    }
+
+    private static func until(_ what: String, _ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        try check(condition(), "timed out waiting for \(what)")
+    }
+
+    private static func stopLeavesTheRest() async throws {
+        let rig = await make(homebrew: .missing)
+        defer { rig.cleanup() }
+        rig.world.held = "Fed"
+        await rig.sheet.updateAllPressed()?.value
+        let run = rig.sheet.updateChosen(running: [])
+        try await until("Fed") { rig.releases.current?.name == "Fed" }
+        try check(rig.sheet.line?.title == "Updating Fed…" && rig.sheet.line?.detail == "1 of 3" && rig.actions.running != nil, "the line follows the run")
+        try check(rig.sheet.close(), "the sheet may close: the run goes on")
+        rig.sheet.stopUpdates()
+        await run?.value
+        try check(rig.world.replaced == ["Fed"] && rig.releases.report?.failed.count == 3 && rig.releases.report?.updated.isEmpty == true, "nothing after it starts")
+    }
+
+    private static func homebrewGoesFirstAndARefusalKeepsTheReview() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let sheet = rig.sheet
+        await sheet.updateAllPressed()?.value
+        let brewed = sheet.cask.selection.count
+        try check(brewed > 0 && sheet.chosenUpdates(running: []) == brewed + 3, "Homebrew's ticks and the others' together")
+        await rig.cask.failExecute(with: CaskEngineError.busy)
+        await sheet.updateChosen(running: [])?.value
+        try check(sheet.face == .updates && rig.releases.selection.count == 3 && rig.world.replaced.isEmpty, "refused before anything ran: the review is back")
+        await rig.cask.failExecute(with: nil)
+        await rig.cask.useReport(CaskRunReport(done: Array(sheet.cask.selection), failed: [], skipped: []))
+        await sheet.updateChosen(running: [])?.value
+        try check(rig.world.replaced == ["Fed", "Three", "Two"] && sheet.line?.updated == brewed + 3 && rig.releases.before == brewed, "one result for both")
+        sheet.finishUpdates()
+        try check(sheet.line == nil && !sheet.cask.isOpen, "Done clears both")
+    }
+
+    private static func stopDuringHomebrewStartsNothingElse() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        await rig.sheet.updateAllPressed()?.value
+        await rig.cask.holdExecute()
+        let run = rig.sheet.updateChosen(running: [])
+        for _ in 0..<400 { if await rig.cask.heldCount == 1 { break }; try await Task.sleep(for: .milliseconds(5)) }
+        try check(rig.releases.waiting.count == 3 && rig.releases.isRunning, "the others wait for Homebrew")
+        rig.sheet.stopUpdates()
+        await rig.cask.release(report: CaskRunReport(done: [], failed: [], skipped: []))
+        await run?.value
+        try check(rig.world.replaced.isEmpty && !rig.releases.isRunning && rig.releases.report == nil, "Stop started none of them")
+    }
+
+    private static func aMacWithoutHomebrewStillUpdates() async throws {
+        let rig = await make(homebrew: .missing)
+        defer { rig.cleanup() }
+        try check(rig.sheet.updateAllControl.enabled && AppsTableCopy.updateAll(rig.sheet.updateCount) == "Update All (4)…", "no Homebrew needed")
+        let offline = AppReleasesState(services: .init(fetcher: Web([:]), facts: { path, name in
+            AppBundleFacts(path: path, name: name, identifier: "x", version: "1", build: "1")
+        }, isOpen: { _ in false }, replace: { _, _ in .replaced }, country: "US", system: "15.1", own: ""), actions: rig.actions)
+        await offline.check(rig.sheet.uninstall.apps)?.value
+        try check(offline.offline && offline.releases.isEmpty, "a check that reached nobody says so")
+        let retried = offline.checkIfNeeded(rig.sheet.uninstall.apps)
+        try check(retried != nil, "and the next visit tries again")
+        await retried?.value
+    }
+
+    private static func withTheSwitchOffNothingIsAsked() async throws {
+        AnyAppUpdatesSwitch.override = false
+        defer { AnyAppUpdatesSwitch.override = true }
+        let rig = await make()
+        defer { rig.cleanup() }
+        let asked = await rig.web.asked
+        try check(asked.isEmpty && rig.sheet.releases == nil && rig.sheet.newer.isEmpty && rig.sheet.updateCount == rig.sheet.updates.count, "Homebrew alone, as before")
+    }
+}

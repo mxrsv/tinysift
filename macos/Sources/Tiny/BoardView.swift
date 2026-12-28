@@ -445,11 +445,14 @@ extension AppState {
         case .failed: .failed
         case .idle, .loading, .waiting: .reading
         }
-        let updates: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }
+        // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
+        let others = AnyAppUpdatesSwitch.isOn && releases?.checkedAt != nil ? releases?.releases.count : nil
+        let listed: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }
+        let updates = listed.map { $0 + (others ?? 0) } ?? others
         let outdated: BoardApps.Updates = switch cask.outdated {
-        case .loaded(let items): .count(items.count)
-        case .failed: .failed
-        case .idle, .loading: cask.homebrew == .missing ? .noHomebrew : .reading
+        case .loaded(let items): .count(items.count + (others ?? 0))
+        case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
+        case .idle, .loading: cask.homebrew == .missing ? others.map { .count($0) } ?? .noHomebrew : .reading
         }
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
