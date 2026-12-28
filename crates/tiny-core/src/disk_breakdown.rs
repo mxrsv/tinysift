@@ -24,8 +24,9 @@ use volumes::Container;
 const MAX_ITEMS: usize = 2_000;
 /// Most paths kept per refusal reason; the count covers all.
 const MAX_REFUSED_PATHS: usize = 8;
-/// A folder inside an item is reported from this size: a change worth naming is larger, and the report stays small.
-const MIN_SPOT_BYTES: u64 = 50_000_000;
+/// A folder inside an item is reported from this size: far below a change worth naming, so one that crosses it between two
+/// measurements shifts little (the app's `DiskGrowthEntry.minimumBytes`), and the report stays small.
+const MIN_SPOT_BYTES: u64 = 10_000_000;
 const WALK_THREADS: usize = 4;
 const WALK_STACK_BYTES: usize = 16 * 1024 * 1024;
 

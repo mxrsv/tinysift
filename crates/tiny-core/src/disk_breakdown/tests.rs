@@ -304,7 +304,7 @@ fn groups_and_the_gap_add_up_to_the_used_space() {
 }
 
 /// A sparse file would hold no blocks, so the fixture writes what a spot needs.
-const LARGE: usize = 52_000_000;
+const LARGE: usize = 12_000_000;
 
 fn inside(report: &DiskBreakdown, item: &str) -> Vec<(String, u64)> {
     report
