@@ -531,11 +531,28 @@ pub fn sort_apps(mut apps: Vec<AppEntry>, sort: &SortBy) -> Vec<AppEntry> {
 
 // ---------- Planning ----------
 
-/// Why an app may not be removed at all, if it may not: a system app, or a
-/// Homebrew cask unless `force`.
+/// Whether the bundle at `path` belongs to macOS itself, not to the person: it
+/// (or the link to it, as `Safari.app` in `/Applications` is) carries a system
+/// flag, or it lives in the system's own tree. Apple's apps from the App Store
+/// (Xcode, Pages) have neither and go like any other app. A path that cannot be
+/// read counts as macOS's, so doubt never removes one.
+fn is_part_of_macos(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return true;
+    };
+    if crate::clean::failure_cause::has_system_flag(&meta) {
+        return true;
+    }
+    fs::canonicalize(path).map_or(true, |real| {
+        real.starts_with("/System") && !real.starts_with("/System/Volumes/Data")
+    })
+}
+
+/// Why an app may not be removed at all, if it may not: an app that is part of
+/// macOS, or a Homebrew cask unless `force`.
 pub fn blocked_reason(app: &AppEntry, force: bool) -> Option<String> {
     match &app.bundle_id {
-        Some(bid) if bid.starts_with(SYSTEM_BUNDLE_PREFIX) => {
+        Some(bid) if bid.starts_with(SYSTEM_BUNDLE_PREFIX) && is_part_of_macos(&app.path) => {
             return Some(format!("system app ({}) — refuse", bid));
         }
         None if is_known_system_app_name(&app.name) => {
@@ -875,8 +892,33 @@ mod tests {
     fn blocked_reason_refuses_system_apps_only() {
         let mut app = mk("Zzz Fixture Tool", 0);
         assert_eq!(blocked_reason(&app, false), None);
+        // Nothing at its path: an Apple app that cannot be read is refused.
         app.bundle_id = Some("com.apple.fixture".into());
         assert!(blocked_reason(&app, false).unwrap().contains("system app"));
+        assert!(blocked_reason(&app, true).unwrap().contains("system app"));
+    }
+
+    #[test]
+    fn an_apple_app_the_person_installed_is_not_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = mk("Zzz Fixture Xcode", 0);
+        app.bundle_id = Some("com.apple.dt.Xcode".into());
+        app.path = dir.path().join("Zzz Fixture Xcode.app");
+        fs::create_dir(&app.path).unwrap();
+        assert_eq!(blocked_reason(&app, false), None);
+    }
+
+    /// `/Applications/Safari.app` is a link into the system, so a link stands in for it.
+    #[test]
+    fn an_apple_app_that_lives_in_the_system_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = mk("Notes", 0);
+        app.bundle_id = Some("com.apple.Notes".into());
+        app.path = PathBuf::from("/System/Applications/Notes.app");
+        assert!(blocked_reason(&app, true).unwrap().contains("system app"));
+        let link = dir.path().join("Notes.app");
+        std::os::unix::fs::symlink(&app.path, &link).unwrap();
+        app.path = link;
         assert!(blocked_reason(&app, true).unwrap().contains("system app"));
     }
 

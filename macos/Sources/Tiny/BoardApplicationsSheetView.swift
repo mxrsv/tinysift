@@ -366,7 +366,7 @@ private struct BoardApplicationsRow: View {
             .fixedSize()
         } else {
             let control = sheet.rowUpdateControl(row, update)
-            BoardRowButton(title: "Update") { sheet.updatePressed(row, update) }
+            BoardRowButton(title: "Update", ink: Theme.Look.actionText) { sheet.updatePressed(row, update) }
                 .fixedSize()
                 .disabled(!control.enabled)
                 .opacity(control.enabled ? 1 : Theme.Look.Board.dimmed)
@@ -416,17 +416,17 @@ private struct BoardApplicationsRow: View {
                 BoardApplicationsRowAction(symbol: "arrow.up.forward.app", label: "Open \(row.app.name)", focus: focus, id: actionID("open"), action: open)
             }
             BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: actionID("reveal"), action: reveal)
-            BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
-                                       enabled: control.enabled, help: help(control), focus: focus, id: actionID("uninstall")) {
-                sheet.uninstallPressed(row)
+            // An app that can never be uninstalled has no button, only its reason after the name; a wait keeps the button, gray.
+            if row.app.blockedReason == nil {
+                BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
+                                           ink: Theme.Look.Board.danger, enabled: control.enabled, help: control.help, focus: focus,
+                                           id: actionID("uninstall")) {
+                    sheet.uninstallPressed(row)
+                }
             }
         }
         .frame(width: BoardLayout.appsActions, alignment: .trailing)
         .opacity(shown ? 1 : 0)
-    }
-
-    private func help(_ control: AppsTableControl) -> String {
-        row.app.blockedReason.map(UninstallCopy.blocked) ?? control.help
     }
 
     @ViewBuilder private var menuItems: some View {
@@ -437,8 +437,10 @@ private struct BoardApplicationsRow: View {
         }
         Button("Show in Finder", action: reveal)
         Button("Copy Path") { Finder.copy(row.app.path) }
-        Divider()
-        Button("Uninstall…") { sheet.uninstallPressed(row) }.disabled(row.app.blockedReason != nil)
+        if row.app.blockedReason == nil {
+            Divider()
+            Button("Uninstall…") { sheet.uninstallPressed(row) }
+        }
     }
 
     private func quit(_ group: AppGroup) {
@@ -460,6 +462,8 @@ struct BoardApplicationsRowAction: View {
     var symbol: String?
     var title: String?
     let label: String
+    /// The words' or symbol's colour while the action is on.
+    var ink = Theme.Look.Board.value
     var enabled = true
     var help: String?
     var focus: FocusState<String?>.Binding
@@ -476,7 +480,7 @@ struct BoardApplicationsRowAction: View {
                     .padding(.horizontal, BoardLayout.sheetRowSpace).frame(height: BoardLayout.rowButton)
             }
         }
-        .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
+        .foregroundStyle(enabled ? ink : Theme.Look.Board.caption)
         .background(hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
         .statsActivatable(cornerRadius: BoardLayout.rowButton / 2, focus: focus, id: id, action: action)
         .onHover { hovering = $0 }

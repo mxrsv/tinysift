@@ -523,11 +523,14 @@ private struct BoardDiskRowView: View {
                                    opened: { menuOpen = $0 })
                         .help("More actions")
                     if let app = row.uninstall {
-                        BoardRowButton(title: Self.uninstallTitle) { uninstall(app.ask) }
-                            .disabled(app.held != nil)
-                            .opacity(app.held == nil ? 1 : Theme.Look.Board.dimmed)
-                            .help(app.held ?? AppsTableCopy.review(app.ask.name))
-                            .accessibilityHidden(true)
+                        // As on the Applications sheet: an app that cannot be uninstalled has the reason in the button's place.
+                        if let held = app.held {
+                            Text(verbatim: held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(held)
+                        } else {
+                            BoardRowButton(title: Self.uninstallTitle, ink: Theme.Look.Board.danger) { uninstall(app.ask) }
+                                .help(AppsTableCopy.review(app.ask.name))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
             }
@@ -560,9 +563,9 @@ private struct BoardDiskRowView: View {
                     Button(Self.cleanInsideTitle) { cleanInside(folder.path) }.disabled(!folder.canCleanInside)
                     Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) }.disabled(!folder.canFindLargeFiles)
                 }
-                if let app = row.uninstall {
+                if let app = row.uninstall, app.held == nil {
                     Divider()
-                    Button(Self.uninstallTitle) { uninstall(app.ask) }.disabled(app.held != nil)
+                    Button(Self.uninstallTitle) { uninstall(app.ask) }
                 }
             }
         }
@@ -649,8 +652,8 @@ private struct BoardDiskRowView: View {
             items.append(LookMenuItem(title: FolderScopeCopy.findLargeFilesHere, enabled: folder.canFindLargeFiles,
                                       section: FolderScopeCopy.insideLabel) { findLargeFilesHere(folder.path) })
         }
-        if let app = row.uninstall {
-            items.append(LookMenuItem(title: Self.uninstallTitle, enabled: app.held == nil) { uninstall(app.ask) })
+        if let app = row.uninstall, app.held == nil {
+            items.append(LookMenuItem(title: Self.uninstallTitle) { uninstall(app.ask) })
         }
         return items
     }
