@@ -37,6 +37,8 @@ private enum BoardFocusSpace {
 private struct BoardArrowKeys: ViewModifier {
     /// The strips take the arrows back once nothing stands over them: the board's own do, a sheet's leave its scroll where it was.
     let takesBack: Bool
+    /// The board's tab (D310): its tiles go with it, and the focus stays the tab control's or the open sheet's if either has it.
+    let page: BoardPage?
     /// Off while Settings or an onboarding card stands over the board.
     @Environment(\.isEnabled) private var enabled
     @Environment(\.boardOpenTiles) private var openTiles
@@ -61,6 +63,7 @@ private struct BoardArrowKeys: ViewModifier {
                 takeBack()
             }
             .onChange(of: openTiles.isEmpty) { takeBack() }
+            .onChange(of: page) { if focused != nil { focused = BoardFocusSpace.strips } }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
                 else { return .ignored }
@@ -126,7 +129,7 @@ private struct BoardTileFocus: ViewModifier {
 }
 
 extension View {
-    func boardArrowKeys(takesBack: Bool = false) -> some View { modifier(BoardArrowKeys(takesBack: takesBack)) }
+    func boardArrowKeys(takesBack: Bool = false, page: BoardPage? = nil) -> some View { modifier(BoardArrowKeys(takesBack: takesBack, page: page)) }
 
     func boardTileFocus(id: String, clickArea: AnyShape? = nil, rim: Color = Theme.Look.Board.focusRim, open: @escaping () -> Void) -> some View {
         modifier(BoardTileFocus(id: id, clickArea: clickArea, rim: rim, open: open))

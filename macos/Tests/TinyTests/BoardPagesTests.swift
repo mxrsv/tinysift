@@ -9,7 +9,7 @@ import TinyEngine
         BoardTabsSwitch.override = true
         defer { BoardTabsSwitch.override = nil }
         try theBarHasATabForEachPage()
-        try everyStripIsOnOnePageAndFourUnitsWide()
+        try everyStripIsOnOnePageAndTheFullOnesFillIt()
         try theWindowIsOneSize()
         try aRowMovesOnItsOwnPage()
         try theToolsKeepTheirOldOrder()
@@ -19,7 +19,7 @@ import TinyEngine
         try theAppsTabHasItsTiles()
         try theMonitorTilesSayTheirReadings()
         try theTabsSwitchPages()
-        print("PASS: 11 board tab checks (a tab for each page, every strip on one page and four units wide, one window size, rows move on their page, TOOLS keeps CLEAN's order, a strip wraps, a drag crosses lines, a unit beside its number, the Apps and Monitor tiles, a press on a tab)")
+        print("PASS: 11 board tab checks (a tab for each page, every strip on one page and none wider than four units, one window size, rows move on their page, TOOLS keeps CLEAN's order, a strip wraps, a drag crosses lines, a unit beside its number, the Apps and Monitor tiles, a press on a tab)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -37,7 +37,7 @@ import TinyEngine
         try check(BoardStripID.allCases == [.storage, .apps, .clean, .system, .agents] && BoardRowID.allCases.count == 3, "off: the one board's strips")
     }
 
-    private static func everyStripIsOnOnePageAndFourUnitsWide() throws {
+    private static func everyStripIsOnOnePageAndTheFullOnesFillIt() throws {
         let strips = BoardPage.allCases.flatMap { page in BoardArrangement().rowOrder(on: page).flatMap(\.strips) }
         try check(strips == BoardStripID.allCases, "every strip is on one page, in its order: \(strips)")
         try check(BoardArrangement().rowOrder(on: .monitor) == [.system, .agents, .activity], "Monitor's rows")
@@ -60,6 +60,8 @@ import TinyEngine
         try check(width(apps().tiles) == four, "APPS fills its row")
         let activity = [BoardMonitor.sessions([]), BoardMonitor.network(nil, unit: .bytes, line: .empty, sampling: true), BoardMonitor.ports(.loading)]
         try check(width(activity) == four, "ACTIVITY fills its row")
+        // MANAGE and AGENTS hold what there is.
+        try check(width(apps().manage) < four, "MANAGE hugs its one tile")
     }
 
     private static func theWindowIsOneSize() throws {
@@ -76,12 +78,18 @@ import TinyEngine
 
     private static func aRowMovesOnItsOwnPage() throws {
         var layout = try saved(#"{"order":{},"hidden":[],"rows":["systemAndAgents","clean","storageAndApps"]}"#)
-        try check(!layout.canMove(.storage, by: 1) || layout.rowOrder(on: .clean).last != .storage, "the last row of a page has nowhere down")
+        let last = layout.rowOrder(on: .clean)[2]
+        try check(!layout.canMove(last, by: 1) && layout.canMove(last, by: -1), "the last row of a page goes only up")
         let first = layout.rowOrder(on: .monitor)
         try check(!layout.canMove(first[0], by: -1) && layout.canMove(first[0], by: 1), "the first row of a page goes only down")
         layout.move(first[0], by: 1)
         try check(layout.rowOrder(on: .monitor) == [first[1], first[0], first[2]], "it changes places with the next: \(layout.rowOrder(on: .monitor))")
         try check(layout.rowOrder(on: .apps) == [.apps, .manage], "the other pages stay")
+        var unlimited = BoardArrangement()
+        let drawn: Set<BoardStripID> = [.system, .activity, .apps]
+        unlimited.move(.system, by: 1, drawn: drawn)
+        try check(unlimited.rowOrder(on: .monitor).filter { $0 != .agents } == [.activity, .system], "a step passes a row that shows, not one with no strip")
+        try check(!unlimited.canMove(.apps, by: 1, drawn: drawn), "and APPS with no MANAGE under it has nowhere down")
         BoardTabsSwitch.override = false
         defer { BoardTabsSwitch.override = true }
         try check(layout.rowOrder == [.systemAndAgents, .clean, .storageAndApps], "and so does the one board's order: \(layout.rowOrder)")

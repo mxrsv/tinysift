@@ -85,6 +85,8 @@ private struct BoardEditStrip: View {
         }
         .fixedSize()
         .zIndex(dragging ? 1 : 0)
+        .onAppear { editor.draws(strip, true) }
+        .onDisappear { editor.draws(strip, false) }
         .accessibilityElement(children: .contain)
     }
 
@@ -98,8 +100,8 @@ private struct BoardEditStrip: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityActions {
                     if arrows {
-                        if editor.arrangement.canMove(strip.row, by: -1) { Button("Move Up") { move(-1) } }
-                        if editor.arrangement.canMove(strip.row, by: 1) { Button("Move Down") { move(1) } }
+                        if editor.arrangement.canMove(strip.row, by: -1, drawn: editor.drawn) { Button("Move Up") { move(-1) } }
+                        if editor.arrangement.canMove(strip.row, by: 1, drawn: editor.drawn) { Button("Move Down") { move(1) } }
                     }
                 }
             if arrows {
@@ -115,7 +117,7 @@ private struct BoardEditStrip: View {
     }
 
     @ViewBuilder private func arrow(_ symbol: String, step: Int, words: String) -> some View {
-        let enabled = editor.arrangement.canMove(strip.row, by: step)
+        let enabled = editor.arrangement.canMove(strip.row, by: step, drawn: editor.drawn)
         let face = Image(systemName: symbol).font(.icon(.micro, .value))
             .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
             .opacity(enabled ? 1 : Theme.Look.Board.dimmed)
@@ -133,7 +135,7 @@ private struct BoardEditStrip: View {
     }
 
     private func move(_ step: Int) {
-        editor.change { $0.move(strip.row, by: step) }
+        editor.change { $0.move(strip.row, by: step, drawn: editor.drawn) }
     }
 
     @ViewBuilder private func insertionLine(_ shown: [BoardTileContent]) -> some View {

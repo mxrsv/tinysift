@@ -231,12 +231,13 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         hidden.formUnion(keys)
     }
 
-    func canMove(_ row: BoardRowID, by step: Int) -> Bool { neighbour(of: row, by: step) != nil }
+    /// `drawn` leaves out the rows with no strip today (AGENTS with no limit), so a step always passes a row that shows; nil takes them all.
+    func canMove(_ row: BoardRowID, by step: Int, drawn: Set<BoardStripID>? = nil) -> Bool { neighbour(of: row, by: step, drawn: drawn) != nil }
 
     /// A row moves among its own page's.
-    mutating func move(_ row: BoardRowID, by step: Int) {
+    mutating func move(_ row: BoardRowID, by step: Int, drawn: Set<BoardStripID>? = nil) {
         var next = rowOrder
-        guard let other = neighbour(of: row, by: step), let from = next.firstIndex(of: row), let to = next.firstIndex(of: other) else { return }
+        guard let other = neighbour(of: row, by: step, drawn: drawn), let from = next.firstIndex(of: row), let to = next.firstIndex(of: other) else { return }
         next.swapAt(from, to)
         let shown = next.map(\.rawValue)
         // The other board's rows stay where they were around CLEAN, the one row both boards have.
@@ -244,8 +245,8 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         rows = rows[..<clean].filter { !shown.contains($0) } + shown + rows[clean...].filter { !shown.contains($0) }
     }
 
-    private func neighbour(of row: BoardRowID, by step: Int) -> BoardRowID? {
-        let peers = rowOrder(on: row.page)
+    private func neighbour(of row: BoardRowID, by step: Int, drawn: Set<BoardStripID>?) -> BoardRowID? {
+        let peers = rowOrder(on: row.page).filter { peer in drawn.map { peer.strips.contains(where: $0.contains) } ?? true }
         guard let index = peers.firstIndex(of: row), peers.indices.contains(index + step) else { return nil }
         return peers[index + step]
     }
@@ -266,6 +267,12 @@ final class BoardEditor {
     private(set) var drag: Drag?
     /// The edit controls that hold keyboard focus: while there is one, Return is that control's and not Done.
     private(set) var keyboardFocus: Set<String> = []
+    /// The strips Edit Board draws now.
+    private(set) var drawn: Set<BoardStripID> = []
+
+    func draws(_ strip: BoardStripID, _ on: Bool) {
+        if on { drawn.insert(strip) } else { drawn.remove(strip) }
+    }
 
     struct Drag: Equatable {
         let tileID: String

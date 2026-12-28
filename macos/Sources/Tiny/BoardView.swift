@@ -505,8 +505,9 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                     }
                     .frame(maxWidth: .infinity)
                     .environment(\.boardTileSize, BoardLayout.boardTileSize)
-                    .boardArrowKeys(takesBack: true)
                     .id(shows)
+                    // Outside the id: a new tab's strips must not take the focus as a board that opens does.
+                    .boardArrowKeys(takesBack: true, page: shows)
                 }
             }
             // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
