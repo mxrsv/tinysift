@@ -32,6 +32,14 @@ pub struct CleanItem {
     pub evidence: Vec<Evidence>,
 }
 
+impl CleanItem {
+    /// Build output listed because nobody works in its project: Safe, or kept
+    /// from it only by what no build gives back. A run judges the project again.
+    pub(crate) fn offered_as_idle(&self) -> bool {
+        self.risk == RiskLevel::Safe || self.evidence.contains(&Evidence::IdleProject)
+    }
+}
+
 /// One checkable fact behind a candidate. Times are Unix seconds.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -55,6 +63,9 @@ pub enum Evidence {
     WorkedIn,
     /// The folder holds `pyvenv.cfg`, so it is a virtualenv.
     VenvMarker,
+    /// Nobody works in the project any more: only `HardToRestore` or
+    /// `EditedInside` beside this keeps the folder from Safe.
+    IdleProject,
     /// Nothing brings the folder back quickly or exactly: an import that takes
     /// hours, or packages no lockfile names. Never offered as Safe.
     HardToRestore,
@@ -161,6 +172,10 @@ pub struct ExecReport {
     /// (`xcrun simctl runtime delete`): not removed, and not freed, yet.
     #[serde(default)]
     pub removal_requested: Vec<PathBuf>,
+    /// Folders a Hard delete took only part of, with the bytes it freed for
+    /// good. Each is in `failed` too, with why the rest stayed.
+    #[serde(default)]
+    pub partly_removed: Vec<(PathBuf, u64)>,
     pub failed: Vec<(PathBuf, String)>,
     pub skipped_running_app: Option<String>,
 }
@@ -169,6 +184,7 @@ impl ExecReport {
     pub fn merge(&mut self, other: ExecReport) {
         self.removed_paths.extend(other.removed_paths);
         self.removal_requested.extend(other.removal_requested);
+        self.partly_removed.extend(other.partly_removed);
         self.failed.extend(other.failed);
         if self.skipped_running_app.is_none() {
             self.skipped_running_app = other.skipped_running_app;

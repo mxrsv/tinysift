@@ -216,7 +216,11 @@ import TinyEngine
         // Default when no look is stored (I2).
         FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
+#if TINY_LOGIC_CHECKS
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
+#else
+        state = AppState(engine: engine, releaseServices: .live, claudeServer: .live, settings: AppSettings())
+#endif
         ConfirmDialog.settings = state.settings
         if fresh { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()
@@ -226,7 +230,7 @@ import TinyEngine
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
 #if !TINY_LOGIC_CHECKS
-        // Never from the checks' binary: with the switch off this deletes what is stored.
+        // Never from the checks' binary: it would read and write the person's own lists.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
 #endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.

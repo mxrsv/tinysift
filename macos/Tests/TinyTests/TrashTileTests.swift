@@ -7,8 +7,8 @@ import TinyEngine
     static func run() async throws {
         try theTileSaysWhatTheTrashHolds()
         try anUnreadTrashIsNeverEmpty()
-        try smartCleanStandsBesideTheTrash()
-        try theDiskMakesRoom()
+        try smartCleanLeadsItsStrip()
+        try theDiskLeadsBesideTheTrash()
         try aMoveIsNeverCalledFreed()
         try await aReadAfterAReadSeesTheChange()
         try await thePressAsksThenEmpties()
@@ -19,6 +19,7 @@ import TinyEngine
         try theDotsAreFixedAndLand()
         try await theFlightLeavesTheCleanedTile()
         try await theResultWaitsForTheFlight()
+        try await theDiskFigureWaitsForTheLanding()
         try await anEmptiedTrashOpensNoSheet()
         try await aSheetOpenedMidEmptyStillHearsTheResult()
         try await aHiddenTileHasNoFlight()
@@ -30,7 +31,7 @@ import TinyEngine
         try await theWaitingFlightOutlivesAnotherWrite()
         try await aCleanEndedBehindSettingsFliesOnTheBoard()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 25 Trash tile checks (its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 26 Trash tile checks (the Disk figure waits for the landing, its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
               + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
     }
@@ -65,26 +66,26 @@ import TinyEngine
                   "a part that could not be read makes the size a floor")
     }
 
-    private static func smartCleanStandsBesideTheTrash() throws {
+    private static func smartCleanLeadsItsStrip() throws {
+        // Smart Clean leads CLEAN, under the Trash's row (D295), and stays there.
         let smart = tile(BoardClean.smartCleanID), projects = tile(AppState.Screen.projects.rawValue)
-        let strip = BoardClean.strip(projects: projects, smart: smart)
+        let strip = BoardClean.strip(smart: smart, tools: [projects])
         try check(strip.map(\.id) == [smart.id, projects.id], "Smart Clean first: \(strip.map(\.id))")
         let shown = BoardArrangement().arranged(strip, in: .clean).shown
         try check(shown.map(\.id) == [smart.id, projects.id], "and the saved layout keeps it there: \(shown.map(\.id))")
-        try check(BoardDragMath.lead(shown) == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
-        try check(BoardClean.strip(projects: nil, smart: smart).map(\.id) == ["smart-clean"], "alone without Projects")
+        try check(BoardDragMath.frames(ofMovable: shown).first?.minX == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
+        try check(BoardClean.strip(smart: smart, tools: []).map(\.id) == ["smart-clean"], "alone without the tools")
     }
 
-    private static func theDiskMakesRoom() throws {
+    private static func theDiskLeadsBesideTheTrash() throws {
         let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 500 * gb, availableBytes: 100 * gb)
         let system = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, trash: BoardTrash.tile(.reading))
         try check(system.storage.map(\.id) == ["disk", BoardTrash.id] && system.storage.map(\.width) == BoardLayout.storageTiles,
                   "the Disk then the Trash, in the layout's widths: \(system.storage.map(\.width))")
-        guard case .halfDots = system.disk.graphic else { throw CheckFailure(message: "the smaller Disk draws the smaller dots") }
-        let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
-        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.cleanTiles(listed: every)]) == 810, "the row keeps its width")
+        guard case .dots = system.disk.graphic, system.disk.lead else { throw CheckFailure(message: "the Disk leads the board, with its large dots (D258, D295)") }
+        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.appTiles]) == 810, "beside APPS it fills the row")
         let plain = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false)
-        try check(plain.storage.map(\.id) == ["disk"] && plain.disk.width == .three && plain.disk.lead, "the popover's Disk stays as it was")
+        try check(plain.storage.map(\.id) == ["disk"] && plain.disk == system.disk, "with no Trash tile the Disk is the same")
     }
 
     /// D276: a Clean that only moved things says so in gray; one that did both says what still takes space.
@@ -291,6 +292,32 @@ import TinyEngine
         await other.boardFlightTask?.value
         try await Task.sleep(nanoseconds: 50_000_000)
         try check(other.boardSheet?.kind == .review, "unless the person opened a sheet meanwhile: \(String(describing: other.boardSheet))")
+    }
+
+    /// The Disk tile keeps its figure through a clean and drops once, as the dots land (D277), however often the watch reads.
+    private static func theDiskFigureWaitsForTheLanding() async throws {
+        @Sendable func disk(free: UInt64) -> FfiDiskCapacity { FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: free) }
+        let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
+        defer { cleanup() }
+        await storage.use(capacity: disk(free: 100))
+        await state.storage.refreshCapacity().value
+        state.boardFlightTimes = BoardFlightTimes(lands: .milliseconds(200), rest: .milliseconds(100))
+        await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+        await engine.holdRemoval()
+        pressClean(state)
+        try await EmptyTrashStepTests.until { state.clean.phase == .executing }
+        for _ in 0..<400 where await !engine.removalHeld { try await Task.sleep(for: .milliseconds(5)) }
+        await storage.use(capacity: disk(free: 300))
+        let watch = Task { await state.storage.watchCapacity(every: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(40))
+        try check(state.storage.diskCapacity?.availableBytes == 100, "the figure stands while the clean deletes")
+        await engine.releaseRemoval()
+        try await EmptyTrashStepTests.until { state.boardFlight != nil }
+        try check(state.storage.diskCapacity?.availableBytes == 100, "and while the dots fly")
+        try await EmptyTrashStepTests.until { state.storage.diskCapacity?.availableBytes == 300 }
+        try check(state.boardGlow != nil, "it drops as they land")
+        watch.cancel()
+        await watch.value
     }
 
     /// The tile pressed while the dots fly, its confirmation still being built as they land: the Result sheet stays away from it.

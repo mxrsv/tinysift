@@ -112,7 +112,7 @@ shows its name and `Scan When Done`, without `Show`. Also:
 | ID | Choice | Why |
 | --- | --- | --- |
 | A1 | Large Files and Projects also scan beside Homebrew; the first proposal in the chat named only Duplicates, Browsers and Docker. | Neither reads what Homebrew writes, apart from the installer check above and the command links and launch jobs Projects follows to leave out a folder something installed needs (since 2026-12-26). Its Clean reads those again before it removes anything, and waits for Homebrew. |
-| A2 | The switch is a new `DevFlag` case, `waitingStates`, for the app's part. The gate change is compiled in and unused while the switch is off. Behavior 8 has no switch: it corrects when a scan is refused in every build. Nor does Projects' `Move Worktrees`, which waits for a write elsewhere instead of asking first and being refused. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
+| A2 | The switch is a new `DevFlag` case, `waitingStates`, for the app's part (deleted 2026-12-28, when the owner turned it on). The gate change is compiled in and unused while the switch is off. Behavior 8 has no switch: it corrects when a scan is refused in every build. Nor does Projects' `Move Worktrees`, which waits for a write elsewhere instead of asking first and being refused. | Off in a distribution build until the owner says yes ([rule](../../AGENTS.md#native-macos-rules)). |
 | A3 | A queued scan that has started shows no toast; its tile and sheet show the scan. | One less thing to read. |
 
 ## Build
@@ -142,3 +142,5 @@ shows its name and `Scan When Done`, without `Show`. Also:
 - 2026-12-24: pictures approved, spec written. No code. Build starts after 0.17.0 is released.
 - 2026-12-25: 0.17.0 released and the code written, on `main`'s own sheets: it does not need #279. The Swift has not been compiled and no
   native check has run; both wait for a CI run. No real window has been looked at.
+- 2026-12-28: the owner chose to turn it on after 0.17.3; the switch is deleted. A kept list whose files are all gone no longer says
+  `Scan again` while its scan is queued or running. AC8's look at the running app is still open.

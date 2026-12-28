@@ -46,7 +46,7 @@ means "no per-path unprivileged route", and the flag decides what the app may do
 ([why](#deletion-as-administrator)). The `DESKTOP_TRASH` table test fails
 until a new id gets a deliberate decision. A provider whose paths come from a tool's output sets
 `roots_from_tool_output()`, and the app refuses its items outside the home folder. Shared helpers (`root_as_item`,
-`execute_per_item`, `run_tool`, `is_idle`, ...) sit in the same file;
+`run_tool`, `is_idle`, ...) sit in the same file;
 [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs) decides
 whether a project is idle.
 
@@ -61,9 +61,10 @@ Review, and `Destructive` only for the Trash row when it sets `include_trash`
 
 `discover_checked` runs each provider in isolation and records found, app running, unavailable
 (missing tool or failed probe) or failed. The CLI collapses that to its old report: unavailable
-and failed categories vanish silently. The app keeps every outcome and also refuses `/`, the
+and failed categories vanish silently. The app keeps every outcome. Both leave out `/`, the
 home folder, its ancestors and tool-printed paths outside home
-([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)).
+([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)), which the executor would refuse; the CLI
+keeps such a cache when its own tool empties it (uv, pnpm, Bun, pip, conda).
 
 App gating has two mechanisms, both `pgrep -a -x` on a process name (`pnpm` adds a third check, below). `-a` counts
 `pgrep`'s own ancestors, so `sift clean` sees the terminal, editor, agent or package script it runs inside. `quit_apps()` (default
@@ -71,7 +72,7 @@ App gating has two mechanisms, both `pgrep -a -x` on a process name (`pnpm` adds
 `chat-caches`, `streaming-caches` and `user-caches` instead drop only a running app's paths
 inside `discover()` (`ScanContext::known_running`). Right before each move the app re-checks
 `item_apps(path)` and `check_item(path)`. The [CLI executor](../../crates/tiny-core/src/clean/execute.rs)
-also rechecks them with `RunnerProbe` before file mutations or tool-backed batches. A failed
+removes paths through that same check, and asks both with `RunnerProbe` before a tool-backed batch. A failed
 probe still means "not running" during CLI discovery (`PgrepChecker`), but blocks execution;
 to the app (`RunnerProbe`) it marks the category
 unavailable or refuses the move, while per-path discovery keeps the path for that re-check
@@ -99,7 +100,7 @@ the link) and any release `running_from` does not answer `Nobody` for, at scan a
 `check_item`. A launcher that is missing, not a link, broken or resolving outside the versions folder
 offers nothing. A superseded release is Safe, guarded by those keep rules. Claude Code's
 `<version>.backup.<stamp>` files go once `BACKUP_IDLE_DAYS` old, as Review and to the Trash in every mode
-(`item_trash_only`, which `removal_for` asks per item; the CLI refuses `--hard` for them).
+(`item_trash_only`, which `removal_for` asks per item; `hard_delete_refusal` makes the CLI refuse `--hard` for them).
 Claude Desktop's own `claude-code/<version>` and `claude-code-vm/<version>` follow the same keep rule
 with `claude-code-vm/.sdk-version` naming the current one (as Mole reads it): a marker naming a version
 missing from either folder keeps all, and nothing of them is offered while `Claude` runs (`item_apps`).
@@ -113,8 +114,8 @@ whose process is alive names its folder (`project_folder_name`: every UTF-16 uni
 letter or digit becomes `-`); a record that cannot be read refuses every project. A session's items carry
 `Evidence::AgentProject` with the project folder's last component, traced back by `project_of`: a walk down from `/`
 through real folders whose encoded names match, absent when no folder or more than one matches (the folder is gone,
-or `a-b` and `a/b` both exist). Codex day folders carry none. Its `execute` refuses
-`HardDelete`, so the CLI's `--hard` never deletes one either. Claude Code deletes its own transcripts after
+or `a-b` and `a/b` both exist). Codex day folders carry none. Its `hard_delete_refusal`
+keeps the CLI's `--hard` from deleting one either. Claude Code deletes its own transcripts after
 `cleanupPeriodDays` (30 by default), so `TRANSCRIPT_IDLE_DAYS` is 14 (owner, 2026-11-29): at 30 almost only
 Codex's were found. `agent-logs` offers entries of
 `~/.claude/debug` and `shell-snapshots` after `LOG_IDLE_DAYS`, as Safe, except anything since the oldest live
@@ -149,10 +150,11 @@ program may write one (`cache_tag`).
 A folder that takes hours, a download or a guess to restore carries `Evidence::HardToRestore` and is never Safe: the
 engines' import caches (Unity, Unreal, Godot), `zig-out`, PHP's `vendor`, Bundler's `vendor/bundle`, Elixir's `deps`, `.terraform`, a
 virtualenv beside no package list (listed only when it holds nothing but a virtualenv's own entries) and a `node_modules` no
-lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). Swift ticks build output
-beyond the Safe items (a sleeping project, a scan of one folder), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
+lockfile covers (`has_lockfile`: its own, or one above that names it as a workspace package). The Projects sheet ticks build output
+beyond the Safe items (a sleeping project), so `FfiProjectOutput.unticked` and `CleanState.staysUnticked` keep
 these and the ones the guards below mark out of the start ticks. The Projects sheet says why under the folder
 ([`ProjectsModel.whyUnticked`](../../macos/Sources/Tiny/ProjectsModel.swift)), one reason per folder: a changed file first, then what is hard to restore, then a job.
+When the mark is all that keeps such a folder from Safe, `leave_to_user` adds `Evidence::IdleProject`, so Smart Clean can tell it from one in use.
 
 The CLI offers only projects
 idle for `--idle-days`, as Review. The app sets `all_build_output` and lists every project, so the
@@ -164,7 +166,7 @@ tree's, asked once per repository per scan from its root (`repository_activity`)
 of a repository in use still serves the rest of it. The category stays Review, so Swift preselects exactly
 the Safe items by risk. Do not add a separate "preselected" flag that bypasses risk.
 
-With `quiet_worktrees` on top (Smart Clean behind `DevFlag.smartCleanBuildOutput`; the Projects page and the CLI never set it) Safe
+With `quiet_worktrees` on top (every Smart Clean scan; the Projects page and the CLI never set it) Safe
 asks instead when the work on the project stopped
 ([`project_quiet.rs`](../../crates/tiny-core/src/clean/providers/project_quiet.rs),
 [spec](../specs/2026-12-24-smart-clean-build-output.md)): a linked worktree whose work is on the default branch, squash merges
@@ -193,7 +195,7 @@ More guards protect what no build brings back
   command may load the project's `dist`, so there the folder is Review with `Evidence::JobMayNeedIt` (`may_need`), as everything is while the user's own jobs cannot all be read. The plists are
   searched as text. A folder a link in `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` leads into or through is refused
   too, and so are the `node_modules` and virtualenv of a project it leads into (`npm link`). `check_item` repeats both refusals, and
-  the recheck of a Safe item repeats `may_need`.
+  the recheck of an item offered as idle repeats `may_need`.
 - A folder holding a git repository is refused, by the scan and by `check_item` (`repository_refusal`). SwiftPM's `checkouts` and
   CMake's `_deps` are the tools' own clones and pass.
 - A `node_modules` with a file newer than the install's record (`.package-lock.json`, `.modules.yaml`, `.yarn-integrity`,
@@ -247,16 +249,19 @@ must not tick it for the user. Kept output (tracked files, a program keypair) ha
 
 A scan can be days old when Clean runs, and `npm install` keeps a folder's inode, so the
 fingerprint does not notice a project back in use. Right before acting on build output offered
-as Safe, or on a virtualenv, the desktop executor asks `recheck_idle`, which judges the project
-again by the same rule (`refuse_if_used_since`) and skips it with "its project was used since the
-scan" ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
-lasts the whole run, so a project is judged once however many of its folders go. Review build
-output, an active project the user ticked on purpose, is not judged again. The scan itself still
-has no age: sizes and the Review sheet's idle days are the scan's.
+as idle (Safe, or with `Evidence::IdleProject`: `offered_as_idle`), or on a virtualenv, the checked
+executor, the app's and `sift clean`'s, asks `recheck_idle`, which judges the project again by the
+same rule (`refuse_if_used_since`) and skips it with "its project was used since the scan"
+([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)). One context
+lasts the whole run, so a project is judged once however many of its folders go. Other Review build
+output, of a project in use or outside git that the user ticked on purpose, is not judged again. A
+virtualenv with no package list is, without `quiet_worktrees`, only refused while a process works
+beside it. The scan itself still has no age: sizes and the Review sheet's idle days are the scan's.
 
 ## Mapping actions
 
-The CLI acts through each provider's `execute`.
+The CLI removes paths through the desktop's [`execute_checked`](#the-desktops-checked-removal), one category at a time;
+only a tool category (uv, pnpm, Homebrew, Docker and the like) runs its provider's `execute`, whose default refuses.
 [`execute.rs`](../../crates/tiny-core/src/clean/execute.rs) maps the menu choice to one exec
 action per provider with `map_action`:
 
@@ -265,12 +270,19 @@ action per provider with `map_action`:
 | Trash       | refused before execution | `ExecAction::Trash`      |
 | Hard delete | `ExecAction::EmptyTrash` | `ExecAction::HardDelete` |
 
-The trash provider rejects `Trash` and `HardDelete`; `execute_per_item` rejects `EmptyTrash`.
-Both sides refuse so a wrong mapping fails loudly instead of deleting the wrong thing.
+A path's action then becomes a `Removal` (`removal_of`): Trash moves through `FinderTrash`, so Put Back works; Hard delete
+is `Removal::HardDelete`, which the desktop never plans, except that `trash_in_every_mode` categories still go to the Trash
+and an item with a `hard_delete_refusal` stays; the Trash row is `EmptyTrash`. `execute_checked` compares each item with
+what the scan saw: `CategoryGroup.seen` (`SeenAtScan`) carries the fingerprints and discovery roots the CLI's own
+discovery recorded. It is never serialized, and a path without a fingerprint is not removed.
 
-Excluded paths and overlapping selected ancestors/descendants leave each group before its
-provider executes; retained overlaps are explained in the existing failure report. A failure on one path is
-recorded in `ExecReport.failed` and the run continues; an error from a provider as a whole
+The Trash row runs first (`run_order`): a model that Hard delete moves to the Trash must not be emptied with it, nor
+make the Trash differ from what the scan listed. When emptying fails or times out, nothing is moved there after it. A folder deleted only in part is in `ExecReport.partly_removed` with
+the bytes it freed, as well as in `failed`.
+
+Excluded paths and overlapping selected ancestors/descendants leave each group before
+anything runs; retained overlaps are explained in the existing failure report. A path that fails or is kept is
+recorded in `ExecReport.failed` and the run continues; an error from a tool as a whole
 aborts the remaining groups, after earlier groups were already acted on.
 
 ## A scan replaces only the categories it covers
@@ -373,6 +385,7 @@ for low space, under `LowSpaceSwitch`.
 
 ## The desktop's checked removal
 
+`sift clean` shares the last step here, [`execute_checked`](#mapping-actions), and none of the session around it.
 The app never calls `CleanProvider::execute`. `clean_discover` keeps each candidate's path,
 fingerprint and discovery roots in the session under an opaque ID, so Swift never sends a path
 back. `clean_preview_with_mode` (`clean_preview` is the same with `Trash`) excludes paths the
@@ -396,6 +409,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 | --- | --- | --- |
 | `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
+| `HardDelete` | never by the desktop: `sift clean`'s Hard delete, which the person confirmed for these paths; refused where only the Trash may take the item | `SafeDelete` |
 | `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
 | `RunTool(Prune)` | uv, pnpm, Bun, pip in Permanent mode, tool found | the category's tool |
 | `RunTool(Request)` | simulator runtimes, both modes (no Trash route) | `simctl runtime delete` |
@@ -420,7 +434,7 @@ Failures at the item's ancestors or the item itself leave everything, and the wa
 from the device and inode discovery fingerprinted (`FileIdentity`, compared on the
 descriptor-relative stat), so a root replaced after the last check is refused whole. A child gone
 between its stat and its open counts as removed; one turned into a symlink or a file is refused as
-changed. Uninstall and the CLI keep
+changed. The CLI's Hard delete is this same walk; uninstall keeps
 the fail-fast form (`remove_recursive_*`, `Delete::delete`), which stops at the first error.
 This is not an atomic filesystem transaction: a real directory substituted before the initial
 identity read can still be selected; an opened directory renamed elsewhere remains the same
@@ -493,9 +507,8 @@ each other.
 A size walk ([`walk_files`](../../crates/tiny-core/src/clean/fs_safe.rs): the sizes providers
 measure on disk, the Trash row, uninstall's sizes and the measures around a removal) never enters a
 folder on another device than its root, since `Delete` never enters one either: a volume mounted
-inside an item frees nothing. Two routes still cross volumes: the project walk can find build output
-on a volume mounted inside a dev root, and the CLI's `--hard` (`remove_recursive_safe`) deletes
-through one, so its size leaves out bytes it deletes.
+inside an item frees nothing. One route still crosses volumes: the project walk can find build output
+on a volume mounted inside a dev root. Both the app and the CLI then refuse it.
 
 **Figures count only what surely goes.** The preview's `bytes_to_free` leaves out prunes: neither
 `uv cache prune` (uv 0.8.16: only `--ci`) nor `pnpm store prune` (pnpm 12.18.0: only `-y`) has a dry
@@ -620,15 +633,15 @@ removal; an unreadable process list refuses too.
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
 mtime, a folder's identity. A folder's contents are not compared, since caches churn between scan and
-confirmation (only the Trash row also compares its listing). A `MoveToTrash` or a `Delete` is also
+confirmation (only the Trash row also compares its listing). A `MoveToTrash`, a `Delete` or a `HardDelete` is also
 skipped as `InUse` while a process holds the path or something still on disk inside it: its
 executable, its working folder or an open file, read in one libproc pass that answers for two seconds
 ([`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs)). That answer is a floor, and a
 read that fails counts as nothing held: another user's processes, a file mapped without a descriptor
 and a file read and closed again (a runtime loading its modules, so build output is rarely caught)
 are not seen. "Nothing holds it" never stands in for the app gate, and never proves a path unused. A
-tool's removal, Empty Trash and deletion as administrator are not asked, and neither are the CLI's
-executor, uninstall or the worktree move, which keep their own gates. Over FFI the skip is
+tool's removal, Empty Trash and deletion as administrator are not asked, and neither are
+uninstall or the worktree move, which keep their own gates. Over FFI the skip is
 `HeldByProcess` with the process's name, apart from `AppRunning`, because a shell or a background
 helper is not an app the user can quit. A scan asks the same question once, when its last category is
 done, and names the holder on every candidate a removal would ask about
@@ -698,7 +711,7 @@ rejects the registry's `<date>` and `<data>` values. The disk images lie under
 `/System/Library/AssetsV2`, which TinySift only sizes.
 
 Cleanup never touches `/System`. `inside_system` refuses it (case-insensitively, and any `..`) in
-`execute_per_item`, the CLI per-item guard, `validate` and the administrator route's allowlist.
+the CLI's guard on a tool's items, `validate` and the administrator route's allowlist.
 
 ## Deletion as administrator
 
@@ -746,7 +759,8 @@ The CLI never runs `sudo`: `execute` refuses a `needs_admin` category with
 built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
-   display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
+   display, size, last-used days, a `blocked_reason` for an app that is part of macOS
+   or is named like a Homebrew cask, and `homebrew`, the cask Homebrew's own record gives it). It
    replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
    form for the Apps table: same records with size 0 and no last use, each with its architecture
    (`FfiNamedApp.kind`, `FfiAppKind`, from the executable's Mach-O header), holding the Apps scan
@@ -754,7 +768,7 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    app's size and last-used date (seconds since 1970) outside the gate; it never replaces the
    listing or a preview, so app ids stay valid, and a preview of an app whose details have not
    arrived measures the bundle itself.
-2. `uninstall_preview(app_id, by_name)` reads the app's identity again, builds core's `Plan` with a fresh
+2. `uninstall_preview(app_id, by_name, homebrew)` reads the app's identity again, builds core's `Plan` with a fresh
    inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
@@ -788,6 +802,37 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    `source_still_present`, `Skipped` with a reason, `NotAttempted`) plus an optional
    `FfiUninstallStop` (cancellation, Automation denial, rules changed or unreadable, the app
    started mid-run). The run-time `Kept` skip stays as defence in depth.
+
+### An app Homebrew installed
+
+`brew uninstall --cask` deletes an app for good, so TinySift moves the app to the Trash itself and has Homebrew only clear its record
+([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`; `sift` refuses
+a cask by its name.
+
+- **Which cask.** The link Homebrew leaves in the Caskroom names the app's path; a record with no link counts only when the cask is named
+  like the app. Either way the app `brew` would delete (the receipt's target, in the folder `config.json` says the cask was installed to)
+  must be that path. A Caskroom without its `bin/brew` is not read. The list reads files only.
+- **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only tools inside that app,
+  links in Homebrew's prefix and the `quit` directive, which asks the apps the cask names to quit. `pkgutil`, `delete`, `kext`,
+  `launchctl`, a package or `sudo` is `NeedsPassword`; any other artifact, directive (`signal` can kill an app) or Ruby block, known or
+  not, is `MoreThanTheApp`; a cask another installed one depends on (by its receipt, or when the preview asks `brew info --installed`, by
+  today's definition) is `NeededByAnother`. `Unreadable` is everything that leaves in doubt
+  what `brew` would remove: no receipt, no saved JSON cask file (`brew` would then use today's definition) or one that disagrees with the
+  receipt, two casks that claim the app, or a `brew.env` that turns our settings off (`HOMEBREW_NO_AUTOREMOVE`, which keeps `brew` from
+  removing formulae too, `HOMEBREW_NO_SUDO`). Those move nothing: the app shows the `brew uninstall --cask` command to copy, or for
+  `NeededByAnother` only why. `zap` never runs.
+- **Renamed casks.** `brew` follows an old name to the cask that has it now and uninstalls both. The preview asks `brew info` which cask it
+  would act on; another answer, a failed one, or an old name of the cask still installed as its own is `Unreadable`.
+- **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
+  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, the checks above run once more,
+  `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. Two do not: whether another
+  record claims the app, and whether today's definition of an installed cask needs this one, which `brew` refuses itself. With something at the path
+  (`AppPresent`) or a record that names another path now (`RecordChanged`) `brew` does not run: it would delete an app. Nor does it when a
+  check gives no answer (`Unsure`), as after a `brew` that stopped halfway and took the receipt with it.
+  The sheet's result line offers `Try Again`, and nothing there gives a Terminal command: run later with no checks, `--force` can delete
+  another copy of the app. A record `brew` left half removed stays `Unsure`.
+- **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
+  and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 
 **Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
 name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of
@@ -1210,7 +1255,7 @@ of the gate, so the page can draw the browsers it will scan while a scan or a wr
 its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
 them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
 On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
-(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
+([`BrowserGroupModel.aiModelBytes`](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same
@@ -1282,7 +1327,7 @@ and Safari cookies are not scanned in this build. Edits stay on this Mac: a brow
 build cache of the engine on this Mac and removes the picked ones. It is separate from the `docker`
 and `docker-volumes` categories, which prune whole kinds. The app reaches it through
 [`docker_scan` and `docker_remove`](../../crates/tiny-ffi/src/docker.rs), which the app's Docker page called
-before the board cut-over; the board's TOOLS tile reads `docker_scan`, in development and canary builds only
+before the board cut-over; the board's Docker tile reads `docker_scan`, in development and canary builds only
 ([desktop guide](../user/desktop.md#sheets)).
 A removal takes the scan's generation, once, within `PREVIEW_TTL`, under the write gate.
 

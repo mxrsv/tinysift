@@ -77,14 +77,12 @@ import TinyEngine
         try check(rows[0].update == update && rows[1].update == nil, "a row with an update has its Update button, others none")
         let row = AppsTableModel.rowUpdate(update, name: "Arc", busy: false, wait: nil)
         try check(row.enabled && row.help == "Update Arc to 2", "the row's Update names the new version")
-        let none = AppsTableModel.updateAll(count: 0, homebrewMissing: false, checkFailed: false, checking: false, busy: false, wait: nil)
+        let none = AppsTableModel.updateAll(count: 0, checkFailed: false, checking: false, busy: false, wait: nil)
         try check(!none.enabled && none.help == "All apps are up to date" && AppsTableCopy.updateAll(0) == "Update All…",
                   "no update: Update All stays, off, with its reason")
-        let some = AppsTableModel.updateAll(count: 3, homebrewMissing: false, checkFailed: false, checking: false, busy: false, wait: nil)
+        let some = AppsTableModel.updateAll(count: 3, checkFailed: false, checking: false, busy: false, wait: nil)
         try check(some.enabled && AppsTableCopy.updateAll(3) == "Update All (3)…", "updates: Update All (N)… is on")
-        try check(!AppsTableModel.updateAll(count: 3, homebrewMissing: true, checkFailed: false, checking: false, busy: false, wait: nil).enabled,
-                  "Homebrew missing: off")
-        try check(AppsTableModel.updateAll(count: 3, homebrewMissing: false, checkFailed: false, checking: false, busy: false,
+        try check(AppsTableModel.updateAll(count: 3, checkFailed: false, checking: false, busy: false,
                                            wait: .measurement).waits, "the disk measurement holds Update All, and a press shows the toast")
     }
 
@@ -146,7 +144,7 @@ private actor NamesFirstEngine: UninstallEngine {
         return FfiAppDetails(appId: appId, sizeBytes: appId == "id-Arc" ? 300 : 100, lastUsedAt: 86_400)
     }
 
-    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview { throw FfiError.PreviewInvalid(detail: appId) }
+    func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview { throw FfiError.PreviewInvalid(detail: appId) }
 
     func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                           progress: any ProgressListener) async throws -> FfiUninstallReport {

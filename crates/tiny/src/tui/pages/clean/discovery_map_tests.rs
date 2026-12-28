@@ -75,6 +75,7 @@ impl CleanProvider for Fixture {
 
 fn group(id: &str) -> CategoryGroup {
     CategoryGroup {
+        seen: Default::default(),
         id: id.into(),
         label: id.into(),
         risk: RiskLevel::Safe,
@@ -200,6 +201,7 @@ fn the_opening_set_is_what_plain_sift_clean_selects() {
     let groups: Vec<CategoryGroup> = providers
         .iter()
         .map(|p| CategoryGroup {
+            seen: Default::default(),
             risk: p.risk(),
             label: p.label().into(),
             ..group(p.id())

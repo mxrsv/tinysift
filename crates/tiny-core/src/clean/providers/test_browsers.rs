@@ -15,10 +15,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{execute_per_item, home, root_as_item, CleanProvider};
+use super::{home, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
 
 const CACHES: &str = "Library/Caches";
@@ -190,9 +190,6 @@ impl CleanProvider for Playwright {
             .map(|h| playwright_builds(ctx, &h))
             .unwrap_or_default())
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, PLAYWRIGHT_ID)
-    }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match home() {
             Some(h) => playwright_check(&h, path),
@@ -294,9 +291,6 @@ impl CleanProvider for Cypress {
         Ok(home()
             .map(|h| cypress_versions(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, CYPRESS_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match home() {

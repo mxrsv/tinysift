@@ -108,7 +108,7 @@ extension Main {
         // The main window on its Settings tab (D282), at the board's own size or the window's least. A long page scrolls.
         let least = NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
         let own = BoardLayout.defaultWindow(listed: NavigationSections.listed)
-        try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, tab: .settings, page: AnyView(view))
+        try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, page: AnyView(view))
                                             .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                        size: minimum ? least : NSSize(width: own.width, height: own.height), to: url, pageScrolls: true)
         print("Rendered \(scene.rawValue) with synthetic state and no scan to \(url.path)")

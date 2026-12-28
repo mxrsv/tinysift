@@ -11,10 +11,10 @@ use std::path::Path;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "codex-releases";
 const LABEL: &str = "Old Codex releases";
@@ -56,9 +56,6 @@ impl CleanProvider for CodexReleases {
         Ok(home()
             .map(|h| superseded_releases(ctx, &h.join(PACKAGES_DIR)))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let packages = home().ok_or("HOME is not set")?.join(PACKAGES_DIR);

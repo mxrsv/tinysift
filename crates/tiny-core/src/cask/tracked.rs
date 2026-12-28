@@ -93,7 +93,7 @@ fn read_caskroom(brew: &Path) -> Option<Vec<TrackedCask>> {
 
 /// The folders directly inside `dir` as `(name, path)`, sorted by name. The
 /// type is read without following a link.
-fn real_folders(dir: &Path) -> Option<Vec<(String, std::path::PathBuf)>> {
+pub(super) fn real_folders(dir: &Path) -> Option<Vec<(String, std::path::PathBuf)>> {
     let mut folders: Vec<_> = fs::read_dir(dir)
         .ok()?
         .flatten()
