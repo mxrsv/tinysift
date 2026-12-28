@@ -193,6 +193,13 @@ Things that are not obvious from reading one file.
   volume twice, so [`space_lens.rs`](../../crates/tiny-core/src/space_lens.rs) skips that path
   from every root above it (`/`, `/System`, `/System/Volumes`), not only from `/`. Foreign
   mounts are counted in `other_volume_count`, never marked unreadable.
+- **A folder's files can share their blocks.** Chrome keeps APFS clones of its own app under
+  `/private/var/folders`: summing allocated blocks read 28.4 GB there, and `/private/var` 50.4 GB
+  against the disk breakdown's 13.9 GB. The walk counts a clone family once per scan and a partly
+  shared file by its private size, as [the breakdown](#disk-breakdown) does. The two can still
+  differ: a family with a member outside the folder counts in the folder's own scan, while the
+  breakdown files it under the first group that holds a member. Blocks two edited clones still
+  share count in neither, so such a total can be low.
 - **Three different "not fully measured" signals.** `unreadable` (a read failed) and
   `depth_limited` (a folder past the depth limit was not walked) both make `bytes` a lower
   bound and set `incomplete`; `omitted_*` only hides entries that are still in the totals.
