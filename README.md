@@ -137,8 +137,13 @@ Applications also updates the apps you installed with Homebrew, and the full pro
 
 ## Roadmap
 
-No dates: things ship when they work, and the order can change. The [full roadmap](https://tinysift.app/roadmap) also lists what
-shipped and what is not planned; suggest something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: the new board, Trash on the board, Intel Macs, From Disk to the right tool, Build output in Smart Clean and Scan Everything. You are here, 0.17.4. Next and later are listed below."></a>
+
+No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
+something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
+
+<details>
+<summary>What each one does</summary>
 
 | Next, being built now | Later, decided |
 | --- | --- |
@@ -148,6 +153,8 @@ shipped and what is not planned; suggest something in [Discussions](https://gith
 | **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
 | **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
 | **File previews** for photos, videos and PDFs in the lists | **When space runs low**: a scan below a level you set, off until you turn it on |
+
+</details>
 
 ## Safe by design
 
