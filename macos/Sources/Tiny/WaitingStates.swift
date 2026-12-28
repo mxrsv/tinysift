@@ -115,6 +115,21 @@ enum WaitingCopy {
     var text: String { queued ? (cancel == nil ? WaitingCopy.nextHere : WaitingCopy.nextText) : job?.reason ?? "" }
 }
 
+extension BoardReview {
+    /// The job the footer's button waits for; nil while that button can act.
+    @MainActor func footerHold(_ hold: BoardHold?) -> BoardHold? {
+        // Select and Done after a clean wait for nothing, and their words say what they do.
+        guard let hold, nextStep == nil else { return nil }
+        return switch body {
+        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
+        case .groups where footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
+        case .groups: !canClean || cleanHeld != nil ? hold : nil
+        case .kept: hold.waits ? hold : nil
+        case .never, .scanning, .nothing: nil
+        }
+    }
+}
+
 extension BoardTileContent {
     /// A queued scan's tile (spec, Behavior 7): `Scan is next` over `after app updates`, and on a 1x tile the caption alone, which is as
     /// wide as the tile.
@@ -266,12 +281,21 @@ extension AppState {
     /// no scan waits for a reason nothing here watches; the sheet offers its Scan again.
     func startQueuedScans() {
         for own in RunningScan.allCases where queuedScans.contains(own) {
-            if runningScans.contains(own) || changesFiles(own) {
+            if (runningScans.contains(own) && !endsStoppedScan(own)) || changesFiles(own) {
                 queuedScans.remove(own)
             } else if !queuedScanWaits(own) {
                 queuedScans.remove(own)
                 startScan(own)
             }
+        }
+    }
+
+    /// Core still ends a scan of `own` that Stop was pressed on: no scan started by hand, so the queued one waits for it.
+    private func endsStoppedScan(_ own: RunningScan) -> Bool {
+        switch own {
+        case .largeFiles: largeFiles.isEndingScan || largeFilesFolder?.files.isEndingScan == true
+        case .duplicates: duplicates.isEndingScan || duplicatesFolder?.state.isEndingScan == true
+        default: false
         }
     }
 

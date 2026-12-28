@@ -25,8 +25,9 @@ import TinyEngine
         try await aRunningCleanShowsItsCountAndStopEndsIt()
         try await ticksHoldStillWhileACleansPreviewLoads()
         try await aRescanKeepsTheListAndItsTicks()
+        try await theScanAfterACleanThatThrewKeepsTheListWhenItFails()
         try wordsAreTheMocks()
-        print("PASS: 14 Projects page checks (a rescan stopped or failed at either half keeps the list with ticks that still work, ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
+        print("PASS: 15 Projects page checks (the scan after a Clean that threw keeps the list and its ticks when it fails too, a rescan stopped or failed at either half keeps the list with ticks that still work, ticks hold still while a Clean's preview loads, a run that left something says what, a Clean drops what went without scanning again, a running Clean shows its count and Stop ends it, only proven sleeping output starts ticked, hero, strip, sidebar and button add up the same folders, "
               + "a row click ticks exactly its folders and the preview lists them, kept output cannot be ticked, the filter names hidden ticks, "
               + "Smart Clean leaves DerivedData to the page and lists the rest of the build output, a scan during Smart Clean's runs at once, Stop is the page's own, rows drop what another state removed, the mock's words)")
     }
@@ -115,8 +116,6 @@ import TinyEngine
     /// D291: a scan has two halves, and the first one gives every folder a new ID. Stopped or failed while git is read, the list stays with
     /// its ticks on the IDs core knows now, so Clean can still take them; a folder that is gone leaves it.
     private static func aRescanKeepsTheListAndItsTicks() async throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         state.toggle(row: row(state, "busy"))
@@ -173,6 +172,23 @@ import TinyEngine
         await engine.useCategories(next("d4"))
         await state.scan()?.value
         try check(state.ticked == ["d4-b-target"], "a folder that needs more care now comes back unticked, as in any rescan: \(state.ticked.sorted())")
+    }
+
+    /// D291: a Clean that threw scans again by itself. When that scan fails too, the list stays with its ticks: it is not
+    /// grouped again as if it were new.
+    private static func theScanAfterACleanThatThrewKeepsTheListWhenItFails() async throws {
+        let (state, engine, cleanup) = await make()
+        defer { cleanup() }
+        state.toggle(folder: "s-next")
+        await engine.failExecute(with: .PreviewInvalid(detail: "expired"))
+        await engine.failDiscover(with: .Unsupported(detail: "The disk went away"))
+        let discovers = await engine.callLog.filter { $0 == "discover" }.count
+        state.requestClean { _, decide in decide(true) }
+        for _ in 0..<400 where state.problem?.contains(LargeFilesState.rescanFailed("")) != true { try await Task.sleep(for: .milliseconds(5)) }
+        let log = await engine.callLog
+        try check(log.filter { $0 == "discover" }.count == discovers + 1, "the Clean that threw scans again")
+        try check(state.phase == .ready && state.ticked == ["s-node"] && !state.keepsList, "the list is back with its ticks: \(state.ticked.sorted())")
+        try check(log.filter { $0 == "projects" }.count == 1, "and the earlier folders are not grouped again as new")
     }
 
     /// Stop on the page stops only its own scan: Smart Clean's scan runs on and ends with its results.

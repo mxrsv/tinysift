@@ -29,8 +29,8 @@ Things that are not obvious from reading one file.
   ([clean.md](clean.md#the-desktops-checked-removal)).
 - **Clean's deletion is best effort per entry; uninstall's is not.** Clean's `Delete` goes on past
   an entry that fails and ends `PartlyRemoved` with measured freed and left bytes
-  ([`measure.rs`](../../crates/tiny-core/src/clean/checked_execute/measure.rs)). Uninstall and the
-  CLI use the fail-fast [walker](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs) form,
+  ([`measure.rs`](../../crates/tiny-core/src/clean/checked_execute/measure.rs)). `sift clean --hard`
+  goes on the same way and names the first entry that failed. Uninstall uses the fail-fast [walker](../../crates/tiny-core/src/clean/fs_safe/remove_tree.rs) form,
   where earlier entries may already be gone when it stops.
 - **Slow checks and measuring walks open a window, so identity is checked last.** `prepare`
   repeats the fingerprint (the listing for the Trash row), home-volume and root checks right before

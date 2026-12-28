@@ -8,8 +8,7 @@ use super::never_cache::root_sparing_user_data;
 use super::pnpm_stores::SharedStores;
 use super::tool_command::run_tool_command;
 use super::{
-    execute_per_item, execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider,
-    DesktopTool,
+    execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider, DesktopTool,
 };
 use crate::clean::fs_safe::{dir_size_checked, is_dir_safe};
 use crate::clean::process::command_line_running;
@@ -120,19 +119,6 @@ impl CleanProvider for CargoCache {
         }
         Ok(items)
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        let (safe, unsafe_items): (Vec<CleanItem>, Vec<CleanItem>) = items
-            .iter()
-            .cloned()
-            .partition(|item| is_safe_cargo_path(&item.path));
-        let mut report = execute_per_item(&safe, action, CARGO_ID)?;
-        for item in unsafe_items {
-            report
-                .failed
-                .push((item.path, "refused: not a pinned cargo cache dir".into()));
-        }
-        Ok(report)
-    }
     fn check_item(&self, path: &std::path::Path) -> std::result::Result<(), String> {
         if is_safe_cargo_path(path) {
             Ok(())
@@ -211,9 +197,6 @@ impl CleanProvider for NpmCache {
             NPM_LABEL,
             RiskLevel::Review,
         ))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, NPM_ID)
     }
 }
 
@@ -459,9 +442,6 @@ impl CleanProvider for YarnCache {
             YARN_LABEL,
             RiskLevel::Review,
         ))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, YARN_ID)
     }
 }
 

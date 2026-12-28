@@ -3,10 +3,10 @@ use std::path::Path;
 
 use crate::error::Result;
 
-use super::{execute_per_item, top_level_entries, CleanProvider};
+use super::{top_level_entries, CleanProvider};
 use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "ios-simulators";
 const LABEL: &str = "iOS Simulator caches";
@@ -48,9 +48,6 @@ impl CleanProvider for IosSimulators {
         Ok(home()
             .map(|h| simulator_caches(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

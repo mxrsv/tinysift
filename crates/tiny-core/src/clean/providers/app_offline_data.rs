@@ -15,10 +15,10 @@ use super::electron_app_caches::{
     check_app_folder, discover_app_folders, item_app, known_not_running, listed_elsewhere,
     real_below, ProvenProfiles,
 };
-use super::{execute_per_item, home, web_profiles, CleanProvider};
+use super::{home, web_profiles, CleanProvider};
 use crate::clean::open_files::OpenFiles;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
 use crate::options::CleanOptions;
 
@@ -100,11 +100,8 @@ impl CleanProvider for AppOfflineData {
             .unwrap_or_default())
     }
     /// Only ever to the Trash, from the CLI too: it can hold a saved page.
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        if action == ExecAction::HardDelete {
-            return super::refuse_every_item(items, action, ID, TRASH_ONLY);
-        }
-        execute_per_item(items, action, ID)
+    fn hard_delete_refusal(&self, _: &CleanItem) -> Option<&'static str> {
+        Some(TRASH_ONLY)
     }
     fn item_apps(&self, path: &Path) -> Vec<String> {
         item_app(path)
@@ -139,25 +136,23 @@ mod tests {
         paths
     }
 
-    /// `sift clean --hard` reaches `execute` too.
+    /// `sift clean --hard` asks this before it plans a deletion.
     #[test]
-    fn a_permanent_deletion_is_refused_and_removes_nothing() {
+    fn a_permanent_deletion_is_refused() {
         let home = tempfile::tempdir().unwrap();
         let copies = write(home.path(), "Notion/Service Worker/CacheStorage");
         let item = CleanItem {
             category_id: ID.into(),
             category_label: LABEL.into(),
-            path: copies.clone(),
+            path: copies,
             size: 4096,
             risk: RiskLevel::Review,
             evidence: Vec::new(),
         };
-        let report = offline(HeldPaths::default())
-            .execute(&[item], ExecAction::HardDelete)
-            .unwrap();
-        assert!(report.removed_paths.is_empty());
-        assert_eq!(report.failed, [(copies.clone(), TRASH_ONLY.to_string())]);
-        assert!(copies.join("data").exists());
+        assert_eq!(
+            offline(HeldPaths::default()).hard_delete_refusal(&item),
+            Some(TRASH_ONLY)
+        );
     }
 
     #[test]

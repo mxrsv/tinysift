@@ -4,7 +4,7 @@ import TinyEngine
 
 // The board's Processes sheet (spec 2026-12-13-widget-board, track B; D27, D53, D67, D99 to D101, D127, D218 to D227; renders "TinySift —
 // Processes Sheet", "— Memory" and "— Detail"), drawn over the dimmed board, on the board sheet frame, header,
-// crumb and 52 pt rows (`BoardToolSheet.swift`). It is not a tool sheet: no scan, no ticks, no footer on the table. The CPU and Memory
+// crumb and 28 pt rows (`BoardToolSheet.swift`). It is not a tool sheet: no scan, no ticks, no footer on the table. The CPU and Memory
 // popovers' `Show all processes` open it on their measure; a row opens its app's or session's level in place (`BoardProcessesLevelView`).
 // Everything that acts goes through today's pages' calls: `StatsDetailActions`, `AgentsDetailActions` and `ActionState`'s `ConfirmDialog`.
 //
@@ -25,17 +25,17 @@ struct BoardProcessesInitial {
 
 enum BoardProcessesLayout {
     static let lane: CGFloat = 110
-    /// The filter field: 260 wide, as tall as the chips beside it (28; owner, 2026-12-19, over the render's 32), as the Applications sheet's is.
+    /// The filter field: 260 wide, as tall as the chips beside it (24; owner, 2026-12-19, over the render's 32), as the Applications sheet's is.
     static let filterWidth: CGFloat = 260
-    static let sparkline = CGSize(width: 72, height: 20)
+    static let sparkline = CGSize(width: 72, height: 16)
     static let cpuFigure: CGFloat = 60
     static let memoryFigure: CGFloat = 80
-    /// A process row of a level is 36 pt, a kind group's row 52 (D222).
-    static let processRow: CGFloat = 36
+    /// A process row of a level is 26 pt, a kind group's row 28 (D222).
+    static let processRow: CGFloat = 26
     static let strip: CGFloat = 48
     static let indent: CGFloat = 14
     /// A process under an open kind group: its name one step (`s4`) in from the group's name, which follows the row's inset and picture.
-    static let childLeading = BoardLayout.sheetRowInset + BoardLayout.sheetPicture + Theme.Space.s3 + Theme.Space.s4
+    static let childLeading = BoardLayout.sheetRowInset + BoardLayout.sheetPicture + BoardLayout.sheetRowSpace + Theme.Space.s4
     /// The segmented control's track: its steps sit a hairline in from the capsule and from each other, each at least 40 pt wide.
     static let segmentInset: CGFloat = 2
     static let segmentMinWidth: CGFloat = 40
@@ -119,7 +119,7 @@ private struct BoardProcessesMenu: View {
     }
 }
 
-/// The destructive face (D226): Force Quit on `Theme.destructiveFill`, a white label, the footer's 32 pt capsule.
+/// The destructive face (D226): Force Quit on `Theme.destructiveFill`, a white label, the footer's 28 pt capsule.
 struct BoardDestructiveButton: View {
     let title: String
     let action: () -> Void
@@ -331,7 +331,7 @@ struct BoardProcessesTableView: View {
 
     /// Everything above the rows: the measure's switch, the lane, the breakdown, the filter and the column titles.
     @ViewBuilder private var controls: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
             BoardProcessesSegmented(items: BoardProcessesSheet.measures().map { .init(id: $0.kind, title: $0.title) }, picked: kind,
                                     label: "Measure", pick: actions.pickMeasure)
                 .fixedSize()
@@ -351,7 +351,7 @@ struct BoardProcessesTableView: View {
         HStack(spacing: Theme.Space.s2) {
             Image(systemName: "magnifyingglass").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
             TextField("", text: $query, prompt: Text(BoardProcessesSheet.filterPrompt).foregroundStyle(Theme.Look.Board.caption))
-                .textFieldStyle(.plain).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                .textFieldStyle(.plain).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                 .accessibilityLabel(BoardProcessesSheet.filterPrompt)
         }
         .padding(.horizontal, Theme.Space.s3)
@@ -363,8 +363,8 @@ struct BoardProcessesTableView: View {
 
     /// The column titles over the rows' columns: Process, the measure (sorted, with its direction) and `Last 5 min` on CPU.
     private var columnTitles: some View {
-        HStack(spacing: Theme.Space.s3) {
-            sortTitle(BoardProcessesSheet.processColumn, key: .name).padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            sortTitle(BoardProcessesSheet.processColumn, key: .name).padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             Spacer(minLength: Theme.Space.s3)
             sortTitle(BoardProcessesSheet.columnTitle(kind), key: .main).frame(width: figureWidth, alignment: .trailing)
             if kind == .cpu {
@@ -398,7 +398,7 @@ struct BoardProcessesTableView: View {
             Text(empty.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow)
         }
         // Direct children of the list's lazy stack, so a long table builds only the rows that scroll into view.
-        ForEach(rows) { row in processRow(row) }
+        BoardRows(rows) { row in processRow(row) }
     }
 
     private func processRow(_ row: LookTableRow) -> some View {

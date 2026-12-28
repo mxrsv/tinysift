@@ -68,7 +68,7 @@ final class LargeFilesState {
     private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
     private(set) var stopping = false
-    /// The running scan keeps the last list on the page, to look at only, until it finishes (D291): off with `RunningStatesSwitch`, on a
+    /// The running scan keeps the last list on the page, to look at only, until it finishes (D291): not on a
     /// first scan, over an empty list, and for another folder.
     private(set) var keepsList = false
     /// Entries the running scan has looked at, from core's progress (status-display SR7); 0 before the first report.
@@ -158,7 +158,7 @@ final class LargeFilesState {
                                                   lastMove: lastMove, notice: notice, problem: ownProblem, emptyTrashRefused: emptyTrashRefused) : nil
         // The home itself is the whole scan.
         let next = folder == NSHomeDirectory() ? nil : folder
-        keepsList = RunningStatesSwitch.isOn && phase == .found && !found.isEmpty && next == root
+        keepsList = phase == .found && !found.isEmpty && next == root
         root = next
         supersede()
         let id = generation
@@ -270,8 +270,10 @@ final class LargeFilesState {
     /// The stopped scan core has not answered yet, by its generation, while the list from before it is back on the page.
     private var endingScan: Int?
     var isEndingScan: Bool { endingScan != nil }
+    /// Core holds its scan slot for this state: a scan runs, or a stopped rescan has not ended yet. A write elsewhere waits for it.
+    var holdsSlot: Bool { isScanning || isEndingScan }
     /// The scan core runs for this state now, stopped or not; it ends when core has answered.
-    var scanInCore: Task<Void, Never>? { isScanning || isEndingScan ? inFlight : nil }
+    var scanInCore: Task<Void, Never>? { holdsSlot ? inFlight : nil }
     /// The line a failed scan left on the list it gave back, and what the line said before it.
     @ObservationIgnored private var failedScan: (line: String, kept: String?)?
 

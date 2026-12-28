@@ -12,10 +12,10 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{execute_per_item, home, root_as_item, CleanProvider};
+use super::{home, root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
 
 pub(crate) const UPDATES_ID: &str = "device-updates";
@@ -107,9 +107,6 @@ impl CleanProvider for DeviceUpdates {
             .iter()
             .flat_map(|path| root_as_item(ctx, path, UPDATES_ID, UPDATES_LABEL, RiskLevel::Review))
             .collect())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, UPDATES_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
@@ -221,11 +218,8 @@ impl CleanProvider for MacosInstallers {
     }
     /// An installer only ever goes to the Trash, from the CLI too
     /// (`trash_in_every_mode` covers the desktop).
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        if action == ExecAction::HardDelete {
-            return super::refuse_every_item(items, action, INSTALLERS_ID, INSTALLER_TRASH_ONLY);
-        }
-        execute_per_item(items, action, INSTALLERS_ID)
+    fn hard_delete_refusal(&self, _: &CleanItem) -> Option<&'static str> {
+        Some(INSTALLER_TRASH_ONLY)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         if !self.is_installer(path) {
@@ -321,10 +315,7 @@ mod tests {
             );
         }
         let p = MacosInstallers::in_folder(apps.path().to_path_buf());
-        let report = p.execute(&[item], ExecAction::HardDelete).unwrap();
-        assert!(report.removed_paths.is_empty());
-        assert_eq!(report.failed[0].1, INSTALLER_TRASH_ONLY);
-        assert!(sequoia.join(STARTOSINSTALL).exists());
+        assert_eq!(p.hard_delete_refusal(&item), Some(INSTALLER_TRASH_ONLY));
     }
 
     /// A root-owned installer (`softwareupdate --fetch-full-installer`)

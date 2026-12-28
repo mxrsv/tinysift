@@ -304,10 +304,18 @@ import TinyEngine
         let rescan = files.scan()
         files.cancel()
         try check(rescan != nil && files.phase == .found, "Stop gives the folder's list back")
+        try check(state.runningScans == [.largeFiles] && state.emptyTrashHeld != nil, "and no write starts beside the scan core still ends")
         state.leaveLargeFilesFolder()
         try check(state.largeFilesFolder == nil && state.largeFilesFolderBusy, "the folder is gone and its scan still holds the slot")
         await rescan?.value
         try await waitUntil("the slot is free once core has ended the scan") { !state.largeFilesFolderBusy }
+        try check(state.runningScans.isEmpty && state.emptyTrashHeld == nil, "writes too")
+        let whole = state.largeFiles.scan()
+        state.largeFiles.cancel()
+        try check(state.largeFiles.phase == .found && state.runningScan(besides: .duplicates) == .largeFiles && state.runningScan(besides: .largeFiles) == nil,
+                  "a stopped scan of the whole home holds the others' writes the same way")
+        await whole?.value
+        try check(state.runningScans.isEmpty, "until it has ended")
     }
 
     // MARK: Rig

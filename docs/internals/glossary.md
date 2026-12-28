@@ -59,7 +59,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   removed before it is shown. Not: preview.
 - **Clean action** (`CleanAction`) — The CLI menu choice: Trash, HardDelete, DryRun, Cancel.
   Not: exec action.
-- **Exec action** (`ExecAction`) — What a provider's `execute` is asked to do: Trash, HardDelete
+- **Exec action** (`ExecAction`) — What the CLI does to one category: Trash, HardDelete
   or EmptyTrash, derived per provider by `map_action`. Not: clean action.
 - **Excluded paths** — Paths unticked in the CLI's review-paths drill-down, filtered out just
   before execution.
