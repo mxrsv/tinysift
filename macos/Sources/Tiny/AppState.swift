@@ -47,7 +47,7 @@ final class AppState {
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
-        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
+        /// (`ProjectsPageSwitch`, on). Smart Clean takes the idle build output too; DerivedData is only here.
         case projects = "Projects"
         /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
