@@ -82,6 +82,11 @@ struct BoardTile: View {
     private var quietInk: Color { size == .large ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
 
+    /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap and its largest step (D311).
+    private var tight: Bool { size == .large && content.lead && lane }
+    private var captionGap: CGFloat { tight ? 0 : size.captionGap }
+    private var captionSteps: [TypeScale.Step] { tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps }
+
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous) }
 
     var body: some View {
@@ -179,7 +184,7 @@ struct BoardTile: View {
             Spacer(minLength: 0)
             // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
             HStack(alignment: .bottom, spacing: 0) {
-                VStack(alignment: .leading, spacing: size.captionGap * scale) {
+                VStack(alignment: .leading, spacing: captionGap * scale) {
                     valueSlot
                     captionLine
                 }
@@ -278,14 +283,14 @@ struct BoardTile: View {
     /// in a tile with no value.
     private var captionLine: some View {
         ZStack(alignment: .leading) {
-            Text(verbatim: " ").font(.scaled(size.captionSteps[0], by: scale)).hidden()
+            Text(verbatim: " ").font(.scaled(captionSteps[0], by: scale)).hidden()
             if let share = content.barShare, !BoardLayout.limitCaptionUnder {
                 BoardBar(share: share)
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
                     ForEach(Array([text, content.middleCaption, content.shortCaption].compactMap { $0 }.enumerated()), id: \.offset) { _, words in
-                        ForEach(size.captionSteps, id: \.self) { captionRow(words, step: $0) }
+                        ForEach(captionSteps, id: \.self) { captionRow(words, step: $0) }
                     }
                     captionRow(content.shortCaption ?? text, step: content.state.wraps ? size.wrappedStep : .micro, naturalWidth: false)
                 }
