@@ -42,18 +42,21 @@ struct AppBundleFacts: Equatable, Sendable {
     /// `CFBundleVersion`, which Sparkle compares.
     let build: String
     let feed: URL?
+    /// Where an app built with electron-builder looks.
+    let electron: ElectronFeed?
     let fromAppStore: Bool
     /// The person owns the bundle, is in its group and may replace it: Sparkle asks for a password otherwise.
     let replaceable: Bool
 
-    init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, fromAppStore: Bool = false,
-         replaceable: Bool = true) {
+    init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, electron: ElectronFeed? = nil,
+         fromAppStore: Bool = false, replaceable: Bool = true) {
         self.path = path
         self.name = name
         self.identifier = identifier
         self.version = version
         self.build = build
         self.feed = feed
+        self.electron = electron
         self.fromAppStore = fromAppStore
         self.replaceable = replaceable
     }
@@ -69,7 +72,7 @@ struct AppBundleFacts: Equatable, Sendable {
         let owner = attributes?[.ownerAccountID] as? NSNumber, group = attributes?[.groupOwnerAccountID] as? NSNumber
         let build = info["CFBundleVersion"] as? String ?? ""
         return AppBundleFacts(path: path, name: name, identifier: identifier, version: info["CFBundleShortVersionString"] as? String ?? build,
-                              build: build, feed: feed(info["SUFeedURL"] as? String),
+                              build: build, feed: feed(info["SUFeedURL"] as? String), electron: ElectronFeed.read(contents: contents),
                               fromAppStore: files.fileExists(atPath: contents.appendingPathComponent("_MASReceipt/receipt").path),
                               replaceable: mayGive(owner: owner?.uint32Value, group: group?.uint32Value)
                                   && files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
@@ -362,14 +365,17 @@ enum AppReleaseCheck {
     /// Feeds asked at once.
     static let feedsAtOnce = 6
 
-    /// Where each app is looked for: the App Store for an app from it, else the app's own feed, else Homebrew's list.
+    /// Where each app is looked for: the App Store for an app from it, else the app's own feed, else Homebrew's list. That list also
+    /// answers for an Electron app whose own source did not.
     static func run(_ apps: [AppBundleFacts], with fetcher: any ReleaseFetching, country: String, system: String = AppVersion.system) async -> Answer {
         let store = apps.filter(\.fromAppStore), others = apps.filter { !$0.fromAppStore }
         let fed = others.filter { $0.feed != nil }, plain = others.filter { $0.feed == nil }
         async let bought = appStore(store, fetcher, country: country, system: system)
         async let own = feeds(fed, fetcher, system: system)
+        async let electron = electronFeeds(plain.filter { $0.electron != nil }, fetcher)
         async let listed = selfUpdating(plain, fetcher, system: system)
-        let parts = await [bought, own, listed]
+        let asking = await electron, known = Set(asking?.heard ?? [])
+        let parts = await [bought, own, listed?.without(known), asking]
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
@@ -378,7 +384,15 @@ enum AppReleaseCheck {
         return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
     }
 
-    private struct Part: Sendable { var releases: [AppRelease] = [], answered = false, unanswered: [String] = [] }
+    private struct Part: Sendable {
+        var releases: [AppRelease] = [], answered = false, unanswered: [String] = []
+        /// Apps whose own source answered, with something newer or not.
+        var heard: [String] = []
+
+        func without(_ paths: Set<String>) -> Part {
+            Part(releases: releases.filter { !paths.contains($0.path) }, answered: answered, unanswered: unanswered.filter { !paths.contains($0) })
+        }
+    }
 
     private static func appStore(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, country: String, system: String) async -> Part? {
         guard !apps.isEmpty else { return nil }
@@ -427,6 +441,29 @@ enum AppReleaseCheck {
         guard let (item, asks) = AppcastReader.newest(in: feed, system: system, installed: app.build) else { return nil }
         return AppRelease(path: app.path, name: app.name, from: app.version, to: item.version.isEmpty ? item.build : item.version,
                           build: app.build, feed: app.feed, offered: item.build, way: app.replaceable && !asks ? .here : .itself)
+    }
+
+    private static func electronFeeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching) async -> Part? {
+        guard !apps.isEmpty else { return nil }
+        return await withTaskGroup(of: (AppBundleFacts, String?, Bool).self) { group in
+            var part = Part(), waiting = apps[...]
+            func next() {
+                guard let app = waiting.popFirst() else { return }
+                group.addTask {
+                    guard let feed = app.electron, let installed = SemanticVersion(app.version) else { return (app, nil, false) }
+                    do { return (app, try await feed.newer(than: installed, fetcher), true) } catch { return (app, nil, false) }
+                }
+            }
+            for _ in 0..<feedsAtOnce { next() }
+            while let (app, version, heard) = await group.next() {
+                if heard { part.heard.append(app.path); part.answered = true }
+                if let version {
+                    part.releases.append(AppRelease(path: app.path, name: app.name, from: app.version, to: version, build: app.build, way: .itself))
+                }
+                next()
+            }
+            return part
+        }
     }
 
     private static func selfUpdating(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, system: String) async -> Part? {
