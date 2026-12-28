@@ -500,7 +500,9 @@ struct BoardApps: Equatable {
     /// `updates` is nil until a source was read. `run` shows over all of it, so a run whose
     /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
     /// `outdated` is the same count for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
-    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false) {
+    /// `partly`: not every source was asked yet, so a count is the least there is and says so (`8+`).
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false,
+         partly: Bool = false) {
         let tabs = BoardTabsSwitch.isOn
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: Self.applicationsID, label: apps.title, glyph: .symbol(apps.icon), width: .two,
@@ -514,7 +516,8 @@ struct BoardApps: Equatable {
         case .count(let count):
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
-            let waiting = updates.flatMap { $0 > 0 ? "\($0) \($0 == 1 ? "update" : "updates")" : nil }
+            let more = partly ? CleanSizeMark.trailMark : ""
+            let waiting = updates.flatMap { $0 > 0 ? "\($0)\(more) \($0 == 1 && !partly ? "update" : "updates")" : nil }
             if tabs {
                 // D311: the figure says what it counts, and the caption only what it adds.
                 applications.state = .value("\(count) \(noun)")
@@ -552,12 +555,12 @@ struct BoardApps: Equatable {
                 items.caption = nil
             }
         }
-        tiles = tabs ? [applications, Self.updatesTile(outdated), items] : [applications, items]
+        tiles = tabs ? [applications, Self.updatesTile(outdated, partly: partly), items] : [applications, items]
         manage = tabs && leftovers ? [Self.leftoversTile] : []
     }
 
     /// The updates ready from any source, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
-    private static func updatesTile(_ outdated: Updates) -> BoardTileContent {
+    private static func updatesTile(_ outdated: Updates, partly: Bool) -> BoardTileContent {
         var tile = BoardTileContent(id: "updates", label: "Updates", glyph: .symbol("arrow.down.circle"), width: .one, state: .warming,
                                     target: .screen(.apps))
         switch outdated {
@@ -566,7 +569,7 @@ struct BoardApps: Equatable {
         // A door: the sources are asked when the sheet opens, never in the background.
         case .unchecked: tile.state = .neverScanned
         case .count(0): tile.state = .value(upToDate)
-        case .count(let count): tile.state = .value("\(count) \(BoardFigure.ready)")
+        case .count(let count): tile.state = .value("\(count)\(partly ? CleanSizeMark.trailMark : "") \(BoardFigure.ready)")
         }
         return tile
     }

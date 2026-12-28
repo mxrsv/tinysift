@@ -1282,7 +1282,7 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   `SparkleAppUpdate.swift`, `BoardReleaseRows.swift`. The cut-over deletes the switch, `homebrewLine`'s missing-Homebrew line and the Homebrew-only
   paths of `BoardUpdateReview`, and names the requests in the README. Native checks: not run. No app has been updated with it on a Mac.
 - 2026-12-28: D321 and D322 on for release: both flags and switches, the missing-Homebrew line and the tile's `Homebrew isn’t on this Mac` are
-  deleted. The `Updates` tile is a door until every source was asked. Native checks: not run. Real window not checked.
+  deleted. The `Updates` tile is a door until every source was asked, or `8+ ready` when Homebrew alone has answered. Native checks: not run. Real window not checked.
 - 2026-12-28: D310 to D312 built on `claude/project-thread-kztk1v` behind `boardTabs`: `BoardPages.swift`, `BoardMonitor.swift`, `BoardTileSize`,
   `BoardLayout.Tabs`; scenes `board-apps`, `board-apps-worst`, `board-monitor`, `board-monitor-worst`. The cut-over deletes the switch, the paired
   rows, `BoardLayout.Width.wide` and the one board's window size. Written without a macOS toolchain, so the app is not compiled there. Native

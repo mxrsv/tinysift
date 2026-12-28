@@ -466,7 +466,7 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn)
+                         leftovers: LeftoversSwitch.isOn, partly: others == nil)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
