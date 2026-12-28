@@ -144,6 +144,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         } else {
             openWindowAction()
         }
+        // The toast a click closed, or that gave way to the window, no longer brings the next one by its timer.
+        showNextToast()
     }
 
     func closePopover() { popover.performClose(nil) }
@@ -204,7 +206,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    /// An agent limit's toast or notification with the board on (T16): the popover, from any app, as the global shortcut opens it.
+    /// An agent limit's toast or notification (T16): the popover, from any app, as the global shortcut opens it.
     func showPopoverForAlert() {
         dismissCloseNotice()
         guard !popover.isShown, let button = item.button else { return }

@@ -6,8 +6,6 @@ import Observation
 enum DevFlag: String, CaseIterable, Identifiable {
     /// The Docker page (`DockerPageSwitch`).
     case dockerPage = "TinyDevDockerPage"
-    /// The alerts' toasts under the menu bar item (`MenuBarToastSwitch`).
-    case menuBarToasts = "TinyDevMenuBarToasts"
     /// Agent worktrees on the board's Projects sheet (`AgentWorktreesSwitch`).
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
@@ -32,7 +30,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     var menuTitle: String {
         switch self {
         case .dockerPage: "Docker Page"
-        case .menuBarToasts: "Menu Bar Toasts"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
         case .namedLeftovers: "Leftovers by Name"
