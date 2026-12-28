@@ -18,6 +18,7 @@ import TinyEngine
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
 //   AppState.boardOpenTool(_:)       the Startup disk sheet's way on: the tool for the group shown (D300)
+//   AppState.boardReviewChange(_:)   What Changed's Review: the tool that can clean the place (D332)
 //   AppState.boardUninstall(_:)      a Startup disk app row's Uninstall…: the Applications sheet, on that app's review (D300)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
@@ -349,6 +350,18 @@ extension AppState {
             // The whole home's, as the summary's Review.
             leaveSmartCleanFolder()
             boardFollow(.review(.top))
+        }
+    }
+
+    /// What Changed's Review (D332): the tool that can clean the place, at its group in Smart Clean. Scans, ticks and removes nothing.
+    func boardReviewChange(_ tool: DiskGrowth.Tool) {
+        switch tool {
+        case .smartClean(let category):
+            leaveSmartCleanFolder()
+            boardFollow(.review(CleanCatalog.card(containing: category).map { .group($0.id) } ?? .top))
+        case .largeFiles: boardOpenTool(.largeFiles)
+        case .projects: boardOpenTool(.projects)
+        case .applications: boardOpenTool(.applications)
         }
     }
 
@@ -800,7 +813,7 @@ extension AppState {
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the
     /// tile shows, the samples kept across Quit, Smart Clean's found figure as its tile writes it, without its `found`, and the folder level's state.
     func boardDiskInputs(now: Date, parentGroup: FfiDiskGroup? = nil, sort: BoardDiskSheet.Sort = .largest,
-                         query: String = "") -> BoardDiskSheet.Inputs {
+                         query: String = "", list: BoardDiskSheet.List = .used, span: DiskGrowthSpan = .week) -> BoardDiskSheet.Inputs {
         let capacity = storage.diskCapacity ?? machine?.disk
         let failure: String? = if case .failed(let message) = breakdown.phase { message } else { nil }
         let found = boardClean(now: now).foundAmount
@@ -816,7 +829,8 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: listed.map(BoardDiskSheet.Installed.init), coloured: DiskGrowthSwitch.isOn)
+                                     installed: listed.map(BoardDiskSheet.Installed.init), coloured: DiskGrowthSwitch.isOn,
+                                     history: DiskGrowthSwitch.isOn ? breakdown.history : nil, list: list, span: span)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

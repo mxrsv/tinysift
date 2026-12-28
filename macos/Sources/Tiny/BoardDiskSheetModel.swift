@@ -38,6 +38,19 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
+    /// What the disk's level lists (D332): what holds the space, or what changed since an earlier measurement.
+    enum List: String, CaseIterable, Equatable {
+        case used, changed
+
+        var title: String { self == .used ? "Space Used" : "What Changed" }
+    }
+
+    /// An earlier measurement to compare with, named by how long before the newest it was (`24 hours`, `7 days`).
+    struct Span: Equatable, Identifiable {
+        let id: DiskGrowthSpan
+        let title: String
+    }
+
     /// A tool a group leads to. Its button only opens the tool's sheet: nothing is scanned, ticked or removed by it.
     enum Tool: CaseIterable, Hashable {
         case applications, largeFiles, duplicates, projects, smartClean
@@ -129,6 +142,10 @@ struct BoardDiskSheet: Equatable {
         var installed: Installed?
         /// The groups in their own colours, as the Disk tile's bar draws them (D323), instead of shades by rank.
         var coloured = false
+        /// The week of measurements What Changed compares (D332); nil keeps the one list and no way to another.
+        var history: DiskGrowthHistory?
+        var list: List = .used
+        var span: DiskGrowthSpan = .week
         var home = NSHomeDirectory()
     }
     static let measuredBeforeClean = "Measured before this clean"
@@ -210,6 +227,21 @@ struct BoardDiskSheet: Equatable {
         /// Clean Inside This Folder and Find Large Files Here, for folder rows (D102, D103).
         var folderActions: FolderActions?
         var uninstall: Uninstall?
+        var change: Change?
+
+        /// What Changed's side of a row, in place of its size.
+        struct Change: Equatable {
+            /// `+9.2 GB`, `−2.8 GB`.
+            let text: String
+            /// Its bar, 0 to 1 of the list's largest change.
+            let share: Double
+            let grew: Bool
+            /// Its size in the newer measurement; nil for a sum of many places.
+            let now: String?
+            let tool: DiskGrowth.Tool?
+            /// `9.2 GB more, 24.6 GB now`.
+            let spoken: String
+        }
     }
 
     /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
@@ -329,13 +361,25 @@ struct BoardDiskSheet: Equatable {
     let rescan: BoardRescan?
     /// The way on from a group's level; nil elsewhere, and on a group no tool cleans.
     let toolLine: ToolLine?
+    /// The list shown where there is a choice of two: the disk's level with a measurement to list.
+    let list: List?
+    /// The measurements What Changed can be set against, where there is a choice; `span` is the one shown.
+    let spans: [Span]
+    let span: DiskGrowthSpan
+    /// `Over 3 days`, where there is no choice of `spans`.
+    let over: String?
+    /// What Changed's second block; `body` holds what grew.
+    let shrank: [Row]
+    /// `change` compares two measurements: the summary's lead rather than a quiet line.
+    let changeLeads: Bool
     /// True on the disk, group and `Not measured` levels; false on a folder level (so disk breakdown figures never mix with folder sizes).
     var showsDiskSummary: Bool { if case .folder = level { false } else { true } }
     /// A group's items and a folder's entries lead with a tile and, having no part of the bar, no swatch (D293).
     var leadsWithMarks: Bool {
         switch level {
         case .group, .folder: true
-        case .disk, .notMeasured: false
+        case .disk: list == .changed
+        case .notMeasured: false
         }
     }
     /// Sort (Largest / Name) shows on a group's items and a folder's loaded entries (D31, D102).
@@ -354,6 +398,8 @@ struct BoardDiskSheet: Equatable {
             && lhs.crumbs.map(\.level) == rhs.crumbs.map(\.level) && lhs.body == rhs.body && lhs.action == rhs.action
             && lhs.footnote == rhs.footnote && lhs.rescan == rhs.rescan
             && lhs.folderSummary == rhs.folderSummary && lhs.toolLine == rhs.toolLine
+            && lhs.list == rhs.list && lhs.spans == rhs.spans && lhs.span == rhs.span && lhs.over == rhs.over && lhs.shrank == rhs.shrank
+            && lhs.changeLeads == rhs.changeLeads
     }
 
     static let notMeasured = LookDiskBar.gapName
@@ -401,7 +447,21 @@ struct BoardDiskSheet: Equatable {
         // The last day's change and the days to full are today's disk; beside a measurement they show only while it is under an hour
         // old (`DiskRecord.minimumSpan`), so an older figure on screen is never set against today's pace.
         let current = report == nil || inputs.measuredAt.map { inputs.now.timeIntervalSince($0) < DiskRecord.minimumSpan } == true
-        change = current ? Self.change(inputs.record) : nil
+        // What Changed is this measurement against an earlier one, never one the sheet does not show.
+        let history = inputs.history.flatMap { history in
+            history.entries.last.flatMap { newest in inputs.measuredAt.map { abs(newest.at.timeIntervalSince($0)) < 1 } } == true ? history : nil
+        }
+        // `Than 7 days ago` is counted from now, so it needs a measurement of the last day.
+        let recent = inputs.measuredAt.map { inputs.now.timeIntervalSince($0) < DiskRecord.changeWindow } == true
+        let weekly = report != nil && recent ? history?.pair(.week).map { Self.change(from: $0.from, to: $0.to, now: inputs.now) } : nil
+        changeLeads = weekly != nil
+        change = weekly ?? (current ? Self.change(inputs.record) : nil)
+        list = level == .disk && report != nil && inputs.history != nil ? inputs.list : nil
+        let changed = list == .changed ? Self.changed(history, inputs: inputs, query: trimmedQuery, apps: apps) : nil
+        spans = changed?.spans ?? []
+        span = changed?.span ?? inputs.span
+        over = changed?.over
+        shrank = changed?.shrank ?? []
         fullIn = current ? Self.fullIn(inputs.record) : nil
         smartClean = inputs.smartCleanFound.map { "Smart Clean found \($0)" }
 
@@ -470,6 +530,10 @@ struct BoardDiskSheet: Equatable {
             return
         }
         switch level {
+        case .disk where changed != nil:
+            body = changed?.body ?? .rows([])
+            action = nil
+            footnote = nil
         case .disk:
             let rows = Self.filter(Self.groupRows(report, measuredWithAccess: inputs.measuredWithAccess, coloured: inputs.coloured), query: trimmedQuery)
             body = rows.isEmpty && !trimmedQuery.isEmpty ? .noMatch(trimmedQuery) : .rows(rows)
@@ -491,6 +555,83 @@ struct BoardDiskSheet: Equatable {
             action = nil
             footnote = nil
         }
+    }
+
+    // MARK: What Changed (D332)
+
+    /// `18.6 GB more used than 7 days ago`, from the used space of two measurements.
+    private static func change(from old: DiskGrowthEntry, to new: DiskGrowthEntry, now: Date) -> String {
+        let moved = new.used > old.used ? new.used - old.used : old.used - new.used
+        let ago = "than \(age(now.timeIntervalSince(old.at))) ago"
+        guard moved >= 100_000_000 else { return "About as much used as \(age(now.timeIntervalSince(old.at))) ago" }
+        return "\(BoardSystem.size(moved)) \(new.used > old.used ? "more" : "less") used \(ago)"
+    }
+
+    /// `24 hours`, then whole days.
+    private static func age(_ span: TimeInterval) -> String {
+        let days = max(1, Int((span / 86_400).rounded()))
+        return days == 1 ? "24 hours" : "\(days) days"
+    }
+
+    private struct Changed {
+        var body: Body
+        var shrank: [Row] = []
+        var spans: [Span] = []
+        var span = DiskGrowthSpan.week
+        var over: String?
+    }
+
+    private static func changed(_ history: DiskGrowthHistory?, inputs: Inputs, query: String, apps: LookDiskApps) -> Changed {
+        guard let history, let week = history.pair(.week) else {
+            return Changed(body: .empty(inputs.accessObserved ? firstMeasurement : "\(firstMeasurement) \(allowDaily)"))
+        }
+        func span(_ id: DiskGrowthSpan, _ from: DiskGrowthEntry) -> Span { Span(id: id, title: age(week.to.at.timeIntervalSince(from.at))) }
+        var spans = history.spans.compactMap { id in history.pair(id).map { span(id, $0.from) } }
+        // Two that read the same are no choice.
+        if Set(spans.map(\.title)).count < 2 { spans = [] }
+        let shown = spans.isEmpty ? .week : inputs.span
+        let pair = history.pair(shown) ?? week
+        let growth = DiskGrowth(from: pair.from, to: pair.to, apps: apps)
+        let between = age(pair.to.at.timeIntervalSince(pair.from.at))
+        var changed = Changed(body: .rows([]), spans: spans, span: shown, over: spans.isEmpty ? "Over \(between)" : nil)
+        guard !growth.grew.isEmpty || !growth.shrank.isEmpty else {
+            changed.body = .empty("Nothing grew or shrank by \(BoardSystem.size(UInt64(DiskGrowth.minimumChange))) or more over \(between).")
+            return changed
+        }
+        let largest = (growth.grew + growth.shrank).map(\.change.magnitude).max() ?? 1
+        func rows(_ list: [DiskGrowth.Row], grew: Bool) -> [Row] {
+            var rows = filter(list.map { row($0, largest: largest) }, query: query)
+            // The rest of the change, on the side it falls: with it both lists add up to the difference in used space.
+            if query.isEmpty, growth.smaller.magnitude >= 1_000_000, (growth.smaller > 0) == grew {
+                rows.append(changeRow(id: "smaller", name: "Smaller changes", detail: "Too small to list one by one", bytes: growth.smaller, now: nil,
+                                      largest: largest, tool: nil, picture: .none, path: nil))
+            }
+            return rows
+        }
+        let grew = rows(growth.grew, grew: true)
+        changed.shrank = rows(growth.shrank, grew: false)
+        changed.body = grew.isEmpty && changed.shrank.isEmpty ? .noMatch(query) : .rows(grew)
+        return changed
+    }
+
+    static let firstMeasurement = "What changed shows here once TinySift has measured the disk again, a day or more after the last time."
+    static let allowDaily = "With Full Disk Access it does so by itself about once a day."
+
+    private static func row(_ row: DiskGrowth.Row, largest: UInt64) -> Row {
+        let app = row.path.flatMap { $0.hasSuffix(".app") ? $0 : nil }
+        // What shrank needs no cleaning.
+        return changeRow(id: row.id, name: row.name, detail: row.detail, bytes: row.change, now: row.now, largest: largest, tool: row.change > 0 ? row.tool : nil,
+                         picture: app.map { .app($0) } ?? row.mark.map { .mark($0) } ?? .none, path: row.path, isFolder: app == nil && row.mark != .file)
+    }
+
+    private static func changeRow(id: String, name: String, detail: String?, bytes: Int64, now: UInt64?, largest: UInt64, tool: DiskGrowth.Tool?,
+                                  picture: Row.Picture, path: String?, isFolder: Bool = false) -> Row {
+        let size = BoardSystem.size(bytes.magnitude), now = now.map(BoardSystem.size)
+        let spoken = ["\(size) \(bytes > 0 ? "more" : "less")", now.map { "\($0) now" }].compactMap { $0 }.joined(separator: ", ")
+        return Row(id: id, name: name, detail: detail, size: nil, part: nil, fill: nil, picture: picture, quietSize: false, opens: nil, reveal: path,
+                   mayCut: true, isFolder: isFolder,
+                   change: Row.Change(text: (bytes > 0 ? "+" : "\u{2212}") + size, share: min(1, Double(bytes.magnitude) / Double(max(largest, 1))),
+                                      grew: bytes > 0, now: now, tool: tool, spoken: spoken))
     }
 
     static func name(of level: Level, home: String = NSHomeDirectory()) -> String {

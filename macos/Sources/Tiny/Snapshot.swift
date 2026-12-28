@@ -73,6 +73,7 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
+        case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"

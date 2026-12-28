@@ -16,10 +16,13 @@ import TinyEngine
         try placesOfOneThingAreOneRow()
         try anAppsPlacesAreItsData()
         try whatGrewNamesTheToolThatCleansIt()
+        try theSheetListsWhatChanged()
+        try theSheetSaysWhyThereIsNothingToList()
+        try reviewOpensTheToolAtItsGroup()
         try await aFinishedMeasurementIsKeptOnlyWhileOn()
         try aMeasurementIsDueOnceADay()
         try await theScheduleMeasuresOnceAndStepsAside()
-        print("PASS: 14 disk growth checks (one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
+        print("PASS: 17 disk growth checks (the sheet's What Changed, why it has nothing to list, Review opens the tool, one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_798_000_000)
@@ -100,6 +103,79 @@ import TinyEngine
         try check(store.load() == DiskGrowthHistory(), "another version is not read")
         try Data("{".utf8).write(to: store.file)
         try check(store.load() == DiskGrowthHistory(), "a corrupt file is empty")
+    }
+
+    // MARK: The Disk sheet (D332)
+
+    private static func sheet(_ history: DiskGrowthHistory?, measured: Double = 7, now: Double = 7.1, list: BoardDiskSheet.List = .changed,
+                              span: DiskGrowthSpan = .week, level: BoardDiskSheet.Level = .disk, query: String = "", access: Bool = true) -> BoardDiskSheet {
+        var inputs = BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: DiskBreakdownTests.report(), measuredAt: base.addingTimeInterval(measured * day),
+                                           now: base.addingTimeInterval(now * day))
+        inputs.history = history
+        inputs.list = list
+        inputs.span = span
+        inputs.query = query
+        inputs.accessObserved = access
+        return BoardDiskSheet(inputs: inputs, level: level, apps: noApps)
+    }
+
+    private static func rows(_ sheet: BoardDiskSheet) throws -> [BoardDiskSheet.Row] {
+        guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected: \(sheet.body)") }
+        return rows
+    }
+
+    private static func unwrap<Value>(_ value: Value?) throws -> Value {
+        guard let value else { throw CheckFailure(message: "missing value") }
+        return value
+    }
+
+    private static let week = DiskGrowthHistory([
+        entry(0, [place("~/Downloads", 1_000), place("~/.Trash", 3_000)]),
+        entry(6, [place("~/Downloads", 9_000), place("~/.Trash", 3_000)]),
+        entry(7, [place("~/Downloads", 11_000), place("~/.Trash", 1_000)], other: 150),
+    ], calendar: utc)
+
+    private static func theSheetListsWhatChanged() throws {
+        let sheet = sheet(week), grew = try rows(sheet)
+        try check(grew.map(\.name) == ["Downloads", "Smaller changes"] && sheet.shrank.map(\.name) == ["Trash"], "what grew with the rest, then what shrank")
+        let downloads = try unwrap(grew.first?.change), trash = try unwrap(sheet.shrank.first?.change)
+        try check(downloads.text == "+\(BoardSystem.size(megabytes(10_000)))" && downloads.share == 1 && downloads.now == BoardSystem.size(megabytes(11_000))
+                  && downloads.tool == .largeFiles, "its change, its size now and its tool: \(downloads)")
+        try check(trash.text == "\u{2212}\(BoardSystem.size(megabytes(2_000)))" && trash.share == 0.2 && !trash.grew && trash.tool == nil,
+                  "on one scale with what grew, and nothing to review: \(trash)")
+        try check(grew.last?.change?.now == nil && grew.last?.reveal == nil, "the rest is no one place")
+        try check(sheet.spans.map(\.title) == ["24 hours", "7 days"] && sheet.over == nil && sheet.leadsWithMarks, "a day or the week")
+        let daily = Self.sheet(week, span: .day)
+        let day = try rows(daily)
+        try check(day.first?.change?.text == "+\(BoardSystem.size(megabytes(2_000)))" && daily.change == sheet.change, "the day's change; the summary keeps the week's")
+        try check(sheet.change == "\(BoardSystem.size(megabytes(8_150))) more used than 7 days ago" && sheet.changeLeads, "the summary: \(sheet.change ?? "nil")")
+        try check(Self.sheet(week, now: 9).change == nil, "a measurement two days old is not counted from now")
+        let used = Self.sheet(week, list: .used)
+        try check(used.list == .used && used.shrank.isEmpty && used.body == Self.sheet(nil).body && !used.leadsWithMarks, "Space Used is the list as it was")
+        try check(Self.sheet(week, level: .group(.developer)).list == nil && Self.sheet(nil).list == nil, "one level, and only with a history")
+        let down = try rows(Self.sheet(week, query: "down"))
+        try check(down.map(\.name) == ["Downloads"] && Self.sheet(week, query: "zzz").body == .noMatch("zzz"), "the filter works on it")
+        let shrankOnly = Self.sheet(week, query: "trash")
+        let none = try rows(shrankOnly)
+        try check(none.isEmpty && shrankOnly.shrank.count == 1, "a match among what shrank is a match")
+    }
+
+    private static func theSheetSaysWhyThereIsNothingToList() throws {
+        let one = DiskGrowthHistory([entry(7)], calendar: utc)
+        try check(sheet(one).body == .empty(BoardDiskSheet.firstMeasurement) && sheet(one).list == .changed, "one measurement needs another")
+        try check(sheet(one, access: false).body == .empty("\(BoardDiskSheet.firstMeasurement) \(BoardDiskSheet.allowDaily)"), "and says what takes it by itself")
+        try check(sheet(week, measured: 6.5).body == .empty(BoardDiskSheet.firstMeasurement) && sheet(week, measured: 6.5).change == nil,
+                  "a history that does not end at the sheet's measurement is not its")
+        let quiet = sheet(DiskGrowthHistory([entry(4), entry(7, other: 120)], calendar: utc))
+        guard case .empty(let words) = quiet.body else { throw CheckFailure(message: "words expected") }
+        try check(words.hasSuffix("over 3 days.") && quiet.over == "Over 3 days" && quiet.spans.isEmpty, "nothing large changed: \(words)")
+    }
+
+    private static func reviewOpensTheToolAtItsGroup() throws {
+        for category in ["xcode-derived", "xcode-archives", "xcode-devicesupport", "simulator-devices", "user-logs", "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache",
+                         "pip-cache", "go-cache", "gradle-maven", "user-caches"] {
+            try check(CleanCatalog.card(containing: category) != nil, "\(category) is in a group Smart Clean has")
+        }
     }
 
     // MARK: Comparison

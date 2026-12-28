@@ -94,6 +94,10 @@ struct BoardDiskSheetView: View {
         var findLargeFilesHere: (String) -> Void = { _ in }
         var openTool: (BoardDiskSheet.Tool) -> Void = { _ in }
         var uninstall: (BoardUninstallAsk) -> Void = { _ in }
+        var list: (BoardDiskSheet.List) -> Void = { _ in }
+        var span: (DiskGrowthSpan) -> Void = { _ in }
+        /// A changed row's Review: the tool that can clean it, which starts nothing.
+        var reviewChange: (DiskGrowth.Tool) -> Void = { _ in }
     }
 
     let sheet: BoardDiskSheet
@@ -146,7 +150,7 @@ struct BoardDiskSheetView: View {
         }
         .onChange(of: focusedRow) { _, id in
             if case .rows(let rows) = sheet.body {
-                QuickLookPanel.shared.follow(id.flatMap { target in rows.first { $0.id == target }?.reveal })
+                QuickLookPanel.shared.follow(id.flatMap { target in (rows + sheet.shrank).first { $0.id == target }?.reveal })
             } else {
                 QuickLookPanel.shared.follow(nil)
             }
@@ -169,6 +173,7 @@ struct BoardDiskSheetView: View {
             // The summary's gap to the list, where the crumb would stand.
             Color.clear.frame(height: Theme.Space.s3).accessibilityHidden(true)
         }
+        if let list = sheet.list { lists(list).padding(.bottom, Theme.Space.s2) }
         if let line = sheet.toolLine {
             BoardDiskToolLine(line: line, open: actions.openTool).padding(.bottom, Theme.Space.s2)
         }
@@ -187,11 +192,29 @@ struct BoardDiskSheetView: View {
     }
 
     private var rowCount: Int {
-        if case .rows(let rows) = sheet.body { rows.count } else { 0 }
+        if case .rows(let rows) = sheet.body { rows.count + sheet.shrank.count } else { 0 }
     }
 
     private var showsToolbar: Bool {
         searching.wrappedValue || !query.wrappedValue.isEmpty || sheet.offersSort
+    }
+
+    /// `Space Used | What Changed` (D332), and across from it the measurement What Changed is set against. The pills are the app's neutral
+    /// ones, as in the approved picture: blue here would read as the sheet's action.
+    private func lists(_ list: BoardDiskSheet.List) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            LookSegmented(items: BoardDiskSheet.List.allCases.map { LookSegmented<BoardDiskSheet.List>.Item(id: $0, title: $0.title) },
+                          picked: list, label: "List", compact: true, pick: actions.list)
+                .fixedSize()
+            Spacer(minLength: 0)
+            if !sheet.spans.isEmpty {
+                LookSegmented(items: sheet.spans.map { LookSegmented<DiskGrowthSpan>.Item(id: $0.id, title: $0.title) },
+                              picked: sheet.span, label: "Compared over", compact: true, pick: actions.span)
+                    .fixedSize()
+            } else if let over = sheet.over {
+                Text(over).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            }
+        }
     }
 
     // MARK: Header
@@ -277,7 +300,7 @@ struct BoardDiskSheetView: View {
             if !sheet.parts.isEmpty { bar }
             if sheet.change != nil || sheet.fullIn != nil {
                 HStack(spacing: Theme.Space.s3) {
-                    if let change = sheet.change { Text(change) }
+                    if let change = sheet.change { Text(change).foregroundStyle(sheet.changeLeads ? Theme.Look.Board.value : Theme.Look.Board.caption) }
                     Spacer(minLength: 0)
                     if let fullIn = sheet.fullIn { Text(fullIn) }
                 }
@@ -383,18 +406,29 @@ struct BoardDiskSheetView: View {
         return .handled
     }
 
+    private func block(_ rows: [BoardDiskSheet.Row]) -> some View {
+        BoardRows(rows) { row in
+            BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk && sheet.list != .changed, lit: $lit, focus: $focusedRow,
+                             pointed: pointed != nil && row.reveal == pointed, open: { actions.open($0) }, cleanInside: actions.cleanInside,
+                             findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall, review: actions.reviewChange)
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch sheet.body {
         case .rows(let rows):
             VStack(spacing: 0) {
-                BoardRows(rows) { row in
-                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
-                                     open: { actions.open($0) },
-                                     cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
+                block(rows)
+                if !sheet.shrank.isEmpty {
+                    Text("Shrank").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).accessibilityAddTraits(.isHeader)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, BoardLayout.sheetRowInset)
+                        .padding(.top, rows.isEmpty ? 0 : Theme.Space.s3).padding(.bottom, Theme.Space.s1)
+                    block(sheet.shrank)
                 }
             }
-            .onKeyPress(.downArrow) { moveFocus(1, in: rows) }
-            .onKeyPress(.upArrow) { moveFocus(-1, in: rows) }
+            .onKeyPress(.downArrow) { moveFocus(1, in: rows + sheet.shrank) }
+            .onKeyPress(.upArrow) { moveFocus(-1, in: rows + sheet.shrank) }
             if let footnote = sheet.footnote {
                 Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s3)
@@ -512,6 +546,7 @@ private struct BoardDiskRowView: View {
     let cleanInside: (String) -> Void
     let findLargeFilesHere: (String) -> Void
     let uninstall: (BoardUninstallAsk) -> Void
+    let review: (DiskGrowth.Tool) -> Void
     @State private var hovering = false
     /// The row that opens a level or reveals an item has the keyboard's focus tint (`statsActivatable`): hover controls show then too
     /// (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
@@ -554,8 +589,12 @@ private struct BoardDiskRowView: View {
                 Text(size).font(.scaled(roomy ? .label : .body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(row.quietSize ? Theme.Look.Board.caption : Theme.Look.Board.value)
             }
-            Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
-                .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
+            if let change = row.change {
+                changeColumns(change)
+            } else {
+                Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
+                    .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: roomy ? BoardLayout.sheetGroupRow : BoardLayout.sheetRow)
@@ -585,6 +624,28 @@ private struct BoardDiskRowView: View {
                 }
             }
         }
+    }
+
+    /// What Changed's columns: the bar, the change, the size now and Review, each in one place down the list. The label says them.
+    @ViewBuilder private func changeColumns(_ change: BoardDiskSheet.Row.Change) -> some View {
+        let ink = change.grew ? Theme.Look.Board.value : Theme.Look.Board.cleanable
+        Capsule().fill(ink).frame(width: max(BoardLayout.bar, BoardLayout.sheetChangeBar * change.share), height: BoardLayout.bar)
+            .frame(width: BoardLayout.sheetChangeBar, alignment: .leading)
+            .accessibilityHidden(true)
+        Text(change.text).font(.scaled(.body, .value)).numerals().foregroundStyle(ink).lineLimit(1)
+            .frame(width: BoardLayout.sheetChangeColumn, alignment: .trailing)
+            .accessibilityHidden(true)
+        Text(change.now ?? "").font(.scaled(.body)).numerals().foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            .frame(width: BoardLayout.sheetChangeColumn, alignment: .trailing)
+            .accessibilityHidden(true)
+        Group {
+            if let tool = change.tool {
+                BoardRowButton(title: "Review") { review(tool) }.accessibilityLabel("Review \(row.name)")
+            } else {
+                Color.clear.frame(height: 0).accessibilityHidden(true)
+            }
+        }
+        .frame(width: BoardLayout.sheetReviewColumn, alignment: .trailing)
     }
 
     @ViewBuilder private var interactiveLabel: some View {
@@ -617,7 +678,7 @@ private struct BoardDiskRowView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([row.name, row.detail, row.size, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([row.name, row.detail, row.size, row.change?.spoken, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
             .accessibilityActions {
                 if let path = row.reveal {
                     Button("Open in Finder") { openInFinder(path) }
@@ -631,6 +692,9 @@ private struct BoardDiskRowView: View {
                     if let app = row.uninstall, app.held == nil { Button(Self.uninstallTitle) { uninstall(app.ask) } }
                 }
             }
+        } else if let change = row.change {
+            label.accessibilityElement(children: .ignore)
+                .accessibilityLabel([row.name, row.detail, change.spoken].compactMap { $0 }.joined(separator: ", "))
         } else {
             label.accessibilityElement(children: .combine)
         }
@@ -852,6 +916,8 @@ struct BoardDiskSheetHost: View {
     @State private var sort: BoardDiskSheet.Sort = .largest
     @State private var searching = false
     @State private var query = ""
+    @State private var list: BoardDiskSheet.List = .used
+    @State private var span: DiskGrowthSpan = .week
     /// Stop stands where Measure was: a double-click on Measure must not stop what it started.
     @State private var stopGuard = StopClickGuard()
 
@@ -859,7 +925,7 @@ struct BoardDiskSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let breakdown = state.breakdown
             let sheet = BoardDiskSheet(
-                inputs: state.boardDiskInputs(now: context.date, parentGroup: parentGroup, sort: sort, query: query),
+                inputs: state.boardDiskInputs(now: context.date, parentGroup: parentGroup, sort: sort, query: query, list: list, span: span),
                 level: level
             )
             let isFolder: Bool = if case .folder = sheet.level { true } else { false }
@@ -964,7 +1030,10 @@ struct BoardDiskSheetHost: View {
             cleanInside: { state.openSmartClean(folder: $0, fromStorage: true) },
             findLargeFilesHere: { state.openLargeFiles(folder: $0, fromStorage: true) },
             openTool: { state.boardOpenTool($0) },
-            uninstall: { state.boardUninstall($0) }
+            uninstall: { state.boardUninstall($0) },
+            list: { list = $0 },
+            span: { span = $0 },
+            reviewChange: { state.boardReviewChange($0) }
         )
     }
 }
