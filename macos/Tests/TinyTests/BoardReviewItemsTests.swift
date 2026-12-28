@@ -65,7 +65,7 @@ import TinyEngine
     // MARK: Checks
 
     /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card whose pill asks for a decision has its line and no other card
-    /// does; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
+    /// does; Xcode names archives only where the scan found some Clean can take.
     private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
         let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
         let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)

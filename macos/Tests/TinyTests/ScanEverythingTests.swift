@@ -371,8 +371,6 @@ import TinyEngine
 
     /// A group that found something and could not read a folder: Smart Clean's own sheet warns, so this one does.
     private static func smartCleansUnreadFolderIsSaid() async throws {
-        SandboxAndWebCachesSwitch.override = true
-        defer { SandboxAndWebCachesSwitch.override = nil }
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
         let read = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
