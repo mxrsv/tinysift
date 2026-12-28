@@ -360,7 +360,7 @@ import TinyEngine
         let kept = try rows(.applications)
         try check(kept.count == listed.count && kept.allSatisfy { $0.uninstall == nil }, "a list kept while the disk is measured again is only to look at (D291)")
         read.measuring = false
-        try check(listed[1].uninstall?.held == "Part of macOS. TinySift never uninstalls it.", "a system app says why")
+        try check(listed[1].uninstall?.held == "Part of macOS, can’t be removed.", "a system app says why")
         try check(listed[2].uninstall == nil, "an app the Applications sheet does not list")
     }
 

@@ -116,7 +116,7 @@ fn a_run_shows_done_apps_the_one_in_progress_and_those_waiting() {
     let engine = Arc::new(engine);
     let mut page = Direct::open(engine.clone());
     page.until(|view| view.detail.as_ref().is_some_and(|d| d.full.len() > 4));
-    // AltTab, Pixelmator Pro, then Windows App (Keynote is refused).
+    // AltTab, Pixelmator Pro, then Windows App (Safari is refused).
     page.press(KeyCode::Char(' '))
         .press(KeyCode::Down)
         .press(KeyCode::Char(' '))
