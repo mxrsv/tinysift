@@ -35,7 +35,7 @@ struct SearchPanelView: View {
         .task { typing = true }
         // Focus stays in the field, so VoiceOver hears neither the count nor the arrowed row unless they are spoken.
         .task(id: "\(typed)|\(results.items.count)") { await announceCount() }
-        .onChange(of: selection.selected) { _, id in if id != nil, let chosen { AccessibilityNotification.Announcement(chosen.title).post() } }
+        .onChange(of: selection.moved) { _, id in if id != nil, let chosen { AccessibilityNotification.Announcement(chosen.title).post() } }
         .onChange(of: selection.actionsOpen ? selection.actionIndex : nil) { _, index in
             if let index, let actions = chosen?.sideActions, actions.indices.contains(index) {
                 AccessibilityNotification.Announcement(actions[index].title).post()

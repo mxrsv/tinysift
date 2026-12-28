@@ -406,10 +406,15 @@ enum SearchCommands {
 
     static let memoryLabel = "Memory"
 
+    /// The apps as their rows count them: without what a listed agent session runs.
+    @MainActor private static func listed(_ search: SearchSources) -> [AppGroup] {
+        ResourceTable.withoutSessions(search.groups, sessions: search.sessionsLocked ? [] : search.sessions)
+    }
+
     /// Search's own items, each with its detail and the actions it gains.
     @MainActor static func placeItems(_ search: SearchSources, _ sources: SearchCommandSources) -> [SearchItem] {
         let apps = Dictionary(sources.apps.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let groups = Dictionary(search.groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let groups = Dictionary(listed(search).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sessions = Dictionary(search.sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return SearchIndex.items(search).map { found in
             var item = found
@@ -471,7 +476,7 @@ enum SearchCommands {
 
     /// The other processes of the app a query names best, by CPU: a browser's helpers, which its row counts together.
     @MainActor private static func processItems(_ search: SearchSources, query: String) -> [SearchItem] {
-        let best = ResourceTable.withoutSessions(search.groups, sessions: search.sessionsLocked ? [] : search.sessions).filter { $0.isApplication && $0.members.count > 1 }
+        let best = listed(search).filter { $0.isApplication && $0.members.count > 1 }
             .map { (group: $0, score: SearchIndex.score($0.name, query: query)) }.filter { $0.score > 1 }
             .max { ($0.score, $0.group.cpuPercent ?? 0) < ($1.score, $1.group.cpuPercent ?? 0) }
         guard let group = best?.group, let main = SearchIndex.mainProcess(of: group) else { return [] }

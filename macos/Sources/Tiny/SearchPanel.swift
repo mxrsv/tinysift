@@ -23,6 +23,8 @@ private struct SearchPanelKeys: View {
     @State private var selection = SearchSelection()
     /// The Quit asked for here, held until its confirmation answers: confirmed closes Search, cancelled returns to it.
     @State private var asked: UUID?
+    /// The words the rows on screen answer.
+    @State private var drawn: String?
     @State private var keys = SearchKeyMonitor()
 
     var body: some View {
@@ -30,6 +32,7 @@ private struct SearchPanelKeys: View {
             .onAppear { keys.start { handle($0) } }
             .onDisappear { keys.stop() }
             .onChange(of: Drawn(query: query, rows: SearchPanelView.rows(results)), initial: true) { old, new in
+                drawn = new.query
                 if old.query != new.query { selection.queryChanged() }
                 selection.redrawn(new.rows, shown: old.query == new.query ? old.rows.first?.id : nil)
             }
@@ -73,7 +76,8 @@ private struct SearchPanelKeys: View {
             guard selection.actionsOpen else { return false }
             _ = selection.escape()
         case .enter:
-            if let answer = selection.answer(in: rows) { run(answer.action, on: answer.item) }
+            // Words typed faster than they were drawn: nothing on screen answers them yet.
+            if drawn == query, let answer = selection.answer(in: rows) { run(answer.action, on: answer.item) }
         case .commandK:
             state.closeSearch()
         case .escape:

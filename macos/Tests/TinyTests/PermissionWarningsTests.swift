@@ -70,6 +70,10 @@ import TinyEngine
         _ = without.state.run(.scan(.largeFiles))
         try check(without.state.boardSheet == .largeFiles && !without.state.largeFiles.isScanning, "asked for in Search it asks too, in its sheet")
         without.state.boardSheet = nil
+        await without.state.largeFiles.scan()?.value
+        _ = without.state.run(.scan(.largeFiles))
+        try check(without.state.largeFiles.isScanning, "a list already found has no question to show: it scans")
+        without.state.boardSheet = nil
         without.permissions.scanWithoutAccess()
         try await without.saysSo("after Scan Without It")
         without.cleanup()

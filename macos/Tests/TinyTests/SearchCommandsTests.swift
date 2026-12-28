@@ -18,12 +18,13 @@ import TinyEngine
         try theArrowsReachTheActions()
         try returnIsWhatWasDrawn()
         try whatIsNotKnownIsNotSaid()
+        try anAppIsNotChargedForAnAgent()
         try theFieldMakesRoomOnTheBoard()
         try aCommandOpensWhatItsButtonOpens()
         try whatNeedsAnAnswerAsksFirst()
         try searchStandsOnTheBoardAlone()
         try offKeepsTheOldSearch()
-        print("PASS: 16 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
+        print("PASS: 17 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
     }
 
     // MARK: Sources
@@ -157,6 +158,19 @@ import TinyEngine
         try check(updates.value == "2" && updates.detail == "Xcode and wget", "the count is the sheet's, one the list does not show included")
     }
 
+    /// An agent started in an app's terminal has its own row: the app's figures and processes leave it out, as its own row on Monitor does.
+    private static func anAppIsNotChargedForAnAgent() throws {
+        var search = SearchSampleData.sources()
+        let plain = try item("xcode", "group:\(search.groups.first { $0.name == "Xcode" }?.id ?? "")")
+        search.groups = search.groups.map { group in
+            guard group.name == "Xcode" else { return group }
+            return AppGroup(id: group.id, name: group.name, bundlePath: group.bundlePath, members: group.members + search.sessions.flatMap(\.members), kind: group.kind)
+        }
+        let found = SearchCommands.results(search, sources(), query: "xcode")
+        try check(found.items.first { $0.id == plain.id }?.about == plain.about, "the same figures: \(String(describing: found.items.first?.about))")
+        try check(group(found, .processes).isEmpty, "and none of the agent's processes under it")
+    }
+
     private static func nothingFoundOffersWordsThatFind() throws {
         try check(results("wifi password").sections.isEmpty, "nothing found")
         for offer in SearchCommands.tries { try check(!results(offer.title).sections.isEmpty, "“\(offer.title)” finds something") }
@@ -189,7 +203,7 @@ import TinyEngine
         let rows = results("xcode").items, app = rows[0]
         var selection = SearchSelection()
         selection.redrawn(rows, shown: nil)
-        try check(selection.selected == app.id, "the best match is held once it shows")
+        try check(selection.selected == app.id && selection.moved == nil, "the best match is held once it shows, and VoiceOver says a row only once the person moves")
         selection.redrawn(rows.reversed(), shown: app.id)
         try check(selection.answer(in: rows.reversed())?.item.id == app.id, "a new order keeps it")
         try check(selection.answer(in: Array(rows.dropFirst())) == nil && selection.answer(in: Array(rows.dropFirst()))?.item.id == rows[1].id,

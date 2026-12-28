@@ -6,6 +6,8 @@ struct SearchSelection: Equatable, Sendable {
     var selected: String?
     var actionIndex = 0
     var actionsOpen = false
+    /// The row the person moved to, which VoiceOver says; nil while the best match is held by itself.
+    private(set) var moved: String?
     /// Beside a detail (D340), the action the keys stand on, by what it does: a list that changes under the hand never puts another in its place.
     private(set) var action: SearchAction?
 
@@ -19,6 +21,7 @@ struct SearchSelection: Equatable, Sendable {
     mutating func move(_ step: Int, in ids: [String]) {
         guard let current = index(in: ids) else { return }
         selected = ids[(current + step + ids.count) % ids.count]
+        moved = selected
         actionIndex = 0
     }
 
@@ -26,6 +29,7 @@ struct SearchSelection: Equatable, Sendable {
     mutating func point(at id: String) {
         guard selected != id else { return }
         selected = id
+        moved = id
         actionIndex = 0
     }
 
@@ -94,6 +98,7 @@ struct SearchSelection: Equatable, Sendable {
     /// A new query starts from the best match again.
     mutating func queryChanged() {
         selected = nil
+        moved = nil
         action = nil
         actionIndex = 0
         actionsOpen = false

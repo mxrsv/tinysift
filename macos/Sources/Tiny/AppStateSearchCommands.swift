@@ -75,9 +75,10 @@ extension AppState {
         // What the sheet's own Update All counts: Homebrew may update an app the list does not show.
         sources.updates = casks.map { SearchFact(label: $0.name, value: $0.to) } + releases.map { SearchFact(label: $0.name, value: $0.to) }
         sources.apps = rows.map { row in
-            .init(name: row.app.name, path: row.app.path, bytes: row.unread ? nil : row.size,
-                  lastUsed: UninstallCopy.lastUsed(days: row.app.lastUsedDays, running: row.running), blocked: row.app.blockedReason,
-                  running: now.map { row.running || $0.contains(row.app, listed: listed) }, update: row.update?.to ?? row.release?.to)
+            let running = now.map { row.running || $0.contains(row.app, listed: listed) }
+            return .init(name: row.app.name, path: row.app.path, bytes: row.unread ? nil : row.size,
+                  lastUsed: UninstallCopy.lastUsed(days: row.app.lastUsedDays, running: running ?? row.running), blocked: row.app.blockedReason,
+                  running: running, update: row.update?.to ?? row.release?.to)
         }
     }
 
@@ -123,7 +124,7 @@ extension AppState {
             if again { scanEverything() }
         case .scan(let tool):
             // The sheet comes up either way: it says what a scan that cannot start waits for, and asks what a first scan asks.
-            let home = leaveFolderList(tool), asks = tool == .largeFiles && permissions.asksBeforeScan && largeFiles.root == nil
+            let home = leaveFolderList(tool), asks = tool == .largeFiles && permissions.asksBeforeScan && largeFiles.root == nil && largeFiles.phase == .idle
             openOnBoard(tool)
             if home, !asks, boardRetryHeld(.scan(tool)) == nil { boardRetry(.scan(tool)) }
         case .editBoard: boardEditor.begin()
