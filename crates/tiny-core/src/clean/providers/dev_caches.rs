@@ -258,30 +258,23 @@ impl PnpmStore {
         if let (true, Some(failed)) = (found.stores.is_empty(), &found.unasked.failed) {
             return Err(engine_error!("{failed}"));
         }
-        let owner = |store: &pnpm_stores::Store| match &store.pnpm {
-            None => Err(match found.unasked.why() {
-                None => LockReason::NoMatchingPnpm,
-                Some(detail) => LockReason::Unknown { detail },
-            }),
-            Some(pnpm) => store_lock(&store.path).map_or(Ok(pnpm.clone()), Err),
-        };
-        let owners: Vec<_> = found.stores.iter().map(owner).collect();
-        let usable: Vec<&str> = owners.iter().flatten().map(String::as_str).collect();
-        let mut releases = pnpm_stores::releases(runner, &usable).into_iter();
         let mut items = Vec::new();
-        for (store, pnpm) in found.stores.iter().zip(&owners) {
+        for store in &found.stores {
+            let pnpm = match &store.pnpm {
+                None => Err(match found.unasked.why() {
+                    None => LockReason::NoMatchingPnpm,
+                    Some(detail) => LockReason::Unknown { detail },
+                }),
+                Some(pnpm) => store_lock(&store.path).map_or(Ok(pnpm), Err),
+            };
             match pnpm {
                 Err(reason) => {
-                    ctx.note_locked(
-                        &store.path,
-                        reason.clone(),
-                        dir_size_checked(&store.path, ctx),
-                    );
+                    ctx.note_locked(&store.path, reason, dir_size_checked(&store.path, ctx));
                 }
-                Ok(_) => {
+                Ok(pnpm) => {
                     let mut found =
                         prunable_cache(ctx, &store.path, PNPM_ID, PNPM_LABEL, RiskLevel::Review);
-                    if let Some(version) = releases.next().flatten() {
+                    if let Some(version) = pnpm_stores::release(self.runner.as_ref(), pnpm) {
                         for item in &mut found {
                             let version = version.clone();
                             item.evidence.push(Evidence::PrunedBy { version });
