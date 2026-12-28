@@ -119,19 +119,26 @@ struct ElectronFeed: Equatable, Sendable {
 
     // MARK: Asking
 
-    /// The newest version this app would find, read as the app's own updater reads it; nil when it is on the newest. Throws when the
-    /// source did not answer, or not with a version, or with one older than the app: a source its developer left behind.
-    func newer(than installed: SemanticVersion, _ fetcher: any ReleaseFetching, darwin: String = Self.darwin) async throws -> String? {
-        let values = Self.values(String(decoding: try await file(for: installed, fetcher), as: UTF8.self))
-        guard let version = values["version"].flatMap({ SemanticVersion($0) }), version >= installed else { throw URLError(.cannotParseResponse) }
-        // An update still rolling out may not reach this Mac yet, and only the app knows.
-        if let part = values["stagingPercentage"].flatMap({ Int($0.prefix { $0.isNumber }) }), part < 100 { return nil }
-        // Like the app's updater, a system it cannot read holds nothing back.
-        if let least = values["minimumSystemVersion"].flatMap({ SemanticVersion($0) }), let system = SemanticVersion(darwin), system < least { return nil }
-        return version > installed ? version.text : nil
+    enum Answer: Equatable, Sendable {
+        case newer(String), newest
+        /// No version there, or one older than the app: a source its developer left behind. It says nothing of the app.
+        case useless
     }
 
-    private func file(for installed: SemanticVersion, _ fetcher: any ReleaseFetching) async throws -> Data {
+    /// The newest version this app would find, read as the app's own updater reads it. Throws only when the source did not answer.
+    func answer(for installed: SemanticVersion, _ fetcher: any ReleaseFetching, darwin: String = Self.darwin) async throws -> Answer {
+        guard let file = try await file(for: installed, fetcher) else { return .useless }
+        let values = Self.values(String(decoding: file, as: UTF8.self))
+        guard let version = values["version"].flatMap({ SemanticVersion($0) }), version >= installed else { return .useless }
+        // An update still rolling out may not reach this Mac yet, and only the app knows.
+        if let part = values["stagingPercentage"].flatMap({ Int($0.prefix { $0.isNumber }) }), part < 100 { return .newest }
+        // Like the app's updater, a system it cannot read holds nothing back.
+        if let least = values["minimumSystemVersion"].flatMap({ SemanticVersion($0) }), let system = SemanticVersion(darwin), system < least { return .newest }
+        return version > installed ? .newer(version.text) : .newest
+    }
+
+    /// nil when the list has no release for this app.
+    private func file(for installed: SemanticVersion, _ fetcher: any ReleaseFetching) async throws -> Data? {
         switch place {
         case .folder(let folder): return try await fetcher.fetch(folder.appendingPathComponent("\(channel)-mac.yml"))
         case .github(let owner, let repo):
@@ -142,9 +149,7 @@ struct ElectronFeed: Equatable, Sendable {
             }
             // An app on a release looks at the newest release alone; one on a beta or a nightly follows its channel in the list.
             guard let follows = installed.channel else { return try await fetch("/latest/download/\(channel)-mac.yml") }
-            guard let tag = Self.tag(in: ReleaseTags.read(try await fetch(".atom")), following: follows) else {
-                throw URLError(.cannotParseResponse)
-            }
+            guard let tag = Self.tag(in: ReleaseTags.read(try await fetch(".atom")), following: follows) else { return nil }
             let own = SemanticVersion(tag)?.channel ?? channel
             guard own != "latest" else { return try await fetch("/download/\(tag)/latest-mac.yml") }
             do { return try await fetch("/download/\(tag)/\(own)-mac.yml") } catch { return try await fetch("/download/\(tag)/latest-mac.yml") }

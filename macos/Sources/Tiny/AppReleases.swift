@@ -374,28 +374,28 @@ enum AppReleaseCheck {
         async let own = feeds(fed, fetcher, system: system)
         async let electron = electronFeeds(plain.filter { $0.electron != nil }, fetcher)
         async let listed = selfUpdating(plain, fetcher, system: system)
-        let asking = await electron, known = Set(asking?.heard ?? [])
-        let parts = await [bought, own, listed?.without(known), asking]
+        var asking = await electron, list = await listed
+        // One of the two speaks for an Electron app: its own source, else the list when it knows the app.
+        let known = Set(asking?.heard ?? [])
+        list?.releases.removeAll { known.contains($0.path) }
+        list?.unanswered.removeAll { known.contains($0) }
+        let spoken = Set(list?.heard ?? [])
+        asking?.unanswered.removeAll { spoken.contains($0) }
+        let parts = await [bought, own, list, asking]
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
-        // Homebrew's list may offer an app whose own source is silent; when it does not, what was known of the app stands.
-        let offered = Set(releases.map(\.path)), silent = plain.filter { $0.electron != nil && !known.contains($0.path) && !offered.contains($0.path) }
         let feedsFailed = [parts[1], parts[3]].contains { $0.map { $0.asked > 1 && !$0.answered } ?? false }
         let incomplete = offline || feedsFailed || [parts[0], parts[2]].contains { $0?.unanswered.isEmpty == false }
-        return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered) + silent.map(\.path)))
+        return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
     }
 
     private struct Part: Sendable {
         var releases: [AppRelease] = [], answered = false, unanswered: [String] = []
-        /// Apps whose own source answered, with something newer or not.
+        /// Apps this source knows, with something newer or not.
         var heard: [String] = []
         /// How many sources of their own the apps have.
         var asked = 0
-
-        func without(_ paths: Set<String>) -> Part {
-            Part(releases: releases.filter { !paths.contains($0.path) }, answered: answered, unanswered: unanswered.filter { !paths.contains($0) })
-        }
     }
 
     private static func appStore(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, country: String, system: String) async -> Part? {
@@ -449,19 +449,20 @@ enum AppReleaseCheck {
 
     private static func electronFeeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching) async -> Part? {
         guard !apps.isEmpty else { return nil }
-        return await withTaskGroup(of: (AppBundleFacts, String?, Bool).self) { group in
+        return await withTaskGroup(of: (AppBundleFacts, ElectronFeed.Answer?).self) { group in
             var part = Part(asked: apps.count), waiting = apps[...]
             func next() {
                 guard let app = waiting.popFirst() else { return }
                 group.addTask {
-                    guard let feed = app.electron, let installed = SemanticVersion(app.version) else { return (app, nil, false) }
-                    do { return (app, try await feed.newer(than: installed, fetcher), true) } catch { return (app, nil, false) }
+                    guard let feed = app.electron, let installed = SemanticVersion(app.version) else { return (app, .useless) }
+                    return (app, try? await feed.answer(for: installed, fetcher))
                 }
             }
             for _ in 0..<feedsAtOnce { next() }
-            while let (app, version, heard) = await group.next() {
-                if heard { part.heard.append(app.path); part.answered = true }
-                if let version {
+            while let (app, answer) = await group.next() {
+                if answer == nil { part.unanswered.append(app.path) } else { part.answered = true }
+                if answer != nil, answer != .useless { part.heard.append(app.path) }
+                if case .newer(let version) = answer {
                     part.releases.append(AppRelease(path: app.path, name: app.name, from: app.version, to: version, build: app.build, way: .itself))
                 }
                 next()
@@ -475,11 +476,12 @@ enum AppReleaseCheck {
         guard let data = try? await fetcher.fetch(SelfUpdatingApps.url), let list = try? SelfUpdatingApps(data: data, system: system) else {
             return Part(unanswered: apps.map(\.path))
         }
-        let releases = apps.compactMap { app -> AppRelease? in
-            guard let entry = list.entry(for: app), AppVersion.runs(minimum: entry.minimum, on: system),
+        let known = apps.compactMap { app in list.entry(for: app).map { (app, $0) } }
+        let releases = known.compactMap { app, entry -> AppRelease? in
+            guard AppVersion.runs(minimum: entry.minimum, on: system),
                   AppVersion.isNewer(listed: entry.version, than: app) else { return nil }
             return AppRelease(path: app.path, name: app.name, from: app.version, to: entry.version, build: app.build, way: .itself)
         }
-        return Part(releases: releases, answered: true)
+        return Part(releases: releases, answered: true, heard: known.map(\.0.path))
     }
 }
