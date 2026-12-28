@@ -1093,8 +1093,8 @@ extension Theme.Look {
         static let toolLine = action.opacity(0.16)
         static let toolLineRim = action.opacity(0.5)
         /// An item's tile on the Startup disk sheet (D331), sampled from the group tiles of macOS 27's Storage: one light gray, nearly flat,
-        /// with a faint rim. Colour is left to the icon of a real app.
-        static let itemTile = LinearGradient(colors: [Color(hex: 0x9B9AA1), Color(hex: 0x87868C)], startPoint: .top, endPoint: .bottom)
+        /// top to foot, with a faint rim. Colour is left to the icon of a real app.
+        static let itemTile: [Color] = [0x9B9AA1, 0x87868C].map { Color(hex: $0) }
         static let itemTileRim = Color.white.opacity(0.22)
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.

@@ -493,7 +493,7 @@ private struct BoardItemTile: View {
         let shape = IconTileRim.tile(art: side, grownBy: 0)
         Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.Look.onFill)
             .frame(width: side, height: side)
-            .background(Theme.Look.Board.itemTile, in: shape)
+            .background(LinearGradient(colors: Theme.Look.Board.itemTile, startPoint: .top, endPoint: .bottom), in: shape)
             .overlay { shape.strokeBorder(Theme.Look.Board.itemTileRim, lineWidth: IconArtwork.rim) }
     }
 }

@@ -510,7 +510,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   owner read them as large and small icons. `Theme.LookSize.logo` (18 pt) stays for logos outside these rows.
 - **macOS category icons are System Settings tiles (2026-12-03).** An icon that stands for a macOS place or category at the
   head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a rounded tile in the
-  category's own tone (rule below), at the row-mark size above (`LookCategoryTile`). The sites: Storage's groups,
+  category's own tone (rule below), at the row-mark size above (`LookCategoryTile`). The Startup disk sheet's items take one gray instead (spec D331). The sites: Storage's groups,
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
   `Left to clean` card, which had no mark before (`LookSmartCleanRow`), and
@@ -726,7 +726,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   that stood in for it.
 - An item on the Startup disk sheet, but a file (spec D321), leads with a 20 pt tile (`BoardLayout.sheetRowMark`): one filled white symbol
   per kind (`BoardDiskSheet.Mark`) on one light gray, nearly flat, as macOS 27's Storage draws its groups (`Board.itemTile`; owner, 2026-12-28,
-  spec D331), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a dashed question mark,
+  spec D331, in place of the one icon-tile style on this sheet), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a dashed question mark,
   never an empty square, which reads as a tick box (owner, 2026-12-27, spec D293).
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
