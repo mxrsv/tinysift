@@ -46,7 +46,7 @@ use crate::uninstall::FfiAppRunState;
 use crate::TinySession;
 
 mod error;
-mod host;
+pub(crate) mod host;
 mod operations;
 mod records;
 #[cfg(test)]

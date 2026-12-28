@@ -87,7 +87,8 @@ deletes the app and the `cache` entries permanently with no confirmation at all*
   `/usr/local/Caskroom/<app name>` beside a `/usr/local/bin/brew` (Homebrew's place on Intel), with
   the name in lower case and spaces as hyphens. Use `brew uninstall --cask <name>`, or pass
   `--force` to remove them with `sift` anyway. A cask installed under another prefix or
-  another name is not recognised and is removed like any other app.
+  another name is not recognised and is removed like any other app. A development build of the app
+  uninstalls casks itself ([contract](../internals/clean.md#an-app-homebrew-installed)); `sift` does not.
 
 If any selected app is refused, `sift` stops after the report and removes nothing.
 
