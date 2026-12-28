@@ -28,7 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case toolLeftovers = "TinyDevToolLeftovers"
     /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
     case browserAIModel = "TinyDevBrowserAIModel"
-    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
+    /// Every group and where it stands on the Smart Clean sheet while a scan or its Clean runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
@@ -51,7 +51,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
-        case .smartCleanScanList: "Smart Clean Scan List"
+        case .smartCleanScanList: "Smart Clean Progress List"
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
         }

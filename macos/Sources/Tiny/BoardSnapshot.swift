@@ -283,6 +283,33 @@ extension BoardFixture {
         return content
     }
 
+    /// `board-review-cleaning`: a Clean 32 items in: two groups done, one at work, one part done, two waiting.
+    static var runList: SmartCleanRunList? {
+        let groups: [(id: String, name: String, bytes: UInt64, items: Int, done: Int)] = [
+            ("pkg", "Package Caches", 1_600_000_000, 12, 5), ("xc", "Xcode & Simulators", 900_000_000, 24, 2), ("user-caches", "App Caches", 560_000_000, 16, 16),
+            ("models", "AI Models", 320_000_000, 4, 0), ("logs", "Logs & Crash Reports", 210_000_000, 9, 9), ("homebrew", "Homebrew", 160_000_000, 33, 0),
+        ]
+        func path(_ group: String, _ item: Int) -> String { "/\(group)/\(item)" }
+        // A group's done items come first in core's order, the one at work last.
+        let order = groups.flatMap { group in (0..<group.done).map { path(group.id, $0) } } + [path("pkg", 5)]
+        let items = groups.flatMap { group in
+            (0..<group.items).map {
+                FfiPreviewItem(candidateId: path(group.id, $0), categoryId: group.id, path: path(group.id, $0), sizeBytes: group.bytes / UInt64(group.items),
+                               risk: .safe, covers: [], permanent: true, needsAdmin: false)
+            }
+        }
+        let total = groups.reduce(UInt64(0)) { $0 + $1.bytes }
+        let preview = FfiPreview(previewId: "scene", items: items, excluded: [], bytesSelected: total, expiresInSeconds: 900, bytesToFree: total,
+                                 bytesToFreeIsUpperBound: false, bytesToTrash: 0, bytesRequested: 0, bytesNeedingAdmin: 0)
+        let meter = order.enumerated().reduce(CleanRunMeter(preview: preview, startedAt: now.addingTimeInterval(-60))) { meter, step in
+            meter.folding(FfiProgress(operation: "trash", completed: UInt64(step.offset), total: UInt64(items.count), message: step.element))
+        }
+        let cards = groups.flatMap { group in (0..<group.items).map { (path(group.id, $0), group.id) } }
+        let plan = SmartCleanRefreshRunPlan(cardOf: Dictionary(uniqueKeysWithValues: cards), totalBytes: total, totalMark: .exact,
+                                            groups: groups.map { .init(id: $0.id, name: $0.name, figure: CleanFigure.amount($0.bytes, mark: .exact)) })
+        return SmartCleanRunList(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now), plan: plan, waitingForAuthentication: false, stopping: false)
+    }
+
     /// `board-running`: tools at work, with a bar where the total is known (D290).
     static func running() -> BoardContent {
         var content = busy()

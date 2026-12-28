@@ -15,8 +15,10 @@ import TinyEngine
         try theTileOpensTheListAndStopStaysStop()
         try await theSheetListsAFirstScan()
         try await scanAgainKeepsTheGroups()
-        print("PASS: 8 Smart Clean scan list checks (figures only for finished groups, done is not called empty without proof, a fixed order whose "
-              + "figures add up, projects as one row, late updates, the tile's click and Stop, a first scan's sheet, Scan Again's line)")
+        try aRunningCleanListsItsGroups()
+        try theTileOpensTheRunsList()
+        print("PASS: 10 Smart Clean scan list checks (figures only for finished groups, done is not called empty without proof, a fixed order whose "
+              + "figures add up, projects as one row, late updates, the tile's click and Stop, a first scan's sheet, Scan Again's line, a running Clean's groups and its tile)")
     }
 
     private typealias List = SmartCleanScanList
@@ -117,9 +119,6 @@ import TinyEngine
                                   cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
         let again = tile(saved)
         try check(again.spoken.contains("last ") && again.figure != made.figure, "a rescan keeps the last figure, dimmed (D35): \(again.spoken)")
-        let cleaning = BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:],
-                                  cleaning: .init(processed: "1 GB", caption: "Cleaning…", level: 0.1, stopHeld: false), now: now).smart
-        try check(cleaning.faceTarget == nil && cleaning.clicksOnButton, "a running Clean has no such list: only its Stop takes a click (D265)")
         SmartCleanScanListSwitch.override = false
         defer { SmartCleanScanListSwitch.override = true }
         try check(tile().faceTarget == nil && tile().clicksOnButton, "off, as D265")
@@ -170,5 +169,71 @@ import TinyEngine
         await engine.releaseDiscovery()
         await scan?.value
         try check(review(clean).rescan == nil, "the line goes with the scan")
+    }
+
+    // MARK: A running Clean (D315)
+
+    /// Logs has two items, Homebrew one, Trash one; a fourth group was ticked and has nothing in the run.
+    private static func runList(after paths: [String], waiting: Bool = false, stopping: Bool = false, named: Bool = true) -> SmartCleanRunList? {
+        let items = [("l1", 100), ("l2", 200), ("h1", 300), ("t1", 400)].map {
+            FfiPreviewItem(candidateId: $0.0, categoryId: "user-logs", path: "/\($0.0)", sizeBytes: UInt64($0.1), risk: .safe, covers: [], permanent: true,
+                           needsAdmin: false)
+        }
+        let preview = FfiPreview(previewId: "p", items: items, excluded: [], bytesSelected: 1_000, expiresInSeconds: 900, bytesToFree: 1_000,
+                                 bytesToFreeIsUpperBound: false, bytesToTrash: 0, bytesRequested: 0, bytesNeedingAdmin: 0)
+        let start = Date(timeIntervalSince1970: 1_000)
+        let meter = paths.enumerated().reduce(CleanRunMeter(preview: preview, startedAt: start)) { meter, step in
+            meter.folding(FfiProgress(operation: "trash", completed: UInt64(step.offset), total: 4, message: step.element))
+        }
+        let groups: [SmartCleanRefreshRunPlan.Group] = [
+            .init(id: "trash", name: "Trash", figure: "400 KB"), .init(id: "logs", name: "Logs", figure: "300 KB"),
+            .init(id: "homebrew", name: "Homebrew", figure: "up to 300 KB"), .init(id: "xc", name: "Xcode", figure: "1 KB"),
+        ]
+        let plan = SmartCleanRefreshRunPlan(cardOf: ["l1": "logs", "l2": "logs", "h1": "homebrew", "t1": "trash"], totalBytes: 1_000, totalMark: .exact,
+                                            groups: named ? groups : [])
+        let run = SmartCleanRefreshRun(meter: meter, plan: plan, at: start.addingTimeInterval(60))
+        return SmartCleanRunList(run: run, plan: plan, waitingForAuthentication: waiting, stopping: stopping)
+    }
+
+    private static func aRunningCleanListsItsGroups() throws {
+        func states(_ list: SmartCleanRunList?) -> [SmartCleanRunList.State]? { list?.rows.map(\.state) }
+        let start = runList(after: [])
+        try check(start?.rows.map(\.id) == ["trash", "logs", "homebrew"] && states(start) == [.waiting, .waiting, .waiting] && start?.currentID == nil,
+                  "the groups in the run, in the sheet's order; one with nothing in it is left out: \(String(describing: start))")
+        let first = runList(after: ["/l1"])
+        try check(states(first) == [.waiting, .cleaning(done: 0, total: 2), .waiting] && first?.currentID == "logs", "core is on Logs: \(String(describing: first))")
+        let away = runList(after: ["/l1", "/h1"])
+        try check(states(away) == [.waiting, .partly(done: 1, total: 2), .cleaning(done: 0, total: 1)] && away?.currentID == "homebrew",
+                  "core went on: Logs is part done, not waiting: \(String(describing: away))")
+        try check(away?.rows[1].words == "1 of 2" && away?.rows[2].words == CleanCopy.cleaning && away?.rows[2].spoken.contains("up to") == true,
+                  "a group of one item counts nothing, and a ceiling keeps its words")
+        let last = runList(after: ["/l1", "/h1", "/l2", "/t1"])
+        try check(states(last) == [.cleaning(done: 0, total: 1), .done, .done] && last?.line == "Cleaning… 3 of 4" && last?.percent == "60%"
+                    && last?.rows[1].words == nil, "three of four processed: \(String(describing: last))")
+        let asks = runList(after: [], waiting: true)
+        try check(asks?.line == CleanCopy.waitingForAuthentication && asks?.percent == nil && asks?.stopHeld == true, "macOS's password dialog holds the run")
+        let stopping = runList(after: ["/l1"], stopping: true)
+        try check(stopping?.line == PageCleanRunNotice.stopping && stopping?.stopHeld == true, "Stop was pressed")
+        try check(runList(after: ["/l1"], named: false) == nil, "no list where the plan names no group")
+        guard let away else { return }
+        let sheet = BoardReview.running(away)
+        try check(sheet.body == .cleaning && !sheet.standsAlone && sheet.rows.isEmpty && !sheet.canClean && sheet.footerWords == SmartCleanRunList.closes
+                    && sheet.caption == CleanCopy.cleaning && sheet.workID == "homebrew" && sheet.workRows == 3 && sheet.workList == .clean,
+                  "the sheet lists the run and offers nothing to tick or clean")
+    }
+
+    private static func theTileOpensTheRunsList() throws {
+        func tile(listed: Bool, held: Bool = false) -> BoardTileContent {
+            var cleaning = BoardClean.Cleaning(processed: "1 GB", caption: "Cleaning…", level: 0.1, stopHeld: held)
+            cleaning.listed = listed
+            return BoardClean(phase: .results, cards: [], lastScan: nil, pills: [:], cleaning: cleaning, now: Date(timeIntervalSince1970: 1_800_000_000)).smart
+        }
+        let runs = tile(listed: true)
+        try check(runs.target == .smartCleanStop && runs.faceTarget == .smartClean && !runs.clicksOnButton, "the round Stop stops; the rest opens the sheet")
+        let held = tile(listed: true, held: true)
+        try check(held.target == .smartClean && held.faceTarget == nil && !held.spoken.contains(", \(BoardTileContent.stop)"),
+                  "with Stop held the whole tile opens the sheet: \(held.spoken)")
+        let off = tile(listed: false)
+        try check(off.faceTarget == nil && off.clicksOnButton && tile(listed: false, held: true).target == nil, "with no list, as D265")
     }
 }

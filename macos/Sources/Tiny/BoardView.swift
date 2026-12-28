@@ -167,7 +167,7 @@ struct BoardWindow: View {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
         case .smartClean:
-            // The second click of a double-click on `Scan this Mac` opens nothing over the scan it started (D266, D280).
+            // The second click of a double-click on `Scan this Mac` or on a Clean's Stop opens nothing (D266, D280, D315).
             guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.openReviewSheet(.top)
         // The Smart Clean sheet opens on the scan, or on the first-scan question.
@@ -178,7 +178,11 @@ struct BoardWindow: View {
             guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.boardStopSmartClean()
             // The tile stops being a button while the run ends, so the press is said, not only drawn.
-            if state.clean.runStopping { AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post() }
+            if state.clean.runStopping {
+                AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post()
+                // The whole tile opens the sheet from here (D315): a double-click on Stop only stops.
+                stopGuard.started()
+            }
         // No board tile holds one session (D261); the menu bar popover's do. It lands on the Agents sheet at the session's repo.
         case .session(let id):
             state.open(.item(.agents, .session(id, directory: state.agentSessions.first { $0.id == id }?.directory)))

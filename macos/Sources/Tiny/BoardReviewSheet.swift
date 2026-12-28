@@ -62,7 +62,7 @@ struct BoardReviewSheetView: View {
     var ticked: Set<String> = []
     var actions = Actions()
     @State private var target: String?
-    /// The list keeps the group being checked in view until the person scrolls it themselves (D280).
+    /// The list keeps the group being checked or cleaned in view until the person scrolls it themselves (D280, D315).
     @State private var follows = true
     /// The one group open at a time (D80): a link to a group opens the sheet with it open (D79).
     @State private var open: String?
@@ -144,25 +144,25 @@ struct BoardReviewSheetView: View {
                         .padding(.horizontal, BoardLayout.sheetInset)
                 }
                 .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.emptySections.count + (review.scanList?.rows.count ?? 0),
-                                 target: target, anchor: review.scanList == nil ? .top : nil)
+                .lookTableScroll(rows: review.rows.count + review.manual.count + review.emptySections.count + review.workRows,
+                                 target: target, anchor: review.workList == nil ? .top : nil)
                 // A finished scan's groups are another list: it starts at its top, with the figure in view.
-                .id(review.scanList != nil)
+                .id(review.workList)
                 .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
             }
             if !alone { footer }
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
-            target = review.scanList == nil ? review.row(for: focus) : review.scanList?.currentID
+            target = review.workList == nil ? review.row(for: focus) : review.workID
             if let id = review.opened(by: focus), id != open { disclose(id) }
         }
-        .onChange(of: review.scanList?.currentID) { _, id in
+        .onChange(of: review.workID) { _, id in
             if follows, let id { target = id }
         }
-        .onChange(of: review.scanList != nil) { _, listed in
-            follows = listed
-            if !listed { target = nil }
+        .onChange(of: review.workList) { _, list in
+            follows = list != nil
+            if list == nil { target = nil }
         }
     }
 
@@ -219,11 +219,13 @@ struct BoardReviewSheetView: View {
                 Text(WaitingCopy.caption(caption, queued: hold?.queued == true && !waitsInBody)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         } buttons: {
-            if let schedule, !alone {
+            if let schedule, !alone, review.runList == nil {
                 BoardScheduleButton(schedule: schedule, pick: actions.pickSchedule, settings: actions.scheduleSettings)
             }
             if alone {
                 EmptyView()
+            } else if let run = review.runList {
+                BoardSheetButton(title: BoardReview.stop, action: actions.stop).disabled(run.stopHeld).help(run.stopHeld ? run.line : "Stop cleaning")
             } else if review.scanning {
                 BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan")
             } else if review.body != .never && review.body != .kept {
@@ -260,7 +262,7 @@ struct BoardReviewSheetView: View {
         case .scanning: return review.scanList == nil
         case .never: return true
         case .nothing: return review.listedApps.isEmpty && review.manual.isEmpty && review.emptySections.isEmpty
-        case .groups, .kept: return false
+        case .groups, .kept, .cleaning: return false
         }
     }
 
@@ -324,6 +326,8 @@ struct BoardReviewSheetView: View {
             } else {
                 scanningBody
             }
+        case .cleaning:
+            if let list = review.runList { SmartCleanRunListView(list: list) }
         case .nothing:
             message(review.nothingWords)
             openApps
@@ -567,7 +571,7 @@ struct BoardReviewSheetView: View {
                                   action: actions.scanAgain).disabled(review.locked != nil)
             case .scanning where review.scanList != nil:
                 BoardActionButton(title: review.cleanTitle, action: {}).disabled(true).help(CleanCopy.waitForScan)
-            case .scanning, .nothing:
+            case .scanning, .nothing, .cleaning:
                 EmptyView()
             }
         }
@@ -719,7 +723,9 @@ struct BoardReviewSheetHost: View {
         let activeClean = folder?.clean ?? state.clean
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let result = folder == nil ? state.boardResult(now: context.date) : nil
-            let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
+            // Read at the time of drawing: the run's figure is paced by the clock, and each of core's updates draws it again.
+            let running = folder == nil ? state.boardCleanList(now: Date()) : nil
+            let review = running.map(BoardReview.running) ?? BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
                                           heldLine: state.heldLines(), adding: folder == nil ? heldFlow.adding : nil,
                                           containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed,
@@ -783,7 +789,9 @@ struct BoardReviewSheetHost: View {
             },
             stop: {
                 guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
-                SmartCleanRefreshPageRules.stop(clean)
+                guard folder == nil, clean.phase == .executing else { return SmartCleanRefreshPageRules.stop(clean) }
+                state.boardStopSmartClean()
+                if clean.runStopping { AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post() }
             },
             tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },

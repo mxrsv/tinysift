@@ -230,7 +230,15 @@ import TinyEngine
         let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
-        try check(tile.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
+        SmartCleanScanListSwitch.override = false
+        defer { SmartCleanScanListSwitch.override = nil }
+        try check(state.boardClean(now: Date()).smart.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
+        // D315: with its groups listed, that click opens the sheet, and the result takes the sheet's place.
+        SmartCleanScanListSwitch.override = true
+        try check(state.boardClean(now: Date()).smart.faceTarget == .smartClean, "beside Stop the tile opens the sheet")
+        state.openReviewSheet()
+        let list = state.boardCleanList(now: Date())
+        try check(Set(list?.rows.map(\.id) ?? []) == ["user-caches", "logs"] && list?.stopHeld == false, "it lists the two ticked groups: \(String(describing: list))")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
         try check(state.boardClean(now: Date()).smart.target != .smartCleanStop, "the tile leaves the run once it ended")
@@ -617,16 +625,18 @@ import TinyEngine
     private static func stopOnTheTileSaysSoUntilTheRunEnds() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
+        SmartCleanScanListSwitch.override = true
+        defer { SmartCleanScanListSwitch.override = nil }
         await engine.answerRemoval(with: report(mixed, stopped: .cancelled))
         await engine.holdRemoval()
         pressClean(state)
         try await until { await engine.removalHeld }
         let running = state.boardClean(now: Date()).smart
-        try check(running.target == .smartCleanStop && running.spoken.contains(", \(BoardTileContent.stop),"), "running, the tile is Stop: \(running.spoken)")
+        try check(running.target == .smartCleanStop, "running, the tile is Stop: \(running.spoken)")
         state.boardStopSmartClean()
         let stopping = state.boardClean(now: Date()).smart
-        try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == nil,
-                  "pressed, it says so and Stop is off: \(String(describing: stopping.captionText))")
+        try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == .smartClean,
+                  "pressed, it says so, Stop is off and the tile opens the sheet: \(String(describing: stopping.captionText))")
         try check(stopping.graphic == running.graphic && stopping.figure != nil && stopping.progress != nil, "nothing else on the tile moves")
         try check(stopping.spoken.hasSuffix(PageCleanRunNotice.stopping) && !stopping.spoken.contains(", \(BoardTileContent.stop),"),
                   "VoiceOver reads it, with no Stop to press: \(stopping.spoken)")

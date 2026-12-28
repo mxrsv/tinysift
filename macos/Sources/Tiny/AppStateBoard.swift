@@ -168,12 +168,24 @@ extension AppState {
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
     func boardCleaning(now: Date) -> BoardClean.Cleaning? {
+        guard let (run, _) = boardCleanRunning(now: now) else { return nil }
+        var cleaning = BoardClean.Cleaning(run: run, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+        cleaning.listed = boardCleanList(now: now) != nil
+        return cleaning
+    }
+
+    /// The same run as the Smart Clean sheet lists it, group by group (D315); nil with the scan list's switch off.
+    func boardCleanList(now: Date) -> SmartCleanRunList? {
+        guard SmartCleanScanListSwitch.isOn, let (run, plan) = boardCleanRunning(now: now) else { return nil }
+        return SmartCleanRunList(run: run, plan: plan, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+    }
+
+    private func boardCleanRunning(now: Date) -> (SmartCleanRefreshRun, SmartCleanRefreshRunPlan)? {
         // Reading `progress` redraws the strip on each of core's run events, as it does for a scan.
         _ = clean.progress
         guard clean.phase == .executing, SmartCleanRefreshState.ranHere(clean), let meter = clean.runMeter else { return nil }
         let plan = boardCleanPlan ?? SmartCleanRefreshRunPlan(cardOf: [:], totalBytes: meter.items.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }, totalMark: .exact)
-        return BoardClean.Cleaning(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now),
-                                   waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+        return (SmartCleanRefreshRun(meter: meter, plan: plan, at: now), plan)
     }
 
     /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window with its reset or projected run-out

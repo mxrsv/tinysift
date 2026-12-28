@@ -368,6 +368,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanRunList.swift"
   "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
