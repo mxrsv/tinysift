@@ -26,6 +26,8 @@ const BREW: &str = "brew";
 ///   rule (`cmd/install.rb`) and would reinstall an app that updated itself.
 /// - `HOMEBREW_NO_INSTALL_CLEANUP`: an install or upgrade otherwise may clean
 ///   up unrelated packages, beyond the one command a preview names.
+/// - `HOMEBREW_NO_AUTOREMOVE`: `brew uninstall` otherwise also removes every
+///   formula nothing depends on any more (`cmd/uninstall.rb`), for good.
 /// - `HOMEBREW_NO_ASK`, `_ANALYTICS`, `_ENV_HINTS`, `_COLOR`, `_EMOJI`: no
 ///   plan prompt, no analytics event, and plain `==> ` lines to read.
 /// - `CI`: `brew` flushes stdout line by line only when it is set; into a pipe
@@ -38,6 +40,7 @@ pub const BREW_ENV: &[(&str, &str)] = &[
     ("HOMEBREW_NO_SUDO", "1"),
     ("HOMEBREW_NO_INSTALL_UPGRADE", "1"),
     ("HOMEBREW_NO_INSTALL_CLEANUP", "1"),
+    ("HOMEBREW_NO_AUTOREMOVE", "1"),
     ("HOMEBREW_NO_ASK", "1"),
     ("HOMEBREW_NO_ANALYTICS", "1"),
     ("HOMEBREW_NO_ENV_HINTS", "1"),
@@ -210,6 +213,7 @@ mod tests {
             "HOMEBREW_NO_SUDO",
             "HOMEBREW_NO_INSTALL_UPGRADE",
             "HOMEBREW_NO_INSTALL_CLEANUP",
+            "HOMEBREW_NO_AUTOREMOVE",
             "HOMEBREW_NO_ASK",
             "CI",
         ] {

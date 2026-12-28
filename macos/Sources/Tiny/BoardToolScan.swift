@@ -1,6 +1,6 @@
 import Foundation
 
-// A tool sheet's body while its first scan runs (spec 2026-12-13-widget-board, D320). Logic only: `BoardToolScanView` draws it.
+// A tool sheet's body while its first scan runs (spec 2026-12-13-widget-board, D335). Logic only: `BoardToolScanView` draws it.
 //
 // Public API
 //   BoardToolScan.projects(_:) / largeFiles(_:) / duplicates(_:folder:) / browsers(_:)   the body of each sheet's running scan

@@ -159,8 +159,10 @@ import TinyEngine
         try check(folder.clean.discovery?.categories.map(\.id) == ["node-modules"], "and the folder's results stay")
         let folderCards = folder.clean.smartCards.map(\.card.id), homeCards = rig.state.clean.smartCards.map(\.card.id)
         try check(folderCards.contains("out") && folderCards.contains("recent") && folder.clean.smartScanSet.contains("node-modules"),
-                  "a folder's Smart Clean keeps its build-output cards, whatever the Projects page does: \(folderCards)")
-        try check(ProjectsPageSwitch.isOn == !homeCards.contains("out"), "the whole home's drops them only while the Projects page is on")
+                  "a folder's Smart Clean lists build output: \(folderCards)")
+        try check(homeCards.contains("out") && homeCards.contains("recent"), "and so does the whole home's: \(homeCards)")
+        try check(folder.clean.smartScanSet.contains("xcode-derived") && rig.state.clean.smartScanSet.contains("xcode-derived") != ProjectsPageSwitch.isOn,
+                  "the whole home's leaves DerivedData to Projects only while that page is on")
     }
 
     private static func toolFoldersAreLargeFilesOnly() async throws {

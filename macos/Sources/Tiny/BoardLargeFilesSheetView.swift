@@ -61,7 +61,7 @@ struct BoardLargeFilesSheetView: View {
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
     private var listed: Bool { (files.phase == .found || files.keepsList) && !files.found.isEmpty }
-    /// The first scan has the body to itself, its Stop included (D320); a list, or one kept from before, keeps the header's Stop.
+    /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
     private var scansInBody: Bool { ToolScanSwitch.isOn && files.isScanning && !listed && shownKept == nil }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
@@ -425,7 +425,7 @@ struct BoardLargeFilesLeftOutView: View {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.horizontal, BoardLayout.sheetInset).padding(.top, Theme.Space.s2)
             Spacer(minLength: Theme.Space.s4)
             BoardToolFooter(words: folderHeld ?? LargeFilesLeftOut.elsewhere, actionTitle: FolderScopeCopy.scanFolder, enabled: folderHeld == nil,
                             help: folderHeld ?? FolderScopeCopy.largeFilesPickHelp, action: scanFolder) { EmptyView() }

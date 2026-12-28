@@ -100,7 +100,7 @@ struct BoardDuplicatesSheetView: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
 
-    /// The first scan has the body to itself, its Stop included (D320); a list, or one kept from before, keeps the header's Stop.
+    /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
     private var scansInBody: Bool { ToolScanSwitch.isOn && page.isScanning && !BoardDuplicatesSheet.lists(page) && shownKept == nil }
 
     /// The whole home's only: a folder's sheet has no kept list.

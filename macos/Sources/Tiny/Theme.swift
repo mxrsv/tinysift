@@ -19,7 +19,8 @@ enum WindowLayout {
     static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
     static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
 
-    static var minimumWidth: CGFloat { sizes.minimumWidth }
+    /// The board's tabs fit a narrower window (`BoardLayout.Tabs`).
+    static var minimumWidth: CGFloat { BoardTabsSwitch.isOn ? BoardLayout.Tabs.width : sizes.minimumWidth }
     static var minimumHeight: CGFloat { sizes.minimumHeight }
     static var defaultWidth: CGFloat { sizes.defaultWidth }
     static var defaultHeight: CGFloat { sizes.defaultHeight }

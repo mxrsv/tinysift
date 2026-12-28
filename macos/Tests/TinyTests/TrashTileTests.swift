@@ -73,7 +73,7 @@ import TinyEngine
         try check(strip.map(\.id) == [smart.id, projects.id], "Smart Clean first: \(strip.map(\.id))")
         let shown = BoardArrangement().arranged(strip, in: .clean).shown
         try check(shown.map(\.id) == [smart.id, projects.id], "and the saved layout keeps it there: \(shown.map(\.id))")
-        try check(BoardDragMath.lead(shown) == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
+        try check(BoardDragMath.frames(ofMovable: shown).first?.minX == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
         try check(BoardClean.strip(smart: smart, tools: []).map(\.id) == ["smart-clean"], "alone without the tools")
     }
 

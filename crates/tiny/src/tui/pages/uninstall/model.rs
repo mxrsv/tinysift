@@ -29,7 +29,7 @@ impl AppRow {
 /// The few words at the right of a refused row; the detail shows the engine's own.
 pub fn short_refusal(reason: &str) -> &str {
     if reason.contains("system app") {
-        "Apple app"
+        "macOS app"
     } else if reason.contains("Homebrew cask") {
         "brew cask"
     } else {
@@ -247,8 +247,8 @@ mod tests {
         assert_eq!(last_used(Some(2_911)), "2,911d ago");
         assert_eq!(last_used(None), "unknown");
         assert_eq!(
-            short_refusal("system app (com.apple.Keynote) — refuse"),
-            "Apple app"
+            short_refusal("system app (com.apple.Safari) — refuse"),
+            "macOS app"
         );
         assert_eq!(
             short_refusal(

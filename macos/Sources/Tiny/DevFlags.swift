@@ -16,24 +16,18 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
-    case groupReasons = "TinyDevGroupReasons"
-    /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
-    case keptLists = "TinyDevKeptLists"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
     case toolLeftovers = "TinyDevToolLeftovers"
-    /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
-    case browserAIModel = "TinyDevBrowserAIModel"
-    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
-    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
+    case boardTabs = "TinyDevBoardTabs"
     /// The Result sheet's large figure over the disk it freed (`ResultDiskSwitch`).
     case resultDisk = "TinyDevResultDisk"
     /// One body, with a live figure, for a tool sheet's first scan (`ToolScanSwitch`).
@@ -51,15 +45,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .groupReasons: "Smart Clean Group Reasons"
-        case .keptLists: "Lists Kept After Quitting"
         case .largeFilesWider: "Wider Large Files Scan"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
-        case .browserAIModel: "Browser AI Model"
-        case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
+        case .boardTabs: "Clean, Apps and Monitor Tabs"
         case .resultDisk: "Disk Bar on Clean Results"
         case .toolScan: "Scan Figure on Tool Sheets"
         case .boardMotion: "Board Motion"

@@ -287,6 +287,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
+  "$ROOT/macos/Sources/Tiny/AppReleases.swift"
+  "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"
   "$ROOT/macos/Sources/Tiny/CaskStateCopy.swift"
@@ -612,6 +614,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardPages.swift"
+  "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
   "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
@@ -667,6 +671,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyEngineTests/EngineTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FakeCaskEngine.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppReleasesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppUpdatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTabsTests.swift" \
@@ -746,6 +751,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \

@@ -47,7 +47,7 @@ final class AppState {
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
-        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
+        /// (`ProjectsPageSwitch`, on). Smart Clean takes the idle build output too; DerivedData is only here.
         case projects = "Projects"
         /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
@@ -181,6 +181,10 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
+    /// The board's page, while it has them (`BoardTabsSwitch`).
+    var boardPage = BoardPage.clean
+    /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
+    @ObservationIgnored var boardAppsOnLeftovers = false
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
@@ -474,6 +478,8 @@ final class AppState {
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
     let cask: CaskState
+    /// Newer versions of apps from anywhere but Homebrew; nil without `releaseServices`, so a check or a scene never asks the network.
+    let releases: AppReleasesState?
     /// The background check for app updates (P1); it starts only with `appUpdatesOn`.
     @ObservationIgnored let appUpdates: AppUpdatesJob
     /// P1 is on: development builds until its release removes the switch (AU21). A property so the checks can run both.
@@ -555,7 +561,7 @@ final class AppState {
          storageEngine: (any StorageEngine)? = nil, largeFilesEngine: (any LargeFilesEngine)? = nil,
          duplicatesEngine: (any DuplicatesEngine)? = nil, dockerEngine: (any DockerEngine)? = nil, uninstallEngine: (any UninstallEngine)? = nil,
          leftoversEngine: (any LeftoversEngine)? = nil,
-         caskEngine: (any CaskEngine)? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
+         caskEngine: (any CaskEngine)? = nil, releaseServices: AppReleasesState.Services? = nil, worktreeEngine: (any WorktreeEngine)? = nil, browsersEngine: (any BrowsersEngine)? = nil,
          browserTabSource: (any BrowserTabSource)? = nil, loginItemsEngine: (any LoginItemsEngine)? = nil, markerDirectory: URL = InFlightMarker.defaultDirectory, permissions: PermissionsState? = nil,
          cleanDefaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
          limitReader: @escaping @Sendable (Set<AgentTool>) -> AgentLimitReads = { AgentLimitReads.read(tools: $0) },
@@ -603,7 +609,9 @@ final class AppState {
         leftovers = LeftoversState(engine: leftoversEngine ?? engine, actions: actions, now: now)
         loginItems = LoginItemsState(engine: loginItemsEngine ?? engine, actions: actions, now: now)
         cask = CaskState(engine: caskEngine ?? engine, actions: actions)
+        releases = releaseServices.map { AppReleasesState(services: $0, actions: sharedActions, now: now) }
         appUpdates = AppUpdatesJob(cask: cask, uninstall: uninstall, defaults: cleanDefaults, now: now)
+        releases?.onUpdated = { [uninstall] in uninstall.list(keepingRows: true) }
         actions.onFinish = { [weak self] in self?.requestRefresh(includingPorts: true) }
         // The end of a tracked write reads the disk once, for the window and the menu bar alike.
         actions.onTrackedEnd = { [weak self] in self?.trackedWriteEnded() }
@@ -686,9 +694,8 @@ final class AppState {
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
-        // A worktree takes its build output with it, which Smart Clean and Projects both list with the switch on.
+        // A worktree takes its build output with it, which Smart Clean and Projects both list.
         worktrees.movedPaths = { [weak self] paths in
-            guard SmartCleanBuildOutputSwitch.isOn else { return }
             for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
         }
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }

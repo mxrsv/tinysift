@@ -77,7 +77,7 @@ struct BoardResultSheetView: View {
             // parts between the header and Left to clean scroll, the header fixed (agent's line, "Polish round, group B").
             ViewThatFits(in: .vertical) {
                 parts
-                parts.lookTableScroll(rows: scrollRows)
+                parts.lookTableScroll(rows: scrollRows, barInInset: true)
             }
             // Over Left to clean, whose figure is a floor for the same reason; last on the sheet when nothing is left.
             BoardUnreadNotice(names: result.unread, access: access, allow: actions.allowAccess)

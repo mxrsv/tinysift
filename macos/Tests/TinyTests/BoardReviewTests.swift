@@ -41,8 +41,6 @@ import TinyEngine
 
     /// Spec 2026-12-24-kept-lists-and-group-reasons, AC7: the catalogue's caption on every live and kept row; an app in use replaces it.
     private static func everyRowSaysWhatItsGroupIs() async throws {
-        GroupReasonsSwitch.override = true
-        defer { GroupReasonsSwitch.override = nil }
         let captions = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.caption) }, uniquingKeysWith: { first, _ in first })
         try check(captions.values.allSatisfy { !$0.isEmpty }, "every catalogue card has a caption")
         let kept = BoardReview.kept(captions.keys.map { CleanLastScan.Card(id: $0, found: 1_000, ticked: 0) }, age: nil)
@@ -74,8 +72,6 @@ import TinyEngine
         let caches = rows().first { $0.id == "user-caches" }
         try check(caches?.inUse?.hasSuffix("in use by Slack") == true && caches?.about == nil,
                   "an app in use replaces it: \(String(describing: caches))")
-        GroupReasonsSwitch.override = false
-        try check(rows().allSatisfy { $0.about == nil }, "off, no caption")
     }
 
     // MARK: Fixtures
