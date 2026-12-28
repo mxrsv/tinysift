@@ -135,7 +135,7 @@ struct BoardDiskSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
-                .lookTableScroll(rows: rowCount)
+                .lookTableScroll(rows: rowCount, barInInset: true)
                 .boardKept(sheet.rescan != nil)
             }
         }
@@ -519,7 +519,7 @@ private struct BoardDiskRowView: View {
                     }
                     .help(Self.showInFinder)
                     .accessibilityHidden(true)
-                    LookMenuButton(items: menuItems(for: reveal), label: "More actions", height: BoardLayout.rowButton, icon: .micro,
+                    LookMenuButton(items: menuItems(for: reveal), label: "More actions", boxed: true, height: BoardLayout.rowButton, icon: .micro,
                                    opened: { menuOpen = $0 })
                         .help("More actions")
                     if let app = row.uninstall {

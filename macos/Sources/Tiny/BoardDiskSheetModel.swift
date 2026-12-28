@@ -499,7 +499,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     private static func status(_ inputs: Inputs) -> String {
-        if inputs.measuring, inputs.report == nil { return measuringWords(inputs.progress) }
+        // The first measurement's words and count stand in the body alone (D153).
         let words: String = if let at = inputs.measuredAt, inputs.report != nil {
             // D159: a measurement from before the clean the Result sheet speaks for says so in place of its age; Measure Again is the
             // button, so the person sees why the free figure and the groups differ from that sheet's `Free now`.
