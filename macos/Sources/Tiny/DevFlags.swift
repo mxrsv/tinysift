@@ -32,6 +32,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
+    case boardTabs = "TinyDevBoardTabs"
 
     var id: String { rawValue }
 
@@ -51,6 +53,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .browserAIModel: "Browser AI Model"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
+        case .boardTabs: "Clean, Apps and Monitor Tabs"
         }
     }
 }
