@@ -668,12 +668,12 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 }
                 .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                 .padding(.vertical, Theme.Space.s1)
-                // The whole width, not a share of it with the spacer, decides whether one line holds both.
+                // No spacer beside it: that would take a share of the width, which decides whether one line holds both.
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 oneLine
+                Spacer(minLength: Theme.Space.s2)
             }
-            Spacer(minLength: Theme.Space.s2)
             if let state = columns.state {
                 Text(verbatim: state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .lineLimit(1).truncationMode(.tail).mayCutOff().help(state)
