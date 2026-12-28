@@ -168,9 +168,9 @@ extension AppState {
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
     func boardCleaning(now: Date) -> BoardClean.Cleaning? {
-        guard let (run, _) = boardCleanRunning(now: now) else { return nil }
+        guard let (run, plan) = boardCleanRunning(now: now) else { return nil }
         var cleaning = BoardClean.Cleaning(run: run, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
-        cleaning.listed = boardCleanList(now: now) != nil
+        cleaning.listed = SmartCleanScanListSwitch.isOn && plan.groups.contains { run.statuses[$0.id] != nil }
         return cleaning
     }
 

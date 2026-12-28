@@ -177,7 +177,7 @@ struct BoardWindow: View {
             // Stop takes the arrow's place the moment the scan starts: a double-click on the arrow must not stop it.
             guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.boardStopSmartClean()
-            // The tile stops being a button while the run ends, so the press is said, not only drawn.
+            // The tile's Stop is off while the run ends, so the press is said, not only drawn.
             if state.clean.runStopping {
                 AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post()
                 // The whole tile opens the sheet from here (D315): a double-click on Stop only stops.
