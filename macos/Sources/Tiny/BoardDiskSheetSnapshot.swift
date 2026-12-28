@@ -65,8 +65,8 @@ extension Main {
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width,
-                     // The items must scroll (scripts/table-scenes.txt), and a taller window shows them all.
-                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight : BoardLayout.defaultWindow(listed: listed).height)
+                     // The items must scroll (scripts/table-scenes.txt). Nine 28 pt rows fit even the smallest window, so this one is shorter.
+                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight * 0.8 : BoardLayout.defaultWindow(listed: listed).height)
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {})

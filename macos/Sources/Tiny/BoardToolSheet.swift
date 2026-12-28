@@ -668,6 +668,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 }
                 .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                 .padding(.vertical, Theme.Space.s1)
+                // The whole width, not a share of it with the spacer, decides whether one line holds both.
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 oneLine
             }
