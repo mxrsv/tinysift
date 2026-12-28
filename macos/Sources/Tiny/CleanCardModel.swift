@@ -56,7 +56,7 @@ enum CleanSizeMark: String, Codable, Equatable, Sendable {
         written.hasSuffix(trailMark) ? "at least " + written.dropLast() : written
     }
 
-    private static let trailMark = "+"
+    static let trailMark = "+"
 
     /// The words VoiceOver says before the figure (SM6); a floor and a ceiling are spoken as they always were.
     var spokenLead: String {

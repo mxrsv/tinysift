@@ -126,6 +126,8 @@ struct BoardResult: Equatable {
     let title: String
     /// `Smart Clean · just now`.
     let subtitle: String
+    /// `just now`: when the run ended; nil when that is not known.
+    var age: String?
     /// The run's figures, the one that leads first: freed when it is above zero, else the larger of the Trash and stayed (D76). A figure
     /// of zero is left out, except freed when nothing else has a figure (a Stop before the first item).
     let figures: [Figure]
@@ -203,7 +205,7 @@ struct BoardResult: Equatable {
         case nil: done.stopped ? stoppedTitle : completeTitle
         }
         return BoardResult(title: title,
-                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
+                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "), age: age,
                            figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
                            freeLine: freeSpace?.line, disk: done.freedBytes > 0 ? BoardResultDisk(space: freeSpace, freed: done.freedBytes) : nil,

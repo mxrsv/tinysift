@@ -1089,6 +1089,9 @@ extension Theme.Look {
         static let rowHover = Color.white.opacity(0.08)
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
+        /// The disk sheet's line to the tool for a group (D300): the action blue thin enough that `value` and `caption` keep their contrast.
+        static let toolLine = action.opacity(0.16)
+        static let toolLineRim = action.opacity(0.5)
         /// Over the blue button under the pointer and while pressed (D299): darker, so its white label only gains contrast.
         static let actionHoverShade = Color.black.opacity(0.10)
         static let actionPressedShade = Color.black.opacity(0.20)

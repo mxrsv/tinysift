@@ -52,7 +52,7 @@ struct BoardProjectsSheetView: View {
     @FocusState private var focus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     /// The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
     private var scansInBody: Bool { ToolScanSwitch.isOn && projects.isScanning && !listed && shownKept == nil }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
@@ -71,6 +71,7 @@ struct BoardProjectsSheetView: View {
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
             if let freed { freed }
             if let result { resultLine(result) }
+            if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
@@ -79,7 +80,8 @@ struct BoardProjectsSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(projects.keepsList)
+                list.boardKept(projects.keepsList)
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
@@ -103,6 +105,7 @@ struct BoardProjectsSheetView: View {
     private func scan() {
         guard projects.scan() != nil else { return }
         startedAt = ProcessInfo.processInfo.systemUptime
+        guard !projects.keepsList else { return }
         expanded = false
         worktreesExpanded = nil
     }

@@ -72,7 +72,7 @@ struct BoardBrowsersSheetView: View {
     }
 
     var body: some View {
-        let page = browsers.page
+        let page = browsers.keepsList ? browsers.settledPage : browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
@@ -85,9 +85,10 @@ struct BoardBrowsersSheetView: View {
                             scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
+                if segment != .tabs, let rescan = browsers.rescan { BoardToolRescan(rescan: rescan) }
                 switch segment {
                 case .clean: cleanSegment(page, sheet)
-                case .extensions: extensionsSegment(page)
+                case .extensions: extensionsSegment(page).boardKept(browsers.keepsList)
                 case .tabs: tabsSegment(page)
                 }
             } else if let shownKept {
@@ -114,9 +115,12 @@ struct BoardBrowsersSheetView: View {
 
     private var problem: String? { if case .failed(let message) = browsers.phase { message } else { nil } }
 
-    /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202).
+    /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202) and the line of
+    /// what an Empty Trash freed, which a scan the sheet starts by itself after a quit leaves standing.
     private func scan() {
-        if browsers.scan(endingUndo: true) != nil { startedAt = ProcessInfo.processInfo.systemUptime }
+        guard browsers.scan(endingUndo: true) != nil else { return }
+        startedAt = ProcessInfo.processInfo.systemUptime
+        freed?.dismiss()
     }
 
     private func stopClicked() {
@@ -173,6 +177,7 @@ struct BoardBrowsersSheetView: View {
                 .padding(.bottom, Theme.Space.s2)
             }
         }
+        .boardKept(browsers.keepsList)
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
                         nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
