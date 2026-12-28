@@ -722,7 +722,7 @@ struct BoardReviewSheetHost: View {
         let folder = state.smartCleanFolder
         let activeClean = folder?.clean ?? state.clean
         // A running Clean's figure is paced by the clock, so the sheet reads it as often as the tile does.
-        let paced = folder == nil && SmartCleanScanListSwitch.isOn && activeClean.phase == .executing
+        let paced = folder == nil && state.boardCleanList(now: Date()) != nil
         TimelineView(.periodic(from: .now, by: paced ? 0.25 : 60)) { context in
             let result = folder == nil ? state.boardResult(now: context.date) : nil
             // `Date()`, not the timeline's: each of core's updates draws it again between two of its dates.
