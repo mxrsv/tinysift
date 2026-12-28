@@ -15,7 +15,7 @@ struct BoardPopoverButton: View {
                 .foregroundStyle(filled && enabled ? Theme.Look.onFill : enabled ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, Theme.Space.s3)
-                .frame(height: BoardLayout.sheetButton)
+                .frame(height: BoardLayout.popoverButton)
                 .background(fill, in: Capsule())
                 .contentShape(Capsule())
         }

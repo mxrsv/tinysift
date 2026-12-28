@@ -146,8 +146,6 @@ struct SearchSources {
     /// The installed apps that are not running; a running one is in `groups`.
     var installed: [InstalledApp] = []
     var settings: [SearchWords.Setting] = []
-    /// Pages say what they are for and answer to everyday words (`SearchWordsSwitch`).
-    var words = false
 
     struct InstalledApp: Equatable, Sendable {
         let name: String
@@ -169,7 +167,7 @@ enum SearchIndex {
         let sessions = sources.sessionsLocked ? [] : sources.sessions
         let listed = ResourceTable.withoutSessions(sources.groups, sessions: sessions)
         var items = sessionItems(sessions) + appItems(listed) + sessionProcessItems(sessions) + portItems(sources.ports, sessions: sessions)
-        items += sources.pages.map { pageItem($0, words: sources.words) }
+        items += sources.pages.map(pageItem)
         items += sources.installed.map(installedItem)
         items += sources.settings.map(settingItem)
         return items
@@ -226,12 +224,12 @@ enum SearchIndex {
         }
     }
 
-    private static func pageItem(_ page: (screen: AppState.Screen, title: String), words: Bool) -> SearchItem {
-        let told = words ? SearchWords.page(page.screen) : nil
+    private static func pageItem(_ page: (screen: AppState.Screen, title: String)) -> SearchItem {
+        let told = SearchWords.page(page.screen)
         return SearchItem(
             id: "page:\(page.screen.rawValue)", group: .pages, mark: .page(page.screen), title: page.title, names: [page.title],
             words: told?.words ?? [], detail: told?.line, landing: .page(page.screen), destination: page.title,
-            opening: words ? .openPage(page.title) : nil)
+            opening: .openPage(page.title))
     }
 
     private static func installedItem(_ app: SearchSources.InstalledApp) -> SearchItem {

@@ -17,11 +17,11 @@ struct BoardEverythingButton: View, Equatable {
 
     var body: some View {
         let title = BoardEverythingSheet.button(phase: phase, ended: ended)
-        // Blue only for the press that scans: the running scan and its results are one quiet click away.
+        // As tall as the `…` button beside it, not a sheet's button. Blue only for the press that scans: the running scan and its results are one quiet click away.
         if phase == .idle {
-            BoardActionButton(title: title, action: open).help("Smart Clean, Projects, Large Files, Duplicates and Browsers, one after the other")
+            BoardActionButton(title: title, height: LookToolbarLayout.control, action: open).help("Smart Clean, Projects, Large Files, Duplicates and Browsers, one after the other")
         } else {
-            BoardSheetButton(title: title, action: open)
+            BoardSheetButton(title: title, size: LookToolbarLayout.control, action: open)
         }
     }
 }
@@ -69,14 +69,14 @@ struct BoardEverythingSheetView: View {
 
     private func scanList(_ rows: [BoardEverythingSheet.ScanRow]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: BoardLayout.sheetRowGap) {
-                ForEach(rows) { BoardEverythingScanRow(row: $0) }
+            VStack(spacing: 0) {
+                BoardRows(rows) { BoardEverythingScanRow(row: $0) }
             }
             .padding(.horizontal, BoardLayout.sheetInset)
             Spacer(minLength: Theme.Space.s4)
             Text(BoardEverythingSheet.canClose).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, BoardLayout.sheetInset).padding(.vertical, Theme.Space.s4)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.vertical, BoardLayout.sheetCard)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
         }
     }
@@ -126,9 +126,9 @@ struct BoardEverythingSheetView: View {
             cardHead(amount, tone: ticks == .safe ? Theme.Look.Board.cleanable : Theme.Look.Board.value, title: ticks.title, line: ticks.line)
             // The approved picture's row: which tool the figure is from.
             HStack(spacing: Theme.Space.s2) {
-                Text(ScanEverythingTool.smartClean.title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(ScanEverythingTool.smartClean.title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Spacer(minLength: Theme.Space.s3)
-                Text(amount).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(amount).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             }
             .frame(height: BoardLayout.sheetItemRow)
             .accessibilityElement(children: .ignore)
@@ -171,20 +171,20 @@ private struct BoardEverythingScanRow: View {
     private var waits: Bool { row.step == .waiting }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            mark.frame(width: LookTickBox.side, height: LookTickBox.side)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(row.tool.title).font(.scaled(.label, .value)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1)
-                Text(row.detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).mayCutOff()
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            mark.frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(row.tool.title).font(.scaled(.body, .value)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(row.detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).mayCutOff().help(row.detail)
             }
             Spacer(minLength: Theme.Space.s3)
             if let figure = row.figure {
-                Text(figure).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(figure).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(height: BoardLayout.sheetRow)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.spoken)
     }
@@ -212,9 +212,9 @@ private struct BoardEverythingResultRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: Theme.Space.s2) {
-                Text(row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Spacer(minLength: Theme.Space.s3)
-                Text(row.words).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(row.words).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
                 Image(systemName: "chevron.right").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.caption)
             }
             .padding(.horizontal, Theme.Space.s2)

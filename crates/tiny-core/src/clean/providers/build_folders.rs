@@ -22,10 +22,10 @@ use super::build_guards::{leave_to_user, refuse_if_database, size_and_guard};
 use super::project_activity::{assess_build_output, refuse_needed, SafeRule};
 use super::project_walk::{project_walk, Walker};
 use super::rust_targets::is_cargo_written;
-use super::{cache_tag, execute_per_item, is_idle, search_roots, CleanProvider, CACHE_TAG};
+use super::{cache_tag, is_idle, search_roots, CleanProvider, CACHE_TAG};
 use crate::clean::large_files::discovery::is_dataless;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
@@ -157,9 +157,6 @@ impl CleanProvider for BuildFolders {
             }
         }
         Ok(size_and_guard(candidates, ID, self.label(), ctx))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

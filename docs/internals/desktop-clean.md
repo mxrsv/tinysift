@@ -70,7 +70,7 @@ gate-taking call needs both sides: a slot or `begin()` in core, and a line in `A
 the Swift line the control stays live and the press ends in core's `Busy` notice. The app's core pin must contain the slot
 change: an older core refuses a second scan as `Busy`, which Storage and Large Files show as their busy message.
 
-**Homebrew is the one write some scans run beside**, behind `DevFlag.waitingStates` in the app
+**Homebrew is the one write some scans run beside**
 ([spec](../specs/2026-12-24-waiting-states.md)). Core's `ScanSlot::runs_beside_homebrew` and Swift's `RunningScan.runsBesideHomebrew` list
 the same features and change together. A page then asks two things: `writeElsewhere` still holds everything that deletes, and
 `runsBesideWrite` frees its scan alone. `CaskState.holdsGate` covers a preview whose review was closed, since core keeps the gate until

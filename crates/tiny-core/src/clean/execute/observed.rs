@@ -9,12 +9,12 @@ use crate::engine_error;
 use crate::error::Result;
 
 use super::super::discover::CategoryGroup;
-use super::super::process::AppProbe;
-use super::super::protection::PolicySnapshot;
 use super::super::protection_store::ProtectionStore;
-use super::super::providers::CleanProvider;
-use super::super::types::{CleanAction, ExecReport};
-use super::{execute_group, map_action, policy_failure, reviewed_items, ReviewExclusion};
+use super::super::types::{CleanAction, CleanItem, ExecReport};
+use super::{
+    execute_group, policy_failure, reviewed_items, run_order, GroupRun, ReviewExclusion, Routes,
+    RunSoFar,
+};
 
 /// What one group did, handed to `execute_observed`'s observer right after
 /// the group ran: the paths it removed, the removals it requested, the
@@ -30,7 +30,7 @@ pub struct GroupOutcome {
 }
 
 /// The result of `execute_observed`: every group's report merged, and the
-/// categories a `Break` left unrun, in plan order. A group that did not run
+/// categories a `Break` left unrun, in `run_order`. A group that did not run
 /// is neither removed nor failed.
 #[derive(Debug, Default, Clone)]
 pub struct ObservedRun {
@@ -38,14 +38,14 @@ pub struct ObservedRun {
     pub not_run: Vec<String>,
 }
 
-/// `execute_observed` against `store`, so tests can hold its lock.
+/// `execute_observed` against `store` and `routes`, so tests can hold its
+/// lock and fake every removal.
 pub(super) fn execute_observed_in(
     store: &ProtectionStore,
     groups: &[&CategoryGroup],
     action: CleanAction,
     excluded_paths: &HashSet<PathBuf>,
-    providers: &[Box<dyn CleanProvider>],
-    probe: &dyn AppProbe,
+    routes: &Routes<'_>,
     on_group: &mut dyn FnMut(&GroupOutcome) -> ControlFlow<()>,
 ) -> Result<ObservedRun> {
     let lease = store.lease().map_err(|e| {
@@ -53,74 +53,60 @@ pub(super) fn execute_observed_in(
             "cannot read the kept paths saved by the TinySift app, so nothing was cleaned: {e}"
         )
     })?;
-    observed_with_policy(
-        groups,
-        action,
-        excluded_paths,
-        lease.snapshot(),
-        providers,
-        probe,
-        &|| {
-            lease
-                .ensure_unchanged()
-                .map_err(|e| engine_error!("kept paths changed or unavailable: {e}"))
-        },
-        on_group,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn observed_with_policy(
-    groups: &[&CategoryGroup],
-    action: CleanAction,
-    excluded_paths: &HashSet<PathBuf>,
-    policy: &PolicySnapshot,
-    providers: &[Box<dyn CleanProvider>],
-    probe: &dyn AppProbe,
-    unchanged: &dyn Fn() -> Result<()>,
-    on_group: &mut dyn FnMut(&GroupOutcome) -> ControlFlow<()>,
-) -> Result<ObservedRun> {
     let mut run = ObservedRun::default();
-    let stopped = std::cell::Cell::new(false);
-    let check_policy = || {
-        if stopped.get() {
+    let so_far = RunSoFar::default();
+    let unchanged = || {
+        if so_far.rules_lost.get() {
             return Err(engine_error!(
                 "kept paths changed or unavailable; run stopped"
             ));
         }
-        unchanged().inspect_err(|_| stopped.set(true))
+        lease.ensure_unchanged().map_err(|e| {
+            so_far.rules_lost.set(true);
+            engine_error!("kept paths changed or unavailable: {e}")
+        })
     };
     let review = ReviewExclusion::new(excluded_paths);
+    let groups = run_order(groups);
+    let handed: Vec<&CleanItem> = groups
+        .iter()
+        .flat_map(|group| &group.items)
+        .filter(|item| !review.keeps(&item.path))
+        .collect();
     for (index, group) in groups.iter().enumerate() {
         let mut report = ExecReport::default();
-        let provider = providers.iter().find(|p| p.id() == group.id);
-        let ran = match check_policy() {
+        let provider = routes
+            .providers
+            .iter()
+            .find(|p| p.id() == group.id)
+            .map(|provider| provider.as_ref());
+        let ran = match unchanged() {
             Err(error) => {
                 report.merge(policy_failure(&group.items, &error));
                 Ok(())
             }
             Ok(()) => {
-                let filtered = reviewed_items(
+                let items = reviewed_items(
                     &group.items,
                     &review,
-                    policy,
-                    provider.map(|provider| provider.as_ref()),
+                    lease.snapshot(),
+                    provider,
                     &mut report,
                 );
-                if filtered.is_empty() {
-                    Ok(())
-                } else {
-                    let provider = provider.map(|provider| provider.as_ref());
-                    run_group(
-                        provider,
-                        group,
-                        &filtered,
-                        action,
-                        probe,
-                        policy,
-                        &check_policy,
-                    )
-                    .map(|done| report.merge(done))
+                let group_run = GroupRun {
+                    items: &items,
+                    seen: &group.seen,
+                    handed: &handed,
+                    action,
+                    so_far: &so_far,
+                };
+                match (items.is_empty(), provider) {
+                    (true, _) => Ok(()),
+                    (false, None) => Err(engine_error!("no provider for {}", group.id)),
+                    (false, Some(provider)) => {
+                        execute_group(provider, &group_run, routes, &lease, &unchanged)
+                            .map(|done| report.merge(done))
+                    }
                 }
             }
         };
@@ -146,21 +132,6 @@ pub(super) fn observed_with_policy(
         }
     }
     Ok(run)
-}
-
-/// Hands one group's reviewed items to its provider.
-fn run_group(
-    provider: Option<&dyn CleanProvider>,
-    group: &CategoryGroup,
-    items: &[crate::clean::types::CleanItem],
-    action: CleanAction,
-    probe: &dyn AppProbe,
-    policy: &PolicySnapshot,
-    unchanged: &dyn Fn() -> Result<()>,
-) -> Result<ExecReport> {
-    let provider = provider.ok_or_else(|| engine_error!("no provider for {}", group.id))?;
-    let exec_action = map_action(action, group.id.as_str())?;
-    execute_group(provider, items, exec_action, probe, policy, unchanged)
 }
 
 #[cfg(test)]
