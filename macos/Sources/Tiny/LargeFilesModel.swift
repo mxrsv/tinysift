@@ -32,8 +32,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
     /// Beside the title, only where the rows do not say it themselves: each Copies, Installers and Only copy row gives its own reason.
     var detail: String {
         switch self {
-        case .copies, .installers, .onlyCopy: ""
-        case .otherLarge: "not changed for 90 days"
+        case .copies, .installers, .onlyCopy, .otherLarge: ""
         case .elsewhere: "from here they free nothing, or leave an app’s list pointing at nothing"
         }
     }
@@ -171,6 +170,7 @@ enum LargeFilesCopy {
 
     /// A scan that found nothing but could not read every folder (the sentence naming them comes first).
     static let unreadTitle = "Some folders couldn’t be read"
+    static let uncheckedTitle = "Some projects couldn’t be checked"
     static let unreadRest = "The other folders hold no large files to move."
     static let emptyTrashHelp = "Empties the whole Trash, in iCloud Drive and on your other disks too"
 

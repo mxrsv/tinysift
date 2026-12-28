@@ -69,7 +69,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         ("Movies/Trip/clip-0415.mov", "clip-0415", 780, 66),
         ("Movies/Talks/keynote-rehearsal.mkv", "keynote-rehearsal", 640, 9)
     ]
-    /// (file under the home, name, kind, MB, days, lens): other files of 500 MB or more not changed for 90 days.
+    /// (file under the home, name, kind, MB, days, lens): other files of 500 MB or more.
     private static let others: [(file: String, name: String, kind: String, megabytes: UInt64, days: Int, lens: String)] = [
         ("Documents/Backups/photos-2023.zip", "photos-2023", "Archive", 3_800, 212, "archive"),
         ("Downloads/ubuntu-26.04-desktop-arm64.iso", "ubuntu-26.04-desktop-arm64", "Disk image", 2_400, 131, "installer"),
@@ -173,7 +173,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
     }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         if held {
             for completed: UInt64 in [0, 18_420] {

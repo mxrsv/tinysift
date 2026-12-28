@@ -865,7 +865,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` (default off, see "Wider rules") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -994,7 +994,14 @@ shares the walk and never sets `HomeWalker::wide`):
   with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
   again right before the move; any difference is a skip (`Changed`).
 - **Media libraries are group 5 items** (`media_library` in
-  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie.
+  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie. The first three only
+  with `media_libraries`, which the app sets when it has Full Disk Access (`asks_before_reading`): without it macOS asks the person before
+  a scan reads one, so the walk neither lists nor enters it. Music's is `~/Music/Music`, or iTunes' `~/Music/iTunes`. Media outside a
+  library is an ordinary file.
+- **Git is asked again at the move** (`MoveContext::repos`): `git add` leaves a file's fingerprint as it was, so a file any project around it
+  tracks by now is a skip (`Changed`), and so is one git cannot answer for (`SafetyCheckFailed`). Scan and move ask for the same projects
+  (`projects_asked`): none for a file whose only project is the home itself, and installers are asked for at the scan too (`drop_tracked`). Without Apple's command line tools git is never
+  started, since `/usr/bin/git` would offer to install them: every project then counts as unchecked.
 
 The walk reads folders on four threads (`WALK_THREADS`) for both features; files are handed over on one thread, in an
 order that does not depend on the threads.

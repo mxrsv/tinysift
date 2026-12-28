@@ -272,10 +272,11 @@ out, and it is never sent anywhere. **Reset all settings** deletes it.
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
-Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
-projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
-size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
-the places it leaves out.
+Large Files searches your git projects too ([rules](../internals/clean.md#large-files)): it lists a large file only when git does not track it (`git has no copy`). It lists files of any age, with an age filter beside the
+size filter, and shows a document kept as a folder, such as a Logic project, as one row. With Full Disk Access it also shows how much your Photos,
+Music and TV libraries take, to look at only; without it TinySift does not look inside them, so a scan never makes macOS ask for your photos.
+Media kept outside a library is listed like any other file.
+**See what and why** at the end of the list names the places it leaves out.
 
 ## Permissions
 

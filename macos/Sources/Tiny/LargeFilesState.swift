@@ -6,7 +6,7 @@ import TinyEngine
 protocol LargeFilesEngine: Sendable {
     /// `root` nil scans the whole home; a folder inside the home lists only what lies inside it (Storage's `Find Large Files Here`).
     /// `groups34MinBytes` is where groups 3 and 4 start (LV-L5); the page asks for core's floor and filters its own list.
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview
     func largeFilesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiLargeFilesMoveReport
@@ -50,8 +50,8 @@ final class LargeFilesState {
     private(set) var unreadableFolders: [String] = []
     /// Git projects core could not ask git about: their large files are not in the list.
     private(set) var uncheckedProjects: [String] = []
-    /// The list came from a scan with the wider rules (`LargeFilesWiderSwitch` when it started), so the page words it that way.
-    private(set) var listedWider = false
+    /// The scan left the Photos, Music and TV libraries out: Full Disk Access was off when it started (`readsMediaLibraries`).
+    private(set) var librariesLeftOut = false
     private(set) var picked: Set<String> = []
     /// The row the keys are on (↑ ↓, Return, Space); nil before any. It follows a click and the details modal's row.
     private(set) var focusedID: String?
@@ -91,6 +91,9 @@ final class LargeFilesState {
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
     /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
     @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    /// Full Disk Access is on. Without it, reading the Photos, Music or TV library makes macOS ask the person in the middle of a scan, so the
+    /// scan leaves them out and the page says so.
+    @ObservationIgnored var readsMediaLibraries: @MainActor () -> Bool = { false }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var token: CancellationToken?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -155,8 +158,8 @@ final class LargeFilesState {
         let token = CancellationToken()
         self.token = token
         phase = .scanning
-        let wider = LargeFilesWiderSwitch.isOn
-        clearList(wider: wider)
+        let mediaLibraries = readsMediaLibraries()
+        clearList()
         checked = 0
         let engine = engine
         let asked = root
@@ -164,13 +167,13 @@ final class LargeFilesState {
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
         let task = Task {
             do {
-                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, wider: wider, token: token, progress: relay)
+                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, mediaLibraries: mediaLibraries, token: token, progress: relay)
                 if endingScan == id {
                     // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
                     // the list Stop gave back would no longer move anything.
                     endingScan = nil
                     root = asked
-                    clearList(wider: wider)
+                    clearList()
                 } else if generation != id {
                     return
                 }
@@ -178,7 +181,7 @@ final class LargeFilesState {
                 found = scan.files
                 unreadableFolders = scan.unreadableFolders
                 uncheckedProjects = scan.uncheckedProjects
-                listedWider = wider
+                librariesLeftOut = !mediaLibraries
                 scannedAt = now()
                 phase = .found
             } catch {
@@ -192,14 +195,14 @@ final class LargeFilesState {
     }
 
     /// Empties the page for a new scan's list.
-    private func clearList(wider: Bool) {
+    private func clearList() {
         found = []
         picked = []
         scannedAt = nil
         // A new list starts on every kind: a chip picked for the last list would hide rows of this one with nothing picked to say so.
         // The size filter stays: it is where the person wants groups 3 and 4 to start, not a view of one list.
-        // The age filter stays for the same reason, measured from now; a list without the wider rules has none.
-        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: wider ? filter.age : .any, now: now())
+        // The age filter stays for the same reason, measured from now.
+        filter = LargeFilesFilter(kind: nil, minBytes: filter.minBytes, age: filter.age, now: now())
         focusedID = nil
         detailsID = nil
         lastMove = nil
@@ -357,7 +360,6 @@ final class LargeFilesState {
 
     /// The age filter: only files that have not changed for that long, in every group.
     func setAgeFilter(_ age: LargeFilesAge) {
-        guard listedWider else { return }
         refilter(LargeFilesFilter(kind: filter.kind, minBytes: filter.minBytes, age: age, now: now()))
     }
 

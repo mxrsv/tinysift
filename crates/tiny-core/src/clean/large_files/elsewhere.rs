@@ -24,7 +24,7 @@ use std::time::SystemTime;
 
 use crate::clean::freed_size::{sharing_of, Sharing};
 use crate::clean::fs_safe::PathFingerprint;
-use crate::clean::private_size::{private_allocated_bytes, PrivateSize};
+use crate::clean::private_size::{private_allocated_bytes_until, PrivateSize};
 use crate::clean::process::AppProbe;
 
 use super::installers::INSTALLER_EXTENSIONS;
@@ -128,7 +128,7 @@ pub fn scan_elsewhere(
         let Ok(meta) = fs::symlink_metadata(&item.path) else {
             continue;
         };
-        let frees = private_allocated_bytes(&item.path).unwrap_or(PrivateSize {
+        let frees = private_allocated_bytes_until(&item.path, cancel).unwrap_or(PrivateSize {
             bytes: 0,
             exact: false,
         });
@@ -152,7 +152,7 @@ pub fn scan_elsewhere(
                 preview: preview_of(item),
                 shared_bytes: None,
                 shared_with: None,
-                last_changed: newest_change(&item.path),
+                last_changed: newest_change(&item.path, cancel),
                 follows_size_filter: false,
             }),
             copy: None,
@@ -173,7 +173,7 @@ pub fn scan_elsewhere(
             return rows;
         }
         if listed.insert(item.path.clone()) {
-            rows.extend(owned_row(item, roots, &mut probed));
+            rows.extend(owned_row(item, roots, &mut probed, cancel));
         }
     }
     if !frees_nothing.is_empty() && !cancelled() {
@@ -274,9 +274,10 @@ fn owned_row(
     item: OwnedItem,
     roots: &ElsewhereRoots<'_>,
     probed: &mut HashMap<&str, bool>,
+    cancel: Option<&AtomicBool>,
 ) -> Option<LargeFile> {
     let meta = fs::symlink_metadata(&item.path).ok()?;
-    let frees = private_allocated_bytes(&item.path).ok()?;
+    let frees = private_allocated_bytes_until(&item.path, cancel).ok()?;
     if frees.bytes < roots.owned_min_bytes {
         return None;
     }
@@ -298,7 +299,7 @@ fn owned_row(
     });
     let last_changed = match meta.is_file() {
         true => meta.modified().ok(),
-        false => newest_change(&item.path),
+        false => newest_change(&item.path, cancel),
     };
     Some(LargeFile {
         name: item.name,
@@ -500,10 +501,13 @@ fn preview_of(item: &Item) -> Option<PathBuf> {
 }
 
 /// The newest modification date of any file inside the bundle.
-fn newest_change(bundle: &Path) -> Option<SystemTime> {
+fn newest_change(bundle: &Path, cancel: Option<&AtomicBool>) -> Option<SystemTime> {
     let mut newest: Option<SystemTime> = None;
     let mut pending = vec![bundle.to_path_buf()];
     while let Some(dir) = pending.pop() {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return None;
+        }
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
