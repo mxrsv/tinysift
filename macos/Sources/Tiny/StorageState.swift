@@ -54,8 +54,9 @@ final class StorageState {
     static let busyMessage = "Another operation is running, so nothing was scanned. Scan again when it finishes."
     /// How a failure from core begins; the failed stage shows only what follows (`failureDetail`).
     static let failurePrefix = "Scan failed. Nothing was changed. "
-    /// How often the startup-disk capacity is read while it is on screen; far slower than the process poll.
-    static let capacityInterval: Duration = .seconds(60)
+    /// How often the startup-disk capacity is read while it is on screen. One `statfs`, so it can follow a disk that fills by
+    /// gigabytes a minute (a virtual machine being installed).
+    static let capacityInterval: Duration = .seconds(10)
 
     private(set) var phase: Phase = .idle
     private(set) var capacity: Capacity = .unknown
@@ -102,6 +103,8 @@ final class StorageState {
     var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
     /// Told of every capacity read, nil when it failed: the menu bar's record takes each good one. Set by `AppState`.
     @ObservationIgnored var onCapacity: (FfiDiskCapacity?) -> Void = { _ in }
+    /// A clean's dots are in the air: the figure changes as they land, so neither the watch nor a reading made elsewhere moves it before.
+    @ObservationIgnored var holdsCapacity: () -> Bool = { false }
     @ObservationIgnored private var capacityGeneration = 0
     @ObservationIgnored private let engine: any StorageEngine
 
@@ -371,6 +374,14 @@ final class StorageState {
         }
     }
 
+    /// A reading the menu bar's recorder made, which goes on while the window is covered and this watch stands still. A failed one keeps
+    /// the last figure, and a read of this state's own still under way replaces it, since that one may follow a clean.
+    func adopt(capacity reading: FfiDiskCapacity?) {
+        guard let reading, !holdsCapacity() else { return }
+        capacity = .available(reading)
+        updateVolumeComparison()
+    }
+
     /// What the home's Trash held before `date` (`AppState.readOlderTrash`).
     func trashOlder(than date: Date) async -> FfiTrashOlder? { await engine.trashOlder(than: date) }
 
@@ -391,7 +402,7 @@ final class StorageState {
     /// (the Overview tile leaving the screen, or the window hiding).
     func watchCapacity(every interval: Duration = capacityInterval) async {
         while !Task.isCancelled {
-            await refreshCapacity().value
+            if !holdsCapacity() { await refreshCapacity().value }
             do { try await Task.sleep(for: interval) } catch { return }
         }
     }

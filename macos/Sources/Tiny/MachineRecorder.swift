@@ -54,6 +54,8 @@ final class MachineRecorder {
     @ObservationIgnored private var ticks = 0
     /// Told after each reading that landed: the alerts look at it then (AL6), so they need no timer of their own.
     @ObservationIgnored var onSample: @MainActor () -> Void = {}
+    /// Told each disk reading of the recorder's own that it kept, so the window shows it too. A reading it adopted came from the window.
+    @ObservationIgnored var onDisk: @MainActor (FfiDiskCapacity?) -> Void = { _ in }
     /// The first read after waking is thrown away: it averages the whole sleep.
     @ObservationIgnored private var discardNext = false
     /// One whole-machine call made by the menu bar's source, with the time it covers: since the previous call from anyone, because core
@@ -259,7 +261,10 @@ final class MachineRecorder {
             let adopted = adoptedDisks
             let reading = await engine.diskCapacity()
             // A reading adopted meanwhile may follow a clean that this one began before: it stays.
-            if adopted == adoptedDisks { disk = reading }
+            if adopted == adoptedDisks {
+                disk = reading
+                onDisk(reading)
+            }
         }
         // A sleep that began during the read makes this reading average the sleep too.
         guard !asleep else { return }
