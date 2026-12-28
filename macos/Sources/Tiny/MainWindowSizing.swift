@@ -11,6 +11,7 @@ import AppKit
     private static var firstKey: NSObjectProtocol?
 
     static func attach(to window: NSWindow) {
+        BoardTabsSizing.attach(to: window)
         guard WindowPolicySwitch.isOn, attached !== window else { return }
         detach()
         attached = window
@@ -80,6 +81,39 @@ import AppKit
     private static func apply(to window: NSWindow, storedVersion: Int) {
         guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
         let target = WindowPolicy.frame(visible: visible, saved: window.frame, storedVersion: storedVersion)
+        if target != window.frame { window.setFrame(target, display: true) }
+    }
+}
+
+/// The board's tabs draw in a smaller window than the one board did (`BoardLayout.Tabs`), so a frame kept from before takes the new size
+/// once: as the window attaches, and again at its first turn as the key window, after macOS restored the kept frame. A size the person
+/// gives it from then on stays.
+@MainActor private enum BoardTabsSizing {
+    private static let doneKey = "board.tabsSized"
+    private static var waiting: NSObjectProtocol?
+
+    static func attach(to window: NSWindow) {
+        guard BoardTabsSwitch.isOn, waiting == nil, !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        size(window)
+        waiting = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
+            MainActor.assumeIsolated { if let window { firstTurn(of: window) } }
+        }
+        // A window already key has no notification coming.
+        if window.isKeyWindow { DispatchQueue.main.async { [weak window] in if let window { firstTurn(of: window) } } }
+    }
+
+    private static func firstTurn(of window: NSWindow) {
+        // A full-screen window keeps waiting: its frame is not the windowed one.
+        guard let waiting, !window.styleMask.contains(.fullScreen) else { return }
+        NotificationCenter.default.removeObserver(waiting)
+        self.waiting = nil
+        size(window)
+        UserDefaults.standard.set(true, forKey: doneKey)
+    }
+
+    private static func size(_ window: NSWindow) {
+        guard !window.styleMask.contains(.fullScreen), let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let target = BoardLayout.Tabs.frame(from: window.frame, in: visible)
         if target != window.frame { window.setFrame(target, display: true) }
     }
 }
