@@ -14,10 +14,14 @@ import TinyEngine
 /// `board-duplicates-never` (D94): the sheet before any scan. `board-duplicates-scanning`: a scan in its third stage.
 /// `board-duplicates-none`: a scan that found nothing. `board-duplicates-blocked`: nothing found in what could be read.
 /// `board-duplicates-failed`: a scan that could not finish.
+/// Share Space (`ShareSpaceSwitch`; mock approved 2026-12-25). `board-duplicates-share`: picked, two groups ticked, the first open.
+/// `board-duplicates-sharing`: a run in its second file, with Stop. `board-duplicates-shared`: a run that freed part of what it shared,
+/// with one file skipped, over the groups left.
 extension Main {
     static let boardDuplicatesScenes: Set<SnapshotScene> = [.boardDuplicates, .boardDuplicatesMoved, .boardDuplicatesSkipped, .boardDuplicatesFamily,
                                                             .boardDuplicatesMore, .boardDuplicatesNever, .boardDuplicatesScanning, .boardDuplicatesNone,
-                                                            .boardDuplicatesBlocked, .boardDuplicatesFailed]
+                                                            .boardDuplicatesBlocked, .boardDuplicatesFailed, .boardDuplicatesShare,
+                                                            .boardDuplicatesSharing, .boardDuplicatesShared]
 
     private static func duplicatesGroup(_ id: String, _ kind: String, _ gigabytes: Double, reason: String = DuplicatesFixture.old,
                                         _ copies: [(String, (Int, Int, Int), DuplicatesFixture.Group.Clone)]) -> DuplicatesFixture.Group {
@@ -57,7 +61,8 @@ extension Main {
                                      unreadFiles: unread ? DuplicatesFixture.unreadFiles : [], filesChecked: 48_210, bytesRead: 21_800_000_000)
         let engine: any DuplicatesEngine = scene == .boardDuplicatesFailed ? BoardDuplicatesFailingEngine()
             : DisplayDuplicatesEngine(scan: scan, groups: groups, stallsScan: scene == .boardDuplicatesScanning,
-                                      keeperChanges: scene == .boardDuplicatesSkipped ? "dataset" : nil)
+                                      stallsShare: scene == .boardDuplicatesSharing,
+                                      keeperChanges: [.boardDuplicatesSkipped, .boardDuplicatesShared].contains(scene) ? "dataset" : nil)
         let state = AppState(duplicatesEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
         let page = state.duplicates
         page.readFreeSpace = { nil }
@@ -70,11 +75,13 @@ extension Main {
         default: await page.scan()?.value
         }
         if let demo = page.group("demo") { await page.makeKeeper(DuplicatesFixture.memberID(groups.first { $0.id == demo.id }!, 1), in: demo.id)?.value }
-        if [.boardDuplicates, .boardDuplicatesMoved, .boardDuplicatesSkipped].contains(scene) {
+        let shares = [.boardDuplicatesShare, .boardDuplicatesSharing, .boardDuplicatesShared].contains(scene)
+        if shares { page.choose(.shareSpace) }
+        if shares || [.boardDuplicates, .boardDuplicatesMoved, .boardDuplicatesSkipped].contains(scene) {
             for id in ["japan", "dataset"] { page.toggleGroup(id) }
         }
         switch scene {
-        case .boardDuplicates: page.openDetails("japan")
+        case .boardDuplicates, .boardDuplicatesShare: page.openDetails("japan")
         case .boardDuplicatesFamily:
             page.toggleGroup("g9")
             page.openDetails("g9")
@@ -86,6 +93,17 @@ extension Main {
             await page.requestMove { _, id in previewID = id }?.value
             if let previewID { await page.finishConfirmation(true, previewId: previewID)?.value }
             if scene == .boardDuplicatesSkipped { page.toggleGroup("photos") }
+        }
+        if scene == .boardDuplicatesSharing || scene == .boardDuplicatesShared {
+            var previewID: String?
+            await page.requestShare { _, id in previewID = id }?.value
+            let run = previewID.flatMap { page.finishShareConfirmation(true, previewId: $0) }
+            if scene == .boardDuplicatesSharing {
+                stalled = run
+                try await Task.sleep(for: .milliseconds(300))
+            } else {
+                await run?.value
+            }
         }
         for group in page.groups {
             guard let keeper = group.keeperMember?.path else { continue }
@@ -123,6 +141,11 @@ private actor BoardDuplicatesFailingEngine: DuplicatesEngine {
         throw FfiError.Cancelled
     }
     func duplicatesUndo(_ moveId: String) async throws -> FfiDuplicatesUndoReport { throw FfiError.Cancelled }
+    func duplicatesSharePreview(_ selections: [FfiDuplicatesSelection]) async throws -> FfiDuplicatesSharePreview { throw FfiError.Cancelled }
+    func duplicatesShare(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiDuplicatesShareReport {
+        throw FfiError.Cancelled
+    }
+    func duplicatesInterruptedShares() async throws -> [FfiInterruptedShare] { [] }
     func duplicatesDiscardFolder() async {}
 }
 #endif

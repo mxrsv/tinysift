@@ -21,6 +21,10 @@ Things that are not obvious from reading one file.
   CLI's warning lists those ids by hand in
   [`render/clean/mod.rs`](../../crates/tiny/src/render/clean/mod.rs); add new tool-backed
   categories there.
+- **Share Space deletes an old inode, not a file the user sees.** It has no Undo and no Trash, so its safety is the comparison of
+  every byte of the clone, the check of the old file after the swap, and the swap back
+  ([`share.rs`](../../crates/tiny-core/src/clean/duplicates/share.rs)). Never replace the swap with delete then rename: the path would
+  be empty in between, and a crash there loses the name ([clean.md](clean.md#share-space)).
 - **`category_family` panics** on an unknown id. Register a new category in every registry
   function and the `SECTIONS` test ([clean.md](clean.md#the-provider-registry)).
 - **Finder's Empty Trash empties every volume's Trash**, but the Trash row counts, fingerprints and

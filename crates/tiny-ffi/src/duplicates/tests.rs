@@ -514,6 +514,118 @@ fn nothing_in_duplicates_removes_a_file_for_good() {
     }
 }
 
+// ---------- Share Space ----------
+
+fn share_with(
+    world: &World,
+    preview_id: &str,
+    free_bytes: &dyn Fn() -> Option<u64>,
+) -> Result<FfiDuplicatesShareReport, FfiError> {
+    world.session.share_duplicates_holding(
+        preview_id,
+        &tiny_core::clean::duplicates::share::SystemVolume,
+        &NoOpenFiles,
+        free_bytes,
+        &CancellationToken::default(),
+        &Listener::default(),
+    )
+}
+
+/// What the user agreed to is one action: neither preview runs the other,
+/// and the refusal spends nothing.
+#[test]
+fn a_preview_runs_only_the_action_it_was_built_for() {
+    let world = World::new();
+    let (_, copy, _) = three_copies(&world);
+    let group = world.scan().groups.remove(0);
+    let sharing = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert_eq!(sharing.items.len(), 2);
+    assert!(matches!(
+        world.run(&sharing.preview_id),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    let moving = world
+        .session
+        .duplicates_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert!(matches!(
+        share_with(&world, &moving.preview_id, &|| None),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    assert!(copy.exists());
+    assert_eq!(world.run(&moving.preview_id).unwrap().moved_count, 2);
+}
+
+#[test]
+fn a_share_preview_leaves_out_kept_and_hard_linked_copies() {
+    let world = World::new();
+    let (_, linked, kept) = three_copies(&world);
+    fs::hard_link(&linked, world.home.join("Downloads/link.pdf")).unwrap();
+    world.keep(&kept);
+    let group = world.scan().groups.remove(0);
+    let preview = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    assert!(preview.items.is_empty() && preview.keepers.is_empty());
+    assert_eq!(preview.shares_bytes, 0);
+    assert_eq!(preview.held_ids, vec![member(&group, &kept).id.clone()]);
+    let id = group
+        .members
+        .iter()
+        .find(|m| !m.other_links.is_empty())
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(preview.hard_linked_ids, vec![id]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn shared_copies_stay_in_place_and_leave_the_list() {
+    let world = World::new();
+    let (keeper, copy, second) = three_copies(&world);
+    let before = fs::read(&copy).unwrap();
+    let group = world.scan().groups.remove(0);
+    // The public call lists files from 1 MB; these are smaller.
+    let folder = world.scan_with(copy.parent(), &Listener::default());
+    let folder_pick = all_copies(&folder.groups[0]);
+    let preview = world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .unwrap();
+    // A snapshot keeps the blocks: free space does not move.
+    let report = share_with(&world, &preview.preview_id, &|| Some(5)).unwrap();
+    assert_eq!(report.shared_count, 2, "{report:?}");
+    assert_eq!(report.bytes_shared, preview.shares_bytes);
+    assert_eq!(report.bytes_freed_now, Some(0));
+    for path in [&keeper, &copy, &second] {
+        assert_eq!(fs::read(path).unwrap(), before);
+    }
+    assert!(world
+        .session
+        .duplicates_interrupted_shares()
+        .unwrap()
+        .is_empty());
+    // Spent, and its copies can be picked no more.
+    assert!(share_with(&world, &preview.preview_id, &|| None).is_err());
+    assert!(world
+        .session
+        .duplicates_share_preview(vec![all_copies(&group)])
+        .is_err());
+    // A folder's list scanned before the run knows of it too.
+    assert!(matches!(
+        world.session.duplicates_preview(vec![folder_pick]),
+        Err(FfiError::InvalidInput { .. })
+    ));
+    // A new scan finds a group that frees nothing.
+    let again = world.scan();
+    assert_eq!((again.groups.len(), again.shared_group_count), (0, 1));
+}
+
 #[test]
 fn a_copy_in_icloud_drive_is_marked_and_can_move() {
     let world = World::new();
@@ -594,6 +706,19 @@ fn a_copy_on_another_drive_is_named_and_never_moved() {
         pick(kept, copy),
         Err(FfiError::InvalidInput { .. })
     ));
+    // A clone cannot leave its volume, whichever of the two stays.
+    for (keeper, goes) in [(kept, copy), (copy, kept)] {
+        assert!(matches!(
+            world
+                .session
+                .duplicates_share_preview(vec![FfiDuplicatesSelection {
+                    group_id: group.id.clone(),
+                    keeper_id: keeper.id.clone(),
+                    member_ids: vec![goes.id.clone()],
+                }]),
+            Err(FfiError::InvalidInput { .. })
+        ));
+    }
     // The drive's copy stays instead; without it the home's does not move.
     let preview = pick(copy, kept).unwrap();
     let away = mount.with_file_name("unplugged");
@@ -801,6 +926,65 @@ mod folder_groups {
             world.session.duplicates_preview(vec![pick]),
             Err(FfiError::InvalidInput { .. })
         ));
+    }
+
+    #[test]
+    fn share_space_takes_no_folder_and_no_file_that_goes_with_one() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        world.album("Desktop/Hue copy");
+        let loose = world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let locked = FfiDuplicatesSelection {
+            group_id: file.id.clone(),
+            keeper_id: member(file, &loose).id.clone(),
+            member_ids: vec![member(file, &pictures.join("one.jpg")).id.clone()],
+        };
+        for refused in [all_copies(folder), locked] {
+            assert!(matches!(
+                world.session.duplicates_share_preview(vec![refused]),
+                Err(FfiError::InvalidInput { .. })
+            ));
+        }
+        // The loose copy itself may share the space of the file in the folder.
+        let preview = world
+            .session
+            .duplicates_share_preview(vec![all_copies(file)])
+            .unwrap();
+        assert_eq!(preview.items.len(), 1);
+    }
+
+    /// Once a loose copy shares a file's blocks, the folder holding that file
+    /// frees less, and its figure says so without a new scan.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_folder_s_figure_drops_when_a_file_in_it_is_shared() {
+        let world = World::new();
+        let pictures = world.album("Pictures/Hue");
+        let desktop = world.album("Desktop/Hue copy");
+        world.file("Downloads/one.jpg", 1);
+        let scan = world.scan_folders();
+        let folder = scan.groups.iter().find(|g| g.kind == "folder").unwrap();
+        let file = scan.groups.iter().find(|g| g.kind != "folder").unwrap();
+        let frees = || {
+            let pick = FfiDuplicatesSelection {
+                group_id: folder.id.clone(),
+                keeper_id: member(folder, &desktop).id.clone(),
+                member_ids: vec![member(folder, &pictures).id.clone()],
+            };
+            let evaluation = world.session.duplicates_evaluate(vec![pick]).unwrap();
+            evaluation.frees_bytes
+        };
+        let before = frees();
+        let preview = world
+            .session
+            .duplicates_share_preview(vec![all_copies(file)])
+            .unwrap();
+        let report = share_with(&world, &preview.preview_id, &|| None).unwrap();
+        assert_eq!(report.shared_count, 1, "{report:?}");
+        assert_eq!(frees(), before - report.bytes_shared);
     }
 
     #[test]

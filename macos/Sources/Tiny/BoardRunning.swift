@@ -23,6 +23,7 @@ struct BoardRun: Equatable {
 
     static let cleaning = "Cleaning"
     static let moving = "Moving"
+    static let sharing = "Sharing"
     static let removing = "Removing"
     static let stopping = BoardRun(caption: "Stopping…")
     static let puttingBack = BoardRun(caption: "Putting back…")
@@ -81,6 +82,9 @@ extension BoardTileContent {
 
     var boardRun: BoardRun? {
         guard holdsActionGuard else { return nil }
+        if let run = sharing {
+            return stopping ? .stopping : .counted(BoardRun.sharing, separator: " ", done: UInt64(run.current), of: UInt64(run.files))
+        }
         guard phase == .moving else { return .puttingBack }
         return stopping ? .stopping : .counted(BoardRun.moving, separator: " ", done: UInt64(moved.done), of: UInt64(moved.total))
     }

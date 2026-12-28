@@ -310,6 +310,14 @@ A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3**
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
 is off by then, its sheet says so instead ([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
 
+In development and canary builds only, Duplicates also has **Share Space** beside **Move to Trash**
+([switch](../../macos/Sources/Tiny/DuplicatesShare.swift)). Every file stays in its folder and opens as before, and identical files use
+the space of one; an edit to one does not change the others. TinySift compares each file again right before it changes it and skips one
+that differs, is open, is locked, has hard links or saved versions, or is synced by iCloud Drive (its Desktop and Documents included) or
+another cloud service in Finder's sidebar. The line
+after it shows the space that came back, measured: Time Machine snapshots can hold the rest until macOS removes them. It cannot be
+undone ([rules](../internals/clean.md#share-space)).
+
 Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
 projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
 size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names

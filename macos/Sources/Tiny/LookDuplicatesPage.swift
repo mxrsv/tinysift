@@ -3,12 +3,20 @@ import SwiftUI
 import TinyEngine
 
 /// Duplicates' one move, for the page and the board's sheet: a fresh preview of the ticked copies, the confirmation naming the keepers,
-/// then the move.
+/// then the move. `requestShare` is the same flow for Share Space, with a preview and a confirmation of its own.
 @MainActor enum DuplicatesPageActions {
     static func requestMove(_ page: DuplicatesState) {
         page.requestMove { copy, previewID in
             ConfirmDialog.confirmMove(copy, unavailable: { page.finishConfirmation(false, previewId: previewID) }) { confirmed in
                 page.finishConfirmation(confirmed, previewId: previewID)
+            }
+        }
+    }
+
+    static func requestShare(_ page: DuplicatesState) {
+        page.requestShare { copy, previewID in
+            ConfirmDialog.confirmMove(copy, unavailable: { page.finishShareConfirmation(false, previewId: previewID) }) { confirmed in
+                page.finishShareConfirmation(confirmed, previewId: previewID)
             }
         }
     }

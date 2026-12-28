@@ -197,13 +197,20 @@ fn move_one(
     if let Err(reason) = policy_unchanged(ctx.policy) {
         return stop(reason, stopped);
     }
+    let checks = MoveChecks {
+        home: ctx.home,
+        roots: ctx.roots,
+        open_files: ctx.open_files,
+        cancel: ctx.cancel,
+        policy: ctx.policy,
+    };
     let skip = |reason: SkipReason| MoveResult {
         failure: skip_failure(&reason),
         ..untouched(planned, MoveOutcome::Skipped(reason))
     };
     // A folder is listed before it is measured, too: measuring walks into
     // whatever it holds now.
-    if let Err(reason) = check(planned, ctx).and_then(|()| check_folder(planned, ctx)) {
+    if let Err(reason) = check(planned, &checks).and_then(|()| check_folder(planned, ctx)) {
         // Stop during a long check: the check then knows nothing of the item.
         if is_cancelled(ctx) {
             return stop(StopReason::Cancelled, stopped);
@@ -213,7 +220,9 @@ fn move_one(
     let measured = private_allocated_bytes(path);
     // After measuring, which reads the whole folder: a file saved into it
     // meanwhile must not go along.
-    if let Err(reason) = check_package(planned, ctx).and_then(|()| check_folder(planned, ctx)) {
+    if let Err(reason) =
+        check_package(planned, ctx.cancel).and_then(|()| check_folder(planned, ctx))
+    {
         if is_cancelled(ctx) {
             return stop(StopReason::Cancelled, stopped);
         }
@@ -262,10 +271,19 @@ fn is_cancelled(ctx: &MoveContext<'_>) -> bool {
     ctx.cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
 }
 
+/// What the per-item validator reads.
+pub(crate) struct MoveChecks<'a> {
+    pub home: &'a Path,
+    pub roots: &'a [PathBuf],
+    pub open_files: &'a dyn OpenFiles,
+    pub cancel: Option<&'a AtomicBool>,
+    pub policy: &'a StoreLease<'a>,
+}
+
 /// A planned document package still holds what the scan saw.
-fn check_package(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+fn check_package(planned: &PlannedMove, cancel: Option<&AtomicBool>) -> Result<(), SkipReason> {
     match &planned.package {
-        Some(package) if stamp(&planned.path, ctx.cancel).as_ref() != Ok(package) => {
+        Some(package) if stamp(&planned.path, cancel).as_ref() != Ok(package) => {
             Err(SkipReason::Changed)
         }
         _ => Ok(()),
@@ -297,8 +315,9 @@ fn check_folder(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), Skip
     Ok(())
 }
 
-/// The per-item validator, run immediately before each move.
-fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+/// The per-item validator, run immediately before each move, and before
+/// Duplicates' Share Space replaces a copy.
+pub(crate) fn check(planned: &PlannedMove, ctx: &MoveChecks<'_>) -> Result<(), SkipReason> {
     let path = planned.path.as_path();
     if inside_system(path) {
         return Err(SkipReason::ProtectedPath(
@@ -322,7 +341,7 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     if PathFingerprint::of(&meta) != planned.fingerprint || is_dataless(&meta) {
         return Err(SkipReason::Changed);
     }
-    check_package(planned, ctx)?;
+    check_package(planned, ctx.cancel)?;
     if let Some((keeper, fingerprint)) = &planned.must_remain {
         match fs::symlink_metadata(keeper) {
             Ok(m) if m.is_file() && PathFingerprint::of(&m) == *fingerprint && !is_dataless(&m) => {

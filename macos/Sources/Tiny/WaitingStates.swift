@@ -430,6 +430,7 @@ extension AppState {
         let page = duplicatesFolder?.state.isWorking == true ? duplicatesFolder?.state ?? duplicates : duplicates
         let show = "Show Duplicates"
         guard page.holdsActionGuard else { return checking(.duplicates, "Duplicates is checking files", show: show) }
+        if page.phase == .sharing { return moving(.duplicates, "Duplicates is sharing space", show: show) }
         return moving(.duplicates, page.phase == .moving ? "Duplicates is moving files" : "Duplicates is putting files back", show: show)
     }
 

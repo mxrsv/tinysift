@@ -107,6 +107,7 @@ extension Main {
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",
              boardDuplicatesBlocked = "board-duplicates-blocked", boardDuplicatesFailed = "board-duplicates-failed",
+             boardDuplicatesShare = "board-duplicates-share", boardDuplicatesSharing = "board-duplicates-sharing", boardDuplicatesShared = "board-duplicates-shared",
              boardWaiting = "board-waiting", boardWaitingNext = "board-waiting-next", boardWaitingFooter = "board-waiting-footer",
              boardWaitingStop = "board-waiting-stop", boardWaitingTiles = "board-waiting-tiles",
              boardProjects = "board-projects", boardProjectsConfirm = "board-projects-confirm", boardProjectsConfirmForGood = "board-projects-confirm-for-good",

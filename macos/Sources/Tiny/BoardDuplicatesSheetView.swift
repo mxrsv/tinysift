@@ -18,6 +18,7 @@ struct BoardDuplicatesSheetView: View {
         var scanFolder: () -> Void = {}
         var wholeHome: () -> Void = {}
         var move: () -> Void = {}
+        var share: () -> Void = {}
         var emptyTrash: () -> Void = {}
         var openAutomation: () -> Void = {}
         var reviewPermissions: (() -> Void)?
@@ -69,13 +70,20 @@ struct BoardDuplicatesSheetView: View {
             }
             let result = BoardDuplicatesSheet.Result.of(page, finder: finder)
             if let freed { freed }
+            if let shared = BoardDuplicatesSheet.Result.share(page) { resultLine(shared) }
             if let result { resultLine(result) }
             if let rescan = page.rescan { BoardToolRescan(rescan: rescan) }
+            if !page.interruptedShares.isEmpty {
+                BoardToolNotice(text: DuplicatesShareCopy.interrupted(page.interruptedShares)) {
+                    if let left = DuplicatesShareCopy.shownFirst(page.interruptedShares) { BoardSheetButton(title: DuplicatesShareCopy.reveal) { Finder.reveal(left.leftPath) } }
+                }
+            }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
                     if let review = actions.reviewPermissions { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: review) }
                 }
             }
+            if sheet.offersShare { segments(sheet.shareLine) }
             if BoardDuplicatesSheet.lists(page) {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: BoardDuplicatesSheet.counts, legend: sheet.legend,
@@ -87,7 +95,7 @@ struct BoardDuplicatesSheetView: View {
                 .boardKept(page.keepsList)
                 list.boardKept(page.keepsList)
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
-                                action: actions.move) { EmptyView() }
+                                action: page.action == .shareSpace ? actions.share : actions.move) { EmptyView() }
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
                                   picture: .file)
@@ -98,18 +106,34 @@ struct BoardDuplicatesSheetView: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
 
+    /// `Move to Trash | Share Space` (approved mock 2026-12-25), and under it what Share Space does while it is picked.
+    private func segments(_ line: String?) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            LookSegmented(items: DuplicatesAction.allCases.map {
+                LookSegmented<DuplicatesAction>.Item(id: $0, title: $0.title, enabled: page.canChoose || $0 == page.action)
+            }, picked: page.action, label: DuplicatesShareCopy.sections, compact: true, pickedFill: Theme.Look.Board.action) { page.choose($0) }
+                .fixedSize()
+            if let line {
+                Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, Theme.Space.s3)
+    }
+
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {
         guard folder == nil else { return nil }
         return switch page.phase {
         case .notScanned, .scanning, .failed: kept
-        case .results, .empty, .confirming, .moving, .done: nil
+        case .results, .empty, .confirming, .moving, .sharing, .done: nil
         }
     }
     private var problem: String? { if case .failed(let message) = page.phase { message } else { nil } }
 
     private var scanHeld: String? {
         if page.phase == .moving { return DuplicatesCopy.movingStatus }
+        if page.phase == .sharing { return DuplicatesShareCopy.sharingStatus }
         guard page.scanBlocked || page.phase == .confirming else { return nil }
         return page.scanElsewhere().map(ActionCopy.waitsForScan) ?? heldBy ?? BoardDuplicatesSheet.waitForOperation
     }
@@ -130,7 +154,9 @@ struct BoardDuplicatesSheetView: View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, markFollowsTitle: true, actions: result.actions.map { action in
             switch action {
             case .stop(let enabled):
-                BoardToolResult.Action(title: DuplicatesCopy.stop, enabled: enabled, help: "Stop before the next file", run: page.stopMove)
+                BoardToolResult.Action(title: DuplicatesCopy.stop, enabled: enabled, help: DuplicatesShareCopy.stopHelp,
+                                       run: { if page.phase == .sharing { page.stopShare() } else { page.stopMove() } })
+            case .done: BoardToolResult.Action(title: DuplicatesShareCopy.done, run: { page.dismissShare() })
             case .undo(let enabled):
                 BoardToolResult.Action(title: DuplicatesCopy.undo, enabled: enabled, help: LargeFilesToast.undoLine, run: { page.undo() })
             case .emptyTrash(let enabled):
@@ -202,7 +228,7 @@ struct BoardDuplicatesSheetView: View {
         let tick = BoardToolTick(mark: LookDuplicatesChips.mark(group.tick), label: group.name, locked: !page.canEdit || group.tickable.isEmpty) {
             page.toggleGroup(group.id)
         }
-        return BoardToolRow(id: group.id, name: group.name, reason: model.keeps, reasonTail: model.reason, meta: model.files, warning: model.warning,
+        return BoardToolRow(id: group.id, name: group.name, reason: model.keeps, reasonTail: model.reason.isEmpty ? nil : model.reason, meta: model.files, warning: model.warning,
                             size: model.size, sizeWidth: Self.sizeColumn, sizeQuiet: !model.selected, tick: tick, open: open, insetsDetails: false,
                             focus: $focus,
                             quickLook: { QuickLookPanel.shared.show(keeper) },
@@ -427,6 +453,8 @@ struct BoardDuplicatesSheetHost: View {
                     .id(ObjectIdentifier(page))
             }
         }
+        // Read again once a write that held it back ends.
+        .task(id: "\(ObjectIdentifier(page).hashValue) \(page.scanBlocked)") { await page.readInterruptedShares() }
         .scanEndsTrashFreed(state, scanning: page.isScanning)
         // The Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: page.lastRun?.moveID) { if page.lastRun != nil { _ = permissions?.refresh([.finderAutomation]) } }
@@ -441,6 +469,7 @@ struct BoardDuplicatesSheetHost: View {
             scanFolder: { state.pickFolder(for: .duplicates) },
             wholeHome: { state.leaveDuplicatesFolder() },
             move: { DuplicatesPageActions.requestMove(page) },
+            share: { DuplicatesPageActions.requestShare(page) },
             // Once the Trash is emptied there is nothing left to put back: the line and its Undo end.
             emptyTrash: {
                 state.emptyTrashAfterLargeFilesMove(on: .duplicates, refused: { page.noteEmptyTrashRefused() }) { page.trashEmptiedHere() }

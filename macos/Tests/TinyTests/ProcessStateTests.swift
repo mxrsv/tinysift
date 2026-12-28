@@ -119,6 +119,7 @@ import TinyEngine
             try await EmptyTrashToolsTests.run()
             try await BoardLargeFilesSheetTests.run()
             try await BoardDuplicatesSheetTests.run()
+            try await DuplicatesShareTests.run()
             try await BoardProjectsSheetTests.run()
             try await BoardDockerSheetTests.run()
             try await BoardBrowsersSheetTests.run()

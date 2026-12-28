@@ -3,7 +3,7 @@
 
 use tiny_core::clean::duplicates::{Lock, MemberFigure};
 
-use crate::clean::{FfiFailureCause, FfiItemOutcome, FfiStopReason};
+use crate::clean::{FfiFailureCause, FfiItemOutcome, FfiSkipReason, FfiStopReason};
 use crate::large_files::FfiUndoOutcome;
 
 /// What a Duplicates scan looks for besides identical files.
@@ -223,6 +223,115 @@ pub struct FfiDuplicateUndoResult {
 pub struct FfiDuplicatesUndoReport {
     pub results: Vec<FfiDuplicateUndoResult>,
     pub restored_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesSharePreview {
+    /// Runs only `duplicates_share`, never a move.
+    pub preview_id: String,
+    /// One per copy that will use its keeper's space, in selection order.
+    pub items: Vec<FfiDuplicatePreviewItem>,
+    /// The file each group's copies share with.
+    pub keepers: Vec<FfiDuplicateKeeper>,
+    /// Copies a saved "always keep" rule holds: left out.
+    pub held_ids: Vec<String>,
+    /// Copies with another hard link, which would keep the old blocks: left
+    /// out.
+    pub hard_linked_ids: Vec<String>,
+    pub shares_bytes: u64,
+    pub shares_is_exact: bool,
+    pub expires_in_seconds: u64,
+}
+
+/// Why Share Space left a copy as it was.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiShareSkip {
+    /// One of the checks a move makes too.
+    Check {
+        reason: FfiSkipReason,
+        detail: Option<String>,
+    },
+    /// Compared again, its bytes are not the keeper's.
+    Differs,
+    HardLinked,
+    /// Locked in Finder, by an access rule or by a system flag.
+    Locked,
+    NotOwned,
+    /// iCloud Drive, or a cloud service that macOS runs as a File Provider,
+    /// syncs it.
+    Cloud,
+    /// Compressed by the file system or with a resource fork.
+    SpecialStorage,
+    /// The volume cannot clone or swap files.
+    NotSupported,
+    /// Its dates, tags, permissions or saved versions could not be kept.
+    MetadataNotKept {
+        detail: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiShareOutcome {
+    Shared,
+    /// `keeper`: the reason is about the file to share with, not the copy.
+    Skipped {
+        reason: FfiShareSkip,
+        keeper: bool,
+    },
+    Failed {
+        detail: String,
+        left: Option<FfiShareLeft>,
+    },
+    NotAttempted,
+}
+
+/// A second file the run could not take away, beside the copy.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiShareLeft {
+    pub path: String,
+    /// False when it may hold the only copy of an edit made around the
+    /// replacement: never tell the user to delete it then.
+    pub safe_to_delete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicateShareResult {
+    pub group_id: String,
+    pub member_id: String,
+    pub path: String,
+    pub outcome: FfiShareOutcome,
+    /// The path holds the clone now, so the copy is no longer listed. Also
+    /// true for a failure that left the clone there.
+    pub replaced: bool,
+    pub bytes_shared: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiDuplicatesShareReport {
+    /// One entry per preview item, in preview order.
+    pub results: Vec<FfiDuplicateShareResult>,
+    /// The space the replaced copies no longer need of their own.
+    pub bytes_shared: u64,
+    /// How much of it the volume's free space rose by, measured. Less while a
+    /// Time Machine snapshot still holds the old blocks; `None` when the
+    /// volume did not answer.
+    pub bytes_freed_now: Option<u64>,
+    pub shared_count: u64,
+    pub failed_count: u64,
+    pub skipped_count: u64,
+    pub not_attempted_count: u64,
+    pub stopped: Option<FfiStopReason>,
+}
+
+/// A Share Space run that stopped short (a crash, a power cut) or could not
+/// take a file away.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiInterruptedShare {
+    pub path: String,
+    /// The second file, beside it under a hidden temporary name.
+    pub left_path: String,
+    /// As `FfiShareLeft.safe_to_delete`.
+    pub safe_to_delete: bool,
 }
 
 impl From<Lock> for FfiDuplicateLock {

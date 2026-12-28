@@ -1,7 +1,9 @@
 //! Duplicates for the native app: a read-only scan, figures for any pick, a
-//! trusted preview, a checked move to the Trash and an Undo. The session
+//! trusted preview, a checked move to the Trash and an Undo, or Share Space
+//! ([`share`]) in place of the move. The session
 //! keeps what the scan found; Swift names group and member IDs, then a
-//! preview ID, never a path to act on. Nothing here deletes for good.
+//! preview ID, never a path to act on. Only Share Space deletes anything for good: the old
+//! inode of a copy whose clone, equal byte for byte, took its place.
 //!
 //! The consent contract is Large Files': a preview is built from the current
 //! scan's IDs only, expires, is spent before the first move, is refused when
@@ -22,7 +24,7 @@ use tiny_core::clean::duplicates::drives::{
 };
 use tiny_core::clean::duplicates::{
     icloud_drive, scan_duplicates, DuplicateGroup, DuplicatesWalk, Evaluation, FolderGroup, Lock,
-    MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
+    Member, MIN_FILE_BYTES, MIN_PHOTO_OR_DOCUMENT_BYTES,
 };
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
@@ -43,6 +45,7 @@ use crate::session::{CancellationToken, ScanSlot};
 use crate::{folder_in_home, unix_seconds, FfiError, ProgressListener, TinySession};
 
 mod records;
+mod share;
 #[cfg(test)]
 mod tests;
 
@@ -182,6 +185,46 @@ impl Found {
         }
     }
 
+    /// Whether the file has a name elsewhere too, listed or not.
+    fn is_hard_linked(&self, member: usize) -> bool {
+        match self {
+            Self::Files(group) => group.members[member].nlink > 1,
+            Self::Folders(_) => false,
+        }
+    }
+
+    /// Share Space clones one file, on the volume it is on.
+    fn can_share_with(&self, keeper: usize) -> Result<(), FfiError> {
+        let why = match self {
+            Self::Folders(_) => "Share Space takes files, not whole folders",
+            Self::Files(group) if group.members[keeper].on_another_drive => {
+                "the file that stays is on another drive, so nothing here can share its space"
+            }
+            Self::Files(_) => return Ok(()),
+        };
+        Err(FfiError::InvalidInput { detail: why.into() })
+    }
+
+    /// Reads again how the members still here share their blocks, when one
+    /// of them is, or holds, a file in `touched`.
+    fn refresh_sharing(&mut self, gone: &[bool], touched: &HashSet<&PathBuf>) {
+        let here = (0..self.len()).filter(|&i| !gone[i]);
+        match self {
+            Self::Files(group) => {
+                let hit = |m: &Member| m.links().any(|link| touched.contains(link));
+                if group.members.iter().any(hit) {
+                    here.for_each(|i| group.refresh_sharing(i));
+                }
+            }
+            Self::Folders(group) => {
+                let hit = |folder: &Path| touched.iter().any(|path| path.starts_with(folder));
+                if group.members.iter().any(|m| hit(&m.path)) {
+                    here.for_each(|i| group.refresh_sharing(i));
+                }
+            }
+        }
+    }
+
     fn in_icloud_drive(&self, member: usize) -> bool {
         match self {
             Self::Files(group) => group.members[member].in_icloud_drive,
@@ -242,9 +285,31 @@ struct StoredPreview {
     items: Vec<PlannedLink>,
     expires_at: Instant,
     expires_at_wall: SystemTime,
+    /// What the user was asked. A preview runs only as that.
+    action: Action,
     /// Kept after use so a replay reports "already used", not "unknown".
     consumed: bool,
     policy: PolicySnapshot,
+}
+
+/// The two ways a picked copy frees its space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    MoveToTrash,
+    /// Every file stays; each copy becomes an APFS clone of its keeper.
+    ShareSpace,
+}
+
+/// A preview as built, before it becomes the action's own record.
+struct Previewed {
+    id: String,
+    items: Vec<FfiDuplicatePreviewItem>,
+    keepers: Vec<FfiDuplicateKeeper>,
+    held: Vec<String>,
+    /// Copies with another hard link, which Share Space leaves out.
+    hard_linked: Vec<String>,
+    frees: PrivateSize,
+    expires_in_seconds: u64,
 }
 
 #[derive(Clone)]
@@ -419,7 +484,16 @@ impl TinySession {
         &self,
         selections: Vec<FfiDuplicatesSelection>,
     ) -> Result<FfiDuplicatesPreview, FfiError> {
-        self.preview_duplicates(&selections)
+        self.preview_duplicates(&selections, Action::MoveToTrash)
+            .map(|p| FfiDuplicatesPreview {
+                preview_id: p.id,
+                items: p.items,
+                keepers: p.keepers,
+                held_ids: p.held,
+                frees_bytes: p.frees.bytes,
+                frees_is_exact: p.frees.exact,
+                expires_in_seconds: p.expires_in_seconds,
+            })
     }
 
     /// Moves the preview's copies to the Trash through `NSFileManager`, every
@@ -764,10 +838,11 @@ impl TinySession {
         })
     }
 
-    pub(crate) fn preview_duplicates(
+    fn preview_duplicates(
         &self,
         selections: &[FfiDuplicatesSelection],
-    ) -> Result<FfiDuplicatesPreview, FfiError> {
+        action: Action,
+    ) -> Result<Previewed, FfiError> {
         if selections.iter().all(|s| s.member_ids.is_empty()) {
             return Err(FfiError::InvalidInput {
                 detail: "nothing is picked".into(),
@@ -786,6 +861,7 @@ impl TinySession {
         let mut items = Vec::new();
         let mut keepers = Vec::new();
         let mut held = Vec::new();
+        let mut hard_linked = Vec::new();
         let mut plan = Vec::new();
         let mut frees = PrivateSize {
             bytes: 0,
@@ -800,6 +876,9 @@ impl TinySession {
             let picked = resolve(scan, selection)?;
             let stored = &scan.groups[&selection.group_id];
             let group = &stored.group;
+            if action == Action::ShareSpace {
+                group.can_share_with(picked.keeper)?;
+            }
             let figures = group.evaluate(picked.keeper, &picked.copies);
             let twin = standing_twin(scan, &folders_going, group, picked.keeper);
             let mut moving = Vec::new();
@@ -809,9 +888,9 @@ impl TinySession {
                         Lock::InFolderGroup => {
                             "that copy lies in an identical folder and goes only with it"
                         }
-                        Lock::OnAnotherDrive => "that copy is on another drive and is not moved",
+                        Lock::OnAnotherDrive => "that copy is on another drive and stays as it is",
                         Lock::SharesBlocksWithKept | Lock::SharesBlocksOutside => {
-                            "that copy shares its blocks with what stays, so moving it frees nothing"
+                            "that copy shares its blocks with what stays, so it frees nothing"
                         }
                     };
                     return Err(FfiError::InvalidInput { detail: why.into() });
@@ -822,6 +901,10 @@ impl TinySession {
                     .any(|m| !policy.evaluate(&matcher, &m.path).allows_move())
                 {
                     held.push(stored.member_ids[i].clone());
+                    continue;
+                }
+                if action == Action::ShareSpace && group.is_hard_linked(i) {
+                    hard_linked.push(stored.member_ids[i].clone());
                     continue;
                 }
                 moving.push(i);
@@ -869,16 +952,17 @@ impl TinySession {
             items: plan,
             expires_at: Instant::now() + ttl,
             expires_at_wall: SystemTime::now() + ttl,
+            action,
             consumed: false,
             policy,
         });
-        Ok(FfiDuplicatesPreview {
-            preview_id,
+        Ok(Previewed {
+            id: preview_id,
             items,
             keepers,
-            held_ids: held,
-            frees_bytes: frees.bytes,
-            frees_is_exact: frees.exact,
+            held,
+            hard_linked,
+            frees,
             expires_in_seconds: ttl.as_secs(),
         })
     }
@@ -903,8 +987,12 @@ impl TinySession {
         let scope = self
             .duplicates_state()
             .scope_where(|slot| slot.preview.as_ref().is_some_and(|p| p.id == preview_id));
-        let (items, scan_id, roots) =
-            self.consume_duplicates_preview(scope, preview_id, policy.snapshot())?;
+        let (items, scan_id, roots) = self.consume_duplicates_preview(
+            scope,
+            preview_id,
+            Action::MoveToTrash,
+            policy.snapshot(),
+        )?;
         let plan: Vec<PlannedMove> = items.iter().map(|l| l.plan.clone()).collect();
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = MoveContext {
@@ -925,6 +1013,7 @@ impl TinySession {
         &self,
         scope: Scope,
         preview_id: &str,
+        action: Action,
         policy: &PolicySnapshot,
     ) -> Result<(Vec<PlannedLink>, u64, Vec<PathBuf>), FfiError> {
         let invalid = |detail: &str| FfiError::PreviewInvalid {
@@ -938,6 +1027,10 @@ impl TinySession {
             .as_mut()
             .filter(|p| p.id == preview_id)
             .ok_or_else(|| invalid("unknown or replaced preview"))?;
+        // What the user agreed to is one action, never the other.
+        if preview.action != action {
+            return Err(invalid("that preview is for another action"));
+        }
         if preview.consumed {
             return Err(invalid("preview already used"));
         }
