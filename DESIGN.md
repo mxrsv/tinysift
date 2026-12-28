@@ -853,7 +853,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Every sheet is dense, so its list shows as many rows as it can (owner, 2026-12-28, spec D298; `BoardLayout.sheet*`): 20 pt from the
   sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
-  of at most 18 pt (a file's, 30 by 22 pt: a photo, a video or a PDF shows itself, whole and in its own shape, any other file the icon
+  of at most 18 pt (a disk item's tile, 20 pt, spec D331; a file's, 30 by 22 pt: a photo, a video or a PDF shows itself, whole and in its own shape, any other file the icon
   Finder shows; `FilePictureView`, spec D321), the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
   (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
