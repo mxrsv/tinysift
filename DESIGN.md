@@ -952,7 +952,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
   On an app's row `Uninstall…` is red (about 3.5:1, the owner's choice on the picture) and `Update` is `actionText` blue (about 4.7:1), both on the gray button; an app that cannot be uninstalled has
   no `Uninstall…`, only its reason (spec D320). A Homebrew app that only Terminal removes keeps its button: the press puts the reason
-  and `Copy Command` on the result line (spec D321, behind `HomebrewUninstallSwitch`).
+  and `Copy Command` on the result line (spec D321).
   A tool sheet whose rows act one at a time and can be undone has a switch at the row's end and no tick, footer or confirmation: the
   header holds `Read <age>`, the tool's own way out (System Settings with that app's icon) and Refresh (⌘R); the card's figure is what
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo

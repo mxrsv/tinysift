@@ -470,7 +470,7 @@ struct BoardTools: Equatable {
 
 // MARK: APPS
 
-/// The APPS strip (D13): Applications 2x with the installed count and Homebrew's updates, Login Items 1x with the items turned on.
+/// The APPS strip (D13): Applications 2x with the installed count and the updates ready, Login Items 1x with the items turned on.
 struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
     /// MANAGE's, on the Apps tab (D310); empty on the one board.
@@ -496,15 +496,17 @@ struct BoardApps: Equatable {
         var short = BoardApps.updating
     }
 
-    /// Homebrew's outdated list, as the Updates tile says it.
+    /// The updates ready from every source, as the Updates tile says them.
     enum Updates: Equatable {
-        case reading, failed, noHomebrew, count(Int)
+        case reading, failed, unchecked, count(Int)
     }
 
-    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
+    /// `updates` is nil until a source was read. `run` shows over all of it, so a run whose
     /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
-    /// `outdated` is the same list for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
-    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false) {
+    /// `outdated` is the same count for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
+    /// `partly`: a source was not asked yet or did not answer, so a count is the least there is and says so (`8+`).
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false,
+         partly: Bool = false) {
         let tabs = BoardTabsSwitch.isOn
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: Self.applicationsID, label: apps.title, glyph: .symbol(apps.icon), width: .two,
@@ -518,7 +520,8 @@ struct BoardApps: Equatable {
         case .count(let count):
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
-            let waiting = updates.flatMap { $0 > 0 ? "\($0) \($0 == 1 ? "update" : "updates")" : nil }
+            let more = partly ? CleanSizeMark.trailMark : ""
+            let waiting = updates.flatMap { $0 > 0 ? "\($0)\(more) \($0 == 1 && !partly ? "update" : "updates")" : nil }
             if tabs {
                 // D311: the figure says what it counts, and the caption only what it adds.
                 applications.state = .value("\(count) \(noun)")
@@ -556,26 +559,29 @@ struct BoardApps: Equatable {
                 items.caption = nil
             }
         }
-        tiles = tabs ? [applications, Self.updatesTile(outdated), items] : [applications, items]
+        tiles = tabs ? [applications, Self.updatesTile(outdated, partly: partly), items] : [applications, items]
         manage = tabs && leftovers ? [Self.leftoversTile] : []
     }
 
-    /// The updates Homebrew has ready, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
-    private static func updatesTile(_ outdated: Updates) -> BoardTileContent {
+    /// The updates ready from any source, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
+    private static func updatesTile(_ outdated: Updates, partly: Bool) -> BoardTileContent {
         var tile = BoardTileContent(id: "updates", label: "Updates", glyph: .symbol("arrow.down.circle"), width: .one, state: .warming,
                                     target: .screen(.apps))
         switch outdated {
         case .reading: break
         case .failed: tile.state = .unavailable
-        case .noHomebrew: tile.state = .notInstalled(noHomebrew)
+        // A door: the sources are asked when the sheet opens, never in the background.
+        case .unchecked: tile.state = .neverScanned
         case .count(0): tile.state = .value(upToDate)
+        case .count(let count) where partly:
+            tile.state = .value("\(count)\(CleanSizeMark.trailMark) \(BoardFigure.ready)")
+            tile.spokenFigure = "at least \(count) \(BoardFigure.ready)"
         case .count(let count): tile.state = .value("\(count) \(BoardFigure.ready)")
         }
         return tile
     }
 
     static let upToDate = "Up to date"
-    static let noHomebrew = "Homebrew isn’t on this Mac"
 
     /// A door: the sheet forgets its list when it closes, so there is never a figure to show.
     private static let leftoversTile: BoardTileContent = {

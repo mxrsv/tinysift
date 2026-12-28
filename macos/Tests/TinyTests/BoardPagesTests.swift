@@ -147,7 +147,11 @@ import TinyEngine
         try check(tiles.map(\.figure) == ["60 apps", "10 ready", "55 on"], "each figure with what it counts: \(tiles.map(\.figure))")
         try check(tiles.map(\.caption) == ["10 updates", nil, nil], "a caption only where it adds something: \(tiles.map(\.caption))")
         try check(apps(installed: .count(1), updates: 0, outdated: .count(0)).tiles.prefix(2).map(\.figure) == ["1 app", BoardApps.upToDate], "one app, up to date")
-        try check(apps(outdated: .noHomebrew).tiles[1].state == .notInstalled(BoardApps.noHomebrew), "no Homebrew is said")
+        try check(apps(outdated: .unchecked).tiles[1].state == .neverScanned, "not asked yet is not up to date")
+        let partly = BoardApps(installed: .count(60), updates: 8, loginItemsOn: .count(55), outdated: .count(8), partly: true).tiles
+        try check(partly[1].figure == "8+ ready" && partly[0].caption == "8+ updates", "a source not asked yet: \(partly.map(\.figure))")
+        try check(partly[1].spoken.contains("at least 8 ready") && !partly[1].spoken.contains("+"), "VoiceOver: \(partly[1].spoken)")
+        try check(BoardFigure.split("8+ ready")?.number == "8+", "the mark stays with its number")
         try check(apps(outdated: .failed).tiles[1].state == .unavailable, "a failed check has no figure")
         try check(apps().manage.map(\.target) == [.leftovers] && apps(leftovers: false).manage.isEmpty, "MANAGE goes with the Leftovers list")
     }

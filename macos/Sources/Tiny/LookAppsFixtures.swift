@@ -63,7 +63,9 @@ actor LookAppsFixtureEngine: UninstallEngine {
                 }
                 return FfiInstalledApp(appId: "fixture-\(entry.id)", name: long ? entry.long ?? entry.name : entry.name, bundleId: entry.bundle,
                                        path: "/Applications/\(entry.name).app", sizeBytes: UInt64(entry.gigabytes * 1e9), lastUsedDays: entry.days,
-                                       blockedReason: reason)
+                                       blockedReason: reason,
+                                       homebrew: entry.source == .homebrew
+                                           ? FfiHomebrewCask(token: entry.id, command: "brew uninstall --cask \(entry.id)", refusal: nil) : nil)
             }
         case .empty: return []
         case .fails: throw FfiError.Io(detail: "failed to read /Applications: Operation not permitted (os error 1)")
