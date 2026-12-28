@@ -156,13 +156,8 @@ pub(super) fn pnpm_of(
     })
 }
 
-/// The release each of `pnpms` is, asked at the same time.
-pub(super) fn releases(runner: &dyn CommandRunner, pnpms: &[&str]) -> Vec<Option<String>> {
-    at_once(pnpms, |pnpm| release(runner, pnpm))
-}
-
 /// `12.18`, the release `pnpm` is; `None` when it does not say.
-fn release(runner: &dyn CommandRunner, pnpm: &str) -> Option<String> {
+pub(super) fn release(runner: &dyn CommandRunner, pnpm: &str) -> Option<String> {
     let output = run_tool(runner, pnpm, &["--version"]).ok()?;
     let version = version(output.stdout.trim()).filter(|_| output.success())?;
     match version[..] {
@@ -283,11 +278,10 @@ fn parts(path: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Asks the installed pnpms for their store until `done` says so: the first
-/// alone (the one the app finds, if any), then in one round the newest of each
-/// major version and the ones whose path does not say a version. A pnpm that does not answer
-/// gives way, in a round after it, to the next newest of its major version. A
-/// round lasts as long as its slowest pnpm, at most `TOOL_TIMEOUT`.
+/// Asks the installed pnpms for their store, one after another, until `done`
+/// says so: the one the app finds first, then the newest of each major
+/// version, then the ones whose path does not say a version. A pnpm that does
+/// not answer gives way to the next newest of its major version.
 fn ask(
     runner: &dyn CommandRunner,
     home: &Path,
@@ -295,73 +289,36 @@ fn ask(
     done: &mut dyn FnMut(&str, PathBuf) -> bool,
 ) -> Unasked {
     let mut unasked = Unasked::default();
+    let mut answered: BTreeSet<u64> = BTreeSet::new();
     let bare = runner.which("pnpm").then(|| (None, "pnpm".to_string()));
     let versioned = versioned(home)
         .into_iter()
         .map(|(version, path)| (version.first().copied(), path));
     let plain = plain(home).into_iter().map(|path| (None, path));
-    let mut waiting: Vec<(Option<u64>, String)> =
-        bare.into_iter().chain(versioned).chain(plain).collect();
-    let mut first = true;
-    while !waiting.is_empty() && !cancelled() {
-        let mut majors: BTreeSet<u64> = BTreeSet::new();
-        let (round, later): (Vec<_>, Vec<_>) =
-            waiting
-                .into_iter()
-                .enumerate()
-                .partition(|(at, (major, _))| {
-                    if first {
-                        *at == 0
-                    } else {
-                        major.is_none_or(|major| majors.insert(major))
-                    }
-                });
-        first = false;
-        waiting = later.into_iter().map(|(_, pnpm)| pnpm).collect();
-        let answers = at_once(&round, |(_, (_, pnpm))| {
-            tool_path(runner, pnpm, STORE_PATH).map_err(|error| error.to_string())
-        });
-        for ((_, (major, pnpm)), answer) in round.into_iter().zip(answers) {
-            let path = match answer {
-                Ok(Some(path)) if path.is_absolute() => path,
-                Ok(_) => {
-                    unasked.silent.get_or_insert(pnpm);
-                    continue;
-                }
-                Err(error) => {
-                    unasked.failed.get_or_insert(error);
-                    continue;
-                }
-            };
-            if major.is_some() {
-                waiting.retain(|(other, _)| *other != major);
+    for (major, pnpm) in bare.into_iter().chain(versioned).chain(plain) {
+        if cancelled() {
+            break;
+        }
+        if major.is_some_and(|major| answered.contains(&major)) {
+            continue;
+        }
+        let path = match tool_path(runner, &pnpm, STORE_PATH) {
+            Ok(Some(path)) if path.is_absolute() => path,
+            Ok(_) => {
+                unasked.silent.get_or_insert(pnpm);
+                continue;
             }
-            if done(&pnpm, path) {
-                return unasked;
+            Err(error) => {
+                unasked.failed.get_or_insert(error.to_string());
+                continue;
             }
+        };
+        answered.extend(major);
+        if done(&pnpm, path) {
+            break;
         }
     }
     unasked
-}
-
-/// `ask` of each of `these` at the same time, answers in their order: each
-/// starts a pnpm, most of whose time is Node's start.
-fn at_once<T: Sync, A: Send>(these: &[T], ask: impl Fn(&T) -> A + Sync) -> Vec<A> {
-    let ask = &ask;
-    std::thread::scope(|scope| {
-        let running: Vec<_> = these
-            .iter()
-            .map(|one| scope.spawn(move || ask(one)))
-            .collect();
-        running
-            .into_iter()
-            .map(|thread| {
-                thread
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
-    })
 }
 
 /// Installs whose path names their version, newest first.

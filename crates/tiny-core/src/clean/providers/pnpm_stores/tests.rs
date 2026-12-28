@@ -1,8 +1,6 @@
 use super::*;
 use crate::runner::test_support::MockRunner;
-use crate::runner::{CommandError, CommandOutcome};
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::time::Duration;
 
 fn program(path: &Path) -> String {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -71,82 +69,6 @@ fn a_release_that_does_not_answer_gives_way_to_an_older_one_of_its_major() {
     let works = corepack(home.path(), "12.3.4", "pnpm-native");
     let runner = names(MockRunner::new(), &works, &v11).with_exit(&broken, STORE_PATH, 1, "");
     assert_eq!(found(&runner, home.path()), [owned(&v11, &works)]);
-}
-
-/// Answers as `inner` does: `alone` at once, any other once three are being
-/// asked.
-struct Meeting {
-    inner: MockRunner,
-    alone: String,
-    here: std::sync::Mutex<usize>,
-    more: std::sync::Condvar,
-}
-
-impl CommandRunner for Meeting {
-    fn which(&self, bin: &str) -> bool {
-        self.inner.which(bin)
-    }
-    fn run(&self, bin: &str, args: &[&str]) -> crate::runner::CommandOutput {
-        self.inner.run(bin, args)
-    }
-    fn output(
-        &self,
-        bin: &str,
-        args: &[&str],
-        timeout: Duration,
-    ) -> Result<CommandOutcome, CommandError> {
-        if bin == self.alone {
-            return self.inner.output(bin, args, timeout);
-        }
-        let mut here = self.here.lock().unwrap();
-        *here += 1;
-        self.more.notify_all();
-        let wait = Duration::from_secs(10);
-        let short = |here: &mut usize| *here < 3;
-        let (here, late) = self.more.wait_timeout_while(here, wait, short).unwrap();
-        drop(here);
-        if late.timed_out() {
-            return Err(CommandError::NotFound(format!("{bin} was asked alone")));
-        }
-        self.inner.output(bin, args, timeout)
-    }
-}
-
-/// One after another, five installs took a scan over 2 s.
-#[test]
-fn the_newest_of_each_major_are_asked_at_the_same_time() {
-    let home = tempfile::tempdir().unwrap();
-    let mut inner = MockRunner::new();
-    let mut expected = Vec::new();
-    for (major, format) in [("9", "v3"), ("10", "v10"), ("11", "v11"), ("12", "v12")] {
-        let store = store(home.path(), format);
-        corepack(home.path(), &format!("{major}.0.1"), "pnpm-native");
-        let newest = corepack(home.path(), &format!("{major}.2.0"), "pnpm-native");
-        inner = names(inner, &newest, &store);
-        expected.push(owned(&store, &newest));
-    }
-    expected.sort_by(|a, b| a.path.cmp(&b.path));
-    let meeting = |inner, alone: &str| Meeting {
-        inner,
-        alone: alone.to_string(),
-        here: std::sync::Mutex::new(0),
-        more: std::sync::Condvar::new(),
-    };
-    let first = versioned(home.path()).remove(0).1;
-    let runner = meeting(inner, &first);
-    assert_eq!(stores(&runner, home.path(), &|| false).stores, expected);
-    let asked = runner.inner.output_calls.lock().unwrap().len();
-    assert_eq!(asked, 4, "no older release of an answered major");
-
-    let pnpms = ["10.1", "11.2", "12.18"];
-    let inner = pnpms.iter().fold(MockRunner::new(), |inner, pnpm| {
-        inner.with_exit(pnpm, &["--version"], 0, &format!("{pnpm}.0"))
-    });
-    let runner = meeting(inner, "");
-    assert_eq!(
-        releases(&runner, &pnpms),
-        pnpms.map(|pnpm| Some(pnpm.to_string()))
-    );
 }
 
 #[test]
