@@ -58,7 +58,7 @@ import Foundation
         layout.move("smart-clean", to: 0, in: .clean, tiles: clean)
         try check(shown(layout, clean, .clean) == clean.map(\.id), "Smart Clean does not move")
         layout.hide(AppState.Screen.projects.rawValue)
-        try check(shown(layout, clean, .clean) == ["smart-clean"], "Projects hides, by the key it was saved under in TOOLS")
+        try check(shown(layout, clean, .clean) == ["smart-clean"], "Projects hides, by its saved key")
     }
 
     private static func aTileReordersInsideItsStrip() throws {
@@ -102,24 +102,42 @@ import Foundation
 
     private static func rowsReorderAsPairs() throws {
         var layout = BoardArrangement.standard
-        try check(layout.rowOrder == [.storageAndClean, .toolsAndApps, .systemAndAgents], "the default order (D258)")
-        try check(BoardRowID.allCases.map(\.strips) == [[.storage, .clean], [.tools, .apps], [.system, .agents]], "two strips a row (D26)")
-        try check(BoardRowID.toolsAndApps.name == "Tools and Apps", "the row's name in its arrows' help: \(BoardRowID.toolsAndApps.name)")
-        try check(!layout.canMove(.storageAndClean, by: -1) && !layout.canMove(.systemAndAgents, by: 1), "the first row cannot go up, nor the last down")
-        layout.move(.toolsAndApps, by: -1)
-        try check(layout.rowOrder == [.toolsAndApps, .storageAndClean, .systemAndAgents], "a pair moves up together")
-        layout.move(.toolsAndApps, by: -1)
-        try check(layout.rowOrder == [.toolsAndApps, .storageAndClean, .systemAndAgents], "an edge move changes nothing")
+        try check(layout.rowOrder == [.storageAndApps, .clean, .systemAndAgents], "the default order (D295)")
+        try check(BoardRowID.allCases.map(\.strips) == [[.storage, .apps], [.clean], [.system, .agents]], "CLEAN alone, the others in pairs")
+        try check(BoardRowID.storageAndApps.name == "Storage and Apps" && BoardRowID.clean.name == "Clean", "the rows' names in their arrows' help")
+        try check(!layout.canMove(.storageAndApps, by: -1) && !layout.canMove(.systemAndAgents, by: 1), "the first row cannot go up, nor the last down")
+        layout.move(.clean, by: -1)
+        try check(layout.rowOrder == [.clean, .storageAndApps, .systemAndAgents], "a row moves up whole")
+        layout.move(.clean, by: -1)
+        try check(layout.rowOrder == [.clean, .storageAndApps, .systemAndAgents], "an edge move changes nothing")
     }
 
-    /// D258: a layout saved with the four earlier rows keeps its hidden tiles and draws every new row, in the default order.
+    private static func saved(_ json: String) throws -> BoardArrangement {
+        try JSONDecoder().decode(BoardArrangement.self, from: Data(json.utf8))
+    }
+
+    /// D258, D295: a layout saved with earlier rows and strips keeps its hidden tiles and the order the person gave.
     private static func anEarlierLayoutKeepsItsTiles() throws {
-        let saved = #"{"rows":["agents","system","clean","toolsAndApps"],"order":{"system":["disk","memory","cpu"]},"hidden":["tool.docker"]}"#
-        let layout = try JSONDecoder().decode(BoardArrangement.self, from: Data(saved.utf8))
-        try check(layout.rowOrder == BoardRowID.allCases, "every row, in the default order: \(layout.rowOrder)")
-        try check(shown(layout, [tile("cpu"), tile("memory")]) == ["memory", "cpu"], "SYSTEM keeps the order of the tiles it still has")
-        try check(shown(layout, [tile("disk")], .storage) == ["disk"], "the Disk is shown in its new strip")
-        try check(layout.hidden == ["tool.docker"], "and a hidden tile stays hidden")
+        let oldest = try saved(#"{"rows":["agents","system","clean","toolsAndApps"],"order":{"system":["disk","memory","cpu"]},"hidden":["tool.docker"]}"#)
+        try check(Set(oldest.rowOrder) == Set(BoardRowID.allCases) && oldest.rowOrder.count == 3, "every row once: \(oldest.rowOrder)")
+        try check(shown(oldest, [tile("cpu"), tile("memory")]) == ["memory", "cpu"], "SYSTEM keeps the order of the tiles it still has")
+        try check(shown(oldest, [tile("disk")], .storage) == ["disk"], "the Disk is shown in its new strip")
+        try check(oldest.hidden == ["tool.docker"], "and a hidden tile stays hidden")
+
+        // 0.17.1's: a pair of strips a row, Projects in CLEAN and the other tools in TOOLS.
+        let clean = [tile("smart-clean", .wide)] + BoardLayout.toolScreens.map { tile($0.rawValue) }
+        func tools(_ layout: BoardArrangement) -> [String] { shown(layout, clean, .clean).map(BoardArrangement.key) }
+        let moved = try saved(#"{"rows":["systemAndAgents","toolsAndApps","storageAndClean"],"order":{"clean":["tool.projects"],"tools":["tool.browsers","tool.largeFiles","tool.duplicates"]},"hidden":["tool.duplicates"]}"#)
+        try check(moved.rowOrder == [.systemAndAgents, .clean, .storageAndApps], "the rows keep the person's order: \(moved.rowOrder)")
+        try check(tools(moved) == ["smart-clean", "tool.projects", "tool.browsers", "tool.largeFiles", "tool.docker"],
+                  "Smart Clean, Projects, then TOOLS' tiles as they stood, Docker in after the tile it follows: \(tools(moved))")
+        let toolsOnly = try saved(#"{"rows":[],"order":{"tools":["tool.browsers","tool.largeFiles","tool.duplicates","tool.docker"]},"hidden":[]}"#)
+        try check(tools(toolsOnly) == ["smart-clean", "tool.projects", "tool.browsers", "tool.largeFiles", "tool.duplicates", "tool.docker"],
+                  "Projects stays beside Smart Clean where it never moved: \(tools(toolsOnly))")
+        let untouched = try saved(#"{"rows":[],"order":{},"hidden":[]}"#)
+        try check(untouched == .standard, "a board never arranged is the default one")
+        let again = try JSONDecoder().decode(BoardArrangement.self, from: JSONEncoder().encode(moved))
+        try check(again == moved, "what is saved again reads back the same")
     }
 
     /// D42, D258: a row's strips stand side by side while they fit, else one under the other, centred; an empty strip takes no room.
@@ -136,7 +154,7 @@ import Foundation
     }
 
     private static func defaults() -> UserDefaults {
-        let name = "board-edit-tests-\(UUID().uuidString)"
+        let name = "tinysift-board-edit-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
         return defaults
@@ -146,7 +164,7 @@ import Foundation
         let store = defaults()
         let editor = BoardEditor(defaults: store)
         editor.begin()
-        editor.change { $0.hide("cpu"); $0.move(.toolsAndApps, by: -1) }
+        editor.change { $0.hide("cpu"); $0.move(.clean, by: -1) }
         let mine = editor.arrangement
         editor.reset()
         try check(editor.arrangement == .standard && editor.beforeReset == mine, "Reset Board acts at once and offers Undo (D57)")

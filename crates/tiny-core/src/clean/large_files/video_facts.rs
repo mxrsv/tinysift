@@ -11,7 +11,7 @@ use std::io::{BufReader, Seek};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-/// The three facts CP1 compares.
+/// The three facts a Copies row shows (CP1); they never prove a pair.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoFacts {
     pub duration_ms: u64,

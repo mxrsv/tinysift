@@ -232,7 +232,14 @@ private final class FakeLoginItem: LoginItem {
         // 130 ticks of 10 s read the disk every 60 s; a read becomes a sample when ten minutes have passed: ticks 0, 60 and 120.
         try check(on.diskRecord.samples.map(\.at) == [at(0), at(600), at(1_200)], "one sample about every ten minutes, from the existing reads")
         try check(on.diskRecord.samples.allSatisfy { $0.free == 400 && $0.total == 1_000 }, "each carries free and total")
-        try check(store.load() == on.diskRecord, "the file holds the record")
+        try check(store.load().samples == on.diskRecord.samples, "the file holds the record")
+        try check(on.diskRecord.latest?.at == at(1_260), "the reads in between are the newest reading, not a sample")
+        let written = try Data(contentsOf: store.file)
+        on.adopt(disk: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: 700))
+        await on.waitForSaves()
+        let unchanged = try Data(contentsOf: store.file) == written
+        try check(on.diskRecord.latest?.free == 700 && on.diskRecord.samples.count == 3 && unchanged,
+                  "a clean's reading is the newest one at once, with no sample and no write of its own")
         // The next run's clock continues from where the last one stopped: a clock set back would restart the record instead.
         let (after, _) = await run(regions: [.overview], ticks: 1, disk: disk, start: 1_300)
         try check(after.diskRecord.samples.count == 3, "a new run starts from the file, so history survives Quit")

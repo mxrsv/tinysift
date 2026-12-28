@@ -240,6 +240,9 @@ import TinyEngine
         await app.openSmartClean(folder: folder, fromStorage: false)?.value
         try unwrap(app.smartCleanFolder?.clean, "the folder's Smart Clean").reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
         try ended(scoped, "a folder's list, by a folder's Smart Clean")
+        // Emptied from this sheet with nothing left behind: the freed line takes the move's place.
+        scoped.trashEmptiedHere()
+        try check(BoardLargeFilesSheet.Result.of(scoped, finder: .observed("read")) == nil, "the move's line ends")
     }
 
     private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {

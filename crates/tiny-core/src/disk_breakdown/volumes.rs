@@ -176,7 +176,7 @@ pub(crate) fn startup_container() -> std::io::Result<Container> {
 
 /// The bytes the volume mounted at `mount` uses on its own, from `ATTR_VOL_SPACEUSED`.
 #[cfg(target_os = "macos")]
-fn space_used(mount: &[libc::c_char]) -> Option<u64> {
+pub(crate) fn space_used(mount: &[libc::c_char]) -> Option<u64> {
     #[repr(C, align(8))]
     struct Reply {
         length: u32,

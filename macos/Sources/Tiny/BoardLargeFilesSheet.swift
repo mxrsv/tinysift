@@ -23,6 +23,10 @@ import TinyEngine
     /// The chips (`All` with no count, each kind that has files) and the size floor's label.
     let chips: [BoardToolChip]
     let sizeLabel: String
+    /// The age filter's label; nil on a list without the wider rules.
+    let ageLabel: String?
+    /// What the end of the list opens; nil on a list without the wider rules.
+    let leftOut: LargeFilesLeftOut?
     /// The footer: the selection's words (no size), the button's name with its size, and why it waits.
     let footerWords: String
     let moveTitle: String
@@ -38,8 +42,7 @@ import TinyEngine
         let picked = files.pickedFiles
         let line = files.pickLine
         // The card counts what the figure counts: a pick the size floor hides is in the footer's words, not in the bar.
-        let size = LargeFilesFilter(kind: nil, minBytes: files.filter.minBytes)
-        let counted = files.found.filter { !$0.isElsewhere && size.passesSize($0) }
+        let counted = files.found.filter { !$0.isElsewhere && files.filter.passesLimits($0) }
         let pickedCounted = counted.filter { files.isPicked($0.id) }
         let whole = summary.total.bytes
         let share = whole == 0 ? 0 : min(Double(LargeFilesFigure(files: pickedCounted).bytes) / Double(whole), 1)
@@ -47,9 +50,10 @@ import TinyEngine
         let legend = picked.isEmpty ? Self.nothingSelected : "\(LargeFilesFigure(files: picked).text) selected"
         let scope = folder ?? LookLargeFilesHubModel.homeScope
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
-        // (`scanBlocked`), which the Scan button names the same way (`scanHeldReason`).
-        let waiting = files.phase == .found && !files.isBusy && files.scanBlocked && files.moveBlockedReason == nil
-        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." } ?? (waiting ? files.scanHeldReason ?? Self.waitForOperation : nil)
+        // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
+        let waiting = files.phase == .found && !files.isBusy && files.writeBlocked && files.moveBlockedReason == nil
+        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." }
+            ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.writeHeldReason ?? Self.waitForOperation : nil)
         let words: String
         // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
         if let held {
@@ -64,13 +68,20 @@ import TinyEngine
         return BoardLargeFilesSheet(
             caption: [scope, age(files, now: now, saved: folder == nil ? saved : nil)].joined(separator: " · "), figureLead: parts.lead,
             figure: parts.number + "\u{00A0}" + parts.unit + parts.trail, counts: "in \(summary.files) \(summary.files == 1 ? "file" : "files")", legend: legend,
-            share: share, chips: chips(files), sizeLabel: files.filter.floorLabel, footerWords: words,
+            share: share, chips: chips(files), sizeLabel: files.filter.floorLabel, ageLabel: files.listedWider ? files.filter.age.label : nil,
+            leftOut: files.listedWider ? LargeFilesLeftOut(unchecked: files.uncheckedProjects) : nil, footerWords: words,
             moveTitle: picked.isEmpty ? "Move to Trash…" : "Move \(LargeFilesFigure(files: picked).text) to Trash…",
             moveHeld: held, hiddenPicks: line.hidden, selectedCount: picked.count)
     }
 
     /// A group lists ten files before `Show N more` (D108), not the page's five.
     static let sectionLimit = 10
+    /// The line beside Other large files' title: the size it starts at, and without the wider rules its age.
+    static func otherLargeNote(_ files: LargeFilesState) -> String {
+        let floor = "\(LargeFilesFigure(bytes: files.filter.minBytes, isExact: true).text) or more"
+        return files.listedWider ? floor : "\(floor), \(LargeFilesGroup.otherLarge.detail)"
+    }
+
     static let nothingSelected = "Nothing selected"
     static let waitForOperation = "Wait for the current task to finish."
 
@@ -100,7 +111,8 @@ import TinyEngine
         for kind in LargeFilesLens.allCases {
             let count = filter.count(of: kind, in: all)
             guard count > 0 || filter.kind == kind else { continue }
-            let note = kind == .virtualMachine && LargeFilesFilter.machinesListedOnly(all, minBytes: filter.minBytes) ? LargeFilesLens.listedOnlyNote : nil
+            let listedOnly = kind == .virtualMachine && LargeFilesFilter.machinesListedOnly(all, minBytes: filter.minBytes)
+            let note = !listedOnly ? nil : files.listedWider ? filter.machinesNote(all) : LargeFilesLens.listedOnlyNote
             chips.append(BoardToolChip(id: kind.rawValue, title: kind.name, count: count, note: note, selected: filter.kind == kind,
                                        spoken: [kind.fullName, "\(count)", note].compactMap { $0 }.joined(separator: ", ")))
         }
@@ -122,7 +134,8 @@ import TinyEngine
         /// Undo's own help, which was the notice's second line (`Undo restores the last move only`).
         let undoHelp: String?
         let actions: [Action]
-        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped.
+        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped, nor while a stopped scan
+        /// that ends in core holds Undo back.
         let dismissable: Bool
 
         @MainActor static func of(_ files: LargeFilesState, finder: PermissionObservation) -> Result? {
@@ -145,7 +158,7 @@ import TinyEngine
             let details = [undoLine ? nil : toast.detail, files.canUndo ? BoardBrowsersSheet.scanEndsUndo : nil].compactMap { $0 }
             return Result(mark: mark, title: toast.title, detail: details.isEmpty ? nil : details.joined(separator: "\n"),
                           undoHelp: files.canUndo ? LargeFilesToast.undoLine : nil, actions: actions,
-                          dismissable: !actions.contains(.undo))
+                          dismissable: !actions.contains(.undo) && !files.isEndingScan)
         }
     }
 }

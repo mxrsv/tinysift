@@ -66,6 +66,10 @@ They are renders of fixture data; label them as renders, never as the running ap
 [`scenes.sh`](../../scripts/scenes.sh), or [`check-scene-list.py`](../../scripts/check-scene-list.py) (`--quick`) fails: an unlisted
 scene is never rendered, checked or uploaded.
 
+A `UserDefaults` suite opened by a check or a scene is named `tinysift-…` (`tinysift-snapshot-…` in a scene): macOS keeps an empty file
+in `~/Library/Preferences` for each, and [`sweep-test-preferences.sh`](../../scripts/sweep-test-preferences.sh) removes the ones
+made since its mark, by that name. The mark lasts until the Mac restarts. CI fails when a run leaves one. Older files are not touched.
+
 #### What a branch run reuses
 
 A run on `main` builds and reads everything from scratch, because a release relies on it. A branch run saves the work its change
@@ -138,7 +142,7 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
   bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
 - It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet, menu bar
-  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's summary, build output in Smart Clean; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
+  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's summary, build output in Smart Clean, the Smart Clean sheet's list while it scans, the blue of a tool's tile by the size it found; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
 - It is signed with the local development identity like a dev build, not notarized, and never published.

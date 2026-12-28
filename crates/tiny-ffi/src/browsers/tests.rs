@@ -737,3 +737,33 @@ fn an_unusable_undo_store_is_a_privacy_issue_not_a_failed_call() {
         .unwrap();
     assert!(stored.privacy.cookies_to_remove.is_empty());
 }
+
+/// Chrome's model is measured in its data root and in a profile, and never
+/// added to a profile's space, which is what Clean takes.
+#[test]
+fn chromes_ai_model_is_measured_apart_from_the_profiles_space() {
+    let home = Home::new();
+    let default = chrome(home.path());
+    let root = home.path().join(CHROME);
+    let session = TinySession::new();
+    let before = scan(&session, home.path());
+    assert_eq!(browser(&before, FfiBrowserKind::Chrome).ai_model_bytes, 0);
+
+    for dir in [root, default] {
+        write(
+            &dir.join("OptGuideOnDeviceModel/2025.8.8.1141/weights.bin"),
+            &"w".repeat(8192),
+        );
+    }
+    let after = scan(&session, home.path());
+    let chrome = browser(&after, FfiBrowserKind::Chrome);
+    assert!(chrome.ai_model_bytes >= 16384, "{}", chrome.ai_model_bytes);
+    let spaces = |report: &FfiBrowsersReport| -> Vec<FfiProfileSpace> {
+        browser(report, FfiBrowserKind::Chrome)
+            .profiles
+            .iter()
+            .map(|profile| profile.space.clone())
+            .collect()
+    };
+    assert_eq!(spaces(&after), spaces(&before));
+}

@@ -62,42 +62,32 @@ pub struct LiveBundles<'r> {
 
 impl RunningBundles for LiveBundles<'_> {
     fn bundle_ids(&self) -> Result<Vec<String>, String> {
-        let bundles = running_app_bundles();
-        let mut ids = Vec::new();
-        for bundle in bundles {
-            if let Some(id) = self.bundle_id(&bundle)? {
-                ids.push(id);
-            }
-        }
-        Ok(ids)
+        Ok(self.apps()?.into_iter().map(|(id, _)| id).collect())
     }
 }
 
-/// Outermost `.app` bundles of every readable running process. On macOS, uses
-/// `proc_listallpids` + `proc_pidpath` directly so it never copies `KERN_PROCARGS2`
-/// argv/env blocks for ~700 processes.
+impl LiveBundles<'_> {
+    /// The bundle id of each app that runs, with its bundle.
+    pub(crate) fn apps(&self) -> Result<Vec<(String, PathBuf)>, String> {
+        let mut apps = Vec::new();
+        for bundle in running_app_bundles() {
+            if let Some(id) = self.bundle_id(&bundle)? {
+                apps.push((id, bundle));
+            }
+        }
+        Ok(apps)
+    }
+}
+
+/// Outermost `.app` bundles of every readable running process. On macOS the
+/// program files alone say so, without copying `KERN_PROCARGS2` argv/env
+/// blocks for ~700 processes.
 #[cfg(target_os = "macos")]
 fn running_app_bundles() -> BTreeSet<PathBuf> {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-
-    let mut bundles = BTreeSet::new();
-    let mut buf = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    for pid in crate::processes::working_dir::all_pids() {
-        let Ok(pid_i32) = libc::c_int::try_from(pid) else {
-            continue;
-        };
-        // SAFETY: `buf` has size `PROC_PIDPATHINFO_MAXSIZE` as required by `proc_pidpath`.
-        let len = unsafe { libc::proc_pidpath(pid_i32, buf.as_mut_ptr().cast(), buf.len() as u32) };
-        if len <= 0 {
-            continue;
-        }
-        let path = Path::new(OsStr::from_bytes(&buf[..len as usize]));
-        if let Some(bundle) = outermost_app(path) {
-            bundles.insert(bundle);
-        }
-    }
-    bundles
+    crate::processes::working_dir::all_program_files()
+        .iter()
+        .filter_map(|file| outermost_app(file))
+        .collect()
 }
 
 #[cfg(not(target_os = "macos"))]

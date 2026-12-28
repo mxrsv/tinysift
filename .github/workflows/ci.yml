@@ -207,6 +207,8 @@ jobs:
       # macos-app draws from a debug build here, so the release build and its packaged app check run in this job, after the quick checks.
       - if: needs.changes.outputs.config == 'debug' && !inputs.quick
         run: scripts/test-native.sh --packaged-only --no-scenes
+      # A fresh runner: any settings file the checks left was not swept.
+      - run: scripts/sweep-test-preferences.sh --check
 
   # Only in a quick run without a Rust input: compiles the whole app beside the logic checks, which link TinyEngine alone, so neither waits for the other.
   # The account runs at most five macOS jobs at once, so the second runner is taken only where it is the only extra one: with a Rust
@@ -299,6 +301,7 @@ jobs:
           # between release runs too (permissions-fda*, menu-bar-toasts, three board sheets). Main always builds for release.
           TINY_BUILD_CONFIG: ${{ needs.changes.outputs.config }}
           TINY_SCENE_TEXT_CACHE: target/scene-text
+      - run: scripts/sweep-test-preferences.sh --check
       - if: always() && hashFiles('target/scene-text/*.txt') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

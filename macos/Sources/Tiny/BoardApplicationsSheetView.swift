@@ -24,6 +24,14 @@ struct BoardApplicationsSheetView: View {
     var trailBack: (Int) -> Void = { _ in }
     /// Opens the Full Disk Access guide for the Leftovers list; nil where it has nothing to do.
     var reviewAccess: (() -> Void)?
+    var emptyTrash: () -> Void = {}
+    /// Why Empty Trash cannot start now.
+    var emptyTrashHeld: String?
+    var openAutomation: () -> Void = {}
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
+    /// The job the Leftovers scan waits for (`AppState.leftoversHold`).
+    var leftoversHold: BoardHold?
     /// A scene's row drawn as under the pointer (a bundle path); the running app never sets it.
     var pointed: String?
 
@@ -48,6 +56,7 @@ struct BoardApplicationsSheetView: View {
                             offersScan: false, scanAgain: {}, stop: {}, close: close, trail: trail, trailBack: trailBack) {
                 LookMenuButton(items: menu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             }
+            if let freed { freed }
             if let line = sheet.line { resultLine(line) }
             segments
             content(rows)
@@ -66,9 +75,11 @@ struct BoardApplicationsSheetView: View {
             BoardToolHeader(title: BoardApplicationsSheet.title, caption: LeftoversCopy.caption, scanning: leftovers.isScanning,
                             scanHeld: leftovers.scanHeld, scanAgain: { leftovers.scan() }, stop: { leftovers.stop() }, close: close,
                             trail: trail, trailBack: trailBack) { EmptyView() }
+            if let freed { freed }
             if let line = sheet.line { resultLine(line) }
             segments
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
+                .boardHold(leftoversHold)
         }
     }
 
@@ -106,6 +117,13 @@ struct BoardApplicationsSheetView: View {
         case .done?: actions = [.init(title: "Done", run: { _ = sheet.finishRun() })]
         case .showDetails?:
             actions = [.init(title: "Show Details", help: "Every item of this run and what happened to it", run: { sheet.showDetails() })]
+        }
+        switch line.trash {
+        case nil: break
+        case .empty?:
+            actions.append(.init(title: BoardResult.emptyTrash, enabled: emptyTrashHeld == nil,
+                                 help: emptyTrashHeld ?? LargeFilesCopy.emptyTrashHelp, run: emptyTrash))
+        case .openAutomation?: actions.append(.init(title: PermissionCopy.openAutomationSettings, run: openAutomation))
         }
         return BoardToolResult(mark: line.mark, title: line.updated.map(CaskCopy.updatedSpoken) ?? line.title, detail: line.detail, actions: actions,
                                dismiss: line.dismiss.map { what in { sheet.dismiss(what) } })
@@ -278,14 +296,16 @@ private struct BoardApplicationsRow: View {
 
     var body: some View {
         let caption = BoardApplicationsSheet.caption(of: row, active: active)
-        // A blocked row keeps its caption line, so the name does not move when the reason appears; the others are centred.
+        // A blocked row keeps room for its reason under the name and as much above it, so the name stands on the row's middle as every
+        // other row's does and does not move when the reason appears.
         let reserves = row.app.blockedReason != nil
         HStack(spacing: Theme.Space.s3) {
             HStack(spacing: Theme.Space.s3) {
                 ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
                     .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if reserves { reasonLine(nil).hidden() }
                     BoardApplicationsColumns {
                         HStack(spacing: Theme.Space.s2) {
                             Text(verbatim: row.app.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
@@ -302,10 +322,7 @@ private struct BoardApplicationsRow: View {
                     } size: {
                         size
                     }
-                    if reserves {
-                        Text(verbatim: caption ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                            .lineLimit(1).mayCutOff()
-                    }
+                    if reserves { reasonLine(caption) }
                 }
             }
             .contentShape(Rectangle())
@@ -323,6 +340,10 @@ private struct BoardApplicationsRow: View {
         .background(hovering || pointed ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
+    }
+
+    private func reasonLine(_ reason: String?) -> some View {
+        Text(verbatim: reason ?? " ").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
     }
 
     private var spoken: String {
@@ -489,15 +510,29 @@ struct BoardApplicationsSheetHost: View {
                                            stopMeasurement: { state.breakdown.cancel() }, close: close,
                                            trail: state.boardCrumb(now: context.date), trailBack: { state.boardBack(steps: $0) },
                                            reviewAccess: UnreadAccess(state.permissions.observation(.fullDiskAccess)).offersReview
-                                               ? { state.permissions.showGuide(.fullDiskAccess) } : nil)
+                                               ? { state.permissions.showGuide(.fullDiskAccess) } : nil,
+                                           emptyTrash: {
+                                               state.emptyTrashAfterLargeFilesMove(on: .applications,
+                                                                                   refused: { uninstall.noteEmptyTrashRefused() }) {
+                                                   uninstall.trashEmptiedHere()
+                                               }
+                                           },
+                                           emptyTrashHeld: state.emptyTrashHeld,
+                                           openAutomation: { _ = state.permissions.openSystemSettings(.finderAutomation) },
+                                           freed: state.trashFreedLine(on: .applications),
+                                           leftoversHold: state.leftoversHold)
             }
         }
+        .scanEndsTrashFreed(state, scanning: state.leftovers.isScanning)
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
         .task { cask.loadOutdatedIfNeeded() }
+        // The Finder probe runs when a result with Empty Trash appears, so a switched-off Finder shows before it is pressed.
+        .task(id: uninstall.payoff?.id) { if uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
         // `initial`: a run that finished while no sheet drew it ends in the list and its result line (D97).
         .onChange(of: uninstall.phase, initial: true) { _, phase in if phase == .finished { uninstall.close() } }
         .onChange(of: sheet.wait == nil) { _, free in if free { sheet.waitPressed = false } }
         .onAppear {
+            sheet.finder = { state.permissions.observation(.finderAutomation) }
             sheet.isShown = { state.boardSheet?.kind == .applications }
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }

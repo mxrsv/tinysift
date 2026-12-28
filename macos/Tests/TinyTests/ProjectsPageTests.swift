@@ -363,5 +363,15 @@ import TinyEngine
         try check(ProjectsModel.age(days: 200) == "7 months ago" && ProjectsModel.age(days: 400) == "1 year ago", "months and a year")
         try check(ProjectsModel.abbreviate("/Users/alice/Code/x", home: "/Users/alice") == "~/Code/x", "the home folder is a tilde")
         try check(ProjectsModel.initialTicks([]) .isEmpty, "nothing found ticks nothing")
+        var hard = project("game", daysAgo: 200, sleeping: true, outputs: [("hard", "Library", 900), ("easy", "node_modules", 100)])
+        hard.outputs[0].unticked = .hardToRestore
+        try check(ProjectsModel.initialTicks([hard]) == ["easy"], "a folder core never ticks stays unticked in a sleeping project")
+        var folders = ProjectsModel.folders(hard, ticked: ["easy"])
+        try check(folders.map(\.note) == ["Slow or hard to get back", "comes back with npm install"] && folders.map(\.leftToYou) == [true, false],
+                  "it says why instead of how it comes back: \(folders.map(\.note))")
+        hard.outputs[0].inUseBy = "Unity"
+        folders = ProjectsModel.folders(hard, ticked: [])
+        try check(folders[0].note == "In use by Unity" && !folders[0].leftToYou, "a running process is the nearer reason: \(folders[0].note)")
+        try check(Set([FfiUntickedReason.editedInside, .hardToRestore, .jobMayNeedIt].map(ProjectsModel.whyUnticked)).count == 3, "each reason has its own words")
     }
 }

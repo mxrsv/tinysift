@@ -39,6 +39,7 @@ pub struct OwnedItem {
 /// The app that owns an item, as far as the scan can name it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
+    /// Empty when no app is known.
     pub app_name: String,
     /// The `.app` to look for in the Applications folders, without `.app`.
     pub app_file: Option<String>,
@@ -156,6 +157,57 @@ const FINDER: StaticOwner = StaticOwner {
     bundle_id: Some("com.apple.finder"),
     process_name: None,
 };
+
+const PHOTOS: StaticOwner = StaticOwner {
+    app_name: "Photos",
+    app_file: None,
+    app_path: Some("/System/Applications/Photos.app"),
+    bundle_id: Some("com.apple.Photos"),
+    process_name: Some("Photos"),
+};
+const MUSIC: StaticOwner = StaticOwner {
+    app_name: "Music",
+    app_file: None,
+    app_path: Some("/System/Applications/Music.app"),
+    bundle_id: Some("com.apple.Music"),
+    process_name: Some("Music"),
+};
+const TV: StaticOwner = StaticOwner {
+    app_name: "TV",
+    app_file: None,
+    app_path: Some("/System/Applications/TV.app"),
+    bundle_id: Some("com.apple.TV"),
+    process_name: Some("TV"),
+};
+const FINAL_CUT: StaticOwner = StaticOwner {
+    app_name: "Final Cut Pro",
+    app_file: Some("Final Cut Pro"),
+    app_path: None,
+    bundle_id: Some("com.apple.FinalCut"),
+    process_name: Some("Final Cut Pro"),
+};
+const IMOVIE: StaticOwner = StaticOwner {
+    app_name: "iMovie",
+    app_file: Some("iMovie"),
+    app_path: None,
+    bundle_id: Some("com.apple.iMovieApp"),
+    process_name: Some("iMovie"),
+};
+
+/// Library bundles a media app keeps wherever the user put them (LW4).
+const MEDIA_LIBRARIES: &[(&str, StaticOwner, Lens)] = &[
+    ("photoslibrary", PHOTOS, Lens::Other),
+    ("musiclibrary", MUSIC, Lens::Audio),
+    ("tvlibrary", TV, Lens::Video),
+    ("fcpbundle", FINAL_CUT, Lens::Video),
+    ("imovielibrary", IMOVIE, Lens::Video),
+];
+
+/// Home-relative folders that are a media app's whole library.
+const MEDIA_FOLDERS: &[(&str, StaticOwner, Lens)] = &[
+    ("Music/Music", MUSIC, Lens::Audio),
+    ("Movies/TV", TV, Lens::Video),
+];
 
 const VM_ACT: &str = "Remove it in {app}, not here";
 
@@ -310,6 +362,59 @@ pub fn owner_of_folder(path: &Path) -> Option<OwnedItem> {
             "{} · a {app} {}",
             format.act.replace("{app}", app),
             format.noun
+        ),
+    })
+}
+
+/// The library of a media app (LW4), known by its extension or, for Music and
+/// TV, by the folder in the home the app keeps it in. Listed only: moving it
+/// would leave the app without its library.
+pub(super) fn media_library(path: &Path, home: &Path) -> Option<OwnedItem> {
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_lowercase);
+    let by_extension = MEDIA_LIBRARIES
+        .iter()
+        .find(|(known, ..)| extension.as_deref() == Some(*known));
+    let (_, app, lens) = by_extension.or_else(|| {
+        let inside = path.strip_prefix(home).ok()?;
+        MEDIA_FOLDERS
+            .iter()
+            .find(|(folder, ..)| inside == Path::new(folder))
+    })?;
+    let label = path.file_stem()?.to_string_lossy().into_owned();
+    let name = app.app_name;
+    Some(OwnedItem {
+        path: path.to_path_buf(),
+        name: format!("{label} · {name} library"),
+        kind: "Media library",
+        lens: *lens,
+        owner: app.owner(),
+        reason: format!(
+            "Remove what you do not need in {name}, not here · {name} keeps its files in it"
+        ),
+    })
+}
+
+/// A package of a kind this page does not know: listed, never moved from
+/// here, since it may be the library of an app that is using it.
+pub(super) fn unknown_package(path: &Path) -> Option<OwnedItem> {
+    let extension = path.extension()?.to_str()?.to_uppercase();
+    Some(OwnedItem {
+        path: path.to_path_buf(),
+        name: path.file_name()?.to_string_lossy().into_owned(),
+        kind: "Package",
+        lens: Lens::Other,
+        owner: Owner {
+            app_name: String::new(),
+            app_file: None,
+            app_path: None,
+            bundle_id: None,
+            process_name: None,
+        },
+        reason: format!(
+            "Remove it in the app that made it, not here · {extension} package, which may be an app's library"
         ),
     })
 }

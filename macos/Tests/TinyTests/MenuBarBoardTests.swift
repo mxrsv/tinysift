@@ -74,7 +74,7 @@ import TinyEngine
     private static func figuresAreTheBoardTiles() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(freeGB: 158.2), sampling: true, awaitsDisk: true)
         let model = board()
-        try check(model.rows.count == 3 && model.rows.allSatisfy { $0.reduce(0) { $0 + $1.width.rawValue } <= MenuBarBoard.rowUnits },
+        try check(model.rows.count == 3 && model.rows.allSatisfy { BoardLayout.stripWidth($0.map(\.width)) <= BoardLayout.stripWidth([.four]) },
                   "three rows, each within a 4x tile: \(model.rows.map { $0.map(\.width) })")
         let row = model.rows[1]
         try check(row.map(\.id) == ["cpu", "memory", "disk"] && row.map(\.width) == [.one, .one, .two], "CPU 1x, Memory 1x, disk 2x")
@@ -116,6 +116,11 @@ import TinyEngine
                                   availableBytes: 9_000_000_000, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
         let kept = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-2 * 86_400))
         let ready = BoardClean(phase: .results, cards: [card], lastScan: kept, pills: [:], cleanable: true, now: now)
+        let freed = BoardClean(phase: .results, cards: [card], lastScan: kept, pills: [:], cleanable: true,
+                               freed: BoardFreed(bytes: 13_700_000_000, mark: .exact), now: now)
+        let after = board(clean: freed).rows[0][0]
+        try check(after.figure == freed.smart.figure && after.caption == freed.smart.caption && after.emphasis == .none,
+                  "after a Clean it says what is left, not the scan's age, with its own arrow (D272): \(after)")
         try check(board(clean: ready).rows[0][0].caption == "scanned 2 days ago", "a result keeps its age here (D260): \(board(clean: ready).rows[0][0])")
     }
 

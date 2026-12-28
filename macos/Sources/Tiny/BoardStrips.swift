@@ -5,8 +5,8 @@ import Foundation
 // derivation the window does. Every figure is one the code already produces, in its unit; no figure yet is a state, never a number.
 //
 // Public API
-//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean 2x: the found total, its bar and its arrow
-//   BoardTools(...)                                  Large files, Duplicates, Docker, Browsers, and CLEAN's Projects: each its own scan
+//   BoardClean(phase:cards:lastScan:pills:now:)      Smart Clean, 240 pt: the found total, its bar and its arrow
+//   BoardTools(...)                                  Projects, Large Files, Duplicates, Docker, Browsers: CLEAN's tiles with a scan of their own
 //   BoardApps(installed:updates:loginItemsOn:)       Applications 2x, Login Items 1x
 //   BoardAgents(limits:sessions:)                    each tool account's limit 2x, then the sessions as one tile
 //   BoardChip.diskFull(...)                          the chip's words while the `diskFull` alert would fire (D45)
@@ -17,8 +17,8 @@ enum BoardTarget: Equatable, Sendable {
     /// Smart Clean's Review sheet, at its top (D30).
     case smartClean
     /// Smart Clean's scan, from a tile that says `Scan this Mac` (never scanned, or a result older than 7 days): what it says is what
-    /// it does. It scans in place on the board; while the first scan's Full Disk Access question stands, the tile's popover asks it first
-    /// (D32).
+    /// it does. It opens the Smart Clean sheet and scans there; while the first scan's Full Disk Access question stands, the sheet asks it
+    /// first.
     case smartCleanScan
     /// Stops Smart Clean's running scan, from its tile's Stop (D34, the scanning draft). Read-only: stopping changes nothing.
     case smartCleanStop
@@ -28,28 +28,28 @@ enum BoardTarget: Equatable, Sendable {
     case popover(BoardPopoverKind)
     /// The disk's sheet (D31): the Disk tile and the disk chip.
     case diskSheet
+    /// The Trash tile's Empty Trash: its confirmation first (D275).
+    case emptyTrash
+    /// The Full Disk Access guide, from a Trash tile macOS refuses (D274).
+    case trashAccess
     /// A failed or unavailable tile's reason popover, under the tile (D150, D151; `AppState.boardReason(for:)`): never D68's toast.
     case reason
 }
 
 // MARK: CLEAN
 
-/// Smart Clean's 2x tile in the CLEAN strip (D258), where Projects stands before it: the found total, one green bar of its groups and the
+/// Smart Clean's tile, first in the CLEAN strip (D273, D295): the found total, one green bar of its groups and the
 /// arrow to its Review, which lists every group.
 struct BoardClean: Equatable {
-    let smart: BoardTileContent
+    var smart: BoardTileContent
     /// The sum of every found group: Smart Clean's value.
     let foundBytes: UInt64?
     /// How old the scan is (`scanned 2 days ago`); nil with no scan kept.
     let age: String?
 
-    /// The found figure without the tile's word after it (`39.92 GB`, `up to 13.6 MB`), for a line that says `found` itself; nil while the
-    /// tile shows no total to clean.
-    var foundAmount: String? {
-        guard smart.valueTone == .cleanable, case .value(let figure) = smart.state else { return nil }
-        let word = " \(Self.found)"
-        return figure.hasSuffix(word) ? String(figure.dropLast(word.count)) : figure
-    }
+    /// The found figure without the tile's word after it (`39.92 GB`, `up to 13.6 MB`), for a line that says `found` itself; nil while there
+    /// is no total to clean. After a Clean it is what is left, whatever the tile leads with (D272).
+    private(set) var foundAmount: String?
 
     static let label = "Clean"
     /// The groups with a part of their own in the green bar; the rest share one.
@@ -87,11 +87,15 @@ struct BoardClean: Equatable {
     /// `SmartCleanStatus.isWaiting`: Scan was pressed while another scan or a clean ran, and starts when it ends (SN6). `cleaning` is
     /// Smart Clean's own Clean while it runs (D78): it wins over every other state. `cleanable` is this session's results
     /// (`SmartCleanMode.results`), which its Review can clean: the caption then says `Review and clean` (B13, D260).
+    /// `heldTicks`: a scheduled scan ticked nothing yet and holds what opening the Review will tick (`CleanState.holdsUnshownStart`).
+    /// `locked`: these results cannot be cleaned as they stand (`CleanState.locksCleanTile`), so the tile does not stand out.
+    /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
+    /// `list` is the running scan's groups (`SmartCleanScanList.of`): what they hold so far is a first scan's figure.
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
-         now: Date) {
+         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
-        var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .two,
+        var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: .wide,
                                      state: .neverScanned, target: .smartClean)
         smart.graphic = .go
         smart.barLane = true
@@ -112,6 +116,7 @@ struct BoardClean: Equatable {
             // The scanning draft: the arrow becomes Stop, the caption names the place and the count, a white bar fills (D34).
             smart.graphic = .stop
             smart.target = .smartCleanStop
+            if SmartCleanScanListSwitch.isOn { smart.faceTarget = .smartClean }
             smart.caption = Self.scanningCaption(scan)
             smart.middleCaption = Self.scanningPlace(scan)
             smart.shortCaption = Self.scanningCaption(scan, place: false)
@@ -124,7 +129,9 @@ struct BoardClean: Equatable {
                 self.smart = smart
                 foundBytes = total
             } else {
-                smart.state = .scanning
+                smart.state = list?.figure.map { .rescanning($0) } ?? .scanning
+                smart.soFar = list?.figure != nil
+                smart.spokenFigure = list?.figure.map(CleanSizeMark.spoken(written:))
                 self.smart = smart
                 foundBytes = nil
             }
@@ -160,6 +167,31 @@ struct BoardClean: Equatable {
         let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
         let total = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         foundBytes = total
+        let amount = CleanFigure.amount(total, mark: Self.mark(groups))
+        if total > 0 { foundAmount = amount }
+        if let freed, freed.bytes == 0 {
+            // D276: a Clean that only moved things to the Trash freed nothing yet, so its figure is never green.
+            smart.state = .value("\(CleanFigure.amount(freed.moved, mark: .exact)) \(Self.moved)")
+            smart.emphasis = .done
+            smart.caption = Self.toTheTrash
+            self.smart = smart
+            return
+        }
+        if let freed {
+            // D272: after a Clean the tile leads with what it freed, then what is left, so the rest never reads as a Clean that failed.
+            smart.state = .value("\(CleanFigure.amount(freed.bytes, mark: freed.mark)) \(BoardResult.freedWord)")
+            smart.valueTone = .cleanable
+            smart.emphasis = .done
+            smart.caption = total > 0 ? "\(amount) \(Self.leftToReview)" : Self.nothingLeft
+            smart.shortCaption = total > 0 ? "\(amount) \(Self.left)" : nil
+            // D276: what it moved still takes space, which matters before what is left.
+            if freed.moved > 0 {
+                smart.caption = "\(CleanFigure.amount(freed.moved, mark: .exact)) \(Self.inTheTrash)"
+                smart.shortCaption = nil
+            }
+            self.smart = smart
+            return
+        }
         guard total > 0 else {
             // D37: Smart Clean alone, "Nothing to clean".
             smart.state = .value(Self.nothing)
@@ -168,28 +200,28 @@ struct BoardClean: Equatable {
             return
         }
         // P2 Tidy (owner, 2026-12-21, D250): `found` follows the figure as the Startup disk's `free` does, the caption keeps the age.
-        smart.state = .value("\(CleanFigure.amount(total, mark: Self.mark(groups))) \(Self.found)")
+        smart.state = .value("\(amount) \(Self.found)")
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
-        // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it at 2x. A scan kept
+        // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
+            // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
+            if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
         self.smart = smart
     }
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
 
-    /// Every group's place in the catalogue. The cards the Projects page takes out leave the order of the rest as it is.
-    private static let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
-                                          uniquingKeysWith: { first, _ in first })
-
     /// Largest first; ties keep the catalogue's order (the spec's "CLEAN adds up"). Empty groups drop. Projects in use come last
-    /// whatever is ticked of them (`SmartCleanCard.isInUse`).
+    /// whatever is ticked of them (`SmartCleanCard.isInUse`). The cards the Projects page takes out leave the order of the rest as it is.
     static func ordered(_ groups: [Group]) -> [Group] {
+        let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
         let last = SmartCleanBuildOutputSwitch.isOn ? CleanCatalog.recentProjectsID : nil
         return groups.filter { $0.bytes > 0 }.sorted {
             if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }
@@ -224,7 +256,8 @@ struct BoardClean: Equatable {
         return (["Scanning", place ? scan.place : nil, scan.count].compactMap { $0 }).joined(separator: " · ")
     }
 
-    /// `Xcode · 21 of 54`: the place and the count without their words, for the 2x tile, whose Stop and bar already say it scans.
+    /// `Xcode · 21 of 54`: the place and the count without their words, where the full line does not fit the tile, whose Stop and bar already
+    /// say it scans.
     static func scanningPlace(_ scan: SmartCleanScanLine?) -> String? {
         guard let scan, let place = scan.place else { return nil }
         return "\(place) · \(scan.completed) of \(scan.total)"
@@ -233,7 +266,19 @@ struct BoardClean: Equatable {
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"
+    /// The caption after a Clean (D272): what its scan still lists.
+    static let leftToReview = "left to review"
+    static let left = "left"
+    static let nothingLeft = "Nothing left to clean"
+    /// After a Clean that moved things to the Trash (D276).
+    static let moved = "moved"
+    static let toTheTrash = "to the Trash"
+    static let inTheTrash = "in the Trash"
     static let smartCleanID = "smart-clean"
+
+    /// CLEAN's strip (D295): Smart Clean, then every tool with a scan of its own.
+    static func strip(smart: BoardTileContent, tools: [BoardTileContent]) -> [BoardTileContent] { [smart] + tools }
+
     /// Smart Clean's caption once this session's scan found something (B13, D260): 0.16.4's Overview button.
     static let reviewAndClean = "Review and clean"
     /// A press that waits behind another scan or a clean (SN6; the scanning draft's "Waiting").
@@ -241,18 +286,13 @@ struct BoardClean: Equatable {
     static let scanThisMac = CleanStageCopy.idleTitle
 }
 
-// MARK: TOOLS
+// MARK: CLEAN's tools
 
-/// The features with a scan of their own (D13), each with its own page; none is in Smart Clean's total. Projects stands in the CLEAN strip,
-/// beside Smart Clean (D258); the others are the TOOLS strip. A tile is listed only where its page is (`NavigationSections.listed`). Figures
-/// are each page's found total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
+/// The features with a scan of their own (D13), each with its own page; none is in Smart Clean's total. They stand in the CLEAN
+/// strip after Smart Clean (D295). A tile is listed only where its page is (`NavigationSections.listed`). Figures are each page's found
+/// total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
 struct BoardTools: Equatable {
-    /// The TOOLS strip's.
-    let tiles: [BoardTileContent]
-    /// CLEAN's Projects tile; nil where its page is not listed.
-    let projects: BoardTileContent?
-
-    static let label = "Tools"
+    var tiles: [BoardTileContent]
 
     /// One scan-backed page's standing: its live phase, the total kept with its finish time, and while it scans the entries its scan has
     /// checked so far (Large Files, Duplicates; nil for a scan that reports no count, or before its first).
@@ -273,13 +313,16 @@ struct BoardTools: Equatable {
     /// `dockerApp` is the bundle id of the app whose icon stands on Docker's tile (D12); nil draws the page's symbol.
     init(listed: [AppState.Screen], found: [AppState.Screen: Found], docker: Docker?, dockerApp: String? = nil, largeFilesFloor: String, now: Date) {
         var tiles: [BoardTileContent] = []
+        /// What each tile's figure stands for, by tile (D292).
+        var sizes: [String: UInt64] = [:]
         for screen in BoardLayout.toolScreens where listed.contains(screen) {
             if screen == .docker {
                 if let docker { tiles.append(Self.docker(docker, app: dockerApp)) }
+                if case .found(let bytes, _)? = docker { sizes[screen.rawValue] = bytes }
                 continue
             }
             var tile = BoardTileContent(id: screen.rawValue, label: screen.title, glyph: .symbol(screen.icon),
-                                        width: BoardLayout.toolWidth(for: screen), state: .neverScanned, target: .screen(screen))
+                                        width: BoardLayout.toolWidth(for: screen, listed: listed), state: .neverScanned, target: .screen(screen))
             let words = screen == .largeFiles ? "over \(largeFilesFloor)" : nil
             let freshKept = found[screen]?.kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
             switch found[screen]?.page ?? .notScanned {
@@ -310,6 +353,7 @@ struct BoardTools: Equatable {
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
                     tile.state = .value(BoardFigure.written(total.bytes, mark: total.mark, width: tile.width))
                     tile.describeSize(total.bytes, mark: total.mark)
+                    sizes[tile.id] = total.bytes
                     tile.caption = Self.caption(words, age: age)
                     tile.shortCaption = words
                 } else {
@@ -325,6 +369,7 @@ struct BoardTools: Equatable {
                 if let kept = freshKept {
                     tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
                     tile.describeSize(kept.bytes, mark: kept.mark)
+                    sizes[tile.id] = kept.bytes
                     tile.caption = Self.caption(words, age: kept.age(at: now))
                     tile.shortCaption = words
                 } else if let kept, kept.standing(at: now) != .stale {
@@ -343,8 +388,11 @@ struct BoardTools: Equatable {
             }
             tiles.append(tile)
         }
-        projects = tiles.first { $0.id == AppState.Screen.projects.rawValue }
-        self.tiles = tiles.filter { $0.id != AppState.Screen.projects.rawValue }
+        if FoundFillSwitch.isOn {
+            let shares = FoundFill.shares(of: sizes)
+            for index in tiles.indices { tiles[index].foundFill = shares[tiles[index].id] }
+        }
+        self.tiles = tiles
     }
 
     /// A 1x tile's scan caption (build line (1)): the count alone, `41,203 checked`, and from 100,000 on in the compact form the disk
@@ -403,14 +451,26 @@ struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
 
     static let label = "Apps"
+    /// The Applications tile's caption when an app's name does not fit.
+    static let updating = "Updating…"
+    static let installing = "Installing…"
 
     /// A list read on its own: not read yet, failed, or its count.
     enum Count: Equatable {
         case reading, failed, count(Int)
     }
 
-    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet).
-    init(installed: Count, updates: Int?, loginItemsOn: Count) {
+    /// Homebrew changes apps now: `3 of 11`, `Updating Slack…` and how far it is. No count or level for one app.
+    struct Run: Equatable {
+        var count: String?
+        let caption: String
+        var level: Double?
+        var short = BoardApps.updating
+    }
+
+    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
+    /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil) {
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: "applications", label: apps.title, glyph: .symbol(apps.icon), width: .two,
                                             state: .warming, target: .screen(.apps))
@@ -424,6 +484,16 @@ struct BoardApps: Equatable {
             applications.state = .value("\(count)")
             let noun = count == 1 ? "app" : "apps"
             applications.caption = updates.map { $0 > 0 ? "\(noun) · \($0) \($0 == 1 ? "update" : "updates")" : noun } ?? noun
+        }
+        if let run {
+            if let count = run.count { applications.state = .value(count) }
+            applications.caption = run.caption
+            applications.shortCaption = run.short
+            applications.target = .screen(.apps)
+            applications.progress = run.level
+            applications.barLane = true
+            // A list not read yet has no value to stand over the caption.
+            if run.count == nil, applications.figure == nil { applications.state = .value(run.short) }
         }
         let login = AppState.Screen.loginItems
         var items = BoardTileContent(id: "login-items", label: login.title, glyph: .symbol(login.icon), width: .one, state: .warming,

@@ -22,3 +22,12 @@ import TinyEngine
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
     }
 }
+
+/// Opens Chrome's settings at its On-device AI switch, which removes the model.
+@MainActor enum BrowserAISettings {
+    static func open(in browser: BrowserIdentity) {
+        guard let url = BrowsersCopy.aiSettingsURL,
+              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleID) else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+}

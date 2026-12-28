@@ -30,6 +30,8 @@ struct BoardToolHeader<Extras: View>: View {
     var scanning = false
     /// No scan button: the body already holds the sheet's one start (a sheet never scanned).
     var offersScan = true
+    /// Scan Again is the sheet's one next step (a kept list), so it takes the blue.
+    var scanLeads = false
     /// Why Scan Again cannot act now; nil when it can.
     var scanHeld: String?
     let scanAgain: () -> Void
@@ -39,6 +41,7 @@ struct BoardToolHeader<Extras: View>: View {
     var trail: [BoardCrumbStep] = []
     /// Back to the sheet `steps` back in the trail.
     var trailBack: (Int) -> Void = { _ in }
+    @Environment(\.boardHold) private var hold
     @ViewBuilder var extras: Extras
 
     var body: some View {
@@ -56,6 +59,7 @@ struct BoardToolHeader<Extras: View>: View {
         BoardSheetHeading(title: title) {
             // A caption, not a figure: SF Pro, never rounded numerals (Review sheet, build line (9)). Empty where the body's title
             // already says all there is (Docker not installed).
+            let caption = WaitingCopy.caption(caption, queued: hold?.queued == true)
             if !caption.isEmpty {
                 Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
             }
@@ -64,10 +68,7 @@ struct BoardToolHeader<Extras: View>: View {
             if scanning {
                 BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
             } else if offersScan {
-                BoardSheetButton(title: "Scan Again", action: scanAgain)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(scanHeld != nil)
-                    .help(scanHeld ?? "")
+                BoardScanAgainButton(title: "Scan Again", held: scanHeld, leads: scanLeads, scan: scanAgain)
             }
             BoardSheetButton(symbol: "xmark", label: "Close", action: close)
                 .keyboardShortcut(.cancelAction)
@@ -179,8 +180,8 @@ struct BoardToolMenuItem: Identifiable {
 struct BoardToolChips: View {
     let chips: [BoardToolChip]
     let select: (String) -> Void
-    /// The pinned chip: its label and its menu; nil for a sheet with none.
-    var pinned: (label: String, accessibility: String, items: [BoardToolMenuItem])?
+    /// The pinned chips, each with its label and its menu; empty for a sheet with none.
+    var pinned: [BoardToolChipMenu] = []
     /// One gray line after the chips, on their line (Projects' `Sleeping: untouched for 90 days or more`).
     var note: String?
 
@@ -193,31 +194,44 @@ struct BoardToolChips: View {
                 Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                     .frame(height: BoardLayout.sheetChip)
             }
-            if let pinned {
-                Menu {
-                    ForEach(pinned.items) { item in
-                        Button { item.run() } label: {
-                            if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: Theme.Space.s1) {
-                        Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                        Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
-                    }
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .padding(.horizontal, Theme.Space.s3)
-                .frame(height: BoardLayout.sheetChip)
-                .background(Theme.Look.Board.button, in: Capsule())
-                .accessibilityLabel(pinned.accessibility)
-                .layoutValue(key: BoardToolChipPinned.self, value: true)
+            if !pinned.isEmpty {
+                HStack(spacing: Theme.Space.s2) { ForEach(pinned) { menu($0) } }
+                    .layoutValue(key: BoardToolChipPinned.self, value: true)
             }
         }
         .accessibilityElement(children: .contain)
     }
+
+    private func menu(_ pinned: BoardToolChipMenu) -> some View {
+        Menu {
+            ForEach(pinned.items) { item in
+                Button { item.run() } label: {
+                    if item.checked { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                }
+            }
+        } label: {
+            HStack(spacing: Theme.Space.s1) {
+                Text(pinned.label).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.label)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, Theme.Space.s3)
+        .frame(height: BoardLayout.sheetChip)
+        .background(Theme.Look.Board.button, in: Capsule())
+        .accessibilityLabel(pinned.accessibility)
+    }
+}
+
+/// A chip that opens a menu: Large Files' size floor and age.
+struct BoardToolChipMenu: Identifiable {
+    let label: String
+    let accessibility: String
+    let items: [BoardToolMenuItem]
+
+    var id: String { accessibility }
 }
 
 private struct BoardToolChipPinned: LayoutValueKey { static let defaultValue = false }
@@ -726,6 +740,8 @@ struct BoardToolResult: View {
     let mark: BoardToolMark
     let title: String
     var detail: String?
+    /// The title says what was freed: the board's green (D72).
+    var titleIsCleanable = false
     /// With a detail line, the mark stays on the title's line (Duplicates); false keeps the mark centred on the buttons whatever the
     /// detail (Large Files).
     var markFollowsTitle = false
@@ -751,7 +767,9 @@ struct BoardToolResult: View {
             // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
             // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
+                CountUpText(text: title, counts: mark == .symbol("checkmark"))
+                    .font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                    .numerals().fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
@@ -769,6 +787,30 @@ struct BoardToolResult: View {
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, Theme.Space.s3)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// What an Empty Trash pressed on the sheet freed, in the move's place (spec 2026-12-24-empty-trash-step), with a ×.
+struct BoardTrashFreedLine: View {
+    let freed: TrashFreed
+    let dismiss: () -> Void
+
+    var body: some View {
+        BoardToolResult(mark: .symbol("checkmark"), title: freed.title, detail: freed.detail, titleIsCleanable: true,
+                        markFollowsTitle: true, dismiss: dismiss)
+    }
+}
+
+extension View {
+    /// On a tool sheet's host, which stays while its faces change: a scan started there ends the freed line, as it ends the tool's own.
+    func scanEndsTrashFreed(_ state: AppState, scanning: Bool) -> some View {
+        onChange(of: scanning) { _, now in if now { state.emptiedTrash = nil } }
+    }
+}
+
+extension AppState {
+    func trashFreedLine(on place: BoardSheet.Kind) -> BoardTrashFreedLine? {
+        trashFreed(on: place).map { freed in BoardTrashFreedLine(freed: freed, dismiss: { self.emptiedTrash = nil }) }
     }
 }
 
@@ -791,6 +833,14 @@ struct BoardToolNotice<Actions: View>: View {
     }
 }
 
+/// A footer's second action, drawn as a quiet button before the blue one.
+struct BoardToolSecondAction {
+    let title: String
+    var enabled = true
+    var help = ""
+    let action: () -> Void
+}
+
 /// The footer (D90, D106, D111): over a 1 pt rim, the selection's words (no size; the card holds it) and what else the tool offers
 /// (`Show`, `Clear`), then the System Blue button naming its action and size. A held button says why in the words' place.
 struct BoardToolFooter<Accessories: View>: View {
@@ -799,17 +849,39 @@ struct BoardToolFooter<Accessories: View>: View {
     var enabled = true
     /// The button's tooltip: why it waits, or what it takes.
     var help: String?
+    /// A second action of its own beside the button (Projects' Move Worktrees); nil for none.
+    var second: BoardToolSecondAction?
     /// A key that presses the button (Docker's Scan Again after a removal, ⌘R); nil for none.
     var shortcut: KeyboardShortcut?
+    /// The button starts a scan, so a held one is left to start by itself, as the header's Scan Again is.
+    var scans = false
+    /// The words say that nothing is selected: they stay unless the sheet's scan waits too, since the job is not
+    /// what holds the button. A sheet whose words name the hold first (D152) shows the job.
+    var nothingSelected = false
     let action: () -> Void
+    @Environment(\.boardHold) private var hold
     @ViewBuilder var accessories: Accessories
 
     var body: some View {
+        // A job elsewhere takes the words' place, with its count and the way to it.
+        let held = enabled || (nothingSelected && hold?.holdsScan != true) ? nil : hold
         HStack(spacing: Theme.Space.s3) {
-            Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
+            if let job = held?.job {
+                BoardHeldLine(job: job)
+            } else {
+                Text(words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
+            }
             accessories
             Spacer(minLength: Theme.Space.s4)
-            BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
+            if let held { BoardHeldButton(hold: held) }
+            if let second {
+                BoardSheetButton(title: second.title, action: second.action).disabled(!second.enabled).help(second.help)
+            }
+            if scans, let held, held.waits {
+                BoardHeldScanButton(hold: held)
+            } else {
+                BoardActionButton(title: actionTitle, action: action).keyboardShortcut(shortcut).disabled(!enabled).help(help ?? "")
+            }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
@@ -819,13 +891,17 @@ struct BoardToolFooter<Accessories: View>: View {
 
 /// The body of a sheet with nothing to list (never scanned, scanning, failed, nothing found): its message in the middle of the room left
 /// under the header, so the sheet keeps its height and its message keeps one place from the first Scan to the end of the scan.
+/// While the sheet's scan waits for a job, the waiting body stands there instead (`BoardHold`); `givesWay` false keeps the message, for
+/// one a scan would not change (Docker not installed).
 struct BoardSheetCentred<Content: View>: View {
+    var givesWay = true
+    @Environment(\.boardHold) private var hold
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            content
+            if givesWay, let hold, hold.waits { BoardWaitingBody(hold: hold) } else { content }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -964,6 +1040,20 @@ struct BoardRowButton: View {
     static func closesAbove(_ id: String, open: String?, in ids: [String]) -> Bool {
         guard let open, let above = ids.firstIndex(of: open), let here = ids.firstIndex(of: id) else { return false }
         return above < here
+    }
+}
+
+/// Rows inside an open row's details that open one at a time themselves (a project's worktrees, D270): a row clicked here is held against
+/// the one open among them, not against the row around them, which stays open. `ids` are these rows in drawing order.
+struct BoardToolNestedRows<Content: View>: View {
+    let ids: [String]
+    let openRow: String?
+    @ViewBuilder var content: () -> Content
+    @Environment(\.boardToolHold) private var hold
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { content() }
+            .environment(\.boardToolHold, hold.map { BoardToolHold(places: $0.places, ids: ids, openRow: openRow, pin: $0.pin) })
     }
 }
 

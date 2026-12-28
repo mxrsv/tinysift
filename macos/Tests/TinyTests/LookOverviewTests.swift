@@ -175,7 +175,7 @@ import TinyEngine
     /// run that changes the apps lists again. Fakes only: nothing is installed, updated or listed from the disk.
     private static func appsFollowTheListAfterWaitingAndRuns() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-look-apps-\(UUID().uuidString)")
-        let suite = "tiny-look-apps-\(UUID().uuidString)"
+        let suite = "tinysift-look-apps-\(UUID().uuidString)"
         let defaults = try unwrap(UserDefaults(suiteName: suite), "defaults")
         defer {
             try? FileManager.default.removeItem(at: directory)

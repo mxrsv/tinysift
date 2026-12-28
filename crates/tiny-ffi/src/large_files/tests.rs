@@ -625,6 +625,14 @@ mod home_walk {
 
     /// The whole scan, listing only what lies inside `within` when it is set.
     fn scan_within(world: &World, within: Option<&Path>) -> FfiLargeFilesScan {
+        scan_asking(world, within, None)
+    }
+
+    fn scan_asking(
+        world: &World,
+        within: Option<&Path>,
+        repos: Option<&dyn RepoFiles>,
+    ) -> FfiLargeFilesScan {
         let limits = Limits {
             copy_min_bytes: MB as u64,
             only_copy_min_bytes: MB as u64,
@@ -644,6 +652,7 @@ mod home_walk {
                     home: &world.home,
                     limits,
                     last_used: &NoLastUsed,
+                    repos,
                     probe: &NoApps,
                 }),
                 within,
@@ -651,6 +660,60 @@ mod home_walk {
                 &Listener::default(),
             )
             .unwrap()
+    }
+
+    /// Git that tracks nothing, and cannot answer for a project named `odd`.
+    struct Untracked;
+
+    impl RepoFiles for Untracked {
+        fn untracked(
+            &self,
+            repo: &Path,
+            paths: &[PathBuf],
+            _around: bool,
+            _cancel: Option<&std::sync::atomic::AtomicBool>,
+        ) -> Option<Vec<PathBuf>> {
+            (!repo.ends_with("odd")).then(|| paths.to_vec())
+        }
+    }
+
+    /// The wider rules, end to end: a file of a git project and a package
+    /// are listed with their date, move by their IDs, and come back.
+    #[test]
+    fn a_projects_file_and_a_package_move_and_come_back() {
+        let world = World::new();
+        let raw = old_file(&world, "code/film/out/raw.mov", 5);
+        old_file(&world, "code/odd/raw.mov", 5);
+        for project in ["film", "odd"] {
+            fs::create_dir(world.home.join("code").join(project).join(".git")).unwrap();
+        }
+        let take = old_file(&world, "Music/Song.logicx/Media/take.wav", 5);
+        let song = world.home.join("Music/Song.logicx");
+        let before = scan(&world);
+        for path in [&raw, &song] {
+            assert!(before.files.iter().all(|f| Path::new(&f.path) != path));
+        }
+        let scan = scan_asking(&world, None, Some(&Untracked));
+        assert_eq!(
+            scan.unchecked_projects,
+            [world.home.join("code/odd").to_string_lossy()]
+        );
+        let mut paths: Vec<_> = scan.files.iter().map(|f| PathBuf::from(&f.path)).collect();
+        paths.sort();
+        assert_eq!(paths, [song.clone(), raw.clone()]);
+        assert!(scan.files.iter().all(|f| f.last_changed.is_some()));
+        let ids: Vec<_> = scan.files.iter().map(|f| f.id.clone()).collect();
+        let preview = world.session.large_files_preview(ids).unwrap();
+        let trash = world.trash();
+        let report = world.run(&preview.preview_id, &trash).unwrap();
+        assert_eq!(report.moved_count, 2);
+        assert!(!raw.exists() && !song.exists());
+        let undo = world
+            .session
+            .large_files_undo(report.move_id.unwrap())
+            .unwrap();
+        assert_eq!(undo.restored_count, 2);
+        assert!(raw.exists() && take.exists());
     }
 
     #[test]
@@ -785,13 +848,13 @@ mod home_walk {
     #[test]
     fn a_copy_row_carries_its_facts_and_never_moves_with_the_file_that_stays() {
         let world = World::new();
-        let stays = mkv(&world, "Videos/Raw/talk.mkv", 3);
-        let copy = mkv(&world, "Videos/Backup/talk.mkv", 2);
+        let stays = mkv(&world, "Videos/Backup/talk.mkv", 2);
+        let copy = mkv(&world, "Videos/Raw/talk.mkv", 2);
         let scan = scan(&world);
         let row = scan.files.iter().find(|f| f.group == "copies").unwrap();
         assert_eq!(row.path, copy.to_string_lossy());
         assert_eq!(row.keeper_path.as_deref(), stays.to_str());
-        assert_eq!(row.keep_rule.as_deref(), Some("larger"));
+        assert_eq!(row.keep_rule.as_deref(), Some("either"));
         assert_eq!(
             (row.duration_ms, row.keeper_duration_ms),
             (Some(60_000), Some(60_000))
@@ -910,7 +973,7 @@ mod home_walk {
     fn a_scan_in_a_folder_names_each_file_as_the_whole_scan_does() {
         let world = World::new();
         // The copy's pair lives outside the folder asked for: it is still a copy, not the only one.
-        mkv(&world, "Videos/Raw/talk.mkv", 3);
+        mkv(&world, "Videos/Archive/talk.mkv", 2);
         let copy = mkv(&world, "Videos/Backup/talk.mkv", 2);
         old_file(&world, "Videos/Backup/archive.zip", 200);
         let whole = scan(&world);

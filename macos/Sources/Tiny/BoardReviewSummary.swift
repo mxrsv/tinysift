@@ -89,16 +89,19 @@ struct BoardReviewGap: Equatable {
         case unread
         /// It is listed or was read, and some folders in it were not.
         case partly
-        /// Its app is open, so the scan skipped it: the app as the sheet names it, and core's process name for Quit.
-        case held(app: String, process: String)
+        /// macOS keeps Safari's folders private: what else the group holds was read (`SmartCleanCards.needsAccess`).
+        case needsAccess
+        /// It offers nothing, and these apps' data could not be read or checked (`SandboxAndWebCaches.leftOut`).
+        case leftOut([String])
         case failed
 
         fileprivate var rank: Int {
             switch self {
             case .unread: 0
             case .partly: 1
-            case .held: 2
-            case .failed: 3
+            case .needsAccess: 2
+            case .leftOut: 3
+            case .failed: 4
             }
         }
 
@@ -106,7 +109,8 @@ struct BoardReviewGap: Equatable {
             switch self {
             case .unread: "Could not be read"
             case .partly: "Part of it could not be read"
-            case .held(let app, _): "Quit \(app), then scan again"
+            case .needsAccess: SmartCleanEmptyCard.Reason.needsAccessText
+            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
             case .failed: "Scan failed"
             }
         }
@@ -116,45 +120,27 @@ struct BoardReviewGap: Equatable {
         let id: String
         let name: String
         let cause: Cause
-        /// Held by an app or failed, and some folders in it could not be read either.
+        /// It failed, and some folders in it could not be read either.
         var alsoUnread = false
     }
 
     /// By cause, each in the order given.
     let groups: [Group]
     let sentence: String
-    /// Full Disk Access can help: macOS kept TinySift out of a folder in some group, whatever else held it.
+    /// Full Disk Access can help: macOS kept TinySift out of a folder in some group, whatever else went wrong.
     let accessHelps: Bool
-    /// Open apps are the only cause: the sentence names them all, so the row has their action and opens nothing.
-    let heldOnly: Bool
 
-    /// Nil when every group was read. `heldLine` names every held app and group (`SmartCleanCards.Layout.skippedLine`).
-    init?(_ found: [Group], heldLine: String?) {
+    /// Nil when every group was read.
+    init?(_ found: [Group]) {
         guard !found.isEmpty else { return nil }
         groups = found.enumerated().sorted { ($0.element.cause.rank, $0.offset) < ($1.element.cause.rank, $1.offset) }.map(\.element)
-        accessHelps = found.contains { $0.cause == .unread || $0.cause == .partly || $0.alsoUnread }
-        let allHeld = found.allSatisfy { if case .held = $0.cause { true } else { false } }
-        if allHeld, !accessHelps, let heldLine {
-            heldOnly = true
-            sentence = heldLine
-        } else {
-            heldOnly = false
-            let what = found.count == 1 ? found[0].name : "\(found.count) groups"
-            sentence = "TinySift couldn’t fully scan \(what), so there may be more to clean."
-        }
+        accessHelps = found.contains { $0.cause == .unread || $0.cause == .partly || $0.cause == .needsAccess || $0.alsoUnread }
+        let what = found.count == 1 ? found[0].name : "\(found.count) groups"
+        sentence = "TinySift couldn’t fully scan \(what), so there may be more to clean."
     }
 
-    /// What a scan that found nothing says under this row.
+    /// What a scan that found nothing says when it left something out: under this row, or for a group something open held.
     static let nothingInTheRest = "Nothing to clean in what TinySift could scan"
-
-    /// The held apps, each once: their names and core's process names, for the row's own Quit.
-    var heldApps: [(app: String, process: String)] {
-        var seen: Set<String> = []
-        return groups.compactMap { group in
-            guard case .held(let app, let process) = group.cause, seen.insert(process).inserted else { return nil }
-            return (app, process)
-        }
-    }
 }
 
 /// D256: groups with nothing to clean, under one heading that says why.
@@ -174,6 +160,12 @@ struct BoardReviewEmptySection: Equatable, Identifiable {
     let groups: [Group]
     var id: Reason { reason }
     var title: String { reason.rawValue }
+
+    /// The section without the group `id`; nil when nothing else is in it.
+    func without(_ id: String) -> BoardReviewEmptySection? {
+        let left = groups.filter { $0.id != id }
+        return left.isEmpty ? nil : BoardReviewEmptySection(reason: reason, groups: left)
+    }
 
     /// One section per reason that has a group, each keeping the order given.
     static func make(_ groups: [(id: String, name: String, reason: Reason)]) -> [BoardReviewEmptySection] {

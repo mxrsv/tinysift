@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use super::*;
-use crate::worktrees::FfiWorktreeList;
+use crate::worktrees::{FfiCleaned, FfiWorktreeList};
 use crate::FfiProgress;
 
 fn git(dir: &Path, args: &[&str]) -> bool {
@@ -44,6 +44,10 @@ struct NoProcesses;
 
 impl Machine for NoProcesses {
     fn working_directories(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn running_programs(&self) -> Vec<PathBuf> {
         Vec::new()
     }
 
@@ -123,6 +127,7 @@ impl Fixture {
         let home = root.clone();
         let session = TinySession::new();
         session.worktrees().home = Some(home.clone());
+        session.worktrees().ahead = 8 * 86_400;
         session.inject_clean_inputs(&home, &home, root.join("rules"));
         let mut agent = std::process::Command::new("/bin/sleep")
             .arg("30")
@@ -166,6 +171,7 @@ impl Fixture {
             path,
             branch: shown.branch.clone(),
             head: shown.head.clone(),
+            bytes: Some(1_024),
         }
     }
 
@@ -217,6 +223,13 @@ fn only_the_named_listed_worktrees_move_once_and_their_branches_are_free() {
         .map(|p| p.message.clone())
         .collect();
     assert_eq!(moved, std::slice::from_ref(&one));
+    let history = fixture.session.clean_history().unwrap();
+    let FfiCleaned::Worktrees { worktrees } = &history[0].what else {
+        panic!("{history:?}");
+    };
+    assert_eq!(worktrees.len(), 1);
+    assert_eq!(worktrees[0].path, one);
+    assert_eq!(worktrees[0].bytes, Some(1_024));
     // Spent: the same call is refused, and nothing else moves.
     let again = fixture.move_items(&[fixture.item("one")], &listener);
     assert!(matches!(again, Err(FfiError::PreviewInvalid { .. })));

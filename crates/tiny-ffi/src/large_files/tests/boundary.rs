@@ -40,6 +40,7 @@ fn scan(world: &World) -> FfiLargeFilesScan {
                 home: &world.home,
                 limits,
                 last_used: &NoLastUsed,
+                repos: None,
                 probe: &NoApps,
             }),
             None,
@@ -122,6 +123,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
     let under = call(FfiLargeFilesScanOptions {
         root: None,
         groups_3_4_min_bytes: 99_999_999,
+        wider: false,
     });
     assert!(
         matches!(under, Err(FfiError::InvalidInput { .. })),
@@ -130,6 +132,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
     let outside = call(FfiLargeFilesScanOptions {
         root: Some(std::env::temp_dir().to_string_lossy().into_owned()),
         groups_3_4_min_bytes: 500_000_000,
+        wider: false,
     });
     assert!(
         matches!(outside, Err(FfiError::InvalidInput { .. })),

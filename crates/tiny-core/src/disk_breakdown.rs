@@ -6,7 +6,7 @@
 //! do not account for is `not_measured_bytes`, never dropped.
 
 mod places;
-mod volumes;
+pub(crate) mod volumes;
 mod walk;
 
 use crate::error::{Error, Result};

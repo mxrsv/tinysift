@@ -117,7 +117,7 @@ fn playwright_check(home: &Path, path: &Path) -> std::result::Result<(), String>
     }
 }
 
-/// Finished builds, except one whose browser runs; none while an install
+/// Finished builds; one whose browser runs is held. None while an install
 /// runs.
 fn playwright_builds(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
     if playwright_installing(home) {
@@ -128,7 +128,11 @@ fn playwright_builds(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
         let Some(apps) = file_name(&path).and_then(playwright_build_apps) else {
             continue;
         };
-        if !is_playwright_build(home, &path) || apps.iter().any(|a| ctx.known_running(a)) {
+        if !is_playwright_build(home, &path) {
+            continue;
+        }
+        if let Some(app) = ctx.first_running(apps) {
+            ctx.note_held(&path, app);
             continue;
         }
         items.extend(root_as_item(
@@ -233,15 +237,20 @@ fn is_cypress_version_folder(home: &Path, path: &Path) -> bool {
         && is_plain_file(&path.join(CYPRESS_APP).join(CYPRESS_PACKAGE))
 }
 
-/// Installed versions; none while Cypress runs or an unzip may be
+/// Installed versions, held while Cypress runs; none while an unzip may be
 /// unpacking one.
 fn cypress_versions(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
-    if ctx.known_running(CYPRESS_PROCESS) || ctx.known_running(CYPRESS_UNZIP) {
+    if ctx.known_running(CYPRESS_UNZIP) {
         return Vec::new();
     }
+    let running = ctx.known_running(CYPRESS_PROCESS);
     let mut items = Vec::new();
     for path in list_children(&cypress_root(home), ctx) {
         if is_cypress_version_folder(home, &path) {
+            if running {
+                ctx.note_held(&path, CYPRESS_PROCESS);
+                continue;
+            }
             items.extend(root_as_item(
                 ctx,
                 &path,
@@ -380,8 +389,10 @@ mod tests {
         let chromium = build(root.join("chromium-1200"));
         let firefox = build(root.join("firefox-1497"));
         let checker = MockChecker::with_running(["firefox"]);
-        let items = playwright_builds(&ScanContext::new(None, &checker), home.path());
+        let ctx = ScanContext::new(None, &checker);
+        let items = playwright_builds(&ctx, home.path());
         assert_eq!(paths(&items), vec![chromium.clone()]);
+        assert_eq!(ctx.take_findings().held[&firefox], "firefox");
         assert_eq!(
             Playwright.item_apps(&chromium),
             ["Google Chrome for Testing", "Chromium"]
@@ -451,12 +462,12 @@ mod tests {
     fn cypress_offers_nothing_while_it_runs_or_unzips() {
         let home = tempfile::tempdir().unwrap();
         version(cypress_root(home.path()).join("13.6.0"));
-        for running in ["Cypress", "ditto"] {
+        for (running, held) in [("Cypress", 1), ("ditto", 0)] {
             let checker = MockChecker::with_running([running]);
-            assert!(
-                cypress_versions(&ScanContext::new(None, &checker), home.path()).is_empty(),
-                "{running}"
-            );
+            let ctx = ScanContext::new(None, &checker);
+            assert!(cypress_versions(&ctx, home.path()).is_empty(), "{running}");
+            // An unzip may leave half a version: nothing to offer later either.
+            assert_eq!(ctx.take_findings().held.len(), held, "{running}");
         }
         assert_eq!(Cypress.item_apps(Path::new("/x")), ["Cypress"]);
     }

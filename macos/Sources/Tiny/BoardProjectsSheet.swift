@@ -3,11 +3,13 @@ import TinyEngine
 
 // What the board's Projects sheet says (spec 2026-12-13-widget-board, track B; D90 to D94, D104 to D106, D108, D111, D114 to D116, D124;
 // render "TinySift — Projects Sheet"), from `ProjectsState` and its own words. Logic only: every figure is `ProjectsModel`'s, every
-// sentence the Projects page's. The sheet cleans only through `ProjectsState.requestClean`.
+// sentence the Projects page's. The sheet cleans build output only through `ProjectsState.requestClean`, and moves worktrees, an action
+// of its own, only through `ProjectsState.requestMove` (spec 2026-12-25-projects-worktree-safety).
 //
 // Public API
 //   BoardProjectsSheet.make(projects:now:saved:)   the header's caption, the card, the chips and the footer
 //   BoardProjectsSheet.shown(_:expanded:open:)     the project rows drawn before `Show N more`, and the ones behind it
+//   BoardProjectsSheet.shownWorktrees(_:expanded:open:)   an open project's worktrees before their `Show N more`, and the ones behind it
 //   BoardProjectsSheet.Result                      the result line: the run with Stop, then what it took with Empty Trash (D115)
 
 @MainActor struct BoardProjectsSheet {
@@ -26,6 +28,12 @@ import TinyEngine
     let cleanTitle: String
     let canClean: Bool
     let help: String
+    /// The other action: `Move 2 Worktrees…`; nil while no worktree is ticked.
+    let moveTitle: String?
+    let canMove: Bool
+    let moveHelp: String
+    /// Only worktrees are ticked: the move is the footer's one button.
+    let onlyMoves: Bool
     /// The filter hides a tick: the footer offers `Show` and `Clear`.
     let hidesPicks: Bool
 
@@ -33,8 +41,14 @@ import TinyEngine
     static let selectFirst = "Select the projects to clean first"
     static let reviewFirst = "Review what goes before anything does"
     static let cleaning = "Cleaning…"
+    static let reviewMove = "Review the folders before anything moves"
+    static let outputHeading = "Build folders"
+    static let worktreesHeading = "Worktrees: whole folders with code, ticked one by one"
+    static let noneSelected = "none selected"
     /// Ten project rows before `Show N more` (D108).
     static let rowLimit = 10
+    /// Five worktrees of an open project before their own `Show N more` (D270).
+    static let worktreeLimit = 5
 
     /// `saved` is the last finished scan kept across launches (the tile's own, `AppState.foundTotals`): it dates a sheet that holds no
     /// list this session.
@@ -43,7 +57,10 @@ import TinyEngine
         let whole = totals.pickedBytes.saturatingAdd(totals.staysBytes)
         let picked = totals.pickedBytes
         let anything = !projects.ticked.isEmpty || totals.pickedWorktrees > 0
-        let held = projects.cleanHeld
+        let onlyMoves = projects.ticked.isEmpty && totals.pickedWorktrees > 0
+        let held = projects.cleanHeld, moveHeld = totals.pickedWorktrees > 0 ? projects.moveHeld : nil
+        // What the line says when the footer's button cannot act: the held reason of the action it names.
+        let wait = onlyMoves ? moveHeld : held ?? moveHeld
         let hiddenProjects = projects.hiddenPicks, hiddenWorktrees = projects.hiddenWorktreePicks
         let words: String
         if hiddenProjects > 0 || hiddenWorktrees > 0 {
@@ -51,17 +68,19 @@ import TinyEngine
             if hiddenProjects > 0 { hidden.append(count(hiddenProjects, "project")) }
             if hiddenWorktrees > 0 { hidden.append(count(hiddenWorktrees, "worktree")) }
             words = "\(totals.pickedProjects + totals.pickedWorktrees) selected · \(hidden.joined(separator: ", ")) hidden by filter"
-        } else if let held, held != ProjectsCleanCopy.nothingTicked, !projects.cleaning, !projects.clean.previewLoading, projects.clean.pendingConfirmation == nil {
+        } else if let wait, wait != ProjectsCleanCopy.nothingTicked, !projects.ticksLocked, projects.clean.pendingConfirmation == nil {
             // Not while its own confirmation is open or its preview is built: that wait is the sheet's own. It comes before `Nothing
             // selected`, since the header's Scan Again waits on the same hold and says why only here (D152).
-            words = held
+            words = wait
         } else if !anything {
             words = nothingSelected
         } else {
-            words = selectionWords(totals)
+            words = selectionWords(totals, listsWorktrees: projects.attached.values.contains { !$0.isEmpty })
         }
         let help: String = if projects.cleaning { CleanCopy.waitForClean } else if !anything { selectFirst } else { held ?? reviewFirst }
-        let title = projects.cleaning ? cleaning : anything && picked > 0 ? "Clean \(CleanFigure.sizeText(picked))…" : "Clean…"
+        let title = projects.cleaning ? cleaning : totals.pickedOutputBytes > 0 ? "Clean \(CleanFigure.sizeText(totals.pickedOutputBytes))…" : "Clean…"
+        // On its own line: check-scene-text.py reads no copy from a text with quotes inside its interpolation.
+        let worktrees = count(totals.pickedWorktrees, "Worktree")
         let parts = CleanFigure(bytes: whole)
         return BoardProjectsSheet(
             caption: [LookLargeFilesHubModel.homeScope, age(projects, now: now, saved: saved)].joined(separator: " · "),
@@ -70,15 +89,19 @@ import TinyEngine
             legend: picked > 0 ? "\(CleanFigure.sizeText(picked)) selected" : nothingSelected,
             share: whole == 0 ? 0 : min(Double(picked) / Double(whole), 1),
             chips: chips(totals, filter: projects.filter), footerWords: words, cleanTitle: title,
-            canClean: held == nil && !projects.cleaning, help: help, hidesPicks: hiddenProjects > 0 || hiddenWorktrees > 0)
+            canClean: held == nil && !projects.cleaning, help: help,
+            moveTitle: totals.pickedWorktrees > 0 ? "Move \(worktrees)…" : nil,
+            canMove: totals.pickedWorktrees > 0 && moveHeld == nil, moveHelp: moveHeld ?? reviewMove, onlyMoves: onlyMoves, hidesPicks: hiddenProjects > 0 || hiddenWorktrees > 0)
     }
 
-    /// `3 of 6 projects · 1 worktree selected`; with only worktrees ticked, `2 worktrees selected` (the page's count).
-    static func selectionWords(_ totals: ProjectsModel.Totals) -> String {
-        let projects = "\(totals.pickedProjects) of \(count(totals.cleanableProjects, "project"))"
-        guard totals.pickedWorktrees > 0 else { return "\(projects) selected" }
-        let worktrees = count(totals.pickedWorktrees, "worktree")
-        return totals.pickedProjects == 0 ? "\(worktrees) selected" : "\(projects) · \(worktrees) selected"
+    /// `2 projects · build folders only, 0 worktrees`: what each kind of tick takes, said even when no worktree is ticked. With only
+    /// worktrees ticked, `2 worktrees selected`; where no worktree is listed, `3 of 6 projects selected`.
+    static func selectionWords(_ totals: ProjectsModel.Totals, listsWorktrees: Bool) -> String {
+        guard listsWorktrees else { return "\(totals.pickedProjects) of \(count(totals.cleanableProjects, "project")) selected" }
+        let output = "\(count(totals.pickedProjects, "project")) · build folders only"
+        guard totals.pickedWorktrees > 0 else { return "\(output), 0 worktrees" }
+        let worktrees = "\(count(totals.pickedWorktrees, "worktree")) selected"
+        return totals.pickedProjects == 0 ? worktrees : "\(output) · \(worktrees)"
     }
 
     private static func count(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }
@@ -123,10 +146,22 @@ import TinyEngine
         row.when == "Uncommitted" ? row.when : "\(ProjectsModel.markName(row.mark)) · \(row.when)"
     }
 
-    /// `~/Code/app · node_modules, .next · 2 worktrees`.
-    static func caption(_ row: ProjectsModel.Row) -> String {
-        row.worktrees.isEmpty ? row.detail : "\(row.detail) · \(count(row.worktrees.count, "worktree"))"
+    /// A project's caption. With worktrees it leaves the path out and says what the tick takes: `node_modules only`, or `.build`.
+    static func reason(_ row: ProjectsModel.Row, open: Bool) -> String {
+        guard !row.worktrees.isEmpty, !row.kinds.isEmpty else { return row.detail }
+        return !open && takes(row) ? "\(row.kinds) only" : row.kinds
     }
+
+    /// The caption's end, never cut: ` · 55 worktrees`. A closed row hides its worktrees, so once it or one of them is ticked it counts
+    /// them: ` · 0 of 15 worktrees`. Nil without worktrees.
+    static func worktreeTail(_ row: ProjectsModel.Row, open: Bool) -> String? {
+        guard !row.worktrees.isEmpty else { return nil }
+        let picked = row.worktrees.filter(\.ticked).count
+        let all = count(row.worktrees.count, "worktree")
+        return !open && (takes(row) || picked > 0) ? " · \(picked) of \(all)" : " · \(all)"
+    }
+
+    private static func takes(_ row: ProjectsModel.Row) -> Bool { row.tick == .on || row.tick == .mixed }
 
     /// What the row's tick takes; a partly ticked row says how much of it is ticked: `1.2 of 3.2 GB`.
     static func size(_ row: ProjectsModel.Row) -> String {
@@ -163,18 +198,34 @@ import TinyEngine
         return (shown, hidden)
     }
 
+    /// An open project's worktrees (D270): the five largest, plus a later one that is open or ticked, in the list's order; `hidden` is
+    /// what `Show N more` brings, none of it ticked.
+    static func shownWorktrees(_ worktrees: [ProjectsModel.WorktreeRow], expanded: Bool,
+                               open: String?) -> (shown: [ProjectsModel.WorktreeRow], hidden: [ProjectsModel.WorktreeRow]) {
+        guard !expanded, worktrees.count > worktreeLimit else { return (worktrees, []) }
+        var shown: [ProjectsModel.WorktreeRow] = [], hidden: [ProjectsModel.WorktreeRow] = []
+        for (index, worktree) in worktrees.enumerated() {
+            if index < worktreeLimit || worktree.id == open || worktree.ticked { shown.append(worktree) } else { hidden.append(worktree) }
+        }
+        return (shown, hidden)
+    }
+
     /// A worktree row's focus and scroll id. Core can list a locked linked worktree as a project too, under the same path, so the
     /// worktree's id carries a prefix and no two rows of the list share one (arrow keys walk `focusIDs`).
-    nonisolated static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { "worktree:" + worktree.id }
+    nonisolated static func focusID(_ worktree: ProjectsModel.WorktreeRow) -> String { worktreePrefix + worktree.id }
+    nonisolated static let worktreePrefix = "worktree:"
 
-    /// The shown rows' ids in drawing order: each project, then its worktrees.
-    static func focusIDs(_ rows: [ProjectsModel.Row]) -> [String] {
-        rows.flatMap { [$0.id] + $0.worktrees.map(focusID) }
+    /// The shown rows' ids in drawing order: each project, and under the open one the worktrees drawn in it.
+    static func focusIDs(_ rows: [ProjectsModel.Row], open: String?, worktrees: [ProjectsModel.WorktreeRow]) -> [String] {
+        rows.flatMap { row in [row.id] + (row.id == open ? worktrees.map(focusID) : []) }
     }
 
     static func moreTitle(_ hidden: [ProjectsModel.Row]) -> String {
         "Show \(hidden.count) more · \(CleanFigure.sizeText(hidden.reduce(UInt64(0)) { $0 + $1.bytes }))"
     }
+
+    /// No size: a worktree can still be measuring, and a locked one is never taken.
+    static func moreTitle(_ hidden: [ProjectsModel.WorktreeRow]) -> String { "Show \(hidden.count) more" }
 
     // MARK: The result line
 
@@ -182,7 +233,7 @@ import TinyEngine
     /// to the Trash, with Empty Trash where something did, and a refusal or a stop in the code's words. No Undo, so a × (D104) ends it;
     /// so does the next scan. Removed for good reads `<size> freed`, `up to` when core says it is an upper bound.
     struct Result: Equatable {
-        enum Action: Equatable { case stop(enabled: Bool, help: String), emptyTrash, openAutomation }
+        enum Action: Equatable { case stop(enabled: Bool, help: String), emptyTrash, openAutomation, history }
 
         let mark: BoardToolMark
         let title: String
@@ -197,12 +248,20 @@ import TinyEngine
                 return Result(mark: .running, title: notice.title, detail: nil, actions: [.stop(enabled: notice.canStop, help: notice.stopHelp ?? "")])
             }
             return ended(cleaned: projects.cleanedBytes ?? 0, trashed: projects.cleanedToTrash, problem: projects.problem,
-                         followUp: projects.trashFollowUp, finder: finder, upperBound: projects.cleanedIsUpperBound)
+                         followUp: projects.trashFollowUp, finder: finder, upperBound: projects.cleanedIsUpperBound,
+                         worktrees: projects.movedWorktrees)
         }
 
+        /// After a move of worktrees the line offers Clean History, never Empty Trash: emptying it is what loses them.
+        ///
         /// An emptied Trash ends the Trash part of the line (as Large Files' does): what was removed for good stays.
-        static func ended(cleaned: UInt64, trashed moved: UInt64, problem: String?, followUp: ProjectsState.TrashFollowUp,
-                          finder: PermissionObservation, upperBound: Bool = false) -> Result? {
+        @MainActor static func ended(cleaned: UInt64, trashed moved: UInt64, problem: String?, followUp: ProjectsState.TrashFollowUp,
+                          finder: PermissionObservation, upperBound: Bool = false, worktrees: Int = 0) -> Result? {
+            if worktrees > 0 {
+                let title = ["\(count(worktrees, "worktree")) moved to the Trash", moved > 0 ? CleanFigure.sizeText(moved) : nil]
+                return Result(mark: problem == nil ? .symbol("trash") : .warning, title: title.compactMap { $0 }.joined(separator: " · "),
+                              detail: problem, actions: AgentWorktreesSwitch.isOn ? [.history] : [], dismissable: true)
+            }
             let freed = cleaned - min(moved, cleaned)
             let trashed = followUp == .emptied ? 0 : moved
             var parts: [String] = []

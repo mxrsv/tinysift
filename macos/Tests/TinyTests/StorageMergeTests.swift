@@ -14,7 +14,7 @@ import TinyEngine
 
     private static func make(storage: FakeStorageEngine = FakeStorageEngine()) -> (AppState, () -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-storage-merge-\(UUID().uuidString)")
-        let suite = "tiny-storage-merge-\(UUID().uuidString)"
+        let suite = "tinysift-storage-merge-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         let state = AppState(storageEngine: storage, markerDirectory: directory, cleanDefaults: defaults, settings: AppSettings(defaults: defaults))
         return (state, {

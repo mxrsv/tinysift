@@ -53,7 +53,7 @@ struct BoardDockerSheetView: View {
                 groups(list.groups)
                 footer(list.footer)
             case .message(let message):
-                BoardSheetCentred { body(message) }
+                BoardSheetCentred(givesWay: givesWay) { body(message) }
             }
         }
     }
@@ -66,6 +66,9 @@ struct BoardDockerSheetView: View {
     }
 
     private func scan() { docker.scan() }
+
+    /// A Docker that is not there, or not running, says so and how to go on; a job elsewhere does not change that.
+    private var givesWay: Bool { if case .unavailable = docker.phase { false } else { true } }
 
     private func resultLine(_ result: BoardDockerSheet.Result) -> some View {
         let stop = result.stopping.map { stopping in
@@ -165,7 +168,7 @@ struct BoardDockerSheetView: View {
     private func footer(_ footer: BoardDockerSheet.Footer) -> some View {
         BoardToolFooter(words: footer.words, actionTitle: footer.title, enabled: footer.enabled, help: footer.help,
                         shortcut: footer.scansAgain ? KeyboardShortcut("r", modifiers: .command) : nil,
-                        action: footer.scansAgain ? scan : actions.clean) { EmptyView() }
+                        scans: footer.scansAgain, nothingSelected: footer.words == BoardDockerSheet.nothingSelected, action: footer.scansAgain ? scan : actions.clean) { EmptyView() }
     }
 
     // MARK: No list
@@ -256,6 +259,7 @@ struct BoardDockerSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardDockerSheetView(docker: docker, now: context.date, trail: state.boardCrumb(now: context.date), actions: actions)
+                    .boardHold(state.boardHold(for: .docker))
                     // Each scan draws its own list: an opened `Show N more` never carries to the next one.
                     .id(docker.scannedAt)
             }

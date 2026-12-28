@@ -49,6 +49,11 @@ pub struct FfiBrowser {
     /// `None` when the check could not answer.
     pub running: Option<bool>,
     pub profiles: Vec<FfiBrowserProfile>,
+    /// What Chrome's on-device AI model takes; 0 without one and for every
+    /// other browser. For display: no category offers it, since Chrome
+    /// removes it itself once On-device AI is off in its settings.
+    #[uniffi(default = 0)]
+    pub ai_model_bytes: u64,
     /// Why the profile list could not be read; `profiles` is then empty.
     pub issue: Option<FfiBrowserIssue>,
 }

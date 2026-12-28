@@ -1,24 +1,18 @@
 import Foundation
 import Observation
 
-/// UR-X1: the one rule for the label of a Quit control that quits another app. A surface that already names the app right beside the
-/// control (a sentence such as `Quit Google Chrome to scan Browser Caches.`) passes `namesApp` and gets `Quit`; every other gets
-/// `Quit <name>`. Never a trailing `…`: every Quit asks through `ConfirmDialog` anyway (DESIGN.md), so the label is no promise of a dialog.
+/// UR-X1: the one rule for the label of a Quit control that quits another app: `Quit <name>`. Never a trailing `…`: every Quit asks through `ConfirmDialog` anyway (DESIGN.md), so the label is no promise of a dialog.
 enum AppQuitLabel {
     static let bare = "Quit"
 
     /// The words on the control.
-    static func title(for name: String, namesApp: Bool = false) -> String {
-        full(for: name, bare: namesApp)
+    static func title(for name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? bare : "\(bare) \(trimmed)"
     }
 
     /// What the tooltip and VoiceOver say: always the app's name, also when the face shows `Quit` alone.
-    static func spoken(for name: String) -> String { full(for: name, bare: false) }
-
-    private static func full(for name: String, bare shortened: Bool) -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return shortened || trimmed.isEmpty ? bare : "\(bare) \(trimmed)"
-    }
+    static func spoken(for name: String) -> String { title(for: name) }
 }
 
 /// How one Quit ended, for the caller that does something after it (Smart Clean scans again once the app is gone).
@@ -106,6 +100,18 @@ enum AppQuitResult: Equatable {
             if outcome == .blocked { break }
         }
         return results + Array(repeating: .blocked, count: groups.count - results.count)
+    }
+
+    /// Stops a background tool through the same confirmation: gone once none of it is left, else the notice's words.
+    static func stop(tool: String, actions: ActionState) async -> AppQuitResult {
+        let request = ActionCopy.request(stopping: tool)
+        actions.request(request)
+        guard actions.pending?.id == request.id else { return .blocked }
+        await wait { actions.pending?.id != request.id }
+        await wait { actions.running?.id != request.id }
+        guard let notice = actions.outcome(of: request.id) else { return .declined }
+        if notice == ActionCopy.busy { return .blocked }
+        return notice == ActionCopy.notice(.stopped, tool: tool) ? .gone : .refused(notice.text)
     }
 
     /// What the request ended with, read from the notice `ActionState` kept for it; nil when it ended with none.

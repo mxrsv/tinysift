@@ -162,6 +162,8 @@ pub fn scan_elsewhere(
                 Flavor::Cap => Lens::Video,
             },
             downloaded_from: None,
+            changed: None,
+            package: None,
         });
     }
     let mut listed: HashSet<PathBuf> = rows.iter().map(|r| r.path.clone()).collect();
@@ -261,6 +263,8 @@ fn frees_nothing_row(
         extracted: None,
         lens,
         downloaded_from: None,
+        changed: None,
+        package: None,
     }
 }
 
@@ -305,7 +309,7 @@ fn owned_row(
         fingerprint: PathFingerprint::of(&meta),
         elsewhere: Some(Elsewhere {
             kind: item.kind.to_string(),
-            app_name: Some(owner.app_name.clone()),
+            app_name: Some(owner.app_name.clone()).filter(|name| !name.is_empty()),
             app_bundle_id: owner.bundle_id.clone(),
             app_running,
             preview: None,
@@ -318,6 +322,8 @@ fn owned_row(
         extracted: None,
         lens: item.lens,
         downloaded_from: None,
+        changed: None,
+        package: None,
         path: item.path,
     })
 }

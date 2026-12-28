@@ -37,6 +37,12 @@ struct BoardDuplicatesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
+    /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
+    var checksFiles = false
     var actions = Actions()
     /// The groups whose `Show N more` was opened.
     @State private var expanded: Set<String> = []
@@ -52,7 +58,7 @@ struct BoardDuplicatesSheetView: View {
         let sheet = BoardDuplicatesSheet.make(page: page, folder: folder, now: now, saved: saved, held: heldBy)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardDuplicatesSheet.title, caption: sheet.caption, scanning: page.isScanning,
-                            offersScan: page.phase != .notScanned, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+                            offersScan: page.phase != .notScanned || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.duplicatesPickHelp)
@@ -61,7 +67,9 @@ struct BoardDuplicatesSheetView: View {
                         .disabled(page.holdsFolderPage).help(FolderScopeCopy.clearHelp)
                 }
             }
-            if let result = BoardDuplicatesSheet.Result.of(page, finder: finder) { resultLine(result) }
+            let result = BoardDuplicatesSheet.Result.of(page, finder: finder)
+            if let freed { freed }
+            if let result { resultLine(result) }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
                     if let review = actions.reviewPermissions { BoardSheetButton(title: PermissionCopy.scanWarningAction, action: review) }
@@ -78,12 +86,25 @@ struct BoardDuplicatesSheetView: View {
                 list
                 BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.moveTitle, enabled: page.canMove, help: sheet.moveHelp,
                                 action: actions.move) { EmptyView() }
+            } else if let shownKept {
+                BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
+                                  picture: .file)
             } else {
                 BoardSheetCentred { message }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
+
+    /// The whole home's only: a folder's sheet has no kept list.
+    private var shownKept: KeptList? {
+        guard folder == nil else { return nil }
+        return switch page.phase {
+        case .notScanned, .scanning, .failed: kept
+        case .results, .empty, .confirming, .moving, .done: nil
+        }
+    }
+    private var problem: String? { if case .failed(let message) = page.phase { message } else { nil } }
 
     private var scanHeld: String? {
         if page.phase == .moving { return DuplicatesCopy.movingStatus }
@@ -396,11 +417,16 @@ struct BoardDuplicatesSheetHost: View {
                                          heldBy: state.runningWrite(besides: .duplicates).map(RunningScan.waitFor),
                                          trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.duplicates.rawValue], now: context.date),
+                                         freed: state.trashFreedLine(on: .duplicates),
+                                         kept: state.keptList(.duplicates, now: context.date),
+                                         checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                          actions: actions(page))
+                    .boardHold(state.boardHold(for: .duplicates))
                     // Each state draws its own sheet: opened groups and the list's focus never carry between the whole home and a folder.
                     .id(ObjectIdentifier(page))
             }
         }
+        .scanEndsTrashFreed(state, scanning: page.isScanning)
         // The Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: page.lastRun?.moveID) { if page.lastRun != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }
@@ -415,7 +441,9 @@ struct BoardDuplicatesSheetHost: View {
             wholeHome: { state.leaveDuplicatesFolder() },
             move: { DuplicatesPageActions.requestMove(page) },
             // Once the Trash is emptied there is nothing left to put back: the line and its Undo end.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { page.noteEmptyTrashRefused() }) { page.dismissNotice() } },
+            emptyTrash: {
+                state.emptyTrashAfterLargeFilesMove(on: .duplicates, refused: { page.noteEmptyTrashRefused() }) { page.trashEmptiedHere() }
+            },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 page.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

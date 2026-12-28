@@ -10,6 +10,7 @@ enum SmartCleanGroupSymbol {
         "tools": "wrench.and.screwdriver", "agent-transcripts": "text.bubble", "installers": "arrow.down.app",
         "android-sdk": "iphone", "downloads-old": "arrow.down.circle", "screenshots-old": "camera.viewfinder",
         "mail-attachments": "paperclip", "browser-offline-data": "globe", "trash": "trash",
+        "group-caches": "square.stack.3d.up", "app-offline-data": "tray.full",
     ]
 
     static func of(_ cardID: String) -> String { symbols[cardID] ?? "folder" }
@@ -25,7 +26,7 @@ enum SmartCleanGroupSymbol {
         "pkg": "archivebox.fill", "out": "folder.fill", "recent": "folder.fill", "xc": "hammer.fill", "xcode-previews": "eye.fill",
         "homebrew": "mug.fill", "models": "brain.fill", "tools": "wrench.and.screwdriver.fill",
         "agent-transcripts": "text.bubble.fill", "installers": "arrow.down.app.fill", "downloads-old": "arrow.down.circle.fill",
-        "trash": "trash.fill",
+        "trash": "trash.fill", "group-caches": "square.stack.3d.up.fill", "app-offline-data": "tray.full.fill",
     ]
 
     static func tile(_ cardID: String) -> String { tiles[cardID] ?? (symbols[cardID] == nil ? "folder.fill" : of(cardID)) }

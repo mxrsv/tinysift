@@ -24,6 +24,8 @@ struct BoardBrowsersSheetView: View {
         var reviewAccess: () -> Void = {}
         var openSafari: (String) -> Void = { _ in }
         var removeExtension: (FfiBrowserExtension, BrowserProfileModel) -> Void = { _, _ in }
+        /// Chrome's own settings, where its AI model is turned off.
+        var openAISettings: (BrowserIdentity) -> Void = { _ in }
         /// A running browser's Quit button, as `BrowsersQuit` answers for it.
         var quit: (BrowserIdentity) -> LookQuitLine.Quit? = { _ in nil }
         /// Why a running browser cannot be quit from here.
@@ -38,6 +40,10 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
     var actions = Actions()
     @State private var segment: BoardBrowsersSegment
     /// The lists whose `N more` was opened, by their id.
@@ -53,12 +59,14 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.freed = freed
+        self.kept = kept
         self.actions = actions
         _segment = State(initialValue: segment)
     }
@@ -67,10 +75,12 @@ struct BoardBrowsersSheetView: View {
         let page = browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
+        let shownKept = listed || browsers.phase == .ready ? nil : kept
+        let scanning = browsers.ownScanRunning || browsers.phase == .scanning
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: browsers.ownScanRunning || browsers.phase == .scanning,
-                            offersScan: BoardBrowsersSheet.headerScans(browsers), scanHeld: BoardBrowsersSheet.scanHeld(browsers),
-                            scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: scanning,
+                            offersScan: BoardBrowsersSheet.headerScans(browsers) || shownKept != nil, scanLeads: shownKept != nil,
+                            scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
                 switch segment {
@@ -78,6 +88,9 @@ struct BoardBrowsersSheetView: View {
                 case .extensions: extensionsSegment(page)
                 case .tabs: tabsSegment(page)
                 }
+            } else if let shownKept {
+                // Its rows are profiles, not files: nothing on disk is looked at.
+                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none)
             } else {
                 BoardSheetCentred { hub }
             }
@@ -94,6 +107,8 @@ struct BoardBrowsersSheetView: View {
     }
 
     // MARK: Scan
+
+    private var problem: String? { if case .failed(let message) = browsers.phase { message } else { nil } }
 
     /// Starts a scan, noting when, for the double-click guard on Stop. It ends a standing Undo (D202).
     private func scan() {
@@ -135,7 +150,9 @@ struct BoardBrowsersSheetView: View {
     @ViewBuilder private func cleanSegment(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
-        if let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff) { resultLine(result) }
+        let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
+        if let freed { freed }
+        if let result { resultLine(result) }
         if case .failed(let message) = browsers.phase {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
@@ -147,12 +164,13 @@ struct BoardBrowsersSheetView: View {
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
                     ForEach(group.profiles) { profile in row(profile, page: page) }
+                    if group.aiModelBytes > 0 { aiModelRow(group) }
                 }
                 .padding(.bottom, Theme.Space.s2)
             }
         }
         BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.cleanTitle, enabled: sheet.cleanEnabled, help: sheet.cleanHelp,
-                        action: { actions.clean(nil) }, accessories: { EmptyView() })
+                        nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
 
     /// The private profiles, a line for each open browser, then the summary.
@@ -248,6 +266,31 @@ struct BoardBrowsersSheetView: View {
                             disclose: { if open { browsers.closeDetail() } else { browsers.openDetail(profile.key) } },
                             picture: { EmptyView() }, hover: { EmptyView() },
                             details: { details(profile, page: page) })
+    }
+
+    /// Chrome's on-device AI model, after its profiles: its size and the way to Chrome's own switch. It has no tick, and the sheet's
+    /// figures leave it out (`BrowserGroupModel.aiModelBytes`).
+    private func aiModelRow(_ group: BrowserGroupModel) -> some View {
+        // Opening Chrome during a Clean, this sheet's or another's, would hold back the caches that Clean is taking.
+        let held = browsers.isWorking ? BoardBrowsersSheet.waitForClean : browsers.writeElsewhere().map(RunningScan.waitFor)
+        return VStack(alignment: .leading, spacing: Theme.Space.s1) {
+            HStack(spacing: Theme.Space.s3) {
+                Text(BrowsersCopy.aiModelTitle).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+                Spacer(minLength: Theme.Space.s3)
+                Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.label)).foregroundStyle(Theme.Look.Board.caption)
+                    .lineLimit(1).fixedSize()
+                BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }
+                    .disabled(held != nil).opacity(held == nil ? 1 : Theme.Look.Board.dimmed)
+                    .help(held ?? BrowsersCopy.aiModelAction)
+            }
+            caption(BrowsersCopy.aiModelDetail)
+        }
+        // The name starts where a profile's does, after the room of its tick.
+        .padding(.leading, LookTickBox.side + Theme.Space.s3)
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s3)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
     }
 
     /// An open row (D91): the profile's three parts, each with its own tick where it can be taken, Privacy's sentences after them, and
@@ -644,7 +687,9 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], actions: actions)
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], freed: state.trashFreedLine(on: .browsers),
+                                       kept: state.keptList(.browsers, now: context.date), actions: actions)
+                    .boardHold(state.boardHold(for: .browsers))
             }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
@@ -676,7 +721,7 @@ struct BoardBrowsersSheetHost: View {
 
     private var scanFree: Bool {
         let browsers = state.browsers
-        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.writeElsewhere() == nil
+        return !browsers.ownScanRunning && !browsers.isWorking && !browsers.undoStands && browsers.scanWaitsFor == nil
     }
 
     private var finderOff: Bool {
@@ -698,7 +743,7 @@ struct BoardBrowsersSheetHost: View {
                 }
             },
             // The Trash row's own preview and red confirmation (D28). The shared route ends Browsers' Undo when a run emptied the Trash.
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove {} },
+            emptyTrash: { state.emptyTrashAfterLargeFilesMove(on: .browsers) { state.browsers.trashEmptiedHere() } },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewAccess: { permissions?.showGuide(.fullDiskAccess) },
             openSafari: { bundleID in
@@ -707,6 +752,7 @@ struct BoardBrowsersSheetHost: View {
                 }
             },
             removeExtension: { item, profile in BrowserExtensionPage.open(item.id, in: profile) },
+            openAISettings: { BrowserAISettings.open(in: $0) },
             quit: { BrowsersQuit.line($0, state: state) },
             refusal: { $0.isRunning ? BrowsersQuit.refusal($0, state: state) : nil })
     }

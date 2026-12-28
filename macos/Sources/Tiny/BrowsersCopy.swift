@@ -41,6 +41,11 @@ enum BrowsersCopy {
     static let accessTitle = "Full Disk Access needed"
     static let accessDetail = "macOS keeps this browser’s data private until you allow it."
     static let accessAction = "Open Settings"
+    static let aiModelTitle = "On-device AI model"
+    static let aiModelDetail = "Turn off On-device AI in Chrome’s settings. Chrome then deletes the model and does not download it again."
+    static let aiModelAction = "Open Chrome Settings"
+    /// Chrome's settings searched for the switch: the search finds it on whichever page Chrome puts it (System, AI innovations).
+    static let aiSettingsURL = URL(string: "chrome://settings/?search=On-device%20AI")
     static let unread = "—"
     static let trackers = "Trackers"
     static let notUsed = "Not used in 90 days"

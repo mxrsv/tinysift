@@ -91,6 +91,15 @@ pub(super) fn only_copy_reason(kind: &str, from: Option<&str>, days: u64) -> Str
     format!("{} · changed {}", with_site(kind, from), ago(days))
 }
 
+/// "Video in project web-film · git has no copy" (LW1): the caller lists a
+/// file of a project only when git does not track it.
+pub(super) fn in_project_reason(kind: &str, repo: &Path) -> String {
+    let project = repo
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    format!("{kind} in project {project} · git has no copy")
+}
+
 /// Group 4's age in days and the verb that names its fact, `None` while the
 /// file is too recent. Spotlight's date wins only when it is newer, and
 /// then the sentence says "used", because that is the fact it checked.
@@ -147,7 +156,7 @@ fn ago(days: u64) -> String {
 }
 
 /// What the extension says the file is; the extension itself otherwise.
-fn kind_of(extension: Option<&str>) -> String {
+pub(super) fn kind_of(extension: Option<&str>) -> String {
     let kind = match extension {
         Some("dmg" | "iso" | "img" | "sparseimage") => "Disk image",
         Some("pkg" | "mpkg" | "xip") => "Installer package",

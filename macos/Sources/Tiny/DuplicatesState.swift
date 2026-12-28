@@ -242,7 +242,7 @@ final class DuplicatesState {
     /// The copies the last move took (`group/member`) that Undo has not put back.
     @ObservationIgnored private var movedOut: Set<String> = []
     /// The preview whose confirmation is open: only it can run, and only once.
-    @ObservationIgnored private var previewed: FfiDuplicatesPreview?
+    private var previewed: FfiDuplicatesPreview?
 
     init(engine: any DuplicatesEngine, actions: ActionState, now: @escaping () -> Date = Date.init) {
         self.engine = engine
@@ -252,7 +252,11 @@ final class DuplicatesState {
 
     var isScanning: Bool { phase == .scanning }
     var isBusy: Bool { isScanning || isWorking }
-    var scanBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
+    /// The one write that runs is Homebrew's, which this scan may run beside (`AppState.scansBesideHomebrew`). A move still waits for it.
+    @ObservationIgnored var runsBesideWrite: () -> Bool = { false }
+    var scanBlocked: Bool { runsBesideWrite() ? isBusy : writeBlocked }
+    /// A move and an Undo wait for every write and for this page's own work.
+    var writeBlocked: Bool { isBusy || writeElsewhere() || actions.isRunning }
     /// A preview, a move or an Undo runs, or the confirmation is open: a folder's list stays on its page meanwhile.
     var holdsFolderPage: Bool { isWorking || previewed != nil }
     /// Rows take ticks and keeper changes only while the list is under review.
@@ -516,7 +520,7 @@ final class DuplicatesState {
     var heroFigure: LargeFilesFigure { tickedGroups.isEmpty ? foundFigure : tickedFigure }
     var heroLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.foundLabel : DuplicatesCopy.selectedLabel }
     var moveLabel: String { tickedGroups.isEmpty ? DuplicatesCopy.moveDisabled : DuplicatesCopy.move(tickedFigure.text) }
-    var canMove: Bool { !tickedGroups.isEmpty && canEdit && !scanBlocked && scanElsewhere() == nil }
+    var canMove: Bool { !tickedGroups.isEmpty && canEdit && !writeBlocked && scanElsewhere() == nil }
 
     // MARK: Move to Trash (R8)
 
@@ -595,6 +599,7 @@ final class DuplicatesState {
             do {
                 let report = try await engine.duplicatesMove(preview.previewId, token: token, progress: relay)
                 apply(report)
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.duplicates.rawValue, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 phase = .results
                 problem = Self.refusal(error)
@@ -712,6 +717,7 @@ final class DuplicatesState {
                 lastRun = linksOut.values.contains(true) ? run : nil
                 notice = DuplicatesCopy.undone(back.count, stayed: linksOut.values.filter { $0 }.count)
                 problem = unkept.isEmpty ? nil : unkept.joined(separator: "\n")
+                partlyUndone = lastRun == nil ? nil : (notice: notice, afterEmptying: DuplicatesCopy.undone(back.count, stayed: 0))
             } catch {
                 problem = Self.refusal(error)
             }
@@ -778,9 +784,26 @@ final class DuplicatesState {
         guard let run = lastRun else { return }
         if notice == DuplicatesCopy.moved(figure: run.freed.text, copies: run.movedCopies, groups: run.movedGroups) {
             notice = DuplicatesCopy.emptied(copies: run.movedCopies, groups: run.movedGroups)
+            if problem == nil { settledNotice = notice }
+        } else if let undone = partlyUndone, notice == undone.notice {
+            // An Undo that left copies in the Trash said so: they are gone from there now.
+            notice = undone.afterEmptying
+            if problem == nil { settledNotice = notice }
         }
+        partlyUndone = nil
         lastRun = nil
         emptyTrashRefused = false
+    }
+
+    /// The notice of a run that left nothing behind, once its Trash was emptied.
+    @ObservationIgnored private var settledNotice: String?
+    /// What an Undo that left copies in the Trash said, and what stays true of it once the Trash is emptied.
+    @ObservationIgnored private var partlyUndone: (notice: String?, afterEmptying: String)?
+
+    /// Empty Trash on the sheet emptied the Trash. The sheet then says what that freed, so a run's line ends unless
+    /// it says what stayed or that the run was stopped.
+    func trashEmptiedHere() {
+        guard problem != nil || notice != settledNotice else { return dismissNotice() }
     }
 
     /// Dismisses the run's notice; Undo goes with it.

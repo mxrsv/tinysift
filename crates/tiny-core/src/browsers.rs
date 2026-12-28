@@ -8,6 +8,7 @@
 //! signals anything; each [`Browser`] carries the bundle ids and process
 //! names a caller needs to tell whether it runs.
 
+pub mod ai_model;
 mod discovery;
 pub mod extensions;
 pub mod privacy;

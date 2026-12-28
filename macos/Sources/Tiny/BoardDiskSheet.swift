@@ -30,6 +30,7 @@ struct BoardSheetFrame<Content: View>: View {
     var hugsContent = false
     @ViewBuilder let content: () -> Content
     @State private var shown = false
+    @State private var lines = CountedLines()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsEntryMotion) private var playsEntryMotion
 
@@ -68,6 +69,7 @@ struct BoardSheetFrame<Content: View>: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .environment(\.countedLines, lines)
         .onAppear { withAnimation(BoardSheetMotion.entry(reduceMotion: reduceMotion)) { shown = true } }
     }
 }
@@ -107,6 +109,7 @@ struct BoardDiskSheetView: View {
     var actions = Actions()
     @State private var lit: String?
     @FocusState private var focusedRow: String?
+    @Environment(\.boardHold) private var hold
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -188,7 +191,7 @@ struct BoardDiskSheetView: View {
         // No symbol beside a sheet's title (D157).
         BoardSheetHeading(title: sheet.title, titleMayCut: true) {
             // A held Measure's reason follows the status (D152): it wraps, never cuts.
-            Text(sheet.status).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            Text(WaitingCopy.caption(sheet.status, queued: hold?.queued == true)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
         } buttons: {
             BoardSheetButton(title: "Find Large Files", action: actions.findLargeFiles)
             switch sheet.measure {
@@ -196,9 +199,7 @@ struct BoardDiskSheetView: View {
                 BoardSheetButton(title: sheet.measure.title, action: actions.stop)
                     .help(sheet.showsDiskSummary ? "Stop measuring. Nothing partial is kept" : "Stop scanning")
             case .measure, .again, .scanAgain:
-                BoardSheetButton(title: sheet.measure.title, action: actions.measure)
-                    .disabled(measureHeld != nil)
-                    .help(measureHeld ?? measureHelp)
+                BoardScanAgainButton(title: sheet.measure.title, held: measureHeld, help: measureHelp, shortcut: false, scan: actions.measure)
             }
             LookMenuButton(items: headerMenu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close)
@@ -365,7 +366,7 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: BoardLayout.sheetRowGap) {
                 ForEach(rows) { row in
-                    BoardDiskRowView(row: row, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
+                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
                                      cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere)
                 }
             }
@@ -375,7 +376,9 @@ struct BoardDiskSheetView: View {
                 Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s3)
             }
-            if let action = sheet.action {
+            if let action = sheet.action, action == .measureAgain, let hold, hold.waits {
+                BoardHeldScanButton(hold: hold).padding(.top, Theme.Space.s3)
+            } else if let action = sheet.action {
                 BoardActionButton(title: action.title) {
                     switch action {
                     case .grantAccess: actions.grantAccess()
@@ -439,10 +442,13 @@ struct BoardDiskSheetView: View {
     }
 }
 
-/// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part, its symbol or picture, the name over
-/// one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and `›` on a row that opens a level.
+/// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
+/// item's tile (D293), the name over one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
+/// `›` on a row that opens a level.
 private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
+    /// The level's rows lead with a tile and draw no swatch (`BoardDiskSheet.leadsWithMarks`).
+    let leadsWithMark: Bool
     @Binding var lit: String?
     var focus: FocusState<String?>.Binding
     let open: (BoardDiskSheet.Level) -> Void
@@ -510,7 +516,7 @@ private struct BoardDiskRowView: View {
 
     @ViewBuilder private var interactiveLabel: some View {
         let label = HStack(spacing: Theme.Space.s3) {
-            swatch
+            if !leadsWithMark { swatch }
             picture
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 name
@@ -624,22 +630,21 @@ private struct BoardDiskRowView: View {
             case .symbol(let name):
                 Image(systemName: name).font(.icon(.small, .value))
                     .foregroundStyle(row.warning ? Theme.Look.Board.warning : Theme.Look.Board.value)
-            case .item(.app(let path)):
-                ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: BoardLayout.glyph, height: BoardLayout.glyph))
-            case .item(.unknownApp):
-                Image(systemName: ItemIcon.missingAppSymbol).font(.icon(.small)).foregroundStyle(Theme.Look.Board.label)
-            case .item(.folder):
-                Image(systemName: "folder").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.file):
-                Image(systemName: "doc").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.volume):
-                Image(systemName: "internaldrive").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-            case .item(.smaller), .none:
+            case .app(let path):
+                // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
+                let side = BoardLayout.sheetRowMark / IconArtwork.share
+                ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .mark(.missingApp):
+                Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.large)).foregroundStyle(Theme.Look.Board.label)
+            case .mark(let mark):
+                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .medium, tone: Theme.Look.Board.diskTile(mark))
+            case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
             }
         }
-        .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+        .frame(width: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }
@@ -780,6 +785,8 @@ struct BoardDiskSheetHost: View {
                 BoardDiskSheetView(sheet: sheet, trail: state.boardCrumb(now: context.date), measureHeld: held,
                                    chooseFolderHeld: state.storage.scanHeldReason, notice: isFolder ? nil : breakdown.toast,
                                    sort: $sort, searching: $searching, query: $query, actions: actions(isFolder: isFolder))
+                    // Only the disk's measurement queues: a folder's scan is picked again once the job ends.
+                    .boardHold(isFolder ? nil : state.boardHold(for: .storage))
             }
         }
     }

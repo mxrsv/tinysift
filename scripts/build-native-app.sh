@@ -95,7 +95,9 @@ if [ "$TINY_UNIVERSAL" = 1 ]; then
     cp "$(build_swift --arch "$ARCH" --show-bin-path)/Tiny" "$EXECUTABLES/$ARCH"
   done
   lipo -create "$EXECUTABLES/arm64" "$EXECUTABLES/x86_64" -output "$EXECUTABLES/Tiny"
-  lipo "$EXECUTABLES/Tiny" -verify_arch arm64 x86_64
+  # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
+  lipo "$EXECUTABLES/Tiny" -verify_arch arm64
+  lipo "$EXECUTABLES/Tiny" -verify_arch x86_64
 else
   build_swift
   cp "$(build_swift --show-bin-path)/Tiny" "$EXECUTABLES/Tiny"

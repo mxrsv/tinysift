@@ -103,7 +103,8 @@ struct CleanCardsLiveEngine: CleanEngine {
         let picked = all.filter { wanted.contains($0.1.id) }
         let items = picked.map { category, candidate in
             FfiPreviewItem(candidateId: candidate.id, categoryId: category.id, path: candidate.path, sizeBytes: candidate.sizeBytes, risk: candidate.risk,
-                           covers: [], permanent: CleanState.isPermanent(category, mode: mode), needsAdmin: category.needsAdmin)
+                           covers: [], permanent: CleanState.isPermanent(candidate, in: category, mode: mode), needsAdmin: category.needsAdmin,
+                           canSkipTrash: Self.skipsTrash.contains(category.id) && !candidate.evidence.contains(where: \.isPrivateLooking))
         }
         let split = HeroFigures.CleanSplit(selecting: picked.map(\.1), categories: found, mode: mode)
         let preview = FfiPreview(previewId: "live", items: items, excluded: [], bytesSelected: items.reduce(0) { $0 + $1.sizeBytes }, expiresInSeconds: 900,
@@ -112,6 +113,9 @@ struct CleanCardsLiveEngine: CleanEngine {
         lastPreview.withLock { $0 = preview }
         return preview
     }
+
+    /// Core's `may_skip_trash` for the sample's categories. Core also refuses a folder; no scene that offers the box ticks one of these.
+    private static let skipsTrash: Set<String> = ["downloads-old", "screenshots-old", "mail-attachments"]
 
     func cleanProtection() async throws -> FfiProtection {
         FixtureProtection(rules: []).reading(candidates: found.filter(CleanState.isActionable).flatMap(\.candidates), discoveryId: "live",
@@ -141,5 +145,9 @@ struct CleanCardsLiveEngine: CleanEngine {
                                 deletedCount: 0, movedCount: 0, failedCount: 0, skippedCount: 0, notAttemptedCount: UInt64(results.count),
                                 stopped: .cancelled, bytesRequested: 0, authenticationCancelled: false)
     }
+}
+
+extension FfiEvidence {
+    fileprivate var isPrivateLooking: Bool { if case .sensitive = self { true } else { false } }
 }
 #endif

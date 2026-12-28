@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings… › Clean uses the shared session; its rule panel is hosted by the entire Settings window. The whole
+/// Settings… › Clean uses the shared session; its rule panel is hosted by all of Settings. The whole
 /// scan schedule is here (`ScanAutomaticallySettings`, release 0.17 B14).
 struct CleanSettingsView: View {
     let clean: CleanState
@@ -29,19 +29,13 @@ struct CleanSettingsView: View {
                     // Off deletes for good: the row says so before the switch is turned, not only the Review panel after.
                     note: clean.canChangeDeletionMode ? CleanCopy.trashesRebuiltNote : Self.busyReason)
                     .help(CleanCopy.trashesRebuiltReach)
+                SettingsSwitchRow(title: DeleteForGood.settingTitle, isOn: Binding(
+                    get: { settings.startsDeletingForGood }, set: { settings.startsDeletingForGood = $0 }),
+                    icon: .symbol("trash.slash"), note: DeleteForGood.settingNote)
                 keptPaths
-            }
-            SettingsGroup("Sharing") {
-                SettingsSwitchRow(title: Self.cleanedTotalTitle, isOn: Binding(
-                    get: { settings.addsToCleanedTotal }, set: { settings.addsToCleanedTotal = $0 }),
-                    icon: .symbol("chart.bar"), note: Self.cleanedTotalNote)
             }
         }
     }
-
-    static let cleanedTotalTitle = "Add to the total cleaned on tinysift.app"
-    /// What `CleanStatsReporter` sends, and only that.
-    static let cleanedTotalNote = "After each Clean, TinySift sends how much space it freed, as one number, with no Mac ID, path or file name."
 
     private var keptPaths: some View {
         let count = clean.protection.rules.count

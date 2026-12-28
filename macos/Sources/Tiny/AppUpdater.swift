@@ -197,11 +197,8 @@ import TinyEngine
     /// The scene's window may exist before the controller does; whichever comes second hands it over.
     private weak var mainWindow: NSWindow?
     private var openWindowAction: () -> Void = {}
-    /// The Settings scene's `openSettings`, from the main window's view once it appeared (menu bar v2 RC3).
-    private var openSettingsAction: () -> Void = {}
     private var recording: Task<Void, Never>?
     private var didRegisterOpenWindow = false
-    private var didRegisterOpenSettings = false
     /// Settings › Alerts (`AlertsSwitch`): made with the delegate, before the app finishes launching, so a notification click that
     /// launched TinySift reaches it. `nil` with the switch off.
     private(set) var alerts: AlertMonitor?
@@ -212,24 +209,35 @@ import TinyEngine
 #endif
 
     override init() {
-        // First, before anything this launch writes a key: Default when no look is stored (I2).
+        // Before anything this launch writes a key: whether the app was ever opened here.
+        let domain = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        let fresh = GuidedClean.isFreshInstall(storedKeys: Set(domain.keys))
+        // Default when no look is stored (I2).
         FirstRunLook.atLaunch(defaults: .standard, domain: Bundle.main.bundleIdentifier, systemHasGlass: LookMaterial.systemHasGlass)
         let engine = Engine()
         state = AppState(engine: engine, claudeServer: .live, settings: AppSettings())
         ConfirmDialog.settings = state.settings
+        if fresh { state.guided.go(to: .welcome) }
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
+#if !TINY_LOGIC_CHECKS
+        // Never from the checks' binary: with the switch off this deletes what is stored.
+        if let store = KeptListStore.standard() { state.keepLists(in: store) }
+#endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
         state.clean.runFreed = { cleanedTotal.report(freedBytes: $0, isUpperBound: $1) }
+        // Anonymous usage: release builds only, once the person turned it on.
+        state.shareUsage(with: UsageSharing(defaults: .standard, isOn: { [settings = state.settings] in settings.sharesUsage }))
 #if !TINY_LOGIC_CHECKS
         machine = MachineRecorder(engine: engine, dayStore: LookDayRecordStore.standard(), daySaveEvery: 5)
 #endif
         super.init()
+        state.windowHeldHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
 #if !TINY_LOGIC_CHECKS
         if state.alertsOn { makeAlerts() }
         // Login Items lists TinySift's own Open at login item with the switch Settings › General shows.
@@ -273,7 +281,15 @@ import TinyEngine
         }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
-        if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch { state.resumeScan(scan) }
+        let resumed = !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
+        if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
+            state.resumeScan(scan)
+        } else if resumed == .access, !state.guidedHasAccess {
+            // Still without access: its card again. With it, the board.
+            state.guided.go(to: .access)
+        }
+        // The window starts as on screen, so its first showing is not a change `AppState.visible` tells.
+        if state.visible { state.usageOpened() }
 #if !TINY_LOGIC_CHECKS
         startMenuBar()
 #endif
@@ -281,7 +297,7 @@ import TinyEngine
 
 #if !TINY_LOGIC_CHECKS
     /// GN1. A login launch with `Open in the menu bar only at login` on keeps every window off screen (ordered out, never
-    /// closed: the window's view registers the menu bar's `openWindow` and `openSettings`, and a close spends the one-time
+    /// closed: the window's view registers the menu bar's `openWindow`, and a close spends the one-time
     /// notice). Any other launch shows the window, and turns the Dock icon on if `Main.main` started without it.
     private func beginLaunch(event: NSAppleEventDescriptor?) {
         let origin = LaunchOrigin(event: event)
@@ -306,8 +322,8 @@ import TinyEngine
         LaunchLog.shared.note("didFinishLaunching", windows.first)
     }
 
-    /// Whether the menu bar's `Open TinySift` and `Settings…` have an action to call yet.
-    private var registration: String { "openWindow=\(didRegisterOpenWindow),openSettings=\(didRegisterOpenSettings)" }
+    /// Whether the menu bar's `Open TinySift` and `Settings…` have the window's action to call yet.
+    private var registration: String { "openWindow=\(didRegisterOpenWindow)" }
 
     /// Any way of opening the window ends the hiding.
     func mainWindowWillShow() { hidesMainWindowAtLaunch = false }
@@ -315,6 +331,7 @@ import TinyEngine
     private func startMenuBar() {
         let actions = PopoverActions(
             openApp: { [weak self] id in
+                self?.state.showBoard()
                 self?.state.openFromPopover(id)
                 self?.menuBar?.openMainWindow()
             },
@@ -322,6 +339,7 @@ import TinyEngine
             quitApp: { [weak self] group in self?.quitFromPopover(group) },
             openSettings: { [weak self] in self?.openSettings() },
             openTarget: { [weak self] target in
+                self?.state.showBoard()
                 self?.state.openFromPopoverBoard(target)
                 self?.menuBar?.openMainWindow()
             })
@@ -342,7 +360,10 @@ import TinyEngine
             return placement.contentSize
         }
         // Closing the window hides it like covering it: no sampling, and the next show starts the chart again.
-        controller.onMainWindowClose = { [weak self] in self?.state.visible = false }
+        controller.onMainWindowClose = { [weak self] in
+            self?.state.visible = false
+            self?.state.mainWindowClosed()
+        }
         controller.onPopoverOpenChange = { [weak self] open in self?.state.popoverOpen = open }
         controller.menuActions = menuActions()
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
@@ -436,6 +457,7 @@ import TinyEngine
     }
 
     private func openAlertWindow(_ open: () -> Void) {
+        state.showBoard()
         open()
         mainWindowWillShow()
         menuBar?.openMainWindow()
@@ -478,6 +500,7 @@ import TinyEngine
         case .openApp: menuBar?.openMainWindow()
         case .smartClean:
             // Clean opens without scanning (RC4).
+            state.showBoard()
             state.openCleanReview()
             menuBar?.openMainWindow()
         case .settings: openSettings()
@@ -489,11 +512,10 @@ import TinyEngine
         }
     }
 
-    /// Settings in front even while the app has no window and no Dock icon (RC3).
-    private func openSettings(_ section: SettingsSection? = nil) {
-        if let section { SettingsRoute.shared.section = section }
-        NSApp.activate()
-        openSettingsAction()
+    /// Settings in front even while the app has no window and no Dock icon (RC3): the main window on its Settings tab.
+    func openSettings(_ section: SettingsSection? = nil) {
+        state.showSettings(section)
+        menuBar?.openMainWindow()
     }
 
     /// RC5: a login item waiting for approval goes to System Settings; a change that fails shows its words in Settings › General.
@@ -504,11 +526,6 @@ import TinyEngine
         }
         launchAtLogin.set(!launchAtLogin.isOn)
         if launchAtLogin.failure != nil { openSettings(.general) }
-    }
-
-    func openSettingsActionAppeared(_ action: @escaping () -> Void) {
-        openSettingsAction = action
-        didRegisterOpenSettings = true
     }
 
     func openWindowActionAppeared(_ action: @escaping () -> Void) {

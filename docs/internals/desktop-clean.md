@@ -24,7 +24,13 @@ that is removed for good by nature
 Core's consent contract is the selected ID list, so ticking Review items needs no core flag: only
 [`CleanState.preselected`](../../macos/Sources/Tiny/CleanState.swift) ticks them, and only in Rebuilt
 automatically (idle build output is the other thing it ticks; Your files and the Trash row never).
-It must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
+Smart Clean narrows that to [`CleanCatalog.startsSelected`](../../macos/Sources/Tiny/SmartCleanCards.swift). A category added there that
+comes back only when the person installs it again needs a row in `CleanCatalog.installedByHand`, and one nothing makes again an entry in
+`CleanCatalog.notMadeAgain`, or the confirmation says apps make it again by themselves.
+A cache no app claims (`OwningAppUnknown`) is never ticked by a scan: a script's work folder in `~/Library/Caches` may hold the only
+copy of something. A click on its category or card leaves it out as well, figure included, unless nothing else there has a size, and
+Select all skips a card of only such folders ([`leavingUnclaimed`](../../macos/Sources/Tiny/CleanCategoryRules.swift)); it stays listed for a tick on its own row.
+`preselected` must also leave unticked any path above an item that stays unticked, or equal to a Review or private-looking one, because core would exclude that path from the preview anyway and the hero total would
 disagree with what runs. A changed selection drops the preview, so the Clean button waits for the next one.
 Native checks use [FakeCleanEngine](../../macos/Tests/TinyTests/FakeCleanEngine.swift), never real Trash.
 
@@ -64,6 +70,13 @@ gate-taking call needs both sides: a slot or `begin()` in core, and a line in `A
 the Swift line the control stays live and the press ends in core's `Busy` notice. The app's core pin must contain the slot
 change: an older core refuses a second scan as `Busy`, which Storage and Large Files show as their busy message.
 
+**Homebrew is the one write some scans run beside**, behind `DevFlag.waitingStates` in the app
+([spec](../specs/2026-12-24-waiting-states.md)). Core's `ScanSlot::runs_beside_homebrew` and Swift's `RunningScan.runsBesideHomebrew` list
+the same features and change together. A page then asks two things: `writeElsewhere` still holds everything that deletes, and
+`runsBesideWrite` frees its scan alone. `CaskState.holdsGate` covers a preview whose review was closed, since core keeps the gate until
+`brew` answers. A scan left with `Scan When Done` waits in `AppState.queuedScans`
+([`WaitingStates.swift`](../../macos/Sources/Tiny/WaitingStates.swift)), in memory only; nothing but a scan is ever queued.
+
 **On the per-screen Clean screens each Clean control computes its own scope; no tick elsewhere counts.** The round button's, a row's and the Review
 sheet's Clean are three scopes, defined in [AGENTS.md](../../AGENTS.md). The first two come from one query,
 [`CleanHeadroomBasis`](../../macos/Sources/Tiny/CleanHeadroom.swift) (`roundButton(screens:)`, `ownClean(in:)`), which never reads
@@ -90,6 +103,7 @@ an item the scope leaves out is dropped from every figure, because core would ex
 **A card's figure is what its click takes** (FG4). A Smart Clean card reads
 `CleanHeadroomBasis.ownClean(in:part:)` and its click ticks exactly those IDs ([`toggle(card:)`](../../macos/Sources/Tiny/SmartCleanCards.swift));
 a card that showed everything a tick could take promised 34.86 GB on the owner's Mac while a click took 3.5 MB.
+One exception: Project Output's figure counts `Not in git`, which its click leaves out (`cardClick`), since a closed row would tick it unseen.
 A card may hold part of a category: Project Output and Recent Projects split the build output categories by item risk
 (`CleanBuildOutputPart`), so per-card work goes by item IDs (`members(of:part:)`, `setTicks(of:to:)`), never by category IDs.
 [`SmartCleanFigureRuleTests`](../../macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift) clicks every card from an empty
@@ -127,6 +141,30 @@ scan is a rescan like any other and drops it (`queuedBehindStep`). The press say
 it and found nothing; a Trash that could not be read, or whose items nothing here may take (kept, private-looking, in use), is
 answered with "could not empty the Trash from here", never claimed empty. Both read that scan's own outcome (`lastScanRead`), not
 `error`, which a scan waiting behind it may already have cleared.
+
+The confirmation names what goes ([`EmptyTrashConfirmation`](../../macos/Sources/Tiny/EmptyTrashStep.swift)):
+the count of everything at the top of the Trash, and the largest names with their sizes and arrival. Pressed on a clean's result, what was
+there before that clean has a box of its own and the title asks about it. Older is told by the date APFS recorded for each named entry,
+never from the run's own moved bytes: the Trash may have been emptied and filled again since. Core names 1,000 entries; with more in the
+Trash, or one without a date, the older figure reads `at least`, or `Some of it may have been there`. Core measures an entry's blocks one by one
+but counts clones and hard links once in the row's freed bytes: when the two differ, each part reads `up to`, capped at the whole. After an
+Empty Trash that failed, the next press still compares with the clean before it. The Result sheet's row asks core for the same split
+(`trash_older_than`, read-only and ungated) before any press, and again when the app becomes active.
+Core lists the Trash folder even when it is empty, so `TrashHoldings.readEmpty`, not a missing row, says there is nothing to take.
+
+**The box that skips the Trash** ([`DeleteForGood`](../../macos/Sources/Tiny/DeleteForGood.swift),
+[spec](../specs/2026-12-26-delete-for-good.md)) is on Smart Clean's confirmation only, never with the Trash row in the preview.
+Core marks which items may (`FfiPreviewItem.canSkipTrash`); the dialog names every one. A tick answers `ConfirmResponse.confirmTicked`,
+which hands those IDs to `CleanState.deleteForGood` for that preview; `finishConfirmation` clears them whatever the answer was, so no tick
+outlives its dialog. The run calls `cleanRemove(_:forGood:)`, and its figures read `FfiPreview.deletingForGood`. An engine
+without that call refuses. The Settings switch only decides whether the box starts ticked; the scheduled Clean never reads it.
+
+**On a tool's sheet** (Large Files, Duplicates, Projects, Browsers, and Applications, which had no Empty Trash before) the press goes
+through [`AppState.emptyTrashAfterLargeFilesMove(on:)`](../../macos/Sources/Tiny/AppStateEmptyTrash.swift). Once the Trash is emptied, the
+sheet shows what that freed (`TrashFreed`) in the move's place: core's figure, and the disk readings of that run only. The line goes with
+its ×, the sheet, a scan started there (not on Browsers, which rescans by itself), or any later write. A
+tool's own line stays beside it when it says what stayed. A run that did not empty the Trash leaves the tool's line as it was, and a
+toast says why. A Trash found empty ends Empty Trash on Projects and Applications but no Undo: the scan reads the home's Trash only.
 
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
@@ -172,16 +210,29 @@ back and leaves the page DerivedData alone (`ProjectsPageSwitch.ownedIDs`). Whil
 - Recent Projects comes last whatever its size and is in the found figure only for what is ticked of it (`SmartCleanCard.foundBytes`), on
   the sheet, the tile and in Last scan alike. Select all clears it but never ticks it.
 - Project Output holds the folders outside git too, and its open row lists `Merged or idle` and `Not in git`, each with its own tick
-  (`BoardReviewItems.parts`).
+  (`BoardReviewItems.parts`). Only that tick, or a folder's own, takes `Not in git`: the group's box and Select all never do, Select all is
+  on without it, and in a group that holds nothing else the box opens and closes the row until something in it is ticked
+  (`BoardReview.Row.opensToTick`), then clears it.
 - Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
   (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
 
-One `Clean` covers build output and agent worktrees ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift)). It reads the
-Agents card's worktree list, and [`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its
-project row; a locked one (`AgentWorktreesCopy.reason`) is never ticked, by its project's checkbox or alone, and a scan never ticks a worktree.
-Confirmed, the build output runs through Clean's own preview and run first, then the ticked worktrees move through the Agents card's
-move, so the two parts are not one transaction: the worktrees move once the build-output run has ended, even when it removed nothing, and a
-worktree part that cannot start or finds its rows changed says so in `problem`. The one dialog comes from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift): `Move <size>
-to Trash?`, or `Clean <size>?` and red when the build-output preview deletes for good (Settings keeps rebuilt items out of the Trash).
+Projects has two actions, and neither starts the other ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift),
+[spec](../specs/2026-12-25-projects-worktree-safety.md)). `requestClean` takes the ticked build output through Clean's own preview and run;
+`requestMove` takes the ticked worktrees through the Agents card's move. It reads that card's worktree list, and
+[`ProjectsModel.attach`](../../macos/Sources/Tiny/ProjectsModel.swift) files each worktree under its project row.
+
+- A worktree is ticked only by its own box: a project's tick takes its build folders, a scan ticks no worktree, and a locked one
+  (`AgentWorktreesCopy.reason`) is never ticked. Never let a tick on a closed row take what the row hides: a test build moved whole
+  worktrees that way (2026-12-25).
+- Worktrees show only inside their open project, five before `Show N more`, and a ticked one is never behind it; the closed row says how
+  many it has and how many are ticked ([`BoardProjectsSheet`](../../macos/Sources/Tiny/BoardProjectsSheet.swift), D270).
+- Both dialogs come from [`ProjectsCleanCopy`](../../macos/Sources/Tiny/ProjectsCleanCopy.swift). Clean's is `Move <size> to Trash?`, or
+  `Clean <size>?` and red when the preview deletes for good (Settings keeps rebuilt items out of the Trash). The move's names every folder
+  and what git ignores in it.
+- Core writes each worktree into [`clean-history.json`](../../crates/tiny-core/src/worktrees/history.rs) before it moves it, and leaves the
+  worktree when it cannot. [`CleanHistory`](../../macos/Sources/Tiny/CleanHistory.swift) reads it back for the Clean History sheet and for
+  every Empty Trash confirmation, which names the worktrees still in the Trash (`CleanState.trashedWorktrees`, read in
+  `CleanCardsOperations.requestClean`). A new way to empty the Trash goes through there too.
+
 Core no longer groups a linked worktree as a project ([`projects.rs`](../../crates/tiny-core/src/clean/projects.rs)), so its size is not
 counted twice.

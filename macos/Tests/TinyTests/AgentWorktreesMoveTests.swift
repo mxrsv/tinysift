@@ -64,8 +64,8 @@ import TinyEngine
         try check(state.model.rows.first { $0.id == "m1" }?.head == "9d8e7f6a5b4c3d2e1f00", "the card shows the new list")
         await state.finishConfirmation(true, id: shown.id)?.value
         let head = Base.worktree("m1", .merged).head
-        try check(engine.moveItems == [[FfiWorktreeMoveItem(path: "m1", branch: "m1", head: head),
-                                        FfiWorktreeMoveItem(path: "m2", branch: "m2", head: head)]],
+        try check(engine.moveItems == [[FfiWorktreeMoveItem(path: "m1", branch: "m1", head: head, bytes: 300),
+                                        FfiWorktreeMoveItem(path: "m2", branch: "m2", head: head, bytes: 200)]],
                   "the confirmed branch and commit reach core, not the new list's: \(engine.moveItems)")
     }
 

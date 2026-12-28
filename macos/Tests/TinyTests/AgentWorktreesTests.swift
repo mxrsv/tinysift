@@ -176,6 +176,10 @@ final class FakeWorktreeEngine: WorktreeEngine, @unchecked Sendable {
     private var rememberedValue: [[FfiAgentProcess]] = []
     private var movesValue: [[FfiWorktreeMoveItem]] = []
     private var reportValue: FfiWorktreeMoveReport?
+    private var ignoredValue: [String: FfiIgnored] = [:]
+    private var ignoredAsksValue: [[String]] = []
+    private var historyValue: [FfiCleanRun]? = []
+    private var buildOutputsValue: [(folders: UInt64, projects: UInt64, bytes: UInt64)] = []
     private var holdsValue = false
     private var waiting: CheckedContinuation<Void, Never>?
 
@@ -224,6 +228,20 @@ final class FakeWorktreeEngine: WorktreeEngine, @unchecked Sendable {
         get { lock.withLock { holdsValue } }
         set { lock.withLock { holdsValue = newValue } }
     }
+    /// What git ignores in each worktree; none where it is not set.
+    var ignored: [String: FfiIgnored] {
+        get { lock.withLock { ignoredValue } }
+        set { lock.withLock { ignoredValue = newValue } }
+    }
+    /// The worktrees of each question about ignored files.
+    var ignoredAsks: [[String]] { lock.withLock { ignoredAsksValue } }
+    /// Clean History; nil when it cannot be read.
+    var history: [FfiCleanRun]? {
+        get { lock.withLock { historyValue } }
+        set { lock.withLock { historyValue = newValue } }
+    }
+    /// The build-output runs written into the history.
+    var buildOutputs: [(folders: UInt64, projects: UInt64, bytes: UInt64)] { lock.withLock { buildOutputsValue } }
     /// A held move is waiting for `release()`.
     var isHolding: Bool { lock.withLock { waiting != nil } }
 
@@ -233,6 +251,22 @@ final class FakeWorktreeEngine: WorktreeEngine, @unchecked Sendable {
             return waiting
         }
         held?.resume()
+    }
+
+    func worktreeIgnored(_ paths: [String]) async -> [FfiWorktreeIgnored] {
+        lock.withLock {
+            ignoredAsksValue.append(paths)
+            return paths.map { FfiWorktreeIgnored(path: $0, ignored: ignoredValue[$0] ?? FfiIgnored(names: [], more: 0, unread: nil)) }
+        }
+    }
+
+    func cleanHistory() async throws -> [FfiCleanRun] {
+        guard let runs = history else { throw FfiError.Io(detail: "the history could not be read") }
+        return runs
+    }
+
+    func cleanHistoryAddBuildOutput(folders: UInt64, projects: UInt64, bytes: UInt64) async {
+        lock.withLock { buildOutputsValue.append((folders, projects, bytes)) }
     }
 
     func worktreeMove(_ items: [FfiWorktreeMoveItem], sessions: [FfiAgentProcess], token: CancellationToken,

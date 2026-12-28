@@ -19,7 +19,7 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-63 categories in three families. Each has a risk level that decides whether you see it by
+66 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
 **Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
@@ -33,7 +33,7 @@ default.
 **User storage** — `downloads-old`, `screenshots-old`, `mail-attachments`, `device-updates`,
 `streaming-caches`, `chat-caches`, `browser-caches`, `browser-offline-data`, `browser-profiles`.
 
-**System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `trash`, `quarantine`, `crash-reports`,
+**System leftovers** — `user-logs`, `user-caches`, `electron-app-caches`, `app-offline-data`, `sandbox-caches`, `group-caches`, `trash`, `quarantine`, `crash-reports`,
 `app-orphans`, `time-machine-local`, `font-quicklook-caches`, `macos-installers`.
 
 | Risk        | Shown                        | Categories                                                                                      |
@@ -47,6 +47,9 @@ then ignored. `system-simulator-caches` is Safe but needs administrator rights, 
 never asks for: plain `sift clean` leaves it out, and naming it lists it and then refuses it.
 The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
+
+`app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
+other apps' containers, so macOS may ask whether your terminal may access data from other apps.
 
 ## Choosing what to clean
 
@@ -75,10 +78,13 @@ along. Those overlapping selections are retained and explained in the final repo
   repository's: `ios/Pods` serves the app beside it, however long `ios/` went untouched. `downloads-old` lists files directly in `~/Downloads`
   neither modified nor opened for `N` days, `screenshots-old` lists screenshots not modified
   for `N` days, and `android-sdk` uses it for emulator system images.
-- Project caches are searched under `~/Documents`, `~/Projects`, `~/Code`, `~/Developer` and
-  `~/Workspace`, and where coding agents keep copies of a project: `~/scratch`,
-  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees`, `~/.superset/worktrees` and `~/.t3/worktrees`
-  ([`dev_search_roots`](../../crates/tiny-core/src/clean/providers/mod.rs)). A root that is a
+- Project caches are searched under `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`,
+  `~/Workspace` and `~/go/src`, where coding agents keep copies of a project (`~/scratch`,
+  `~/conductor/workspaces`, `~/orca/workspaces`, `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`,
+  `~/.claude/worktrees` and `~/.cursor/worktrees`), and in any other folder of your home that holds a project at
+  most three folders deep. Hidden folders, `~/Desktop`, `~/Downloads`, macOS's own folders, cloud folders such as Dropbox or
+  OneDrive, and SDKs such as Flutter or Conda are not searched
+  ([`dev_search_roots`](../../crates/tiny-core/src/clean/providers/project_roots.rs)). A root that is a
   symlink, or is reached through a symlinked folder in your home folder, is not searched: Clean
   could not move what it found there. Nothing inside a `node_modules` folder is listed on its own: `python-caches`
   and `rust-targets` do not look inside one, and `node-modules` lists it whole
@@ -88,13 +94,26 @@ along. Those overlapping selections are retained and explained in the final repo
   needs only folders, so a folder it can list but not open counts as not fully read for each
   subfolder it lists, never for its files: one that lists files only holds no project cache to
   miss ([`read_kinds`](../../crates/tiny-core/src/clean/fs_safe.rs)).
-- `build-folders` lists only folders a manifest beside them proves are generated: `.next` beside
-  `package.json`, `Pods` beside a `Podfile`, `build` beside `build.gradle` or
-  `build.gradle.kts`, and `build` or `dist` when `package.json` names it in `main`, `module`,
-  `types`, `typings`, `browser`, `bin`, `exports` or `files`, or, beside a `package.json`,
-  `tsconfig.json`'s `outDir` is `dist` ([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)).
-  A `build` or `dist` folder without such proof is never listed: many projects keep sources
-  there.
+- `build-folders` lists a folder only when its project or its tool proves it is generated
+  ([`build_folders.rs`](../../crates/tiny-core/src/clean/providers/build_folders.rs)):
+  - JavaScript: `.next`, `.turbo`, `.nuxt`, `.svelte-kit`, `.angular`, `.parcel-cache`, `.astro`, `.output`, `.vite`,
+    `.docusaurus`, `storybook-static`, `coverage`, and `build` or `dist` when `package.json` names it in `main`, `module`,
+    `types`, `typings`, `browser`, `bin`, `exports` or `files`, or `tsconfig.json`'s `outDir` is `dist`
+  - Apple: `Pods`, SwiftPM's `.build` and scratch folders, `DerivedData` inside a project
+  - Python: `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.nox`
+  - JVM, Android and Dart: Gradle's `build`, `.gradle` and `.cxx`, `target` of Maven and sbt, Flutter's `build` and `.dart_tool`
+  - .NET, C and Zig: `obj`, `bin`, `cmake-build-*`, `.zig-cache`
+  - Elixir, Haskell, Elm and Clojure: `_build`, `.stack-work`, `dist-newstyle`, `elm-stuff`, `.cpcache`
+  - Slow to restore, so never selected for you: Unity's `Library`, Unreal's `Intermediate` and `DerivedDataCache`, Godot's
+    `.godot`, PHP's `vendor`, Elixir's `deps`, Bundler's `vendor/bundle`, Zig's `zig-out`, `.terraform`
+
+  A `build` or `dist` folder without such proof is never listed: many projects keep sources there.
+- `rust-targets` also lists a target folder of another name (`CARGO_TARGET_DIR`), known by the files cargo writes into it
+  ([`is_cargo_written`](../../crates/tiny-core/src/clean/providers/rust_targets.rs)).
+- Project output is also kept when a background job in `~/Library/LaunchAgents`, `/Library/LaunchAgents` or
+  `/Library/LaunchDaemons` runs from it, when a command in
+  `~/.local/bin`, `~/bin`, `/usr/local/bin` or `/opt/homebrew/bin` links into it (for `node_modules` and a virtualenv, into its project), and when it holds a git repository of its own
+  ([`build_guards.rs`](../../crates/tiny-core/src/clean/providers/build_guards.rs)).
 - A `node_modules`, `target/` or build folder that holds a file git tracks is never listed or
   removed, and neither is one whose tracked files git cannot list (for example without the
   Command Line Tools). Nor is one whose `deploy/` folder holds a Solana program keypair
@@ -126,6 +145,13 @@ along. Those overlapping selections are retained and explained in the final repo
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
   app runs: a live `SingletonLock`, a process holding a file in the folder, or a process of the folder's name
   ([`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs)).
+- `app-offline-data` offers the copies an app built on Chromium keeps to work offline (`Service Worker/CacheStorage`),
+  in its data folder and in the web profiles inside it. They can hold what you saved to read offline, so they always go to the Trash
+  ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)).
+- `sandbox-caches` offers what an installed app keeps in `~/Library/Containers/<app>/Data/Library/Caches`, and `group-caches` what one
+  developer's apps share in `~/Library/Group Containers/<group>/Library/Caches`: the entries, never the folder, never while one of those
+  apps runs, and never for Apple's apps, password managers, cloud drives, VPN and proxy tools, input methods or security agents
+  ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)).
 - `dev-tool-caches` offers only the cache folder of each tool, never the folder of settings and installs
   around it: `~/.pub-cache/hosted` and `git` (Dart and Flutter), `~/.bundle/cache` (Bundler), `~/.composer/cache`,
   and NuGet's `~/.nuget/packages` and `~/.local/share/NuGet` caches. Terraform's plugin cache and Bazel's
@@ -165,7 +191,7 @@ along. Those overlapping selections are retained and explained in the final repo
   lists the reports inside it, and the folder itself stays for macOS to save the next one
   ([`user_logs.rs`](../../crates/tiny-core/src/clean/providers/user_logs.rs)).
 - `puppeteer` leaves out just the builds of a browser that is running (Chrome for Testing or
-  `chrome-headless-shell`), without a message.
+  `chrome-headless-shell`), and a note names it.
 - `playwright` lists the browser builds in `~/Library/Caches/ms-playwright` (`chromium-1200`,
   `firefox-1497`, `webkit-2227`, `ffmpeg-1011`, ...), never its `b` session records or `.links`, and leaves
   out a build whose browser is running. Playwright's Firefox runs as `firefox`, so its builds also wait
@@ -178,11 +204,15 @@ along. Those overlapping selections are retained and explained in the final repo
 - Both read the default folders only: a custom `PLAYWRIGHT_BROWSERS_PATH` or `CYPRESS_CACHE_FOLDER`
   is not looked at.
 - `browser-caches`, `browser-offline-data`, `chat-caches`, `streaming-caches` and `user-caches` instead leave out
-  just the folders of apps that are running, without a message. Quit the app and run again
+  just the folders of apps that are running, and a note names each app. Quit the app and run again
   to see them.
+- `streaming-caches` never lists Spotify's folders: they may hold songs you downloaded for offline listening.
+  Clear Spotify's cache in Spotify's own settings.
 - `browser-caches` lists every profile of Safari, Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox: a
   Chromium profile's `Cache`, `Code Cache` and `Storage` under `~/Library/Caches`, and its `Cache`, `Code Cache`
-  and `GPUCache`; Safari's `com.apple.Safari` cache; Firefox's `cache2`. Never cookies, logins, preferences,
+  and `GPUCache`; Safari's network cache (`WebKitCache` or `NetworkCache`) in
+  `~/Library/Caches/com.apple.Safari` and in its container (without Full Disk Access macOS keeps Safari's folders
+  private, and the scan says so); Firefox's `cache2`. Never cookies, logins, preferences,
   history, extensions, site storage or a service worker's scripts and registrations (`Service Worker/ScriptCache`,
   `Service Worker/Database`), which no category offers. A browser counts only when its profile list (`Local State`,
   Firefox's `profiles.ini`) can be read; otherwise `browser-caches` offers none of its folders. `user-caches`
@@ -215,8 +245,8 @@ afresh. How the app presents this is in the [desktop guide](https://tinysift.app
 
 ## Your own files
 
-`downloads-old`, `screenshots-old`, `mail-attachments` and `browser-offline-data` hold files nothing recreates; once
-removed, only the Trash brings them back. Selecting one of these categories selects every
+`downloads-old`, `screenshots-old`, `mail-attachments`, `browser-offline-data` and `app-offline-data` hold files nothing
+recreates; once removed, only the Trash brings them back. `app-offline-data` refuses `--hard` for that reason. Selecting one of these categories selects every
 file it lists, including ones that look private such as keys or recovery codes. Read the
 plan, and untick what you want to keep with `--review-paths`. The desktop app flags
 private-looking downloads and never ticks them for you.

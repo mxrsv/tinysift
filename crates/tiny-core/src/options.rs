@@ -65,6 +65,39 @@ pub struct CleanOptions {
     #[serde(default)]
     pub tool_commands: bool,
 
+    /// Measure the cache folders left out because their app runs
+    /// (`HeldCache::size`). It walks every file in them, which can take as
+    /// long as the rest of the scan, so only a client that shows the size
+    /// sets it; the CLI never does.
+    #[serde(default)]
+    pub measure_held: bool,
+
+    /// Also look for web caches in the profiles a Chromium-based app keeps
+    /// inside its data folder (`electron-app-caches`), and list such apps'
+    /// offline copies (`app-offline-data`). The CLI sets it only when the
+    /// second is named.
+    #[serde(default)]
+    pub web_app_profiles: bool,
+
+    /// Read other apps' containers (`sandbox-caches`, `group-caches`). macOS
+    /// asks the person when a program without Full Disk Access does that, so
+    /// the desktop sets it only with the access seen on, and the CLI only
+    /// when one of the two is named.
+    #[serde(default)]
+    pub app_containers: bool,
+
+    /// List every pnpm store on the Mac, not only the one the first pnpm found
+    /// uses (`pnpm_stores`), and prune each with a pnpm that owns it. The
+    /// desktop sets it; the CLI never does.
+    #[serde(default)]
+    pub every_pnpm_store: bool,
+
+    /// Offer the cache Chrome's headless runs leave behind on its own
+    /// (`user-caches`), so an open Chrome does not hold it. The desktop sets
+    /// it; the CLI never does.
+    #[serde(default)]
+    pub headless_chrome: bool,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -126,6 +159,11 @@ impl Default for CleanOptions {
             quiet_worktrees: false,
             include_trash: false,
             tool_commands: false,
+            measure_held: false,
+            web_app_profiles: false,
+            app_containers: false,
+            every_pnpm_store: false,
+            headless_chrome: false,
             root: None,
         }
     }

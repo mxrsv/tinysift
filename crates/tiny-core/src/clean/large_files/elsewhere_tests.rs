@@ -143,6 +143,7 @@ impl World {
                         cloud_min_bytes: MB as u64,
                     },
                     last_used: &NoLastUsed,
+                    repos: None,
                     now: SystemTime::now(),
                     claimed: &claimed,
                 },

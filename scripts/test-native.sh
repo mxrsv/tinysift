@@ -31,7 +31,16 @@ done
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
 UPDATER_CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tinysift-updater-check.XXXXXX")"
-trap 'gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
+# The checks and the scenes write settings files into ~/Library/Preferences; what this run made goes with it, while it still holds the
+# lock: another gate's are in use. The mark stays in the lock's directory between runs, so a run also removes what an
+# interrupted one left, or what macOS wrote after one had ended. macOS clears that directory at a restart; the next run then makes a
+# new mark, and files from before it stay.
+PREFERENCES_MARK="$GATE_LOCK_DIR/preferences-mark"
+[ -f "$PREFERENCES_MARK" ] || touch "$PREFERENCES_MARK"
+sweep_preferences() {
+  [ "$(head -1 "$GATE_LOCK" 2>/dev/null)" != "$$" ] || "$ROOT/scripts/sweep-test-preferences.sh" "$PREFERENCES_MARK" || true
+}
+trap 'sweep_preferences; gate_lock_release; rm -rf "$UPDATER_CHECK_DIR"' EXIT
 # --packaged-only skips to the packaged app and the scene renders: CI runs it beside --quick on a second runner.
 if [ "$PACKAGED_ONLY" = 0 ]; then
 # Lint hand-written Swift with the toolchain's swift format; macos/.swift-format picks the rules.
@@ -274,6 +283,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanPageEngine.swift"
   "$ROOT/macos/Sources/Tiny/AppStateFolderScope.swift"
   "$ROOT/macos/Sources/Tiny/RunningScans.swift"
+  "$ROOT/macos/Sources/Tiny/WaitingStates.swift"
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
@@ -288,6 +298,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DevBuildLabel.swift"
   "$ROOT/macos/Sources/Tiny/UpdateMark.swift"
   "$ROOT/macos/Sources/Tiny/CleanStatsReporter.swift"
+  "$ROOT/macos/Sources/Tiny/UsageSharing.swift"
   "$ROOT/macos/Sources/Tiny/GitHubStar.swift"
   "$ROOT/macos/Sources/Tiny/AppGroups.swift"
   "$ROOT/macos/Sources/Tiny/IconArtwork.swift"
@@ -327,6 +338,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
+  "$ROOT/macos/Sources/Tiny/KeptList.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -349,6 +361,14 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuit.swift"
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
+  "$ROOT/macos/Sources/Tiny/FoundFill.swift"
+  "$ROOT/macos/Sources/Tiny/TrashTile.swift"
+  "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
+  "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
   "$ROOT/macos/Sources/Tiny/PermissionCopy.swift"
@@ -548,11 +568,12 @@ SOURCES=(
   # Look v2 region storage: the folder hues, the capacity bar's parts, the column order and the status
   "$ROOT/macos/Sources/Tiny/LookStorageFolders.swift"
   # End of look v2 region storage
-  # Look v2 region settings: the pane bar's arrow keys
+  # Look v2 region settings: the sections' arrow keys
   "$ROOT/macos/Sources/Tiny/LookSettingsPanes.swift"
   # End of look v2 region settings
   # Look v2 region large-files: the filters, the toolbar status and the floating notice's words
   "$ROOT/macos/Sources/Tiny/LargeFilesFilter.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesWider.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesPageStatus.swift"
   # Large Files' hub while the page has no list: each state's ring, words, actions and foot
   "$ROOT/macos/Sources/Tiny/LookLargeFilesHubModel.swift"
@@ -579,6 +600,11 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
+  "$ROOT/macos/Sources/Tiny/EmptyTrashStep.swift"
+  "$ROOT/macos/Sources/Tiny/DeleteForGood.swift"
+  "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
+  "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
@@ -595,6 +621,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateEmptyTrash.swift"
   "$ROOT/macos/Sources/Tiny/BoardReason.swift"
   # The menu bar popover as a small board (spec 2026-12-14-menubar-board)
   "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
@@ -605,6 +632,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsModel.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
+  "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -669,6 +697,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshRunTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanSectionSelectionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanCatalogTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DefaultTicksTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanCardModelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanScopeTests.swift" \
@@ -676,6 +705,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanCardsAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanNavigationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/KeptListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \
@@ -699,6 +729,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesCopiesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ParallelScansTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WaitingStatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FolderScopeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowsersPageTests.swift" \
@@ -714,15 +745,22 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DeleteForGoodTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/TrashTileTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/EmptyTrashToolsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReasonTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MenuBarBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsPageTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
@@ -730,6 +768,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookLargeFilesHubTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanHeroTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesFilterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LargeFilesWiderTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardLargeFilesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDuplicatesSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardProjectsSheetTests.swift" \
@@ -753,6 +792,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookSmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewStatusTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookSettingsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MainWindowTabTests.swift" \
   "$ROOT/macos/Tests/TinyTests/TypeScaleTests.swift" \
   "$ROOT/macos/Tests/TinyTests/NewLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookOverviewTests.swift" \
@@ -792,6 +832,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/PermissionWarningsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppSettingsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanStatsReporterTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/UsageSharingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GitHubStarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentToolSwitchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SettingsSectionsTests.swift" \
@@ -806,6 +847,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AlertLevelEntryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppQuitControlTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldQuitTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
@@ -905,7 +949,5 @@ python3 "$ROOT/scripts/read-scene-text.py" --binary "$PACKAGED_APP/Contents/MacO
   --out "$UPDATER_CHECK_DIR/scene-text.txt" ${TINY_SCENE_TEXT_CACHE:+--cache "$TINY_SCENE_TEXT_CACHE"} ||
   { echo "FAIL: the scene pictures could not be read back for cut-off text" >&2; exit 1; }
 python3 "$ROOT/scripts/check-scene-text.py" "$UPDATER_CHECK_DIR/scene-text.txt"
-# Each scene empties its own Clean defaults suite, but macOS keeps the empty file; drop them so runs do not pile them up.
-rm -f "$HOME"/Library/Preferences/tinysift-snapshot-clean-*.plist
 [ -z "$SCENE_FILTER" ] || { echo "PASS: ${#SCENES[@]} scenes matching '$SCENE_FILTER' render"; exit 0; }
 echo "PASS: ${#SCENES[@]} scenes in ${#SCENE_GROUPS[@]} screen groups render (${SCENE_GROUPS[*]})"

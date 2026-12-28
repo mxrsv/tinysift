@@ -8,12 +8,11 @@ struct TinyNativeApp: App {
     static let mainWindowID = "processes"
     var body: some Scene {
         Window(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "TinySift Dev", id: Self.mainWindowID) {
-            ProcessesView(state: delegate.state)
+            ProcessesView(state: delegate.state, settingsPage: { [delegate] in AnyView(Self.settings(delegate)) })
                 .environment(\.reportProblem, reportProblem)
                 .background(MainWindowReader(onWindow: { [delegate] in delegate.mainWindowAppeared($0) },
                                              early: { [delegate] in delegate.mainWindowArrived($0); MainWindowSizing.attach(to: $0); MainWindowButtons.attach(to: $0) }))
                 .registersOpenWindow(id: Self.mainWindowID) { [delegate] open in delegate.openWindowActionAppeared(open) }
-                .registersOpenSettings { [delegate] open in delegate.openSettingsActionAppeared(open) }
                 .environment(\.appSettings, delegate.state.settings)
                 // Smart Clean's `Auto:` button sets the schedule through it, which may ask macOS for notifications.
                 .environment(\.alertMonitor, delegate.alerts)
@@ -22,6 +21,9 @@ struct TinyNativeApp: App {
         .defaultSize(width: ProcessesView.defaultWidth, height: ProcessesView.defaultHeight)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { delegate.openSettings() }.keyboardShortcut(",")
+            }
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton(updater: delegate.updater)
             }
@@ -36,18 +38,17 @@ struct TinyNativeApp: App {
             }
             #endif
         }
-        // Settings… and ⌘, come with this scene; it opens on General.
-        Settings {
-            SettingsView(permissions: delegate.state.permissions, clean: delegate.state.clean,
-                         updater: delegate.updater, launchAtLogin: delegate.launchAtLogin)
-                .environment(\.appSettings, delegate.state.settings)
-                .environment(\.agentLimitsControl, delegate.state)
-                .environment(\.alertMonitor, delegate.alerts)
-                .environment(\.globalShortcut, delegate.globalShortcut)
-                .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)
-                .background(MainWindowReader(onWindow: { _ in }, early: { [delegate] in delegate.windowAppearance.apply(to: $0) }))
-        }
-        .defaultSize(width: SettingsView.defaultWidth, height: SettingsView.defaultHeight)
+    }
+
+    /// Settings over the app's own state, for the main window's tab (D282).
+    private static func settings(_ delegate: TinyAppDelegate) -> some View {
+        SettingsView(permissions: delegate.state.permissions, clean: delegate.state.clean, updater: delegate.updater,
+                     initialSection: SettingsRoute.shared.last, launchAtLogin: delegate.launchAtLogin)
+            .environment(\.appSettings, delegate.state.settings)
+            .environment(\.agentLimitsControl, delegate.state)
+            .environment(\.alertMonitor, delegate.alerts)
+            .environment(\.globalShortcut, delegate.globalShortcut)
+            .environment(\.menuBarLive, delegate.menuBarReadings.map { MenuBarLiveReadings(source: $0) } ?? .none)
     }
 
     private var reportProblem: @MainActor @Sendable () -> Void {

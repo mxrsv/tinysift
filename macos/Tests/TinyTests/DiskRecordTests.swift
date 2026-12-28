@@ -16,8 +16,9 @@ import Foundation
         try theChangeHasTheSignOfFreeSpace()
         try daysToFullNeedsFallingSpaceAndUnderThirtyDays()
         try theChangeStatesItsRealSpan()
+        try theChangeEndsAtTheNewestReading()
         try aClockSetBackRestartsTheRecordInsteadOfSilencingIt()
-        print("PASS: 9 disk record checks (ten-minute cadence, file round trip, corrupt file starts empty, untrusted file, 7-day pruning, sign of the change, days to full, span under 24 h, clock set back)")
+        print("PASS: 10 disk record checks (ten-minute cadence, file round trip, corrupt file starts empty, untrusted file, 7-day pruning, sign of the change, days to full, span under 24 h, the change ends at the newest reading, clock set back)")
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -145,6 +146,19 @@ import Foundation
         try check(growing.daysToFull == nil, "growing space has no days to full")
         let early = DiskRecordTests.record(hours: 0.5) { 100 * gigabyte - UInt64($0 * 50e9) }
         try check(early.change == nil && early.daysToFull == nil, "under an hour of samples states no change and no projection")
+    }
+
+    /// A read between two samples, such as the one a clean ends with, moves the change and the days to full at once.
+    private static func theChangeEndsAtTheNewestReading() throws {
+        var record = DiskRecordTests.record(hours: 24) { 100 * gigabyte - UInt64($0 / 24 * 5e9) }
+        try check(record.change?.delta == -5 * Int64(gigabyte) && record.daysToFull != nil, "the day used 5 GB")
+        let kept = record.samples
+        try check(!record.append(sample(24 * hour + 60, free: 107 * gigabyte)) && record.samples == kept, "a minute later is not a sample")
+        let after = record.change
+        try check(after != nil && after!.delta > 6 * Int64(gigabyte) && after!.coversFullDay && record.daysToFull == nil,
+                  "a clean that freed 12 GB turns the day's loss into a gain without waiting for the next sample")
+        try check(!record.append(sample(24 * hour + 120, free: 1, total: 0)) && record.latest?.free == 107 * gigabyte, "an impossible reading is not the newest")
+        try check(DiskRecord(normalizing: record.samples).latest == kept.last, "a record from the file ends at its last sample")
     }
 
     private static func theChangeStatesItsRealSpan() throws {

@@ -134,7 +134,7 @@ final class AgentWorktreesState {
         model.problem = nil
         model.moving = AgentWorktreesModel.Moving(total: count)
         // Each row as the dialog showed it: a list read while it was open never changes what core checks the move against.
-        let items = rows.map { FfiWorktreeMoveItem(path: $0.id, branch: $0.branch, head: $0.head) }
+        let items = rows.map { FfiWorktreeMoveItem(path: $0.id, branch: $0.branch, head: $0.head, bytes: $0.bytes) }
         let titles = Dictionary(rows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let processes = Self.processes(sessions)
         let relay = ProgressRelay { update in
@@ -151,6 +151,8 @@ final class AgentWorktreesState {
                 moved = Set(report.results.filter { $0.outcome == .moved }.map(\.path))
                 model.remove(moved)
                 movedPaths(Array(moved))
+                let bytes = items.filter { moved.contains($0.path) }.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes ?? 0) }
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.projects.rawValue, moved: bytes))
                 line = AgentWorktreesMoveCopy.line(report, titles: titles)
             } catch let error as FfiError {
                 line = AgentWorktreesMoveCopy.refusal(error)
@@ -165,6 +167,21 @@ final class AgentWorktreesState {
             await read(keeping: line).value
             return ConfirmedMove(moved: moved, line: line)
         })
+    }
+
+    // MARK: Before a move, and after
+
+    /// What git ignores in `rows`, by folder: the Projects sheet's confirmation says it.
+    func ignored(in rows: [AgentWorktreeRow]) async -> [String: FfiIgnored] {
+        let found = await engine.worktreeIgnored(rows.map(\.id))
+        return Dictionary(found.map { ($0.path, $0.ignored) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The Projects sheet's last runs; nil when they could not be read.
+    func history() async -> [FfiCleanRun]? { try? await engine.cleanHistory() }
+
+    func recordBuildOutput(folders: Int, projects: Int, bytes: UInt64) async {
+        await engine.cleanHistoryAddBuildOutput(folders: UInt64(folders), projects: UInt64(projects), bytes: bytes)
     }
 
     /// The dialog could not be shown: the request is dropped, and the footer says nothing was sent.

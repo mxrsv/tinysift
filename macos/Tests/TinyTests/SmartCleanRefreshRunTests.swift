@@ -60,7 +60,7 @@ import TinyEngine
     /// The Trash (tr-1 1,500), never ticked by the scan: Done's and Large Files' Empty Trash take it.
     private static func trash() -> FfiCleanCategory {
         T.category("trash", risk: .destructive, desktop: .emptyTrash,
-                   candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash")], comesBack: .notRecoverable)
+                   candidates: [T.candidate("tr-1", risk: .destructive, size: 1_500, path: "/u/.Trash", evidence: [.trashEntry(name: "a.mov", bytes: 1_000, addedAt: 1)])], comesBack: .notRecoverable)
     }
 
     private static func scanned(_ categories: [FfiCleanCategory]) async -> (CleanState, FakeCleanEngine, () -> Void) {
@@ -189,7 +189,7 @@ import TinyEngine
         for (cards, what) in cases { try await boxIsTheDialogsLines(clean, cards: cards, what: what) }
         tick([], in: clean)
         try check(SmartCleanSelectedToClean.facts(removal: layout(clean).selection, clean: clean).isEmpty, "nothing ticked: no box")
-        let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it on your other disks, and anything added meanwhile."
+        let joined = "Apps and tools make these again. 2.1\u{00A0}GB can’t be put back. Emptying the Trash also empties it in iCloud Drive and on your other disks, and anything added meanwhile."
         try check(SmartCleanSelectedToClean.lines(of: joined).joined(separator: " ") == joined && SmartCleanSelectedToClean.lines(of: joined).count == 3,
                   "a decimal point never splits a line")
     }

@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::runner::CommandRunner;
 
 /// Absolute so a Finder-launched app does not depend on its minimal `PATH`.
-const PGREP: &str = "/usr/bin/pgrep";
+pub(crate) const PGREP: &str = "/usr/bin/pgrep";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Fallible running-app check. `Err` means the answer is unknown, and a
@@ -47,13 +47,28 @@ pub fn command_line_running(runner: &dyn CommandRunner, pattern: &str) -> Result
     pgrep(runner, &["-a", "-f", "--", pattern])
 }
 
+/// How many processes have exactly this name. Unknown is an error, as in
+/// `RunnerProbe`.
+pub(crate) fn running_count(runner: &dyn CommandRunner, name: &str) -> Result<usize, String> {
+    let args = ["-a", "-x", "--", &escape_regex(name)];
+    Ok(match pgrep_output(runner, &args)? {
+        Some(pids) => pids.lines().count(),
+        None => 0,
+    })
+}
+
 fn pgrep(runner: &dyn CommandRunner, args: &[&str]) -> Result<bool, String> {
+    Ok(pgrep_output(runner, args)?.is_some())
+}
+
+/// The PIDs `pgrep` listed, one per line, or `None` when nothing matched.
+fn pgrep_output(runner: &dyn CommandRunner, args: &[&str]) -> Result<Option<String>, String> {
     let outcome = runner
         .output(PGREP, args, PROBE_TIMEOUT)
         .map_err(|e| e.to_string())?;
     match outcome.status {
-        Some(0) => Ok(true),
-        Some(1) => Ok(false),
+        Some(0) => Ok(Some(outcome.stdout)),
+        Some(1) => Ok(None),
         status => Err(format!(
             "pgrep exited with {status:?}: {}",
             outcome.stderr.trim()

@@ -6,7 +6,7 @@ import SwiftUI
 //
 // Public API
 //   View.boardArrowKeys()        on the board's strips: owns the focus and answers the arrows
-//   View.boardTileFocus(id:clickArea:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere;
+//   View.boardTileFocus(id:clickArea:rim:open:)  on a tile: one button, focused as the board's where there is a board, on its own elsewhere;
 //                                a click counts only in `clickArea` when it has one
 
 private struct BoardFocusKey: EnvironmentKey {
@@ -35,8 +35,15 @@ private enum BoardFocusSpace {
 }
 
 private struct BoardArrowKeys: ViewModifier {
+    /// The strips take the arrows back once nothing stands over them: the board's own do, a sheet's leave its scroll where it was.
+    let takesBack: Bool
+    /// Off while Settings or an onboarding card stands over the board.
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.boardOpenTiles) private var openTiles
     @FocusState private var focused: String?
     @State private var frames: [String: CGRect] = [:]
+    /// The strips lost the arrows to what covered the board, and have not taken them back.
+    @State private var owed = false
 
     func body(content: Content) -> some View {
         content
@@ -48,6 +55,12 @@ private struct BoardArrowKeys: ViewModifier {
             .focusEffectDisabled()
             .focused($focused, equals: BoardFocusSpace.strips)
             .onAppear { focused = BoardFocusSpace.strips }
+            // Back from Settings the strips take the arrows again, as when the board opens; an open sheet keeps the keys until it closes.
+            .onChange(of: enabled) { _, on in
+                if !on { owed = takesBack }
+                takeBack()
+            }
+            .onChange(of: openTiles.isEmpty) { takeBack() }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
                 else { return .ignored }
@@ -55,6 +68,13 @@ private struct BoardArrowKeys: ViewModifier {
                 focused = next
                 return .handled
             }
+    }
+
+    private func takeBack() {
+        guard owed, enabled, openTiles.isEmpty else { return }
+        owed = false
+        // They are enabled only after this update.
+        Task { @MainActor in focused = BoardFocusSpace.strips }
     }
 
     private static func direction(_ key: KeyEquivalent) -> BoardFocusMove.Direction? {
@@ -71,9 +91,10 @@ private struct BoardArrowKeys: ViewModifier {
 private struct BoardTileFocus: ViewModifier {
     let id: String
     let clickArea: AnyShape?
+    let rim: Color
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
-    /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`).
+    /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`, or `rim`).
     @State private var focusShown = false
 
     func body(content: Content) -> some View {
@@ -97,16 +118,16 @@ private struct BoardTileFocus: ViewModifier {
     @ViewBuilder private var focusRim: some View {
         if focusShown {
             RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
-                .strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1)
+                .strokeBorder(rim, lineWidth: 1)
                 .allowsHitTesting(false)
         }
     }
 }
 
 extension View {
-    func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
+    func boardArrowKeys(takesBack: Bool = false) -> some View { modifier(BoardArrowKeys(takesBack: takesBack)) }
 
-    func boardTileFocus(id: String, clickArea: AnyShape? = nil, open: @escaping () -> Void) -> some View {
-        modifier(BoardTileFocus(id: id, clickArea: clickArea, open: open))
+    func boardTileFocus(id: String, clickArea: AnyShape? = nil, rim: Color = Theme.Look.Board.focusRim, open: @escaping () -> Void) -> some View {
+        modifier(BoardTileFocus(id: id, clickArea: clickArea, rim: rim, open: open))
     }
 }
