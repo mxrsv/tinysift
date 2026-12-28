@@ -378,8 +378,10 @@ final class CleanState {
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
-    /// `categories` with only the held folders that closing their app would add, and the locked ones no Kept rule covers.
-    var heldCategories: [FfiCleanCategory] { SmartCleanHeldCaches.withoutKept(categories, rules: protection.rules) }
+    /// `categories` with only the held folders that closing another app would add, and the locked ones no Kept rule covers.
+    var heldCategories: [FfiCleanCategory] {
+        SmartCleanHeldCaches.withoutKept(SmartCleanHeldCaches.withoutOwn(categories), rules: protection.rules)
+    }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
         let holding = (preview?.excluded ?? []).flatMap { left -> [String] in
@@ -520,9 +522,8 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
-        // Read once, so a scan and its result agree. Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
-        let showsHeld = HeldCachesSwitch.isOn
-        options.measureHeld = showsHeld && recordsLastScan
+        // Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
+        options.measureHeld = recordsLastScan
         options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
         options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
         let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
@@ -532,8 +533,7 @@ final class CleanState {
         options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
             do {
-                var found = try await engine.cleanDiscover(options, token: token, progress: relay)
-                if !showsHeld { found.categories = SmartCleanHeldCaches.withoutHeld(found.categories) }
+                let found = try await engine.cleanDiscover(options, token: token, progress: relay)
                 guard operation == id else { return }
                 // Still scanning: Move stays unavailable until Rust has said what the saved rules hold.
                 let request = protection.begin(.loading)

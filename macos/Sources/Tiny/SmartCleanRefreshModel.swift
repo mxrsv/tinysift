@@ -224,15 +224,6 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     }
 }
 
-/// A scanned group with nothing to clean (`SmartCleanEmptyCard`), as the table lists it under the groups found: dimmed, with why in
-/// place of what was found. It has no tick and no figure and opens nothing.
-struct SmartCleanEmptyRow: Equatable, Identifiable {
-    let id: String
-    let name: String
-    /// `Nothing found`, `Quit Google Chrome to scan`, `Needs an administrator`.
-    let reason: String
-}
-
 // MARK: Results
 
 struct SmartCleanRefreshResults: Equatable {
@@ -242,14 +233,8 @@ struct SmartCleanRefreshResults: Equatable {
     let band: SmartCleanBand
     /// Every group with something found, largest first; a tick never moves a row (SL4).
     let rows: [SmartCleanResultRow]
-    /// SC-U32: `Quit Slack to scan Chat & Streaming.`, with Scan again; nil when no open app held a group back (HC35–HC38).
-    let heldLine: String?
     /// The pass the band and the rows come from.
     let layout: SmartCleanCards.Layout
-    /// The apps `heldLine` names, by their Dock names (UR-M3's Quit).
-    var heldApps: [String] = []
-    /// The scanned groups with nothing to clean, in the catalogue's order: drawn under `rows`, and in no count, tick or figure.
-    var empty: [SmartCleanEmptyRow] = []
 
     var selectedCount: Int { rows.filter { $0.check != .off }.count }
     /// `N of M selected · <figure>`.
@@ -282,9 +267,7 @@ struct SmartCleanRefreshResults: Equatable {
                 mode: clean.deleteMode)
             return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
-        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, heldLine: layout.skippedLine(appName), layout: layout,
-                                       heldApps: layout.skippedApps(appName),
-                                       empty: layout.empty.map { SmartCleanEmptyRow(id: $0.id, name: $0.name, reason: $0.reason.text(appName)) })
+        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, layout: layout)
     }
 
     /// Per group, what the last run could not remove because it was in use (RM2's cause, HC4): the leftover as the failure groups count
@@ -451,10 +434,7 @@ struct SmartCleanSelectedToClean: Equatable {
         let categoryOf = Dictionary(categories.flatMap { category in category.candidates.map { ($0.id, category.id) } },
                                     uniquingKeysWith: { first, _ in first })
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
-        let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
-            [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.notMadeAgain.contains(categoryOf[$0.id] ?? "")
-        }
+        let rebuildsAll = !unique.isEmpty && unique.allSatisfy { rebuilds($0, group: groupOf[$0.id], category: categoryOf[$0.id] ?? "") }
         let left = clean.protection.heldIDs.union(clean.goneIDs)
         let taken = Set(categories.filter { $0.candidates.contains { removal.candidateIDs.contains($0.id) && !left.contains($0.id) } }.map(\.id))
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
@@ -462,6 +442,20 @@ struct SmartCleanSelectedToClean: Equatable {
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
                                       byHand: CleanCopy.installedAgain(taken), models: models)
+    }
+
+    /// An app, a tool or a build makes this item again by itself.
+    @MainActor private static func rebuilds(_ item: FfiCleanCandidate, group: CleanState.Group?, category: String) -> Bool {
+        guard let group, [.rebuilt, .buildOutput].contains(group) else { return false }
+        return !CleanModelNames.categories.contains(category) && !CleanCatalog.notMadeAgain.contains(category)
+            && !CleanState.isUnclaimed(item) && !CleanState.isVirtualenv(item) && !CleanState.comesBackChanged(item)
+    }
+
+    /// The same rule over what is ticked now: the Everything sheet calls it safe only then (D288).
+    @MainActor static func ticksRebuild(_ clean: CleanState) -> Bool {
+        clean.categories.allSatisfy { category in
+            category.candidates.allSatisfy { !clean.selection.contains($0.id) || rebuilds($0, group: CleanState.group(of: category), category: category.id) }
+        }
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review

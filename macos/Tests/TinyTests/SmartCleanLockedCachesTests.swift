@@ -6,13 +6,8 @@ import TinyEngine
 @MainActor enum SmartCleanLockedCachesTests {
     static func run() async throws {
         ToolLeftoversSwitch.override = true
-        SmartCleanSummarySwitch.override = true
-        // The locked lines stand without the held caches' switch.
-        HeldCachesSwitch.override = false
         defer {
             ToolLeftoversSwitch.override = nil
-            SmartCleanSummarySwitch.override = nil
-            HeldCachesSwitch.override = nil
         }
         try await theScanAsksOnlyWithTheSwitch()
         try await aStoreAndTheLeftoversSayWhatTheyAre()
@@ -106,8 +101,8 @@ import TinyEngine
         try check(sheet.body == .groups && Set(sheet.rows.map(\.id)) == ["pkg", "user-caches"], "\(sheet.body) \(sheet.rows.map(\.id))")
         try check(sheet.rows.allSatisfy { $0.heldOnly && $0.check == .off && !$0.discloses && $0.heldOnlyReason == SmartCleanLockedCaches.lockedOnlyReason },
                   "their boxes are off, and no app is named")
-        try check(!sheet.canClean && !sheet.emptySections.flatMap(\.groups).contains { ["pkg", "user-caches"].contains($0.id) }
-                  && !sheet.empty.contains { ["pkg", "user-caches"].contains($0.id) }, "not said to hold nothing as well")
+        try check(!sheet.canClean && !sheet.emptySections.flatMap(\.groups).contains { ["pkg", "user-caches"].contains($0.id) },
+                  "not said to hold nothing as well")
     }
 
     private static func aKeptFolderHasNoLine() throws {

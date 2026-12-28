@@ -4,7 +4,7 @@
 # Scenes are named by the screen they show, never by a redesign; the scene check (`--check-scenes`) fails on one the app cannot reach.
 # The window search.
 SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
-  search-none-light)
+  search-none-light search-words search-installed search-setting)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
@@ -31,14 +31,15 @@ BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover-worst
   board board-first-scan board-scanning board-cleaning board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
-  board-disk-group board-disk-system board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
-  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
+  board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
+  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
   board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-clean-tick board-clean-ticked board-clean-ticked-apps
   board-review-items board-review-items-worst board-review-items-models board-review-build-output
   board-result board-result-clean board-result-trash board-result-older board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
+  board-everything board-everything-scanning board-everything-stopped board-everything-ask board-everything-button
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-rescanning board-large-files-none board-large-files-failed
   board-large-files-more board-large-files-from-disk board-large-files-emptied board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more

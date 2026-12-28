@@ -12,8 +12,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
-    /// The figure, the one warning row and the names grid on the board's Smart Clean sheet (`SmartCleanSummarySwitch`).
-    case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
@@ -26,8 +24,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case keptLists = "TinyDevKeptLists"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
-    /// What open apps hold back, named in Smart Clean's confirmation (`HeldCachesSwitch`).
-    case heldCaches = "TinyDevHeldCaches"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
@@ -40,8 +36,16 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case runningStates = "TinyDevRunningStates"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
+    /// The way from a group of the Startup disk sheet to the tool that cleans it (`DiskToolsSwitch`).
+    case diskTools = "TinyDevDiskTools"
+    /// Search by everyday words, over installed apps and over Settings (`SearchWordsSwitch`).
+    case searchWords = "TinyDevSearchWords"
+    /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
+    case scanEverything = "TinyDevScanEverything"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// The Smart Clean sheet's next step after a clean (`SmartCleanNextStepSwitch`).
+    case cleanNextStep = "TinyDevCleanNextStep"
 
     var id: String { rawValue }
 
@@ -51,21 +55,23 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .menuBarToasts: "Menu Bar Toasts"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
-        case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
         case .largeFilesWider: "Wider Large Files Scan"
-        case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
         case .smartCleanBuildOutput: "Build Output in Smart Clean"
         case .runningStates: "Running Work on Tiles and Lists"
         case .smartCleanScanList: "Smart Clean Scan List"
+        case .diskTools: "Tools on the Disk Sheet"
+        case .searchWords: "Search by Everyday Words"
+        case .scanEverything: "Scan Everything"
         case .foundFill: "Tile Blue by Size Found"
+        case .cleanNextStep: "Next Step After a Clean"
         }
     }
 }
