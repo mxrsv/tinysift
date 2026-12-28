@@ -49,7 +49,7 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
         /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
-        /// Docker, the board's TOOLS tile and sheet: development builds only (`DockerPageSwitch`).
+        /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
@@ -137,12 +137,16 @@ final class AppState {
         }
     }
     var listTab: ListTab = .apps
-    /// Smart Clean's first-scan Full Disk Access popover is open under its tile (widget-board D32), from the tile or another way in.
-    var boardScanAsking = false
-    /// The same question asked in the Smart Clean sheet (`ScanInSheetSwitch`); it goes with the sheet.
+    /// The first scan's Full Disk Access question is asked in the Smart Clean sheet; it goes with the sheet.
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// `Scan Everything`: its run and where each tool stands in it.
+    @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
+    /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
+    @ObservationIgnored var usage: UsageSharing?
+    /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
+    @ObservationIgnored var windowHeldHidden: () -> Bool = { false }
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
@@ -175,7 +179,7 @@ final class AppState {
     var lookRange = LookRange.quarter
     /// Overview's Storage split (NL-F13): the system volumes' size and the last Apps total, read off the main actor and kept for the run.
     let lookStorage: LookStorageSplitState
-    /// The main window's page (`MainWindowTab`); only `settingsShowing` says what is drawn, since the switch may be off.
+    /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
     /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
     var statsSearchOpen = false
@@ -185,6 +189,8 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
+            if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
@@ -193,7 +199,7 @@ final class AppState {
             if boardSheet != nil { guidedGivesWay() }
         }
     }
-    /// The Trash tile's reading, and an Empty Trash pressed on it (`TrashTileSwitch`).
+    /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
     var boardFlight: BoardFlight?
@@ -202,9 +208,15 @@ final class AppState {
     @ObservationIgnored var boardGlowWaits: Set<String> = []
     @ObservationIgnored var boardFlightTask: Task<Void, Never>?
     @ObservationIgnored var boardFlightTimes = BoardFlightTimes()
+    /// A flight whose clean ended while the person was in another app or in Settings, until they are back at the board (D294), and the run
+    /// whose Result sheet waits behind it.
+    @ObservationIgnored var boardFlightWaits: BoardFlight?
+    @ObservationIgnored var boardResultWaits: UUID?
+    /// TinySift is the app in front; checks replace it.
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp?.isActive ?? false }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet (`EmptyTrashSwitch`).
+    /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
     var olderTrash: (run: UUID, older: FfiTrashOlder)?
@@ -213,6 +225,12 @@ final class AppState {
     /// The sheets the open one was opened from, oldest first (D154, D158): each stays drawn, hidden, so Back finds it where it was.
     /// Empty for a sheet opened from a tile, the chip, a toast, Search or the menu bar.
     var boardTrail: [BoardSheet] = []
+    /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
+    var boardUninstallAsk: BoardUninstallAsk?
+    /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
+    var boardAppShown: String?
+    /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
+    @ObservationIgnored var searchRunning: @MainActor () -> SearchRunning = { .now() }
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {
         let editor = BoardEditor(defaults: defaults)
@@ -293,7 +311,9 @@ final class AppState {
             reconcile()
             if visible && !oldValue {
                 acknowledgeAppsIfShown()
+                if !windowHeldHidden() { usageOpened() }
                 trash.read()
+                boardReturned()
                 // A scheduled scan may have run while the window was closed or covered with the Review sheet still open.
                 showDeferredStartIfOpen()
             }
@@ -306,6 +326,7 @@ final class AppState {
             reconcile()
             if popoverOpen && !oldValue {
                 popoverVisit += 1
+                usageOpened()
             }
             watchLimitsForPopover()
         }
@@ -421,9 +442,8 @@ final class AppState {
     /// What a folder left behind in core, in order (a stopped scan ending, its results' discard): the next folder scan waits for it, so it
     /// never meets a slot still held or has its results cleared.
     @ObservationIgnored var folderDiscard: Task<Void, Never>?
-    /// The running folder scan of each page, for the work that must wait for it to end in core.
+    /// Smart Clean's running folder scan, for the work that must wait for it to end in core.
     @ObservationIgnored var smartCleanFolderScan: Task<Void, Never>?
-    @ObservationIgnored var duplicatesFolderScan: Task<Void, Never>?
     /// A folder's Smart Clean state left with ✕ while it scanned: core holds Smart Clean's scan slot until that scan ends, when its
     /// `phase` leaves `.scanning`.
     var smartCleanFolderLeaving: CleanState?
@@ -704,7 +724,7 @@ final class AppState {
         browsers.trashEmptied()
         for files in [largeFiles, largeFilesFolder?.files] { files?.trashEmptied() }
         for page in [duplicates, duplicatesFolder?.state] { page?.trashEmptied() }
-        if EmptyTrashSwitch.namesTrash { noTrashToEmpty() }
+        noTrashToEmpty()
     }
 
     /// Nothing to empty, by a run's report or because Empty Trash read the Trash and found nothing in it. The second alone ends no Undo:
@@ -822,7 +842,7 @@ final class AppState {
     /// would run unseen behind it and hold its controls.
     @discardableResult
     func findSpaceToClean() -> Task<Void, Never>? {
-        // The scan runs on the board and no page opens (widget-board D68).
+        // The scan runs in the Smart Clean sheet and no page opens (widget-board D68).
         boardScanSmartClean()
     }
 
@@ -844,8 +864,8 @@ final class AppState {
             // The person already asked for this scan: held, it is next. A folder's sheet goes first, since leaving it drops a queued scan.
             leaveSmartCleanFolder()
             if scanJob(for: .clean) != nil { queueScan(.clean) }
-            // `findSpaceToClean` scans on the board (widget-board D32, D34, D68).
-            return findSpaceToClean()
+            // It may start by itself long after the press (access read on the way back), so it takes no other sheet's place.
+            return boardScanSmartClean(opensSheet: boardSheet == nil)
         case .storageHome:
             // The board has no Storage sheet yet (D68): a scan nobody could see would hold core's scan slot. None starts.
             return nil
@@ -856,6 +876,15 @@ final class AppState {
             // The person already asked for this scan: held, it is next.
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
+        case .everything:
+            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
+            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
+            // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
+            if boardSheet == nil {
+                boardTrail = []
+                boardSheet = .everything
+            }
+            return scanEverything()
         }
     }
 

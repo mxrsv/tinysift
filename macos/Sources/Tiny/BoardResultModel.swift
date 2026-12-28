@@ -89,14 +89,14 @@ struct BoardResult: Equatable {
 
     static let completeTitle = "Cleanup complete"
     static let stoppedTitle = "Cleanup stopped"
-    /// A run that only emptied the Trash (`EmptyTrashSwitch`).
+    /// A run that only emptied the Trash.
     static let emptiedTitle = "Trash emptied"
-    /// A run that was only to empty the Trash and did not, or not all of it (`EmptyTrashSwitch`).
+    /// A run that was only to empty the Trash and did not, or not all of it.
     static let notEmptiedTitle = "Trash not emptied"
-    /// The row a run's moves to the Trash leave (`EmptyTrashSwitch`): its title, and what it says of `size`.
+    /// The row a run's moves to the Trash leave: its title, and what it says of `size`.
     static let stepTitle = "One step left"
     static func stepText(_ size: String) -> String { "\(size) still takes up space until the Trash is emptied" }
-    /// The row when the Trash held things before the run (`EmptyTrashSwitch`): its title, the run's part, the older part, and a quiet button.
+    /// The row when the Trash held things before the run: its title, the run's part, the older part, and a quiet button.
     static let olderTitle = "The Trash also holds older items"
     static let mayHoldOlderTitle = "The Trash may hold older items"
     static func fromClean(_ size: String) -> String { "\(size) from this clean" }
@@ -126,15 +126,15 @@ struct BoardResult: Equatable {
     let title: String
     /// `Smart Clean · just now`.
     let subtitle: String
+    /// `just now`: when the run ended; nil when that is not known.
+    var age: String?
     /// The run's figures, the one that leads first: freed when it is above zero, else the larger of the Trash and stayed (D76). A figure
     /// of zero is left out, except freed when nothing else has a figure (a Stop before the first item).
     let figures: [Figure]
     /// Only freed, and only when it leads, is green (D72, D76): the board's green never marks a `0 KB`.
     let leadIsCleanable: Bool
-    /// The run moved something to the Trash: its figure carries Empty Trash (FG3).
-    let emptiesTrash: Bool
-    /// The row that offers Empty Trash in place of the moved figure's button, also after an Empty Trash that failed; nil when nothing moved, when the Trash was found empty since,
-    /// or with `EmptyTrashSwitch` off.
+    /// The row that offers Empty Trash (FG3), also after an Empty Trash that failed; nil when nothing moved or when the Trash was found
+    /// empty since.
     var trashStep: String?
     /// The Trash held things before this run: `trashStep`'s row says both parts instead, so emptying never reads as only this run's.
     var trashOlder: Older?
@@ -171,7 +171,6 @@ struct BoardResult: Equatable {
     static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, unread: [String] = [], finishedAt: Date?,
                      now: Date, home: String = NSHomeDirectory(), trashRun: TrashRun? = nil, trashLeft: UInt64 = 0, trashGone: Bool = false,
                      trashOlder: FfiTrashOlder? = nil) -> BoardResult {
-        let steps = EmptyTrashSwitch.isOn
         let summary = done.summary
         let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
             Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action, items: StayedItem.of($0, home: home))
@@ -191,22 +190,21 @@ struct BoardResult: Equatable {
         let notes = [done.stopLine.map { Note(text: $0, warns: true) }, summary?.requestedLine.map { Note(text: $0, warns: false) },
                      summary?.holdsSpaceLine.map { Note(text: $0, warns: false) }].compactMap { $0 }
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
-        let offersTrash = trashBytes > 0 && !(steps && trashGone)
         // What the run moved there, and what a failed Empty Trash left there.
-        let stillThere = steps && !trashGone ? trashBytes.saturatingAdd(trashLeft) : 0
+        let stillThere = trashGone ? 0 : trashBytes.saturatingAdd(trashLeft)
         // Only a clean has a before; a run that failed to empty the Trash keeps the one step.
         let older = trashOlder.flatMap { older in
             stillThere > 0 && trashRun == nil && trashLeft == 0 && (older.items > 0 || older.incomplete)
                 ? Older(title: older.items > 0 ? olderTitle : mayHoldOlderTitle, fromClean: fromClean(CleanCopy.bytes(trashBytes)), fromBefore: fromBefore(older)) : nil
         }
-        let title = switch steps ? trashRun : nil {
+        let title = switch trashRun {
         case .emptied: emptiedTitle
         case .notEmptied: notEmptiedTitle
         case nil: done.stopped ? stoppedTitle : completeTitle
         }
         return BoardResult(title: title,
-                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "),
-                           figures: figures, leadIsCleanable: done.freedBytes > 0, emptiesTrash: offersTrash,
+                           subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "), age: age,
+                           figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
                            freeLine: freeSpace?.line, notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,

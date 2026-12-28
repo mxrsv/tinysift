@@ -5,7 +5,7 @@ import SwiftUI
 /// message (the URL a failed navigation could not open).
 struct ConfirmationCopy: Equatable {
     let title: String
-    let message: String
+    var message: String
     let confirmLabel: String
     let isDestructive: Bool
     var cancelLabel = "Cancel"
@@ -20,6 +20,29 @@ struct ConfirmationCopy: Equatable {
     var rows: [Row] = []
     /// An orange line under `rows`: what nothing brings back.
     var warning: String?
+    /// A green line under the message: what closing an app just added to the action.
+    var added: String?
+    /// Open apps the action leaves alone, one row each with its own button, which answers with the app (`ConfirmResponse.closeApp`). The card
+    /// is as wide as with `rows`.
+    var apps: [App] = []
+    /// The one line drawn for `apps` until its Show is pressed: how many, and how much they hold.
+    var appsLine: String?
+    /// `apps` are drawn at once, their Show already pressed.
+    var appsOpen = false
+    /// Why the last app asked to close did not.
+    var appsNote: String?
+
+    struct App: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let caption: String
+        let size: String?
+        let button: String
+        /// The button's name for VoiceOver and its tooltip.
+        let spoken: String
+        /// The app's bundle, for its icon; nil for a tool.
+        let icon: String?
+    }
     /// A box to tick between the message and the buttons, off unless it says otherwise; ticked, the dialog reads its words.
     var tick: Tick?
 
@@ -48,6 +71,11 @@ struct ConfirmationCopy: Equatable {
         copy.warning = warning
         copy.note = tick.stays
         copy.tick = tick
+        copy.added = added
+        copy.apps = apps
+        copy.appsLine = appsLine
+        copy.appsOpen = appsOpen
+        copy.appsNote = appsNote
         return copy
     }
     /// What goes, in boxes that each have a total (Empty Trash: what was there before the clean, and the rest).
@@ -140,7 +168,12 @@ extension ActionRequest {
 
 /// `confirmTicked`: confirmed with the dialog's box ticked. A caller that offers no box never gets it, and one that compares with
 /// `confirm` alone runs nothing on it.
-enum ConfirmResponse: Equatable { case cancel, confirm, confirmTicked }
+enum ConfirmResponse: Equatable {
+    case cancel, confirm, confirmTicked
+    /// The button of one of the copy's `apps`: the action does not run, and that app is asked to close.
+    /// `unticked`: the dialog's box was there and off, so one that comes back starts it off.
+    case closeApp(String, unticked: Bool)
+}
 
 /// Tiny's own confirmation, in place of `NSAlert`: `ConfirmDialogCard` centred over the scrim in a panel that covers the
 /// window or sheet it belongs to. Cancel comes first and takes both Return and Escape; the action has no key equivalent,
@@ -218,11 +251,14 @@ enum ConfirmResponse: Equatable { case cancel, confirm, confirmTicked }
         present(copy, on: window) { answer($0, ticked: ticked, finish: finish) }
     }
 
-    /// The tick is told before the run it belongs to starts.
+    /// The tick is told before the run it belongs to starts. Only the action's own button confirms: an app's button does not.
     static func answer(_ response: ConfirmResponse, ticked: @MainActor () -> Void, finish: @MainActor (Bool) -> Void) {
         if response == .confirmTicked { ticked() }
-        finish(response != .cancel)
+        finish(response == .confirm || response == .confirmTicked)
     }
+
+    /// `window` can take a confirmation now, whether or not the app is in front.
+    static func canHost(_ window: NSWindow) -> Bool { isFree && window.isVisible && window.attachedSheet == nil }
 
     /// The window a confirmation can cover, or nil when none can take one now.
     static func hostWindow() -> NSWindow? {

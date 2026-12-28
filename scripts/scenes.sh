@@ -4,16 +4,16 @@
 # Scenes are named by the screen they show, never by a redesign; the scene check (`--check-scenes`) fails on one the app cannot reach.
 # The window search.
 SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
-  search-none-light)
+  search-none-light search-words search-installed search-setting)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
   settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
-  settings-general settings-general-glass settings-panes settings-panes-min settings-tab settings-tab-min settings-menu-bar settings-monitor
+  settings-general settings-general-min settings-general-glass settings-menu-bar settings-monitor
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
   settings-general-approval settings-kept-unavailable settings-permissions-observed settings-permissions-busy
-  settings-panes-glass settings-panes-min-glass settings-menu-bar-glass settings-monitor-glass settings-alerts-glass
+  settings-general-min-glass settings-menu-bar-glass settings-monitor-glass settings-alerts-glass
   settings-agents-glass settings-clean-glass settings-permissions-glass settings-updates-glass settings-about-glass
   settings-kept-glass settings-general-login-off-glass settings-general-shortcut-glass settings-general-shortcut-set-glass
   settings-general-recording-glass settings-general-approval-glass settings-alerts-denied-glass settings-alerts-allowed-glass
@@ -30,16 +30,17 @@ BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover-worst
-  board board-first-scan board-first-scan-ask board-scanning board-cleaning board-ready board-freed board-trash-off board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
-  board-disk-group board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
-  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-summary-off board-review-held-caches board-review-held-quitting
-  board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
-  board-clean-tick board-clean-ticked
+  board board-first-scan board-scanning board-cleaning board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
+  board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
+  board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
+  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
+  board-clean-tick board-clean-ticked board-clean-ticked-apps
   board-review-items board-review-items-worst board-review-items-models board-review-build-output board-review-build-output-open board-review-build-output-clean
   board-result board-result-clean board-result-trash board-result-older board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-disk-held board-edit board-edit-reset
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
-  board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-none board-large-files-failed
+  board-everything board-everything-scanning board-everything-stopped board-everything-ask board-everything-button
+  board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-rescanning board-large-files-none board-large-files-failed
   board-large-files-more board-large-files-from-disk board-large-files-emptied board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more
   board-duplicates-never board-duplicates-scanning board-duplicates-none board-duplicates-blocked board-duplicates-failed
@@ -61,7 +62,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-processes board-processes-memory board-processes-detail board-processes-detail-memory board-processes-session board-processes-fold
   board-processes-refused board-processes-ended board-processes-first board-processes-unavailable board-processes-nomatch board-processes-worst)
 # The onboarding cards; the last card's three buttons also at the smallest window.
-ONBOARDING_SCENES=(onboarding-welcome onboarding-scan onboarding-clean onboarding-access onboarding-access-reopen
+ONBOARDING_SCENES=(onboarding-welcome onboarding-scan onboarding-clean onboarding-share onboarding-access onboarding-access-reopen
   onboarding-access-reopen-1024 onboarding-access-note onboarding-welcome-glass)
 SCENE_GROUPS=(search settings popover blocks board onboarding)
 ALL_SCENES=("${SEARCH_SCENES[@]}" "${SETTINGS_SCENES[@]}" "${POPOVER_SCENES[@]}" "${BLOCKS_SCENES[@]}"

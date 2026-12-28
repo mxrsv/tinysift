@@ -11,11 +11,10 @@ import Foundation
         try theFooterCountsGroups()
         try oneRowNamesEveryGapByCause()
         try oneGroupIsNamed()
-        try openAppsAloneSayWhatToQuit()
         try onlyUnreadFoldersAskForAccess()
         try emptyGroupsSitUnderTheirReason()
-        print("PASS: 10 Smart Clean sheet summary checks (the bar's parts and ticks, nothing ticked, a kept scan, the split's words, the "
-              + "footer's count, one row for every group not read in full, a single group, open apps alone, when access helps, and the empty "
+        print("PASS: 9 Smart Clean sheet summary checks (the bar's parts and ticks, nothing ticked, a kept scan, the split's words, the "
+              + "footer's count, one row for every group not read in full, a single group, when access helps, and the empty "
               + "groups by reason)")
     }
 
@@ -66,40 +65,28 @@ import Foundation
         try check(Summary.count(0, of: 3) == "0 of 3 groups selected", "nothing ticked")
     }
 
-    private static let codex = Gap.Cause.held(app: "Codex", process: "codex")
-
     private static func oneRowNamesEveryGapByCause() throws {
-        try check(Gap([], heldLine: nil) == nil, "a scan that read everything draws no row")
-        let gap = Gap([.init(id: "agent-versions", name: "Old Agent Versions", cause: codex), .init(id: "pkg", name: "Package Caches", cause: .partly),
+        try check(Gap([]) == nil, "a scan that read everything draws no row")
+        let gap = Gap([.init(id: "group-caches", name: "Shared App Caches", cause: .leftOut(["Lark"])), .init(id: "pkg", name: "Package Caches", cause: .partly),
                        .init(id: "logs", name: "Logs & Crash Reports", cause: .failed), .init(id: "chat", name: "Chat & Streaming", cause: .unread),
-                       .init(id: "ed", name: "Editors", cause: .partly)], heldLine: "Quit Codex to scan Old Agent Versions.")
+                       .init(id: "ed", name: "Editors", cause: .partly)])
         try check(gap?.sentence == "TinySift couldn’t fully scan 5 groups, so there may be more to clean.", gap?.sentence ?? "nil")
-        try check(gap?.groups.map(\.id) == ["chat", "pkg", "ed", "agent-versions", "logs"], "by cause, each in the order given")
+        try check(gap?.groups.map(\.id) == ["chat", "pkg", "ed", "group-caches", "logs"], "by cause, each in the order given")
         try check(gap?.groups.map(\.cause.reason) == ["Could not be read", "Part of it could not be read", "Part of it could not be read",
-                                                     "Quit Codex, then scan again", "Scan failed"], "each says why")
-        try check(gap?.heldOnly == false && gap?.accessHelps == true, "it opens, and offers the guide")
+                                                     "Could not check Lark", "Scan failed"], "each says why")
+        try check(gap?.accessHelps == true, "it opens, and offers the guide")
     }
 
     private static func oneGroupIsNamed() throws {
-        let gap = Gap([.init(id: "trash", name: "Trash", cause: .unread)], heldLine: nil)
+        let gap = Gap([.init(id: "trash", name: "Trash", cause: .unread)])
         try check(gap?.sentence == "TinySift couldn’t fully scan Trash, so there may be more to clean.", gap?.sentence ?? "nil")
     }
 
-    private static func openAppsAloneSayWhatToQuit() throws {
-        let line = "Quit Google Chrome and Codex to scan Browser Caches, Offline Site Data and Old Agent Versions."
-        let chrome = Gap.Cause.held(app: "Google Chrome", process: "Google Chrome")
-        let gap = Gap([.init(id: "browser-caches", name: "Browser Caches", cause: chrome),
-                       .init(id: "browser-offline-data", name: "Offline Site Data", cause: chrome),
-                       .init(id: "agent-versions", name: "Old Agent Versions", cause: codex)], heldLine: line)
-        try check(gap?.sentence == line && gap?.heldOnly == true && gap?.accessHelps == false, "the sentence that names them, and nothing to open")
-        try check(gap?.heldApps.map(\.process) == ["Google Chrome", "codex"], "each app once")
-        let both = Gap([.init(id: "browser-caches", name: "Browser Caches", cause: chrome, alsoUnread: true)], heldLine: line)
-        try check(both?.heldOnly == false && both?.accessHelps == true, "a held group with unread folders keeps the way to allow access")
-    }
-
     private static func onlyUnreadFoldersAskForAccess() throws {
-        let failed = Gap([.init(id: "logs", name: "Logs & Crash Reports", cause: .failed)], heldLine: nil)
-        try check(failed?.accessHelps == false && failed?.heldOnly == false, "Full Disk Access fixes no failed scan")
+        let failed = Gap([.init(id: "logs", name: "Logs & Crash Reports", cause: .failed)])
+        try check(failed?.accessHelps == false, "Full Disk Access fixes no failed scan")
+        let both = Gap([.init(id: "logs", name: "Logs & Crash Reports", cause: .failed, alsoUnread: true)])
+        try check(both?.accessHelps == true, "a failed group with unread folders keeps the way to allow access")
     }
 
     private static func emptyGroupsSitUnderTheirReason() throws {

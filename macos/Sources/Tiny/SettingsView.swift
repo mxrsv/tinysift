@@ -37,12 +37,9 @@ enum SettingsStyle {
     static let switchFocusShare = 0.22
 }
 
-/// One Settings scene shares permission observations, the Clean session and Sparkle with the main window.
+/// Settings, the main window's second tab (D282), over the window's own permission observations, Clean session and Sparkle: the sections as
+/// a list at the leading edge, since a second row of tabs would stand under the first, and the picked section's page beside it.
 struct SettingsView: View {
-    static let minimumWidth: CGFloat = 720
-    static let minimumHeight: CGFloat = 500
-    static let defaultWidth: CGFloat = 800
-    static let defaultHeight: CGFloat = 570
     let permissions: PermissionsState
     let clean: CleanState
     let updater: AppUpdater
@@ -51,15 +48,10 @@ struct SettingsView: View {
     let launchAtLogin: LaunchAtLogin?
     /// What the scan schedule remembers, for Clean's status lines; a scene gives its own.
     let scanStore: ScheduledScanStore
-    /// Drawn in the main window's Settings tab (D282), not in a window of its own: its sections are a list at the leading edge, since a
-    /// second row of tabs would stand under the first, and the window's size, look and title are the main window's.
-    let embedded: Bool
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
     /// The app's alerts; without them there is no Alerts section.
     @Environment(\.alertMonitor) private var alerts
-    /// The app's settings store, for the window's look.
-    @Environment(\.appSettings) private var settings
     /// A section asked for from outside, such as links from the main window.
     @ObservedObject private var route = SettingsRoute.shared
     @FocusState private var navigationFocus: SettingsSection?
@@ -68,8 +60,7 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore(), embedded: Bool = false) {
-        self.embedded = embedded
+         scanStore: ScheduledScanStore = ScheduledScanStore()) {
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
@@ -98,25 +89,17 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// A bar of panes above the pane (LV-N1); in the main window, a list of them beside it.
-    @ViewBuilder private var layout: some View {
-        if embedded {
-            HStack(alignment: .top, spacing: 0) {
-                LookSettingsSideList(sections: sections, selected: section, focus: $navigationFocus, select: pick)
-                    .frame(width: SettingsStyle.sideList)
-                pane
-            }
-            // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.
-            .padding(.leading, SettingsStyle.pageInset)
-            .frame(maxWidth: SettingsStyle.tabWidth + 2 * SettingsStyle.pageInset)
-            .padding(.top, SettingsStyle.pageInset)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        } else {
-            VStack(spacing: 0) {
-                LookSettingsPaneBar(sections: sections, selected: section, focus: $navigationFocus, select: pick)
-                pane.modifier(SettingsPane())
-            }
+    private var layout: some View {
+        HStack(alignment: .top, spacing: 0) {
+            LookSettingsSideList(sections: sections, selected: section, focus: $navigationFocus, select: pick)
+                .frame(width: SettingsStyle.sideList)
+            pane
         }
+        // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.
+        .padding(.leading, SettingsStyle.pageInset)
+        .frame(maxWidth: SettingsStyle.tabWidth + 2 * SettingsStyle.pageInset)
+        .padding(.top, SettingsStyle.pageInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func pick(_ picked: SettingsSection) {
@@ -125,35 +108,15 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        if embedded {
-            content.onChange(of: section, initial: true) { _, now in route.last = now }
-        } else {
-            window
-        }
-    }
-
-    private var content: some View {
         layout
-        // A kept-path dialog covers the sections too; changing sections cannot abandon an open rule operation. In the main window the
-        // `Board` tab waits while a rule is written (`BoardTopBarHost`).
-        .protectionPanels(clean: clean, panel: $protectionPanel, focus: $protectionFocus)
-        .font(.scaled(.body))
-        .tint(Theme.accentFill)
-        .onAppear(perform: takeRoute)
-        .onChange(of: route.section, takeRoute)
-    }
-
-    private var window: some View {
-        content
-        .frame(minWidth: Self.minimumWidth, idealWidth: Self.defaultWidth,
-               minHeight: Self.minimumHeight, idealHeight: Self.defaultHeight)
-        // The page's colour behind the whole window. Liquid Glass: the main window's shell. TinySift draws dark only, so a render in the
-        // light appearance draws the same palette (the Look has no light column, WL-U07).
-        .lookAppearance()
-        .lookSurface(.panel)
-        .background { Color.clear.lookSurface(.shell, in: Rectangle()).ignoresSafeArea() }
-        .lookMaterialRoot(settings)
-        .lookSettingsTitle(section.title)
+            // A kept-path dialog covers the sections too; changing sections cannot abandon an open rule operation. The `Board` tab waits
+            // while a rule is written (`BoardTopBarHost`).
+            .protectionPanels(clean: clean, panel: $protectionPanel, focus: $protectionFocus)
+            .font(.scaled(.body))
+            .tint(Theme.accentFill)
+            .onAppear(perform: takeRoute)
+            .onChange(of: route.section, takeRoute)
+            .onChange(of: section, initial: true) { _, now in route.last = now }
     }
 
     private func takeRoute() {
@@ -168,8 +131,8 @@ struct SettingsView: View {
     }
 }
 
-/// A focused page under the pane bar, which names it in the window's title bar (mock `.tl b`). Long content scrolls without changing
-/// the pane bar. A page with `pinned` keeps it above the groups, which scroll (Menu Bar's Preview, BR10).
+/// A focused page beside the sections' list, which names it. Long content scrolls without moving the list. A page with
+/// `pinned` keeps it above the groups, which scroll (Menu Bar's Preview, BR10).
 struct SettingsPage<Content: View, Pinned: View>: View {
     let title: String
     let pinned: Pinned?
@@ -185,12 +148,6 @@ struct SettingsPage<Content: View, Pinned: View>: View {
         VStack(alignment: .leading, spacing: SettingsStyle.groupSpacing) { content }
     }
 
-    @Environment(\.lookMaterial) private var material
-
-    /// Above the first group: the pane bar's own foot gives the gap, except inside Liquid Glass's panel, which has its own edge to keep
-    /// the groups off.
-    private var topInset: CGFloat { material == .glass ? SettingsStyle.titleGap : 0 }
-
     var body: some View {
         Group {
             if let pinned {
@@ -204,19 +161,18 @@ struct SettingsPage<Content: View, Pinned: View>: View {
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 }
-                .padding(.top, topInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: SettingsStyle.titleGap) {
                         groups
                     }
-                    .padding(.horizontal, SettingsStyle.pageInset).padding(.top, topInset).padding(.bottom, SettingsStyle.pageInset)
+                    .padding(.horizontal, SettingsStyle.pageInset).padding(.bottom, SettingsStyle.pageInset)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
         }
-        // Clear on Liquid Glass, where the pane's glass panel is under it.
+        // Clear on Liquid Glass, where the window's shell is under it.
         .lookSurface(.panel)
         .tint(Theme.accentFill)
     }
@@ -281,24 +237,6 @@ struct AboutSettingsView: View {
                     SupportNavigation.open(SupportNavigation.privacyPolicy)
                 }
             }
-        }
-    }
-}
-
-/// The content pane under the pane bar. Solid: the page, with nothing dividing it from the bar. Liquid Glass: the main window's
-/// rounded glass panel, inset from the leading, trailing and bottom edges on the shell, with nothing dividing it from the bar
-/// (the approved mock).
-private struct SettingsPane: ViewModifier {
-    @Environment(\.lookMaterial) private var material
-    /// The edges the glass panel is inset from: the pane bar sits above it, so its top edge is free.
-    var edges: Edge.Set = [.leading, .trailing, .bottom]
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if material == .glass {
-            content.lookPanel(cornerRadius: WindowLayout.panelRadius)
-                .padding(edges, WindowLayout.panelInset)
-        } else {
-            content
         }
     }
 }

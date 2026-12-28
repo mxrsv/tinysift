@@ -89,6 +89,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var valueTone: Tone = .plain
     /// Only the board's Smart Clean tile sets it; the menu bar popover's stays `none`.
     var emphasis: Emphasis = .none
+    /// How much of Smart Clean's blue a tool's tile takes for what its scan found (D292); nil for the plain tile.
+    var foundFill: Double?
     /// What VoiceOver calls the tile when its label is a short form ; nil says the label.
     var spokenLabel: String?
     /// What VoiceOver says for the figure when the tile writes it short (`2.1 MB max` is `up to 2.1 MB`); nil says the figure.
@@ -124,6 +126,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
+
+    /// Smart Clean's arrow or Stop, which its bar ends before.
+    var hasRoundButton: Bool { graphic == .go || graphic == .stop }
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -262,13 +267,13 @@ enum BoardRingTone: Equatable, Sendable {
 }
 
 /// The machine's live tiles, with no scan (D13, D18, D258; spec "Tiles and their data"): the SYSTEM strip's CPU and Memory, 1x each, and the
-/// STORAGE strip's Disk, 3x. Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
-/// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
+/// STORAGE strip's Disk, 3x beside the Trash (2x in the menu bar's popover, which has no Trash). Derived from the readings the window
+/// already holds, so a scene and a check feed the same derivation the window does. A reading not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent
     private(set) var disk: BoardTileContent
-    /// The Trash beside the Disk (D273); nil without `TrashTileSwitch`.
+    /// The Trash beside the Disk (D273); nil in the menu bar's popover.
     private(set) var trash: BoardTileContent?
 
     /// The SYSTEM strip's.
@@ -281,8 +286,9 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    /// `trash` is the Trash tile where the board has one: the Disk then gives up a column, its fifty dots drawn smaller.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil) {
+    /// `trash` is the Trash tile where the board has one.
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
+         measuring: BoardRun? = nil) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
@@ -291,12 +297,14 @@ struct BoardSystem: Equatable {
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
         disk.target = .diskSheet
-        self.trash = trash
-        if trash != nil {
-            disk.width = .two
-            disk.lead = false
-            if case .dots(let used)? = disk.graphic { disk.graphic = .halfDots(used: used) }
+        // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
+        if let measuring, case .value = disk.state {
+            disk.caption = measuring.caption
+            disk.middleCaption = measuring.middle
+            disk.shortCaption = measuring.short
+            disk.progress = measuring.share
         }
+        self.trash = trash
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

@@ -58,7 +58,7 @@ Before you start: quit TinySift Dev. Do not use this Mac for anything else durin
 
 4. From the menu bar item (right-click), choose Open TinySift, then Settings…: both must open. Then close the window and
    open it again from the Dock icon or from Finder. If either menu item does nothing, check registeredAtWindow and
-   registeredAt3s in the line of step 3: openWindow=false or openSettings=false means SwiftUI created no window at the
+   registeredAt3s in the line of step 3: openWindow=false means SwiftUI created no window at the
    login launch and the menu bar had nothing to call.
 
 5. Quit TinySift. Open it by hand, leave it running, and log out with "Reopen windows when logging back in" ON, then log in.

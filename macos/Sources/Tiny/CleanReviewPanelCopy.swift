@@ -29,7 +29,7 @@ extension CleanCopy {
     /// SF2: the run re-checks each item and skips one whose size, date or identity changed since the scan.
     static let reviewChangedSkipped = "A file changed since the scan is skipped."
     static let reviewTrashForGood = "Emptying deletes for good. There is no Undo."
-    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash on your other disks."
+    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash in iCloud Drive and on your other disks."
     static let reviewProjectComesBack = "Comes back on the project’s next install or build."
     static let reviewGitTracked = "Folders with files git tracks are never offered."
     static let reviewKeptNeverTouched = "Kept paths are never touched."

@@ -147,17 +147,26 @@ struct BoardApplicationsSheetView: View {
             homebrewLine
             BoardApplicationsColumnTitles(sheet: sheet)
             BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
-                          rowID: BoardApplicationsSheet.rowID(of:), content: {
+                          rowID: BoardApplicationsSheet.rowID(of:), reveal: sheet.revealing ? sheet.shownApp : nil,
+                          onRevealed: { sheet.revealed() }, content: {
                 if rows.isEmpty, !sheet.query.isEmpty {
                     BoardToolMessage(title: AppsTableCopy.noMatch(sheet.query)) { EmptyView() }
                 } else {
-                    ForEach(rows) { row in
+                    // By path, the id the list scrolls to: a row not built yet is found by its `ForEach` id only.
+                    ForEach(rows, id: \.app.path) { row in
                         BoardApplicationsRow(sheet: sheet, row: row, group: group(row.app.path), focus: $focus,
-                                             pointed: pointed == row.app.path)
+                                             pointed: pointed == row.app.path || sheet.shownApp == row.app.path)
                             .id(row.app.path)
                     }
                 }
             })
+            .onChange(of: focus) { _, id in sheet.focused(id) }
+            // Every size is in and the list has had its turn to follow the row: a later relist moves nothing for Search.
+            .task(id: sheet.sizing) {
+                guard !sheet.sizing else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { sheet.revealed() }
+            }
         }
     }
 
@@ -527,15 +536,29 @@ struct BoardApplicationsSheetHost: View {
         .task(id: uninstall.isWaitingToList) { uninstall.loadAutomatically() }
         .task { cask.loadOutdatedIfNeeded() }
         // The Finder probe runs when a result with Empty Trash appears, so a switched-off Finder shows before it is pressed.
-        .task(id: uninstall.payoff?.id) { if EmptyTrashSwitch.isOn, uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
+        .task(id: uninstall.payoff?.id) { if uninstall.payoff != nil { _ = state.permissions.refresh([.finderAutomation]) } }
         // `initial`: a run that finished while no sheet drew it ends in the list and its result line (D97).
         .onChange(of: uninstall.phase, initial: true) { _, phase in if phase == .finished { uninstall.close() } }
         .onChange(of: sheet.wait == nil) { _, free in if free { sheet.waitPressed = false } }
         .onAppear {
             sheet.finder = { state.permissions.observation(.finderAutomation) }
             sheet.isShown = { state.boardSheet?.kind == .applications }
+            sheet.leave = { state.boardBack() }
             sheet.finishRun = { AppsFlows.finish(cask: cask, uninstall: uninstall) }
             sheet.updateAfterRun = { AppsFlows.updateAfterRun($0, cask: cask, uninstall: uninstall) }
+        }
+        // The disk sheet's Uninstall… waits in the sheet for the app names and for what holds it (D300).
+        .onChange(of: state.boardUninstallAsk, initial: true) { _, ask in
+            guard let ask else { return }
+            state.boardUninstallAsk = nil
+            sheet.ask(ask)
+        }
+        .onChange(of: sheet.canAnswer, initial: true) { _, ready in if ready { sheet.answer(running: state.runningBundlePaths) } }
+        // Search's `Show in Applications` (D284).
+        .onChange(of: state.boardAppShown, initial: true) { _, path in
+            guard let path else { return }
+            state.boardAppShown = nil
+            sheet.show(path)
         }
         .onDisappear {
             _ = sheet.close()

@@ -10,17 +10,18 @@ import TinyEngine
 /// `board-large-files-moved`: right after the move: the result line with Undo and Empty Trash, nothing ticked, no group of Copies left.
 /// `board-large-files-emptied`: after Empty Trash on that line: what it freed in the line's place.
 /// `board-large-files-never` (D94): the sheet before any scan, what it looks at and Scan. `board-large-files-scanning`: a scan with its
-/// count. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
+/// count. `board-large-files-rescanning` (D291): Scan Again over the list of `board-large-files`. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
 /// `board-large-files-left-out`: `See what and why`, the places the scan leaves out.
 extension Main {
-    static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning,
+    static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning, .boardLargeFilesRescanning,
                                                             .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
                                                             .boardLargeFilesFromDisk, .boardLargeFilesEmptied, .boardLargeFilesLeftOut]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
-        let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning,
+        let hold = DisplayScanHold()
+        let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning, rescans: hold,
                                              worst: scene == .boardLargeFilesMore, fails: scene == .boardLargeFilesFailed)
         let state = AppState(largeFilesEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
         let files = state.largeFiles
@@ -38,7 +39,7 @@ extension Main {
             _ = await ItemIconLoader.shared.load(.thumbnail(file.path), points: BoardLargeFilesPicture.frame, scale: 2)
             if file.isCopy { _ = await ItemIconLoader.shared.load(file.frameSource, points: BoardLargeFilesPicture.frame, scale: 2) }
         }
-        if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk].contains(scene) {
+        if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk, .boardLargeFilesRescanning].contains(scene) {
             for file in files.found.filter({ !$0.isElsewhere }).prefix(3) { files.toggle(file.id) }
         }
         if scene == .boardLargeFiles, let first = files.sections.first?.files.first { files.openDetails(first.id) }
@@ -48,6 +49,11 @@ extension Main {
             await files.requestMove { previewId = $1 }?.value
             if let previewId { await files.finishConfirmation(true, previewId: previewId)?.value }
         }
+        if scene == .boardLargeFilesRescanning {
+            await hold.hold()
+            stalled = files.scan()
+            try await Task.sleep(for: .milliseconds(300))
+        }
         let worst = scene == .boardLargeFilesMore
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
@@ -56,7 +62,7 @@ extension Main {
         let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.line)
         let modified = Date().addingTimeInterval(-90 * 86_400)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .environment(\.boardOpenTiles, BoardSheet.largeFiles.tiles)
                 .overlay {
                     BoardSheetFrame(close: {}) {

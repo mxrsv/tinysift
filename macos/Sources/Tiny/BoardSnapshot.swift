@@ -6,10 +6,10 @@ import TinyEngine
 /// The widget board's scenes (spec 2026-12-13-widget-board, build steps 1 and 2), over fixture readings; nothing is sampled. Each is a
 /// render, not the running app. `board`: the board at its default window size (D49) with the busy Mac of the other scenes (36% CPU on
 /// 12 cores, 14.8 of 24 GB, 69.5 GB free of 494.4 GB) and a Smart Clean scan from 2 days ago. `board-first-scan`: never scanned, so
-/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-first-scan-ask`: the same board after `Scan this Mac` was pressed
-/// while the first-scan question stands, its Full Disk Access popover under the tile (D32). `board-scanning`: a rescan keeps the last
+/// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
+/// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D290).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
 /// missing tools (D36, D38), long names, a weekly limit with its weekday reset, the longest caption in a 24-hour locale (D136), a third limit running low, at the minimum width, where AGENTS wraps below SYSTEM (D42). `blocks-board-tiles`: `BoardTile` in
 /// each width class and each state, in strips. `board-cpu` and `board-memory` (step 3, D27): the busy board with CPU's or Memory's popover
@@ -20,18 +20,11 @@ import TinyEngine
 /// under its dimmed figure, Browsers failed with no earlier figure, Applications unavailable. `board-reason-worst`: the worst board with
 /// Applications' reason open, a long message and Try Again, beside an unreadable Codex limit, at the minimum width.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardFirstScanAsk, .boardScanning, .boardCleaning, .boardReady, .boardFreed, .boardTrashOff, .boardTrashEmpty, .boardTrashAccess,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset]
 
     @MainActor static func renderBoard(_ scene: SnapshotScene, to url: URL) async throws {
-        // `board-trash-off` is the released board: no Trash tile, Smart Clean last and gray.
-        TrashTileSwitch.override = scene != .boardTrashOff
-        CleanHighlightSwitch.override = scene != .boardTrashOff
-        defer {
-            TrashTileSwitch.override = nil
-            CleanHighlightSwitch.override = nil
-        }
         switch scene {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
@@ -52,7 +45,7 @@ extension Main {
             }
             let listed = NavigationSections.listed
             let width = BoardLayout.defaultWindow(listed: listed).width
-            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, openSettings: {})
+            try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {})
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: NSSize(width: width, height: BoardLayout.height(rows: 6)), to: url)
         default:
@@ -64,9 +57,9 @@ extension Main {
             case .boardScanFailed: BoardFixture.scanFailed()
             case .boardReasonWorst: BoardFixture.reasonWorst()
             case .boardFirstScan: BoardFixture.firstScan()
-            case .boardFirstScanAsk: BoardFixture.firstScanAsk()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
+            case .boardRunning: BoardFixture.running()
             case .boardReady: BoardFixture.ready()
             case .boardFreed: BoardFixture.freed()
             case .boardTrashEmpty: BoardFixture.trashShown(.holds(bytes: 0, items: 0, mark: .exact))
@@ -83,14 +76,20 @@ extension Main {
                          height: BoardLayout.defaultWindow(listed: listed).height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
-            try await renderInTitledWindow(BoardView(content: content, openSearch: {}, openSettings: {})
+            try await renderInTitledWindow(BoardView(content: content, openSearch: {})
                                                 .environment(\.boardFlight, flight).environment(\.boardFlightStill, 0.75)
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: size, to: url)
+            if let flight, BoardFlightLayer.stillPaths != flight.streams.count {
+                throw BoardFlightMissing(description: "\(scene.rawValue) drew \(BoardFlightLayer.stillPaths) of \(flight.streams.count) streams")
+            }
         }
         print("Rendered \(scene.rawValue) on fixture readings to \(url.path)")
     }
 }
+
+/// A flight's scene whose dots had no tile to leave or reach.
+private struct BoardFlightMissing: Error, CustomStringConvertible { let description: String }
 
 /// The scenes' readings: plain values, as the sampler would hand them over.
 enum BoardFixture {
@@ -202,13 +201,6 @@ extension BoardFixture {
             chip: nil)
     }
 
-    /// `board-first-scan-ask`: `Scan this Mac` pressed before the first-scan question was answered (D32).
-    static func firstScanAsk() -> BoardContent {
-        var content = firstScan()
-        content.shown = BoardShownPopover(tile: "smart-clean", content: .scanAsk)
-        return content
-    }
-
     /// Smart Clean's scan 21 places in, checking Xcode's (the scanning draft), of the places the never-scanned tile names.
     static let scanLine = SmartCleanScanLine(screen: nil, place: "Xcode", completed: 21, total: SmartCleanPlaces.placeCount)
 
@@ -237,6 +229,21 @@ extension BoardFixture {
         return content
     }
 
+    /// `board-running`: tools at work, with a bar where the total is known (D290).
+    static func running() -> BoardContent {
+        var content = busy()
+        let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5), sampling: false,
+                                     awaitsDisk: false, trash: trashTile(),
+                                     measuring: .measuring(walk, share: 0.14))
+        content.tools = BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
+                                                          .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
+                                   docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
+                                   runs: [.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .duplicates: .puttingBack,
+                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], now: now)
+        return content
+    }
+
     /// `board-ready`: this session's scan ticked something, so Smart Clean's tile is blue (D271).
     static func ready() -> BoardContent {
         var content = busy()
@@ -256,7 +263,7 @@ extension BoardFixture {
 
     /// The Trash beside the Disk, where the board has it (D273).
     static func trashTile(_ phase: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardTileContent? {
-        TrashTileSwitch.isOn ? BoardTrash.tile(phase) : nil
+        BoardTrash.tile(phase)
     }
 
     /// `board-trash-empty`, `board-trash-access`, and `board-flight` a moment into the dots of a Clean that just ended (D274, D276, D277).
@@ -340,8 +347,8 @@ private struct BoardTilesSpecimen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
             BoardStrip(label: "Width classes") {
-                ForEach(BoardLayout.Width.allCases, id: \.self) { width in
-                    BoardTile(content: tile("w\(width.rawValue)", "\(width.rawValue)x tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
+                ForEach([("1x", .one), ("2x", .two), ("3x", .three), ("4x", .four)] as [(String, BoardLayout.Width)], id: \.0) { name, width in
+                    BoardTile(content: tile("w\(name)", "\(name) tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
                 }
             }
             BoardStrip(label: "Live readings") {

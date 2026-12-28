@@ -16,14 +16,13 @@ extension AppState {
     /// confirmation (FG3); `finished` runs when the Trash was emptied.
     /// `refused`: the run stopped because macOS refused TinySift's control of Finder; the move's notice then stays and says so
     /// instead of closing as `finished` does.
-    /// `place`: the tool's sheet it was pressed on, which then says what was freed while it stays open (`EmptyTrashSwitch`). Leaving that
+    /// `place`: the tool's sheet it was pressed on, which then says what was freed while it stays open. Leaving that
     /// sheet before the confirmation is up drops the press. `present` replaces the dialog in checks.
     func emptyTrashAfterLargeFilesMove(on place: BoardSheet.Kind? = nil,
                                        present: TrashDialog? = nil,
                                        refused: @escaping @MainActor () -> Void = {}, _ finished: @escaping @MainActor () -> Void) {
         // Only this run's report counts: a run that never started leaves an earlier one readable.
         let earlier = clean.reportRun
-        let place = EmptyTrashSwitch.isOn ? place : nil
         LargeFilesTrash.empty(clean: clean, navigation: cleanNavigation, ask: place == nil ? CleanAsk() : boardCleanAsk(), confirm: present,
                               unasked: { if place != nil { self.sayTrashNotAsked() } },
                               finished: {

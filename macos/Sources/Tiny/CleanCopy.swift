@@ -158,7 +158,7 @@ enum CleanCopy {
     /// What a scan the person stopped leaves on the page: said plainly, never as a warning (`CleanState.stoppedScanSaid`).
     static let scanStoppedMessage = "Scan stopped. Nothing was changed."
     /// Done's Empty Trash found nothing to empty.
-    static let trashAlreadyEmpty = "The Trash is already empty."
+    static let trashAlreadyEmpty = "The Trash on this Mac’s own disk is already empty."
     /// Done's Empty Trash could take nothing though the Trash is not known to be empty.
     static let trashNotEmptiedHere = "TinySift could not empty the Trash from here. Empty it in Finder."
 
@@ -166,8 +166,7 @@ enum CleanCopy {
     static let trashesRebuiltNote = "When this is off, TinySift deletes them for good; apps, tools and builds make new copies when needed."
     /// The row's tooltip: what the switch never changes.
     static var trashesRebuiltReach: String {
-        (DeleteForGoodSwitch.isOn ? "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " : "Your files always go to the Trash. ")
-            + trashesRebuiltAlways
+        "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " + trashesRebuiltAlways
     }
     private static let trashesRebuiltAlways = "Emptying the Trash, tool pruning, system simulator cache cleanup and runtime removal are always permanent, regardless of this switch."
 
@@ -382,9 +381,9 @@ enum CleanCopy {
                 confirmLabel: "Move to Trash", isDestructive: false, warning: warning)
         }
         var lines: [String] = rebuildsAll ? [rebuildsAgain] : []
-        if split.toFree > 0 { lines.append("\(confirmAmount(split.toFree, uncertainty: split.freeUncertainty)) can’t be put back.") }
-        if split.toTrash > 0 { lines.append("\(confirmAmount(split.toTrash, uncertainty: split.trashUncertainty)) goes to the Trash.") }
-        if split.toPrune > 0 { lines.append("\(confirmAmount(split.toPrune, uncertainty: CleanSizeUncertainty(upperBound: true))) of caches and images are cleaned by their own tool, which may keep part of it.") }
+        if split.toFree > 0 { lines.append("\(openingAmount(split.toFree, uncertainty: split.freeUncertainty)) can’t be put back.") }
+        if split.toTrash > 0 { lines.append("\(openingAmount(split.toTrash, uncertainty: split.trashUncertainty)) goes to the Trash.") }
+        if split.toPrune > 0 { lines.append("\(openingAmount(split.toPrune, uncertainty: CleanSizeUncertainty(upperBound: true))) of caches and images are cleaned by their own tool, which may keep part of it.") }
         if split.requested > 0 {
             lines.append("macOS removes \(confirmAmount(split.requested, uncertainty: split.requestedUncertainty)) of simulator runtimes in the background.")
         }
@@ -401,6 +400,12 @@ enum CleanCopy {
     /// The hero's amount with no break inside it, so a dialog never wraps "about 5,9" away from "GB".
     static func confirmAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
         CleanHeroCopy.amount(value, uncertainty: uncertainty).replacingOccurrences(of: " ", with: "\u{00A0}")
+    }
+
+    /// `confirmAmount` where it opens a sentence: `Up to 2.6 GB`, `About 3 GB`.
+    private static func openingAmount(_ value: UInt64, uncertainty: CleanSizeUncertainty) -> String {
+        let amount = confirmAmount(value, uncertainty: uncertainty)
+        return amount.prefix(1).uppercased() + amount.dropFirst()
     }
 
     /// Opens a confirmation whose items all sit in Rebuilt automatically or Project build output.
@@ -421,7 +426,7 @@ enum CleanCopy {
     static let passwordPrompt = "macOS asks for your password once."
 
     /// Finder's Empty Trash reaches further than the row it counts (core `traps.md`).
-    static let emptyTrashReach = "Emptying the Trash also empties it on your other disks, and anything added meanwhile."
+    static let emptyTrashReach = "Emptying the Trash also empties it in iCloud Drive and on your other disks, and anything added meanwhile."
 
     /// The selection's amounts in one line: "Frees up to 16.2 GB · 2.2 GB to the Trash · 20.8 GB requested".
     static func splitParts(_ split: HeroFigures.CleanSplit) -> [(label: String, value: String)] {

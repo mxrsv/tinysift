@@ -103,19 +103,21 @@ enum PendingScan: String, CaseIterable, Sendable {
     case storageHome
     /// Large Files' `Start Scan` over the home folder.
     case largeFilesHome
+    /// Every tool's scan in turn, asked for from the board's Everything sheet.
+    case everything
 
     /// The page it reopens on.
     var screen: AppState.Screen {
         switch self {
         case .smartClean: .smartClean
-        case .boardSmartClean: .overview
+        case .boardSmartClean, .everything: .overview
         case .storageHome: .storage
         case .largeFilesHome: .largeFiles
         }
     }
 }
 
-/// Only one window presents the shared guide. Settings remains usable when the main window is closed.
+/// Only one place presents the shared guide. One opened from Settings closes with that tab or the window.
 enum PermissionSheetHost { case main, settings }
 
 /// The introduction flag, the first scan's question, the open guide and the latest access observations.

@@ -496,6 +496,15 @@ cmd_{command} 0.1.4 {args}
         self.assertEqual(core_ci({'event': 'workflow_dispatch', 'conclusion': 'failure'}, {'event': 'workflow_dispatch'}), 0)
         self.assertNotEqual(core_ci(), 0)
 
+    def test_the_work_folder_is_outside_the_caches_smart_clean_takes(self):
+        definitions = (ROOT / 'scripts/release-app.sh').read_text().rsplit('\ncase "${1:-}" in', 1)[0]
+        harness = self.app / 'scripts/work-root.sh'
+        harness.write_text(definitions + '\nprintf "%s" "$WORK_ROOT"\n')
+        result = subprocess.run(['/bin/bash', str(harness)], env={**self.env, 'HOME': '/Users/someone'}, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith('/Users/someone/'), result.stdout)
+        self.assertNotIn('/Library/Caches', result.stdout)
+
     def test_ship_stops_on_notes_placeholders_and_otherwise_only_previews(self):
         (self.work / 'notes.md').write_text('<One sentence naming the release>')
         result = self.run_shell('ship')

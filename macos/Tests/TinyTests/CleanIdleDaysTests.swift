@@ -49,6 +49,7 @@ import TinyEngine
         var expected = CleanState.options
         expected.categories = []
         expected.quietWorktrees = true
+        expected.measureHeld = true
         try check(options.last == expected, "the other options are the ones the scan always had")
         var chosen = 14
         clean.buildOutputIdleDays = { chosen }

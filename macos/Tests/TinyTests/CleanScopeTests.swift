@@ -112,6 +112,7 @@ import TinyEngine
         var expected = CleanState.options
         expected.categories = ["cargo", "npm"]
         expected.quietWorktrees = true
+        expected.measureHeld = true
         let sent = await engine.requestedOptions
         try check(sent == [expected], "the list is deduplicated and every other option is the app's: \(sent)")
         try check(clean.lastScan == nil, "a scan of some categories does not write the machine's last total")
