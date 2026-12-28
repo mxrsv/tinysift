@@ -5,7 +5,7 @@ import TinyEngine
 /// Result sheet opens by itself when the run's report arrives (D70); a run that threw opens the Review sheet, which says why; another sheet
 /// opened meanwhile stays; the figures are the report's, freed first and green only when above zero, else the larger of the Trash and stayed
 /// (D72, D76), in the code's words (D83); Stayed has one row per cause with its action (D73); the GitHub invite asks only after a run that
-/// freed something and left nothing; the Review sheet's `Last clean` line stands while the report does and goes with the next scan (D84).
+/// freed something and left nothing; the Review sheet's head stands while the report does and goes with the next scan (D84).
 /// Every engine is `FakeCleanEngine`: nothing is cleaned.
 @MainActor enum BoardResultTests {
     static func run() async throws {
@@ -123,8 +123,6 @@ import TinyEngine
     /// D302: with nothing ticked after a clean, the Review sheet's one button ticks what apps and tools make again, never what the run just
     /// failed on, an AI model or a file of yours; its figure is Clean's after the press. With nothing of that kind left it is Done.
     private static func theReviewSheetLeadsOnAfterAClean() async throws {
-        SmartCleanNextStepSwitch.override = true
-        defer { SmartCleanNextStepSwitch.override = nil }
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         let clean = state.clean
@@ -158,10 +156,8 @@ import TinyEngine
         try check(review().nextStep == nil && review().canClean && review().cleanTitle == step.title.replacingOccurrences(of: "Select", with: "Clean") + "…",
                   "then Clean is the button, with the same figure: \(step.title), \(review().cleanTitle)")
         try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftUnlisted == nil, "a tick leaves the head as it was")
-        SmartCleanNextStepSwitch.override = false
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
-        try check(review().nextStep == nil && BoardReviewCleaned(state.boardResult(now: Date())) == nil, "with the switch off the sheet is as before")
-        SmartCleanNextStepSwitch.override = true
+        try check(review().nextStep == step, "clearing the ticks brings Select back")
         // What the next run fails on is not offered, and what the run before failed on is again.
         await engine.answerRemoval(with: report([
             Outcome(id: "ya-1", category: "yarn", size: 400, outcome: .failed(reason: .deleteFailed, detail: "Busy", sourceStillPresent: true),
@@ -193,8 +189,6 @@ import TinyEngine
     /// D302: what a run that stopped never reached is offered again, and when all of what is left comes back the words say so; a run that
     /// freed nothing leads with the Trash, not in green.
     private static func aStoppedOrTrashOnlyCleanLeadsWithItsOwnWords() async throws {
-        SmartCleanNextStepSwitch.override = true
-        defer { SmartCleanNextStepSwitch.override = nil }
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
         await engine.answerRemoval(with: report([
@@ -262,7 +256,7 @@ import TinyEngine
         try check(state.boardClean(now: Date()).smart.emphasis == .none, "the tile is not blue: its Review asks for a new scan first")
     }
 
-    /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's `Last clean` line (D84).
+    /// A sheet the person opened while the run went stays; the result waits behind the Review sheet's head (D84).
     private static func anotherOpenSheetStays() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
@@ -275,9 +269,9 @@ import TinyEngine
         await engine.releaseRemoval()
         try await until { state.clean.phase != .executing && state.boardCleanRun == nil }
         try check(state.boardSheet == .disk, "the Startup disk sheet stays: \(String(describing: state.boardSheet))")
-        let line = try require(state.boardResult(now: Date())?.lastClean, "the Review sheet can open the result")
-        try check(line.hasPrefix("Last clean: ") && line.contains(" freed · ") && line.contains(" moved to the Trash · ")
-                  && line.hasSuffix(" stayed"), "the line names the run's three figures: \(line)")
+        let line = try require(BoardReviewCleaned(state.boardResult(now: Date())), "the Review sheet can open the result")
+        try check(line.word == "freed" && line.rest?.contains(" moved to the Trash · ") == true
+                  && line.rest?.hasSuffix(" stayed") == true, "the head names the run's three figures: \(line)")
         state.closeDiskSheet()
         try check(state.boardSheet == .result, "closing the disk sheet opens the result the run left (D70): \(String(describing: state.boardSheet))")
         state.boardSheet = nil
@@ -287,7 +281,7 @@ import TinyEngine
     }
 
     /// A run that ended under the disk sheet, then the person went elsewhere (a CPU popover from the menu bar, Find Large Files): the
-    /// result does not pop up late on a later close of the disk sheet; the Review sheet's `Last clean` line still opens it (D84).
+    /// result does not pop up late on a later close of the disk sheet; the Review sheet's head still opens it (D84).
     private static func aWaitingResultIsForgottenElsewhere() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
@@ -304,7 +298,7 @@ import TinyEngine
         state.openDiskSheet()
         state.closeDiskSheet()
         try check(state.boardSheet == nil, "the result does not open late: \(String(describing: state.boardSheet))")
-        try check(state.boardResult(now: Date())?.lastClean != nil, "the Review sheet's line still opens it")
+        try check(BoardReviewCleaned(state.boardResult(now: Date())) != nil, "the Review sheet's head still opens it")
     }
 
     /// D70 for a run that threw under the disk sheet: the Review sheet that says why opens when the disk sheet closes.

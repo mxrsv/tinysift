@@ -924,7 +924,7 @@ struct BoardDiskSheetHost: View {
             },
             findLargeFiles: {
                 // The Large Files sheet in this one's place, which waits behind it for Back (D154). A result that waited behind the
-                // sheet stays on the Review sheet's line (D84). Scans nothing (D94).
+                // sheet stays on the Review sheet's head (D84). Scans nothing (D94).
                 state.boardFollow(.largeFiles)
             },
             // The summary's Review opens the whole-home Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
