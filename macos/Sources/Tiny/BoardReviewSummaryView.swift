@@ -29,19 +29,12 @@ struct BoardReviewSummaryView: View {
             bar
             // A live list keeps the split's line while nothing is ticked, so a tick never moves the list.
             if summary.selected != nil {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-                    split
-                    Spacer(minLength: Theme.Space.s3)
-                    if let more = summary.more {
-                        Text(more).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
-                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                split
             }
         }
         .padding(.vertical, Theme.Space.s1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([summary.spoken, summary.more].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(summary.spoken)
     }
 
     private func quiet(_ text: String) -> some View {

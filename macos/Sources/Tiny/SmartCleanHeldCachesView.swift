@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One held app under its group's row (spec 2026-12-25-held-app-caches): the warning triangle, or a spinner while it closes, the app, what
-/// it holds and its button. Always visible, whether the group is open or closed.
+/// One open app under a list with nothing else in it (spec 2026-12-25-held-app-caches), where no confirmation can name it: the
+/// app, or a spinner while it closes, what it holds and its button.
 struct SmartCleanHeldLineView: View {
     let line: SmartCleanHeldCaches.Line
     /// Why no button can act now: a scan, a clean or another line's wait. The working line's Cancel always can.
@@ -14,7 +14,7 @@ struct SmartCleanHeldLineView: View {
                 if line.working != nil {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+                    Image(systemName: "macwindow").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 }
             }
             .frame(width: BoardLayout.glyph).accessibilityHidden(true)
@@ -31,7 +31,7 @@ struct SmartCleanHeldLineView: View {
                     .help(held ?? line.buttonSpoken ?? "").accessibilityLabel(line.buttonSpoken ?? title)
             }
         }
-        .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+        .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetItemRow)
         .accessibilityElement(children: .contain)
     }
