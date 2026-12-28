@@ -404,7 +404,9 @@ final class BoardApplicationsSheet {
         let reload = finishRun()
         return Task {
             await reload?.value
-            releases?.open(newer)
+            // The fresh list may have brought one of these: Homebrew's update goes alone.
+            let brewed = Set(cask.updates.compactMap(\.appPath))
+            releases?.open(newer.filter { !brewed.contains($0) })
             if cask.openUpdate(cask.updates.map(\.id)) == nil, let reason = cask.waitReason {
                 cask.actions.post(ActionNotice(tone: .info, text: reason))
             }
