@@ -131,7 +131,9 @@ impl<'a> OtherParts<'a> {
                 .par_iter()
                 .filter(|entry| !same_entry(&entry.path, self.app_path))
                 // Apple's own hold only Apple's.
-                .filter(|entry| !entry.bundle_id.as_deref().is_some_and(is_macos_own))
+                .filter(|entry| {
+                    is_macos_own(self.id) || !entry.bundle_id.as_deref().is_some_and(is_macos_own)
+                })
                 .flat_map_iter(|entry| {
                     let (mut ids, complete) = bundle_ids_inside(&entry.path);
                     ids.extend(entry.bundle_id.clone());

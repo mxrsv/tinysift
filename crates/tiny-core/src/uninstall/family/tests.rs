@@ -249,6 +249,22 @@ fn another_installed_app_keeps_what_is_under_its_identifier() {
     assert_eq!(claimant("com.example.Fixture.originals"), None);
 }
 
+/// An Apple app can be uninstalled too, so another Apple app keeps its own.
+#[test]
+fn another_apple_app_keeps_what_is_under_its_identifier() {
+    let mac = Mac::new();
+    let app = mac.app("Fixture.app", "com.apple.dt.Fixture");
+    let sibling = mac.app("Origin.app", "com.apple.dt.fixture.origin");
+    mac.file("Caches/com.apple.dt.Fixture.origin/f");
+    assert_eq!(
+        mac.listed(&app, &[sibling]),
+        [(
+            "Caches/com.apple.dt.Fixture.origin".to_string(),
+            held("Origin uses this name too")
+        )]
+    );
+}
+
 #[test]
 fn a_job_that_runs_a_program_inside_the_app_is_shown_and_kept() {
     let mac = Mac::new();

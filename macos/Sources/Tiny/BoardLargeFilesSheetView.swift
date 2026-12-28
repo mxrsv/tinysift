@@ -421,7 +421,7 @@ struct BoardLargeFilesLeftOutView: View {
                     Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, BoardLayout.sheetInset)
+            .padding(.horizontal, BoardLayout.sheetInset).padding(.top, Theme.Space.s2)
             Spacer(minLength: Theme.Space.s4)
             BoardToolFooter(words: folderHeld ?? LargeFilesLeftOut.elsewhere, actionTitle: FolderScopeCopy.scanFolder, enabled: folderHeld == nil,
                             help: folderHeld ?? FolderScopeCopy.largeFilesPickHelp, action: scanFolder) { EmptyView() }

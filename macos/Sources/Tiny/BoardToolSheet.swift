@@ -218,7 +218,7 @@ struct BoardToolChips: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .padding(.horizontal, Theme.Space.s3)
+        .padding(.horizontal, Theme.Space.s2)
         .frame(height: BoardLayout.sheetChip)
         .background(Theme.Look.Board.button, in: Capsule())
         .accessibilityLabel(pinned.accessibility)
@@ -305,7 +305,7 @@ private struct BoardToolChipButton: View {
                 }
             }
             .lineLimit(1).fixedSize()
-            .padding(.horizontal, Theme.Space.s3)
+            .padding(.horizontal, Theme.Space.s2)
             .frame(height: BoardLayout.sheetChip)
             .background(chip.selected ? Theme.Look.Board.action : (hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button), in: Capsule())
             .contentShape(Capsule())
@@ -1047,6 +1047,7 @@ struct BoardToolMessage<Actions: View>: View {
 struct BoardRowButton: View {
     let title: String
     var symbol: String?
+    var ink = Theme.Look.Board.value
     let action: () -> Void
     @State private var hovering = false
 
@@ -1056,7 +1057,7 @@ struct BoardRowButton: View {
                 if let symbol { Image(systemName: symbol).font(.icon(.micro, .value)).accessibilityHidden(true) }
                 Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
             }
-            .foregroundStyle(Theme.Look.Board.value)
+            .foregroundStyle(ink)
             .padding(.horizontal, BoardLayout.sheetRowSpace)
             .frame(height: BoardLayout.rowButton)
             .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
@@ -1188,7 +1189,7 @@ struct BoardToolList<Content: View>: View {
                 }
                 onRevealed()
             }
-            .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
+            .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor, barInInset: true)
     }
 
     private struct Revealed: Equatable {

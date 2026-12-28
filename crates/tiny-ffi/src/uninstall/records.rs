@@ -15,7 +15,7 @@ pub struct FfiInstalledApp {
     pub path: String,
     pub size_bytes: u64,
     pub last_used_days: Option<u64>,
-    /// Why the app cannot be uninstalled (a system app, a Homebrew cask);
+    /// Why the app cannot be uninstalled (part of macOS, a Homebrew cask);
     /// English diagnostic text. `None` when it can be previewed.
     pub blocked_reason: Option<String>,
 }
