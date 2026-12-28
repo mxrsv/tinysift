@@ -111,7 +111,7 @@ their own. Clean's run reports already keep paths on this Mac
 | ID | Choice | Why |
 | --- | --- | --- |
 | A1 | At most 500 rows a tool | A figure to start from; measure the file and the opening time while building |
-| A2 | Two switches, `keptLists` and `groupReasons`, off in a distribution build until the owner says yes (Part B's is gone since 2026-12-28) | The parts are independent ([rule](../../AGENTS.md#native-macos-rules)) |
+| A2 | Two switches, `keptLists` and `groupReasons`, off in a distribution build until the owner says yes (both are gone since 2026-12-28) | The parts are independent ([rule](../../AGENTS.md#native-macos-rules)) |
 | A3 | Left out of backups | A list of a person's files should not outlive its 7 days in Time Machine |
 | A4 | No setting to turn kept lists off | One more choice for little; Reset clears them |
 
@@ -140,7 +140,7 @@ takes its footer instead.
 6. Logic test, in a temporary folder: a row whose path is gone is left out, a dangling link counts as existing, a refused path stays.
 7. Logic test: every catalogue card gives its row a caption; an app in use replaces it.
 8. Logic test: every card whose pill asks for a decision has its `After cleaning:` line and no other card does; Xcode with and without archives.
-9. With both switches off, the sheets are today's.
+9. Until each part was on for release: with its switch off, the sheets were D30's and D94's.
 10. Scenes for a kept list, a scan over it, Review's rows and an open group, the smallest window included; then the owner's eye on the
     running app.
 
@@ -151,6 +151,8 @@ takes its footer instead.
   look at the running app open. Both switches are off for release.
 - 2026-12-28: the owner chose to turn both parts on after 0.17.3, each in its own pull request once its open check is done. Part B's switch,
   `groupReasons`, is deleted: the sentences are in every build. AC10's look at the running app is still open.
+- 2026-12-28: Part A's switch, `keptLists`, is deleted too. A kept Large Files row names the day its file changed (`changed 12/24/26`): core's
+  `changed today` counts from the scan and was read as today's days later.
 - 2026-12-25: compiled and its logic checks passed on GitHub at `bae8958`, before `main` with PR 276 came in. AC10 is still open. Known
   limit: a kept list drops a row only when the row's own path is gone. After a relaunch, a Projects row keeps its size though Smart Clean
   or a worktree move took part of it, and so does a Browsers row whose cache Smart Clean cleaned, until the next scan or the 7 days end.

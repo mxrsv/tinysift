@@ -859,7 +859,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
   and the footer's button is Scan Again. The catalogue's sentence stands under the name (spec D269) in
   caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
-  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  **After cleaning:** in `label` gray. A tool sheet's last list after a relaunch
   ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
   runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
