@@ -364,6 +364,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/FoundFill.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanNextStep.swift"
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
