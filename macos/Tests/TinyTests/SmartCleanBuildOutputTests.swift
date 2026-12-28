@@ -397,6 +397,11 @@ import TinyEngine
             return SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean).message
         }
         try check(message().contains(CleanCopy.rebuildsAgain), "caches and packages do: \(message())")
+        // `Select` after a clean goes by the same rule.
+        let caches = T.category("python-caches", risk: .review, comesBack: .rebuild(command: "python"))
+        let again = [T.candidate("cache", path: "/u/w/kit/__pycache__"), T.candidate("env", path: "/u/w/kit/.venv", evidence: [.venvMarker])]
+            .filter { CleanState.isMadeAgain($0, in: caches, mode: .permanent) }
+        try check(again.map(\.id) == ["cache"], "Python's own caches do, a virtualenv does not: \(again.map(\.id))")
         clean.toggle(candidate: "pc-loose")
         try check(!message().contains(CleanCopy.rebuildsAgain), "a virtualenv does not: \(message())")
         // The Projects sheet's own confirmation reads the preview.
