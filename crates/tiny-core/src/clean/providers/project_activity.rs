@@ -112,7 +112,7 @@ impl SafeRule {
         }
     }
 
-    /// `recheck_idle` for `output` offered as Safe: the project of `manifest`
+    /// `recheck_idle` for `output` offered as idle: the project of `manifest`
     /// must still pass this rule, judged now, and no job may have come to need it.
     pub(crate) fn recheck(
         self,
@@ -545,7 +545,7 @@ pub(crate) fn around_program_keypair(
 }
 
 /// `recheck_idle`'s half of `LaunchAgents::may_need`, for `output` offered as
-/// Safe. The jobs and links are read once for the run.
+/// idle. The jobs and links are read once for the run.
 pub(crate) fn refuse_if_may_be_needed(
     output: &Path,
     run: &ScanContext<'_>,

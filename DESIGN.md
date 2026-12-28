@@ -877,9 +877,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with
   how many groups are ticked and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence follows the name and its pill in
+  and the footer's button is Scan Again. The catalogue's sentence (spec D269) follows the name and its pill in
   caption gray, cut at the row's end, unless an app in use takes that line, and an open group that needs a decision starts with
-  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  **After cleaning:** in `label` gray. A tool sheet's last list after a relaunch
   ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
   runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
@@ -893,7 +893,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `board-review-rescanning`). The Startup disk sheet's status line adds a held Measure's reason
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
-  `board-disk-held`, `board-disk-measuring`).
+  `board-disk-held`, `board-disk-measuring`); the status line keeps `Not measured yet` through a first measurement.
+  A scroll bar that takes room (macOS set to always show it) stands in a sheet's 20 pt inset, so the rows keep their width (`lookTableScroll`, `barInInset`).
   A group's level has one line between the crumb and the list (spec D300): what to do in `value`, a quiet
   `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
   on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,

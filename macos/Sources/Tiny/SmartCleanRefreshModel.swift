@@ -202,7 +202,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         id = card.id
         name = card.name
         family = card.family
-        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
+        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
+            : card.noBuild?.pill ?? entry.pill
         isInUse = card.isInUse
         skipsSelectAll = card.isInUse || card.isUnclaimed
         groupClick = card.click
@@ -244,7 +245,7 @@ struct SmartCleanRefreshResults: Equatable {
     /// Something Select all may tick is listed: a group it does not skip (`skipsSelectAll`) that its own click ticks something of.
     var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `Not in git`), off when nothing is ticked,
+    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `ownTicks`), off when nothing is ticked,
     /// mixed otherwise.
     var allCheck: ListCheck {
         if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.isDone }) { return .on }
@@ -344,7 +345,7 @@ extension SmartCleanRefreshResults {
     }
 
     /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
-    /// (`fill(card:)`). Projects in use, `Not in git` and a group of nothing but caches no app claims
+    /// (`fill(card:)`). Projects in use, what asks for a tick of its own and a group of nothing but caches no app claims
     /// (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
@@ -419,7 +420,7 @@ struct SmartCleanSelectedToClean: Equatable {
         let base = confirmationBase(removal: removal, clean: clean)
         // The scope's own note (`SmartCleanCards.confirmationScope`): the projects Recent Projects takes.
         let note = SmartCleanCards.rebuildNote(for: removal, basis: clean.cachedHeadroomBasis, categories: clean.categories)
-        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact)
+        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact) + [base.warning].compactMap { $0.map(CleanReviewFact.warning) }
     }
 
     /// `CleanCopy.confirmation` for `removal` as `CleanState.requestMove()` builds it before the preview: the split of the items it takes
@@ -440,8 +441,11 @@ struct SmartCleanSelectedToClean: Equatable {
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
+        // What another item carries along goes too, so this reads every item, not `unique`.
+        let items = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
-                                      byHand: CleanCopy.installedAgain(taken), models: models)
+                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand)), models: models,
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: categories, mode: clean.deleteMode))
     }
 
     /// An app, a tool or a build makes this item again by itself.
