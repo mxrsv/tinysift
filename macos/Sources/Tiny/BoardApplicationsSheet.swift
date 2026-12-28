@@ -190,7 +190,7 @@ final class BoardApplicationsSheet {
     }
 
     /// The second line under a row's name, kept for a blocked row: why TinySift will not uninstall it while the row is under the pointer
-    /// or has keyboard focus (D211). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
+    /// or has keyboard focus (D211, D320). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
     static func caption(of row: AppsTableRow, active: Bool) -> String? {
         if active, let reason = row.app.blockedReason { return UninstallCopy.blocked(reason) }
         return nil

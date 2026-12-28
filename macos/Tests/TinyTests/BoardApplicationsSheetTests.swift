@@ -229,7 +229,7 @@ import TinyEngine
         let rig = await make()
         defer { rig.cleanup() }
         let safari = answer(rig, "Safari")
-        try check(safari == nil && rig.sheet.line?.title == "Part of macOS. TinySift never uninstalls it.", "a system app: \(String(describing: rig.sheet.line))")
+        try check(safari == nil && rig.sheet.line?.title == "Part of macOS, can’t be removed.", "a system app: \(String(describing: rig.sheet.line))")
         let gone = answer(rig, "Gone")
         try check(gone == nil && rig.sheet.line?.title == "Gone is not in the list of apps TinySift can uninstall.", "an app not listed")
         let previews = await rig.uninstall.previewCount
@@ -311,7 +311,7 @@ import TinyEngine
         defer { rig.cleanup() }
         let safari = try row(rig, "Safari")
         try check(!rig.sheet.uninstallControl(safari).enabled, "Uninstall… is off")
-        try check(BoardApplicationsSheet.caption(of: safari, active: true) == "Part of macOS. TinySift never uninstalls it.", "the reason is words on hover or focus")
+        try check(BoardApplicationsSheet.caption(of: safari, active: true) == "Part of macOS, can’t be removed.", "the reason is words on hover or focus")
         try check(BoardApplicationsSheet.caption(of: safari, active: false) == nil, "and not otherwise")
         let discordRow = try row(rig, "Discord")
         try check(BoardApplicationsSheet.caption(of: discordRow, active: false) == nil && BoardApplicationsSheet.caption(of: discordRow, active: true) == nil,
