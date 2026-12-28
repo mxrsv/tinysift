@@ -20,9 +20,10 @@ import TinyEngine
         try await stopLeavesTheRest()
         try await homebrewGoesFirstAndARefusalKeepsTheReview()
         try await stopDuringHomebrewStartsNothingElse()
+        try await aLateAnswerKeepsWhatIsTrueNow()
         try await aMacWithoutHomebrewStillUpdates()
         try await withTheSwitchOffNothingIsAsked()
-        print("PASS: 14 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part, no Homebrew, the switch off)")
+        print("PASS: 15 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part said in the result, a late answer, no Homebrew, the switch off)")
     }
 
     // MARK: Sources
@@ -53,7 +54,7 @@ import TinyEngine
     private static func aFeedGivesItsNewestReleaseForThisMac() throws {
         let old = item("<sparkle:version>90</sparkle:version><sparkle:shortVersionString>1.9</sparkle:shortVersionString>")
         let new = item("", "sparkle:version=\"100\" sparkle:shortVersionString=\"2.0\"")
-        func newest(_ items: String...) -> String? { AppcastReader.newest(in: feed(items.joined()), system: "15.1")?.version }
+        func newest(_ items: String...) -> String? { AppcastReader.newest(in: feed(items.joined()), system: "15.1", installed: "80")?.item.version }
         try check(newest(old, new) == "2.0" && newest(new, old) == "2.0", "elements and attributes, in either order")
         let left: [(String, String)] = [
             ("a beta channel", item("<sparkle:version>200</sparkle:version><sparkle:channel>beta</sparkle:channel>")),
@@ -63,13 +64,30 @@ import TinyEngine
             ("an installer package", item("<sparkle:version>200</sparkle:version>", "sparkle:installationType=\"package\"")),
             ("another system", item("<sparkle:version>200</sparkle:version>", "sparkle:os=\"windows\"")),
             ("no version", item("<title>200</title>")),
+            ("a package by its name", "<item><sparkle:version>200</sparkle:version><enclosure url=\"https://a.example/x.PKG\"/></item>"),
+            ("nothing to download", "<item><sparkle:version>200</sparkle:version><link>https://a.example</link></item>"),
+            ("an older build it cannot update", item("<sparkle:version>200</sparkle:version><sparkle:minimumUpdateVersion>85</sparkle:minimumUpdateVersion>")),
         ]
         for (what, item) in left { try check(newest(old, item) == "1.9", "\(what) is left out") }
-        try check(AppcastReader.newest(in: Data("<html>".utf8), system: "15.1") == nil, "a page that is no feed says nothing")
+        try check(AppcastReader.newest(in: Data("<html>".utf8), system: "15.1", installed: "1") == nil, "a page that is no feed says nothing")
+        let delta = "<item><sparkle:version>95</sparkle:version><enclosure url=\"https://a.example/x.zip\"/><sparkle:deltas>"
+            + "<enclosure url=\"https://a.example/x.delta\" sparkle:version=\"300\" sparkle:deltaFrom=\"80\"/></sparkle:deltas></item>"
+        try check(AppcastReader.newest(in: feed(delta), system: "15.1", installed: "80")?.item.build == "95", "a delta says nothing of the version")
+        let major = item("<sparkle:version>200</sparkle:version><sparkle:shortVersionString>3.0</sparkle:shortVersionString>"
+            + "<sparkle:minimumAutoupdateVersion>150</sparkle:minimumAutoupdateVersion>")
+        let step = AppcastReader.newest(in: feed(old, major), system: "15.1", installed: "80")
+        try check(step?.item.version == "1.9" && step?.asks == false, "the step that needs no question comes first")
+        let paid = AppcastReader.newest(in: feed(old, major), system: "15.1", installed: "90")
+        try check(paid?.item.version == "3.0" && paid?.asks == true, "then the new major version, which the app must ask about")
 
         let app = AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: "1.9", build: "90", replaceable: false)
         let release = AppReleaseCheck.release(of: app, in: feed(old, new), system: "15.1")
         try check(release?.way == .itself && release?.to == "2.0", "an app TinySift may not replace updates itself")
+        let owned = AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: "1.9", build: "90",
+                                   feed: URL(string: "https://a.example/a.xml"))
+        let here = AppReleaseCheck.release(of: owned, in: feed(old, new), system: "15.1")
+        try check(here?.way == .here && here?.offered == "100" && here?.feed == owned.feed, "Sparkle is held to this version from this feed")
+        try check(AppReleaseCheck.release(of: owned, in: feed(old, major), system: "15.1")?.way == .itself, "a new major version is the app's to ask about")
         let current = AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: "2.0", build: "100")
         try check(AppReleaseCheck.release(of: current, in: feed(old, new), system: "15.1") == nil, "the newest is installed")
     }
@@ -121,6 +139,8 @@ import TinyEngine
       "artifacts":[{"app":["Claude.app"]},{"zap":[{"trash":["~/Library/Caches/com.example.claude"]}]}]},
      {"token":"old","version":"5.0","auto_updates":null,"artifacts":[{"app":["Old.app"]},{"uninstall":[{"quit":"com.example.old"}]}]},
      {"token":"renamed","version":"4.0","auto_updates":true,"artifacts":[{"app":["Source.app",{"target":"Shown.app"}]},{"uninstall":[{"quit":"com.example.shown"}]}]},
+     {"token":"split","version":"2.18","auto_updates":true,"artifacts":[{"app":["Split.app"]},{"uninstall":[{"quit":"com.example.split"}]}],
+      "variations":{"arm64_sequoia":{"version":"1.104"},"sequoia":{"version":"1.104"}}},
      {"token":"rolling","version":"latest","auto_updates":true,"artifacts":[{"app":["Rolling.app"]},{"uninstall":[{"quit":"com.example.rolling"}]}]}]
     """.utf8)
 
@@ -129,12 +149,21 @@ import TinyEngine
     }
 
     private static func anAppIsKnownByNameAndIdentifier() throws {
-        let known = try SelfUpdatingApps(data: list)
+        let known = try SelfUpdatingApps(data: list, system: "15.1")
         try check(known.entry(for: plain("Claude", "com.example.claude"))?.version == "2.1", "the version before the comma")
         try check(known.entry(for: plain("Claude", "com.example.claude2")) == nil && known.entry(for: plain("Claude", "com.example.claud")) == nil
             && known.entry(for: plain("Claude", "example.claude")) == nil, "another developer's app of the same name is not it")
         try check(known.entry(for: plain("Old", "com.example.old")) == nil, "an app that does not update itself is not offered")
         try check(known.entry(for: plain("Shown", "com.example.shown"))?.version == "4.0", "by the name it is installed under")
+        let split = plain("Split", "com.example.split"), newest = try SelfUpdatingApps(data: list, system: "26.1")
+        try check(known.entry(for: split)?.version == "1.104" && newest.entry(for: split)?.version == "2.18", "each macOS has its own version")
+        func app(_ version: String, _ build: String) -> AppBundleFacts {
+            AppBundleFacts(path: "/Applications/A.app", name: "A", identifier: "a", version: version, build: build)
+        }
+        try check(!AppVersion.isNewer(listed: "2026.2.3.7", than: app("2026.2", "AI-262.1")) && !AppVersion.isNewer(listed: "142.0.6098.63", than: app("142.0", "142.0.6098.63")),
+                  "more parts of the same version are no news")
+        try check(AppVersion.isNewer(listed: "142.0.6098.63", than: app("142.0", "142.0.6000.1")) && AppVersion.isNewer(listed: "2026.3.1", than: app("2026.2", "x")),
+                  "an older build or version is")
     }
 
     // MARK: One check
@@ -142,10 +171,14 @@ import TinyEngine
     /// Answers by host and counts what was asked.
     private actor Web: ReleaseFetching {
         var answers: [String: Data]
+        private var holding = false
         private(set) var asked: [String] = []
         init(_ answers: [String: Data]) { self.answers = answers }
+        func hold(_ on: Bool) { holding = on }
+        func drop(_ host: String) { answers[host] = nil }
         func fetch(_ url: URL) async throws -> Data {
             asked.append(url.host ?? "")
+            while holding { try await Task.sleep(for: .milliseconds(5)) }
             guard let data = answers[url.host ?? ""] else { throw URLError(.notConnectedToInternet) }
             return data
         }
@@ -175,7 +208,9 @@ import TinyEngine
         let alone = await AppReleaseCheck.run([fed], with: Web(["fed.example": newer("10", "1.0")]), country: "US", system: "15.1")
         try check(alone == AppReleaseCheck.Answer(), "nothing newer is not a failure")
         let dead = await AppReleaseCheck.run(apps, with: Web([:]), country: "US", system: "15.1")
-        try check(dead.offline && dead.releases.isEmpty, "nobody answered")
+        try check(dead.offline && dead.incomplete && dead.releases.isEmpty && dead.unanswered.count == 5, "nobody answered")
+        let part = await AppReleaseCheck.run(apps, with: Web(["fed.example": newer("11", "1.1"), "formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(!part.offline && part.incomplete && part.unanswered == [xcode.path], "one source missing is not everything up to date")
         let none = await AppReleaseCheck.run([], with: Web([:]), country: "US", system: "15.1")
         try check(!none.offline, "nothing to ask is not offline")
     }
@@ -221,8 +256,8 @@ import TinyEngine
                                       feed: URL(string: "https://fed.example/\(name).xml"))
             }
             return AppBundleFacts(path: path, name: name, identifier: "com.example.\(name.lowercased())", version: "1.0", build: "1")
-        }, isOpen: { world.open.contains($0) }, replace: { path, _ in
-            let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        }, isOpen: { world.open.contains($0) }, replace: { release, _ in
+            let name = ((release.path as NSString).lastPathComponent as NSString).deletingPathExtension
             world.replaced.append(name)
             if world.held == name {
                 while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
@@ -336,7 +371,26 @@ import TinyEngine
         rig.sheet.stopUpdates()
         await rig.cask.release(report: CaskRunReport(done: [], failed: [], skipped: []))
         await run?.value
-        try check(rig.world.replaced.isEmpty && !rig.releases.isRunning && rig.releases.report == nil, "Stop started none of them")
+        try check(rig.world.replaced.isEmpty && !rig.releases.isRunning, "Stop started none of them")
+        try check(rig.releases.report?.failed.count == 3 && rig.sheet.line?.title == "3 updates failed", "and the result names them: \(String(describing: rig.sheet.line))")
+    }
+
+    /// An app updated while a check was still waiting for answers is not put back by it, and a source that stops answering takes nothing away.
+    private static func aLateAnswerKeepsWhatIsTrueNow() async throws {
+        let rig = await make(homebrew: .missing)
+        defer { rig.cleanup() }
+        await rig.web.hold(true)
+        let late = rig.releases.check(rig.sheet.uninstall.apps)
+        for _ in 0..<400 { if await rig.web.asked.count >= 5 { break }; try await Task.sleep(for: .milliseconds(5)) }
+        guard let fed = rig.sheet.newer.first(where: { $0.name == "Fed" }) else { throw CheckFailure(message: "Fed is listed") }
+        rig.sheet.updatePressed(fed)
+        await rig.sheet.updateChosen(running: [])?.value
+        await rig.web.drop("formulae.brew.sh")
+        await rig.web.hold(false)
+        await late?.value
+        try check(rig.sheet.newer.map(\.name) == ["Claude", "Three", "Two"], "\(rig.sheet.newer.map(\.name))")
+        try check(rig.releases.incomplete && !rig.releases.offline, "the next visit asks again")
+        try check(rig.releases.offered(in: rig.sheet.uninstall.apps.filter { $0.name != "Two" }).count == 2, "an app that is gone does not count")
     }
 
     private static func aMacWithoutHomebrewStillUpdates() async throws {

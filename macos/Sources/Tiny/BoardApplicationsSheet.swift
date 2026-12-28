@@ -197,9 +197,7 @@ final class BoardApplicationsSheet {
     var releases: AppReleasesState? { AnyAppUpdatesSwitch.isOn ? otherReleases : nil }
     /// The newer versions of listed apps that Homebrew does not update.
     var newer: [AppRelease] {
-        guard let releases, !releases.releases.isEmpty else { return [] }
-        let listed = Set((uninstall.sizing ?? uninstall.apps).map(\.path))
-        return releases.releases.filter { listed.contains($0.path) }
+        releases?.offered(in: uninstall.sizing ?? uninstall.apps) ?? []
     }
     var updateCount: Int { updates.count + newer.count }
 
@@ -255,7 +253,7 @@ final class BoardApplicationsSheet {
                                             busy: updateBusy, wait: wait)
         }
         // Homebrew is one source of several: missing or failed, it only stands in the way when nothing else has an update.
-        return AppsTableModel.updateAll(count: updateCount, homebrewMissing: false, checkFailed: updateCount == 0 && (failed || releases.offline),
+        return AppsTableModel.updateAll(count: updateCount, homebrewMissing: false, checkFailed: updateCount == 0 && (failed || releases.incomplete),
                                         checking: homebrewOn && checking || releases.checking || releases.checkedAt == nil,
                                         busy: updateBusy, wait: wait)
     }

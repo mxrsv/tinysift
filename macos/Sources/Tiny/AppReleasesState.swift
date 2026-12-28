@@ -29,7 +29,7 @@ final class AppReleasesState {
         var fetcher: any ReleaseFetching
         var facts: @Sendable (_ path: String, _ name: String) -> AppBundleFacts?
         var isOpen: @MainActor (_ path: String) -> Bool
-        var replace: @MainActor (_ path: String, _ onStage: @escaping @MainActor (CaskStage) -> Void) async -> AppReplaceOutcome
+        var replace: @MainActor (_ release: AppRelease, _ onStage: @escaping @MainActor (CaskStage) -> Void) async -> AppReplaceOutcome
         var country = Locale.current.region?.identifier ?? "US"
         var system = AppVersion.system
         /// TinySift itself, which has its own updater (`AppUpdater`).
@@ -42,6 +42,8 @@ final class AppReleasesState {
     private(set) var releases: [AppRelease] = []
     private(set) var checking = false
     private(set) var checkedAt: Date?
+    /// The last check left a source out that may answer soon.
+    private(set) var incomplete = false
     /// The last check reached nobody.
     private(set) var offline = false
     /// The bundle paths under review; nil with no review open.
@@ -84,7 +86,7 @@ final class AppReleasesState {
     @discardableResult
     func checkIfNeeded(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
         guard AnyAppUpdatesSwitch.isOn else { return nil }
-        if let checkedAt, !offline, now().timeIntervalSince(checkedAt) < Self.fresh {
+        if let checkedAt, !incomplete, now().timeIntervalSince(checkedAt) < Self.fresh {
             if !holds { prune(apps) }
             return nil
         }
@@ -104,15 +106,26 @@ final class AppReleasesState {
             }.value
             checking = false
             offline = answer.offline
-            // Offline, the last list still says more than none.
-            if !answer.offline { releases = answer.releases }
+            incomplete = answer.incomplete
+            // What a source said before still stands while it does not answer.
+            let kept = releases.filter { answer.unanswered.contains($0.path) }
+            releases = (answer.releases + kept).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            // An app may have been updated while the answers came in.
+            prune(apps)
             checkedAt = now()
         }
     }
 
+    /// Leaves out apps that are gone, that Homebrew took over, or whose bundle changed since they were read.
     private func prune(_ apps: [FfiInstalledApp]) {
+        releases = offered(in: apps).filter { services.facts($0.path, $0.name)?.build == $0.build }
+    }
+
+    /// The newer versions of these listed apps: what the sheet and the board both count.
+    func offered(in apps: [FfiInstalledApp]) -> [AppRelease] {
+        guard !releases.isEmpty else { return [] }
         let listed = Set(apps.filter(Self.looksAfter).map(\.path))
-        releases.removeAll { !listed.contains($0.path) || services.facts($0.path, $0.name)?.build != $0.build }
+        return releases.filter { listed.contains($0.path) }
     }
 
     // MARK: Review
@@ -157,10 +170,15 @@ final class AppReleasesState {
         self.before = before
         let task = Task {
             await first?.value
-            let next = waiting
             waiting = []
-            guard !next.isEmpty else { return }
-            guard went(), await replaceAll(next) else {
+            if stopping, went() {
+                // Homebrew may have finished its part well: these did not run, and the result says so.
+                report = Report(failed: chosen.map { .init(name: $0.name, problem: AppReleasesCopy.stopped) })
+                stopping = false
+                return
+            }
+            guard went(), await replaceAll(chosen) else {
+                stopping = false
                 reviewing = reviewed
                 selection = ticks
                 return
@@ -180,15 +198,14 @@ final class AppReleasesState {
             if stopping { done.failed.append(.init(name: app.name, problem: AppReleasesCopy.stopped)); continue }
             current = app
             stage = .working
-            let outcome = await services.replace(app.path) { [weak self] in self?.stage = $0 }
+            let outcome = await services.replace(app) { [weak self] in self?.stage = $0 }
+            // The version in the bundle decides, not what the updater said.
+            if let now = services.facts(app.path, app.name), now.build != app.build {
+                done.updated.append(app)
+                continue
+            }
             switch outcome {
-            case .replaced:
-                // The version in the bundle decides, not what the updater said.
-                if let now = services.facts(app.path, app.name), now.build != app.build {
-                    done.updated.append(app)
-                } else {
-                    done.failed.append(.init(name: app.name, problem: AppReleasesCopy.unconfirmed(app)))
-                }
+            case .replaced: done.failed.append(.init(name: app.name, problem: AppReleasesCopy.unconfirmed(app)))
             case .open: done.failed.append(.init(name: app.name, problem: AppReleasesCopy.quitFirst(app.name)))
             case .stopped: done.failed.append(.init(name: app.name, problem: AppReleasesCopy.stopped))
             case .failed(let why): done.failed.append(.init(name: app.name, problem: why))
@@ -210,7 +227,6 @@ final class AppReleasesState {
     func stop() {
         guard isRunning, !stopping else { return }
         stopping = true
-        waiting = []
         if current != nil { run?.cancel() }
     }
 

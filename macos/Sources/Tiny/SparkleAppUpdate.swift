@@ -2,10 +2,10 @@ import AppKit
 import Sparkle
 
 /// Replaces one app with the newest version its own Sparkle feed offers (D322). Sparkle downloads it, checks the developer's signature
-/// against the key in the installed app and swaps the bundle; this class only answers its questions. It never quits an app: an open one is
-/// refused before the download, and again right before the swap.
+/// against the key in the installed app and swaps the bundle; this class only answers its questions. An open app is refused before the
+/// download, and again once it is ready. One opened after that, in the moment before the swap, Sparkle asks to quit.
 @MainActor final class SparkleAppUpdate: NSObject, SPUUserDriver, SPUUpdaterDelegate {
-    private let path: String
+    private let release: AppRelease
     private let isOpen: @MainActor () -> Bool
     private let onStage: @MainActor (CaskStage) -> Void
     private var updater: SPUUpdater?
@@ -16,15 +16,15 @@ import Sparkle
     /// What this class refused itself; it says more than the error Sparkle ends with.
     private var refusal: AppReplaceOutcome?
 
-    init(path: String, isOpen: @escaping @MainActor () -> Bool, onStage: @escaping @MainActor (CaskStage) -> Void) {
-        self.path = path
+    init(_ release: AppRelease, isOpen: @escaping @MainActor () -> Bool, onStage: @escaping @MainActor (CaskStage) -> Void) {
+        self.release = release
         self.isOpen = isOpen
         self.onStage = onStage
     }
 
     func run() async -> AppReplaceOutcome {
         guard !isOpen() else { return .open }
-        guard let bundle = Bundle(url: URL(fileURLWithPath: path)) else { return .failed("The app could not be read.") }
+        guard let bundle = Bundle(url: URL(fileURLWithPath: release.path)) else { return .failed("The app could not be read.") }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 answer = continuation
@@ -71,8 +71,20 @@ import Sparkle
         if installed { return end(.replaced) }
         if let refusal { return end(refusal) }
         if stopped { return end(.stopped) }
-        end(.failed(error?.localizedDescription ?? "Its developer offers no newer version for this Mac."))
+        // What to do about it, such as allowing TinySift to change apps in System Settings, is in the suggestion.
+        let told = [error?.localizedDescription, (error as NSError?)?.localizedRecoverySuggestion].compactMap { $0 }
+        end(.failed(!told.isEmpty ? told.joined(separator: " ") : "Its developer offers no newer version for this Mac."))
     }
+
+    /// The feed the version was read from: an app can keep another one in its settings, such as a beta's.
+    func feedURLString(for updater: SPUUpdater) -> String? { release.feed?.absoluteString }
+
+    /// The version the person agreed to, not another the feed holds.
+    func bestValidUpdate(in appcast: SUAppcast, for updater: SPUUpdater) -> SUAppcastItem? {
+        appcast.items.first { agreed($0) } ?? SUAppcastItem.empty()
+    }
+
+    private func agreed(_ item: SUAppcastItem) -> Bool { item.versionString == release.offered && item.channel == nil }
 
     // MARK: User driver
 
@@ -88,6 +100,14 @@ import Sparkle
 
     func showUpdateFound(with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
         if stopped { return reply(.dismiss) }
+        guard state.stage != .installing else {
+            refusal = .failed("It is already installing its own update.")
+            return reply(.dismiss)
+        }
+        guard agreed(item), !item.isMajorUpgrade else {
+            refusal = .failed("Its developer offers another version now. Check for updates again.")
+            return reply(.dismiss)
+        }
         // A page to read, or an installer package, which asks for a password and does more than replace the app.
         guard !item.isInformationOnlyUpdate, item.installationType == "application" else {
             refusal = .failed("Its developer offers this version as a separate download.")
@@ -118,14 +138,11 @@ import Sparkle
 
     func showExtractionReceivedProgress(_ progress: Double) {}
 
-    /// Not asked when the app is closed: Sparkle then goes on by itself. Skip cancels this update and does not mark the version as skipped.
+    /// Asked only for an app that was open when its installer started, by the installer's own look at what runs. Skip cancels it and does not
+    /// mark the version as skipped; any other answer leaves an installer that replaces the app whenever it quits.
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        if stopped { return reply(.skip) }
-        guard !isOpen() else {
-            refusal = .open
-            return reply(.skip)
-        }
-        reply(.install)
+        if !stopped { refusal = .open }
+        reply(.skip)
     }
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
@@ -144,9 +161,18 @@ import Sparkle
 extension AppReleasesState.Services {
     /// The running app's: the network, the apps on this Mac and Sparkle.
     @MainActor static var live: Self {
-        Self(fetcher: WebReleaseFetcher(), facts: { AppBundleFacts.read(path: $0, name: $1) }, isOpen: { BoardApplicationsSheet.isRunning(path: $0) },
-             replace: { path, onStage in
-                 await SparkleAppUpdate(path: path, isOpen: { BoardApplicationsSheet.isRunning(path: path) }, onStage: onStage).run()
+        Self(fetcher: WebReleaseFetcher(), facts: { AppBundleFacts.read(path: $0, name: $1) }, isOpen: isOpen,
+             replace: { release, onStage in
+                 await SparkleAppUpdate(release, isOpen: { isOpen(release.path) }, onStage: onStage).run()
              })
+    }
+
+    /// The app at `path` runs, from there, through a link, or from the hidden copy macOS runs a downloaded app from.
+    @MainActor private static func isOpen(_ path: String) -> Bool {
+        let own = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        return NSWorkspace.shared.runningApplications.contains { app in
+            guard !app.isTerminated, let url = app.bundleURL?.resolvingSymlinksInPath() else { return false }
+            return url.path == own.path || url.path.contains("/AppTranslocation/") && url.lastPathComponent == own.lastPathComponent
+        }
     }
 }

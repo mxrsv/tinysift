@@ -33,6 +33,9 @@ struct AppRelease: Identifiable, Equatable, Sendable {
     let to: String
     /// The installed `CFBundleVersion`: what tells whether the app was replaced.
     let build: String
+    /// The feed the version was read from and its `CFBundleVersion`: Sparkle may install that one alone.
+    var feed: URL?
+    var offered = ""
     let way: Way
     var id: String { path }
 }
@@ -48,7 +51,7 @@ struct AppBundleFacts: Equatable, Sendable {
     let build: String
     let feed: URL?
     let fromAppStore: Bool
-    /// The person may replace the bundle without an administrator.
+    /// The person owns the bundle and may replace it, so no password is asked for.
     let replaceable: Bool
 
     init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, fromAppStore: Bool = false,
@@ -70,11 +73,12 @@ struct AppBundleFacts: Equatable, Sendable {
               let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty else { return nil }
         let files = FileManager.default
         let folder = (path as NSString).deletingLastPathComponent
+        let owner = (try? files.attributesOfItem(atPath: path))?[.ownerAccountID] as? NSNumber
         let build = info["CFBundleVersion"] as? String ?? ""
         return AppBundleFacts(path: path, name: name, identifier: identifier, version: info["CFBundleShortVersionString"] as? String ?? build,
                               build: build, feed: feed(info["SUFeedURL"] as? String),
                               fromAppStore: files.fileExists(atPath: contents.appendingPathComponent("_MASReceipt/receipt").path),
-                              replaceable: files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
+                              replaceable: owner?.uint32Value == getuid() && files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
     }
 
     /// A feed is read only over https and without a login in it.
@@ -97,6 +101,15 @@ enum AppVersion {
         return false
     }
 
+    /// Homebrew's list can carry more parts than the version an app shows (`2026.2.3.7` for `2026.2`), so extra parts alone are no news
+    /// unless the app's build has them too.
+    static func isNewer(listed: String, than app: AppBundleFacts) -> Bool {
+        guard isNewer(listed, than: app.version), let new = numbers(listed), let shown = numbers(app.version) else { return false }
+        guard new.count > shown.count, new.starts(with: shown) else { return true }
+        guard let build = numbers(app.build), build.count == new.count, build.starts(with: shown) else { return false }
+        return isNewer(listed, than: app.build)
+    }
+
     /// Whether this macOS is at least `minimum`; an unreadable minimum is not met.
     static func runs(minimum: String?, on system: String) -> Bool {
         guard let minimum, !minimum.isEmpty else { return true }
@@ -117,28 +130,40 @@ enum AppVersion {
 
 // MARK: Sparkle's feed
 
-/// The newest release a Sparkle feed offers everyone on this macOS.
+/// The newest release a Sparkle feed offers everyone on this macOS, by the rules Sparkle itself applies.
 final class AppcastReader: NSObject, XMLParserDelegate {
     struct Item: Equatable {
         var build = "", version = "", minimum: String?, maximum: String?
         /// A beta or another channel, another system, or a page to read rather than an update.
         var apart = false
+        /// There is something to download, in a form that replaces the app.
+        var download = false
+        /// The least build it updates, and the least one it updates without asking: a step to a new major version, often a paid one.
+        var leastBuild: String?, leastBuildUnasked: String?
     }
 
     private var items: [Item] = []
     private var item: Item?
     private var text = ""
 
-    static func newest(in data: Data, system: String) -> Item? {
+    /// `asks`: only a step the app itself must ask about is on offer.
+    static func newest(in data: Data, system: String, installed: String) -> (item: Item, asks: Bool)? {
         let reader = AppcastReader(), parser = XMLParser(data: data)
         parser.delegate = reader
         guard parser.parse() else { return nil }
         let offered = reader.items.filter { item in
-            guard !item.apart, !item.build.isEmpty, AppVersion.runs(minimum: item.minimum, on: system) else { return false }
+            guard !item.apart, item.download, AppVersion.isNewer(item.build, than: installed), AppVersion.runs(minimum: item.minimum, on: system),
+                  AppVersion.runs(minimum: item.leastBuild, on: installed) else { return false }
             guard let maximum = item.maximum, !maximum.isEmpty else { return true }
             return !AppVersion.isNewer(system, than: maximum)
         }
-        return offered.reduce(nil) { best, item in
+        let unasked = offered.filter { AppVersion.runs(minimum: $0.leastBuildUnasked, on: installed) }
+        if let item = last(unasked) { return (item, false) }
+        return last(offered).map { ($0, true) }
+    }
+
+    private static func last(_ items: [Item]) -> Item? {
+        items.reduce(nil) { best, item in
             guard let best else { return item }
             return AppVersion.isNewer(item.build, than: best.build) ? item : best
         }
@@ -150,6 +175,11 @@ final class AppcastReader: NSObject, XMLParserDelegate {
         switch element {
         case "item": item = Item()
         case "enclosure":
+            // A smaller download from one older build, listed beside the whole one.
+            guard attributes["sparkle:deltaFrom"] == nil else { break }
+            let file = attributes["url"].flatMap { URL(string: $0) }
+            item?.download = file != nil
+            if ["pkg", "mpkg"].contains(file?.pathExtension.lowercased()) { item?.apart = true }
             if let build = attributes["sparkle:version"] { item?.build = build }
             if let version = attributes["sparkle:shortVersionString"] { item?.version = version }
             if let system = attributes["sparkle:os"], system != "macos" { item?.apart = true }
@@ -170,6 +200,8 @@ final class AppcastReader: NSObject, XMLParserDelegate {
         case "sparkle:shortVersionString": item?.version = value
         case "sparkle:minimumSystemVersion": item?.minimum = value
         case "sparkle:maximumSystemVersion": item?.maximum = value
+        case "sparkle:minimumUpdateVersion": item?.leastBuild = value
+        case "sparkle:minimumAutoupdateVersion": item?.leastBuildUnasked = value
         case "sparkle:channel": if !value.isEmpty { item?.apart = true }
         case "item":
             if let item { items.append(item) }
@@ -230,9 +262,24 @@ struct SelfUpdatingApps: Equatable, Sendable {
     /// By the app's file name.
     private(set) var entries: [String: [Entry]] = [:]
 
-    init(data: Data) throws {
+    /// macOS names as Homebrew writes them. One newer than these reads the list's own first answer, which is for the newest macOS.
+    private static let names = ["14": "sonoma", "15": "sequoia", "26": "tahoe"]
+
+    private static func key(_ system: String) -> String? {
+        let name = system.split(separator: ".").first.flatMap { names[String($0)] }
+        #if arch(arm64)
+        return name.map { "arm64_" + $0 }
+        #else
+        return name
+        #endif
+    }
+
+    init(data: Data, system: String) throws {
         guard let casks = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
-        for cask in casks {
+        for listed in casks {
+            // What differs on this macOS, over what holds on the newest.
+            let variation = Self.key(system).flatMap { (listed["variations"] as? [String: Any])?[$0] as? [String: Any] } ?? [:]
+            let cask = listed.merging(variation) { _, here in here }
             guard cask["auto_updates"] as? Bool == true, let version = cask["version"] as? String,
                   let artifacts = cask["artifacts"] as? [[String: Any]] else { continue }
             // `1.2.3,456`: what follows the comma is the download's own number.
@@ -303,6 +350,10 @@ enum AppReleaseCheck {
         var releases: [AppRelease] = []
         /// Nothing answered: the Mac is most likely offline.
         var offline = false
+        /// The App Store or Homebrew's list did not answer, or nothing did: the check is worth repeating soon.
+        var incomplete = false
+        /// Apps whose source did not answer: what was known of them still stands.
+        var unanswered: Set<String> = []
     }
 
     /// Feeds asked at once.
@@ -318,17 +369,22 @@ enum AppReleaseCheck {
         let parts = await [bought, own, listed]
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return Answer(releases: releases, offline: !asked.isEmpty && asked.allSatisfy { !$0.answered })
+        let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
+        let incomplete = offline || [parts[0], parts[2]].contains { $0.map { !$0.unanswered.isEmpty } ?? false }
+        return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
     }
 
-    private struct Part: Sendable { var releases: [AppRelease] = [], answered = false }
+    private struct Part: Sendable { var releases: [AppRelease] = [], answered = false, unanswered: [String] = [] }
 
     private static func appStore(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, country: String, system: String) async -> Part? {
         guard !apps.isEmpty else { return nil }
         var part = Part()
         for start in stride(from: 0, to: apps.count, by: AppStoreLookup.batch) {
             let batch = apps[start..<min(start + AppStoreLookup.batch, apps.count)]
-            guard let url = AppStoreLookup.url(batch.map(\.identifier), country: country), let data = try? await fetcher.fetch(url) else { continue }
+            guard let url = AppStoreLookup.url(batch.map(\.identifier), country: country), let data = try? await fetcher.fetch(url) else {
+                part.unanswered += batch.map(\.path)
+                continue
+            }
             part.answered = true
             let entries = AppStoreLookup.entries(in: data)
             for app in batch {
@@ -343,18 +399,18 @@ enum AppReleaseCheck {
 
     private static func feeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, system: String) async -> Part? {
         guard !apps.isEmpty else { return nil }
-        return await withTaskGroup(of: (Bool, AppRelease?).self) { group in
+        return await withTaskGroup(of: (String?, AppRelease?).self) { group in
             var part = Part(), waiting = apps[...]
             func next() {
                 guard let app = waiting.popFirst(), let feed = app.feed else { return }
                 group.addTask {
-                    guard let data = try? await fetcher.fetch(feed) else { return (false, nil) }
-                    return (true, release(of: app, in: data, system: system))
+                    guard let data = try? await fetcher.fetch(feed) else { return (app.path, nil) }
+                    return (nil, release(of: app, in: data, system: system))
                 }
             }
             for _ in 0..<feedsAtOnce { next() }
-            while let (answered, release) = await group.next() {
-                part.answered = part.answered || answered
+            while let (unanswered, release) = await group.next() {
+                if let unanswered { part.unanswered.append(unanswered) } else { part.answered = true }
                 if let release { part.releases.append(release) }
                 next()
             }
@@ -364,17 +420,19 @@ enum AppReleaseCheck {
 
     /// The feed's newest release, when its build is newer. An app TinySift may not replace still updates itself.
     static func release(of app: AppBundleFacts, in feed: Data, system: String) -> AppRelease? {
-        guard let item = AppcastReader.newest(in: feed, system: system), AppVersion.isNewer(item.build, than: app.build) else { return nil }
+        guard let (item, asks) = AppcastReader.newest(in: feed, system: system, installed: app.build) else { return nil }
         return AppRelease(path: app.path, name: app.name, from: app.version, to: item.version.isEmpty ? item.build : item.version,
-                          build: app.build, way: app.replaceable ? .here : .itself)
+                          build: app.build, feed: app.feed, offered: item.build, way: app.replaceable && !asks ? .here : .itself)
     }
 
     private static func selfUpdating(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, system: String) async -> Part? {
         guard !apps.isEmpty else { return nil }
-        guard let data = try? await fetcher.fetch(SelfUpdatingApps.url), let list = try? SelfUpdatingApps(data: data) else { return Part() }
+        guard let data = try? await fetcher.fetch(SelfUpdatingApps.url), let list = try? SelfUpdatingApps(data: data, system: system) else {
+            return Part(unanswered: apps.map(\.path))
+        }
         let releases = apps.compactMap { app -> AppRelease? in
             guard let entry = list.entry(for: app), AppVersion.runs(minimum: entry.minimum, on: system),
-                  AppVersion.isNewer(entry.version, than: app.version) else { return nil }
+                  AppVersion.isNewer(listed: entry.version, than: app) else { return nil }
             return AppRelease(path: app.path, name: app.name, from: app.version, to: entry.version, build: app.build, way: .itself)
         }
         return Part(releases: releases, answered: true)
