@@ -11,14 +11,6 @@ import TinyEngine
 //   AppState.scansBesideHomebrew(_:)  the one write that runs is Homebrew's, and this scan reads nothing it changes
 //   AppState.queueScan(_:)            `Scan When Done`
 
-/// The switch of the waiting states (spec 2026-12-24-waiting-states, A2): on in development and canary builds only until the maintainer
-/// turns it on for release; there the Develop menu turns it off and on again at once (`DevFlags`). Checks set `override`.
-enum WaitingStatesSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.waitingStates) }
-}
-
 extension RunningScan {
     /// Core lets this scan run beside Homebrew: it reads no app bundle an update replaces, and Projects' look at the command links and
     /// launch jobs is repeated before its Clean removes anything (`ScanSlot::runs_beside_homebrew` in `session.rs`).
@@ -180,17 +172,17 @@ extension AppState {
     /// The one write that runs is Homebrew's, and `own`'s scan reads nothing it changes: core admits it (`begin_scan`). An action that is
     /// not Homebrew's own run (a Quit) still holds it, as it always has.
     func scansBesideHomebrew(_ own: RunningScan) -> Bool {
-        guard WaitingStatesSwitch.isOn, own.runsBesideHomebrew, cask.holdsGate else { return false }
+        guard own.runsBesideHomebrew, cask.holdsGate else { return false }
         if own == .docker, cask.touchesDocker { return false }
         if actions.isRunning, !cask.isExecuting { return false }
         return runningWrites(besides: own) == [.homebrew]
     }
 
-    /// The scan a Homebrew review or run waits for: any but its own lists', and with the waiting states only one it would disturb.
+    /// The scan a Homebrew review or run waits for: one it would disturb, but its own lists'.
     var scanHoldingHomebrew: RunningScan? {
         runningScans.first { scan in
             guard scan != .caskList else { return false }
-            guard WaitingStatesSwitch.isOn, scan.runsBesideHomebrew else { return true }
+            guard scan.runsBesideHomebrew else { return true }
             return scan == .docker && cask.touchesDocker
         }
     }
@@ -202,9 +194,9 @@ extension AppState {
 
     // MARK: What a sheet waits for
 
-    /// The job `own`'s scan waits for; nil when a press scans, when the feature is itself at work, and with the switch off.
+    /// The job `own`'s scan waits for; nil when a press scans and when the feature is itself at work.
     func scanJob(for own: RunningScan) -> RunningJob? {
-        guard WaitingStatesSwitch.isOn, !isAtWork(own), !scansBesideHomebrew(own) else { return nil }
+        guard !isAtWork(own), !scansBesideHomebrew(own) else { return nil }
         if let write = runningWrites(besides: own).first { return job(of: write) }
         // A Kept rule is Clean's own write, but its scan waits for it all the same.
         if own == .clean, clean.protection.isWriting { return job(of: .keptRule) }
@@ -217,7 +209,6 @@ extension AppState {
 
     /// What `own`'s sheet draws of the job in its way and of its queued scan; nil when neither is there.
     func boardHold(for own: RunningScan, ask: ScanAccessAsk? = nil) -> BoardHold? {
-        guard WaitingStatesSwitch.isOn else { return nil }
         let holding = scanJob(for: own)
         let queued = queuedScans.contains(own) && !isAtWork(own)
         var job = holding
@@ -263,7 +254,6 @@ extension AppState {
     /// Leaves `own`'s scan to start once nothing it waits for runs, whether that job finished, failed or was stopped. In memory only:
     /// quitting drops it.
     func queueScan(_ own: RunningScan) {
-        guard WaitingStatesSwitch.isOn else { return }
         queuedScans.insert(own)
         startQueuedScans()
         if !watchesQueuedScans { watchQueuedScans() }
@@ -275,10 +265,6 @@ extension AppState {
     /// move or Undo: a scan right after it would take away the result and the Undo it leaves. A start that is refused is dropped too, so
     /// no scan waits for a reason nothing here watches; the sheet offers its Scan again.
     func startQueuedScans() {
-        guard WaitingStatesSwitch.isOn else {
-            queuedScans.removeAll()
-            return
-        }
         for own in RunningScan.allCases where queuedScans.contains(own) {
             if runningScans.contains(own) || changesFiles(own) {
                 queuedScans.remove(own)
@@ -530,7 +516,7 @@ extension AppState {
 
     /// The tile of a feature whose scan is queued; any other as it is.
     func marked(_ tile: BoardTileContent, for own: RunningScan) -> BoardTileContent {
-        guard WaitingStatesSwitch.isOn, queuedScans.contains(own), !isAtWork(own) else { return tile }
+        guard queuedScans.contains(own), !isAtWork(own) else { return tile }
         // A failed scan's tile opened why it failed, and a never-scanned Smart Clean's started its scan: both now open the sheet.
         let opens: BoardTarget? = own == .clean ? .smartClean : Self.screen(of: own).map { BoardTarget.screen($0) }
         return tile.queued(after: scanJob(for: own)?.after, opens: opens)
@@ -557,7 +543,7 @@ extension AppState {
 
     /// What the Applications tile shows while Homebrew changes apps, whether its sheet is open or not; nil otherwise.
     var boardAppsRun: BoardApps.Run? {
-        guard WaitingStatesSwitch.isOn, cask.isExecuting else { return nil }
+        guard cask.isExecuting else { return nil }
         let job = homebrewJob
         return BoardApps.Run(count: job.count, caption: "\(job.step ?? job.title)…", level: job.level,
                              short: cask.installApp == nil ? BoardApps.updating : BoardApps.installing)

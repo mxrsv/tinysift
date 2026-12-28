@@ -643,7 +643,7 @@ final class AppState {
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
         clean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
         }
         clean.scanElsewhere = { [weak self] in
