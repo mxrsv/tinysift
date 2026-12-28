@@ -38,6 +38,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case diskTools = "TinyDevDiskTools"
     /// Search by everyday words, over installed apps and over Settings (`SearchWordsSwitch`).
     case searchWords = "TinyDevSearchWords"
+    /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
+    case scanEverything = "TinyDevScanEverything"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
 
@@ -62,6 +64,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanScanList: "Smart Clean Scan List"
         case .diskTools: "Tools on the Disk Sheet"
         case .searchWords: "Search by Everyday Words"
+        case .scanEverything: "Scan Everything"
         case .foundFill: "Tile Blue by Size Found"
         }
     }

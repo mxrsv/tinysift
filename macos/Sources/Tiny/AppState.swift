@@ -141,6 +141,8 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// `Scan Everything`: its run and where each tool stands in it.
+    @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
     @ObservationIgnored var usage: UsageSharing?
     /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
@@ -878,6 +880,15 @@ final class AppState {
             // The person already asked for this scan: held, it is next.
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
+        case .everything:
+            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
+            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
+            // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
+            if boardSheet == nil {
+                boardTrail = []
+                boardSheet = .everything
+            }
+            return scanEverything()
         }
     }
 

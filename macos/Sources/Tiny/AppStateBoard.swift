@@ -104,8 +104,11 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
+    /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288), behind `ScanEverythingSwitch` as its button is.
+    case everything
+
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, everything }
 
     var kind: Kind {
         switch self {
@@ -122,6 +125,7 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: .agents
         case .loginItems: .loginItems
         case .cleanHistory: .cleanHistory
+        case .everything: .everything
         }
     }
 
@@ -141,6 +145,8 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: ["sessions", "agents-none"]
         case .loginItems: ["login-items"]
         case .cleanHistory: [AppState.Screen.projects.rawValue]
+        // The top bar's button opens it, not a tile.
+        case .everything: []
         }
     }
 }
@@ -385,6 +391,7 @@ extension AppState {
             case .agents: AgentsSheetCopy.title
             case .loginItems: BoardLoginItemsSheet.title
             case .cleanHistory: CleanHistory.title
+            case .everything: BoardEverythingSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
