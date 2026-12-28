@@ -5,17 +5,8 @@ import TinyEngine
 // ticks (CL11), so the sheet was left with no button that stood out. Logic only: `BoardReview` holds the step, `BoardReviewSheet` draws it.
 //
 // Public API
-//   SmartCleanNextStepSwitch         on in development and canary builds only
 //   SmartCleanNextStep.make(clean:)  the footer's one blue button while nothing is ticked: Select what comes back by itself, or Done
 //   BoardReviewCleaned               the head of the sheet after a clean: what it freed, in place of what the scan found
-
-/// Whether the sheet leads on after a clean: on in development and canary builds, where the Develop menu turns it off and on; off in a
-/// release until the owner says it is on. Checks and scenes set `override`.
-enum SmartCleanNextStepSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.cleanNextStep) }
-}
 
 struct SmartCleanNextStep: Equatable {
     static let done = "Done"
@@ -37,7 +28,7 @@ struct SmartCleanNextStep: Equatable {
 
     /// Nil unless Smart Clean's own finished run still stands and nothing is ticked: with a tick, Clean is the button.
     @MainActor static func make(clean: CleanState, results: SmartCleanRefreshResults) -> SmartCleanNextStep? {
-        guard SmartCleanNextStepSwitch.isOn, clean.phase == .ready, clean.error?.needsRescan != true,
+        guard clean.phase == .ready, clean.error?.needsRescan != true,
               clean.protection.permitsCleanup, SmartCleanRefreshState.ranHere(clean), let result = SmartCleanRefreshDone.make(clean: clean) else { return nil }
         let basis = clean.cachedHeadroomBasis
         let groups = SmartCleanCards.groups(basis, clean.smartCards)
@@ -100,9 +91,9 @@ struct BoardReviewCleaned: Equatable {
     let rest: String?
     let spoken: String
 
-    /// Nil with the switch off or no result.
+    /// Nil with no result.
     init?(_ result: BoardResult?) {
-        guard SmartCleanNextStepSwitch.isOn, let result, let lead = result.figures.first else { return nil }
+        guard let result, let lead = result.figures.first else { return nil }
         caption = result.title == BoardResult.completeTitle
             ? ["cleaned", result.age].compactMap { $0 }.joined(separator: " ")
             : [result.title, result.age].compactMap { $0 }.joined(separator: " · ")

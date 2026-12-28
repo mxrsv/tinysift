@@ -3,14 +3,18 @@
 //! run" (S9), a long run keeps the category in progress in view (C1), and
 //! only the run's own task can end it (C4).
 
+use std::time::Instant;
+
 use crossterm::event::KeyCode;
 use tiny_core::clean::discover::CategoryGroup;
 use tiny_core::clean::execute::GroupOutcome;
-use tiny_core::clean::types::{ComesBack, ExecReport, RiskLevel};
+use tiny_core::clean::types::{CleanAction, ComesBack, ExecReport, RiskLevel};
 
-use super::super::engine::{Category, Finding, Route};
+use super::super::engine::{Category, Discovery, Finding, Route};
 use super::super::fake_data::{found, home, normal};
 use super::super::fake_engine::FakeEngine;
+use super::super::listing::Listing;
+use super::super::run::Run;
 use super::super::Msg;
 use super::{open, Session};
 use crate::tui::icons::IconMode;
@@ -248,4 +252,42 @@ fn a_second_ctrl_c_during_a_run_leaves_at_once() {
     session.engine.release();
     let end = session.screen.finish();
     assert_eq!(end.abandoned, Some("category"));
+}
+
+/// A Hard delete that took only part of a folder: what went is gone for good,
+/// so it is not all "Kept".
+#[test]
+fn a_folder_deleted_in_part_counts_what_went_and_what_stayed() {
+    let path = home("Library/Caches/big");
+    let one = found(
+        "user-caches",
+        "User caches",
+        RiskLevel::Safe,
+        Route::Trash,
+        ComesBack::AppRecreates,
+        "fixture",
+        vec![(path.clone(), 3_000_000_000)],
+    );
+    let discovery = Discovery {
+        categories: vec![one],
+        failure: None,
+        read_at: 0,
+        home: None,
+    };
+    let listing = Listing::new(discovery, None);
+    let plan = listing.plan(CleanAction::HardDelete);
+    let mut run = Run::new(&plan, &listing, Instant::now());
+    run.record(&GroupOutcome {
+        category_id: "user-caches".into(),
+        report: ExecReport {
+            partly_removed: vec![(path.clone().into(), 2_900_000_000)],
+            failed: vec![(path.into(), "partly deleted, the rest stays: locked".into())],
+            ..ExecReport::default()
+        },
+        stopped: None,
+    });
+    let totals = run.totals();
+    assert_eq!(totals.for_good, 2_900_000_000);
+    assert_eq!(totals.kept, 100_000_000);
+    assert!(run.partly_kept().is_some());
 }

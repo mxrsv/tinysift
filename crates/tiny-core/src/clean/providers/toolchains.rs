@@ -445,9 +445,6 @@ impl CleanProvider for NvmVersions {
         };
         Ok(self.discover_in(ctx, &home))
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        super::execute_per_item(items, action, NVM_ID)
-    }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
         self.check_in(&home, path)

@@ -1,10 +1,10 @@
 use super::home;
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::fs_safe::size_all_checked;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const APP: &str = "Xcode";
 /// Builds from a terminal, a script or an agent write DerivedData too.
@@ -43,9 +43,6 @@ impl CleanProvider for XcodeDerivedData {
             ctx,
             &h.join("Library/Developer/Xcode/DerivedData"),
         ))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, DERIVED_ID)
     }
 }
 
@@ -121,9 +118,6 @@ impl CleanProvider for XcodeArchives {
             RiskLevel::Review,
         ))
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ARCHIVES_ID)
-    }
 }
 
 pub struct XcodeDeviceSupport;
@@ -168,9 +162,6 @@ impl CleanProvider for XcodeDeviceSupport {
             .iter()
             .flat_map(|path| root_as_item(ctx, path, DS_ID, DS_LABEL, RiskLevel::Review))
             .collect())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, DS_ID)
     }
     fn check_item(&self, path: &std::path::Path) -> std::result::Result<(), String> {
         let h = home().ok_or("HOME is not set")?;
@@ -261,9 +252,6 @@ impl CleanProvider for XcodeCaches {
         };
         Ok(xcode_caches(ctx, &h))
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, CACHES_ID)
-    }
 }
 
 /// Each of `XCODE_CACHES` that is a real folder holding something.
@@ -311,9 +299,6 @@ impl CleanProvider for XcodePreviews {
             return Ok(Vec::new());
         };
         Ok(previews(ctx, &h))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, PREVIEWS_ID)
     }
 }
 

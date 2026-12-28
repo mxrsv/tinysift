@@ -233,8 +233,6 @@ import TinyEngine
 
     /// D291: while a scan runs again the sheet keeps the earlier list to look at, with its ticks locked and one line over it.
     private static func aRescanKeepsTheListToLookAt() async throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let rig = await make([file(0, 600), file(1, 300), file(2, 150)])
         defer { rig.cleanup() }
         let first = rig.state.scan()

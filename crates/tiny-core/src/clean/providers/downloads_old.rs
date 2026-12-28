@@ -6,10 +6,10 @@ use std::time::SystemTime;
 
 use crate::error::Result;
 
-use super::{execute_per_item, run_tool, CleanProvider};
+use super::{run_tool, CleanProvider};
 use crate::clean::fs_safe::{dir_size_checked, is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::focus::to_unix;
 use crate::runner::{CommandRunner, RealRunner};
 
@@ -132,9 +132,6 @@ impl CleanProvider for DownloadsOld {
             &h.join("Downloads"),
             self.idle_days,
         ))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

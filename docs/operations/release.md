@@ -4,9 +4,9 @@
 > [Releases page](https://github.com/mxrsv/tinysift/releases).
 
 This public repository (`mxrsv/tinysift`) hosts the source, build scripts, signed TinySift Mac app
-DMGs, and signed archives of the [command-line tool](#the-command-line-tool). All signing and
-notarization happens locally on the maintainer's signing Mac; this public repository stores zero
-signing secrets in GitHub Actions.
+DMGs, and signed archives of the [command-line tool](#the-command-line-tool). The app is released
+[on GitHub's Macs](#release-on-github) or, as before, from the maintainer's signing Mac; both run
+[`release-app.sh`](../../scripts/release-app.sh). The command-line tool is still signed on that Mac only.
 
 > **Historical tags:** `app-v0.4.0` through `app-v0.11.1` are core-only snapshots from before the
 > native SwiftUI macOS app source merged into this public repository. Releases after that point tag
@@ -24,9 +24,76 @@ signing secrets in GitHub Actions.
 Versions follow [SemVer](https://semver.org). The app version is independent of the crate
 versions in [Cargo.toml](../../Cargo.toml); never reuse or move a published tag.
 
+## Release on GitHub
+
+[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in three jobs:
+
+| Job | What it does | What it can reach |
+| --- | --- | --- |
+| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main`, notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
+| `build` | `release-app.sh prepare`: builds, signs, notarizes and checks the DMG, then shows the notes, commit and SHA-256 on the run's page | the `release-signing` environment |
+| `publish` | waits for the maintainer's approval, then runs `release-app.sh publish --dry-run` and `publish` on that exact DMG | the `release-publish` environment |
+
+```bash
+gh workflow run release.yml -R mxrsv/tinysift --ref main -f version=<version> -F notes=@notes.md
+```
+
+Starting it is preparing a release: it needs the maintainer's word for that version. Only the maintainer approves `publish`,
+on the run's page or in the GitHub mobile app (**Review deployments**). An agent never approves or bypasses it, and never changes the
+environments or their secrets, even where the maintainer's login on their Mac would let it.
+
+- The DMG is in the run's `release` artifact. Artifacts of a public repository are public, so anyone signed in to GitHub can download
+  it before the approval. Try it before approving.
+- To stop a release, reject `publish`. Nothing has been published at that point.
+- If `publish` fails, use **Re-run failed jobs** and approve again: it finds what is already out and does the rest. Never start a second
+  run for that version, and never use **Re-run all jobs**: both build a different DMG, which is refused once the release exists. If the run can
+  no longer be re-run (30 days), finish from the signing Mac: put its `release` artifact in `~/.tinysift-release/<version>/`, then `publish`.
+- The `build` job compiles the locked crates while the certificate is on the runner, as a build on the signing Mac does. A
+  dependency update is therefore reviewed before a release takes it.
+- Do not merge changes to `.github/workflows/` between the start and the approval: GitHub refuses to tag an older commit whose
+  workflows differ, unless the token may write workflows, and `RELEASE_TOKEN` may not.
+- The `symbols-and-log` artifact holds the debug symbols a crash report needs. GitHub deletes it after 90 days, so download it.
+- It uses the `xcode-27` runner and the Xcode named in `DEVELOPER_DIR`. Raise that by hand: the SDK decides how macOS draws the app.
+- It never posts on Discord. Gatekeeper may be off on GitHub's Macs, so its `spctl` check proves nothing there; the notarization ticket is
+  still checked, and so is [a real install](#app-release-checklist) on another Mac, by hand.
+
+### Set up once
+
+The maintainer does this, on the signing Mac. No secret goes through an agent, a chat or a file in the repository.
+
+1. Create both environments. `release-publish` waits for the maintainer; both accept `main` only. The workflow refuses to run without
+   these limits ([`release_environments`](../../scripts/release-policy.py)).
+
+   ```bash
+   REPO=mxrsv/tinysift
+   ME="$(gh api user --jq .id)"
+   LIMIT='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
+   echo "{$LIMIT}" | gh api -X PUT "repos/$REPO/environments/release-signing" --input -
+   echo "{$LIMIT,\"reviewers\":[{\"type\":\"User\",\"id\":$ME}]}" | gh api -X PUT "repos/$REPO/environments/release-publish" --input -
+   for name in release-signing release-publish; do
+     gh api -X POST "repos/$REPO/environments/$name/deployment-branch-policies" -f name=main -f type=branch
+   done
+   ```
+
+2. Add the secrets below with `gh secret set <NAME> -R mxrsv/tinysift --env <environment>`, which asks for the value, or takes a file
+   with `< file`. Delete the exported files afterwards.
+
+| Secret | Environment | What it is |
+| --- | --- | --- |
+| `DEVELOPER_ID_P12` | `release-signing` | the Developer ID Application certificate with its private key, exported from Keychain Access as `.p12`, in base64 (`base64 -i certificate.p12`) |
+| `DEVELOPER_ID_P12_PASSWORD` | `release-signing` | the password given to that export |
+| `NOTARY_KEY_P8` | `release-signing` | the App Store Connect API key file, `AuthKey_<KEY_ID>.p8` |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | `release-signing` | that key's ID and the team's issuer ID, from App Store Connect > Users and Access > Integrations |
+| `SPARKLE_PRIVATE_KEY` | `release-publish` | the key that signs updates: `macos/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account tinysift -x <file>` |
+| `RELEASE_TOKEN` | `release-publish` | a fine-grained GitHub token of the maintainer for `mxrsv/tinysift`, `mxrsv/tinycore` and `mxrsv/homebrew-tap` only, with **Contents: read and write** and **Actions: read** |
+
+`RELEASE_TOKEN` is the maintainer's own because only a repository admin may create an `app-v*` tag. It expires: make a new one then. If the
+certificate or a key may have leaked, revoke it (Apple Developer, App Store Connect, GitHub) before anything else. The Sparkle key cannot be
+revoked: every installed copy trusts it, so it stays in the environment that waits for approval.
+
 ## App release checklist
 
-Use [`scripts/release-app.sh`](../../scripts/release-app.sh) from a checkout of `mxrsv/tinysift`
+To release from the signing Mac instead, use [`scripts/release-app.sh`](../../scripts/release-app.sh) from a checkout of `mxrsv/tinysift`
 with `TINY_SITE_PATH` pointing to the private website checkout (default `../tiny-cli/site`):
 
 ```bash

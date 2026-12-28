@@ -21,7 +21,7 @@ struct BoardContent: Equatable {
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
     var shown: BoardShownPopover? = nil
-    /// `Scan Everything` on the top bar of a scene that shows it; the window reads its own state.
+    /// `Scan Everything` on the top bar of a scene, at rest when nil; the window reads its own state.
     var everything: BoardEverythingButton? = nil
 }
 
@@ -193,8 +193,7 @@ private struct BoardTopBarHost: View {
                     pickTab: { if $0 == .settings { state.showSettings() } else { state.showBoard() } },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
                     welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }),
-                    everything: ScanEverythingSwitch.isOn
-                        ? BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }) : nil)
+                    everything: BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }))
     }
 }
 
@@ -573,7 +572,7 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         self.openSearch = openSearch
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, tab: tab, edit: editor.map { editor in { editor.begin() } },
-                                       everything: content.everything)) }
+                                       everything: content.everything ?? BoardEverythingButton(phase: .idle, ended: 0))) }
         storage = { AnyView(BoardStorageStrip(tiles: content.system.storage, open: open)) }
         system = {
             AnyView(BoardSystemStrip(tiles: content.system.tiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
@@ -819,8 +818,8 @@ private struct BoardTopBar: View {
     var edit: (() -> Void)? = nil
     /// `Show Welcome`; nil leaves it out of the menu.
     var welcome: BoardWelcome? = nil
-    /// `Scan Everything` before the `…` button (D285); nil with its switch off.
-    var everything: BoardEverythingButton? = nil
+    /// `Scan Everything` before the `…` button (D285).
+    let everything: BoardEverythingButton
 
     var body: some View {
         ZStack {
@@ -830,7 +829,7 @@ private struct BoardTopBar: View {
                 Spacer(minLength: 0)
                 if let chip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
                 HStack(spacing: Theme.Space.s3) {
-                    if let everything { everything }
+                    everything
                     LookMenuButton(items: menu, label: "More", boxed: true, height: LookToolbarLayout.control)
                         .help("More")
                         .padding(.trailing, Theme.Space.s4)
