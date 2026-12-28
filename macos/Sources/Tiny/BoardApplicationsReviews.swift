@@ -18,6 +18,7 @@ struct BoardApplicationsFaceHeader: View {
     var appPath: String?
     let title: String
     let text: String
+    var backLabel = BoardApplicationsFaceHeader.backTitle
     let back: (() -> Void)?
     let close: () -> Void
 
@@ -33,9 +34,9 @@ struct BoardApplicationsFaceHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s3) {
                 if let back {
-                    BoardSheetButton(symbol: "chevron.left", label: Self.backTitle, action: back)
+                    BoardSheetButton(symbol: "chevron.left", label: backLabel, action: back)
                         .keyboardShortcut(.cancelAction)
-                        .help(Self.backTitle)
+                        .help(backLabel)
                         .background { MenuShortcut(key: "[", disabled: false, action: back) }
                 }
                 if let appPath {
@@ -139,6 +140,7 @@ struct BoardUninstallReview: View {
     @ViewBuilder private var review: some View {
         BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Uninstall \(appName)",
                                     text: "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here.",
+                                    backLabel: sheet.returnsOnBack ? BoardSheetCrumb.backTitle : BoardApplicationsFaceHeader.backTitle,
                                     back: { sheet.back() }, close: close)
         if let preview = uninstall.preview {
             groups(preview)

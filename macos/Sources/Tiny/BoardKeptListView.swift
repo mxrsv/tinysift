@@ -31,7 +31,9 @@ struct BoardKeptListView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem { BoardToolNotice(text: problem) { EmptyView() } }
             if rows.isEmpty {
-                BoardSheetCentred(givesWay: false) { BoardToolMessage(title: KeptList.allGone, text: KeptList.allGoneText) { EmptyView() } }
+                BoardSheetCentred(givesWay: false) { BoardToolMessage(title: KeptList.allGone, text: KeptList.allGoneText(scanning: scanning, queued: hold?.queued == true)) {
+                    EmptyView()
+                } }
             } else {
                 BoardToolList(ids: rows.map(Self.rowID), rows: rows.count + sections.count, lazy: true, focus: $focus,
                               path: { id in rows.first { Self.rowID($0) == id }?.path }, openRow: .some(openRow), content: {

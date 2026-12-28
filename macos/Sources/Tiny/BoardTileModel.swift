@@ -127,6 +127,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
 
+    /// Smart Clean's arrow or Stop, which its bar ends before.
+    var hasRoundButton: Bool { graphic == .go || graphic == .stop }
+
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
     var barShare: Double? {
@@ -284,7 +287,8 @@ struct BoardSystem: Equatable {
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
     /// `trash` is the Trash tile where the board has one.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil) {
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
+         measuring: BoardRun? = nil) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
@@ -293,6 +297,13 @@ struct BoardSystem: Equatable {
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
         disk.target = .diskSheet
+        // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
+        if let measuring, case .value = disk.state {
+            disk.caption = measuring.caption
+            disk.middleCaption = measuring.middle
+            disk.shortCaption = measuring.short
+            disk.progress = measuring.share
+        }
         self.trash = trash
     }
 

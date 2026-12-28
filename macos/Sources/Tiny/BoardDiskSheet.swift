@@ -92,6 +92,8 @@ struct BoardDiskSheetView: View {
         var chooseFolder: () -> Void = {}
         var cleanInside: (String) -> Void = { _ in }
         var findLargeFilesHere: (String) -> Void = { _ in }
+        var openTool: (BoardDiskSheet.Tool) -> Void = { _ in }
+        var uninstall: (BoardUninstallAsk) -> Void = { _ in }
     }
 
     let sheet: BoardDiskSheet
@@ -107,6 +109,8 @@ struct BoardDiskSheetView: View {
     var searching: Binding<Bool> = .constant(false)
     var query: Binding<String> = .constant("")
     var actions = Actions()
+    /// A scene's row drawn as under the pointer (its path); the running app never sets it.
+    var pointed: String?
     @State private var lit: String?
     @FocusState private var focusedRow: String?
     @Environment(\.boardHold) private var hold
@@ -115,6 +119,7 @@ struct BoardDiskSheetView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let notice { noticeLine(notice) }
+            if let rescan = sheet.rescan { BoardToolRescan(rescan: rescan) }
             // The summary scrolls away with the list, on the shared scroll of a list of rows (`LookTable.swift`). A body with no rows has
             // nothing to scroll: its words stand in the middle of the room under the summary.
             if centred {
@@ -131,6 +136,7 @@ struct BoardDiskSheetView: View {
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
                 .lookTableScroll(rows: rowCount)
+                .boardKept(sheet.rescan != nil)
             }
         }
         // A row left by a click (a level opened) never gets its hover's end: its part goes dark with the list it was in.
@@ -162,6 +168,9 @@ struct BoardDiskSheetView: View {
         } else if sheet.showsDiskSummary {
             // The summary's gap to the list, where the crumb would stand.
             Color.clear.frame(height: Theme.Space.s3).accessibilityHidden(true)
+        }
+        if let line = sheet.toolLine {
+            BoardDiskToolLine(line: line, open: actions.openTool).padding(.bottom, Theme.Space.s2)
         }
         if showsToolbar {
             toolbar.padding(.bottom, Theme.Space.s2)
@@ -366,8 +375,9 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: 0) {
                 BoardRows(rows) { row in
-                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, open: { actions.open($0) },
-                                     cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere)
+                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
+                                     open: { actions.open($0) },
+                                     cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
                 }
             }
             .onKeyPress(.downArrow) { moveFocus(1, in: rows) }
@@ -442,6 +452,37 @@ struct BoardDiskSheetView: View {
     }
 }
 
+/// The way on from a group (D300): what to do about it, over one quiet line, then the tools' buttons on the action blue's tint. With no
+/// tool, one sentence on a row's fill.
+private struct BoardDiskToolLine: View {
+    let line: BoardDiskSheet.ToolLine
+    let open: (BoardDiskSheet.Tool) -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius)
+        let plain = line.tools.isEmpty
+        HStack(spacing: Theme.Space.s2) {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                Text(line.title).font(.scaled(.body, plain ? .text : .value))
+                    .foregroundStyle(plain ? Theme.Look.Board.caption : Theme.Look.Board.value)
+                if let detail = line.detail { Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s2)
+            ForEach(line.tools, id: \.self) { tool in
+                BoardSheetButton(title: tool.title) { open(tool) }
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .background(plain ? Theme.Look.Board.row : Theme.Look.Board.toolLine, in: shape)
+        .overlay { if !plain { shape.strokeBorder(Theme.Look.Board.toolLineRim, lineWidth: 1) } }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
 /// item's tile (D293), the name and its detail on one line, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
 /// `›` on a row that opens a level.
@@ -451,19 +492,21 @@ private struct BoardDiskRowView: View {
     let leadsWithMark: Bool
     @Binding var lit: String?
     var focus: FocusState<String?>.Binding
+    let pointed: Bool
     let open: (BoardDiskSheet.Level) -> Void
     let cleanInside: (String) -> Void
     let findLargeFilesHere: (String) -> Void
+    let uninstall: (BoardUninstallAsk) -> Void
     @State private var hovering = false
     /// The row that opens a level or reveals an item has the keyboard's focus tint (`statsActivatable`): hover controls show then too
     /// (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
     @State private var focused = false
     @State private var menuOpen = false
 
-    private var showsActions: Bool { hovering || focused || menuOpen }
+    private var showsActions: Bool { hovering || focused || menuOpen || pointed }
 
     var body: some View {
-        let lights = hovering || menuOpen || (row.part != nil && lit == row.part)
+        let lights = hovering || menuOpen || pointed || (row.part != nil && lit == row.part)
         HStack(spacing: BoardLayout.sheetRowSpace) {
             interactiveLabel
             if let reveal = row.reveal, showsActions {
@@ -479,6 +522,13 @@ private struct BoardDiskRowView: View {
                     LookMenuButton(items: menuItems(for: reveal), label: "More actions", height: BoardLayout.rowButton, icon: .micro,
                                    opened: { menuOpen = $0 })
                         .help("More actions")
+                    if let app = row.uninstall {
+                        BoardRowButton(title: Self.uninstallTitle) { uninstall(app.ask) }
+                            .disabled(app.held != nil)
+                            .opacity(app.held == nil ? 1 : Theme.Look.Board.dimmed)
+                            .help(app.held ?? AppsTableCopy.review(app.ask.name))
+                            .accessibilityHidden(true)
+                    }
                 }
             }
             if let size = row.size {
@@ -509,6 +559,10 @@ private struct BoardDiskRowView: View {
                     Divider()
                     Button(Self.cleanInsideTitle) { cleanInside(folder.path) }.disabled(!folder.canCleanInside)
                     Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) }.disabled(!folder.canFindLargeFiles)
+                }
+                if let app = row.uninstall {
+                    Divider()
+                    Button(Self.uninstallTitle) { uninstall(app.ask) }.disabled(app.held != nil)
                 }
             }
         }
@@ -555,6 +609,7 @@ private struct BoardDiskRowView: View {
                         if folder.canCleanInside { Button(Self.cleanInsideTitle) { cleanInside(folder.path) } }
                         if folder.canFindLargeFiles { Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) } }
                     }
+                    if let app = row.uninstall, app.held == nil { Button(Self.uninstallTitle) { uninstall(app.ask) } }
                 }
             }
         } else {
@@ -564,6 +619,7 @@ private struct BoardDiskRowView: View {
 
     /// The board's one word for Finder's action (owner, 2026-12-17), as the Review sheet's items say it.
     static let showInFinder = "Show in Finder"
+    static let uninstallTitle = "Uninstall…"
     static let cleanInsideTitle = "Clean Inside This Folder"
 
     private func openInFinder(_ path: String) {
@@ -592,6 +648,9 @@ private struct BoardDiskRowView: View {
                                       section: FolderScopeCopy.insideLabel) { cleanInside(folder.path) })
             items.append(LookMenuItem(title: FolderScopeCopy.findLargeFilesHere, enabled: folder.canFindLargeFiles,
                                       section: FolderScopeCopy.insideLabel) { findLargeFilesHere(folder.path) })
+        }
+        if let app = row.uninstall {
+            items.append(LookMenuItem(title: Self.uninstallTitle, enabled: app.held == nil) { uninstall(app.ask) })
         }
         return items
     }
@@ -667,9 +726,10 @@ struct BoardSheetButton: View {
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
 
-    init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
+    init(title: String, icon: NSImage? = nil, size: CGFloat = BoardLayout.sheetButton, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
+        self.size = size
         self.action = action
     }
 
@@ -705,7 +765,7 @@ struct BoardSheetButton: View {
                         }
                     }
                         .padding(.horizontal, Theme.Space.s3)
-                        .frame(height: BoardLayout.sheetButton)
+                        .frame(height: size)
                 } else if let symbol {
                     Image(systemName: symbol).font(.icon(size < BoardLayout.sheetButton ? .micro : .small, .value))
                         .frame(width: size, height: size)
@@ -748,6 +808,7 @@ struct BoardScheduleButton: View {
 /// The board's blue push button (D40): System Blue with a white label.
 struct BoardActionButton: View {
     let title: String
+    var height = BoardLayout.sheetButton
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
@@ -755,7 +816,7 @@ struct BoardActionButton: View {
         Button(action: action) {
             Text(title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.onFill).lineLimit(1).fixedSize()
                 .padding(.horizontal, Theme.Space.s4)
-                .frame(height: BoardLayout.sheetButton)
+                .frame(height: height)
                 .background(Theme.Look.Board.action.opacity(enabled ? 1 : Theme.Look.Board.dimmed), in: Capsule())
                 .contentShape(Capsule())
         }
@@ -858,8 +919,7 @@ struct BoardDiskSheetHost: View {
                 if isFolder {
                     if state.storage.scanAgain() != nil { stopGuard.started() }
                 } else {
-                    parentGroup = nil
-                    level = .disk
+                    // The kept measurement stays at the level it was read at (D291).
                     if breakdown.measure() != nil { stopGuard.started() }
                 }
             },
@@ -869,7 +929,7 @@ struct BoardDiskSheetHost: View {
             },
             findLargeFiles: {
                 // The Large Files sheet in this one's place, which waits behind it for Back (D154). A result that waited behind the
-                // sheet stays on the Review sheet's line (D84). Scans nothing (D94).
+                // sheet stays on the Review sheet's head (D84). Scans nothing (D94).
                 state.boardFollow(.largeFiles)
             },
             // The summary's Review opens the whole-home Review sheet in this one's place, which waits behind it for Back (D31, D30, D154).
@@ -883,7 +943,9 @@ struct BoardDiskSheetHost: View {
             dismissNotice: { breakdown.dismissToast() },
             chooseFolder: chooseFolder,
             cleanInside: { state.openSmartClean(folder: $0, fromStorage: true) },
-            findLargeFilesHere: { state.openLargeFiles(folder: $0, fromStorage: true) }
+            findLargeFilesHere: { state.openLargeFiles(folder: $0, fromStorage: true) },
+            openTool: { state.boardOpenTool($0) },
+            uninstall: { state.boardUninstall($0) }
         )
     }
 }

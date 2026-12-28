@@ -22,6 +22,8 @@ struct BoardReviewSheetView: View {
         var tickItem: (BoardReviewItems.Item) -> Void = { _ in }
         var tickPart: (BoardReviewItems.Part) -> Void = { _ in }
         var clean: () -> Void = {}
+        /// The footer's Select after a clean: ticks what comes back by itself (D302).
+        var select: (SmartCleanNextStep) -> Void = { _ in }
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
         var showResult: () -> Void = {}
@@ -46,8 +48,8 @@ struct BoardReviewSheetView: View {
     var focus: BoardReviewFocus = .top
     /// The sheets this one was opened from (D154): the crumb under the header names them.
     var trail: [BoardCrumbStep] = []
-    /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
-    var lastClean: String?
+    /// What the last clean did, at the head of the sheet in place of the found figure while its report stands (D302); nil otherwise.
+    var cleaned: BoardReviewCleaned?
     /// True while a folder Clean, preview or confirmation holds the folder chip's `×` off (FS8).
     var folderLocked = false
     /// What macOS says of Full Disk Access now, for the unread line.
@@ -81,14 +83,14 @@ struct BoardReviewSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.boardHold) private var hold
 
-    init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [], lastClean: String? = nil,
-         folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
+    init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [],
+         cleaned: BoardReviewCleaned? = nil, folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
          items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
          expanded: Bool = false, gapOpen: Bool = false, actions: Actions = Actions(), ask: ScanAccessAsk? = nil) {
         self.review = review
         self.focus = focus
         self.trail = trail
-        self.lastClean = lastClean
+        self.cleaned = cleaned
         self.folderLocked = folderLocked
         self.access = access
         self.schedule = schedule
@@ -106,6 +108,10 @@ struct BoardReviewSheetView: View {
 
     /// The body stands alone: the question, never scanned, or the first scan.
     private var alone: Bool { ask != nil || review.standsAlone }
+
+    /// The clean's figure leads what it left, or an empty list. A scan started by hand drops it; Empty Trash's own scan,
+    /// and one that waited for the clean to end, do not.
+    private var led: BoardReviewCleaned? { review.body == .groups || review.body == .nothing ? cleaned : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,7 +135,7 @@ struct BoardReviewSheetView: View {
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
                 aboveList
-                BoardSheetCentred { content }
+                BoardSheetCentred(givesWay: review.nextStep == nil) { content }
                     .padding(.horizontal, BoardLayout.sheetInset)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -162,12 +168,14 @@ struct BoardReviewSheetView: View {
 
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
-        if let summary = review.summary {
+        if let led {
+            BoardReviewCleanedView(cleaned: led, left: review.leftUnlisted, showResult: actions.showResult)
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
+        } else if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
                 .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         }
-        if let lastClean { lastCleanLine(lastClean) }
         if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetBlockGap)
@@ -206,7 +214,7 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            let scanned = review.caption
+            let scanned = review.scanning || review.stopped ? review.caption : led?.caption ?? review.caption
             if let caption = !alone ? scanned : ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : scanned {
                 Text(WaitingCopy.caption(caption, queued: hold?.queued == true && !waitsInBody)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
@@ -226,18 +234,6 @@ struct BoardReviewSheetView: View {
                 .keyboardShortcut(.cancelAction)
                 .help("Close")
         }
-    }
-
-    /// The last run's figures with the way back to its Result sheet, so a sheet closed by Esc loses none of Stayed's actions (D84).
-    private func lastCleanLine(_ text: String) -> some View {
-        HStack(spacing: Theme.Space.s2) {
-            Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Theme.Space.s2)
-            BoardSheetButton(title: BoardResult.showResult, action: actions.showResult)
-        }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.bottom, Theme.Space.s3)
-        .accessibilityElement(children: .contain)
     }
 
     /// Why the last scan, preview or Clean failed, in the app's words, as Smart Clean's page says it.
@@ -375,10 +371,18 @@ struct BoardReviewSheetView: View {
     /// (`SmartCleanRefreshTick`), not disabled as the Duplicates line is: it keeps its focus and says why in its tooltip and hint.
     private func selectAll(_ check: ListCheck) -> some View {
         let locked = review.locked
+        let left: String? = led == nil ? nil : review.summary?.found
         return HStack(spacing: BoardLayout.sheetRowSpace) {
             LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick).opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             Text(BoardReview.selectAll).font(.scaled(.body, .value))
                 .foregroundStyle(locked == nil ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
+            // The head says what the clean freed, so what is left is said here.
+            if let left {
+                Text(BoardReview.stillHere).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                Spacer(minLength: Theme.Space.s3)
+                Text(left).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
@@ -387,7 +391,7 @@ struct BoardReviewSheetView: View {
         .help(locked ?? "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BoardReview.selectAllSpoken)
-        .accessibilityValue(check.spoken)
+        .accessibilityValue(left.map { "\(check.spoken), \($0) \(BoardReview.stillHere)" } ?? check.spoken)
         .accessibilityHint(locked ?? "")
         .accessibilityAddTraits(.isButton)
     }
@@ -517,23 +521,11 @@ struct BoardReviewSheetView: View {
     // MARK: Footer
 
     /// The sheet has no list and its scan waits: `BoardSheetCentred` draws the waiting body.
-    private var waitsInBody: Bool { centred && hold?.waits == true }
-
-    /// The job the footer's button waits for; nil while that button can act.
-    private var footerHold: BoardHold? {
-        guard let hold else { return nil }
-        return switch review.body {
-        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
-        case .groups where review.footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
-        case .groups: !review.canClean || review.cleanHeld != nil ? hold : nil
-        case .kept: hold.waits ? hold : nil
-        case .never, .scanning, .nothing: nil
-        }
-    }
+    private var waitsInBody: Bool { centred && review.nextStep == nil && hold?.waits == true }
 
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
-        let held = footerHold
+        let held = review.footerHold(hold)
         return HStack(spacing: Theme.Space.s4) {
             if review.adding != nil, held?.job == nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
@@ -542,7 +534,7 @@ struct BoardReviewSheetView: View {
             if let job = held?.job {
                 BoardHeldLine(job: job)
             } else if !waitsInBody {
-                Text(review.countWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+                Text(review.nextStep?.words ?? review.countWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.s4)
@@ -556,6 +548,11 @@ struct BoardReviewSheetView: View {
                 EmptyView()
             case .kept where held != nil:
                 if let held { BoardHeldScanButton(hold: held) }
+            case .groups where review.nextStep != nil, .nothing where review.nextStep != nil:
+                if let step = review.nextStep {
+                    BoardActionButton(title: step.title) { if step.selects { actions.select(step) } else { actions.close() } }
+                        .help(step.selects ? "Tick these items. Nothing is cleaned yet" : "Close")
+                }
             case .groups:
                 BoardActionButton(title: review.cleanTitle, action: actions.clean)
                     .disabled(!review.canClean || review.cleanHeld != nil)
@@ -712,6 +709,8 @@ struct BoardReviewSheetHost: View {
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
     @State private var stopGuard = StopClickGuard()
+    /// Clean stands where Select was: a double-click on Select must not press it.
+    @State private var selectGuard = StopClickGuard()
     /// The held line at work (`SmartCleanHeldCaches`): it goes on, and shows again, when the sheet is closed and opened.
     private var heldFlow: SmartCleanHeldFlow { state.heldFlow }
 
@@ -719,6 +718,7 @@ struct BoardReviewSheetHost: View {
         let folder = state.smartCleanFolder
         let activeClean = folder?.clean ?? state.clean
         TimelineView(.periodic(from: .now, by: 60)) { context in
+            let result = folder == nil ? state.boardResult(now: context.date) : nil
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
                                           heldLine: state.heldLines(), adding: folder == nil ? heldFlow.adding : nil,
@@ -727,7 +727,7 @@ struct BoardReviewSheetHost: View {
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
-                                     lastClean: folder == nil ? state.boardResult(now: context.date)?.lastClean : nil,
+                                     cleaned: BoardReviewCleaned(result),
                                      folderLocked: folder?.clean.holdsFolderPage == true,
                                      access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
                                      schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
@@ -789,7 +789,14 @@ struct BoardReviewSheetHost: View {
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
             tickPart: { BoardReviewItems.toggle($0, in: clean) },
-            clean: { state.boardRequestClean() },
+            clean: {
+                guard selectGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+                state.boardRequestClean()
+            },
+            select: { step in
+                step.select(in: clean)
+                selectGuard.started()
+            },
             manual: { line in
                 switch line.action {
                 case .getXcode: NSWorkspace.shared.open(SmartCleanManual.xcodeStoreURL)
