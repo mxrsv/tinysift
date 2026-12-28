@@ -169,7 +169,7 @@ extension AppState {
         return BoardAgents.Limit.readings(tiles, history: statsFacts.limits.history, now: now, locale: locale, tab: false)
     }
 
-    /// TOOLS' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
+    /// CLEAN's tools' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
     var boardToolsFound: [Screen: BoardTools.Found] {
         Dictionary(uniqueKeysWithValues: Self.foundScreens.map { screen in
             let checked: UInt64? = switch screen {
