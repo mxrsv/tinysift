@@ -724,7 +724,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
-- An item on the Startup disk sheet leads with a 28 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
+- An item on the Startup disk sheet leads with an 18 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
   (`BoardDiskSheet.Mark`, `Board.diskTile`), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a
   dashed question mark, never an empty square, which reads as a tick box; command-line tools take a graphite outside the twelve tones,
   as on the approved picture (owner, 2026-12-27, spec D293).
@@ -994,7 +994,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 40 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
   (white when the person ticked some of it or some may not come back by itself) with the
-  sheet's one blue button, and what to check, white, a 40 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row.
+  sheet's one blue button, and what to check, white, a 40 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row, level with the first tool.
   Footnotes in caption gray say what the total counts once and why there may be more.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
