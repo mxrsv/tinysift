@@ -12,7 +12,7 @@ extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
         case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none"
+             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",

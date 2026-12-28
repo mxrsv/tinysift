@@ -62,10 +62,15 @@ final class BoardApplicationsSheet {
     }
 
     /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
-    /// Picking one, a filter, a sort or a held press (`waitPressed`) drops an ask from another sheet: the person has moved on (D300).
-    var segment = Segment.installed { didSet { if segment != oldValue { asked = nil } } }
-    var query = "" { didSet { if query != oldValue { asked = nil } } }
-    var sort = AppsTableSort() { didSet { asked = nil } }
+    /// Picking one, a filter or a sort lets go of the row Search opened the sheet at, and it or a held press (`waitPressed`) drops an ask
+    /// from another sheet: the person has moved on (D300, D284).
+    var segment = Segment.installed { didSet { if segment != oldValue { movedOn() } } }
+    var query = "" { didSet { if query != oldValue { movedOn() } } }
+    var sort = AppsTableSort() { didSet { movedOn() } }
+    /// The app Search opened the sheet for, by bundle path (D284): its row is scrolled to, focused and drawn as under the pointer.
+    private(set) var shownApp: String?
+    /// The list still has to bring that row into view. Once it has, with every size in, it never scrolls or takes the focus for it again.
+    private(set) var revealing = false
     /// The bundle path of the app whose quit question or quit is under way (D210).
     private(set) var quitting: String?
     /// Apps whose quit was asked for and did not happen: their next `Uninstall…` opens the review, with its app-running banner (D216).
@@ -125,6 +130,34 @@ final class BoardApplicationsSheet {
         if case .reviewing(.updates) = cask.flow { return .updates }
         if reportOpen, uninstall.payoff?.report != nil { return .report }
         return .list
+    }
+
+    /// Search's `Show in Applications`: the list at that app's row, once it is listed. Nothing is pressed for the person. A leftovers move
+    /// keeps the sheet it holds.
+    func show(_ path: String) {
+        guard leftovers?.holdsSheet != true else { return }
+        segment = .installed
+        query = ""
+        asked = nil
+        shownApp = path
+        revealing = true
+    }
+
+    /// The list stands at the shown app's row. While sizes arrive the rows still change their order, so the reveal stays for that.
+    func revealed() {
+        if !sizing { revealing = false }
+    }
+
+    /// The keyboard focus went to a row: another one than the shown app's takes its place.
+    func focused(_ id: String?) {
+        guard let id, Self.rowID(of: id) != shownApp else { return }
+        shownApp = nil
+    }
+
+    /// The person turned to something else here: the row Search showed and an ask from another sheet both go.
+    private func movedOn() {
+        shownApp = nil
+        asked = nil
     }
 
     // MARK: Segments
@@ -213,7 +246,7 @@ final class BoardApplicationsSheet {
     @discardableResult
     func uninstallPressed(_ row: AppsTableRow) -> Task<Void, Never>? {
         returnsOnBack = false
-        asked = nil
+        movedOn()
         return startUninstall(row)
     }
 
@@ -223,6 +256,7 @@ final class BoardApplicationsSheet {
         generation += 1
         returnsOnBack = false
         segment = .installed
+        shownApp = nil
         asked = ask
     }
 
@@ -328,6 +362,7 @@ final class BoardApplicationsSheet {
             if control.waits { waitPressed = true }
             return nil
         }
+        shownApp = nil
         reportOpen = false
         guard cask.report != nil else { return cask.openUpdate(updates.map(\.id)) }
         let reload = finishRun()
@@ -343,7 +378,7 @@ final class BoardApplicationsSheet {
     /// A row's `Update`.
     @discardableResult
     func updatePressed(_ row: AppsTableRow, _ update: CaskUpdate) -> Task<Void, Never>? {
-        asked = nil
+        movedOn()
         let control = rowUpdateControl(row, update)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -358,6 +393,7 @@ final class BoardApplicationsSheet {
 
     func showDetails() {
         guard uninstall.payoff?.report != nil else { return }
+        shownApp = nil
         reportOpen = true
     }
 

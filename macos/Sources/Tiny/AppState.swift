@@ -188,6 +188,7 @@ final class AppState {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
             if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
             // However the Review sheet comes up (a tile, a link in another sheet, Back), it shows a scheduled scan's ticks (CA2).
@@ -224,6 +225,10 @@ final class AppState {
     var boardTrail: [BoardSheet] = []
     /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
     var boardUninstallAsk: BoardUninstallAsk?
+    /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
+    var boardAppShown: String?
+    /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
+    @ObservationIgnored var searchRunning: @MainActor () -> SearchRunning = { .now() }
     /// The board's saved layout and its Edit Board session.
     @ObservationIgnored lazy var boardEditor: BoardEditor = {
         let editor = BoardEditor(defaults: defaults)
