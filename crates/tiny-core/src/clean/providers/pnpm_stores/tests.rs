@@ -138,14 +138,14 @@ fn the_newest_of_each_major_are_asked_at_the_same_time() {
     let asked = runner.inner.output_calls.lock().unwrap().len();
     assert_eq!(asked, 4, "no older release of an answered major");
 
-    let pnpms = ["a", "b", "c"];
+    let pnpms = ["10.1", "11.2", "12.18"];
     let inner = pnpms.iter().fold(MockRunner::new(), |inner, pnpm| {
-        inner.with_exit(pnpm, &["--version"], 0, "12.18.0")
+        inner.with_exit(pnpm, &["--version"], 0, &format!("{pnpm}.0"))
     });
     let runner = meeting(inner, "");
     assert_eq!(
         releases(&runner, &pnpms),
-        vec![Some("12.18".to_string()); 3]
+        pnpms.map(|pnpm| Some(pnpm.to_string()))
     );
 }
 

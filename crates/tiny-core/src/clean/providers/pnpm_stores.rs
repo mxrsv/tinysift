@@ -286,7 +286,8 @@ fn parts(path: &Path) -> Vec<PathBuf> {
 /// Asks the installed pnpms for their store until `done` says so: the first
 /// alone (the one the app finds, if any), then in one round the newest of each
 /// major version and the ones whose path does not say a version. A pnpm that does not answer
-/// gives way, in a round after it, to the next newest of its major version.
+/// gives way, in a round after it, to the next newest of its major version. A
+/// round lasts as long as its slowest pnpm, at most `TOOL_TIMEOUT`.
 fn ask(
     runner: &dyn CommandRunner,
     home: &Path,
