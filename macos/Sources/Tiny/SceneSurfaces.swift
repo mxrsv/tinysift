@@ -11,7 +11,7 @@ enum SceneSurface: Equatable {
     case window(AppState.Screen)
     /// The menu bar popover.
     case popover
-    /// A section of the Settings window.
+    /// A section of Settings, on the main window's tab.
     case settings(SettingsSection)
     /// One app view the scene draws on its own: a sheet, dialog, welcome step, panel or card.
     case view(String)
@@ -57,8 +57,8 @@ enum SceneSurface: Equatable {
         (.settings(.updates), ["settings-updates", "settings-updates-ready", "settings-updates-checking"]),
         (.settings(.about), ["settings-about"]),
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
-            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set", "settings-panes",
-            "settings-general-approval", "settings-tab"]),
+            "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set",
+            "settings-general-approval"]),
         (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),
@@ -84,24 +84,26 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-ready", "board-freed", "board-worst",
-                               "board-waiting-tiles"]),
+                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
-        (.view("BoardScanAskView"), ["board-first-scan-ask"]),
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
-                                       "board-disk-held", "board-disk-after-clean", "board-disk-applications", "board-disk-macos"]),
+                                       "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
+                                         "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open", "board-review-summary-off",
-                                         "board-review-held-caches", "board-review-held-quitting", "board-review-locked",
+                                         "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",
+                                         "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
+                                         "board-review-open-apps-all", "board-review-locked",
                                          "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
                                          "board-waiting", "board-waiting-next"]),
-        (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-access",
+        (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",

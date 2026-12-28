@@ -23,7 +23,8 @@ NOTARY_PROFILE="${TINY_NOTARY_PROFILE:-tinysift-notary}"
 SPARKLE_ACCOUNT=tinysift
 KEYCHAIN_SERVICE=tinysift-release
 DISCORD_ACCOUNT=discord-webhook
-WORK_ROOT="$HOME/Library/Caches/tinysift-release"
+# Not in ~/Library/Caches: Smart Clean lists what is there, and one tick would take the build.
+WORK_ROOT="$HOME/.tinysift-release"
 # Feed, update key and core path come from the release worktree itself, never from a shell left over from testing.
 SHELL_OVERRIDES=(TINY_UPDATE_FEED_URL TINY_UPDATE_PUBLIC_KEY TINY_CORE_PATH)
 
@@ -254,7 +255,9 @@ verify_dmg() {
   ACTIVE_MOUNT="$mount"
   hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg" >/dev/null
   plist="$mount/TinySift.app/Contents/Info.plist"
-  lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 x86_64 || die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
+  # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
+  { lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 && lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch x86_64; } ||
+    die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
   DMG_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
   DMG_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
   DMG_COMMIT="$(cat "$mount/TinySift.app/Contents/Resources/core-revision")"

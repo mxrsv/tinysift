@@ -30,7 +30,7 @@ use super::protection_store::{StoreError, StoreLease};
 use super::providers::{desktop_report_only, CleanProvider, DesktopTool};
 use super::scan_context::ScanContext;
 use super::trash_plan::{
-    inside_system, protected_reason, removal_for, DeleteMode, PlannedItem, Removal,
+    can_skip_trash, inside_system, protected_reason, removal_for, DeleteMode, PlannedItem, Removal,
 };
 
 mod measure;
@@ -51,7 +51,8 @@ pub struct ExecContext<'a> {
     /// deletion.
     pub open_files: &'a dyn OpenFiles,
     pub trash: &'a dyn Trash,
-    /// Permanent deletion, for items planned as `Removal::Delete`.
+    /// Permanent deletion, for items planned as `Removal::Delete` or
+    /// `Removal::DeleteAsAsked`.
     pub delete: &'a dyn Delete,
     /// Deletion as administrator, for items planned as
     /// `Removal::DeleteAsAdministrator`: one call per run, one dialog.
@@ -182,7 +183,7 @@ fn execution_order(plan: &[PlannedItem]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..plan.len()).collect();
     order.sort_by_key(|&index| match plan[index].removal {
         Removal::DeleteAsAdministrator => 0,
-        Removal::Delete => 1,
+        Removal::Delete | Removal::DeleteAsAsked => 1,
         Removal::RunTool(DesktopTool::Remove { .. }) => 5,
         Removal::RunTool(_) => 2,
         Removal::EmptyTrash => 3,
@@ -390,7 +391,7 @@ fn act_on(
             .move_to_trash(path)
             .map(|()| ItemOutcome::MovedToTrash),
         Removal::EmptyTrash => ctx.trash.empty_trash().map(|()| ItemOutcome::TrashEmptied),
-        Removal::Delete => {
+        Removal::Delete | Removal::DeleteAsAsked => {
             // Pinned on the descriptor too: a root replaced after the last
             // check is refused whole.
             let identity = planned.fingerprint.as_ref().map(PathFingerprint::identity);
@@ -602,7 +603,10 @@ pub fn validate(
 /// move or a deletion done from here: a tool judges its own cache, and Finder
 /// decides what in the Trash is still in use.
 fn not_in_use(planned: &PlannedItem, ctx: &ExecContext<'_>) -> Result<(), SkipReason> {
-    if !matches!(planned.removal, Removal::MoveToTrash | Removal::Delete) {
+    if !matches!(
+        planned.removal,
+        Removal::MoveToTrash | Removal::Delete | Removal::DeleteAsAsked
+    ) {
         return Ok(());
     }
     match ctx.open_files.holder_inside(&planned.item.path) {
@@ -661,7 +665,8 @@ pub(crate) fn home_device(home: Option<&Path>) -> Result<u64, SkipReason> {
 /// run, and a pruned cache may also go to the Trash. A deletion needs every
 /// one of them in Rebuilt automatically or Project build output
 /// (`removal_for`), so a plan never deletes what only goes to the Trash, and
-/// never a tool's store. Deletion as administrator needs every one of them
+/// never a tool's store. A deletion the person asked for needs every one of
+/// them to pass `can_skip_trash`. Deletion as administrator needs every one of them
 /// to `needs_admin`, and such a category gets no other removal.
 fn gated_items<'a>(
     planned: &'a PlannedItem,
@@ -696,6 +701,11 @@ fn gated_items<'a>(
         && removal_for(&planned.item, &planned.covers, DeleteMode::Permanent, None)
             != Removal::Delete
     {
+        return Err(SkipReason::ProviderGuard(
+            "only the Trash may take it".into(),
+        ));
+    }
+    if planned.removal == Removal::DeleteAsAsked && !can_skip_trash(planned) {
         return Err(SkipReason::ProviderGuard(
             "only the Trash may take it".into(),
         ));

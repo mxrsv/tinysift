@@ -4,22 +4,16 @@ import TinyEngine
 /// Empty Trash on the tools' sheets (spec 2026-12-24-empty-trash-step, step 2). Every engine is a fake: no Trash is emptied.
 @MainActor enum EmptyTrashToolsTests {
     static func run() async throws {
-        defer {
-            EmptyTrashSwitch.override = nil
-            NamedLeftoversSwitch.override = nil
-        }
+        defer { NamedLeftoversSwitch.override = nil }
         NamedLeftoversSwitch.override = false
-        EmptyTrashSwitch.override = true
         try theFreedLineSaysOnlyItsOwnRun()
         try theConfirmationSaysUndoEnds()
         try await theSheetItWasPressedOnSaysWhatWasFreed()
         try await aFailedEmptyIsNeverFreed()
         try await anEmptyTrashEndsWhatTheToolsOffer()
         try await applicationsOffersEmptyTrash()
-        EmptyTrashSwitch.override = false
-        try await offChangesNothing()
-        print("PASS: 7 tool Empty Trash checks (freed line and its own run's readings, Undo named in the confirmation, the sheet it was pressed "
-              + "on, a failed one, a Trash found empty, Applications, and the switch off)")
+        print("PASS: 6 tool Empty Trash checks (freed line and its own run's readings, Undo named in the confirmation, the sheet it was pressed "
+              + "on, a failed one, a Trash found empty, and Applications)")
     }
 
     private typealias Step = EmptyTrashStepTests
@@ -177,18 +171,5 @@ import TinyEngine
         await run?.value
         uninstall.close()
         return (sheet, { try? FileManager.default.removeItem(at: directory) })
-    }
-
-    /// AC1: a release draws no freed line, no button on Applications and today's words.
-    private static func offChangesNothing() async throws {
-        let (state, _, cleanup) = await open(.largeFiles, emptied)
-        defer { cleanup() }
-        var ended = 0
-        state.emptyTrashAfterLargeFilesMove(on: .largeFiles, present: { _, _, _, decide in decide(true) }, { ended += 1 })
-        try await Step.until { ended == 1 }
-        try check(state.emptiedTrash == nil && state.uninstall.payoffTrash == .offered, "the line closes with no figure, as today")
-        let (sheet, sheetCleanup) = try await uninstalled([("app", .movedToTrash), ("cache", .movedToTrash)])
-        defer { sheetCleanup() }
-        try check(sheet.line?.trash == nil && sheet.line?.detail?.hasSuffix(" moved to the Trash") == true, "Applications offers no Empty Trash")
     }
 }

@@ -27,7 +27,7 @@ struct BoardReasonPopoverView: View {
                 Text(held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
             if reason.retry != nil || reason.reviewsLastScan {
-                // At their own widths at the trailing edge, as the first-scan popover sets its pair; neither is the default key.
+                // At their own widths at the trailing edge; neither is the default key.
                 HStack(spacing: Theme.Space.s2) {
                     if reason.reviewsLastScan {
                         BoardPopoverButton(title: BoardReason.reviewLastScan, filled: false) {

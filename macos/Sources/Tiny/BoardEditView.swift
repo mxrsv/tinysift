@@ -25,7 +25,7 @@ extension EnvironmentValues {
 struct BoardArranged<Content: View>: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]
-    /// Whether this strip's label carries its row's arrows: one pair for a row's two strips (D26).
+    /// Whether this strip's label carries its row's arrows: one pair of arrows a row, on its first strip (D26).
     var arrows = true
     @ViewBuilder let content: ([BoardTileContent]) -> Content
     @Environment(\.boardEditor) private var editor
@@ -39,8 +39,8 @@ struct BoardArranged<Content: View>: View {
                 content(shown)
             }
         }
-        // A strip showing a tile that can draw a bar keeps the bar's lane under every value, editing or not (D231).
-        .environment(\.boardBarLane, strip.keepsBarLane || shown.contains(where: \.barLane))
+        // Every strip keeps a bar's lane under its values, editing or not, so the board's rows read alike (D231, D295).
+        .environment(\.boardBarLane, true)
     }
 }
 
@@ -138,10 +138,10 @@ private struct BoardEditStrip: View {
         if let drag = editor.drag, let from = movable.firstIndex(where: { $0.id == drag.tileID }),
            let target = editor.dropTarget(in: strip, tiles: tiles),
            let x = BoardDragMath.line(widths: movable.map(\.width.points), from: from, target: target) {
-            // The tiles that can move lead the strip, locked ones after them, so the line's x counts from the first tile.
+            // The line's x counts from the first tile that can move, which a locked one may stand before.
             Capsule().fill(Theme.Look.Board.action)
                 .frame(width: BoardLayout.Edit.line, height: BoardLayout.tileHeight)
-                .offset(x: x - BoardLayout.Edit.line / 2)
+                .offset(x: BoardDragMath.lead(shown) + x - BoardLayout.Edit.line / 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

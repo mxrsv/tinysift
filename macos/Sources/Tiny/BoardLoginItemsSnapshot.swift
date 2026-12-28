@@ -46,7 +46,7 @@ extension Main {
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: Self.boardLoginItemsTall)
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardLoginItemsSheetView(items: login, now: (login.readAt ?? Date()).addingTimeInterval(125), opened: worst ? [.openAtLogin, .background] : [])

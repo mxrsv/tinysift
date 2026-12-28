@@ -1,7 +1,7 @@
 use crate::engine_error;
 use crate::error::Result;
 use crate::runner::{CommandOutcome, CommandRunner, RealRunner, TOOL_TIMEOUT};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::fs_safe::{dir_size_checked, list_children, remove_recursive_safe};
@@ -223,6 +223,18 @@ pub fn item_trash_only(item: &CleanItem) -> bool {
     agent_releases::is_backup_item(item)
 }
 
+/// Your files that Clean may delete for good when the person ticks the box
+/// for it on that Clean's confirmation (docs/specs/2026-12-26-delete-for-good.md).
+/// Deny by default: only categories that list single files a person knows by
+/// name. Xcode archives and saved offline data are folders whose contents the
+/// confirmation could not name, so they stay in the Trash.
+pub fn may_skip_trash(category_id: &str) -> bool {
+    matches!(
+        category_id,
+        "downloads-old" | "screenshots-old" | "mail-attachments"
+    )
+}
+
 /// The desktop section a category sits in, by what the user can expect
 /// after cleanup. Report-only categories are grouped by their desktop
 /// decision instead.
@@ -283,6 +295,14 @@ pub trait CleanProvider {
     /// `requires_app_quit`, unless the provider gates on more than one app.
     fn quit_apps(&self) -> Vec<&'static str> {
         self.requires_app_quit().into_iter().collect()
+    }
+
+    /// The folders `discover` would offer, named without reading them. A scan
+    /// that measures held caches ([`ScanContext::measures_held`]) reports them
+    /// under the app that keeps the whole category back, so it has a size.
+    /// Empty: the category only says that its app runs.
+    fn folders_while_open(&self) -> Vec<PathBuf> {
+        Vec::new()
     }
 
     /// Returns false when the provider is fundamentally unavailable on this

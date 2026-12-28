@@ -168,7 +168,7 @@ import TinyEngine
         try check(previews == 0 && rig.sheet.uninstall.phase == .closed, "a quit that ends after the sheet left opens no review behind it")
     }
 
-    /// D283: the disk sheet's Uninstall… is this list's own press on that app: a review, nothing moved, and Back leaves the sheet; a review
+    /// D300: the disk sheet's Uninstall… is this list's own press on that app: a review, nothing moved, and Back leaves the sheet; a review
     /// opened from the list goes back to the list.
     private static func anAskFromTheDiskSheetOpensThatReviewAndBackLeaves() async throws {
         let rig = await make()

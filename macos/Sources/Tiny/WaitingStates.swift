@@ -138,6 +138,7 @@ extension BoardTileContent {
             tile.state = .value(WaitingCopy.nextTile)
             tile.valueTone = .plain
             tile.segments = nil
+            tile.foundFill = nil
             tile.caption = after.map { "after \($0)" }
             tile.spokenFigure = nil
             tile.compactFigure = nil
@@ -241,23 +242,18 @@ extension AppState {
 
     // MARK: The queue
 
-    /// Smart Clean's first scan asks about Full Disk Access before it queues, under its tile (D32) or, with
-    /// `ScanInSheetSwitch`, in its sheet; every other question is on the sheet.
+    /// Smart Clean's first scan asks about Full Disk Access before it queues, in its sheet; every other question is on
+    /// the sheet.
     private func askThenQueue(_ own: RunningScan) {
         if own == .clean, smartCleanFolder == nil, boardScanAsks {
-            if ScanInSheetSwitch.isOn {
-                openScanSheet()
-                boardScanAskInSheet = true
-            } else {
-                boardSheet = nil
-                boardScanAsking = true
-            }
+            openScanSheet()
+            boardScanAskInSheet = true
         } else {
             queueScan(own)
         }
     }
 
-    /// `Scan Without It`, under Smart Clean's tile or in its sheet: the scan, or its place in the queue with the Review sheet saying what runs.
+    /// `Scan Without It` in Smart Clean's sheet: the scan, or its place in the queue with the Review sheet saying what runs.
     func boardScanAnswered() {
         leaveSmartCleanFolder()
         if scanJob(for: .clean) != nil { queueScan(.clean) }

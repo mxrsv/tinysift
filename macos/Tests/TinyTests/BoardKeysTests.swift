@@ -14,7 +14,7 @@ import Foundation
         print("PASS: 7 board key checks (left and right, up and down, a wrapped row, first focus, no tint after a click, the tint after a key, what moved focus)")
     }
 
-    /// Three lines as the board draws them: SYSTEM, TOOLS with APPS beside it or wrapped below it, AGENTS.
+    /// Three lines as the board draws them: three tiles, a strip with another beside it or wrapped below it, two limits.
     private static func frames(wrapped: Bool) -> [String: CGRect] {
         func tile(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 100) -> CGRect { CGRect(x: x, y: y, width: width, height: 100) }
         let agents: CGFloat = wrapped ? 450 : 320
@@ -31,7 +31,7 @@ import Foundation
     private static func leftAndRightStayOnTheLine() throws {
         try check(move("cpu", .right) == "memory" && move("memory", .right) == "disk", "right goes to the next tile")
         try check(move("disk", .left) == "memory", "left goes to the one before")
-        try check(move("projects", .right) == "applications" && move("applications", .left) == "projects", "TOOLS runs into APPS on one line")
+        try check(move("projects", .right) == "applications" && move("applications", .left) == "projects", "one strip runs into the next on one line")
         try check(move("cpu", .left) == nil && move("disk", .right) == nil, "a line's end goes nowhere")
     }
 
@@ -44,7 +44,7 @@ import Foundation
     }
 
     private static func aWrappedRowIsItsOwnLine() throws {
-        try check(move("projects", .right, wrapped: true) == nil, "APPS wrapped below is not on TOOLS' line")
+        try check(move("projects", .right, wrapped: true) == nil, "a strip wrapped below is not on the first one's line")
         try check(move("projects", .down, wrapped: true) == "applications", "it is the line below")
         try check(move("applications", .down, wrapped: true) == "claude", "and AGENTS the one after")
     }

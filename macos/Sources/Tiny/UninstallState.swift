@@ -94,7 +94,7 @@ final class UninstallState {
     /// The last run's result for the Apps hero, captured when the run finishes. Closing the sheet keeps it; Done
     /// (`dismissPayoff`) or the next review drops it. Only a copy: nothing in it reaches the review or the run.
     private(set) var payoff: UninstallPayoff? { didSet { payoffTrash = .offered } }
-    /// What became of Empty Trash on that result (`EmptyTrashSwitch`).
+    /// What became of Empty Trash on that result.
     private(set) var payoffTrash = ProjectsState.TrashFollowUp.offered
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
@@ -441,6 +441,7 @@ final class UninstallState {
                 let result = try await engine.uninstallExecute(preview.previewId, itemIds: chosen.map(\.itemId), token: token, progress: relay)
                 report = result
                 payoff = UninstallPayoff(app: app, report: result, items: preview.items, chosen: chosen, unknownDetail: nil)
+                actions.onRemoved(BoardRemoval(tile: "applications", moved: result.bytesMovedToTrash))
                 phase = .finished
             } catch let error as FfiError {
                 refused(error)
