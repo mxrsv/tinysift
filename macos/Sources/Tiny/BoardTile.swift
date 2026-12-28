@@ -614,10 +614,14 @@ private struct BoardDiskBarView: View {
         .accessibilityHidden(true)
     }
 
-    /// `Not measured` is a hollow dot: the bar's stripes do not show at this size, and a gray one would read as a group.
+    /// `Not measured` is a square in the bar's stripes, half as wide so they show at this size: a dot of any kind reads as a group.
     @ViewBuilder private func dot(_ fill: BoardDiskSheet.Part.Fill, scale: CGFloat) -> some View {
         if fill == .hatched {
-            Circle().strokeBorder(ink, lineWidth: scale)
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.swatch / 2 * scale)
+            shape.fill(Theme.Look.well).overlay {
+                DiagonalHatch(color: BoardDiskSheetView.color(fill), lineWidth: Theme.LookSize.hatchLine / 2 * scale, step: Theme.LookSize.hatchStep / 2 * scale)
+                    .clipShape(shape)
+            }
         } else {
             Circle().fill(BoardDiskSheetView.color(fill))
         }

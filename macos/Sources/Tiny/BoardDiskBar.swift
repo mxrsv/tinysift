@@ -18,7 +18,7 @@ struct BoardDiskBar: Equatable {
 
     /// The groups largest first, `Not measured`, then what is free. Before any measurement: used, then free.
     let parts: [Part]
-    /// The parts named under the bar, largest first; empty before a measurement.
+    /// The largest parts, named under the bar in the bar's own order; empty before a measurement.
     let legend: [Part]
     /// `+18.6 GB this week`; nil under `minimumChange` or without a day of samples.
     let change: String?
@@ -45,7 +45,8 @@ struct BoardDiskBar: Equatable {
         let split = sum > 0 ? measured.map { Part(name: $0.name, share: Double($0.bytes) / sum * used, fill: $0.fill) }
             : [Part(name: "Used", share: used, fill: .shade(0))]
         parts = (split + [Part(name: BoardDiskSheet.freeName, share: 1 - used, fill: .free)]).filter { $0.share > 0 }
-        legend = sum > 0 ? Array(split.filter { $0.share > 0 }.sorted { $0.share > $1.share }.prefix(Self.named)) : []
+        let largest = Set(split.filter { $0.share > 0 }.sorted { $0.share > $1.share }.prefix(Self.named).map(\.id))
+        legend = sum > 0 ? split.filter { largest.contains($0.id) } : []
         let moved = Self.change(free: free, record: record, now: now)
         change = moved.map { "\($0.freed ? "\u{2212}" : "+")\($0.size) \($0.when)" }
         spokenChange = moved.map { "\($0.size) \($0.freed ? "freed" : "more used") \($0.when)" }

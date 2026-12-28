@@ -37,7 +37,10 @@ import TinyEngine
         try check(share(.documents) > 0 && abs(share(.developer) / share(.documents) - 96.3 / 71.2) < 1e-6, "split as measured: \(parts)")
         try check(parts.dropLast().last?.fill == .hatched && parts.last?.fill == .free, "Not measured, then free, close it")
         let sizes = report.groups.map { (LookDiskGroups.name($0.group), $0.bytes) } + [(BoardDiskSheet.notMeasured, report.notMeasuredBytes)]
-        try check(bar().legend.map(\.name) == sizes.sorted { $0.1 > $1.1 }.prefix(4).map(\.0), "the four largest are named, Not measured among them: \(bar().legend)")
+        let names = bar().legend.map(\.name)
+        try check(Set(names) == Set(sizes.sorted { $0.1 > $1.1 }.prefix(4).map(\.0)) && names.contains(BoardDiskSheet.notMeasured),
+                  "the four largest are named, Not measured among them: \(names)")
+        try check(names == parts.map(\.name).filter(names.contains), "in the bar's order")
     }
 
     private static func beforeAMeasurementItIsOnePiece() throws {
@@ -73,7 +76,7 @@ import TinyEngine
         let tile = disk(bar(record: record([(6.9, 59.8)]))), plain = disk(nil)
         try check(tile.diskBar != nil && tile.graphic == nil && plain.graphic != nil && plain.diskBar == nil, "the bar or the dots, never both")
         try check(tile.figure == plain.figure && tile.caption == plain.caption && tile.low == plain.low, "the same reading")
-        try check(tile.spoken.contains("\(BoardSystem.size(18_600_000_000)) more used this week") && tile.spoken.contains("mostly System Data, Not measured"), "VoiceOver says the change and the largest: \(tile.spoken)")
+        try check(tile.spoken.contains("\(BoardSystem.size(18_600_000_000)) more used this week") && tile.spoken.contains("mostly System Data") && tile.spoken.contains(", \(BoardDiskSheet.notMeasured)"), "VoiceOver says the change and the largest: \(tile.spoken)")
         let run = BoardRun.measuring(nil, share: nil), measuring = disk(bar(), measuring: run)
         try check(measuring.diskBar?.measuring == run.caption && measuring.caption == plain.caption && measuring.progress == nil,
                   "a measurement says so in the names' place: \(measuring)")
