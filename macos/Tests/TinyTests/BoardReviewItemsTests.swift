@@ -65,23 +65,17 @@ import TinyEngine
     // MARK: Checks
 
     /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card whose pill asks for a decision has its line and no other card
-    /// does, with build output in Smart Clean and without; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
+    /// does; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
     private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
         let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
-        defer { SmartCleanBuildOutputSwitch.override = nil }
-        for buildOutput in [false, true] {
-            SmartCleanBuildOutputSwitch.override = buildOutput
-            let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
-            for entry in entries {
-                let after = CleanCopy.afterCleaning(entry.card, categories: [])
-                try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
-            }
-            try check(entries.contains { $0.card.id == "group-caches" }, "the shared caches' group is among them")
-            let recent = entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card
-            try check(recent.flatMap { CleanCopy.afterCleaning($0, categories: []) } == CleanCopy.reviewProjectComesBack,
-                      "projects in use say how their build output comes back, build output on: \(buildOutput)")
+        let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
+        for entry in entries {
+            let after = CleanCopy.afterCleaning(entry.card, categories: [])
+            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
         }
-        SmartCleanBuildOutputSwitch.override = nil
+        try check(entries.contains { $0.card.id == "group-caches" }, "the shared caches' group is among them")
+        let output = try require(entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")
+        try check(CleanCopy.afterCleaning(output, categories: []) == CleanCopy.reviewProjectComesBack, "projects in use say how their build output comes back")
         let xcode = try require(CleanCatalog.smartCards.first { $0.card.id == "xc" }?.card, "the Xcode card")
         func line(_ found: String...) -> String? {
             let empty = T.category(CleanCopy.xcodeArchivesID, risk: .review)
@@ -102,10 +96,10 @@ import TinyEngine
         let trash = try items("trash", in: clean), caches = try items("user-caches", in: clean)
         try check(trash.after == CleanCopy.afterTrash, "the Trash says it is for good")
         try check(caches.after == nil, "caches that rebuild themselves say nothing")
-        SmartCleanBuildOutputSwitch.override = true
-        let output = try require(CleanCatalog.smartCards.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
         try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
+        let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
+        try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
         for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),
                                         (true, "\(CleanCopy.reviewProjectComesBack) \(CleanCopy.afterVirtualenvs)")] {
             let (projects, end) = await scanned([
@@ -118,6 +112,35 @@ import TinyEngine
             defer { end() }
             let recent = try items(CleanCatalog.recentProjectsID, in: projects)
             try check(recent.after == line, "an environment is named only in the group that holds it: \(recent.after ?? "nil")")
+        }
+        try await projectOutputsLineGoesByItsPill()
+    }
+
+    /// Project Output has the line only while its pill reads `Review first`: both leave out what the person keeps.
+    private static func projectOutputsLineGoesByItsPill() async throws {
+        let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", path: "/u/w/web/node_modules", evidence: [.lastActivity(at: 0)])],
+                                  comesBack: .rebuild(command: "npm install"))
+        let listed = T.candidate("api", path: "/u/w/api/.venv", evidence: [.venvMarker, .lastActivity(at: 0)])
+        let unlisted = T.candidate("lab", risk: .review, path: "/u/w/lab/venv", evidence: [.venvMarker, .idleProject, .hardToRestore])
+        let environments = { (items: [FfiCleanCandidate]) in
+            T.category("python-caches", risk: .review, candidates: items, comesBack: .rebuild(command: "python"))
+        }
+        let cases: [(name: String, found: [FfiCleanCategory], keeps: String?, pill: String, line: String?)] = [
+            ("environments alone", [environments([listed])], nil, "Review first", CleanCopy.afterVirtualenvs),
+            ("beside what a build restores", [packages, environments([listed])], nil, "Next build restores it", nil),
+            ("with no package list", [environments([unlisted])], nil, "Hard to get back", nil),
+            ("beside one the person keeps", [environments([listed, unlisted])], "/u/w/api", "Hard to get back", nil),
+        ]
+        for one in cases {
+            let (clean, engine, _, cleanup) = T.make()
+            defer { cleanup() }
+            await engine.useCategories(one.found)
+            if let path = one.keeps { await engine.configure { $0.addRule(path) } }
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(clean.protection.heldIDs == (one.keeps == nil ? [] : ["api"]), "\(one.name): held \(clean.protection.heldIDs.sorted())")
+            let pill = BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows.first { $0.id == CleanCatalog.projectOutputID }?.pill
+            let after = try items(CleanCatalog.projectOutputID, in: clean).after
+            try check(pill == one.pill && after == one.line, "\(one.name): \(pill ?? "no row"), \(after ?? "no line")")
         }
     }
 

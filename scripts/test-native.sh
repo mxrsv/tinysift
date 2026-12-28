@@ -364,6 +364,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/FoundFill.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanNextStep.swift"
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
@@ -488,6 +489,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateOverview.swift"
   "$ROOT/macos/Sources/Tiny/StatsOpenRequest.swift"
   "$ROOT/macos/Sources/Tiny/SearchIndex.swift"
+  "$ROOT/macos/Sources/Tiny/SearchWords.swift"
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
   "$ROOT/macos/Sources/Tiny/SearchSampleData.swift"
@@ -610,6 +612,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/ClickFocus.swift"
@@ -622,6 +625,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
   "$ROOT/macos/Sources/Tiny/AppStateEmptyTrash.swift"
+  "$ROOT/macos/Sources/Tiny/ScanEverything.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateEverything.swift"
   "$ROOT/macos/Sources/Tiny/BoardReason.swift"
   # The menu bar popover as a small board (spec 2026-12-14-menubar-board)
   "$ROOT/macos/Sources/Tiny/MenuBarBoardModel.swift"
@@ -745,6 +750,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardSessionPopoverTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ScanEverythingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
