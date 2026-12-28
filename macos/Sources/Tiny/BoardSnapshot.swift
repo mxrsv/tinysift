@@ -125,6 +125,16 @@ enum BoardFixture {
     static func disk(freeGB: Double) -> FfiDiskCapacity {
         FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_384_795_648, availableBytes: UInt64(freeGB * 1_000_000_000))
     }
+
+    /// The Disk tile's bar while its switch is on (D323): the sheet's own fixture measurement, or none yet, and 18.6 GB more used in a week.
+    static func diskBar(freeGB: Double, measured: Bool = true) -> BoardDiskBar? {
+        guard DiskGrowthSwitch.isOn else { return nil }
+        let capacity = disk(freeGB: freeGB)
+        var record = DiskRecord()
+        record.append(DiskSample(at: now.addingTimeInterval(-DiskRecord.retention + 60), free: capacity.availableBytes + 18_600_000_000,
+                                 total: capacity.totalBytes))
+        return BoardDiskBar(capacity: capacity, report: measured ? DisplayDiskEngine.report(access: true) : nil, record: record, now: now)
+    }
 }
 
 extension BoardFixture {
@@ -201,7 +211,7 @@ extension BoardFixture {
 
     static func system(free: Double = 69.5, trash: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardSystem {
         BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
-                    awaitsDisk: false, trash: trashTile(trash), extras: monitorTiles())
+                    awaitsDisk: false, trash: trashTile(trash), extras: monitorTiles(), diskBar: diskBar(freeGB: free))
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
@@ -238,7 +248,8 @@ extension BoardFixture {
     static func monitorWorst() -> BoardContent {
         var content = worst()
         content.system = BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: disk(freeGB: 3.2),
-                                     sampling: false, awaitsDisk: false, extras: monitorTiles(percent: 4, state: .low, minutes: 1_439, heat: .critical))
+                                     sampling: false, awaitsDisk: false, extras: monitorTiles(percent: 4, state: .low, minutes: 1_439, heat: .critical),
+                                     diskBar: diskBar(freeGB: 3.2))
         content.activity = activity(down: 1_284_600_000, up: 987_600_000, ports: 128, unit: .bits)
         content.attention = [.clean]
         return content
@@ -289,7 +300,7 @@ extension BoardFixture {
         let walk = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5), sampling: false,
                                      awaitsDisk: false, trash: trashTile(),
-                                     extras: monitorTiles(), measuring: .measuring(walk, share: 0.14))
+                                     extras: monitorTiles(), measuring: .measuring(walk, share: 0.14), diskBar: diskBar(freeGB: 69.5))
         content.tools = BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                           .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
@@ -325,7 +336,8 @@ extension BoardFixture {
         let left: [(String, UInt64)] = [("downloads-old", 420_000_000), ("chat", 167_000_000)]
         var content = busy()
         content.system = BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: 69.5),
-                                     sampling: false, awaitsDisk: false, trash: trashTile(phase), extras: monitorTiles())
+                                     sampling: false, awaitsDisk: false, trash: trashTile(phase), extras: monitorTiles(),
+                                     diskBar: diskBar(freeGB: 69.5))
         if freed > 0 || moved > 0 {
             content.clean = BoardClean(phase: .results, cards: cards(left), lastScan: lastScan(left, at: now), pills: pills, cleanable: true,
                                        freed: BoardFreed(bytes: freed, mark: .exact, moved: moved), now: now)
@@ -343,7 +355,8 @@ extension BoardFixture {
         let worstDisk = disk(freeGB: 3.2)
         return BoardContent(
             system: BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: worstDisk, sampling: false,
-                                awaitsDisk: false, trash: trashTile(.holds(bytes: 987_600_000_000, items: 1_234, mark: .atLeast)), extras: monitorTiles()),
+                                awaitsDisk: false, trash: trashTile(.holds(bytes: 987_600_000_000, items: 1_234, mark: .atLeast)), extras: monitorTiles(),
+                                diskBar: diskBar(freeGB: 3.2, measured: false)),
             clean: BoardClean(phase: .results, cards: cards(long, ceilings: worstCeilings),
                               lastScan: lastScan(long, at: now.addingTimeInterval(-6 * 24 * 3600), ceilings: worstCeilings), pills: pills,
                               cleanable: true, now: now),
@@ -494,7 +507,7 @@ extension BoardFixture {
     static func cpuPopover() -> BoardContent {
         var content = busy()
         content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile(),
-                                     extras: monitorTiles())
+                                     extras: monitorTiles(), diskBar: diskBar(freeGB: 69.5))
         let rows = [app("xcode", "Xcode", "/Applications/Xcode.app", percent(12.4)), app("safari", "Safari", "/Applications/Safari.app", percent(8.1)),
                     BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: percent(5.2), quits: false),
                     app("music", "Music", "/System/Applications/Music.app", percent(2.6)), app("mail", "Mail", "/System/Applications/Mail.app", percent(1.9))]
@@ -507,7 +520,7 @@ extension BoardFixture {
     static func memoryPopover() -> BoardContent {
         var content = busy()
         content.system = BoardSystem(usage: popoverUsage(), capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile(),
-                                     extras: monitorTiles())
+                                     extras: monitorTiles(), diskBar: diskBar(freeGB: 69.5))
         let rows = [app("safari", "Safari", "/Applications/Safari.app", bytes(3.1e9)), app("xcode", "Xcode", "/Applications/Xcode.app", bytes(2.4e9)),
                     app("mail", "Mail", "/System/Applications/Mail.app", bytes(1.2e9)),
                     BoardPopoverRow(id: "s1", name: "Claude Code · tinysift", icon: .tool(.claudeCode), figure: bytes(942e6), quits: false),
@@ -523,7 +536,7 @@ extension BoardFixture {
         var content = busy()
         let usage = popoverUsage(pressure: .critical, swapGiB: 6.4, split: false)
         content.system = BoardSystem(usage: usage, capacity: disk(freeGB: 69.5), sampling: false, awaitsDisk: false, trash: trashTile(),
-                                     extras: monitorTiles())
+                                     extras: monitorTiles(), diskBar: diskBar(freeGB: 69.5))
         let rows = [app("safari", "Safari Technology Preview with a very long window title", "/Applications/Safari.app", bytes(12.8e9) + "+"),
                     BoardPopoverRow(id: "s1", name: "Claude Code · an-agent-session-folder-with-a-long-name", icon: .tool(.claudeCode),
                                     figure: bytes(4.1e9), quits: false),

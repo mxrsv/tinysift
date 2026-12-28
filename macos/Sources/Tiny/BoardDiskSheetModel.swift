@@ -127,6 +127,8 @@ struct BoardDiskSheet: Equatable {
         var query = ""
         /// Nil until the app names are in.
         var installed: Installed?
+        /// The groups in their own colours, as the Disk tile's bar draws them (D323), instead of shades by rank.
+        var coloured = false
         var home = NSHomeDirectory()
     }
     static let measuredBeforeClean = "Measured before this clean"
@@ -159,6 +161,8 @@ struct BoardDiskSheet: Equatable {
         enum Fill: Equatable {
             /// `BoardDiskShades.shade(rank)`: white for the largest group, darker down the ranks.
             case shade(Int)
+            /// The group's own colour, the same whatever its rank (D323).
+            case group(FfiDiskGroup)
             case hatched
             case free
         }
@@ -393,7 +397,7 @@ struct BoardDiskSheet: Equatable {
         free = freeBytes.map { "\(BoardSystem.size($0)) free" }
         missing = report == nil && inputs.capacity != nil && totalBytes == nil ? LookRegionStatus.unavailable : LookRegionStatus.collecting
         total = totalBytes.map { "of \(BoardSystem.size($0))" }
-        parts = Self.parts(report: report, free: freeBytes, total: totalBytes, measuredWithAccess: inputs.measuredWithAccess)
+        parts = Self.parts(report: report, free: freeBytes, total: totalBytes, coloured: inputs.coloured)
         // The last day's change and the days to full are today's disk; beside a measurement they show only while it is under an hour
         // old (`DiskRecord.minimumSpan`), so an older figure on screen is never set against today's pace.
         let current = report == nil || inputs.measuredAt.map { inputs.now.timeIntervalSince($0) < DiskRecord.minimumSpan } == true
@@ -467,7 +471,7 @@ struct BoardDiskSheet: Equatable {
         }
         switch level {
         case .disk:
-            let rows = Self.filter(Self.groupRows(report, measuredWithAccess: inputs.measuredWithAccess), query: trimmedQuery)
+            let rows = Self.filter(Self.groupRows(report, measuredWithAccess: inputs.measuredWithAccess, coloured: inputs.coloured), query: trimmedQuery)
             body = rows.isEmpty && !trimmedQuery.isEmpty ? .noMatch(trimmedQuery) : .rows(rows)
             action = nil
             footnote = nil
@@ -517,7 +521,7 @@ struct BoardDiskSheet: Equatable {
     }
 
     /// The groups largest first, each in its shade, `Not measured` hatched, then what is free (WF10's bar in the board's grays).
-    private static func parts(report: FfiDiskBreakdown?, free: UInt64?, total: UInt64?, measuredWithAccess: Bool) -> [Part] {
+    private static func parts(report: FfiDiskBreakdown?, free: UInt64?, total: UInt64?, coloured: Bool) -> [Part] {
         guard let total, total > 0 else { return [] }
         guard let report else {
             // Before a result: what is used, then what is free, from the live reading.
@@ -526,26 +530,32 @@ struct BoardDiskSheet: Equatable {
             return [Part(name: "Used", size: BoardSystem.size(used), bytes: used, fill: .shade(0)),
                     Part(name: freeName, size: BoardSystem.size(freeBytes), bytes: freeBytes, fill: .free)].filter { $0.bytes > 0 }
         }
-        var parts: [Part] = LookDiskRows.rows(report, measuring: false, measuredWithAccess: measuredWithAccess).compactMap { row in
-            guard case .group = row.kind, let bytes = row.bytes, bytes > 0 else { return nil }
-            return Part(name: row.name, size: BoardSystem.size(bytes), bytes: bytes, fill: .shade(row.rank ?? 0))
-        }
-        if report.notMeasuredBytes > 0 {
-            parts.append(Part(name: notMeasured, size: BoardSystem.size(report.notMeasuredBytes), bytes: report.notMeasuredBytes, fill: .hatched))
-        }
+        var parts = usedParts(report, coloured: coloured)
         if report.availableBytes > 0 {
             parts.append(Part(name: freeName, size: BoardSystem.size(report.availableBytes), bytes: report.availableBytes, fill: .free))
         }
         return parts
     }
 
-    private static func groupRows(_ report: FfiDiskBreakdown, measuredWithAccess: Bool) -> [Row] {
+    /// What the measurement found in use: the groups largest first, then `Not measured`.
+    static func usedParts(_ report: FfiDiskBreakdown, coloured: Bool) -> [Part] {
+        var parts: [Part] = LookDiskRows.rows(report, measuring: false).compactMap { row in
+            guard case .group(let group) = row.kind, let bytes = row.bytes, bytes > 0 else { return nil }
+            return Part(name: row.name, size: BoardSystem.size(bytes), bytes: bytes, fill: coloured ? .group(group) : .shade(row.rank ?? 0))
+        }
+        if report.notMeasuredBytes > 0 {
+            parts.append(Part(name: notMeasured, size: BoardSystem.size(report.notMeasuredBytes), bytes: report.notMeasuredBytes, fill: .hatched))
+        }
+        return parts
+    }
+
+    private static func groupRows(_ report: FfiDiskBreakdown, measuredWithAccess: Bool, coloured: Bool) -> [Row] {
         LookDiskRows.rows(report, measuring: false, measuredWithAccess: measuredWithAccess).compactMap { row in
             switch row.kind {
             case .group(let group):
                 let bytes = row.bytes ?? 0
                 return Row(id: row.id, name: row.name, detail: LookDiskGroups.blurb(group), size: BoardSystem.size(bytes),
-                           part: bytes > 0 ? row.name : nil, fill: bytes > 0 ? .shade(row.rank ?? 0) : nil,
+                           part: bytes > 0 ? row.name : nil, fill: bytes > 0 ? (coloured ? .group(group) : .shade(row.rank ?? 0)) : nil,
                            picture: .symbol(LookDiskGroups.symbol(group)), quietSize: false, opens: .group(group), reveal: nil,
                            mayCut: false)
             case .gap:

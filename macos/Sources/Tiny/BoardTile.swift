@@ -132,7 +132,7 @@ struct BoardTile: View {
 
     private var face: some View {
         Group {
-            if content.state == .neverScanned { door } else { reading }
+            if content.state == .neverScanned { door } else if let bar = content.diskBar { diskReading(bar) } else { reading }
         }
         .padding(.vertical, BoardLayout.tileInset * scale)
         .padding(.horizontal, BoardLayout.tileSideInset * scale)
@@ -197,6 +197,29 @@ struct BoardTile: View {
                         .padding(.bottom, lane && graphic.isDots ? BoardLayout.barLane * scale : 0)
                 }
             }
+        }
+    }
+
+    /// The Disk over its coloured bar (D323): the whole disk's size across from the label, the week's change across from the figure, then
+    /// the bar and the names of its largest parts. While a measurement runs its words take the names' place.
+    private func diskReading(_ bar: BoardDiskBar) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BoardLayout.gap * scale) {
+                contextRow
+                Spacer(minLength: 0)
+                if let caption = content.captionText {
+                    Text(caption).font(.scaled(.micro, by: scale)).foregroundStyle(quietInk).lineLimit(1).fixedSize()
+                }
+            }
+            HStack(alignment: .lastTextBaseline, spacing: BoardLayout.gap * scale) {
+                valueSlot
+                Spacer(minLength: 0)
+                if let change = bar.change {
+                    Text(change).font(.scaled(.micro, .value, by: scale)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
+                }
+            }
+            Spacer(minLength: 0)
+            BoardDiskBarView(bar: bar, ink: quietInk)
         }
     }
 
@@ -555,6 +578,52 @@ private struct BoardDotGrid: View {
         }
         .frame(width: CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
         .accessibilityHidden(true)
+    }
+}
+
+/// The Disk tile's bar (D323), the Disk sheet's own a size smaller, and the names of its largest parts: as many as fit on one line. A picture:
+/// the tile takes the click and says the names.
+private struct BoardDiskBarView: View {
+    let bar: BoardDiskBar
+    let ink: Color
+    @Environment(\.boardTileSize) private var size
+
+    var body: some View {
+        let scale = size.scale
+        VStack(alignment: .leading, spacing: BoardLayout.barGap * scale) {
+            LookStackedBar(segments: bar.parts.map { part in
+                LookStackedBar.Segment(name: part.name, value: "", share: part.share, color: BoardDiskSheetView.color(part.fill),
+                                       hatched: part.fill == .hatched)
+            }, gap: BoardLayout.sheetBarGap * scale)
+            .frame(height: BoardLayout.sheetBar * scale)
+            ZStack(alignment: .leading) {
+                // Its line stays without a name in it, so the figure does not move when a first measurement ends.
+                Text(verbatim: " ").font(.scaled(.micro, by: scale)).hidden()
+                if let words = bar.measuring {
+                    Text(words).font(.scaled(.micro, by: scale)).foregroundStyle(ink).numerals().lineLimit(1).fixedSize()
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
+                            names(bar.legend.prefix(last + 1), scale: scale)
+                        }
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func names(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
+        HStack(spacing: BoardLayout.gap * scale) {
+            ForEach(Array(parts)) { part in
+                HStack(spacing: Theme.Space.s1 * scale) {
+                    Circle().fill(BoardDiskSheetView.color(part.fill)).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
+                    Text(part.name).font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 

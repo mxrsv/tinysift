@@ -816,7 +816,7 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: listed.map(BoardDiskSheet.Installed.init))
+                                     installed: listed.map(BoardDiskSheet.Installed.init), coloured: DiskGrowthSwitch.isOn)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

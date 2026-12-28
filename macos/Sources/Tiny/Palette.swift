@@ -1110,6 +1110,15 @@ extension Theme.Look {
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
+        /// The groups in their own colours (D323): macOS's Storage colours where it shows the same group, the two system groups in grays.
+        /// Each reaches 3:1 on a tile and on the sheet.
+        static let diskApplications = Color(hex: 0xFF4245)
+        static let diskDocuments = Color(hex: 0xFF9330)
+        static let diskDeveloper = Color(hex: 0xFFD60A)
+        static let diskICloud = Color(hex: 0x40C8E0)
+        static let diskOtherUsers = Color(hex: 0xA78BFA)
+        static let diskMacOS = Color(hex: 0x8E8E93)
+        static let diskSystemData = Color(hex: 0xC7C7CC)
         /// `Not measured`'s stripes on the bar and its swatch.
         static let hatch = Color.white.opacity(0.30)
         /// What is free on a sheet's bar: 14% white on `sheet` (the tile's free dots take `tileTrack`).

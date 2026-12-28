@@ -333,8 +333,21 @@ struct BoardDiskSheetView: View {
     static func color(_ fill: BoardDiskSheet.Part.Fill) -> Color {
         switch fill {
         case .shade(let rank): Theme.Look.Board.diskShades[min(max(rank, 0), Theme.Look.Board.diskShades.count - 1)]
+        case .group(let group): color(group)
         case .hatched: Theme.Look.Board.hatch
         case .free: Theme.Look.Board.free
+        }
+    }
+
+    private static func color(_ group: FfiDiskGroup) -> Color {
+        switch group {
+        case .applications: Theme.Look.Board.diskApplications
+        case .documents: Theme.Look.Board.diskDocuments
+        case .developer: Theme.Look.Board.diskDeveloper
+        case .iCloudDrive: Theme.Look.Board.diskICloud
+        case .otherUsers: Theme.Look.Board.diskOtherUsers
+        case .macOs: Theme.Look.Board.diskMacOS
+        case .systemData: Theme.Look.Board.diskSystemData
         }
     }
 

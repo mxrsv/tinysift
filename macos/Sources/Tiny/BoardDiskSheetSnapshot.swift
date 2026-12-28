@@ -60,7 +60,7 @@ extension Main {
             capacity: BoardFixture.disk(freeGB: 69.5),
             record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held,
             cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now,
-            folder: folderInputs)
+            folder: folderInputs, coloured: DiskGrowthSwitch.isOn)
         if scene == .boardDiskApplications {
             // As many apps as the group holds: its six largest and the 84 smaller ones.
             let group = report?.groups.first { $0.group == .applications }

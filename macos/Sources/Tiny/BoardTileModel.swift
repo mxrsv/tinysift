@@ -109,6 +109,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the largest groups then
     /// the rest, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
     var segments: [Double]?
+    /// The Disk's coloured bar over its parts' names, in place of its dots (D323); the caption then stands across from the label.
+    var diskBar: BoardDiskBar?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
     /// every value, so the values do not move when a bar comes or goes (D231).
     var barLane = false
@@ -180,6 +182,7 @@ struct BoardTileContent: Equatable, Identifiable {
         // With a face of its own, Stop is the tile's named action instead.
         if clicksOnButton { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
+        if let diskBar { parts += diskBar.spoken }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if low { parts.append(BoardTileContent.warning) }
@@ -297,9 +300,9 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    /// `trash` is the Trash tile where the board has one.
+    /// `trash` is the Trash tile where the board has one, `diskBar` the Disk's bar where it takes the dots' place.
     init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
-         extras: [BoardTileContent] = [], measuring: BoardRun? = nil) {
+         extras: [BoardTileContent] = [], measuring: BoardRun? = nil, diskBar: BoardDiskBar? = nil) {
         self.extras = extras
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
@@ -312,7 +315,12 @@ struct BoardSystem: Equatable {
         // On the tabs' board only a strip that can show a bar keeps its lane (D311): without it the figure would jump when a measurement starts.
         disk.barLane = !extras.isEmpty
         // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
-        if let measuring, case .value = disk.state {
+        if var bar = diskBar, case .value = disk.state {
+            bar.measuring = measuring?.caption
+            disk.diskBar = bar
+            disk.graphic = nil
+            disk.lead = false
+        } else if let measuring, case .value = disk.state {
             disk.caption = measuring.caption
             disk.middleCaption = measuring.middle
             disk.shortCaption = measuring.short

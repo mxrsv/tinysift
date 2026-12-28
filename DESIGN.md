@@ -696,7 +696,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   `Board.tileTrack` (`#767678`, 3.2:1; the 14% and 10% whites read 1.6:1 and 1.4:1, owner, 2026-12-21; Stitch's `#2A2A2A` is
   invisible on the tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
   gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
-  3.4:1 on the sheet; inferred, agent, 2026-12-14), not the render's `#5B5B5B` (2.7:1); `Not measured` is hatched.
+  3.4:1 on the sheet; inferred, agent, 2026-12-14), not the render's `#5B5B5B` (2.7:1); `Not measured` is hatched. Behind `diskGrowth` the
+  groups take a colour each instead (`Board.diskApplications` to `Board.diskSystemData`, D323), all at 3:1 on a tile and on the sheet, and
+  the Disk tile's bar leaves its free part at the sheet's 14% white, which the figure over it says in words.
 - Sizes follow Visual axes rule 6: MB under 1 GB, one rounding rule per unit in a list (`ResourceFormat.fileBytes`). A partly selected
   figure says a shared unit once: `4.3 of 12.7 GB`, `640 MB of 3.2 GB` (`CleanFigure.part`; owner, 2026-12-24).
 - A sheet with nothing to list (never scanned, scanning, failed, empty) keeps its height and stands its message in the middle of the
