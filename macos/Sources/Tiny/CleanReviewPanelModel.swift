@@ -99,7 +99,7 @@ import TinyEngine
     let cardID: String
     let name: String
     let family: CleanCatalog.Screen
-    /// The card's figure: what a click on the card takes (FG4), build output outside git counted too (`cardClick`).
+    /// The card's figure: what a click on the card takes (FG4), what asks for a tick of its own counted too (`cardClick`).
     let figure: String
     /// `12 items`, `6 folders`: what the figure counts; nil when nothing is to say.
     let count: String?
@@ -108,7 +108,7 @@ import TinyEngine
     /// One category, one list: no section header (RP5).
     let showsSectionHeaders: Bool
     let trash: TrashContents?
-    /// The IDs the card's figure counts (`ownClean`). Its click takes the same, less build output outside git (`cardClick`).
+    /// The IDs the card's figure counts (`ownClean`). Its click takes the same, less what asks for a tick of its own (`cardClick`).
     let tickAll: Set<String>
     /// Every item the card holds.
     let members: Set<String>

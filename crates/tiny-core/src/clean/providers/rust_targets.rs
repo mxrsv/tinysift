@@ -104,7 +104,7 @@ impl CleanProvider for RustTargets {
         item: &CleanItem,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
-        if item.risk != RiskLevel::Safe {
+        if !item.offered_as_idle() {
             return Ok(());
         }
         self.safe

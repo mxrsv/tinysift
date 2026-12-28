@@ -85,7 +85,8 @@ their own. Clean's run reports already keep paths on this Mac
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
    `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. With build output in Smart Clean on
    ([spec](2026-12-24-smart-clean-build-output.md)), Recent Projects (`In use · not counted`) has the line too; Project Output has none,
-   since its pill says `Next build restores it`.
+   since its pill says `Next build restores it` or `Hard to get back`, and neither has Recent Projects when no build gives back any of it:
+   its folders say so.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
    items differ, it follows what the scan found: Xcode names build files, simulator systems and
    archives only where there are some. The sentences for simulator systems, for deleted simulators, for the rest of Xcode and for Python

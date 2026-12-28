@@ -24,6 +24,7 @@ enum SmartCleanBuildOutputCopy {
     static let inUse = "In use"
     static let mergedOrIdle = "Merged or idle"
     static let notInGit = "Not in git"
+    static let hardToGetBack = "Hard to get back"
     static let hideFolders = "Hide folders"
 
     static func showFolders(_ count: Int) -> String { "Show \(count) \(count == 1 ? "folder" : "folders")" }

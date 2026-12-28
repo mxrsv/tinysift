@@ -97,6 +97,17 @@ extension CleanState {
         careMarks(candidate).contains { $0 != .jobMayNeedIt }
     }
 
+    /// Nobody works on it, as far as core can tell, yet a scan leaves it to the person: its project is outside git (`isIdleUnproven`), or is
+    /// idle and only what makes the folder hard to get back keeps it from Safe (`idleProject`).
+    nonisolated static func isIdleUnticked(_ candidate: FfiCleanCandidate) -> Bool {
+        isIdleUnproven(candidate) || candidate.evidence.contains(.idleProject)
+    }
+
+    /// Ticked only by itself or on a line that names it, never with its whole group: a closed row does not say it holds one.
+    nonisolated static func asksForItsOwnTick(_ candidate: FfiCleanCandidate) -> Bool {
+        isIdleUnproven(candidate) || comesBackChanged(candidate)
+    }
+
     /// Apps and tools make the item again by themselves: rebuilt data or build output, never a model, an item no app claims, one that would
     /// not come back as it was, one someone must install again, nothing a scan leaves to a tick by category (`tickedAhead`, `ticksSafeItemsOnly`), and nothing
     /// without a Trash route while Settings moves rebuilt items there (`mode`), as `preselected`.
