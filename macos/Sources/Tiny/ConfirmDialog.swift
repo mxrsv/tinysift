@@ -37,6 +37,7 @@ struct ConfirmationCopy: Equatable {
         let name: String
         let caption: String
         let size: String?
+        /// Empty when TinySift cannot close it: the row has no button.
         let button: String
         /// The button's name for VoiceOver and its tooltip.
         let spoken: String
