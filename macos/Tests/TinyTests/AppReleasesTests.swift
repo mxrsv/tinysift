@@ -6,8 +6,6 @@ import TinyEngine
 /// over them. Files, network and updates are fakes: nothing is fetched or replaced.
 @MainActor enum AppReleasesTests {
     static func run() async throws {
-        defer { AnyAppUpdatesSwitch.override = nil }
-        AnyAppUpdatesSwitch.override = true
         try onlyPlainNumbersCompare()
         try aFeedGivesItsNewestReleaseForThisMac()
         try onlyAnHTTPSFeedIsRead()
@@ -22,8 +20,7 @@ import TinyEngine
         try await stopDuringHomebrewStartsNothingElse()
         try await aLateAnswerKeepsWhatIsTrueNow()
         try await aMacWithoutHomebrewStillUpdates()
-        try await withTheSwitchOffNothingIsAsked()
-        print("PASS: 15 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part said in the result, a late answer, no Homebrew, the switch off)")
+        print("PASS: 14 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part said in the result, a late answer, no Homebrew)")
     }
 
     // MARK: Sources
@@ -213,11 +210,14 @@ import TinyEngine
         try check(dead.offline && dead.incomplete && dead.releases.isEmpty && dead.unanswered.count == 5, "nobody answered")
         let part = await AppReleaseCheck.run(apps, with: Web(["fed.example": newer("11", "1.1"), "formulae.brew.sh": list]), country: "US", system: "15.1")
         try check(!part.offline && part.incomplete && part.unanswered == [xcode.path], "one source missing is not everything up to date")
-        let silent = await AppReleaseCheck.run([fed, plain("Claude", "com.example.claude")], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
-        try check(silent.incomplete && !silent.offline, "no feed answered")
         let other = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1", build: "1", feed: URL(string: "https://dead.example/b.xml"))
         let dying = await AppReleaseCheck.run([fed, other], with: Web(["fed.example": newer("11", "1.1")]), country: "US", system: "15.1")
         try check(!dying.incomplete && dying.unanswered == [other.path], "one dead feed does not fail every check")
+        let claude = plain("Claude", "com.example.claude")
+        let silent = await AppReleaseCheck.run([fed, other, claude], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(silent.incomplete && !silent.offline, "no feed answered")
+        let only = await AppReleaseCheck.run([other, claude], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(!only.incomplete && only.unanswered == [other.path], "nor when it is the only feed")
         let none = await AppReleaseCheck.run([], with: Web([:]), country: "US", system: "15.1")
         try check(!none.offline, "nothing to ask is not offline")
     }
@@ -416,14 +416,5 @@ import TinyEngine
         let retried = offline.checkIfNeeded(rig.sheet.uninstall.apps)
         try check(retried != nil, "and the next visit tries again")
         await retried?.value
-    }
-
-    private static func withTheSwitchOffNothingIsAsked() async throws {
-        AnyAppUpdatesSwitch.override = false
-        defer { AnyAppUpdatesSwitch.override = true }
-        let rig = await make()
-        defer { rig.cleanup() }
-        let asked = await rig.web.asked
-        try check(asked.isEmpty && rig.sheet.releases == nil && rig.sheet.newer.isEmpty && rig.sheet.updateCount == rig.sheet.updates.count, "Homebrew alone, as before")
     }
 }

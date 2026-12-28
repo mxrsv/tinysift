@@ -7,14 +7,6 @@ import FoundationXML
 // Read directly rather than through Sparkle's updater, which writes "last checked" into the other app's own settings and so would put off
 // that app's own check each time TinySift looks. Sparkle does every check again before it replaces an app (`SparkleAppUpdate`).
 
-/// Newer versions of apps from any source, not only Homebrew (D322): on in development and canary builds, where the Develop menu turns it
-/// off; off in a release until the owner turns it on.
-enum AnyAppUpdatesSwitch {
-    /// Checks set this; the app leaves it nil.
-    nonisolated(unsafe) static var override: Bool?
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.anyAppUpdates) }
-}
-
 /// A newer version of an installed app, and who can install it.
 struct AppRelease: Identifiable, Equatable, Sendable {
     enum Way: Equatable, Sendable {
@@ -360,7 +352,8 @@ enum AppReleaseCheck {
         var releases: [AppRelease] = []
         /// Nothing answered: the Mac is most likely offline.
         var offline = false
-        /// The App Store, Homebrew's list or every feed did not answer: the check is worth repeating soon. One dead feed is no reason to.
+        /// The App Store, Homebrew's list or every one of several feeds did not answer: the check is worth repeating soon. One
+        /// dead feed is no reason to.
         var incomplete = false
         /// Apps whose source did not answer: what was known of them still stands.
         var unanswered: Set<String> = []
@@ -380,7 +373,8 @@ enum AppReleaseCheck {
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
-        let incomplete = asked.contains { !$0.answered } || parts[0]?.unanswered.isEmpty == false
+        let feedsFailed = fed.count > 1 && parts[1]?.answered == false
+        let incomplete = offline || feedsFailed || [parts[0], parts[2]].contains { $0?.unanswered.isEmpty == false }
         return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
     }
 

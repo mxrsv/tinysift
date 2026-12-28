@@ -147,7 +147,7 @@ import TinyEngine
         try check(tiles.map(\.figure) == ["60 apps", "10 ready", "55 on"], "each figure with what it counts: \(tiles.map(\.figure))")
         try check(tiles.map(\.caption) == ["10 updates", nil, nil], "a caption only where it adds something: \(tiles.map(\.caption))")
         try check(apps(installed: .count(1), updates: 0, outdated: .count(0)).tiles.prefix(2).map(\.figure) == ["1 app", BoardApps.upToDate], "one app, up to date")
-        try check(apps(outdated: .noHomebrew).tiles[1].state == .notInstalled(BoardApps.noHomebrew), "no Homebrew is said")
+        try check(apps(outdated: .unchecked).tiles[1].state == .neverScanned, "not asked yet is not up to date")
         try check(apps(outdated: .failed).tiles[1].state == .unavailable, "a failed check has no figure")
         try check(apps().manage.map(\.target) == [.leftovers] && apps(leftovers: false).manage.isEmpty, "MANAGE goes with the Leftovers list")
     }

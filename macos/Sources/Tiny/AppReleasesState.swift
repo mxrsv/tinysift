@@ -87,7 +87,6 @@ final class AppReleasesState {
     /// The sheet opened on its list: checks unless a recent check still stands. An app updated or removed since leaves the list either way.
     @discardableResult
     func checkIfNeeded(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
-        guard AnyAppUpdatesSwitch.isOn else { return nil }
         if let checkedAt, !offline, now().timeIntervalSince(checkedAt) < (incomplete ? Self.retry : Self.fresh) {
             if !holds { prune(apps) }
             return nil
@@ -97,7 +96,7 @@ final class AppReleasesState {
 
     @discardableResult
     func check(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
-        guard AnyAppUpdatesSwitch.isOn, !checking, !holds else { return nil }
+        guard !checking, !holds else { return nil }
         checking = true
         let services = services
         let asked = apps.filter(Self.looksAfter).map { ($0.path, $0.name) }

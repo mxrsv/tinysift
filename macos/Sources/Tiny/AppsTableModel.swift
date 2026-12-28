@@ -18,7 +18,7 @@ struct AppsTableRow: Identifiable, Equatable {
     let running: Bool
     /// The app's Homebrew update, when it has one.
     let update: CaskUpdate?
-    /// Its newer version from anywhere else (`AnyAppUpdatesSwitch`).
+    /// Its newer version from anywhere else (D322).
     var release: AppRelease?
 
     var loading: Bool { size == nil }
@@ -65,7 +65,6 @@ enum AppsTableCopy {
     static let upToDate = "All apps are up to date"
     static let pickToUninstall = "Pick an app to uninstall it"
     static let busy = "Wait for the current action to finish"
-    static let homebrewMissing = "Homebrew isn’t installed, so TinySift can’t check for updates"
     static let checkFailed = "The update check failed"
     static let checking = "Checking for updates"
 
@@ -141,9 +140,8 @@ enum AppsTableModel {
 
     /// `Update All (N)…`: always in the toolbar ("Buttons stay put"); off with no update, Homebrew missing, a failed check, while an
     /// update runs, or while other work holds the gate.
-    static func updateAll(count: Int, homebrewMissing: Bool, checkFailed: Bool, checking: Bool, busy: Bool,
+    static func updateAll(count: Int, checkFailed: Bool, checking: Bool, busy: Bool,
                           wait: AppsTableWait?) -> AppsTableControl {
-        if homebrewMissing { return AppsTableControl(enabled: false, help: AppsTableCopy.homebrewMissing) }
         if checkFailed { return AppsTableControl(enabled: false, help: AppsTableCopy.checkFailed) }
         if count == 0 { return AppsTableControl(enabled: false, help: checking ? AppsTableCopy.checking : AppsTableCopy.upToDate) }
         if let wait { return AppsTableControl(enabled: false, help: wait.text, waits: true) }

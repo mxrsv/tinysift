@@ -11,14 +11,6 @@ enum NamedLeftoversSwitch {
     static var isOn: Bool { override ?? DevFlags.shared.isOn(.namedLeftovers) }
 }
 
-/// Whether an app Homebrew installed can be uninstalled here (D321): on in development and canary builds, where the Develop menu turns it
-/// off and on; off in a release until the owner says it is on.
-enum HomebrewUninstallSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.homebrewUninstall) }
-}
-
 /// The uninstall calls the Apps screen needs; `Engine` in the app, a fake in checks.
 protocol UninstallEngine: Sendable {
     func uninstallListApps() async throws -> [FfiInstalledApp]
@@ -42,15 +34,11 @@ extension UninstallEngine {
 }
 
 extension FfiInstalledApp {
-    /// The row as the switch has it: on, an app Homebrew installed is not refused by its name and carries its cask; off, it is refused as
-    /// before and nothing else knows of the cask.
-    var withHomebrewSwitch: FfiInstalledApp {
+    /// Core refuses a cask by its name, for `sift`. The app uninstalls casks (D321), so here only `homebrew` says what is one.
+    var withoutCaskRefusal: FfiInstalledApp {
+        guard LookAppSource.engine(blockedReason) == .homebrew else { return self }
         var row = self
-        if !HomebrewUninstallSwitch.isOn {
-            row.homebrew = nil
-        } else if LookAppSource.engine(blockedReason) == .homebrew {
-            row.blockedReason = nil
-        }
+        row.blockedReason = nil
         return row
     }
 }
@@ -226,7 +214,7 @@ final class UninstallState {
                 if !quiet { listing = .failed(UninstallCopy.listError(error)) }
                 return
             }
-            let names = named.map(\.app.withHomebrewSwitch)
+            let names = named.map(\.app.withoutCaskRefusal)
             let newKinds = Dictionary(named.map { ($0.app.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
             // Core releases the Apps slot after reading names. Reviews can use the new IDs while details arrive.
             listingInFlight = false
@@ -315,10 +303,10 @@ final class UninstallState {
         if !keepingMessage { setMessage(nil) }
         previewRequest = request
         previewLoading = true
-        let engine = engine, byName = NamedLeftoversSwitch.isOn, homebrew = HomebrewUninstallSwitch.isOn
+        let engine = engine, byName = NamedLeftoversSwitch.isOn
         return Task {
             do {
-                let result = try await engine.uninstallPreview(app.appId, byName: byName, homebrew: homebrew)
+                let result = try await engine.uninstallPreview(app.appId, byName: byName, homebrew: true)
                 guard previewRequest == request, phase == .reviewing else { return }
                 previewRequest = nil
                 previewLoading = false

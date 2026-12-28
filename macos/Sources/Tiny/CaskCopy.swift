@@ -217,9 +217,7 @@ enum CaskCopy {
 
     // MARK: No Homebrew
 
-    static let missingTitle = BoardApps.noHomebrew
     static let missingText = "TinySift installs and updates apps with Homebrew. It never installs Homebrew itself."
     static let checkAgain = "Check Again"
-    static let openBrewSite = "Open brew.sh"
     static let missingCaption = "Uninstall and Quit work without it."
 }

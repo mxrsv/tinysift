@@ -2,8 +2,9 @@
 import Foundation
 import TinyEngine
 
-/// Where an app came from, as far as the app can tell (NL-F42, DS80). Core says when an app is a Homebrew cask (its `homebrew`, or with
-/// `HomebrewUninstallSwitch` off its `blockedReason`) or part of macOS (`blockedReason`); an App Store app carries Apple's receipt in its bundle. Anything else is unknown, and the card shows no line.
+/// Where an app came from, as far as the app can tell (NL-F42, DS80). Core says when an app is a Homebrew cask (its `homebrew`, or
+/// by name its `blockedReason`) or part of macOS (`blockedReason`); an App Store app carries Apple's receipt in its bundle. Anything else is
+/// unknown, and the card shows no line.
 enum LookAppSource: Equatable, Sendable {
     case homebrew, macOS, appStore
 

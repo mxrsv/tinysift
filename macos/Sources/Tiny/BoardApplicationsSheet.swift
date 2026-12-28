@@ -97,8 +97,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored let uninstall: UninstallState
     @ObservationIgnored let cask: CaskState
     @ObservationIgnored let actions: ActionState
-    /// Newer versions from anywhere but Homebrew; nil where the sheet offers none.
-    @ObservationIgnored let otherReleases: AppReleasesState?
+    /// Newer versions from anywhere but Homebrew; nil in scenes and checks that ask nobody.
+    @ObservationIgnored let releases: AppReleasesState?
     /// Nil where the sheet has no Leftovers list.
     @ObservationIgnored let leftovers: LeftoversState?
     @ObservationIgnored private let measuring: @MainActor () -> Bool
@@ -123,7 +123,7 @@ final class BoardApplicationsSheet {
         self.cask = cask
         self.actions = actions
         self.leftovers = leftovers
-        otherReleases = releases
+        self.releases = releases
         self.measuring = measuring
         self.isLive = isLive
         self.resolveQuit = resolveQuit
@@ -193,8 +193,6 @@ final class BoardApplicationsSheet {
     var homebrewOn: Bool { cask.homebrew != .missing }
     var updates: [CaskUpdate] { homebrewOn ? cask.updates : [] }
     var sizing: Bool { uninstall.sizing != nil }
-    /// Updates from any source; nil with the switch off.
-    var releases: AppReleasesState? { AnyAppUpdatesSwitch.isOn ? otherReleases : nil }
     /// The newer versions of listed apps that Homebrew does not update.
     var newer: [AppRelease] {
         releases?.offered(in: uninstall.sizing ?? uninstall.apps) ?? []
@@ -248,14 +246,10 @@ final class BoardApplicationsSheet {
     var updateAllControl: AppsTableControl {
         let failed = if case .failed = cask.outdated { true } else { false }
         let checking = cask.outdated == .loading || cask.outdated == .idle
-        guard let releases else {
-            return AppsTableModel.updateAll(count: updates.count, homebrewMissing: !homebrewOn, checkFailed: failed, checking: checking,
-                                            busy: updateBusy, wait: wait)
-        }
+        let asking = releases.map { $0.checking || $0.checkedAt == nil } ?? false
         // Homebrew is one source of several: missing or failed, it only stands in the way when nothing else has an update.
-        return AppsTableModel.updateAll(count: updateCount, homebrewMissing: false, checkFailed: updateCount == 0 && (failed || releases.incomplete),
-                                        checking: homebrewOn && checking || releases.checking || releases.checkedAt == nil,
-                                        busy: updateBusy, wait: wait)
+        return AppsTableModel.updateAll(count: updateCount, checkFailed: updateCount == 0 && (failed || releases?.incomplete == true),
+                                        checking: homebrewOn && checking || asking, busy: updateBusy, wait: wait)
     }
 
     func rowUpdateControl(_ row: AppsTableRow, _ update: CaskUpdate) -> AppsTableControl {

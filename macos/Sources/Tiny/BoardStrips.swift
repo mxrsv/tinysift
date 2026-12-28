@@ -494,7 +494,7 @@ struct BoardApps: Equatable {
 
     /// Homebrew's outdated list, as the Updates tile says it.
     enum Updates: Equatable {
-        case reading, failed, noHomebrew, count(Int)
+        case reading, failed, unchecked, count(Int)
     }
 
     /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
@@ -556,14 +556,15 @@ struct BoardApps: Equatable {
         manage = tabs && leftovers ? [Self.leftoversTile] : []
     }
 
-    /// The updates Homebrew has ready, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
+    /// The updates ready from any source, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
     private static func updatesTile(_ outdated: Updates) -> BoardTileContent {
         var tile = BoardTileContent(id: "updates", label: "Updates", glyph: .symbol("arrow.down.circle"), width: .one, state: .warming,
                                     target: .screen(.apps))
         switch outdated {
         case .reading: break
         case .failed: tile.state = .unavailable
-        case .noHomebrew: tile.state = .notInstalled(noHomebrew)
+        // A door: the sources are asked when the sheet opens, never in the background.
+        case .unchecked: tile.state = .neverScanned
         case .count(0): tile.state = .value(upToDate)
         case .count(let count): tile.state = .value("\(count) \(BoardFigure.ready)")
         }
@@ -571,7 +572,6 @@ struct BoardApps: Equatable {
     }
 
     static let upToDate = "Up to date"
-    static let noHomebrew = "Homebrew isn’t on this Mac"
 
     /// A door: the sheet forgets its list when it closes, so there is never a figure to show.
     private static let leftoversTile: BoardTileContent = {

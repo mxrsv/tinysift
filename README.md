@@ -80,7 +80,10 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
   on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
   signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
-  Development builds never send either ([privacy](https://tinysift.app/privacy)). **Star**, in
+  Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
+  looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
+  from its developer, asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
+  from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 
