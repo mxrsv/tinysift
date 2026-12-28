@@ -43,6 +43,7 @@ import TinyEngine
         try check(options.last?.buildOutputSafeDays == 7, "the default is 7")
         var expected = CleanState.options
         expected.categories = []
+        expected.measureHeld = true
         try check(options.last == expected, "the other options are the ones the scan always had")
         var chosen = 14
         clean.buildOutputIdleDays = { chosen }
