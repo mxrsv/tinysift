@@ -226,7 +226,7 @@ private struct GuidedScanDemo: View {
         guard done < Self.places else {
             return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .value("8.7 GB found"),
                                     caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go, valueTone: .cleanable,
-                                    emphasis: .ready, shortCaption: BoardClean.reviewAndClean, segments: [0.47, 0.37, 0.16], barLane: true)
+                                    emphasis: .ready, shortCaption: BoardClean.reviewAndClean, tickedShare: 0.84, barLane: true)
         }
         let name = Self.names[min(done * Self.names.count / Self.places, Self.names.count - 1)]
         return BoardTileContent(id: "guide-demo", label: "Smart Clean", glyph: .broom, width: .two, state: .scanning,
@@ -427,7 +427,7 @@ private struct GuidedPicture: View {
                                                      state: .value("8.7 GB found"),
                                                      caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go,
                                                      valueTone: .cleanable, emphasis: .ready, shortCaption: BoardClean.reviewAndClean,
-                                                     segments: [0.4, 0.37, 0.23], barLane: true)
+                                                     tickedShare: 0.84, barLane: true)
     private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
                                                      width: .one, state: .value("2.1 GB"), caption: "over 100 MB")
     private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .one,
