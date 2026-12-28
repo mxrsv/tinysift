@@ -335,11 +335,12 @@ private struct BoardApplicationsRow: View {
                 }
             }
             .contentShape(Rectangle())
+            // Before the row's own action, or SwiftUI hands that action to `Update` too and VoiceOver's press never reaches the button.
+            .accessibilityElement(children: .contain)
             // A click or Return puts the focus on the row, which shows its actions; the row itself opens nothing.
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
                 focus.wrappedValue = id
             }
-            .accessibilityElement(children: .contain)
             .accessibilityLabel(spoken)
             .accessibilityActions { menuItems }
             actions
