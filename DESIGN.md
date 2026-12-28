@@ -874,6 +874,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
+  Behind `DiskToolsSwitch` (spec D300) a group's level has one line between the crumb and the list: what to do in `value`, a quiet
+  `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
+  on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
+  `board-disk-group`, `board-disk-macos`).
   Around the list (spec D254 to D257; scenes `board-review*`): the header's caption is the scan's age alone. Under it, with no
   card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
   right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
