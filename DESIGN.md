@@ -466,7 +466,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
   | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure; on the board, the Smart Clean sheet's found figure (spec D254, D298) and the Result sheet's lead | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; never on a board sheet (spec D298) | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;

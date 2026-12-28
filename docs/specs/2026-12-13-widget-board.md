@@ -1249,7 +1249,8 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   whose own line says it needs an administrator.
 - 2026-12-28: D298 built on `claude/project-thread-fkyfns`, with no switch: `BoardSheetRow.swift` (`BoardRows`, `boardRowFace`, `BoardRowSentence`) and
   the sheet sizes in `BoardLayout.swift`; `sheetRowGap` is gone. The `Everything` sheet, a group's line of tools (D300), the head after a clean (D302) and the line over a
-  kept list (D291) take the same sizes. Real window not checked.
+  kept list (D291) take the same sizes. Native checks: full CI run green
+  on `f89baaa`, before those views came in. Real window not checked.
 - 2026-12-26: D300 built on `claude/project-thread-wl80ai` behind `diskTools`: `BoardDiskSheet.ToolLine`, `AppState.boardUninstall`,
   `BoardApplicationsSheet.ask`. Written without a Swift toolchain, so not compiled there. Native checks: not run. Real window not checked.
 - 2026-12-26: D284 built on `claude/project-thread-wl80ai` behind `searchWords`: `SearchWords.swift`, `SearchGroup.installed` and `.settings`,
