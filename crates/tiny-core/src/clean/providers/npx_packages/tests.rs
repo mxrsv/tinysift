@@ -101,7 +101,9 @@ fn a_running_an_unknown_or_a_new_one_is_locked_and_refused() {
 fn only_real_folders_npx_named_are_offered() {
     let (home, folder) = home_with(HASH, 25);
     let root = folder.parent().unwrap();
-    for name in ["notes", "0A1B2C3D4E5F6789", "0a1b2c3d4e5f67890"] {
+    // The upper-case name differs from `HASH` in more than case: a Mac's disk
+    // takes names that differ only in case for one folder.
+    for name in ["notes", "0A1B2C3D4E5F6780", "0a1b2c3d4e5f67890"] {
         fs::create_dir_all(root.join(name)).unwrap();
         fs::write(root.join(name).join("file"), [1u8; 64]).unwrap();
     }
