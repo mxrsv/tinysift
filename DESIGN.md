@@ -930,7 +930,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
-  28 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
+  28 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line at the foot of the summary card under a hairline (spec D341; under the header where there is no card), its × only with no Undo; while a scan runs again
   (spec D291), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
@@ -1130,7 +1130,7 @@ A user should never have to watch an animation to understand what happened.
   changes while its tile is lit rolls (`numericText`); nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
   A clean that ends while its window is covered, another app is in front or Settings shows keeps the flight, and the Result sheet behind it, until the
   person is back. In development and canary builds a sheet a clean ends under fades out for the dots and comes back after them
-  ([D322](docs/specs/2026-12-13-widget-board.md)). Reduced motion and snapshot renders show the final figures alone. It is on for release by the owner's call on
+  ([D340](docs/specs/2026-12-13-widget-board.md)). Reduced motion and snapshot renders show the final figures alone. It is on for release by the owner's call on
   2026-12-27, from a still render; the review below is still owed.
 - **Safety pulse (landing).** The one motion outside the tokens below: in the Safety section a dot of light runs each
   lane's connector once, the first time the card scrolls into view.

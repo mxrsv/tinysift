@@ -9,7 +9,7 @@ import TinyEngine
 //   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`
 //   BoardFlight.dots(at:)           where every dot is, as shares of its two tiles
 //   AppState.boardRemoved(_:)       the runs' one way in: a flight over the open board, or a glow once the sheet over it closes
-//   AppState.boardSheetReturns()    the sheet that stepped aside for a flight is back in view (D322)
+//   AppState.boardSheetReturns()    the sheet that stepped aside for a flight is back in view (D340)
 //   AppState.boardReturned()        the person is back at the board: what ended while they were away plays now (D294)
 
 /// What a run that ended took, and the tile it was started from.
@@ -108,7 +108,7 @@ extension AppState {
 
     private var onlyASheetCovers: Bool { screen == .overview && guidedCard == nil && !statsSearchOpen && !boardEditor.editing }
 
-    /// The open sheet can step aside for a flight (D322): it alone covers the board, and nothing under way in it needs it in view.
+    /// The open sheet can step aside for a flight (D340): it alone covers the board, and nothing under way in it needs it in view.
     private var sheetMayStepAside: Bool {
         SheetStepsAsideSwitch.isOn && boardSheet != nil && onlyASheetCovers && permissions.sheet == nil && trash.press == .none
             && !boardCleanAsks.contains { $0.ask.isWaiting } && ConfirmDialog.isFree && !usesSheet()
@@ -118,7 +118,7 @@ extension AppState {
     private var atBoard: Bool { visible && isFront() && !settingsShowing && boardShowsClean }
 
     /// A run ended and its report is in (D277). In front of the board it flies once from its tile. An open sheet steps aside for the flight
-    /// (D322); one that has to stay in view keeps it from flying, and the tiles it filled light up when that sheet closes. A clean takes
+    /// (D340); one that has to stay in view keeps it from flying, and the tiles it filled light up when that sheet closes. A clean takes
     /// long enough to go and do something else: one that ends while the window is covered, another app is in front or Settings shows keeps
     /// its flight for when the person is back (`boardReturned`). Reduce Motion shows none.
     func boardRemoved(_ removal: BoardRemoval) {

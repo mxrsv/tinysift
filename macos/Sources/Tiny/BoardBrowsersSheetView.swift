@@ -155,15 +155,20 @@ struct BoardBrowsersSheetView: View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
-        if let freed { freed }
-        if let result { resultLine(result) }
+        // At the foot of the summary card (D341), which then stays in view too; under the header while the card is dimmed.
+        let results = freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+        let inCard = results != nil && !browsers.keepsList
+        if inCard { summary(sheet, results: results) } else { resultLines(result) }
         if let message = browsers.scanFailure {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
         let ids = page.profiles.map { Self.rowID($0.key) }
         BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath,
                       openRow: .some(browsers.detail.map(Self.rowID)),
-                      above: AnyView(VStack(alignment: .leading, spacing: 0) { aboveProfiles(page, sheet) })) {
+                      above: AnyView(VStack(alignment: .leading, spacing: 0) {
+                          aboveProfiles(page)
+                          if !inCard { summary(sheet, results: nil) }
+                      })) {
             ForEach(Array(page.groups.enumerated()), id: \.element.id) { index, group in
                 VStack(alignment: .leading, spacing: 0) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
@@ -178,8 +183,8 @@ struct BoardBrowsersSheetView: View {
                         nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
 
-    /// The private profiles, a line for each open browser, then the summary.
-    @ViewBuilder private func aboveProfiles(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
+    /// The private profiles, then a line for each open browser.
+    @ViewBuilder private func aboveProfiles(_ page: BrowsersPageModel) -> some View {
         // A profile macOS keeps private says so on its row; the way to allow it is also here, where it shows without opening a row.
         let locked = page.profiles.filter(\.locked).count
         if locked > 0 {
@@ -188,13 +193,22 @@ struct BoardBrowsersSheetView: View {
             }
         }
         ForEach(page.groups.filter(\.browser.isRunning)) { group in heldLine(group) }
-        BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
+    }
+
+    private func summary(_ sheet: BoardBrowsersSheet, results: AnyView?) -> some View {
+        BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken,
+                         results: results)
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)
     }
 
     /// No row of this sheet is a file Quick Look could show.
     private static func noPath(_: String) -> String? { nil }
+
+    @ViewBuilder private func resultLines(_ result: BoardBrowsersSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
 
     private func resultLine(_ result: BoardBrowsersSheet.Result) -> some View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in

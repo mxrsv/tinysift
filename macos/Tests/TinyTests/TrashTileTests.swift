@@ -403,7 +403,7 @@ import TinyEngine
         try check(state.boardGlow?.id == first, "once")
     }
 
-    /// D322: the sheet goes out of sight without closing, the dots leave once it has, and it is back when they have landed.
+    /// D340: the sheet goes out of sight without closing, the dots leave once it has, and it is back when they have landed.
     private static func theOpenSheetStepsAside() async throws {
         let (state, _, _, cleanup) = try await makeStepping()
         defer { cleanup() }

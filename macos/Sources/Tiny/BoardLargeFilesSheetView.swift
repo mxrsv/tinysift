@@ -88,14 +88,15 @@ struct BoardLargeFilesSheetView: View {
                 }
             }
             let result = BoardLargeFilesSheet.Result.of(files, finder: finder)
-            if let freed { freed }
-            if let result { resultLine(result) }
+            // At the foot of the summary card (D341), or under the header where the sheet shows no card, or a dimmed one.
+            let inCard = listed && !files.keepsList
+            if !inCard { resultLines(result) }
             if let rescan = files.rescan { BoardToolRescan(rescan: rescan) }
             if listed, !files.unreadableFolders.isEmpty { unreadNotice }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share,
-                                     spoken: sheet.spoken)
+                                     spoken: sheet.spoken, results: inCard ? cardResults(result) : nil)
                     BoardToolChips(chips: sheet.chips, select: selectKind, pinned: filterMenus(sheet))
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
@@ -161,6 +162,15 @@ struct BoardLargeFilesSheetView: View {
     }
 
     // MARK: Result line and notices
+
+    @ViewBuilder private func resultLines(_ result: BoardLargeFilesSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
+
+    private func cardResults(_ result: BoardLargeFilesSheet.Result?) -> AnyView? {
+        freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+    }
 
     private func resultLine(_ result: BoardLargeFilesSheet.Result) -> some View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
