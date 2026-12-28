@@ -59,7 +59,7 @@ enum SmartCleanRefreshTableLayout {
     static let itemsWidth: CGFloat = 64
     static let sizeWidth: CGFloat = 66
     static let chevronWidth: CGFloat = 22
-    /// How far a tick box takes clicks beyond its 15 pt square: the mock's 29 × 30 target.
+    /// How far a tick box takes clicks beyond its 14 pt square: a 28 pt target.
     static let tickReach: CGFloat = 7
     /// SC-U33: below this width the Items column hides, so names keep their width.
     static let narrowWidth: CGFloat = 480
@@ -86,7 +86,7 @@ struct SmartCleanRefreshTick: View {
     let action: () -> Void
 
     var body: some View {
-        LookTickBox(mark: check.tickMark)
+        LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick)
             .opacity(locked ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             .padding(SmartCleanRefreshTableLayout.tickReach)
             .contentShape(Rectangle())

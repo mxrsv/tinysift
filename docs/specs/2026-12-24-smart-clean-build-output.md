@@ -42,6 +42,8 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | D4 | Build output outside git is listed inside Project Output, unticked (owner, 2026-12-24, on the picture). | A `Not in git` line under `Merged or idle`. | AC6 |
 | D5 | Behind a switch, with a High review before anyone asks to merge (owner, 2026-12-24). | A new `DevFlag`; off, both screens read as today. | AC8 |
 | D6 | Build it now instead of after 0.17.0, then scan to see how much it finds (owner, 2026-12-25). Amends D1's timing only. | The code stays on its branch; the measurement only reads. | None: no behavior |
+| D7 | Turn it on for the next release, and name what is hard to get back in the confirmation, in orange (owner, 2026-12-27, the line on a picture). Ends D5. | The switch and the drawing it replaced are gone. | AC5, AC10 |
+| D8 | Tick an idle virtualenv ahead like the rest, though only the person makes one again and a package installed beside the list is lost (owner, 2026-12-27, told both). | The rule below; the confirmation names virtualenvs and the commands. | AC1, AC10 |
 
 ## Inferred, not decided
 
@@ -56,19 +58,20 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 | A submodule is in use while a process works in the checkout around it. An edit in a submodule, or in another repository or its worktree inside a project, counts as work in that project. | Review, 2026-12-25 |
 | When the running processes cannot be listed, every project is in use. | Agent's choice: when in doubt, not ticked |
 | A rescan ticks every Safe folder, unlike other groups, because time alone makes them so; a tick the person cleared stays cleared, also after the folder was in use for a while. A folder a run skipped is not one the person cleared. | Review, 2026-12-25 |
-| No confirmation that takes a virtualenv says that apps and tools make its items again. | Review, 2026-12-25 |
+| No confirmation that takes a virtualenv says that apps and tools make its items again; Smart Clean's gives the commands for one with a package list; one without is in the orange line. | Review, 2026-12-25; the words follow D2 of [default ticks](2026-12-20-smart-clean-default-ticks.md) |
 | The squash test is a function of its own and never feeds `WorktreeStatus::Merged`, which ticks a whole worktree for the Trash: there a wrong answer loses a worktree, here it costs a rebuild. | Agent's choice |
 | The squash test only reads: no `git commit-tree` and no `git merge-tree --write-tree`, which write objects into the repository, and only the inspect-only options of [`project_activity.rs`](../../crates/tiny-core/src/clean/providers/project_activity.rs). | Follows the existing rule for git calls |
 | Settings › Clean's `Build output is idle after` (7, 14 or 30 days) keeps deciding main checkouts. The 4 hours and the 1 day are fixed. | Agent's choice: no new setting |
-| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git. The new rule must agree as well, so it is in use while a process works in its project or another checkout runs on it. | Agent's choice |
+| A virtualenv keeps today's rule even in a worktree, since a build does not bring it back: idle for the chosen days with a clean work tree, never ticked outside git. The new rule must agree as well, so it is in use while a process works in its project or another checkout runs on it. | Agent's choice; ticking it at all is D8 |
 | A folder's Smart Clean, which already has both groups, follows the same rule. | One rule in core |
-| Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`). | The approved picture; existing copy |
+| Project Output's caption is `Next build restores it`. The confirmation keeps naming the projects a hand-ticked Recent Projects takes (`rebuildNote`), but one that also loses a virtualenv or a folder no build gives back as it was. A group with nothing but such folders reads `Hard to get back`, one with nothing but virtualenvs besides reads `Review first`, and the last scan's row says the same after a relaunch. | The approved picture; existing copy. The exceptions: review, 2026-12-26 and 2026-12-27 |
 | A project ticked by hand in Recent Projects adds to both the found and the selected figure, so selected is never above found. | Agent's choice |
 | Select all leaves Recent Projects out; clearing it clears a hand tick there too. | Agent's choice: "not counted" would otherwise turn into 20 GB with one click |
-| Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name |
+| Project Output's own box and Select all leave `Not in git` out: only its line's tick, or a folder's own, takes it. Select all counts as on without it and keeps a tick made there. Where the group holds nothing else, its box opens and closes the row until something in it is ticked, then clears it. The figure still counts it, as in the approved picture. | Agent's choice, 2026-12-25: a closed row must not tick what it does not name; agreed by the owner, 2026-12-26 |
+| What no build gives back as it was (`HardToRestore`, `EditedInside`) follows the same rule. In an idle project or outside git it is Project Output's third line, `Hard to get back`, and counts as found; in a project in use it stays in Recent Projects, whose click leaves it out. Each folder says why, in the Projects sheet's words. | The line: owner, 2026-12-26, on the picture. The rest: agent's choice |
 | A `__pycache__` follows the new rule, since Python writes it again by itself; only virtualenvs keep the old one. | Agent's choice |
 | Once a work tree's `HEAD`, index or last commit is recent enough to keep it in use, the scan asks git nothing more about it: the answer cannot change, and git is the slow part. | Agent's choice: scan time |
-| Project Output's open row lists `Merged or idle` and `Not in git`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |
+| Project Output's open row lists `Merged or idle`, `Not in git` and `Hard to get back`, then `Show N folders`; the row keeps its folder icon, since the picture's hammer is Xcode's. | Agent's choice |
 
 ## Behavior and error cases
 
@@ -79,6 +82,8 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | The project | Risk | Where it shows |
   | --- | --- | --- |
   | A process works in it, or git or a time could not be read | Review | Recent Projects |
+  | In git, and a background job may need the folder | Review | Recent Projects |
+  | Outside git or idle by one of the next lines, and no build gives the folder back as it was | Review | Project Output, `Hard to get back` |
   | Outside git | Review | Project Output, `Not in git` |
   | Linked worktree, merged, last activity over 4 hours ago | Safe | Project Output, `Merged or idle` |
   | Linked worktree, last activity over 1 day ago | Safe | Project Output, `Merged or idle` |
@@ -86,7 +91,8 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | Anything else | Review | Recent Projects |
 
 - Never offered, as today: a folder holding a file git tracks, or a program keypair.
-- Right before each item goes, `recheck_idle` judges the project again by the same rule, the working processes included. One that is in
+- Right before each item listed as idle goes, `recheck_idle` judges the project again by the same rule, the working processes included. What
+  the person ticked under `Not in git` or in Recent Projects goes as ticked, but a virtualenv not when a process started working beside it since. One that is in
   use again is skipped with "its project was used since the scan" and shows under Stayed.
 - Cancel and recovery: as every Smart Clean. A stopped run keeps what went before the stop.
 - States:
@@ -96,7 +102,6 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
   | No build output | Project Output is in the names grid; Recent Projects is not drawn. |
   | Only build output in use | Project Output is in the names grid; Recent Projects is the last row. The found figure does not count it. |
   | git is missing | Nothing inside a git work tree is offered, with git's reason, as today. |
-  | The switch is off | The groups, the figures and the tick rule are today's. |
 
 - Projects keeps its tile, its sheet and its figure. Once either screen's Clean took a folder, the other stops offering it without a new
   scan, so no cleanup is offered twice; that was the reason for the 2026-12-06 split.
@@ -110,12 +115,14 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 3. A core test compares the repository's object count, refs and index before and after the scan: git wrote nothing.
 4. Core and FFI tests: a project used between scan and run, by a file edit or by a process starting in it, is skipped with its reason and
    its folder is still there.
-5. Swift checks: the whole home's scan names the four categories with the switch on and none of them with it off; `xcode-derived` stays out in both.
+5. Swift checks: the whole home's scan names the four categories; `xcode-derived` stays out.
 6. Swift checks: the start selection is exactly the Safe items; the found figure leaves Recent Projects out until a project there is
    ticked; the group is last whatever its size.
 7. Swift checks: a folder one screen's Clean took is gone from the other's list and figure.
-8. Scene renders of the sheet with the switch on and off, then a real-window screenshot once the owner allows the launch.
+8. Scene renders of the sheet, then a real-window screenshot once the owner allows the launch.
 9. The checks that `AGENTS.md` lists for `crates/**` and `macos/**` pass. Native checks run in CI when the owner asks.
+10. Swift checks: the confirmation names the size and the projects of what is hard to get back, largest first, two of one name by the folder each is in, a virtualenv with no package list by itself and that folder, and nothing when none is taken; it gives the commands for a virtualenv with a package list; every
+    dialog built on it keeps the line.
 
 ## Constraints
 
@@ -137,7 +144,7 @@ opening the Projects sheet and without a rebuild in the work they are doing. Tod
 - Measured on the owner's Mac (2026-12-25, read-only, at `ff55519`, two runs each way): Smart Clean ticks 10.9 GB with build output and
   4.7 GB without. Of the 6.2 GB between them 4.4 GB is in idle worktrees and 1.8 GB in merged ones; 14.8 GB more is in use and 0.7 GB
   outside git. A scan takes 29 s instead of 16 s, `node_modules` alone 11 s of it. Before the squash test above nothing was ticked.
-- Done on `claude/project-thread-t9hrux`, not merged: steps 1 to 4, off in a release (`DevFlag.smartCleanBuildOutput`).
-- The High review took four rounds, the last on the owner's word; pull request 276 records them and what is left for later.
-- Next: the native checks when the owner asks for a run (AC5 to AC8), then the running app.
-- Blockers: none. The owner approved the picture on 2026-12-24.
+- Done: steps 1 to 4 (pull request 276, with four rounds of High review), `Not in git` and `Hard to get back` on a tick of their own (304,
+  325), and the cut-over: on in every build, no switch.
+- Next: the running app on the owner's Mac (AC8), and the post-ship check above.
+- Blockers: none.

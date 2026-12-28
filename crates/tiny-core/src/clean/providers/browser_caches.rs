@@ -7,10 +7,10 @@ use crate::browsers::{discover, Browser, BrowserFamily, BrowserKind, BrowserProf
 use crate::error::Result;
 
 use super::browser_offline_data::CACHE_STORAGE;
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 
 const ID: &str = "browser-caches";
 const LABEL: &str = "Browser caches";
@@ -401,9 +401,6 @@ impl CleanProvider for BrowserCaches {
             Some(h) => self.discover_in(ctx, &h),
             None => Vec::new(),
         })
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

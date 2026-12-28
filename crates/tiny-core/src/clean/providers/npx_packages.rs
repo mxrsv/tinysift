@@ -14,14 +14,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::ai_models::trash_instead_of_delete;
 use super::dev_caches::tool_path;
-use super::{execute_per_item, home, CleanProvider};
+use super::{home, CleanProvider};
 use crate::clean::fs_safe::{dir_size_newest_checked, is_dir_safe, list_children};
 use crate::clean::open_files::OpenFiles;
 use crate::clean::process::command_line_running;
 use crate::clean::scan_context::{LockReason, ScanContext};
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::error::Result;
 use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
@@ -209,9 +208,6 @@ impl CleanProvider for NpxPackages {
             Some(LockReason::UsedRecently) => Err("it changed in the last 24 hours".into()),
             Some(reason) => Err(format!("{reason:?}")),
         }
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, trash_instead_of_delete(action), ID)
     }
 }
 

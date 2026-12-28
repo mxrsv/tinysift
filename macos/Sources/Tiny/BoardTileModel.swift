@@ -54,12 +54,14 @@ struct BoardTileContent: Equatable, Identifiable {
         case stop
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
+        /// A reading's last hour as a small line (Network).
+        case line(LookLine)
 
         /// A dot grid, whose last row stands on the caption's baseline.
         var isDots: Bool {
             switch self {
             case .dots, .halfDots: true
-            case .go, .stop, .bar: false
+            case .go, .stop, .bar, .line: false
             }
         }
     }
@@ -128,6 +130,9 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
+
+    /// Smart Clean's arrow or Stop, which its bar ends before.
+    var hasRoundButton: Bool { graphic == .go || graphic == .stop }
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -211,6 +216,13 @@ extension BoardTileContent.State {
 /// ` GB free`): the words and the unit draw at the figure's unit step, so only the number is large.
 enum BoardFigure {
     static let units = ["KB", "MB", "GB", "TB"]
+    /// A speed's, in bits.
+    private static let rates = ["bps", "Kbps", "Mbps", "Gbps"]
+    /// What a count counts, beside its number (D311): `60 apps`, `10 ready`, `55 on`, `6 open`.
+    static let ready = "ready"
+    static let on = "on"
+    static let open = "open"
+    private static let counted: Set<String> = ["app", "apps", ready, on, open]
     /// The steps a value tries, largest first, until one fits its tile: the board's figure (D41), then two smaller text steps.
     static let steps: [TypeScale.Step] = [.figure, .title, .subfigure]
     /// The lead tile's first try (D258), above `steps`.
@@ -224,13 +236,13 @@ enum BoardFigure {
     /// The words a figure may lead with: a ceiling's and an estimate's (`CleanSizeMark.lead`), and the 1x estimate mark.
     private static let leads = [CleanSizeMark.upTo.lead + " ", CleanSizeMark.both.lead + " ", estimateMark]
 
-    /// Splits off the leading words and at the space before a size unit; nil for a figure with no size unit (`36%`, `142`).
+    /// Splits off the leading words and at the space before a unit; nil for a figure with none (`36%`, `142`).
     static func split(_ figure: String) -> (lead: String, number: String, unit: String)? {
         let lead = leads.first { figure.hasPrefix($0) } ?? ""
         let measure = figure.dropFirst(lead.count)
         guard let space = measure.firstIndex(where: \.isWhitespace) else { return nil }
         let rest = measure[measure.index(after: space)...]
-        guard units.contains(where: { rest.hasPrefix($0) }) else { return nil }
+        guard (units + rates).contains(where: { rest.hasPrefix($0) }) || counted.contains(String(rest)) else { return nil }
         return (lead, String(measure[..<space]), String(measure[space...]))
     }
 
@@ -276,7 +288,9 @@ struct BoardSystem: Equatable {
     private(set) var trash: BoardTileContent?
 
     /// The SYSTEM strip's.
-    var tiles: [BoardTileContent] { [cpu, memory] }
+    var tiles: [BoardTileContent] { [cpu, memory] + extras }
+    /// Battery and Heat on the Monitor tab (D312); empty elsewhere.
+    private let extras: [BoardTileContent]
     /// The STORAGE strip's.
     var storage: [BoardTileContent] { [disk] + [trash].compactMap { $0 } }
 
@@ -286,7 +300,9 @@ struct BoardSystem: Equatable {
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
     /// `trash` is the Trash tile where the board has one.
-    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil) {
+    init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
+         extras: [BoardTileContent] = [], measuring: BoardRun? = nil) {
+        self.extras = extras
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
         memory = Self.memory(usage, missing: missing)
@@ -295,7 +311,18 @@ struct BoardSystem: Equatable {
         cpu.target = .popover(.cpu)
         memory.target = .popover(.memory)
         disk.target = .diskSheet
+        // On the tabs' board only a strip that can show a bar keeps its lane (D311): without it the figure would jump when a measurement starts.
+        disk.barLane = !extras.isEmpty
+        // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
+        if let measuring, case .value = disk.state {
+            disk.caption = measuring.caption
+            disk.middleCaption = measuring.middle
+            disk.shortCaption = measuring.short
+            disk.progress = measuring.share
+        }
         self.trash = trash
+        // A Mac with no battery: CPU takes its room, so the strip is as wide as the others.
+        if !extras.isEmpty, !extras.contains(where: { $0.id == BoardMonitor.batteryID }) { cpu.width = .two }
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

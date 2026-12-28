@@ -359,7 +359,7 @@ mod checked {
             ],
             cancelled: false,
         };
-        let report = legacy_report(checked);
+        let report = legacy_report(checked, &[]);
         assert_eq!(report.groups.len(), 1);
         assert_eq!(report.groups[0].id, "found");
         assert_eq!(report.groups[0].total_size, 7);
@@ -367,6 +367,24 @@ mod checked {
             report.skipped_running,
             vec![("running".to_string(), "Mail".to_string())]
         );
+    }
+
+    /// `sift clean` compares each path with this right before it goes.
+    #[test]
+    fn the_cli_report_keeps_what_the_scan_saw_of_each_path() {
+        let root = fixture_root("seen");
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Fixture::new("logs", &root))];
+        let probe = MockChecker::none();
+        let ctx = ScanContext::new(None, &probe);
+        let checked = discover_checked(&providers, &ctx, None);
+        let report = legacy_report(checked, &providers);
+        let group = &report.groups[0];
+        assert!(!group.items.is_empty());
+        for item in &group.items {
+            let now = PathFingerprint::of(&std::fs::symlink_metadata(&item.path).unwrap());
+            assert_eq!(group.seen.fingerprints.get(&item.path), Some(&now));
+        }
+        assert_eq!(group.seen.roots, [root]);
     }
 
     #[test]

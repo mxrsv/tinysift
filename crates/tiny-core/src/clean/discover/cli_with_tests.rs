@@ -13,6 +13,9 @@ struct Listed {
     id: &'static str,
     sizes: &'static [u64],
     fail: bool,
+    from_tool: bool,
+    /// Removed by path, not by the category's own tool.
+    by_path: bool,
 }
 
 impl CleanProvider for Listed {
@@ -27,6 +30,12 @@ impl CleanProvider for Listed {
     }
     fn inclusion_reason(&self) -> String {
         "fixture".into()
+    }
+    fn roots_from_tool_output(&self) -> bool {
+        self.from_tool
+    }
+    fn desktop_trash_paths(&self) -> bool {
+        self.by_path
     }
     fn discover(&self, _ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         if self.fail {
@@ -57,16 +66,22 @@ fn providers(fail_second: bool) -> Vec<Box<dyn CleanProvider>> {
             id: "first",
             sizes: &[5, 7],
             fail: false,
+            from_tool: false,
+            by_path: false,
         }),
         Box::new(Listed {
             id: "second",
             sizes: &[11],
             fail: fail_second,
+            from_tool: false,
+            by_path: false,
         }),
         Box::new(Listed {
             id: "third",
             sizes: &[13],
             fail: false,
+            from_tool: false,
+            by_path: false,
         }),
     ]
 }
@@ -168,6 +183,28 @@ fn a_cancelled_discovery_lists_what_was_read_and_counts_as_failed() {
     );
     assert!(found.failed);
     assert!(found.report.groups.is_empty());
+}
+
+/// The executor refuses it, so no plan or total may count it.
+#[test]
+fn a_tool_cache_outside_the_home_folder_is_not_offered() {
+    let cache = |id, by_path| {
+        Box::new(Listed {
+            id,
+            sizes: &[5],
+            fail: false,
+            from_tool: true,
+            by_path,
+        })
+    };
+    // uv empties its own cache wherever it lies.
+    let tools: Vec<Box<dyn CleanProvider>> = vec![cache("npm", true), cache("uv", false)];
+    let probe = MockChecker::none();
+    let found = cli_discovery_of(&tools, &opts(), &probe, None, None);
+    let ids: Vec<&str> = found.report.groups.iter().map(|g| g.id.as_str()).collect();
+    assert_eq!(ids, ["uv"]);
+    assert_eq!(found.diagnostics, ["npm: 1 paths refused by safety checks"]);
+    assert!(!found.failed);
 }
 
 #[test]

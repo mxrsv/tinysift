@@ -76,7 +76,7 @@ fn always_root(directives: &serde_json::Map<String, Value>) -> bool {
 
 /// A `sudo: true` anywhere inside `value`, or a step that deletes a keychain
 /// certificate (which Homebrew runs as root).
-fn says_sudo(value: &Value) -> bool {
+pub(super) fn says_sudo(value: &Value) -> bool {
     match value {
         Value::Object(map) => map.iter().any(|(key, value)| {
             matches!((key.as_str(), value), ("sudo", Value::Bool(true)))

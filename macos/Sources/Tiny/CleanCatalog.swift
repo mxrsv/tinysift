@@ -45,9 +45,26 @@ enum CleanCatalog {
 
     /// The cards of each screen, in the order shown before a scan (after a scan they sort by size).
     static var cards: [Screen: [Card]] {
-        if FoundMoreSwitch.isOn { return SandboxAndWebCachesSwitch.isOn ? everythingWithSandbox : everything }
-        return SandboxAndWebCachesSwitch.isOn ? withSandboxAndWebCaches : releasedCards
+        let sandbox = SandboxAndWebCachesSwitch.isOn
+        return FoundMoreSwitch.isOn ? (sandbox ? everythingWithSandbox : everything) : (sandbox ? withSandboxAndWebCaches : releasedCards)
     }
+
+    /// `releasedCards` with what `SandboxAndWebCachesSwitch` adds. The cut-over moves these into that table.
+    static let withSandboxAndWebCaches: [Screen: [Card]] = {
+        var cards = releasedCards
+        cards[.cachesLogs] = (cards[.cachesLogs] ?? []).flatMap { old -> [Card] in
+            guard old.id == "user-caches" else { return [old] }
+            return [card(old.id, old.title, old.pill, old.tone, old.caption, old.categoryIDs + ["sandbox-caches"]),
+                    // No single app owns a shared folder, so none can be asked to quit: never ticked ahead.
+                    card("group-caches", "Shared App Caches", "Review first", .warn, "Caches that several apps of one developer share")]
+        }
+        cards[.filesTrash] = (cards[.filesTrash] ?? []).flatMap { old -> [Card] in
+            guard old.id == "browser-offline-data" else { return [old] }
+            // As a site's offline copy: it can hold what the person saved to read offline.
+            return [old, card("app-offline-data", "Offline App Data", "Your files", .warn, "Copies apps keep to work offline · moves to the Trash")]
+        }
+        return cards
+    }()
 
     private static let everything = withFoundMore(releasedCards)
     private static let everythingWithSandbox = withFoundMore(withSandboxAndWebCaches)
@@ -81,23 +98,6 @@ enum CleanCatalog {
              caption: "TinySift can’t tell which app they belong to", categoryIDs: apps.categoryIDs, isGroup: true)
     }
 
-    /// `releasedCards` with what `SandboxAndWebCachesSwitch` adds. The cut-over moves these into that table.
-    static let withSandboxAndWebCaches: [Screen: [Card]] = {
-        var cards = releasedCards
-        cards[.cachesLogs] = (cards[.cachesLogs] ?? []).flatMap { old -> [Card] in
-            guard old.id == "user-caches" else { return [old] }
-            return [card(old.id, old.title, old.pill, old.tone, old.caption, old.categoryIDs + ["sandbox-caches"]),
-                    // No single app owns a shared folder, so none can be asked to quit: never ticked ahead.
-                    card("group-caches", "Shared App Caches", "Review first", .warn, "Caches that several apps of one developer share")]
-        }
-        cards[.filesTrash] = (cards[.filesTrash] ?? []).flatMap { old -> [Card] in
-            guard old.id == "browser-offline-data" else { return [old] }
-            // As a site's offline copy: it can hold what the person saved to read offline.
-            return [old, card("app-offline-data", "Offline App Data", "Your files", .warn, "Copies apps keep to work offline · moves to the Trash")]
-        }
-        return cards
-    }()
-
     /// What a release offers; `scripts/export-site-metadata.mjs` reads this table.
     static let releasedCards: [Screen: [Card]] = [
         .cachesLogs: [
@@ -112,12 +112,12 @@ enum CleanCatalog {
             card("adv", "Gatekeeper History", "Review first", .warn, "macOS asks again before opening approved downloads", ["quarantine"]),
         ],
         .developer: [
-            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, Yarn, uv, Bun, pip, Go, Gradle & Maven, conda and more",
+            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, uv, pip, Go, Maven and more",
                  ["cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
-            card("out", "Project build files", "Review first", .warn, "node_modules, Rust target, build folders, Python environments",
+            card("out", "Project build files", "Next build restores it", .ok, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
-            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support, documentation, simulators",
+            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support and more",
                  ["xcode-derived", "xcode-archives", "xcode-devicesupport", "xcode-caches", "ios-simulators", "simulator-devices", "system-simulator-caches",
                   "simulator-runtimes", "simulator-runtime-images"]),
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),
@@ -142,7 +142,7 @@ enum CleanCatalog {
             // one of your files, never `Browser Caches` and never ticked ahead.
             card("browser-offline-data", "Offline Site Data", "Your files", .warn, "Copies sites keep to work offline · moves to the Trash"),
             // CE-A5, I1: a conversation is the only copy, so it is one of your files, never ticked ahead and always moved to the Trash.
-            card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Claude Code and Codex sessions idle for 14+ days · moves to the Trash"),
+            card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Sessions idle for 14+ days · moves to the Trash"),
             // CE-A8: large downloads Finder and the App Store fetch again; only Finder's updates are ticked ahead (D2).
             card("installers", "Updates & Installers", "Downloads again", .warn, "iPhone and iPad updates, macOS installers", ["device-updates", "macos-installers"]),
             card("trash", "Trash", "Can’t undo", .danger, "Emptying it deletes for good"),

@@ -24,6 +24,8 @@ struct CleanLastScan: Codable, Equatable, Sendable {
         let ticked: UInt64
         /// The found figure's bound; nil reads exact.
         var foundMark: CleanSizeMark? = nil
+        /// Set when no build restores what Project Output held.
+        var noBuild: NoBuildRestores? = nil
     }
 
     /// The kept cards while the result is fresh, nil when it is stale or was kept before cards were (Overview then draws as never scanned).
@@ -120,7 +122,7 @@ extension CleanState {
             // A group that counts only once ticked is kept for what `ticked` takes of it, which may not be the selection its card was drawn with.
             let (found, mark) = card.isInUse || card.countsOnlyTicks ? (tickedBytes, tickedMark) : (card.availableBytes, card.available.mark)
             guard found > 0 else { return nil }
-            return CleanLastScan.Card(id: card.id, found: found, ticked: tickedBytes, foundMark: mark == .exact ? nil : mark)
+            return CleanLastScan.Card(id: card.id, found: found, ticked: tickedBytes, foundMark: mark == .exact ? nil : mark, noBuild: card.noBuild)
         }
         let held = FoundMore.heldBytes(in: self)
         return CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: finishedAt,

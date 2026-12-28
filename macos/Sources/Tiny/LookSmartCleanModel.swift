@@ -54,7 +54,7 @@ enum SmartCleanUnread {
             guard !unread.isDisjoint(with: entry.card.categoryIDs), seen.insert(entry.card.id).inserted else { return nil }
             // Project Output, or App Caches, reads the same categories and says it for both.
             if entry.part == .unclaimed { return nil }
-            if entry.part == .recent, SmartCleanBuildOutputSwitch.isOn { return nil }
+            if entry.part == .recent { return nil }
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
         }
         let rank = Dictionary(rowOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })

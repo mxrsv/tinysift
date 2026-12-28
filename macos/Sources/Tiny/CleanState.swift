@@ -274,9 +274,8 @@ final class CleanState {
     /// A page's own state (Projects, Browsers), not Smart Clean's whole home or folder.
     @ObservationIgnored private let isPage: Bool
 
-    /// Smart Clean's cards for this state. The Projects page lists the whole home's build output (`ProjectsPageSwitch`), so only the
-    /// whole home's state drops those cards, until `SmartCleanBuildOutputSwitch` brings them back; a folder's state keeps them, since build
-    /// output is what a folder scan looks for.
+    /// Smart Clean's cards for this state. The Projects page lists the whole home's DerivedData (`ProjectsPageSwitch`), so only
+    /// the whole home's state leaves it out; a folder's state keeps it, since build output is what a folder scan looks for.
     var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
     /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
     var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
@@ -533,7 +532,7 @@ final class CleanState {
         options.usedSimulatorRuntimes = showsEverything
         options.npxPackages = showsEverything
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
-        options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
+        options.quietWorktrees = !isPage
         return Task { [options] in
             do {
                 let found = try await engine.cleanDiscover(options, token: token, progress: relay)
@@ -644,7 +643,7 @@ final class CleanState {
     /// Any selected item clears the category. Otherwise a safe category adds only what a scan would tick for it (plus the
     /// Safe items of Your files, which a scan leaves to you) and that carry no unticked review item; a review category
     /// adds every item that does not look private. Build output is a Review category whose idle projects are Safe items;
-    /// a scan ticks its active projects too (owner, 2026-12-02).
+    /// a click ticks its active projects too.
     /// Private-looking items are only ever ticked one by one, so a category with some
     /// of them tops out at `.mixed`.
     /// An item a saved rule holds is never added, and a rule removed meanwhile only frees it for this click. An item a run
@@ -665,7 +664,7 @@ final class CleanState {
         notePersonTicks(from: before, to: selection)
         touchedAt = now()
         let changed = before.symmetricDifference(selection)
-        let folders = categories.filter { SmartCleanBuildOutputSwitch.covers($0.id) }.flatMap(\.candidates)
+        let folders = categories.filter { SmartCleanBuildOutput.covers($0.id) }.flatMap(\.candidates)
         for folder in folders where folder.risk == .safe && changed.contains(folder.id) {
             if selection.contains(folder.id) { clearedBuildOutput.remove(folder.path) } else { clearedBuildOutput.insert(folder.path) }
         }
@@ -826,16 +825,26 @@ final class CleanState {
         }
         pendingConfirmation = preview.previewId
         return CleanCopy.confirmation(preview, emptiesTrash: previewEmptiesTrash, split: selectionSplit,
-                                      rebuildsAll: previewRebuildsAll,
-                                      byHand: CleanCopy.installedAgain(previewCategoryIDs, stopsSimulators: previewStopsSimulators),
-                                      models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }))
+                                      rebuildsAll: previewRebuildsAll, byHand: previewInstalledAgain,
+                                      models: CleanModelNames.confirmationLine(preview.items.map { (categoryID: $0.categoryId, path: $0.path) }),
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(previewTakes.flatMap(\.candidates), categories: categories, mode: deleteMode))
     }
 
-    /// The categories of everything the preview takes, what an item carries along included.
-    var previewCategoryIDs: Set<String> {
-        guard let items = preview?.items else { return [] }
-        let taken = Set(items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) })
-        return Set(categories.filter { $0.candidates.contains { taken.contains($0.id) } }.map(\.id))
+    /// Everything the preview takes, what an item carries along included, by category.
+    private var previewTakes: [FfiCleanCategory] {
+        let taken = Set(preview?.items.flatMap { [$0.candidateId] + $0.covers.map(\.candidateId) } ?? [])
+        return categories.compactMap { category in
+            var category = category
+            category.candidates.removeAll { !taken.contains($0.id) }
+            return category.candidates.isEmpty ? nil : category
+        }
+    }
+
+    /// The confirmation's line on what the person installs again.
+    var previewInstalledAgain: String? {
+        let takes = previewTakes
+        return CleanCopy.installedAgain(Set(takes.map(\.id)), virtualenv: takes.flatMap(\.candidates).contains(where: Self.isMadeByHand),
+                                        stopsSimulators: previewStopsSimulators)
     }
 
     var previewStopsSimulators: Bool {
@@ -856,8 +865,7 @@ final class CleanState {
         }
     }
 
-    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv while `isVirtualenv` tells one
-    /// apart (behind `SmartCleanBuildOutputSwitch`), by itself or along with an item.
+    /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv, by itself or along with an item.
     var previewComesBackChanged: Bool {
         let changed = Set(categories.flatMap(\.candidates).filter { Self.comesBackChanged($0) || Self.isVirtualenv($0) }.map(\.id))
         return preview?.items.contains { item in

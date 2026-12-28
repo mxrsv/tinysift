@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::process::command_line_running;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::runner::CommandRunner;
 
 const ID: &str = "gradle-maven";
@@ -56,9 +56,6 @@ impl CleanProvider for GradleMaven {
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(home().map_or_else(Vec::new, |h| gradle_caches(ctx, &h)))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
     fn check_item(&self, _path: &Path) -> std::result::Result<(), String> {
         match command_line_running(self.runner.as_ref(), GRADLE_COMMAND_LINE) {

@@ -6,7 +6,7 @@ import SwiftUI
 // Public API
 //   BoardReviewItemsList(items:ticked:locked:expanded:tick:)   the items, why some have no tick, and `Show N more` or `Show fewer`;
 //                                                              the Trash's five largest and the rest in one line; Project Output's
-//                                                              two lines over its folders
+//                                                              three lines over its folders
 
 /// The items under the group's line. Each item's tick sits under the group's symbol and its size ends where the group's figure does (build
 /// line (5)). Keyboard: ↑↓ move between items, Space is Quick Look, Return ticks; the item the keys are on is a tint, never a ring.
@@ -30,9 +30,9 @@ struct BoardReviewItemsList: View {
     @Environment(\.keepDialogClosures) private var keepDialogClosures
 
     /// Where an item's tick starts: under the group's symbol, after the group's tick and its gap.
-    static let lead = BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3
+    static let lead = BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace
     /// Where an item's size ends: at the group's figure, before the row's open button and its gap.
-    static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3
+    static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -85,7 +85,7 @@ struct BoardReviewItemsList: View {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
             }
             .foregroundStyle(Theme.Look.Board.value)
-            .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+            .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) {
                 if expanded {
@@ -113,7 +113,7 @@ struct BoardReviewItemsList: View {
         if let rest = trash.rest {
             Text([rest, trash.restSize].compactMap { $0 }.joined(separator: " · ")).font(.scaled(.caption))
                 .foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
-                .padding(.leading, Self.lead + BoardLayout.glyph + Theme.Space.s3).frame(minHeight: BoardLayout.sheetItemMore)
+                .padding(.leading, Self.lead + BoardLayout.glyph + BoardLayout.sheetRowSpace).frame(minHeight: BoardLayout.sheetItemMore)
         }
     }
 
@@ -143,7 +143,7 @@ struct BoardReviewItemsList: View {
     }
 }
 
-/// Project Output's `Merged or idle` or `Not in git`: one tick for all of it, and what the tick takes, where an item has its size.
+/// One of Project Output's lines (`Merged or idle`, `Not in git`, `Hard to get back`): one tick for all of it, and what the tick takes, where an item has its size.
 private struct BoardReviewPartRow: View {
     let part: BoardReviewItems.Part
     let check: ListCheck
@@ -157,8 +157,8 @@ private struct BoardReviewPartRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            LookTickBox(mark: check.tickMark)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick)
                 .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
                 .frame(width: BoardLayout.glyph)
             Text(part.title).font(.scaled(.body)).foregroundStyle(check == .off ? Theme.Look.Board.label : Theme.Look.Board.value).lineLimit(1)
@@ -209,11 +209,11 @@ private struct BoardReviewItemRow: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Group {
                 if item.tickable {
                     // No focus stop of its own: the row is the stop, and Return ticks it (as the Review panel's rows).
-                    LookTickBox(mark: mark == .off ? .off : mark == .on ? .on : .mixed)
+                    LookTickBox(mark: mark == .off ? .off : mark == .on ? .on : .mixed, size: BoardLayout.sheetTick)
                         .opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
                         .tickPress(enabled: locked == nil, keyboard: false, action: tick)
                         .help(locked ?? "")
@@ -223,12 +223,13 @@ private struct BoardReviewItemRow: View {
                 }
             }
             .frame(width: BoardLayout.glyph)
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: item.row.name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
-                    .lineLimit(1).mayCutOff()
+                    .lineLimit(1).mayCutOff().help(item.row.name)
                 if !line.isEmpty {
                     Text(verbatim: line).font(.scaled(.caption))
                         .foregroundStyle(item.warns ? Theme.Look.Board.warning : Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                        .help(line)
                 }
             }
             Spacer(minLength: Theme.Space.s2)
@@ -296,12 +297,12 @@ private struct BoardReviewTrashRow: View {
     private var focused: Bool { focus.wrappedValue == item.id }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Color.clear.frame(width: BoardLayout.glyph, height: 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
                 if let added = item.added {
-                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                 }
             }
             Spacer(minLength: Theme.Space.s2)

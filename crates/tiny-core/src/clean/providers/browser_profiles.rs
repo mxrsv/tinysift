@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 
 use super::browser_caches::{gate_apps, offer, real_folder, ProfileFolder};
 use super::electron_app_caches::{singleton_lock_in_use, CHROMIUM_CACHES, CRASHPAD_COMPLETED};
-use super::{execute_per_item, home, CleanProvider};
+use super::{home, CleanProvider};
 use crate::browsers::{discover, BrowserFamily, BrowserKind};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
 
 pub(crate) const ID: &str = "browser-profiles";
@@ -143,9 +143,6 @@ impl CleanProvider for BrowserProfiles {
         Ok(home()
             .map(|h| self.discover_in(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;

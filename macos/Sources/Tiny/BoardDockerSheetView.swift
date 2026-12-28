@@ -43,6 +43,7 @@ struct BoardDockerSheetView: View {
             switch sheet.body {
             case .list(let list):
                 if let result = list.result { resultLine(result) }
+                if let rescan = docker.rescan { BoardToolRescan(rescan: rescan) }
                 if let problem = list.problem {
                     BoardToolNotice(text: problem) { EmptyView() }
                 }
@@ -50,7 +51,8 @@ struct BoardDockerSheetView: View {
                                  showsBar: list.summary.showsBar, note: list.summary.disk, spoken: list.summary.spoken)
                     .padding(.horizontal, BoardLayout.sheetInset)
                     .padding(.bottom, Theme.Space.s3)
-                groups(list.groups)
+                    .boardKept(docker.keepsList)
+                groups(list.groups).boardKept(docker.keepsList)
                 footer(list.footer)
             case .message(let message):
                 BoardSheetCentred(givesWay: givesWay) { body(message) }
@@ -100,24 +102,28 @@ struct BoardDockerSheetView: View {
         let folded = hidden(group)
         let rows = shown(group)
         let counted = rows.filter(\.counted)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        // The rows after the counted ones stand in their block, unless `Show N more` parts the two.
+        let uncounted = rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }
+        let tail = folded.isEmpty ? uncounted : []
+        let untagged = rows.filter { $0.id == DockerModel.untaggedID }
+        return VStack(alignment: .leading, spacing: 0) {
             BoardToolGroupHeader(name: group.kind.title, figure: group.figure,
                                  tick: group.tick.map { mark in
-                                     BoardToolTick(mark: mark, label: "All \(group.kind.title)") { docker.toggle(kind: group.kind) }
+                                     BoardToolTick(mark: mark, label: "All \(group.kind.title)", locked: docker.ticksLocked) { docker.toggle(kind: group.kind) }
                                  },
                                  kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
                                              captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
-            ForEach(rows.filter { $0.id == DockerModel.untaggedID }) { row in rowView(row) }
             if let old = group.old {
+                BoardRows(untagged) { row in rowView(row) }
                 heading(BoardDockerSheet.Old.title, note: old.note, button: old.button)
-                ForEach(counted.filter(\.old)) { row in rowView(row) }
                 let rest = counted.filter { !$0.old }
+                BoardRows(counted.filter(\.old) + (rest.isEmpty ? tail : [])) { row in rowView(row) }
                 if !rest.isEmpty {
                     heading(old.rest)
-                    ForEach(rest) { row in rowView(row) }
+                    BoardRows(rest + tail) { row in rowView(row) }
                 }
             } else {
-                ForEach(counted) { row in rowView(row) }
+                BoardRows(untagged + counted + tail) { row in rowView(row) }
             }
             if !folded.isEmpty {
                 let picked = folded.filter(\.ticked).count
@@ -125,7 +131,7 @@ struct BoardDockerSheetView: View {
                                   pictureWidth: Self.symbolColumn) { expanded.insert(group.kind) }
                     .accessibilityHint("Shows the rest of \(group.kind.title)")
             }
-            ForEach(rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }) { row in rowView(row) }
+            if !folded.isEmpty { BoardRows(uncounted) { row in rowView(row) } }
         }
     }
 
@@ -158,7 +164,9 @@ struct BoardDockerSheetView: View {
         case .mark(let shown): mark = shown
         case .none: break
         }
-        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, badge: row.badge, reason: row.words, size: row.size, sizeQuiet: !row.ticked,
+        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, badge: row.badge, reason: row.words,
+                            // What cannot be undone, and why a removal failed.
+                            reasonWraps: row.badge != nil || row.control == .mark(.warning), size: row.size, sizeQuiet: !row.ticked,
                             tick: tick, mark: mark, pictureWidth: Self.symbolColumn, focus: $focus, disclose: nil,
                             picture: { Color.clear }, hover: { EmptyView() }, details: { EmptyView() })
     }
@@ -177,8 +185,8 @@ struct BoardDockerSheetView: View {
         VStack(spacing: Theme.Space.s4) {
             if let disk = message.disk { offBody(message, disk: disk) } else { plainBody(message) }
             if !message.others.isEmpty {
-                VStack(spacing: BoardLayout.sheetRowGap) {
-                    ForEach(message.others) { other in
+                VStack(spacing: 0) {
+                    BoardRows(message.others) { other in
                         BoardToolRow(id: "disk:\(other.id)", name: other.name, detail: other.detail, reason: other.words, size: other.size,
                                      reservesTick: false, pictureWidth: 0, focus: $focus, disclose: nil,
                                      picture: { EmptyView() }, hover: { EmptyView() }, details: { EmptyView() })

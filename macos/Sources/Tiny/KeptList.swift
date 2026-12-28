@@ -6,19 +6,11 @@ import TinyEngine
 // nothing can be ticked, moved or cleaned from it. Never sent anywhere.
 //
 // Public API
-//   KeptListsSwitch                 whether the feature is on
 //   KeptList                        what the rows draw, and the scan's time
 //   KeptListStore                   one file per page in the app's own folder, readable by the person alone, left out of backups
 //   AppState.keepLists(in:)         reads the stored lists and keeps every finished scan's from then on
 //   AppState.keptList(_:now:)       the list a sheet with none of its own shows
 //   AppState.forgetKeptLists()      Reset all settings: the lists and their figures go
-
-/// Kept lists are on in a development or canary build (`DevFlag.keptLists`), off for release.
-enum KeptListsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.keptLists) }
-}
 
 struct KeptList: Codable, Equatable, Sendable {
     /// One row in the words it had on the sheet; a project's size also holds its worktrees (`rows(of:)`). `id` is its place in the list.
@@ -61,7 +53,11 @@ struct KeptList: Codable, Equatable, Sendable {
     static let note = "From your last scan. Scan again to choose what to clean."
     static let scanningNote = "Checking what changed since your last scan"
     static let allGone = "Nothing from your last scan is left"
-    static let allGoneText = "Scan again to see what’s there now."
+    /// Under `allGone`: what to press, or what already comes by itself, so the sheet never asks for a scan that is on its way.
+    static func allGoneText(scanning: Bool, queued: Bool) -> String {
+        if scanning { return "The new list shows here when the scan finishes." }
+        return queued ? "\(WaitingCopy.nextTitle). \(WaitingCopy.nextText)" : "Scan again to see what’s there now."
+    }
     static var cutNote: String { "Showing the \(limit) largest" }
 
     static func size(_ row: Row) -> String { row.mark.write(amount(row)) }
@@ -82,13 +78,21 @@ struct KeptList: Codable, Equatable, Sendable {
         let sized = projects.map { project in
             let worktrees = project.worktrees.filter { !$0.locked && ($0.bytes ?? 0) > 0 }
             let count = worktrees.isEmpty ? "" : " · \(worktrees.count) worktree\(worktrees.count == 1 ? "" : "s")"
-            return (project: project, reason: project.detail + count, bytes: worktrees.reduce(project.bytes) { $0 + ($1.bytes ?? 0) })
+            return (project: project, reason: project.keptDetail + count, bytes: worktrees.reduce(project.bytes) { $0 + ($1.bytes ?? 0) })
         }
         let order = sized.enumerated().filter { $0.element.bytes > 0 }
             .sorted { a, b in a.element.bytes != b.element.bytes ? a.element.bytes > b.element.bytes : a.offset < b.offset }
         return order.enumerated().map { index, item in
             Row(id: index, name: item.element.project.name, reason: item.element.reason, path: item.element.project.id, bytes: item.element.bytes)
         }
+    }
+
+    /// A Large Files row's sentence as it still reads right days later. Core counts a file's age from its scan ("Video · changed today",
+    /// `only_copy_reason` in `row_words.rs`), so a kept row names the day instead, as the locale's short date (D214).
+    static func lasting(_ reason: String, changed: Int64?) -> String {
+        guard let changed, let age = reason.range(of: " · changed ", options: .backwards) else { return reason }
+        let day = Date(timeIntervalSince1970: TimeInterval(changed)).formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits))
+        return reason[..<age.upperBound] + day
     }
 
     // MARK: What is still there
@@ -162,15 +166,10 @@ struct KeptListStore: Equatable {
 }
 
 extension AppState {
-    /// Reads the stored lists and keeps every finished scan's from now on. With the switch off it only deletes what an earlier build with
-    /// the switch on left behind. The app calls it at launch; checks pass a folder of their own and scenes keep nothing.
+    /// Reads the stored lists and keeps every finished scan's from now on. The app calls it at launch; checks pass a folder of their own
+    /// and scenes keep nothing.
     func keepLists(in store: KeptListStore) {
         keptListStore = store
-        guard KeptListsSwitch.isOn else {
-            for screen in Self.foundScreens { dropKeptList(screen) }
-            scheduleKeptExpiry()
-            return
-        }
         for screen in Self.foundScreens {
             keptLists[screen.rawValue] = store.load(screen, figure: foundTotals[screen.rawValue], now: folderClock())
         }
@@ -179,14 +178,14 @@ extension AppState {
 
     /// What `screen`'s sheet shows while it has no list of its own: the last finished scan's rows, for 7 days.
     func keptList(_ screen: Screen, now: Date) -> KeptList? {
-        guard KeptListsSwitch.isOn, let list = keptLists[screen.rawValue], !list.isStale(at: now) else { return nil }
+        guard let list = keptLists[screen.rawValue], !list.isStale(at: now) else { return nil }
         return list
     }
 
     /// A finished scan's rows take the kept list's place, dated as its figure; no figure or no rows keeps none. A list that cannot be
     /// written is not shown either, so what stands on the sheet is what a relaunch would show.
     func keepList(_ screen: Screen, figure: CleanLastScan?) {
-        guard KeptListsSwitch.isOn, let store = keptListStore else { return }
+        guard let store = keptListStore else { return }
         let key = screen.rawValue
         let rows = figure.map { $0.bytes > 0 } == true ? currentRows(screen) : []
         guard let figure, !rows.isEmpty, folderClock().timeIntervalSince(figure.finishedAt) < CleanLastScan.freshFor else {
@@ -207,7 +206,7 @@ extension AppState {
     /// When `screen`'s list was scanned, also while a scan runs that may give it back, so neither a move, an Undo nor a stopped rescan gives an old list 7 more days. Nil while nothing is
     /// kept: the figure alone is then dated by `recordFound`.
     func keptScanDate(_ screen: Screen) -> Date? {
-        guard KeptListsSwitch.isOn, keptListStore != nil else { return nil }
+        guard keptListStore != nil else { return nil }
         return switch screen {
         case .largeFiles: largeFiles.listDate
         case .duplicates: duplicates.scannedAt
@@ -225,7 +224,7 @@ extension AppState {
 
     /// `Reset all settings`: the four lists and the figures they belong to, on disk and in this run.
     func forgetKeptLists() {
-        guard KeptListsSwitch.isOn, keptListStore != nil else { return }
+        guard keptListStore != nil else { return }
         for screen in Self.foundScreens {
             dropKeptList(screen)
             foundTotals[screen.rawValue] = nil
@@ -264,7 +263,7 @@ extension AppState {
             }
             return files.enumerated().map { index, item in
                 let (group, file) = item
-                return KeptList.Row(id: index, name: file.title, reason: file.displayReason, path: file.path, bytes: file.freesBytes,
+                return KeptList.Row(id: index, name: file.title, reason: KeptList.lasting(file.displayReason, changed: file.lastChanged), path: file.path, bytes: file.freesBytes,
                                     mark: file.freesIsExact ? .exact : .upTo, group: group)
             }
         case .duplicates:
