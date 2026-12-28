@@ -386,16 +386,22 @@ private struct GuidedUsageLists: View {
 
 /// The board in the welcome, drawn by the board's own strips and tiles over fixed figures: never this Mac's, and never an old design.
 private struct GuidedPicture: View {
-    private static let scale: CGFloat = 0.56
+    /// The tabs' strips are narrower than the one board's rows, so they draw larger in the same card.
+    private static var scale: CGFloat { BoardTabsSwitch.isOn ? 0.8 : 0.56 }
 
     var body: some View {
         ZStack(alignment: .top) {
             VStack(spacing: BoardLayout.stripGap) {
-                row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardApps.label, [Self.applications, Self.loginItems])
-                BoardStrip(label: BoardClean.label) {
-                    ForEach([Self.smartClean, Self.projects, Self.largeFiles, Self.duplicates, Self.browsers]) { BoardTile(content: $0) }
+                if BoardTabsSwitch.isOn {
+                    // The Clean tab, where the window opens (D310).
+                    strip(BoardSystem.storageLabel, [Self.disk, Self.trash])
+                    strip(BoardClean.label, [Self.smartClean, Self.projects])
+                    strip(BoardTools.label, [Self.largeFiles, Self.duplicates, Self.browsers])
+                } else {
+                    row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardApps.label, [Self.applications, Self.loginItems])
+                    strip(BoardClean.label, [Self.smartClean, Self.projects, Self.largeFiles, Self.duplicates, Self.browsers])
+                    row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
                 }
-                row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
             .environment(\.boardBarLane, true)
             .padding(BoardLayout.stripGap)
@@ -412,9 +418,13 @@ private struct GuidedPicture: View {
 
     private func row(_ left: String, _ leftTiles: [BoardTileContent], _ right: String, _ rightTiles: [BoardTileContent]) -> some View {
         HStack(alignment: .top, spacing: BoardLayout.stripGap) {
-            BoardStrip(label: left) { ForEach(leftTiles) { BoardTile(content: $0) } }
-            BoardStrip(label: right) { ForEach(rightTiles) { BoardTile(content: $0) } }
+            strip(left, leftTiles)
+            strip(right, rightTiles)
         }
+    }
+
+    private func strip(_ label: String, _ tiles: [BoardTileContent]) -> some View {
+        BoardStrip(label: label) { ForEach(tiles) { BoardTile(content: $0) } }
     }
 
     private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three,
@@ -423,13 +433,13 @@ private struct GuidedPicture: View {
                                                 state: .value("2.3 GB"), caption: BoardTrash.clickToEmpty)
     private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol(AppState.Screen.projects.icon), width: .two,
                                                    state: .value("12.4 GB"), caption: "1 day ago")
-    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .wide,
+    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: BoardLayout.smartCleanWidth,
                                                      state: .value("8.7 GB found"),
                                                      caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go,
                                                      valueTone: .cleanable, emphasis: .ready, shortCaption: BoardClean.reviewAndClean,
                                                      segments: [0.4, 0.37, 0.23], barLane: true)
     private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
-                                                     width: .one, state: .value("2.1 GB"), caption: "over 100 MB")
+                                                     width: BoardTabsSwitch.isOn ? .two : .one, state: .value("2.1 GB"), caption: "over 100 MB")
     private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .one,
                                                      state: .value("255 MB"), caption: "1 day ago")
     private static let browsers = BoardTileContent(id: "guide-browsers", label: "Browsers", glyph: .symbol(AppState.Screen.browsers.icon), width: .one,
