@@ -207,7 +207,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
-  it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again
+  it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again; a folder's Smart Clean has no such line
   ([open apps](../../macos/Sources/Tiny/SmartCleanHeldCaches.swift)). An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
   confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,

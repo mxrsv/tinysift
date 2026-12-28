@@ -171,9 +171,15 @@ struct BoardReview: Equatable {
     var summary: BoardReviewSummary?
     /// The groups the last scan could not read in full (D255); nil when it read them all, while a scan runs, and on a kept scan.
     var gap: BoardReviewGap?
-    /// The open apps under a list with nothing to tick in it: no confirmation can open to say what was skipped. Else empty.
+    /// The scan ticks something of what it found, so its Clean can open the confirmation. It does not follow the ticks: clearing them by
+    /// hand moves nothing in the list.
+    var scanTicks = true
+    /// A group was skipped for something open that no line names (a build tool, or an app whose files a scan never ticks), so an empty
+    /// list says only what could be scanned.
+    var skipsUnsaid = false
+    /// The open apps under a list the scan ticked nothing in: no confirmation can open to say what was skipped. Else empty.
     var listedApps: [SmartCleanHeldCaches.OpenApp] {
-        guard body == .nothing || body == .groups && rows.allSatisfy(\.heldOnly) else { return [] }
+        guard body == .nothing || body == .groups && (!scanTicks || rows.allSatisfy(\.heldOnly)) else { return [] }
         return openApps.filter { $0.line.isOffered || $0.line.working != nil }
     }
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
@@ -190,7 +196,10 @@ struct BoardReview: Equatable {
     }
 
     /// The header's words before D254 is on for release: the figures and the scan's age.
-    var releasedCaption: String { afterStop(subtitle) ?? subtitle }
+    var releasedCaption: String {
+        let words = body == .nothing && skipsUnsaid ? [BoardReviewGap.nothingInTheRest, age].compactMap { $0 }.joined(separator: " · ") : subtitle
+        return afterStop(words) ?? words
+    }
 
     /// The whole Mac's sheet before its first results stands on its own body, with its button there: no footer, no schedule.
     /// A folder's keeps its footer, and a scan that lists its groups (D280) is a list.
@@ -264,6 +273,8 @@ struct BoardReview: Equatable {
             // A group an app holds whole is never said to hold nothing.
             let whole = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName)
             review.empty.removeAll { whole[$0.id] != nil }
+            let said = Set(review.openApps.filter(\.line.isOffered).flatMap(\.line.held.processes))
+            review.skipsUnsaid = whole.values.joined().contains { !said.contains($0.process) }
         }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding
@@ -314,6 +325,8 @@ struct BoardReview: Equatable {
             let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean, folder: folder)
             let blocked = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
             var review = live(results, split: split, age: age)
+            let ahead = Set(SmartCleanHeldCaches.ticked(clean.categories).filter { !$0.candidates.isEmpty }.map(\.id))
+            review.scanTicks = results.layout.cards.contains { !$0.isInUse && !$0.isUnclaimed && !ahead.isDisjoint(with: $0.categoryIDs) }
             review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
             review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)

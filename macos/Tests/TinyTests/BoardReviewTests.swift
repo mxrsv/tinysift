@@ -507,15 +507,15 @@ extension BoardReviewTests {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         tick(["pkg", "android-sdk"], in: clean)
-        func headline(_ items: Int, _ bytes: UInt64) -> String {
+        func headline(_ bytes: UInt64) -> String {
             let amount = CleanFigure.amount(bytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
-            return "\(CleanCopy.items(items)) · \(amount) from \(SmartCleanRefreshConfirmation.scopeName)."
+            return "Clean \(amount)?"
         }
         let asked = try await pressClean(clean, answer: false).copy
-        try check(asked?.message.hasPrefix(headline(3, 1_500)) == true, "the button's figure while the preview agrees: \(String(describing: asked?.message))")
+        try check(asked?.title == headline(1_500), "the button's figure while the preview agrees: \(String(describing: asked?.title))")
         await engine.configure { $0.addRule("/d/cargo/cg-2") }
         let left = try await pressClean(clean, answer: false).copy
-        try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+        try check(left?.title == headline(1_000), "without the item a new rule keeps: \(String(describing: left?.title))")
     }
 
     /// A press whose every ticked item core keeps (rules made since the scan) has nothing to confirm: it says why instead of ending in

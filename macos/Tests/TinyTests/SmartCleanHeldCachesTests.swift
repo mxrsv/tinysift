@@ -12,7 +12,8 @@ import TinyEngine
         try theLineSaysWhatCanBeDone()
         try nestedFoldersCountOnce()
         try await openAppsAreSaidOnceAndNeverCounted()
-        try await theListNamesTheAppsOnlyWhenNothingElseIsFound()
+        try await theListNamesTheAppsOnlyWhenTheScanTicksNothing()
+        try await anEmptyListOwnsWhatItSkipped()
         try onlyWhatAScanTicksCounts()
         try await theConfirmationNamesTheAppsItSkips()
         try manyAppsAreOneLineAndOneNameIsOneRow()
@@ -25,8 +26,8 @@ import TinyEngine
         try await nothingScansUnlessTheAppIsGone()
         try await cancelLeavesTheRestToScan()
         try await aToolIsStoppedOnlyThroughItsConfirmation()
-        print("PASS: 16 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
-              + "the total, named there only when nothing else is found, no app for what a scan never ticks, the confirmation with its apps, "
+        print("PASS: 17 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
+              + "the total, named there only when the scan ticks nothing, an empty list that owns what it skipped, no app for what a scan never ticks, the confirmation with its apps, "
               + "one line until Show and one name in one row, "
               + "its return after a quit and none after a Cancel or a closed sheet, no size where none was measured, only the held categories scanned with the freed "
               + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, no scan "
@@ -135,7 +136,7 @@ import TinyEngine
         try check(Held.name("sccache", appName: OpenAppName { _ in nil }) == "sccache", "a command keeps its own name")
     }
 
-    private static func theListNamesTheAppsOnlyWhenNothingElseIsFound() async throws {
+    private static func theListNamesTheAppsOnlyWhenTheScanTicksNothing() async throws {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
@@ -147,12 +148,38 @@ import TinyEngine
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let nothing = review(clean)
         try check(nothing.body == .nothing && nothing.listedApps.map(\.id) == ["Google Chrome"], "nothing else was found: \(nothing.body)")
+        // sccache is held for a build here, so no line names it.
+        try check(nothing.skipsUnsaid, "it says only what could be scanned")
         // A cache nothing can clean lists its group, with no box to tick.
         alone[2].locked = [FfiLockedCache(path: "/s/v3", reason: .noMatchingPnpm, sizeBytes: 1_000)]
         await engine.useCategories(alone)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let locked = review(clean)
         try check(locked.body == .groups && locked.listedApps.map(\.id) == ["Google Chrome"], "nothing to tick: \(locked.rows.map(\.id))")
+        // Right after a clean: only what waits for the person's own tick is left, so Clean is off and no confirmation can name the app.
+        alone[2].locked = []
+        alone.append(T.category("downloads-old", risk: .review, candidates: [T.candidate("dl-1", risk: .review, size: 700, path: "/d/old.zip")]))
+        await engine.useCategories(alone)
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        let rest = review(clean)
+        try check(rest.rows.map(\.id) == ["downloads-old"] && !rest.canClean && rest.listedApps.map(\.id) == ["Google Chrome"],
+                  "nothing ticked: \(rest.rows.map(\.id)) \(rest.listedApps.map(\.id))")
+    }
+
+    /// A build tool or an app whose files no scan ticks has no line, so an empty list never says all was looked at.
+    private static func anEmptyListOwnsWhatItSkipped() async throws {
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        for (id, app) in [("cargo", "cargo"), ("mail-attachments", "Mail")] {
+            await engine.useCategories([T.category(id, status: .appRunning(app: app)), T.category("user-logs")])
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            let sheet = review(clean)
+            try check(sheet.body == .nothing && sheet.listedApps.isEmpty && sheet.skipsUnsaid
+                      && sheet.releasedCaption.hasPrefix(BoardReviewGap.nothingInTheRest), "\(id): \(sheet.releasedCaption)")
+        }
+        await engine.useCategories([T.category("user-logs")])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        try check(!review(clean).skipsUnsaid, "nothing was skipped")
     }
 
     /// Offline Site Data is never ticked, so it is no reason to quit a browser and in no figure.

@@ -333,7 +333,7 @@ struct BoardReviewSheetView: View {
                 scanningBody
             }
         case .nothing:
-            if summarized, review.gap != nil {
+            if summarized && review.gap != nil || review.skipsUnsaid {
                 message(BoardReviewGap.nothingInTheRest)
             } else {
                 message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)

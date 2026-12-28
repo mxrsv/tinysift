@@ -18,7 +18,7 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
 | --- | --- |
 | These drop a running app's folder and record nothing, so the group looks complete | `offer` in [`browser_caches.rs`](../../crates/tiny-core/src/clean/providers/browser_caches.rs), [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs), [`chat_caches.rs`](../../crates/tiny-core/src/clean/providers/chat_caches.rs), [`streaming_caches.rs`](../../crates/tiny-core/src/clean/providers/streaming_caches.rs), [`dot_cache.rs`](../../crates/tiny-core/src/clean/providers/dot_cache.rs), [`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs) |
 | Two record the folder as refused, with no size and no app a caller can act on | [`electron_app_caches.rs`](../../crates/tiny-core/src/clean/providers/electron_app_caches.rs), [`dev_tool_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_tool_caches.rs) |
-| Only a category skipped whole (`AppRunning`) reaches the sheet, as one line above the groups with `Quit` and `Scan Again` | [`discover.rs`](../../crates/tiny-core/src/clean/discover.rs), [`BoardReviewSheet.heldLine`](../../macos/Sources/Tiny/BoardReviewSheet.swift) |
+| Only a category skipped whole (`AppRunning`) reaches the sheet, as one line above the groups with `Quit` and `Scan Again` | [`discover.rs`](../../crates/tiny-core/src/clean/discover.rs), `BoardReviewSheet.heldLine` (gone since D6) |
 | That line offers no Quit for a command-line tool | [`SmartCleanHeldQuitRules`](../../macos/Sources/Tiny/SmartCleanHeldQuit.swift) |
 
 ## Scope
@@ -57,8 +57,9 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
    starts from Settings again, since a tick holds for one confirmation.
    The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
    nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
-   alone, and what the other still holds after that comes back as its own row. When a scan found nothing to tick that confirmation cannot
-   open, so the same line and Show stand in the list.
+   alone, and what the other still holds after that comes back as its own row. When a scan ticks nothing of what it found that confirmation cannot
+   open, so the same line and Show stand under the list. An empty list that skipped something no line names (a build tool, Mail) reads
+   `Nothing to clean in what TinySift could scan`.
 4. **Quit.** It drops this confirmation and its preview, then asks through the app's one confirmation (`AppQuitControl`), as today. The app
    may show its own save dialog. Meanwhile the footer reads `Adding Browser Caches` with a spinner and `Cancel`, and Clean is held.
 5. **Cancel.** It stops the wait and the scan, not a quit already sent, and Clean asks nothing by itself. An app that is gone since the scan

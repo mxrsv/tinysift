@@ -139,7 +139,7 @@ struct BoardReviewGap: Equatable {
         sentence = "TinySift couldn’t fully scan \(what), so there may be more to clean."
     }
 
-    /// What a scan that found nothing says under this row.
+    /// What a scan that found nothing says when it left something out: under this row, or for a group something open held.
     static let nothingInTheRest = "Nothing to clean in what TinySift could scan"
 }
 

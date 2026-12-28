@@ -888,8 +888,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   sentence, its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
   names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
   An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
-  `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that found nothing else has that
-  line in the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
+  `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
+  line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
   time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 36 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), one
