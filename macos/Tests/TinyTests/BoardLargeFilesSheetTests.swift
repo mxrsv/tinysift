@@ -137,7 +137,7 @@ import TinyEngine
         try check(BoardLargeFilesSheet.Result.of(state, finder: .observed("read")) == nil, "the next scan ends it")
     }
 
-    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, and not a stale one.
+    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, one past 7 days too (D251).
     private static func aSavedScanDatesTheCaptionAfterARelaunch() async throws {
         let (state, _, folder) = await make()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -146,11 +146,10 @@ import TinyEngine
             CleanLastScan(bytes: bytes, isLowerBound: false, finishedAt: now.addingTimeInterval(-ago))
         }
         func caption(_ kept: CleanLastScan?, folder name: String? = nil) -> String {
-            let fresh = BoardLargeFilesSheet.savedScan(kept, now: now)
-            return BoardLargeFilesSheet.make(files: state, folder: name, now: now, saved: fresh).caption
+            BoardLargeFilesSheet.make(files: state, folder: name, now: now, saved: kept).caption
         }
         try check(caption(saved(2 * 86_400)) == "Home folder · scanned 2 days ago", "a saved scan dates the caption: \(caption(saved(2 * 86_400)))")
-        try check(caption(saved(9 * 86_400)) == "Home folder · not scanned yet", "a stale one is the tile's gray Scan: \(caption(saved(9 * 86_400)))")
+        try check(caption(saved(9 * 86_400)) == "Home folder · scanned 9 days ago", "one past 7 days is dated as on the tile: \(caption(saved(9 * 86_400)))")
         try check(caption(saved(86_400, bytes: 0)) == "Home folder · scanned 1 day ago",
                   "a saved scan that found nothing dates it too, as its tile says Nothing to clean: \(caption(saved(86_400, bytes: 0)))")
         try check(caption(nil) == "Home folder · not scanned yet", "no saved scan")

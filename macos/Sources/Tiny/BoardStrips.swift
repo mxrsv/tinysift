@@ -366,7 +366,7 @@ struct BoardTools: Equatable {
                 // stopped, in the sheet's words (D251).
                 tile.caption = Self.scanStopped
             case .needsAccess:
-                // macOS let the scan read nothing (D332): a door again, whose sheet asks for the permission, never `Nothing to clean`.
+                // The scan found nothing and macOS kept a browser from it (D332): a door again, whose sheet asks for the permission, never `Nothing to clean`.
                 tile.caption = Self.needsAccess
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }

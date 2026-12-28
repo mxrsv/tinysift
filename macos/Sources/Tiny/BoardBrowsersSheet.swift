@@ -71,9 +71,12 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let found = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let plan = page.plan
         let nothing = !profiles.contains { profile in BrowserPart.allCases.contains { profile.canTick($0) } }
+        // What macOS keeps private is not known to be clean.
+        let unread = profiles.contains(where: \.locked)
+        let empty = unread ? BrowsersCopy.accessTitle : BrowsersCopy.nothingToClean
         let legend: String
         if plan.isEmpty {
-            legend = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
+            legend = nothing && !browsers.isScanning ? empty : nothingSelected
         } else if plan.bytes > 0 {
             legend = "\(BrowsersCopy.bytes(plan.bytes, floor: plan.isFloor)) selected"
         } else {
@@ -86,7 +89,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         } else if let held {
             words = held
         } else if plan.isEmpty {
-            words = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
+            words = nothing && !browsers.isScanning ? empty : nothingSelected
         } else {
             let ticked = profiles.filter { !page.plan($0.key).isEmpty }.count
             words = "\(ticked) of \(profiles.count) \(noun(profiles.count)) selected"
@@ -110,7 +113,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         }
         return BoardBrowsersSheet(
             caption: caption(browsers: browsers, page: page, now: now, saved: saved),
-            figure: BrowsersCopy.bytes(found, floor: parts.contains(where: \.isFloor)),
+            figure: BrowsersCopy.bytes(found, floor: unread || parts.contains(where: \.isFloor)),
             counts: "in \(profiles.count) \(noun(profiles.count))", legend: legend,
             share: found == 0 ? 0 : min(1, Double(plan.bytes) / Double(found)), footerWords: words, cleanTitle: title,
             cleanEnabled: !browsers.isScanning && !browsers.isWorking && !plan.isEmpty && held == nil, cleanHelp: help)
@@ -128,7 +131,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let scanned = browsers.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         switch browsers.phase {
         case .idle:
-            age = BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
+            age = saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning: age = browsers.keepsList ? scanned : "scanning…"
         case .failed: age = browsers.showsEarlierList ? scanned : "scan failed"
         case .ready:

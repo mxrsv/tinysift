@@ -714,7 +714,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
 - A tool's tile in CLEAN with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
   app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
-  `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), or `scan stopped`. It has no `Scan` pill and
+  `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), `scan stopped`, or `needs access` (Browsers, D332). It has no `Scan` pill and
   no value, so the strip's baseline rule skips it; its click opens the tool's sheet, which holds Scan (D94). A scan, a failure and a
   figure keep the reading above. VoiceOver says the label and the words (`Large Files, not scanned yet`).
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in

@@ -110,7 +110,7 @@ import TinyEngine
 
     static func age(_ projects: ProjectsState, now: Date, saved: CleanLastScan? = nil) -> String {
         switch projects.phase {
-        case .idle: return BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
+        case .idle: return saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning where !projects.keepsList: return "scanning…"
         case .failed: return "scan failed"
         case .ready, .scanning:

@@ -40,6 +40,8 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// macOS grants Full Disk Access now, whatever the list's scan met.
+    var accessAllowed = false
     /// What an Empty Trash pressed here freed, while its line stands.
     var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
@@ -59,12 +61,13 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         accessAllowed: Bool = false, freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.accessAllowed = accessAllowed
         self.freed = freed
         self.kept = kept
         self.actions = actions
@@ -168,7 +171,19 @@ struct BoardBrowsersSheetView: View {
     }
 
     /// macOS let the scan read no browser (D332): why and the one button, in place of a list of rows that say it one by one.
-    private func accessNeeded(_ page: BrowsersPageModel) -> some View {
+    /// Once macOS grants the access the list is still the old scan's: the button then scans.
+    @ViewBuilder private func accessNeeded(_ page: BrowsersPageModel) -> some View {
+        if accessAllowed {
+            let held = BoardBrowsersSheet.scanHeld(browsers)
+            BoardToolMessage(title: BrowsersCopy.accessAllowedTitle, text: BrowsersCopy.accessAllowedDetail, held: held) {
+                BoardActionButton(title: LookLargeFilesHubModel.Action.scanAgain.title, action: scan).disabled(held != nil || browsers.isScanning)
+            }
+        } else {
+            accessMessage(page)
+        }
+    }
+
+    private func accessMessage(_ page: BrowsersPageModel) -> some View {
         BoardToolMessage(title: BrowsersCopy.accessTitle, text: BrowsersCopy.accessDetail(page.groups.map(\.browser.shortName))) {
             BoardActionButton(title: PermissionCopy.allowFullDisk, action: actions.reviewAccess)
         }
@@ -704,7 +719,8 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], freed: state.trashFreedLine(on: .browsers),
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue],
+                                       accessAllowed: permissions?.observation(.fullDiskAccess).isObserved == true, freed: state.trashFreedLine(on: .browsers),
                                        kept: state.keptList(.browsers, now: context.date), actions: actions)
                     .boardHold(state.boardHold(for: .browsers))
             }

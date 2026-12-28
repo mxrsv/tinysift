@@ -417,7 +417,7 @@ struct BoardDuplicatesSheetHost: View {
                                          folderHeld: state.duplicatesFolderHeldReason,
                                          heldBy: state.runningWrite(besides: .duplicates).map(RunningScan.waitFor),
                                          trail: state.boardCrumb(now: context.date),
-                                         saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.duplicates.rawValue], now: context.date),
+                                         saved: state.foundTotals[AppState.Screen.duplicates.rawValue],
                                          freed: state.trashFreedLine(on: .duplicates),
                                          kept: state.keptList(.duplicates, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,

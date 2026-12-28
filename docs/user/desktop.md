@@ -249,7 +249,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
-  7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
+  7 days, *scan stopped*, or *needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
   repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
@@ -319,8 +319,8 @@ Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by 
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
 A guide opened from Settings never starts a scan.
 
-Without access macOS can keep Chrome's and Safari's data private. **Browsers** then says **needs access** on its tile, and its sheet names
-the browsers it could not read and offers **Allow Full Disk Access** ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
+Without access macOS can keep Chrome's and Safari's data private. When a scan finds nothing in the browsers it could read, the **Browsers**
+tile then says **needs access**; its sheet names the browsers it could not read and offers **Allow Full Disk Access** ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 

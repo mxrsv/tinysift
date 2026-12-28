@@ -47,6 +47,9 @@ enum BrowsersCopy {
         let list = named.count < 2 ? named.joined() : "\(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")"
         return "macOS keeps \(list) private until you allow it."
     }
+    /// The same place once macOS grants the access, before the scan that uses it.
+    static let accessAllowedTitle = "Full Disk Access allowed"
+    static let accessAllowedDetail = "Scan again to read your browsers."
     static let aiModelTitle = "On-device AI model"
     static let aiModelDetail = "Turn off On-device AI in Chrome’s settings. Chrome then deletes the model and does not download it again."
     static let aiModelAction = "Open Chrome Settings"

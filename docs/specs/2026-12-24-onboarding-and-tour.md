@@ -60,7 +60,7 @@ Drawn in the mock the owner approved. The words on the sheet itself are today's,
 | 3 | Choose, then clean | Uncheck anything you want to keep. TinySift asks once more before it starts. | Skip, Next (Done when it is the last) |
 | 4 | Full Disk Access | The guide's three steps in the picture; under them: Without it, some folders are left out of the scan. | Not Now, Open System Settings; Quit & Reopen TinySift once Settings was opened |
 
-The question in the sheet: Full Disk Access; Without it, some folders are left out. Scanning only reads.; Scan Without It, Allow Full Disk Access.
+The question in the sheet: Full Disk Access; Without it, macOS asks about Desktop, Documents and Downloads one by one, and some folders are left out. (reworded 2026-12-28, widget-board D332); Scan Without It, Allow Full Disk Access.
 
 ## Inferred, not decided
 

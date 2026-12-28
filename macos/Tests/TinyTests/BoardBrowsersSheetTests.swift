@@ -61,7 +61,9 @@ import TinyEngine
         try check(sheet(state).caption == "2 browsers" && !sheet(state).cleanEnabled, "nothing was read, so no date: \(sheet(state).caption)")
         let (mixed, done) = await scanned([chrome, safari(.notSupported)])
         defer { done() }
-        try check(!mixed.needsAccess && mixed.page.profiles.map(\.locked) == [true, false], "Chrome keeps a row of its own that says why")
+        try check(mixed.needsAccess && !mixed.page.needsAccess, "nothing found in Safari: the tile asks for the access, the sheet keeps its list")
+        try check(mixed.page.profiles.map(\.locked) == [true, false], "Chrome keeps a row of its own that says why")
+        try check(sheet(mixed).footerWords != BrowsersCopy.nothingToClean, "the rest is empty, not clean")
         try check(BoardBrowsersSheet.extensionGroups(mixed.page).first?.note == BrowsersCopy.accessTitle, "nor does it claim to have no extensions")
         try check(BrowsersCopy.accessDetail(["Chrome", "Safari"]) == "macOS keeps Chrome and Safari private until you allow it.", "two names")
         try check(BrowsersCopy.accessDetail(["Safari"]) == "macOS keeps Safari private until you allow it.", "one name")

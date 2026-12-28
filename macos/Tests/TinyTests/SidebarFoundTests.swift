@@ -197,6 +197,8 @@ import TinyEngine
         try check(state.pageFound(.browsers) == .needsAccess, "\(state.pageFound(.browsers))")
         try check(state.foundTotals[AppState.Screen.browsers.rawValue] == nil && SidebarFoundStore.load(from: defaults)[AppState.Screen.browsers.rawValue] == nil,
                   "neither a zero nor the older figure stays")
+        let everything = state.everythingFound(.browsers, items: false)
+        try check(everything?.unread == true && everything?.mark == .atLeast, "Scan Everything says some could not be read, never an exact 0 KB")
     }
 
     /// Widget-board D251: a scan that found nothing is kept at zero, so after a relaunch its tile says `Nothing to clean`, never `not
