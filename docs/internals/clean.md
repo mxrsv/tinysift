@@ -966,11 +966,23 @@ Clean remembers what each run moved to the Trash and puts it back, one item or s
 
 | Call | Gate | What it does |
 | --- | --- | --- |
-| `clean_put_back_run(run_id)` | none | Read-only. The run's items, each looked for in the Trash again: `InTrash`, `PutBack`, `Gone`, `Replaced` (something else has its name, or a file changed there), or `Unreadable` when macOS refuses to say. `None` for a run this session does not know. |
+| `clean_keep_put_back(on)` | none | Whether Smart Clean's own runs are also kept on disk. Off until the app asks, so a release with the switch off writes nothing. |
+| `clean_put_back_runs()` | none | Read-only. Smart Clean's runs of the last 30 days with something that may still be in the Trash, newest first: this session's and the kept ones. |
+| `clean_put_back_run(run_id)` | none | Read-only. The run's items, each looked for in the Trash again: `InTrash`, `PutBack`, `Gone`, `Replaced` (something else has its name, or a file changed there), or `Unreadable` when macOS refuses to say. `None` for a run neither this session nor the file knows. |
 | `clean_put_back(run_id, item_ids)` | takes it | Puts those items back. One outcome per item, and the run as it is after. |
 
 - `FfiRemovalReport.put_back_run` names the run; it is `None` when nothing moved with a known place in the Trash. What was deleted, pruned or
-  emptied is never in a run. The records of the last 50 runs live in the session's memory and end with it.
+  emptied is never in a run. The session holds its last 250 runs in memory, the past ones it
+  listed and a folder's and the Projects sheet's too; the last two are never listed as past cleans nor kept on disk.
+- The file ([`store.rs`](../../crates/tiny-core/src/clean/put_back/store.rs)) is `~/Library/Application Support/Tiny/put-back.json`, owner-only,
+  written once a run ends: paths, sizes, the volume's UUID, inode, kind, length, dates and app names, never contents. An item ends after 30
+  days, once it is back, once its Trash folder is there without it, or once a later run has its place there; the file drops it at the next
+  launch, clean or Put Back. One whose volume or creation date is another one now, whose original is outside the home and
+  `/Library/Logs/DiagnosticReports`, or that is not right in one of the account's own Trash folders (the home's, a volume's, iCloud Drive's)
+  is not listed. A file moved to the Trash again by someone else (another date added) counts as
+  gone. A damaged file, or one of a newer version, shows no past runs and takes no writes; a run that could not be written (a full disk too)
+  goes back in its own session only, and nothing says so. `clean_keep_put_back(false)` empties the file: the app calls it when the
+  Develop menu turns the switch off, never at launch, since another TinySift may be keeping the file.
 - The restore is [`undo_moves`](../../crates/tiny-core/src/clean/undo.rs), shared with Large Files and Duplicates: the item must still be
   the one that was moved (fingerprint), its folder must exist and not be a symlink, and `renamex_np(RENAME_EXCL)` replaces nothing. The apps
   the provider names (`item_apps`) must be closed; a program only `check_item` looks for (for example sandboxed apps' containers,

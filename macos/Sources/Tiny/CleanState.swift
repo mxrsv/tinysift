@@ -30,6 +30,10 @@ protocol CleanEngine: Sendable {
     /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash. Core refuses any item that may only go there.
     func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport
+    /// Whether Smart Clean's runs are kept on disk too, for 30 days.
+    func cleanKeepPutBack(_ on: Bool) async
+    /// Smart Clean's runs with something that may still be in the Trash, newest first, earlier launches' included. Read-only.
+    func cleanPutBackRuns() async -> [FfiPutBackRun]
     /// What a run left in the Trash and where each item is now; nil for a run core does not know. Read-only.
     func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun?
     /// Puts items of that run back where they were, by ID. Core replaces nothing.
@@ -51,6 +55,8 @@ extension CleanEngine {
                      progress: any ProgressListener) async throws -> FfiRemovalReport {
         throw FfiError.Unsupported(detail: "this engine does not delete your files for good")
     }
+    func cleanKeepPutBack(_ on: Bool) async {}
+    func cleanPutBackRuns() async -> [FfiPutBackRun] { [] }
     /// An engine that does not say puts nothing back.
     func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { nil }
     func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
@@ -535,6 +541,8 @@ final class CleanState {
     /// The worktrees TinySift moved that are still in the Trash, read when an Empty Trash is about to ask. Set by `AppState` while agent
     /// worktrees are on; nil asks nothing. It answers nil when Clean History could not be read.
     @ObservationIgnored var trashedWorktrees: (@MainActor () async -> [TrashedWorktree]?)?
+    /// How many items of past cleans are in the Trash, looked for at the press: emptying the Trash ends their way back.
+    @ObservationIgnored var putBackOffered: (@MainActor () async -> Int)?
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
     var scanBlocked: Bool { isBusy || (writeElsewhere() && !runsBesideWrite()) }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this

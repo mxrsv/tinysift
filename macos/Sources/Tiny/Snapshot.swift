@@ -100,7 +100,8 @@ extension Main {
         case boardWhatsNew = "board-whats-new", boardWhatsNewPanel = "board-whats-new-panel"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultPutBack = "board-result-put-back", boardPutBack = "board-put-back", boardPutBackAfter = "board-put-back-after",
-             boardPutBackMany = "board-put-back-many",
+             boardPutBackMany = "board-put-back-many", boardPutBackPast = "board-put-back-past",
+             boardReviewPastCleans = "board-review-past-cleans",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
              boardReviewScanning = "board-review-scanning", boardReviewRescanning = "board-review-rescanning", boardReviewCleaning = "board-review-cleaning", boardDiskHeld = "board-disk-held"

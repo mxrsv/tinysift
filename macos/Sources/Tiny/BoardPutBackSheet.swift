@@ -3,16 +3,17 @@ import SwiftUI
 import TinyEngine
 
 // The Moved to the Trash sheet (spec 2026-12-25-smart-clean-put-back), over the dimmed board: what one Smart Clean run left in the Trash,
-// each item with its Put Back. `BoardPutBack` (logic) says every word. No ticks: every item is on screen before it moves.
+// or every past clean, run by run; each item with its Put Back. `BoardPutBack` (logic) says every word. No ticks: every item is on screen before it moves.
 //
 // Public API
 //   BoardPutBackSheetView(sheet:trail:blocked:actions:)   the header, the rows, and the foot with Put All Back
-//   BoardPutBackSheetHost(state:run:)                     the sheet on the window's live state
+//   BoardPutBackSheetHost(state:run:)                     the sheet on the window's live state; no run is every past clean
 
 struct BoardPutBackSheetView: View {
     struct Actions {
         var close: () -> Void = {}
-        var putBack: ([String]) -> Void = { _ in }
+        /// A run and its items.
+        var putBack: (String, [String]) -> Void = { _, _ in }
         var allowAccess: () -> Void = {}
         /// Back to the sheet `steps` back in the trail (D154).
         var trailBack: (Int) -> Void = { _ in }
@@ -51,7 +52,7 @@ struct BoardPutBackSheetView: View {
                     rows.lookTableScroll(rows: sheet.rows.count)
                 }
             } else {
-                inset(LazyVStack(alignment: .leading, spacing: 0) { rowViews }).lookTableScroll(rows: sheet.rows.count)
+                inset(LazyVStack(alignment: .leading, spacing: 0) { sectionViews }).lookTableScroll(rows: sheet.rows.count)
             }
             if sheet.deleted != nil || !sheet.all.isEmpty { foot }
         }
@@ -60,15 +61,41 @@ struct BoardPutBackSheetView: View {
 
     private static let fits = 20
 
-    private var rows: some View { inset(VStack(alignment: .leading, spacing: 0) { rowViews }) }
+    private var rows: some View { inset(VStack(alignment: .leading, spacing: 0) { sectionViews }) }
 
-    private var rowViews: some View { BoardRows(sheet.rows) { row in rowView(row) } }
+    private var sectionViews: some View {
+        ForEach(sheet.sections) { section in
+            if let title = section.title { sectionHeader(section, title: title) }
+            BoardRows(section.rows) { row in rowView(row, in: section.id) }
+        }
+    }
+
+    /// When the run was, over its rows, with its own Put All Back.
+    private func sectionHeader(_ section: BoardPutBack.Section, title: String) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            Text(title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Theme.Space.s2)
+            if !section.all.isEmpty {
+                allButton(section).accessibilityLabel("\(BoardPutBack.allButton), \(title)")
+            }
+        }
+        .padding(.leading, BoardLayout.sheetRowInset)
+        .padding(.bottom, Theme.Space.s1)
+        .padding(.top, section.id == sheet.sections.first?.id ? 0 : Theme.Space.s3)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func allButton(_ section: BoardPutBack.Section) -> some View {
+        BoardSheetButton(title: BoardPutBack.allButton) { actions.putBack(section.id, section.all) }
+            .disabled(blocked != nil).help(blocked ?? "Put every item back where it was")
+    }
 
     private func inset(_ list: some View) -> some View {
         list.padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, BoardLayout.sheetInset)
     }
 
-    private func rowView(_ row: BoardPutBack.Row) -> some View {
+    private func rowView(_ row: BoardPutBack.Row, in run: String) -> some View {
         HStack(spacing: Theme.Space.s3) {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
                 Text(verbatim: row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
@@ -87,7 +114,7 @@ struct BoardPutBackSheetView: View {
                 }
                 .foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
             } else if row.offers {
-                BoardSheetButton(title: BoardPutBack.button) { actions.putBack([row.id]) }
+                BoardSheetButton(title: BoardPutBack.button) { actions.putBack(run, [row.id]) }
                     .disabled(blocked != nil).help(blocked ?? "Put it back in \(row.folder)")
                     .accessibilityLabel("\(BoardPutBack.button) \(row.name)")
             }
@@ -119,10 +146,7 @@ struct BoardPutBackSheetView: View {
                 Text(deleted).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.s4)
-            if !sheet.all.isEmpty {
-                BoardSheetButton(title: BoardPutBack.allButton) { actions.putBack(sheet.all) }
-                    .disabled(blocked != nil).help(blocked ?? "Put every item back where it was")
-            }
+            if !sheet.all.isEmpty, let section = sheet.sections.first { allButton(section) }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, Theme.Space.s4)
@@ -132,31 +156,36 @@ struct BoardPutBackSheetView: View {
 
 struct BoardPutBackSheetHost: View {
     let state: AppState
-    let run: String
+    /// Nil: every past clean.
+    let run: String?
     /// Another app was in front, Finder with its Trash window perhaps: the items are looked for again.
     @State private var returns = 0
 
     private struct Reading: Equatable {
-        let run: String
+        let run: String?
         let returns: Int
     }
 
     var body: some View {
         BoardSheetFrame(close: close, hugsContent: true) {
-            if let sheet = state.boardPutBack(run) {
+            if let sheet = run.map(state.boardPutBack) ?? state.boardPastPutBack(now: Date()) {
                 BoardPutBackSheetView(sheet: sheet, trail: state.boardCrumb(now: Date()),
                                       blocked: state.putBack.isWorking ? CleanCopy.waitForAction : state.emptyTrashHeld,
                                       access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
                                       actions: BoardPutBackSheetView.Actions(
-                                          close: close, putBack: { state.putBack.putBack($0, of: run) },
+                                          close: close, putBack: { state.putBack.putBack($1, of: $0) },
                                           allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
                                           trailBack: { state.boardBack(steps: $0) }))
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
         .task(id: Reading(run: run, returns: returns)) {
+            guard let run else {
+                for run in state.putBack.shown { await state.putBack.read(run) }
+                return
+            }
             let known = await state.putBack.read(run)
-            // Core keeps the last 50 runs, so this is a sheet with nothing to show.
+            // Core keeps the last 250 runs, so this is a sheet with nothing to show.
             if !known, !Task.isCancelled { state.boardDrop(.putBack) }
         }
     }

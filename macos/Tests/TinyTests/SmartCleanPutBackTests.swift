@@ -12,11 +12,13 @@ import TinyEngine
         try await whatHasNoSizeIsOfferedToo()
         try await theTrashTilesPressTakesItOffOnce()
         try await onePressPutsOneItemBack()
+        try pastCleansAreListedRunByRun()
+        try await pastCleansGoBackFromTheReviewSheet()
         try await aRefusalByMacosIsTriedAgainOnReturn()
         try await aRefusedPressMovesNothingAndSaysSo()
         try await aListReadBeforeAPressIsNotKept()
         try await withTheSwitchOffNothingIsOffered()
-        print("PASS: 10 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, a refusal by macOS, a refused "
+        print("PASS: 12 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS, a refused "
               + "press, a late reading, and the switch off)")
     }
 
@@ -174,6 +176,68 @@ import TinyEngine
         await state.putBack.read("b1")
         let sheet = state.boardPutBack("b1")
         try check(sheet?.needsAccess == false && sheet?.rows.map(\.standing) == [.inTrash], "offered again: \(String(describing: sheet))")
+    }
+
+    private static func past(_ id: String, at: Date, _ items: [FfiPutBackItem]) -> FfiPutBackRun {
+        FfiPutBackRun(runId: id, at: UInt64(at.timeIntervalSince1970), items: items)
+    }
+
+    private static func pastCleansAreListedRunByRun() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        let runs = [past("new", at: now, [item("a", gb), item("b", 2 * gb), item("c", 5 * gb, .gone)]),
+                    past("old", at: now.addingTimeInterval(-6 * 86_400), [item("a", 3 * gb)])]
+        let sheet = BoardPutBack.make(past: runs, kept: ["old": ["a": .originalExists]], hidden: ["new": ["c"]], now: now, home: "/u", calendar: calendar)
+        try check(sheet.sections.map(\.id) == ["new", "old"] && sheet.sections[0].title?.hasPrefix("Today, ") == true
+                  && sheet.sections[1].title?.hasPrefix("Today") == false, "newest first, each with its day: \(sheet.sections.map(\.title))")
+        try check(sheet.sections[0].rows.map(\.id) == ["b", "a"] && sheet.sections[0].all == ["b", "a"] && sheet.sections[1].all.isEmpty,
+                  "its own items and its own Put All Back: \(sheet.sections)")
+        try check(sheet.all.isEmpty && sheet.deleted == nil && sheet.subtitle == "3 items · \(CleanCopy.bytes(6 * gb))", "one sum over them: \(sheet.subtitle)")
+        guard case .kept = sheet.sections[1].rows[0].standing, sheet.sections[0].rows[1].standing == .inTrash else {
+            throw CheckFailure(message: "a refusal belongs to its run, though both have an item a: \(sheet.sections)")
+        }
+        try check(PastCleans.make(runs)?.detail == sheet.subtitle, "the Review sheet's line says the same")
+        try check(PastCleans.make([past("x", at: now, [item("a", gb, .gone), item("b", gb, .putBack)])]) == nil, "nothing left, no line")
+    }
+
+    private static func pastCleansGoBackFromTheReviewSheet() async throws {
+        let (state, engine, cleanup) = await EmptyTrashStepTests.make()
+        defer { cleanup() }
+        let now = Date()
+        await engine.keepPast([past("p1", at: now, [item("a", gb), item("b", 2 * gb)]), past("p2", at: now.addingTimeInterval(-86_400), [item("a", 3 * gb)])])
+        try check(state.pastCleans == nil, "nothing before core is asked")
+        await state.readPastCleans()
+        try check(state.pastCleans?.detail == "3 items · \(CleanCopy.bytes(6 * gb))", "\(String(describing: state.pastCleans))")
+        state.openReviewSheet()
+        state.openPastPutBack()
+        try check(state.boardSheet == .putBack(run: nil) && state.boardTrail.map(\.kind) == [.review], "in the Review sheet's place, with Back")
+        await state.putBack.putBack(["a"], of: "p2")?.value
+        let sheet = state.boardPastPutBack(now: now)
+        try check(sheet.sections.map(\.id) == ["p1", "p2"] && sheet.sections[1].rows.map(\.standing) == [.putBack], "the row stays, and only that run's: \(sheet)")
+        try check(sheet.sections[0].rows.allSatisfy { $0.standing == .inTrash }, "the other run's item a is as it was")
+        try check(state.pastCleans?.detail == "2 items · \(CleanCopy.bytes(3 * gb))", "the line follows")
+        await state.readPastCleans()
+        state.openPastPutBack()
+        try check(state.boardPastPutBack(now: now).sections.map(\.id) == ["p1"], "opened again, what went back is no longer listed")
+        let copy = ConfirmationCopy(title: "Empty the Trash?", message: "Gone.", confirmLabel: "Empty Trash", isDestructive: true)
+        let offered = await state.putBack.offeredNow()
+        try check(BoardPutBack.naming(offered, in: copy).message == "Gone. 2 items from past cleans are in the Trash. TinySift can’t put them back after this."
+                  && BoardPutBack.naming(0, in: copy).message == copy.message, "Empty Trash says what it ends")
+        var boxed = copy
+        boxed.trashFolder = "/Users/me/.Trash"
+        boxed.sections = [ConfirmationCopy.Section(title: "There before this clean", amount: "1 GB", count: 1, bytes: gb)]
+        let named = BoardPutBack.naming(1, in: boxed)
+        try check(named.sections == boxed.sections && named.trashFolder == boxed.trashFolder && named.message.contains("1 item from a past clean is"),
+                  "and keeps the dialog's names and its way to the Trash: \(named)")
+        await state.putBack.followSwitch()
+        let keeps = await engine.keepsPutBack
+        SmartCleanPutBackSwitch.override = false
+        defer { SmartCleanPutBackSwitch.override = true }
+        let off = await state.putBack.offeredNow()
+        await state.putBack.followSwitch()
+        let stopped = await engine.keepsPutBack
+        try check(keeps && !stopped && state.pastCleans == nil && off == 0, "and nothing with the switch off, on disk either")
     }
 
     private static func aRefusedPressMovesNothingAndSaysSo() async throws {

@@ -224,7 +224,7 @@ fn an_open_app_keeps_its_item_on_offer() {
     let id = clean(&session, &dir, &trash, &["downloads-old"])
         .put_back_run
         .unwrap();
-    for item in &mut session.clean_state().put_back[0].items {
+    for item in &mut session.clean_state().put_back[0].kept.items {
         item.trashed.apps = vec!["Slack".into()];
     }
     let run = session.clean_put_back_run(id.clone()).unwrap();
@@ -249,7 +249,7 @@ fn an_item_changed_in_the_trash_is_never_called_gone() {
     let id = clean(&session, &dir, &trash, &["downloads-old"])
         .put_back_run
         .unwrap();
-    let there = session.clean_state().put_back[0].items[0]
+    let there = session.clean_state().put_back[0].kept.items[0]
         .trashed
         .moved
         .trashed
@@ -272,11 +272,11 @@ fn a_session_remembers_its_latest_runs_only() {
     let first = clean(&session, &dir, &trash, &["downloads-old"])
         .put_back_run
         .unwrap();
-    // Forty-nine later ones, then one more.
+    // As many later ones as fit beside it, then one more.
     let stored = session.clean_state().put_back[0].clone();
-    for n in 0..49 {
+    for n in 0..249 {
         let mut later = stored.clone();
-        later.id = format!("later-{n}");
+        later.kept.id = format!("later-{n}");
         session.clean_state().put_back.push(later);
     }
     assert!(session.clean_put_back_run(first.clone()).is_some());
@@ -284,12 +284,127 @@ fn a_session_remembers_its_latest_runs_only() {
     let last = clean(&session, &dir, &trash, &["downloads-old"])
         .put_back_run
         .unwrap();
-    assert_eq!(session.clean_state().put_back.len(), 50);
+    assert_eq!(session.clean_state().put_back.len(), 250);
     assert!(
         session.clean_put_back_run(first).is_none(),
         "the oldest goes"
     );
     assert!(session.clean_put_back_run("later-0".into()).is_some());
     assert!(session.clean_put_back_run(last).is_some());
+    remove(&dir);
+}
+
+/// A later session with the same storage, as after a relaunch.
+fn relaunched(dir: &Path) -> TinySession {
+    let session = TinySession::default();
+    let mut state = session.clean_state();
+    state.home_inputs = Some((Some(dir.into()), Some(dir.into())));
+    state.protection_dir = Some(dir.join("store/clean-protection"));
+    state.keeps_put_back = true;
+    drop(state);
+    session
+}
+
+#[test]
+fn past_runs_survive_a_relaunch_and_end_with_the_trash() {
+    let (dir, trash) = layout("put-back-kept", &["a", "b"]);
+    fs::create_dir(dir.join("store")).unwrap();
+    let first = relaunched(&dir);
+    let id = clean(&first, &dir, &trash, &["downloads-old"])
+        .put_back_run
+        .unwrap();
+    assert!(dir.join("store/put-back.json").exists());
+
+    let second = relaunched(&dir);
+    let runs = second.clean_put_back_runs();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].run_id, id);
+    assert_eq!(
+        places(&runs[0]),
+        [
+            ("a", FfiPutBackState::InTrash),
+            ("b", FfiPutBackState::InTrash)
+        ]
+    );
+    let a = item(&runs[0], "/a").to_string();
+    let report = second
+        .put_back_with(&id, std::slice::from_ref(&a), &NotRunning)
+        .unwrap();
+    assert_eq!(report.results[0].outcome, FfiPutBackOutcome::PutBack);
+    assert_eq!(
+        places(&report.run),
+        [
+            ("a", FfiPutBackState::PutBack),
+            ("b", FfiPutBackState::InTrash)
+        ],
+        "the row stays and says so"
+    );
+    assert_eq!(fs::read(dir.join("downloads/a")).unwrap(), b"a");
+
+    let third = relaunched(&dir);
+    assert_eq!(
+        places(&third.clean_put_back_runs()[0]),
+        [("b", FfiPutBackState::InTrash)]
+    );
+    fs::remove_file(dir.join(".Trash/b")).unwrap();
+    assert!(third.clean_put_back_runs().is_empty());
+    remove(&dir);
+}
+
+#[test]
+fn nothing_is_kept_on_disk_unless_the_app_asks() {
+    let (dir, trash) = layout("put-back-off", &["a"]);
+    fs::create_dir(dir.join("store")).unwrap();
+    let session = relaunched(&dir);
+    session.clean_keep_put_back(false);
+    clean(&session, &dir, &trash, &["downloads-old"]);
+    assert!(!dir.join("store/put-back.json").exists());
+    assert_eq!(session.clean_put_back_runs().len(), 1, "this session's own");
+    assert!(relaunched(&dir).clean_put_back_runs().is_empty());
+    remove(&dir);
+}
+
+#[test]
+fn turned_off_the_file_names_nothing_and_is_not_written_again() {
+    let (dir, trash) = layout("put-back-turned-off", &["a"]);
+    fs::create_dir(dir.join("store")).unwrap();
+    let session = relaunched(&dir);
+    clean(&session, &dir, &trash, &["downloads-old"]);
+    let file = dir.join("store/put-back.json");
+    assert!(fs::read_to_string(&file).unwrap().contains(".Trash"));
+    session.clean_keep_put_back(false);
+    let empty = fs::read_to_string(&file).unwrap();
+    assert!(!empty.contains(".Trash"), "{empty}");
+    fs::write(dir.join("downloads/c"), "c").unwrap();
+    clean(&session, &dir, &trash, &["downloads-old"]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), empty);
+    assert_eq!(session.clean_put_back_runs().len(), 2, "still in memory");
+    remove(&dir);
+}
+
+/// The file forgets what left the Trash; a list on screen does not.
+#[test]
+fn an_item_that_left_a_listed_run_stays_in_it_and_refuses_nothing() {
+    let (dir, trash) = layout("put-back-left", &["a", "b"]);
+    fs::create_dir(dir.join("store")).unwrap();
+    clean(&relaunched(&dir), &dir, &trash, &["downloads-old"]);
+    let session = relaunched(&dir);
+    let run = session.clean_put_back_runs().remove(0);
+    fs::remove_file(dir.join(".Trash/b")).unwrap();
+    session.clean_keep_put_back(true);
+    assert!(!fs::read_to_string(dir.join("store/put-back.json"))
+        .unwrap()
+        .contains(".Trash/b"));
+    let all: Vec<String> = run.items.iter().map(|item| item.item_id.clone()).collect();
+    let report = session
+        .put_back_with(&run.run_id, &all, &NotRunning)
+        .unwrap();
+    assert_eq!(
+        places(&report.run),
+        [
+            ("a", FfiPutBackState::PutBack),
+            ("b", FfiPutBackState::Gone)
+        ]
+    );
     remove(&dir);
 }

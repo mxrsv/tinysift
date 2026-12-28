@@ -1,5 +1,5 @@
 //! One small owner-only JSON file in TinySift's folder, for the lists the
-//! worktree code keeps. A write replaces the file whole through a synced
+//! worktree code and Clean's Put Back keep. A write replaces the file whole through a synced
 //! temporary file of its own and a rename; a caller that reads, edits and
 //! writes holds the exclusive `flock` on `<name>.lock` around all three.
 
@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 /// TinySift's folder in a home.
-pub(super) const HOME_RELATIVE: &str = "Library/Application Support/Tiny";
+pub(crate) const HOME_RELATIVE: &str = "Library/Application Support/Tiny";
 const TEMP_SUFFIX: &str = ".tmp";
 const LOCK_SUFFIX: &str = ".lock";
 /// Far above what the lists hold: a file past it is not one of them.
@@ -22,14 +22,14 @@ const DIR_MODE: u32 = 0o700;
 const FILE_MODE: u32 = 0o600;
 
 #[derive(Debug, Clone)]
-pub(super) struct JsonFile {
+pub(crate) struct JsonFile {
     pub path: PathBuf,
 }
 
 impl JsonFile {
     /// `None` when the file is not there; an error when it cannot be read or
     /// does not hold a `T`.
-    pub(super) fn read<T: DeserializeOwned>(&self) -> io::Result<Option<T>> {
+    pub(crate) fn read<T: DeserializeOwned>(&self) -> io::Result<Option<T>> {
         let file = match File::open(&self.path) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -66,7 +66,7 @@ impl JsonFile {
     }
 
     /// The exclusive lock for a read, edit and write; held until dropped.
-    pub(super) fn lock(&self) -> io::Result<File> {
+    pub(crate) fn lock(&self) -> io::Result<File> {
         self.dir()?;
         let file = OpenOptions::new()
             .read(true)
@@ -80,7 +80,7 @@ impl JsonFile {
         Ok(file)
     }
 
-    pub(super) fn write<T: Serialize>(&self, document: &T) -> io::Result<()> {
+    pub(crate) fn write<T: Serialize>(&self, document: &T) -> io::Result<()> {
         self.dir()?;
         // A temporary file of this write's own: a writer that does not hold
         // the lock can only lose its own change, never tear the file.

@@ -28,6 +28,7 @@ use super::open_files::OpenFiles;
 use super::process::AppProbe;
 use super::protection::{Evaluation, Matcher, Relation, INTERNAL_ID_PREFIX};
 use super::protection_store::{StoreError, StoreLease};
+use super::providers::trash::added_at;
 use super::providers::{desktop_report_only, CleanProvider, DesktopTool};
 use super::put_back::TrashedItem;
 use super::scan_context::ScanContext;
@@ -486,6 +487,7 @@ fn trashed_item(
     apps: BTreeSet<String>,
 ) -> Option<TrashedItem> {
     Some(TrashedItem {
+        added: added_at(&trashed),
         moved: UndoItem {
             original: planned.item.path.clone(),
             trashed,

@@ -91,7 +91,7 @@ Read in source on 2026-12-25.
    again after the next scan, not before.
 5. **Later (step 2).** The Review sheet shows `In the Trash from past cleans`, with the count, the size and `Put Back…`; the sheet then groups
    rows by run, newest first, and Put All Back is per run. No line when nothing is left to put back.
-6. **Empty Trash.** Its confirmation adds how many items TinySift can still put back now.
+6. **Empty Trash.** Its confirmation adds how many items of past cleans are in the Trash and that TinySift can’t put them back after this, from any sheet.
 
 ## Rules for the code
 

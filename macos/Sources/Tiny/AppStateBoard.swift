@@ -117,8 +117,9 @@ enum BoardSheet: Equatable, Sendable {
 
     /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
-    /// Moved to the Trash: what one Smart Clean run (`FfiRemovalReport.putBackRun`) left there, opened from its result.
-    case putBack(run: String)
+    /// Moved to the Trash: what one Smart Clean run (`FfiRemovalReport.putBackRun`) left there, opened from its result; nil is every past
+    /// clean's, opened from the Review sheet.
+    case putBack(run: String?)
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
     enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, interrupted, everything, putBack }

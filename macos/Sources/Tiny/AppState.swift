@@ -728,6 +728,7 @@ final class AppState {
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
+        Task { [putBack] in await putBack.followSwitch() }
         for state in pageCleanStates { nameTrashedWorktrees(in: state) }
         clean.hiddenCards = { [settings = self.settings] in settings.hiddenSmartCleanCards }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }

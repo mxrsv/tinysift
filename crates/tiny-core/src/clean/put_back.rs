@@ -7,11 +7,14 @@
 //! (for example sandboxed apps' containers, toolchains, agent transcripts,
 //! Gradle, headless Chrome): such a program may find its old files back.
 
+pub mod store;
+
 use std::fs;
 
 use super::checked_execute::ancestors_are_real_dirs;
 use super::fs_safe::PathFingerprint;
 use super::process::AppProbe;
+use super::providers::trash::added_at;
 use super::undo::{in_a_trash, is_missing, undo_moves, UndoItem, UndoOutcome};
 
 /// One item in the Trash, as the run that moved it recorded it.
@@ -21,6 +24,9 @@ pub struct TrashedItem {
     /// The apps that had to be closed for the move (`CleanProvider::item_apps`
     /// of the item and all it carried), and have to be for its way back.
     pub apps: Vec<String>,
+    /// When it arrived in the Trash, in Unix seconds, read right after the
+    /// move. Another date there now is another move, made by someone else.
+    pub added: Option<i64>,
 }
 
 /// What the Trash holds at an item's location now.
@@ -28,7 +34,7 @@ pub struct TrashedItem {
 pub enum InTrash {
     /// The item that moved.
     Yes,
-    /// Nothing.
+    /// Nothing, or the item again after someone else moved it there.
     No,
     /// Something else, or the item with its content changed since the move.
     Replaced,
@@ -52,7 +58,12 @@ pub fn in_trash(item: &TrashedItem) -> InTrash {
         return InTrash::No;
     }
     match fs::symlink_metadata(&moved.trashed) {
-        Ok(meta) if PathFingerprint::of(&meta) == moved.fingerprint => InTrash::Yes,
+        Ok(meta) if PathFingerprint::of(&meta) == moved.fingerprint => {
+            match (item.added, added_at(&moved.trashed)) {
+                (Some(then), Some(now)) if then != now => InTrash::No,
+                _ => InTrash::Yes,
+            }
+        }
         Ok(_) => InTrash::Replaced,
         Err(error) if is_missing(&error) => InTrash::No,
         Err(_) => InTrash::Unreadable,
@@ -81,6 +92,8 @@ fn put_back_one(item: &TrashedItem, probe: &dyn AppProbe) -> PutBackOutcome {
         // The move out went through real folders only. A link on the way back
         // would put the item somewhere else, so its folder counts as gone.
         InTrash::Yes if symlinked_folder(item) => UndoOutcome::FolderMissing,
+        // Gone, or the same file moved there again by someone else.
+        InTrash::No => UndoOutcome::NotInTrash,
         _ => undo_moves(std::slice::from_ref(&item.moved)).remove(0),
     };
     PutBackOutcome::Moved(outcome)

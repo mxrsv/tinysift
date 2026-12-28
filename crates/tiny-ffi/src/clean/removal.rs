@@ -275,6 +275,7 @@ impl TinySession {
         let policy = store.lease().map_err(protection_error)?;
         self.remember_policy(policy.snapshot())
             .map_err(protection_error)?;
+        let own = self.clean_state().scope_of_preview(preview_id) == super::CleanScope::Home;
         let (items, scanned_with) =
             self.consume_preview(preview_id, policy.snapshot(), run.trash_only, run.for_good)?;
         let providers = providers_scanned_with(run.providers, &scanned_with);
@@ -293,7 +294,7 @@ impl TinySession {
             policy: &policy,
         };
         let executed = execute_checked(&plan, &ctx);
-        let put_back = self.remember_moves(&items, &executed);
+        let put_back = self.remember_moves(own, &items, &executed);
         Ok(report(&items, executed, put_back))
     }
 

@@ -337,11 +337,17 @@ actor FakeCleanEngine: CleanEngine {
         putBackOutcomes = outcomes
         putBackError = error
     }
-    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { putBackRun?.runId == runId ? putBackRun : nil }
+    /// Earlier runs core kept, newest first, and whether the app asked to keep them.
+    private(set) var pastRuns: [FfiPutBackRun] = []
+    private(set) var keepsPutBack = false
+    func keepPast(_ runs: [FfiPutBackRun]) { pastRuns = runs }
+    func cleanKeepPutBack(_ on: Bool) async { keepsPutBack = on }
+    func cleanPutBackRuns() async -> [FfiPutBackRun] { pastRuns }
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { putBackRun?.runId == runId ? putBackRun : pastRuns.first { $0.runId == runId } }
     func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
         putBackAsks.append(items)
         if let putBackError { throw putBackError }
-        guard var run = putBackRun, run.runId == runId else { throw FfiError.InvalidInput(detail: "no such cleanup to put back from") }
+        guard var run = await cleanPutBackRun(runId) else { throw FfiError.InvalidInput(detail: "no such cleanup to put back from") }
         let results = items.map { FfiPutBackResult(itemId: $0, outcome: putBackOutcomes[$0] ?? .putBack) }
         let back = Set(results.filter { $0.outcome == .putBack }.map(\.itemId))
         run.items = run.items.map { item in
@@ -349,7 +355,8 @@ actor FakeCleanEngine: CleanEngine {
             if back.contains(item.itemId) { item.state = .putBack }
             return item
         }
-        putBackRun = run
+        if putBackRun?.runId == runId { putBackRun = run }
+        pastRuns = pastRuns.map { $0.runId == runId ? run : $0 }
         return FfiPutBackReport(results: results, run: run)
     }
 

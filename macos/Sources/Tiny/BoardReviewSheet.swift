@@ -27,6 +27,8 @@ struct BoardReviewSheetView: View {
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
         var showResult: () -> Void = {}
+        /// Put Back…: the list of what past cleans left in the Trash.
+        var pastPutBack: () -> Void = {}
         /// Back to the sheet `steps` back in the trail (D154).
         var trailBack: (Int) -> Void = { _ in }
         /// `×` on the folder scope chip (D103, FS8): returns to the whole Mac with no scan.
@@ -62,6 +64,8 @@ struct BoardReviewSheetView: View {
     var items: (String) -> BoardReviewItems? = { _ in nil }
     /// The selection, for the items' ticks.
     var ticked: Set<String> = []
+    /// What past cleans left in the Trash, with its Put Back…; nil when nothing can go back.
+    var pastCleans: PastCleans?
     var actions = Actions()
     @State private var target: String?
     /// The list keeps the group being checked or cleaned in view until the person scrolls it themselves (D280, D315).
@@ -86,13 +90,14 @@ struct BoardReviewSheetView: View {
     @Environment(\.boardHold) private var hold
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [],
-         cleaned: BoardReviewCleaned? = nil, folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
+         cleaned: BoardReviewCleaned? = nil, pastCleans: PastCleans? = nil, folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
          items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
          expanded: Bool = false, gapOpen: Bool = false, actions: Actions = Actions(), ask: ScanAccessAsk? = nil) {
         self.review = review
         self.focus = focus
         self.trail = trail
         self.cleaned = cleaned
+        self.pastCleans = pastCleans
         self.folderLocked = folderLocked
         self.access = access
         self.schedule = schedule
@@ -190,10 +195,31 @@ struct BoardReviewSheetView: View {
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
                 .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
         }
+        if let pastCleans { pastCleansLine(pastCleans) }
         if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetBlockGap)
         }
+    }
+
+    /// `In the Trash from past cleans`: what TinySift can still put back, days later too (spec 2026-12-25-smart-clean-put-back).
+    private func pastCleansLine(_ past: PastCleans) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                Text(PastCleans.title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+                Text(past.detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s2)
+            BoardSheetButton(title: BoardResult.putBack, action: actions.pastPutBack).help("See what past cleans moved, and put it back")
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s2)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, BoardLayout.sheetBlockGap)
+        .accessibilityElement(children: .contain)
     }
 
     /// D103: `~/Projects ×`, whose × returns the Review sheet to the whole Mac without scanning.
@@ -835,6 +861,7 @@ struct BoardReviewSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
                                      cleaned: BoardReviewCleaned(result),
+                                     pastCleans: folder == nil ? state.pastCleans : nil,
                                      folderLocked: folder?.clean.holdsFolderPage == true,
                                      access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
                                      schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
@@ -851,6 +878,11 @@ struct BoardReviewSheetHost: View {
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
             }
             .protectionPanels(clean: activeClean, panel: $protectionPanel, focus: $protectionFocus)
+            // The Trash changes in Finder too, so it is looked at when the sheet opens, after a run and when TinySift is in front again.
+            .task(id: state.clean.reportRun) { await state.readPastCleans() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { await state.readPastCleans() }
+            }
             // A build starts and ends while the sheet is open, and an app may close by itself, so each line is read again.
             .task(id: heldTools) {
                 while !heldTools.isEmpty, !Task.isCancelled {
@@ -914,6 +946,7 @@ struct BoardReviewSheetHost: View {
             },
             // The run's Result sheet in this one's place, which waits behind it for Back (D154).
             showResult: { state.boardFollow(.result) },
+            pastPutBack: { state.openPastPutBack() },
             trailBack: { state.boardBack(steps: $0) },
             leaveFolder: { state.leaveSmartCleanFolder() },
             emptyTrash: { state.boardEmptyTrash() },

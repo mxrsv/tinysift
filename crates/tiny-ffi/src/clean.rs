@@ -178,6 +178,8 @@ pub(crate) struct CleanState {
     stored_policy_seen: bool,
     /// What each run of this session moved to the Trash, oldest first.
     put_back: Vec<StoredRun>,
+    /// Set by the app: Smart Clean's runs are kept on disk too.
+    keeps_put_back: bool,
 }
 
 struct StoredPreview {

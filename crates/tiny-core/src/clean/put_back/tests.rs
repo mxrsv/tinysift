@@ -37,6 +37,7 @@ impl Home {
         let fingerprint = fingerprint(&original).unwrap();
         fs::rename(&original, &trashed).unwrap();
         TrashedItem {
+            added: added_at(&trashed),
             moved: UndoItem {
                 original,
                 trashed,
@@ -218,4 +219,18 @@ fn what_macos_answers_without_full_disk_access_is_a_refusal() {
         ));
     }
     assert!(is_missing(&io::Error::from_raw_os_error(libc::ENOENT)));
+}
+
+/// Someone put the item back by hand and it went to the Trash again: that
+/// move is not the recorded one. Only APFS records the date.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_item_moved_to_the_trash_again_by_someone_else_is_not_offered() {
+    let home = Home::new();
+    let mut item = home.trashed("a");
+    assert_eq!(in_trash(&item), InTrash::Yes);
+    item.added = item.added.map(|then| then - 60);
+    assert_eq!(in_trash(&item), InTrash::No);
+    let outcome = put_back(std::slice::from_ref(&item), &MockChecker::none()).remove(0);
+    assert_eq!(outcome, PutBackOutcome::Moved(UndoOutcome::NotInTrash));
 }

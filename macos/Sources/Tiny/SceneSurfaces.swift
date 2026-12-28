@@ -104,7 +104,7 @@ enum SceneSurface: Equatable {
                                        "board-disk-changed", "board-disk-changed-first"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
-                                         "board-review-after-clean", "board-review-items", "board-review-items-worst",
+                                         "board-review-after-clean", "board-review-past-cleans", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-build-output-open",
                                          "board-review-build-output-clean", "board-review-held", "board-review-scanning", "board-review-rescanning", "board-review-cleaning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
@@ -155,7 +155,7 @@ enum SceneSurface: Equatable {
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
                                           "board-result-stayed-open", "board-result-unread", "board-result-put-back"]),
-        (.view("BoardPutBackSheetView"), ["board-put-back", "board-put-back-after", "board-put-back-many"]),
+        (.view("BoardPutBackSheetView"), ["board-put-back", "board-put-back-after", "board-put-back-many", "board-put-back-past"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

@@ -14,6 +14,7 @@ import TinyEngine
 /// `board-put-back`: the list Put Back… opens, on items of its own, before a press; `board-put-back-after`: one of them back, one that stayed
 /// because a new one is in its place, one whose app is open and one no longer in the Trash.
 /// `board-put-back-many`: the same list with 60 more items, scrolling.
+/// `board-put-back-past`: what two past cleans left, run by run, and `board-review-past-cleans`: the Review sheet's line that opens it.
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
 /// `board-review-after-clean`: the Review sheet after that run, led by what it freed, with Show Result and its one next step (D84, D302).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
@@ -22,16 +23,17 @@ import TinyEngine
 extension Main {
     static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultWorst,
                                                        .boardReviewAfterClean, .boardResultStayedOpen, .boardResultUnread,
-                                                       .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany]
+                                                       .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany,
+                                                       .boardPutBackPast, .boardReviewPastCleans]
 
     @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardResultWorst || scene == .boardResultUnread
         let ending: SmartCleanRefreshFinishingEngine.Ending = switch scene {
         case .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultUnread: .complete
-        case .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany: .complete
+        case .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany, .boardPutBackPast: .complete
         default: .causes
         }
-        let lists: Set<SnapshotScene> = [.boardPutBack, .boardPutBackAfter, .boardPutBackMany]
+        let lists: Set<SnapshotScene> = [.boardPutBack, .boardPutBackAfter, .boardPutBackMany, .boardPutBackPast]
         let movesOnly = scene == .boardResultTrash || scene == .boardResultOlder || scene == .boardResultPutBack || lists.contains(scene)
         let actions = ActionState(terminate: { _, _ in .alreadyExited }, quitApp: { _ in .alreadyExited }, marker: InFlightMarker(directory: markers))
         let engine = SmartCleanRefreshFinishingEngine(inner: CleanCardsLiveEngine(found: scene == .boardResultUnread ? BoardFixture.unread : SmartCleanFixture.busy), ending: ending)
@@ -47,7 +49,8 @@ extension Main {
         case .boardResultWorst: LookSmartCleanScene.tick(.all, in: clean)
         case .boardResultClean, .boardResultUnread: LookSmartCleanScene.tick(.largest(4), in: clean)
         // App Caches alone, its rebuilt items to the Trash: the run frees nothing.
-        case .boardResultTrash, .boardResultOlder, .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany: LookSmartCleanScene.tick(.only("user-caches"), in: clean)
+        case .boardResultTrash, .boardResultOlder, .boardResultPutBack, .boardPutBack, .boardPutBackAfter, .boardPutBackMany, .boardPutBackPast:
+            LookSmartCleanScene.tick(.only("user-caches"), in: clean)
         default: break
         }
         // The Review sheet's Clean, its confirmation answered Yes at once (the dialog needs a window), under Smart Clean's hooks.
@@ -84,15 +87,17 @@ extension Main {
         let starDefaults = UserDefaults(suiteName: domain)!
         defer { starDefaults.removePersistentDomain(forName: domain) }
         let star = GitHubStar(tool: nil, run: { _, _ in false }, openPage: {}, defaults: starDefaults)
-        let sheet: AnyView = if scene == .boardReviewAfterClean {
+        let sheet: AnyView = if scene == .boardReviewAfterClean || scene == .boardReviewPastCleans {
             AnyView(BoardSheetFrame(close: {}) {
                 BoardReviewSheetView(review: BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent),
-                                     cleaned: BoardReviewCleaned(result))
+                                     cleaned: BoardReviewCleaned(result),
+                                     pastCleans: scene == .boardReviewPastCleans ? PastCleans.make(pastRuns) : nil)
             })
         } else if lists.contains(scene) {
             AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
-                BoardPutBackSheetView(sheet: putBackList(after: scene == .boardPutBackAfter, more: scene == .boardPutBackMany ? 60 : 0),
-                                      trail: [BoardCrumbStep(name: BoardResult.completeTitle, steps: 1)])
+                BoardPutBackSheetView(sheet: scene == .boardPutBackPast ? BoardPutBack.make(past: pastRuns, kept: [:], now: BoardFixture.now, home: ReviewFixture.home)
+                                        : putBackList(after: scene == .boardPutBackAfter, more: scene == .boardPutBackMany ? 60 : 0),
+                                      trail: [BoardCrumbStep(name: scene == .boardPutBackPast ? BoardReview.title : BoardResult.completeTitle, steps: 1)])
             })
         } else {
             // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
@@ -108,7 +113,7 @@ extension Main {
             BoardView(content: board, openSearch: {})
                 .overlay { sheet }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
-            size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)
+            size: size, to: url, pageScrolls: scene == .boardReviewAfterClean || scene == .boardReviewPastCleans)
         print("Rendered \(scene.rawValue) (\(result.spokenFigures); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
     }
 
@@ -120,6 +125,19 @@ extension Main {
             FfiPutBackItem(itemId: $0.candidateId, categoryId: $0.categoryId, path: $0.path, sizeBytes: $0.sizeBytes,
                            state: $0.sizeBytes == largest ? .putBack : .inTrash)
         }))
+    }
+
+    /// Two cleans of the last week, six items.
+    private static var pastRuns: [FfiPutBackRun] {
+        func run(_ id: String, daysAgo: Double, _ items: [(String, UInt64)]) -> FfiPutBackRun {
+            FfiPutBackRun(runId: id, at: UInt64(BoardFixture.now.timeIntervalSince1970 - daysAgo * 86_400), items: items.map { path, bytes in
+                FfiPutBackItem(itemId: path, categoryId: "user-caches", path: "\(ReviewFixture.home)/\(path)", sizeBytes: bytes, state: .inTrash)
+            })
+        }
+        return [run("b2", daysAgo: 0, [(".lmstudio/models/Qwen3-8B-GGUF", 3_100_000_000), ("Downloads/Brand video raw.mov", 1_300_000_000),
+                                       ("Library/Caches/com.northlight.render", 620_000_000),
+                                       ("Library/Developer/Xcode/Archives/Orbit 12-03-2026.xcarchive", 180_000_000)]),
+                run("b1", daysAgo: 6, [("Downloads/Demo recording.mov", 1_500_000_000), ("Library/Caches/com.papertrail.sync", 300_000_000)])]
     }
 
     /// Five items a run moved and `more` small ones, as its list shows them before and after the presses.

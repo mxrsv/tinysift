@@ -2,15 +2,18 @@ import Foundation
 import Observation
 import TinyEngine
 
-// Put Back for Smart Clean (spec 2026-12-25-smart-clean-put-back, step 1): what a run moved to the Trash goes back to where it was, one
-// item or all of them. Core keeps each run's moves and does the work; Swift names a run and its items by ID. Logic only.
+// Put Back for Smart Clean (spec 2026-12-25-smart-clean-put-back): what a run moved to the Trash goes back to where it was, one item or all
+// of them, right after the run or days later. Core keeps each run's moves (30 days on disk) and does the work; Swift names a run and its
+// items by ID. Logic only.
 //
 // Public API
 //   SmartCleanPutBackSwitch          on in development and canary builds only
 //   PutBackState                     each run's list as core last gave it, and the presses
 //   SmartCleanPutBack                what a run's list changes on its Result sheet and on Smart Clean's tile
-//   BoardPutBack.make(run:kept:deleted:)   the Moved to the Trash sheet
-//   AppState.openPutBack(), readPutBack(), smartCleanPutBack
+//   PastCleans                       the Review sheet's line on what past cleans left in the Trash
+//   BoardPutBack.make(run:kept:deleted:), make(past:kept:hidden:now:)   the Moved to the Trash sheet, of one run or of all of them
+//   BoardPutBack.naming(_:in:)       Empty Trash's confirmation says what it ends
+//   AppState.openPutBack(), openPastPutBack(), readPutBack(), smartCleanPutBack, pastCleans
 
 /// Whether Smart Clean offers Put Back: on in development and canary builds, where the Develop menu turns it off and on; off in a release
 /// until the owner says it is on. Checks set `override`.
@@ -26,6 +29,11 @@ final class PutBackState {
     private(set) var runs: [String: FfiPutBackRun] = [:]
     /// Why the last press left an item in the Trash, by run and item, until the list is opened again.
     private(set) var kept: [String: [String: FfiPutBackOutcome]] = [:]
+    /// Smart Clean's runs with something that may still be in the Trash, newest first, by ID.
+    private(set) var past: [String] = []
+    /// The runs the open list of past cleans shows, and what of each was gone or back when it opened: rows never move under the pointer.
+    private(set) var shown: [String] = []
+    private(set) var hidden: [String: Set<String>] = [:]
     /// A press holds core's gate and the shared action guard.
     private(set) var isWorking = false
 
@@ -33,6 +41,9 @@ final class PutBackState {
     @ObservationIgnored private let actions: ActionState
     /// Counts the presses: a list read before one ended is older than what it returned.
     @ObservationIgnored private var presses = 0
+    /// What core was last told about keeping runs on disk.
+    @ObservationIgnored private var keeps = false
+    @ObservationIgnored private var isTelling = false
 
     init(engine: any CleanEngine, actions: ActionState) {
         self.engine = engine
@@ -53,6 +64,44 @@ final class PutBackState {
 
     /// The list opens: what stayed in the Trash can be tried again.
     func opened(_ runID: String) { kept[runID] = nil }
+
+    /// Smart Clean's runs are kept for a later launch while the switch is on. Turned off, core also empties the file; a launch with it off
+    /// leaves the file alone, since another TinySift of this account may be the one that keeps it.
+    func followSwitch() async {
+        guard !isTelling else { return }
+        isTelling = true
+        defer { isTelling = false }
+        // One call at a time: two quick flips reach core in their order.
+        while SmartCleanPutBackSwitch.isOn != keeps {
+            keeps.toggle()
+            await engine.cleanKeepPutBack(keeps)
+        }
+    }
+
+    /// Looks for every past clean's items in the Trash again.
+    func readPast() async {
+        let before = presses
+        let read = await engine.cleanPutBackRuns()
+        guard presses == before, !isWorking else { return }
+        for run in read { runs[run.runId] = run }
+        past = read.map(\.runId)
+    }
+
+    /// The list of past cleans opens on what is there now, and keeps those rows until it opens again.
+    func openedPast() {
+        shown = past
+        hidden = [:]
+        for run in shown.compactMap({ runs[$0] }) {
+            opened(run.runId)
+            hidden[run.runId] = Set(run.items.filter { $0.state == .gone || $0.state == .putBack }.map(\.itemId))
+        }
+    }
+
+    /// How many items of past cleans are in the Trash now; 0 with the switch off.
+    func offeredNow() async -> Int {
+        guard SmartCleanPutBackSwitch.isOn else { return 0 }
+        return await engine.cleanPutBackRuns().reduce(0) { $0 + $1.items.count { $0.state == .inTrash } }
+    }
 
     /// Puts items of a run back. Nothing is asked first: core replaces and deletes nothing. A press while anything else runs is refused by
     /// the shared guard, which says so.
@@ -111,6 +160,20 @@ struct SmartCleanPutBack: Equatable {
     }
 }
 
+/// The Review sheet's `In the Trash from past cleans` line: `6 items · 7.0 GB`.
+struct PastCleans: Equatable {
+    static let title = "In the Trash from past cleans"
+    let detail: String
+
+    /// Nil with nothing left to put back. An item macOS does not let TinySift see still counts: the list says why.
+    static func make(_ runs: [FfiPutBackRun]) -> PastCleans? {
+        let left = runs.flatMap(\.items).filter { $0.state == .inTrash || $0.state == .unreadable }
+        guard !left.isEmpty else { return nil }
+        let bytes = left.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+        return PastCleans(detail: bytes > 0 ? "\(CleanCopy.items(left.count)) · \(CleanCopy.bytes(bytes))" : CleanCopy.items(left.count))
+    }
+}
+
 /// The Moved to the Trash sheet: one row per item, largest first, and what cannot come back.
 struct BoardPutBack: Equatable {
     static let title = "Moved to the Trash"
@@ -156,35 +219,89 @@ struct BoardPutBack: Equatable {
         }
     }
 
+    /// One run's rows. Items are named within their run.
+    struct Section: Equatable, Identifiable {
+        /// The run's ID.
+        let id: String
+        /// `Today, 10:24`; nil when the sheet shows one run alone.
+        let title: String?
+        let rows: [Row]
+
+        /// What Put All Back takes. One item has its own button.
+        var all: [String] {
+            let offered = rows.filter(\.offers).map(\.id)
+            return offered.count > 1 ? offered : []
+        }
+    }
+
     /// `3 items · 3.9 GB`: what is still in the Trash.
     let subtitle: String
-    let rows: [Row]
+    let sections: [Section]
     /// `12.4 GB was deleted for good and can’t be put back.`; nil when the run deleted nothing.
     let deleted: String?
     /// macOS refused the Trash or a folder: the Full Disk Access guide can help.
     let needsAccess: Bool
 
-    /// What Put All Back takes. One item has its own button.
-    var all: [String] {
-        let offered = rows.filter(\.offers).map(\.id)
-        return offered.count > 1 ? offered : []
-    }
+    var rows: [Row] { sections.flatMap(\.rows) }
+    /// The one run's Put All Back, in the foot; with several runs each has its own.
+    var all: [String] { sections.count == 1 && sections[0].title == nil ? sections[0].all : [] }
 
     /// `deleted`: the run's freed figure, when it freed something.
     static func make(run: FfiPutBackRun, kept: [String: FfiPutBackOutcome], deleted: String?, home: String = NSHomeDirectory()) -> BoardPutBack {
-        // By size then path, neither of which a press changes: the rows keep their places.
-        let items = run.items.sorted { $0.sizeBytes != $1.sizeBytes ? $0.sizeBytes > $1.sizeBytes : $0.path < $1.path }
-        let rows = items.map { item in
-            Row(id: item.itemId, name: (item.path as NSString).lastPathComponent,
-                folder: CleanReviewPresentation.abbreviate((item.path as NSString).deletingLastPathComponent, home: home),
-                bytes: item.sizeBytes, size: CleanCopy.bytes(item.sizeBytes), standing: standing(item.state, kept: kept[item.itemId]))
+        make([(run, nil)], kept: [run.runId: kept], deleted: deleted, home: home)
+    }
+
+    /// Every past clean's, newest first, without the items `hidden` names by run: those had left the Trash before the list opened.
+    static func make(past: [FfiPutBackRun], kept: [String: [String: FfiPutBackOutcome]], hidden: [String: Set<String>] = [:], now: Date,
+                     home: String = NSHomeDirectory(), calendar: Calendar = .current) -> BoardPutBack {
+        let runs = past.map { run in
+            var run = run
+            run.items.removeAll { hidden[run.runId]?.contains($0.itemId) == true }
+            return run
         }
-        let left = items.filter { $0.state == .inTrash || $0.state == .unreadable }
+        return make(runs.filter { !$0.items.isEmpty }.map { ($0, moment($0, now: now, calendar: calendar)) }, kept: kept, deleted: nil, home: home)
+    }
+
+    /// `Today, 10:24`.
+    static func moment(_ run: FfiPutBackRun, now: Date, calendar: Calendar) -> String {
+        let at = Date(timeIntervalSince1970: TimeInterval(run.at))
+        return "\(CleanHistory.day(at, now: now, calendar: calendar)), \(at.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private static func make(_ runs: [(run: FfiPutBackRun, title: String?)], kept: [String: [String: FfiPutBackOutcome]], deleted: String?,
+                             home: String) -> BoardPutBack {
+        var left: [FfiPutBackItem] = []
+        var needsAccess = false
+        let sections = runs.map { run, title in
+            let kept = kept[run.runId] ?? [:]
+            // By size then path, neither of which a press changes: the rows keep their places.
+            let items = run.items.sorted { $0.sizeBytes != $1.sizeBytes ? $0.sizeBytes > $1.sizeBytes : $0.path < $1.path }
+            let there = items.filter { $0.state == .inTrash || $0.state == .unreadable }
+            left += there
+            needsAccess = needsAccess || there.contains { item in
+                if case .noPermission = kept[item.itemId] { return true }
+                return item.state == .unreadable
+            }
+            return Section(id: run.runId, title: title, rows: items.map { item in
+                Row(id: item.itemId, name: (item.path as NSString).lastPathComponent,
+                    folder: CleanReviewPresentation.abbreviate((item.path as NSString).deletingLastPathComponent, home: home),
+                    bytes: item.sizeBytes, size: CleanCopy.bytes(item.sizeBytes), standing: standing(item.state, kept: kept[item.itemId]))
+            })
+        }
         let bytes = left.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
-        let refused = left.contains { if case .noPermission = kept[$0.itemId] { true } else { false } }
-        return BoardPutBack(subtitle: left.isEmpty ? nothingLeft : "\(CleanCopy.items(left.count)) · \(CleanCopy.bytes(bytes))", rows: rows,
+        return BoardPutBack(subtitle: left.isEmpty ? nothingLeft : "\(CleanCopy.items(left.count)) · \(CleanCopy.bytes(bytes))", sections: sections,
                             deleted: deleted.map { "\($0.prefix(1).uppercased())\($0.dropFirst()) was deleted for good and can’t be put back." },
-                            needsAccess: refused || left.contains { $0.state == .unreadable })
+                            needsAccess: needsAccess)
+    }
+
+    /// `copy`, an Empty Trash confirmation, with what it ends: `offered` items of past cleans are in the Trash. Its boxes of names stay.
+    static func naming(_ offered: Int, in copy: ConfirmationCopy) -> ConfirmationCopy {
+        guard offered > 0 else { return copy }
+        var copy = copy
+        let end = offered == 1 ? "1 item from a past clean is in the Trash. TinySift can’t put it back after this."
+            : "\(CleanCopy.items(offered)) from past cleans are in the Trash. TinySift can’t put them back after this."
+        copy.message += " \(end)"
+        return copy
     }
 
     private static func standing(_ state: FfiPutBackState, kept: FfiPutBackOutcome?) -> Standing {
@@ -228,6 +345,29 @@ extension AppState {
         guard SmartCleanPutBackSwitch.isOn, let run = clean.report?.putBackRun else { return }
         putBack.opened(run)
         boardFollow(.putBack(run: run))
+    }
+
+    /// The Review sheet's line; nil with the switch off or nothing left.
+    var pastCleans: PastCleans? {
+        guard SmartCleanPutBackSwitch.isOn else { return nil }
+        return .make(putBack.past.compactMap { putBack.runs[$0] })
+    }
+
+    func readPastCleans() async {
+        guard SmartCleanPutBackSwitch.isOn else { return }
+        await putBack.readPast()
+    }
+
+    /// The Review sheet's Put Back…: every past clean's list, in that sheet's place, with Back.
+    func openPastPutBack() {
+        guard SmartCleanPutBackSwitch.isOn else { return }
+        putBack.openedPast()
+        boardFollow(.putBack(run: nil))
+    }
+
+    /// The Moved to the Trash sheet of every past clean, as it opened.
+    func boardPastPutBack(now: Date) -> BoardPutBack {
+        .make(past: putBack.shown.compactMap { putBack.runs[$0] }, kept: putBack.kept, hidden: putBack.hidden, now: now)
     }
 
     /// The Moved to the Trash sheet for `run`; nil until core has said what it holds.
