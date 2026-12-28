@@ -84,7 +84,7 @@ struct SearchSelection: Equatable, Sendable {
         guard let first = rows.first else { return nil }
         guard let item = rows.first(where: { $0.id == selected ?? first.id }) else {
             queryChanged()
-            selected = first.id
+            point(at: first.id)
             return nil
         }
         guard actionsOpen else { return item.sideActions.first.map { ($0, item) } }

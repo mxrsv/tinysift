@@ -73,6 +73,7 @@ import TinyEngine
         await without.state.largeFiles.scan()?.value
         _ = without.state.run(.scan(.largeFiles))
         try check(without.state.largeFiles.isScanning, "a list already found has no question to show: it scans")
+        await without.state.largeFiles.scanInCore?.value
         without.state.boardSheet = nil
         without.permissions.scanWithoutAccess()
         try await without.saysSo("after Scan Without It")
@@ -110,7 +111,7 @@ import TinyEngine
             permissions = PermissionsState(defaults: defaults, probes: PermissionProbes(fullDiskAccess: { reading.value },
                                                                                         finderAutomation: { .notVerified("not asked") }),
                                            open: { _ in true })
-            state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+            state = AppState(cleanEngine: engine, largeFilesEngine: FakeLargeFilesEngine(), markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
             state.clean.runRecorder.readFreeSpace = { nil }
             state.clean.runRecorder.settleDelay = .zero
         }

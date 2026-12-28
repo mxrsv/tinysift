@@ -208,6 +208,7 @@ import TinyEngine
         try check(selection.answer(in: rows.reversed())?.item.id == app.id, "a new order keeps it")
         try check(selection.answer(in: Array(rows.dropFirst())) == nil && selection.answer(in: Array(rows.dropFirst()))?.item.id == rows[1].id,
                   "gone: the first Return does nothing, the next is what is drawn")
+        try check(selection.moved == rows[1].id, "which VoiceOver says")
 
         selection = SearchSelection()
         selection.enterActions(of: app)
