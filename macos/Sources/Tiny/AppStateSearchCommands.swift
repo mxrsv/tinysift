@@ -1,0 +1,154 @@
+import Foundation
+import TinyEngine
+
+// Search's commands on the window's state (widget-board D340): what the app already holds for them, and what each does. A command calls what its
+// own button on the board calls, so every guard, review and confirmation of that button stands here too.
+//
+// Public API
+//   AppState.searchCommandSources(now:)   what the commands and details are built from; reads nothing new
+//   AppState.run(_: SearchCommand)        runs one; whether Search closes
+
+extension AppState {
+    /// The board's search field shows, and Search has its commands.
+    var searchHasCommands: Bool { SearchCommandsSwitch.isOn && shows(.search) }
+
+    /// Search stands on the board alone: over a sheet, a card or Settings it would cover what the person is doing.
+    var searchFits: Bool { shows(.search) && boardSheet == nil && guidedCard == nil && !settingsShowing }
+
+    func searchCommandSources(now: Date) -> SearchCommandSources {
+        var sources = SearchCommandSources()
+        sources.smartClean = searchSmartClean(now: now)
+        if case let .holds(bytes, items, mark) = trash.phase, items > 0, trash.press == .none {
+            sources.trash = .init(size: CleanFigure.amount(bytes, mark: mark), items: items)
+        }
+        sources.apps = searchApps
+        sources.browsers = searchBrowsers
+        sources.files = largeFiles.found.map { .init(name: $0.name, path: $0.path, bytes: $0.freesBytes) }
+        sources.logins = loginItems.rows.map {
+            .init(id: $0.id, name: $0.name, owner: $0.ownerName, on: $0.on, running: $0.running, locked: $0.lock != nil)
+        }
+        sources.tools = Self.searchScans.filter(listedScreens.contains).map {
+            .init(screen: $0, title: title(of: $0), scanning: scans($0))
+        }
+        if let own = loginItems.ownItem, !own.needsApproval { sources.toggles[.openAtLogin] = own.isOn }
+        sources.toggles[.sharesUsage] = settings.sharesUsage
+        sources.scansEverything = everything.phase == .running
+        return sources
+    }
+
+    /// The tools whose sheet has a scan of its own to start.
+    private static let searchScans: [Screen] = [.projects, .largeFiles, .duplicates, .browsers, .docker]
+
+    private func scans(_ tool: Screen) -> Bool {
+        switch tool {
+        case .projects: projects.isScanning
+        case .largeFiles: largeFiles.isScanning
+        case .duplicates: duplicates.isScanning
+        case .browsers: browsers.phase == .scanning
+        case .docker: docker.isScanning
+        default: false
+        }
+    }
+
+    private func searchSmartClean(now: Date) -> SearchCommandSources.SmartClean {
+        let source = OverviewCleanLists.source(clean: clean, now: now), board = boardClean(now: now)
+        let phase: SearchCommandSources.SmartClean.Phase = switch source.phase {
+        case _ where clean.phase == .executing: .cleaning
+        case .never: .never
+        case .scanning: .scanning
+        case .results: .results
+        }
+        let groups = source.cards.filter { $0.foundBytes > 0 }.sorted { $0.foundBytes > $1.foundBytes }
+            .map { SearchFact(label: $0.name, value: CleanFigure.amount($0.foundBytes, mark: $0.foundMark)) }
+        return .init(phase: phase, found: board.foundAmount, groups: groups, age: board.age)
+    }
+
+    private var searchApps: [SearchCommandSources.App] {
+        let installed = uninstall.sizing ?? uninstall.apps
+        let casks = cask.homebrew == .missing ? [] : cask.updates
+        let rows = AppsTableModel.rows(listed: installed, sizing: uninstall.sizing != nil, kinds: uninstall.kinds, details: uninstall.details,
+                                       failed: uninstall.detailsFailed, running: runningBundlePaths, updates: casks,
+                                       releases: releases?.offered(in: installed, besides: casks) ?? [])
+        return rows.map { row in
+            .init(name: row.app.name, path: row.app.path, bytes: row.unread ? nil : row.size,
+                  lastUsed: UninstallCopy.lastUsed(days: row.app.lastUsedDays, running: row.running), blocked: row.app.blockedReason,
+                  running: row.running, update: row.update?.to ?? row.release?.to)
+        }
+    }
+
+    private var searchBrowsers: [SearchCommandSources.Browser] {
+        guard browsers.report != nil else { return [] }
+        return browsers.page.groups.map { group in
+            let read = group.profiles.compactMap(\.space.bytes)
+            let bytes = read.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+            let whole = read.count == group.profiles.count && !read.contains(where: \.isFloor)
+            return .init(name: group.browser.name, size: read.isEmpty ? nil : CleanFigure.amount(bytes, mark: CleanSizeMark(unreadable: !whole, upperBound: false)),
+                         profiles: group.profiles.count, extensions: group.profiles.reduce(0) { $0 + $1.extensions.count })
+        }
+    }
+
+    /// Whether Search closes. A switch turns under Search, which stays; everything else goes on in the sheet, review or dialog it opens.
+    func run(_ command: SearchCommand) -> Bool {
+        switch command {
+        case .turn(let toggle):
+            turn(toggle)
+            return false
+        case .turnLoginItem(let id):
+            turnLoginItem(id)
+            return false
+        case .stopSmartClean:
+            boardStopSmartClean()
+            return false
+        case .type:
+            return false
+        default: break
+        }
+        closeSearch()
+        switch command {
+        case .reviewSmartClean: openReviewSheet(.top)
+        case .scanSmartClean: boardScanSmartClean()
+        case .emptyTrash: boardEmptyTrashTile()
+        case .updateApps: review(.all)
+        case .updateApp(let path): review(.app(path: path))
+        case .uninstall(let path, let name): boardUninstall(BoardUninstallAsk(path: path, name: name))
+        case .scanEverything:
+            // The button's first press scans; asked for by name it scans again as well.
+            let again = everything.phase == .ended
+            openEverything()
+            if again { scanEverything() }
+        case .scan(let tool):
+            // The sheet comes up either way: it says what a scan that cannot start waits for.
+            openOnBoard(tool)
+            if boardRetryHeld(.scan(tool)) == nil { boardRetry(.scan(tool)) }
+        case .editBoard: boardEditor.begin()
+        case .settings(let section): showSettings(section)
+        case .turn, .turnLoginItem, .stopSmartClean, .type: break
+        }
+        return true
+    }
+
+    private func review(_ updates: BoardUpdateAsk) {
+        openApplicationsSheet()
+        boardUpdateAsk = updates
+    }
+
+    private func turn(_ toggle: SearchToggle) {
+        switch toggle {
+        case .openAtLogin:
+            guard let own = loginItems.ownItem else { return }
+            own.set(!own.isOn)
+            if let failure = own.failure { actions.post(ActionNotice(tone: .failure, text: failure)) }
+        case .sharesUsage: settings.sharesUsage.toggle()
+        }
+    }
+
+    /// The Login Items sheet's own switch. That sheet's result line is not on screen, so a change that did not happen is said in a toast.
+    private func turnLoginItem(_ id: String) {
+        let change = loginItems.toggle(id)
+        Task { [weak self] in
+            await change?.value
+            guard let self, let notice = loginItems.notice, let tone = notice.tone, tone != .success else { return }
+            actions.post(ActionNotice(tone: tone, text: notice.text))
+        }
+    }
+}

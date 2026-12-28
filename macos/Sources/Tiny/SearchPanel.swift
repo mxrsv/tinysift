@@ -1,0 +1,83 @@
+import AppKit
+import SwiftUI
+
+/// Search open on the board's field, on live state (D340): what the query finds in what the app holds now, and the keys. A new sample redraws it,
+/// as the old modal; the chosen row is kept apart in `SearchPanelKeys`, so the pointer and the arrows never read the app again.
+struct SearchPanel: View {
+    let state: AppState
+    @State private var query = ""
+
+    var body: some View {
+        SearchPanelKeys(state: state, query: $query, results: Self.results(state, query: query))
+    }
+
+    static func results(_ state: AppState, query: String) -> SearchResults {
+        SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date()), query: query)
+    }
+}
+
+private struct SearchPanelKeys: View {
+    let state: AppState
+    @Binding var query: String
+    let results: SearchResults
+    @State private var selection = SearchSelection()
+    /// The Quit asked for here, held until its confirmation answers: confirmed closes Search, cancelled returns to it.
+    @State private var asked: UUID?
+    @State private var keys = SearchKeyMonitor()
+
+    var body: some View {
+        SearchPanelView(query: $query, results: results, selection: $selection, run: { run($0, on: $1) }, dismiss: state.closeSearch)
+            .onAppear { keys.start { handle($0) } }
+            .onDisappear { keys.stop() }
+            .onChange(of: state.actions.pending?.id) { _, pending in
+                guard let request = asked, pending == nil else { return }
+                asked = nil
+                if state.actions.running?.id == request { state.closeSearch() }
+            }
+    }
+
+    private func run(_ action: SearchAction, on item: SearchItem) {
+        selection.actionsOpen = false
+        if case .run(.type(let word), _) = action {
+            query = word
+        } else if SearchActionRunner.perform(action, on: item, state: state) {
+            state.closeSearch()
+        } else {
+            asked = state.actions.pending?.id
+        }
+    }
+
+    /// Whether the key was Search's. The answer is read when the key arrives, so it never acts on an older one.
+    private func handle(_ key: SearchKey) -> Bool {
+        let rows = SearchPanelView.rows(SearchPanel.results(state, query: query)), ids = rows.map(\.id)
+        let chosen = selection.index(in: ids).map { rows[$0] }
+        let actions = chosen?.sideActions ?? []
+        switch key {
+        case .up, .down:
+            let step = key == .down ? 1 : -1
+            if selection.actionsOpen { selection.moveAction(step, count: actions.count) } else { selection.move(step, in: ids) }
+        case .right:
+            if selection.actionsOpen { return true }
+            // Inside the words the arrow is the caret's.
+            guard actions.count > 1, Self.caretAtEnd else { return false }
+            selection.enterActions()
+        case .left:
+            guard selection.actionsOpen else { return false }
+            _ = selection.escape()
+        case .enter:
+            guard let chosen, !actions.isEmpty else { return true }
+            run(selection.actionsOpen ? actions[min(selection.actionIndex, actions.count - 1)] : actions[0], on: chosen)
+        case .commandK:
+            state.closeSearch()
+        case .escape:
+            if selection.escape() { state.closeSearch() }
+        }
+        return true
+    }
+
+    private static var caretAtEnd: Bool {
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return true }
+        let caret = editor.selectedRange()
+        return caret.length == 0 && caret.location == (editor.string as NSString).length
+    }
+}

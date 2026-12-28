@@ -59,7 +59,9 @@ extension AppState {
         return BoardTabsSwitch.isOn ? .page(boardPage) : .board
     }
 
+    /// The top bar stays in reach over an open Search, which a press here closes.
     func pick(_ tab: BoardTab) {
+        closeSearch()
         switch tab {
         case .settings: showSettings()
         case .board: showBoard()

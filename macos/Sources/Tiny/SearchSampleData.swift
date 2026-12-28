@@ -67,5 +67,27 @@ import TinyEngine
         SearchSources(groups: groups, sessions: sessions, ports: ports, pages: pages, installed: installed,
                       settings: SearchWords.settings, sessionsLocked: locked)
     }
+
+    /// What the board already holds for the commands beside them (D340).
+    static var commands: SearchCommandSources {
+        var held = SearchCommandSources()
+        held.smartClean = .init(phase: .results, found: "7.4 GB", groups: [
+            SearchFact(label: "App caches", value: "3.2 GB"), SearchFact(label: "Developer caches", value: "2.6 GB"),
+            SearchFact(label: "Downloaded packages", value: "1.1 GB"), SearchFact(label: "Logs", value: "0.5 GB"),
+        ], age: "scanned 2 hours ago")
+        held.trash = .init(size: "3.1 GB", items: 214)
+        held.apps = [
+            .init(name: "Google Chrome", path: "/Applications/Google Chrome.app", bytes: 1_400_000_000, lastUsed: "Now", running: true, update: "144.0"),
+            .init(name: "Figma", path: "/Applications/Figma.app", bytes: 412_000_000, lastUsed: "Now", running: true, update: "126.2"),
+            .init(name: "Notion", path: "/Applications/Notion.app", bytes: 1_100_000_000, lastUsed: "3 months ago"),
+        ]
+        held.browsers = [.init(name: "Google Chrome", size: "1.2 GB", profiles: 3, extensions: 14)]
+        held.files = [.init(name: "chrome-profile-backup.zip", path: "/Users/me/Downloads/chrome-profile-backup.zip", bytes: 840_000_000)]
+        held.logins = [.init(id: "chrome", name: "Chrome updater", owner: "Google Chrome", on: true, running: false, locked: false)]
+        held.tools = [.init(screen: .projects, title: AppState.Screen.projects.title, scanning: false),
+                      .init(screen: .largeFiles, title: AppState.Screen.largeFiles.title, scanning: false)]
+        held.toggles = [.openAtLogin: true, .sharesUsage: false]
+        return held
+    }
 }
 #endif

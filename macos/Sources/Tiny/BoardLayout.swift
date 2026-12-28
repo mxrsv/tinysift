@@ -297,7 +297,7 @@ enum BoardLayout {
     /// The height of `rows` rows of strips under the top bar, with the board's padding above and below.
     static func height(rows: Int) -> CGFloat {
         let row = labelLine + labelGap + stripHeight
-        return topBar + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
+        return topBar + Search.room(over: stripGap) + 2 * stripGap + CGFloat(rows) * row + CGFloat(max(rows - 1, 0)) * stripGap
     }
 
     /// The tabs' window (D310): one size for all three, holding `rows` strips and the same clear room above and below them.
@@ -309,7 +309,7 @@ enum BoardLayout {
         static var height: CGFloat {
             let scale = BoardTileSize.large.scale
             let row = labelLine(.large) + (labelGap + stripHeight) * scale
-            return ceil(topBar + 2 * margin + CGFloat(rows) * row + CGFloat(rows - 1) * stripGap * scale)
+            return ceil(topBar + Search.room(over: margin) + 2 * margin + CGFloat(rows) * row + CGFloat(rows - 1) * stripGap * scale)
         }
 
         /// A window kept from the one board takes this size once: under the same middle and top edge, whole on its screen.
@@ -318,6 +318,38 @@ enum BoardLayout {
             let x = min(max(kept.midX - size.width / 2, visible.minX), visible.maxX - size.width)
             let y = min(max(kept.maxY - size.height, visible.minY), visible.maxY - size.height)
             return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
+    }
+
+    /// The search field over the strips and the panel it opens (D340). The field is as wide as a strip of the tabs' tiles; the panel stands on
+    /// the field's top edge, wider and down to its own height, and gives way to a smaller window.
+    enum Search {
+        /// Between the top bar and the field, and between the field and the strips' labels.
+        static let top: CGFloat = 14
+        static let gap: CGFloat = 28
+        static let height: CGFloat = 54
+        static var width: CGFloat { stripWidth([.four]) * BoardTileSize.large.scale }
+
+        static let panel = CGSize(width: 740, height: 610)
+        /// The panel's own line of text, its foot, the list's share of its width, and the clear board left around it.
+        static let input: CGFloat = 58
+        static let foot: CGFloat = 40
+        static let list: CGFloat = 404
+        static let margin: CGFloat = 24
+
+        /// What the field adds to a board whose strips keep `padding` clear above them; nothing while the switch is off.
+        static func room(over padding: CGFloat) -> CGFloat { SearchCommandsSwitch.isOn ? top + height + gap - padding : 0 }
+
+        /// The panel in the `area` under the top bar.
+        static func panel(in area: CGSize) -> CGSize {
+            CGSize(width: max(0, min(panel.width, area.width - 2 * margin)), height: max(0, min(panel.height, area.height - 2 * top)))
+        }
+
+        /// A window kept from before the field grows once to `needed`, from its top edge, whole on its screen; a taller one stays.
+        static func frame(from kept: CGRect, needed: CGFloat, in visible: CGRect) -> CGRect {
+            guard kept.height < needed else { return kept }
+            let height = max(kept.height, min(needed, visible.height))
+            return CGRect(x: kept.minX, y: max(kept.maxY - height, visible.minY), width: kept.width, height: height)
         }
     }
 

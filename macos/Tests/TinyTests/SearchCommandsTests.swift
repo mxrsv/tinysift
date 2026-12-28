@@ -1,0 +1,267 @@
+import Foundation
+import TinyEngine
+
+/// Search that acts (widget-board D340): the verbs, what an empty field, a name, a verb and nothing found list, what the detail offers, what each
+/// command opens, and that none of them deletes, quits or updates by itself. The switch is off in every other suite.
+@MainActor enum SearchCommandsTests {
+    static func run() async throws {
+        SearchCommandsSwitch.override = true
+        defer { SearchCommandsSwitch.override = nil }
+        try aVerbIsAWholeWord()
+        try anEmptyFieldSuggestsWhatThereIsToDo()
+        try smartCleanSaysWhereItStands()
+        try anAppBringsWhatTheMacHoldsOfIt()
+        try aVerbListsTheAppsItCanTake()
+        try aSwitchTurnsInItsRow()
+        try nothingFoundOffersWordsThatFind()
+        try theDetailListsEachActionOnce()
+        try theArrowsReachTheActions()
+        try theFieldMakesRoomOnTheBoard()
+        try aCommandOpensWhatItsButtonOpens()
+        try whatNeedsAnAnswerAsksFirst()
+        try searchStandsOnTheBoardAlone()
+        try offKeepsTheOldSearch()
+        print("PASS: 14 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
+    }
+
+    // MARK: Sources
+
+    private typealias Sources = SearchCommandSources
+
+    private static let xcode = "/Applications/Xcode.app", notion = "/Applications/Notion.app", safari = "/Applications/Safari.app"
+
+    private static func sources() -> Sources {
+        var sources = Sources()
+        sources.smartClean = .init(phase: .results, found: "7.4 GB", groups: (1...6).map { SearchFact(label: "Group \($0)", value: "1 GB") }, age: "scanned 2 hours ago")
+        sources.trash = .init(size: "3.1 GB", items: 214)
+        sources.apps = [
+            .init(name: "Xcode", path: xcode, bytes: 12_000_000_000, lastUsed: "Now", running: true, update: "27.2"),
+            .init(name: "Notion", path: notion, bytes: 1_100_000_000, lastUsed: "3 months ago"),
+            .init(name: "Safari", path: safari, bytes: 10_000_000, blocked: "Part of macOS"),
+        ]
+        sources.files = [.init(name: "xcode-backup.zip", path: "/Users/me/Downloads/xcode-backup.zip", bytes: 840_000_000)]
+        sources.logins = [.init(id: "one", name: "Xcode helper", owner: "Xcode", on: true, running: false, locked: false),
+                          .init(id: "two", name: "Notion agent", owner: "Notion", on: true, running: false, locked: true)]
+        sources.browsers = [.init(name: "Google Chrome", size: "1.2 GB", profiles: 3, extensions: 14)]
+        sources.tools = [.init(screen: .largeFiles, title: "Large Files", scanning: false), .init(screen: .projects, title: "Projects", scanning: true)]
+        sources.toggles = [.openAtLogin: false, .sharesUsage: true]
+        return sources
+    }
+
+    private static func results(_ query: String, _ sources: Sources? = nil) -> SearchResults {
+        SearchCommands.results(SearchSampleData.sources(), sources ?? self.sources(), query: query)
+    }
+
+    private static func group(_ results: SearchResults, _ group: SearchGroup) -> [SearchItem] { results.sections.first { $0.group == group }?.items ?? [] }
+
+    private static func item(_ query: String, _ id: String, _ sources: Sources? = nil) throws -> SearchItem {
+        let items = results(query, sources).items
+        guard let item = items.first(where: { $0.id == id }) else { throw CheckFailure(message: "“\(query)” lists no \(id): \(items.map(\.id))") }
+        return item
+    }
+
+    // MARK: What it lists
+
+    private static func aVerbIsAWholeWord() throws {
+        func parsed(_ query: String) -> String? { SearchVerb.parse(query).map { "\($0.verb):\($0.rest)" } }
+        try check(parsed("uninstall spot") == "uninstall:spot" && parsed("  Remove   Final Cut ") == "uninstall:final cut", "a verb and the words after it")
+        try check(parsed("quit") == "quit:" && parsed("force quit chrome") == "forceQuit:chrome", "alone, and the longer verb first")
+        try check(parsed("quite") == nil && parsed("updater") == nil && parsed("") == nil, "a longer word is no verb")
+    }
+
+    private static func anEmptyFieldSuggestsWhatThereIsToDo() throws {
+        let found = results("  ")
+        try check(found.sections.map(\.group) == [.suggested, .busy], "two groups: \(found.sections.map(\.group))")
+        try check(group(found, .suggested).map(\.title) == ["Clean with Smart Clean…", "Empty Trash…", "Update apps…", "Scan Everything"], "\(group(found, .suggested).map(\.title))")
+        try check(group(found, .busy).map(\.title) == ["Xcode", "Google Chrome", "Figma"], "the three busiest apps, no lone process: \(group(found, .busy).map(\.title))")
+        try check(group(found, .busy)[0].value?.hasSuffix(" CPU") == true && group(found, .busy)[1].detail?.hasSuffix(" of memory") == true, "with their figures")
+        let bare = results("", Sources())
+        try check(group(bare, .suggested).map(\.title) == ["Scan this Mac", "Scan Everything"], "an empty Trash and no update are not offered: \(group(bare, .suggested).map(\.title))")
+    }
+
+    private static func smartCleanSaysWhereItStands() throws {
+        let ready = try item("clean", "command:smart-clean")
+        try check(ready.value == "7.4 GB" && ready.opens == .run(.reviewSmartClean, "Review and Clean…"), "it opens the review, which a Clean starts from")
+        let facts = ready.about?.facts.map(\.label) ?? []
+        try check(facts == ["Group 1", "Group 2", "Group 3", "Group 4", "2 more groups", "Total"], "its largest groups and the total: \(facts)")
+        func at(_ phase: Sources.SmartClean.Phase) throws -> SearchItem {
+            var sources = Sources()
+            sources.smartClean.phase = phase
+            return try item("smart clean", "command:smart-clean", sources)
+        }
+        let never = try at(.never), scanning = try at(.scanning), cleaning = try at(.cleaning), empty = try at(.results)
+        try check(never.opens == .run(.scanSmartClean, "Scan"), "never scanned: a scan")
+        try check(scanning.sideActions.contains(.run(.stopSmartClean, "Stop Scanning")), "scanning: Stop")
+        try check(cleaning.opens == .run(.reviewSmartClean, "Open Smart Clean"), "cleaning: its sheet, no second Clean")
+        try check(empty.detail == "Nothing to clean" && empty.value == nil && empty.title == "Smart Clean", "nothing found promises nothing")
+    }
+
+    private static func anAppBringsWhatTheMacHoldsOfIt() throws {
+        let found = results("xcode")
+        try check(found.items.first?.title == "Xcode" && found.sections.first?.group == .apps, "the app comes first: \(found.items.map(\.title))")
+        try check(Set(group(found, .onThisMac).map(\.id)) == ["login:one", "file:/Users/me/Downloads/xcode-backup.zip"], "then what the scans hold: \(group(found, .onThisMac).map(\.id))")
+        let app = found.items[0]
+        try check(app.detail == "Running · update ready" && app.value?.hasSuffix(" CPU") == true, "its line and figure: \(app.detail ?? "none")")
+        try check(app.about?.facts.map(\.label) == ["CPU", "Memory", "App size", "Last used", "Update"], "its facts: \(app.about?.facts.map(\.label) ?? [])")
+        try check(app.sideActions == [.open("CPU"), .quit, .run(.updateApp(path: xcode), "Update…"), .revealInFinder,
+                                      .run(.uninstall(path: xcode, name: "Xcode"), "Uninstall…"), .forceQuit], "its actions: \(app.sideActions.map(\.title))")
+        let browser = try item("chrome", "browser:Google Chrome")
+        try check(browser.value == "1.2 GB" && browser.detail == "3 profiles, 14 extensions", "what Browsers holds: \(browser.detail ?? "none")")
+        let quiet = try item("notion", "installed:\(notion)")
+        try check(!quiet.sideActions.contains(.quit) && quiet.sideActions.contains(.run(.uninstall(path: notion, name: "Notion"), "Uninstall…")), "an app that is not running has no Quit")
+    }
+
+    private static func aVerbListsTheAppsItCanTake() throws {
+        let all = group(results("uninstall"), .actions).map(\.title)
+        try check(all == ["Uninstall Xcode…", "Uninstall Notion…"], "the largest first, and none macOS keeps: \(all)")
+        let one = results("uninstall noti")
+        try check(one.items.first?.opens == .run(.uninstall(path: notion, name: "Notion"), "Review and Uninstall…"), "↵ opens its review: \(one.items.map(\.title))")
+        try check(group(one, .actions).count == 1, "that app alone")
+        let quit = group(results("quit"), .actions)
+        try check(quit.first?.title == "Quit Xcode…" && quit.allSatisfy { $0.opens == .quit && $0.canQuit }, "Quit lists what runs, the busiest first: \(quit.map(\.title))")
+        try check(!quit.contains { $0.title.contains("WindowServer") }, "and nothing core refuses")
+        try check(group(results("force quit figma"), .actions).first?.opens == .forceQuit, "Force Quit is its own verb")
+        try check(group(results("update"), .actions).first?.opens == .run(.updateApp(path: xcode), "Review Update…"), "Update lists what has one")
+        try check(results("open large files").items.contains { $0.id == "page:\(AppState.Screen.largeFiles.rawValue)" }, "Open finds a place")
+        let ids = results("uninstall").items.map(\.id)
+        try check(Set(ids).count == ids.count, "no row twice: \(ids)")
+    }
+
+    private static func aSwitchTurnsInItsRow() throws {
+        let setting = results(SearchWords.openAtLogin).items.first { $0.isOn != nil && $0.group == .settings }
+        try check(setting?.isOn == false && setting?.opens == .run(.turn(.openAtLogin), "Turn On"), "a setting turns where it stands")
+        try check(setting?.sideActions.contains(.openSettings) == true, "and still opens Settings")
+        let login = try item("xcode", "login:one"), locked = try item("notion", "login:two")
+        try check(login.isOn == true && login.opens == .run(.turnLoginItem("one"), "Turn Off"), "so does a login item")
+        try check(locked.isOn == nil && locked.opens == .openPage(AppState.Screen.loginItems.title), "one macOS holds only opens its sheet")
+    }
+
+    private static func nothingFoundOffersWordsThatFind() throws {
+        try check(results("wifi password").sections.isEmpty, "nothing found")
+        for offer in SearchCommands.tries { try check(!results(offer.title).sections.isEmpty, "“\(offer.title)” finds something") }
+    }
+
+    private static func theDetailListsEachActionOnce() throws {
+        for query in ["", "xcode", "uninstall", "quit", "tiny", "scan", "clean", "settings", "3001"] {
+            for item in results(query).items {
+                let actions = item.sideActions
+                try check(actions.first == item.opens, "\(item.id): ↵'s own first")
+                try check(actions.indices.allSatisfy { !actions[..<$0].contains(actions[$0]) }, "\(item.id): none twice: \(actions.map(\.title))")
+                try check(actions.firstIndex(of: .forceQuit).map { $0 == 0 || $0 == actions.count - 1 } ?? true, "\(item.id): Force Quit last")
+            }
+        }
+    }
+
+    private static func theArrowsReachTheActions() throws {
+        var selection = SearchSelection()
+        selection.enterActions()
+        try check(selection.actionsOpen && selection.actionIndex == 1, "→ starts on what ↵ does not already do")
+        selection.moveAction(-1, count: 3)
+        try check(selection.actionIndex == 0, "↑ reaches it")
+        try check(!selection.escape() && !selection.actionsOpen, "← and Escape go back to the list")
+        try check(selection.escape(), "Escape then closes Search")
+    }
+
+    private static func theFieldMakesRoomOnTheBoard() throws {
+        typealias Search = BoardLayout.Search
+        for tabs in [true, false] {
+            BoardTabsSwitch.override = tabs
+            defer { BoardTabsSwitch.override = nil }
+            let with = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
+            SearchCommandsSwitch.override = false
+            defer { SearchCommandsSwitch.override = true }
+            let without = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
+            try check(with.width == without.width && with.height - without.height == Search.top + Search.height + Search.gap - BoardLayout.boardPadding,
+                      "tabs \(tabs): the window is taller by the field alone: \(without) to \(with)")
+        }
+        try check(Search.panel(in: CGSize(width: 1000, height: 900)) == Search.panel && Search.panel(in: CGSize(width: 700, height: 500)) == CGSize(width: 652, height: 472),
+                  "the panel gives way to a small window")
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let grown = Search.frame(from: CGRect(x: 100, y: 200, width: 800, height: 700), needed: 760, in: screen)
+        try check(grown == CGRect(x: 100, y: 140, width: 800, height: 760), "a kept window grows from its top edge: \(grown)")
+        try check(Search.frame(from: grown, needed: 760, in: screen) == grown, "once")
+        let tall = CGRect(x: 0, y: 0, width: 800, height: 900)
+        try check(Search.frame(from: tall, needed: 760, in: screen) == tall, "a taller one stays")
+        try check(screen.contains(Search.frame(from: CGRect(x: 0, y: 0, width: 800, height: 700), needed: 2000, in: screen)), "whole on its screen")
+    }
+
+    // MARK: What it does
+
+    private static func aCommandOpensWhatItsButtonOpens() throws {
+        func after(_ command: SearchCommand, _ verify: (AppState) throws -> Void) throws {
+            let (state, cleanup) = make()
+            defer { cleanup() }
+            state.statsSearchOpen = true
+            try check(state.run(command) && !state.statsSearchOpen, "\(command): Search closes")
+            try verify(state)
+        }
+        try after(.reviewSmartClean) { try check($0.boardSheet?.kind == .review && !$0.clean.isBusy, "the Smart Clean sheet, with nothing started") }
+        try after(.updateApps) { try check($0.boardSheet?.kind == .applications && $0.boardUpdateAsk == .all, "the update review") }
+        try after(.updateApp(path: notion)) { try check($0.boardUpdateAsk == .app(path: notion), "one app's") }
+        try after(.uninstall(path: notion, name: "Notion")) {
+            try check($0.boardSheet?.kind == .applications && $0.boardUninstallAsk == BoardUninstallAsk(path: notion, name: "Notion"), "the uninstall review")
+            $0.boardSheet = nil
+            try check($0.boardUninstallAsk == nil, "an ask goes with its sheet")
+        }
+        try after(.editBoard) { try check($0.boardEditor.editing, "Edit Board") }
+        try after(.settings(.clean)) { try check($0.settingsShowing && SettingsRoute.shared.section == .clean, "Settings at its section") }
+        SettingsRoute.shared.section = nil
+    }
+
+    private static func whatNeedsAnAnswerAsksFirst() throws {
+        let (state, cleanup) = make()
+        defer { cleanup() }
+        state.statsSearchOpen = true
+        let before = state.settings.sharesUsage
+        try check(!state.run(.turn(.sharesUsage)) && state.settings.sharesUsage != before && state.statsSearchOpen, "a switch turns and Search stays")
+        state.settings.sharesUsage = before
+        // An app that ended since it was listed has nothing to send a Quit to.
+        let gone = try item("quit figma", "quit:group:\(SearchSampleData.groups.first { $0.name == "Figma" }?.id ?? "")")
+        try check(state.searchTarget(of: gone.subject) == nil, "no target for an app that is gone")
+        for action in results("xcode").items[0].sideActions + results("").items.flatMap(\.sideActions) {
+            guard case .run(let command, let title) = action else { continue }
+            let asks: Bool = switch command {
+            case .emptyTrash, .uninstall, .updateApp, .updateApps: true
+            default: false
+            }
+            if asks { try check(title.hasSuffix("…"), "\(title) says a question follows") }
+        }
+    }
+
+    private static func searchStandsOnTheBoardAlone() throws {
+        let (state, cleanup) = make()
+        defer { cleanup() }
+        BoardTabsSwitch.override = true
+        defer { BoardTabsSwitch.override = nil }
+        state.statsRegions = StatsPagesSwitch.built
+        try check(state.searchFits, "the board alone has it")
+        state.statsSearchOpen = true
+        state.pick(.page(.monitor))
+        try check(!state.statsSearchOpen && state.boardPage == .monitor, "a tab closes it")
+        state.boardSheet = .agents
+        try check(!state.searchFits, "not over a sheet")
+        state.boardSheet = nil
+        state.showSettings()
+        try check(!state.searchFits, "nor on Settings")
+    }
+
+    private static func offKeepsTheOldSearch() throws {
+        let (state, cleanup) = make()
+        defer { cleanup() }
+        SearchCommandsSwitch.override = false
+        defer { SearchCommandsSwitch.override = true }
+        try check(!state.searchHasCommands && BoardLayout.Search.room(over: 20) == 0, "off: no field and no room for one")
+        let old = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources()), query: "")
+        try check(old.sections.allSatisfy { ![.suggested, .actions, .onThisMac, .processes, .busy].contains($0.group) }, "and no command in the old list")
+    }
+
+    private static func make() -> (AppState, () -> Void) {
+        let name = "tinysift-search-commands-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        return (AppState(cleanEngine: FakeCleanEngine(), markerDirectory: directory, cleanDefaults: defaults), {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        })
+    }
+}

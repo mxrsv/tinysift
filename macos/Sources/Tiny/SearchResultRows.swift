@@ -37,6 +37,7 @@ struct SearchResultMark: View {
         case .app(let path): StatsRowIconView(icon: .item(.app(bundlePath: path)), size: size)
         case .port: StatsRowIconView(icon: .item(.symbol("arrow.up.arrow.down")), size: size)
         case .settings(let section): StatsRowIconView(icon: .item(.symbol(section.symbol)), size: size)
+        case .command(let glyph): LookCategoryTile(glyph: glyph, size: size, icon: .medium)
         case .page(let screen):
             LookCategoryTile(glyph: SidebarRowFace.filled(screen.glyph), size: size, icon: .medium, tone: Theme.Look.pageTile(screen))
         }

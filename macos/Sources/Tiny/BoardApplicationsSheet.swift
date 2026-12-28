@@ -89,6 +89,8 @@ final class BoardApplicationsSheet {
     private(set) var returnsOnBack = false
     /// Another sheet's `Uninstall…`, until it can be answered.
     private(set) var asked: BoardUninstallAsk?
+    /// Search's `Update…` (D340), until it can be answered.
+    private(set) var askedUpdate: BoardUpdateAsk?
     /// Counts the asks and the times the sheet closed: a quit under way opens its review only while this has not moved.
     @ObservationIgnored private var generation = 0
     /// Show Details was pressed: the report takes the sheet's place while the run's result stands (D213).
@@ -169,6 +171,7 @@ final class BoardApplicationsSheet {
     private func movedOn() {
         shownApp = nil
         asked = nil
+        askedUpdate = nil
     }
 
     // MARK: Segments
@@ -245,11 +248,14 @@ final class BoardApplicationsSheet {
 
     var updateAllControl: AppsTableControl {
         let failed = if case .failed = cask.outdated { true } else { false }
-        let checking = cask.outdated == .loading || cask.outdated == .idle
-        let asking = releases.map { $0.checking || $0.checkedAt == nil } ?? false
         // Homebrew is one source of several: missing or failed, it only stands in the way when nothing else has an update.
         return AppsTableModel.updateAll(count: updateCount, checkFailed: updateCount == 0 && (failed || releases?.incomplete == true),
-                                        checking: homebrewOn && checking || asking, busy: updateBusy, wait: wait)
+                                        checking: checkingUpdates, busy: updateBusy, wait: wait)
+    }
+
+    private var checkingUpdates: Bool {
+        let checking = cask.outdated == .loading || cask.outdated == .idle
+        return homebrewOn && checking || (releases.map { $0.checking || $0.checkedAt == nil } ?? false)
     }
 
     func rowUpdateControl(_ row: AppsTableRow, _ update: CaskUpdate) -> AppsTableControl {
@@ -281,7 +287,38 @@ final class BoardApplicationsSheet {
         returnsOnBack = false
         segment = .installed
         shownApp = nil
+        askedUpdate = nil
         asked = ask
+    }
+
+    /// Search's `Update…` (D340): waits until the list, and for every app the update check, is read; the person moving on drops it.
+    func ask(_ ask: BoardUpdateAsk) {
+        segment = .installed
+        shownApp = nil
+        asked = nil
+        askedUpdate = ask
+    }
+
+    var canAnswerUpdate: Bool {
+        guard let askedUpdate, namesAreIn else { return false }
+        return askedUpdate != .all || !checkingUpdates
+    }
+
+    /// Answers it as this sheet's own press: the review opens, or the result line says what holds it. An app with no update any more stays a row.
+    @discardableResult
+    func answerUpdate(running: Set<String>) -> Task<Void, Never>? {
+        guard canAnswerUpdate, let ask = askedUpdate else { return nil }
+        askedUpdate = nil
+        guard face == .list else { return nil }
+        switch ask {
+        case .all: return updateAllPressed()
+        case .app(let path):
+            query = ""
+            guard let row = rows(running: running).first(where: { $0.app.path == path }) else { return nil }
+            if let update = row.update { return updatePressed(row, update) }
+            if let release = row.release { updatePressed(release) }
+            return nil
+        }
     }
 
     var namesAreIn: Bool {
@@ -528,6 +565,7 @@ final class BoardApplicationsSheet {
         closeUpdateReview()
         reportOpen = false
         asked = nil
+        askedUpdate = nil
         generation += 1
         return true
     }

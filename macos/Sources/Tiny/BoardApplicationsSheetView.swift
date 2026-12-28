@@ -556,6 +556,13 @@ struct BoardApplicationsSheetHost: View {
             sheet.ask(ask)
         }
         .onChange(of: sheet.canAnswer, initial: true) { _, ready in if ready { sheet.answer(running: state.runningBundlePaths) } }
+        // Search's `Update…` (D340) waits as an uninstall's ask does.
+        .onChange(of: state.boardUpdateAsk, initial: true) { _, ask in
+            guard let ask else { return }
+            state.boardUpdateAsk = nil
+            sheet.ask(ask)
+        }
+        .onChange(of: sheet.canAnswerUpdate, initial: true) { _, ready in if ready { sheet.answerUpdate(running: state.runningBundlePaths) } }
         // Search's `Show in Applications` (D284).
         .onChange(of: state.boardAppShown, initial: true) { _, path in
             guard let path else { return }

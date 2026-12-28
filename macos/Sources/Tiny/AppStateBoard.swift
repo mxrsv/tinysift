@@ -67,6 +67,13 @@ struct BoardUninstallAsk: Equatable {
     let name: String
 }
 
+/// The updates Search asks the Applications sheet to review (D340).
+enum BoardUpdateAsk: Equatable {
+    case all
+    /// One app, by its bundle path.
+    case app(path: String)
+}
+
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
 struct BoardCrumbStep: Equatable {
     let name: String

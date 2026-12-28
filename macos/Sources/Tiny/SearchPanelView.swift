@@ -1,0 +1,329 @@
+import SwiftUI
+
+/// Search open on the board's field (D340): the field itself with its count, the grouped results, and beside them what the chosen one is, its
+/// facts and everything that can be done with it. It holds no data and starts nothing: `SearchPanel` feeds it the answer and the keys, a scene
+/// a fixture. A click chooses and a double click runs, so the pointer can cross other rows on its way to the actions.
+struct SearchPanelView: View {
+    @Binding var query: String
+    let results: SearchResults
+    @Binding var selection: SearchSelection
+    let run: (SearchAction, SearchItem) -> Void
+    let dismiss: () -> Void
+    @FocusState private var typing: Bool
+
+    /// What ↑↓ moves through: the results, or the words an empty answer offers.
+    static func rows(_ results: SearchResults) -> [SearchItem] { results.sections.isEmpty ? SearchCommands.tries : results.items }
+
+    private var rows: [SearchItem] { Self.rows(results) }
+    private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var chosen: SearchItem? { selection.index(in: rows.map(\.id)).map { rows[$0] } }
+    private var count: String? {
+        guard !typed.isEmpty else { return nil }
+        let count = results.items.count
+        return count == 0 ? "No results" : count == 1 ? "1 result" : "\(count) results"
+    }
+
+    var body: some View {
+        GeometryReader { area in
+            let size = BoardLayout.Search.panel(in: area.size)
+            ZStack(alignment: .top) {
+                Theme.Look.scrim.contentShape(Rectangle()).onTapGesture(perform: dismiss).accessibilityHidden(true)
+                card.frame(width: size.width, height: size.height).padding(.top, BoardLayout.Search.top)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .onChange(of: query) { selection.queryChanged() }
+        .task { typing = true }
+        // Focus stays in the field, so VoiceOver hears neither the count nor the arrowed row unless they are spoken.
+        .task(id: "\(typed)|\(results.items.count)") { await announceCount() }
+        .onChange(of: selection.selected) { _, id in if id != nil, let chosen { AccessibilityNotification.Announcement(chosen.title).post() } }
+        .onChange(of: selection.actionsOpen ? selection.actionIndex : nil) { _, index in
+            if let index, let actions = chosen?.sideActions, actions.indices.contains(index) {
+                AccessibilityNotification.Announcement(actions[index].title).post()
+            }
+        }
+    }
+
+    /// Spoken once typing pauses: a new keystroke cancels the wait.
+    private func announceCount() async {
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled, let count else { return }
+        AccessibilityNotification.Announcement(count).post()
+    }
+
+    private var card: some View {
+        let shape = RoundedRectangle(cornerRadius: BoardLayout.Search.height / 2, style: .continuous)
+        return VStack(spacing: 0) {
+            input
+            SearchRule()
+            if results.sections.isEmpty {
+                tries
+            } else {
+                HStack(spacing: 0) {
+                    list.frame(width: BoardLayout.Search.list)
+                    Rectangle().fill(Theme.Look.hairline).frame(width: 1)
+                    if let chosen {
+                        SearchDetailView(item: chosen, picked: selection.actionsOpen ? selection.actionIndex : nil, run: { run($0, chosen) })
+                            .id(chosen.id)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+            SearchRule()
+            foot
+        }
+        .lookSurface(.floating(.deep), in: shape, clips: true)
+        .overlay(shape.strokeBorder(Theme.Look.data, lineWidth: BoardLayout.selectedRing))
+        .lookCastShadow(radius: 35, y: 26)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityLabel("Search")
+    }
+
+    private var input: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: "magnifyingglass").font(.icon(.large, weight: .medium)).foregroundStyle(Theme.Look.ink).accessibilityHidden(true)
+            TextField(SearchBoardField.prompt, text: $query).textFieldStyle(.plain).font(.scaled(.subfigure))
+                .foregroundStyle(Theme.Look.ink).focused($typing).accessibilityLabel(SearchBoardField.prompt)
+            if let count { Text(verbatim: count).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize() }
+        }
+        .padding(.horizontal, Theme.Space.s5).frame(height: BoardLayout.Search.input)
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(results.sections, id: \.group) { section in
+                SearchGroupHeader(title: section.group.title)
+                ForEach(section.items) { row($0, emphasis: typed).id($0.id) }
+            }
+        }
+        .padding(.top, Theme.Space.s1).padding(.bottom, Theme.Space.s2)
+        .lookTableScroll(rows: rows.count, target: selection.selected, indicators: .never)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// An empty answer is not left empty: it offers words that find something.
+    private var tries: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                Text(verbatim: "Nothing for “\(typed)”").font(.scaled(.heading, weight: .semibold)).foregroundStyle(Theme.Look.ink).lineLimit(1).mayCutOff()
+                Text("Try one of these").font(.scaled(.label)).foregroundStyle(Theme.Look.ink3)
+            }
+            .padding(.horizontal, Theme.Space.s5).padding(.top, Theme.Space.s6).padding(.bottom, Theme.Space.s3)
+            ForEach(SearchCommands.tries) { row($0, emphasis: "") }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func row(_ item: SearchItem, emphasis: String) -> some View {
+        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, choose: {
+                           selection.point(at: item.id)
+                           selection.actionsOpen = false
+                       },
+                       run: {
+                           selection.point(at: item.id)
+                           run(item.opens, item)
+                       })
+    }
+
+    private var foot: some View {
+        HStack(spacing: Theme.Space.s4) {
+            hint(["↑", "↓"], "Move")
+            if !results.sections.isEmpty, (chosen?.sideActions.count ?? 0) > 1 { hint(["→"], "More actions") }
+            Spacer(minLength: 0)
+            Button(action: dismiss) { hint(["esc"], "Close") }.buttonStyle(.handPlain).accessibilityLabel("Close")
+        }
+        .padding(.horizontal, Theme.Space.s4).frame(height: BoardLayout.Search.foot)
+    }
+
+    private func hint(_ keys: [String], _ words: String) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            ForEach(keys, id: \.self) { SearchKeyCap(key: $0) }
+            Text(verbatim: words).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).padding(.leading, Theme.Space.s1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A result beside the detail: mark, title, line, and its figure or its switch.
+private struct SearchPanelRow: View {
+    let item: SearchItem
+    let query: String
+    let selected: Bool
+    let choose: () -> Void
+    let run: () -> Void
+    @State private var hovering = false
+    @Environment(\.lookMaterial) private var material
+
+    /// Muted grey falls under 4.5:1 on the selection fill, so the selected row lifts its line one step.
+    private var quiet: Color { selected ? Theme.Look.ink2 : Theme.Look.ink3 }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.group, style: .continuous)
+        HStack(spacing: Theme.Space.s3) {
+            SearchPanelMark(mark: item.mark, size: Theme.LookSize.searchPanelMark, glyph: .medium, radius: Theme.Radius.control)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.Look.ink, matched: Theme.Look.ink))
+                    .lineLimit(1).truncationMode(.tail).mayCutOff()
+                if let detail = item.detail {
+                    Text(verbatim: detail).font(.scaled(.caption)).foregroundStyle(quiet).lineLimit(1).truncationMode(.tail).mayCutOff()
+                }
+            }
+            Spacer(minLength: Theme.Space.s2)
+            if let on = item.isOn {
+                Toggle(item.title, isOn: Binding(get: { on }, set: { _ in run() })).labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
+            } else if let value = item.value {
+                Text(verbatim: value).font(.scaled(.body)).monospacedDigit().foregroundStyle(Theme.Look.ink2).lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.horizontal, Theme.Space.s3).frame(height: Theme.LookSize.searchRow)
+        .background(selected ? Theme.Selection.pickRow : hovering ? Theme.Look.hover(material) : .clear, in: shape)
+        .padding(.horizontal, Theme.Space.s2)
+        .contentShape(shape).handCursor()
+        .gesture(TapGesture(count: 2).onEnded { if item.isOn == nil { run() } })
+        .simultaneousGesture(TapGesture().onEnded(isTry ? run : choose))
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([item.title, item.detail, item.value].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(item.isOn.map { $0 ? "On" : "Off" } ?? "")
+        .accessibilityHint(item.opens.title)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, run)
+    }
+
+    /// A word an empty answer offers has no detail beside it: one click types it.
+    private var isTry: Bool { if case .run(.type, _) = item.opens { true } else { false } }
+}
+
+/// The mark in front of a result, and at its detail's head: an app's or a tool's own logo, everything else its glyph on a flat grey tile, so
+/// logos alone have colour.
+private struct SearchPanelMark: View {
+    let mark: SearchMark
+    let size: CGFloat
+    let glyph: TypeScale.Icon
+    let radius: CGFloat
+
+    var body: some View {
+        switch mark {
+        case .app(let path): StatsRowIconView(icon: .item(.app(bundlePath: path)), size: size).accessibilityHidden(true)
+        case .tool(let tool): StatsRowIconView(icon: .tool(tool), size: size).accessibilityHidden(true)
+        case .process: tile(.symbol("cpu"))
+        case .port: tile(.symbol("arrow.up.arrow.down"))
+        case .settings(let section): tile(.symbol(section.symbol))
+        case .page(let screen): tile(screen.glyph)
+        case .command(let glyph): tile(glyph)
+        }
+    }
+
+    private func tile(_ mark: Glyph) -> some View {
+        GlyphImage(mark, icon: glyph, weight: .medium).foregroundStyle(Theme.Look.ink)
+            .frame(width: size, height: size)
+            .background(Theme.Look.well, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The chosen result: what it is, its facts, and at the foot what ↵ does over everything else that can be done with it.
+private struct SearchDetailView: View {
+    let item: SearchItem
+    /// The action the arrow keys are on; nil while they are in the list.
+    let picked: Int?
+    let run: (SearchAction) -> Void
+    @Environment(\.lookMaterial) private var material
+
+    var body: some View {
+        let about = item.about ?? SearchDetail(title: item.title, status: item.detail)
+        let actions = item.sideActions
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.Space.s3) {
+                SearchPanelMark(mark: item.mark, size: Theme.LookSize.detailLogo, glyph: .large, radius: Theme.Radius.group)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: about.title).font(.scaled(.subfigure, .title)).foregroundStyle(Theme.Look.ink).lineLimit(2).mayCutOff()
+                    if let status = about.status {
+                        Text(verbatim: status).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).lineLimit(2).mayCutOff()
+                    }
+                }
+            }
+            .padding(.bottom, Theme.Space.s3)
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            ForEach(Array(about.facts.enumerated()), id: \.offset) { fact($0.element) }
+            if let note = about.note {
+                Text(verbatim: note).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.Space.s2)
+            }
+            Spacer(minLength: Theme.Space.s3)
+            SearchPrimaryButton(title: actions[0].title, lit: picked == 0) { run(actions[0]) }
+                .padding(.bottom, Theme.Space.s1)
+            ForEach(Array(actions.enumerated().dropFirst()), id: \.offset) { index, action in
+                SearchActionRow(action: action, picked: picked == index) { run(action) }
+            }
+        }
+        .padding(.horizontal, Theme.Space.s4).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.Look.hover(material))
+    }
+
+    private func fact(_ fact: SearchFact) -> some View {
+        VStack(spacing: 0) {
+            SearchRule()
+            HStack(spacing: Theme.Space.s2) {
+                Text(verbatim: fact.label).foregroundStyle(Theme.Look.ink3).lineLimit(1).mayCutOff()
+                Spacer(minLength: 0)
+                Text(verbatim: fact.value).fontWeight(.medium).monospacedDigit().foregroundStyle(Theme.Look.ink).lineLimit(1).layoutPriority(1).mayCutOff()
+            }
+            .font(.scaled(.body)).frame(height: Theme.LookSize.searchFact)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// What ↵ does: the panel's one filled button.
+private struct SearchPrimaryButton: View {
+    let title: String
+    let lit: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Space.s2) {
+                Text(verbatim: title).font(.scaled(.label, .title)).foregroundStyle(Theme.forwardInk).lineLimit(1)
+                Text(verbatim: "↵").font(.scaled(.caption)).foregroundStyle(Theme.forwardInk).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity).frame(height: Theme.LookSize.searchPrimary)
+            .background(hovering || lit ? Theme.forwardHover : Theme.forwardFill, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.handPlain).onHover { hovering = $0 }
+        .accessibilityLabel(title)
+    }
+}
+
+/// One of the other actions, Force Quit in the destructive tone.
+private struct SearchActionRow: View {
+    let action: SearchAction
+    let picked: Bool
+    let run: () -> Void
+    @State private var hovering = false
+    @Environment(\.lookMaterial) private var material
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        Button(action: run) {
+            HStack(spacing: Theme.Space.s2) {
+                Image(systemName: SearchActionsPanel.symbol(action)).font(.icon(.small)).frame(width: Theme.LookSize.logo)
+                    .foregroundStyle(action.isDestructive ? Theme.critical.text : Theme.Look.ink3)
+                Text(verbatim: action.title).font(.scaled(.label)).foregroundStyle(action.isDestructive ? Theme.critical.text : Theme.Look.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.Space.s2).frame(height: Theme.LookSize.searchAction)
+            .background(picked ? Theme.Selection.pickRow : hovering ? Theme.Look.hover(material) : .clear, in: shape)
+            .contentShape(shape)
+        }
+        .buttonStyle(.handPlain).onHover { hovering = $0 }
+        .accessibilityLabel(action.title)
+    }
+}
+
+private struct SearchRule: View {
+    var body: some View { Rectangle().fill(Theme.Look.hairline).frame(height: 1) }
+}

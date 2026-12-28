@@ -492,6 +492,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/StatsOpenRequest.swift"
   "$ROOT/macos/Sources/Tiny/SearchIndex.swift"
   "$ROOT/macos/Sources/Tiny/SearchWords.swift"
+  "$ROOT/macos/Sources/Tiny/SearchCommands.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateSearchCommands.swift"
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
   "$ROOT/macos/Sources/Tiny/SearchSampleData.swift"
@@ -826,6 +828,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LimitHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/OverviewBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SearchIndexTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SearchCommandsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \

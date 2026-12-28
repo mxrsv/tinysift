@@ -39,6 +39,12 @@ struct SearchSelection: Equatable, Sendable {
         actionIndex = 0
     }
 
+    /// → goes to the actions beside the list, on the first that ↵ does not already do (D340).
+    mutating func enterActions() {
+        actionsOpen = true
+        actionIndex = 1
+    }
+
     /// A new query starts from the best match again.
     mutating func queryChanged() {
         selected = nil

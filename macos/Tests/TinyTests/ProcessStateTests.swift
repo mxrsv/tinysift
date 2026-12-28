@@ -217,6 +217,7 @@ import TinyEngine
             try await LimitHistoryTests.run()
             try await OverviewBoardTests.run()
             try await SearchIndexTests.run()
+            try await SearchCommandsTests.run()
             try CPUSuspectsTests.run()
             try StatsCategoriesTests.run()
             try await RAMCardsTests.run()
