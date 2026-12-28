@@ -11,17 +11,22 @@ import FoundationXML
 struct SemanticVersion: Comparable {
     let numbers: [Int]
     let suffix: [String]
+    /// As it was written, without the build number after a `+`.
+    let text: String
 
     init?(_ text: String) {
-        let plain = text.hasPrefix("v") ? String(text.dropFirst()) : text
-        let version = plain.split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false)[0]
+        guard text.count <= 64 else { return nil }
+        let whole = (text.hasPrefix("v") ? text.dropFirst() : text[...]).split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false)
+        guard whole.count == 1 || Self.names(whole[1]) != nil else { return nil }
+        let version = whole[0]
         let parts = version.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
         let numbers = parts[0].split(separator: ".", omittingEmptySubsequences: false).compactMap(Self.number)
         guard numbers.count == 3, parts[0].filter({ $0 == "." }).count == 2 else { return nil }
-        let suffix = parts.count == 2 ? parts[1].split(separator: ".", omittingEmptySubsequences: false).map(String.init) : []
-        guard suffix.allSatisfy({ !$0.isEmpty && $0.allSatisfy(Self.isPlain) }) else { return nil }
+        guard let suffix = parts.count == 2 ? Self.names(parts[1]) : [],
+              suffix.allSatisfy({ !$0.allSatisfy(\.isNumber) || Self.number($0[...]) != nil }) else { return nil }
         self.numbers = numbers
         self.suffix = suffix
+        self.text = String(version)
     }
 
     /// `nightly` of `0.3.0-nightly.12`; nil for a release.
@@ -42,12 +47,15 @@ struct SemanticVersion: Comparable {
         return a.suffix.count < b.suffix.count
     }
 
+    /// Digits with no zero before them.
     private static func number(_ text: Substring) -> Int? {
-        text.allSatisfy { $0.isASCII && $0.isNumber } ? Int(text) : nil
+        text.allSatisfy { $0.isASCII && $0.isNumber } && (text == "0" || text.first != "0") ? Int(text) : nil
     }
 
-    private static func isPlain(_ character: Character) -> Bool {
-        character.isASCII && (character.isLetter || character.isNumber || character == "-")
+    /// The parts between dots, each of plain letters, digits and hyphens.
+    private static func names(_ text: Substring) -> [String]? {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } } ? parts : nil
     }
 }
 
@@ -112,14 +120,15 @@ struct ElectronFeed: Equatable, Sendable {
     // MARK: Asking
 
     /// The newest version this app would find, read as the app's own updater reads it; nil when it is on the newest. Throws when the
-    /// source did not answer, or not with a version.
+    /// source did not answer, or not with a version, or with one older than the app: a source its developer left behind.
     func newer(than installed: SemanticVersion, _ fetcher: any ReleaseFetching, darwin: String = Self.darwin) async throws -> String? {
         let values = Self.values(String(decoding: try await file(for: installed, fetcher), as: UTF8.self))
-        guard let shown = values["version"], let version = SemanticVersion(shown) else { throw URLError(.cannotParseResponse) }
+        guard let version = values["version"].flatMap({ SemanticVersion($0) }), version >= installed else { throw URLError(.cannotParseResponse) }
         // An update still rolling out may not reach this Mac yet, and only the app knows.
-        if let part = values["stagingPercentage"], Int(part) != 100 { return nil }
-        guard version > installed, AppVersion.runs(minimum: values["minimumSystemVersion"], on: darwin) else { return nil }
-        return shown
+        if let part = values["stagingPercentage"].flatMap({ Int($0.prefix { $0.isNumber }) }), part < 100 { return nil }
+        // Like the app's updater, a system it cannot read holds nothing back.
+        if let least = values["minimumSystemVersion"].flatMap({ SemanticVersion($0) }), let system = SemanticVersion(darwin), system < least { return nil }
+        return version > installed ? version.text : nil
     }
 
     private func file(for installed: SemanticVersion, _ fetcher: any ReleaseFetching) async throws -> Data {
@@ -136,7 +145,8 @@ struct ElectronFeed: Equatable, Sendable {
             guard let tag = Self.tag(in: ReleaseTags.read(try await fetch(".atom")), following: follows) else {
                 throw URLError(.cannotParseResponse)
             }
-            guard let own = SemanticVersion(tag)?.channel else { return try await fetch("/download/\(tag)/\(channel)-mac.yml") }
+            let own = SemanticVersion(tag)?.channel ?? channel
+            guard own != "latest" else { return try await fetch("/download/\(tag)/latest-mac.yml") }
             do { return try await fetch("/download/\(tag)/\(own)-mac.yml") } catch { return try await fetch("/download/\(tag)/latest-mac.yml") }
         }
     }

@@ -355,7 +355,7 @@ enum AppReleaseCheck {
         var releases: [AppRelease] = []
         /// Nothing answered: the Mac is most likely offline.
         var offline = false
-        /// The App Store, Homebrew's list or every one of several feeds did not answer: the check is worth repeating soon. One
+        /// The App Store, Homebrew's list or every one of several feeds of one kind did not answer: the check is worth repeating soon. One
         /// dead feed is no reason to.
         var incomplete = false
         /// Apps whose source did not answer: what was known of them still stands.
@@ -379,15 +379,19 @@ enum AppReleaseCheck {
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
-        let feedsFailed = fed.count > 1 && parts[1]?.answered == false
+        // Homebrew's list may offer an app whose own source is silent; when it does not, what was known of the app stands.
+        let offered = Set(releases.map(\.path)), silent = plain.filter { $0.electron != nil && !known.contains($0.path) && !offered.contains($0.path) }
+        let feedsFailed = [parts[1], parts[3]].contains { $0.map { $0.asked > 1 && !$0.answered } ?? false }
         let incomplete = offline || feedsFailed || [parts[0], parts[2]].contains { $0?.unanswered.isEmpty == false }
-        return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
+        return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered) + silent.map(\.path)))
     }
 
     private struct Part: Sendable {
         var releases: [AppRelease] = [], answered = false, unanswered: [String] = []
         /// Apps whose own source answered, with something newer or not.
         var heard: [String] = []
+        /// How many sources of their own the apps have.
+        var asked = 0
 
         func without(_ paths: Set<String>) -> Part {
             Part(releases: releases.filter { !paths.contains($0.path) }, answered: answered, unanswered: unanswered.filter { !paths.contains($0) })
@@ -418,7 +422,7 @@ enum AppReleaseCheck {
     private static func feeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching, system: String) async -> Part? {
         guard !apps.isEmpty else { return nil }
         return await withTaskGroup(of: (String?, AppRelease?).self) { group in
-            var part = Part(), waiting = apps[...]
+            var part = Part(asked: apps.count), waiting = apps[...]
             func next() {
                 guard let app = waiting.popFirst(), let feed = app.feed else { return }
                 group.addTask {
@@ -446,7 +450,7 @@ enum AppReleaseCheck {
     private static func electronFeeds(_ apps: [AppBundleFacts], _ fetcher: any ReleaseFetching) async -> Part? {
         guard !apps.isEmpty else { return nil }
         return await withTaskGroup(of: (AppBundleFacts, String?, Bool).self) { group in
-            var part = Part(), waiting = apps[...]
+            var part = Part(asked: apps.count), waiting = apps[...]
             func next() {
                 guard let app = waiting.popFirst() else { return }
                 group.addTask {
