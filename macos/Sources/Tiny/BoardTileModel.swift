@@ -104,8 +104,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// A running scan's share done, drawn as a white bar along the tile's foot (D34: white while scanning, green is for results): 0,
     /// an empty bar, before core's first count; nil when no scan runs.
     var progress: Double?
-    /// How much of what Smart Clean found is ticked, above 0 and up to 1: the filled part of the bar along its tile's foot (D313). Nil with
-    /// nothing ticked, or no result that can be cleaned. A running scan's white bar (`progress`) takes its place.
+    /// How much of what Smart Clean found is ticked, above 0 and up to 1: the filled part of the bar along its tile's foot (D313). Nil
+    /// unless the tile is blue (D271). A running scan's white bar (`progress`) takes its place.
     var tickedShare: Double?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
     /// every value, so the values do not move when a bar comes or goes (D231).

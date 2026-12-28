@@ -126,8 +126,7 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let share = content.tickedShare {
-                    BoardTickedBar(share: share, fill: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable,
-                                   track: ready ? Theme.Look.Board.readyTrack : Theme.Look.Board.free)
+                    BoardTickedBar(share: share)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset)
@@ -486,18 +485,16 @@ struct BoardBar: View {
     }
 }
 
-/// What Smart Clean found as one bar, round only at its two ends (D313): filled as far as it is ticked, paler for the rest; white on the
-/// blue tile (D271).
+/// What Smart Clean found as one bar, round only at its two ends (D313): filled as far as it is ticked, paler for the rest. Only the
+/// blue tile has it (D271).
 private struct BoardTickedBar: View {
     let share: Double
-    let fill: Color
-    let track: Color
 
     var body: some View {
         GeometryReader { geometry in
-            Rectangle().fill(track)
+            Rectangle().fill(Theme.Look.Board.readyTrack)
                 .overlay(alignment: .leading) {
-                    Rectangle().fill(fill).frame(width: BoardLayout.tickedWidth(share, width: geometry.size.width))
+                    Theme.Look.Board.readyInk.frame(width: BoardLayout.tickedWidth(share, width: geometry.size.width))
                 }
         }
         .frame(height: BoardLayout.bar)

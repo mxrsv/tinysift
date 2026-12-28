@@ -485,6 +485,12 @@ import TinyEngine
         record.cards = list.map { CleanLastScan.Card(id: $0.0, found: $0.1, ticked: $0.0 == "models" ? $0.1 : 0) }
         try check(abs((tile([], last: record, held: true).smart.tickedShare ?? 0) - 0.32) < 1e-9, "a scheduled scan's ticks, held until the Review opens, count")
         try check(tile([], last: record).smart.tickedShare == nil, "and only while they are held")
+        // A tick on what the found figure leaves out (a private-looking item) fills no whole bar.
+        let odd = SmartCleanCard(id: "xc", name: "xc", family: cards(list)[0].family, categoryIDs: [], available: CleanFigure(bytes: 300), availableBytes: 300,
+                                 selected: CleanFigure(bytes: 5_000), selectedBytes: 5_000, mark: .mixed)
+        try check(BoardClean.tickedShare([odd], held: nil, total: 300) == 0.99, "a card ticked in part never reads as all")
+        let locked = BoardClean(phase: .results, cards: cards(list).map(ticked), lastScan: last, pills: pills, cleanable: true, locked: true, now: now)
+        try check(locked.smart.tickedShare == nil && some.smart.queued(after: nil, opens: nil).tickedShare == nil, "nor while the tile is gray or a scan is next")
         let rescan = BoardClean(phase: .scanning, cards: [], lastScan: last, pills: pills, now: now)
         let none = [tile([], last: last), tile(["xc"], last: last, cleanable: false), tile(["xc"], last: last, failed: true), rescan]
         try check(none.allSatisfy { $0.smart.tickedShare == nil }, "no bar with nothing ticked, on a kept scan, a failure or a rescan")

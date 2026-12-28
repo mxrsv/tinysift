@@ -206,9 +206,11 @@ struct BoardClean: Equatable {
         if cleanable {
             smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
             smart.shortCaption = Self.reviewAndClean
-            smart.tickedShare = Self.tickedShare(cards, held: heldTicks ? lastScan?.cards : nil, total: total)
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
-            if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
+            if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) {
+                smart.emphasis = .ready
+                smart.tickedShare = Self.tickedShare(cards, held: heldTicks ? lastScan?.cards : nil, total: total)
+            }
         }
         self.smart = smart
     }
@@ -240,13 +242,15 @@ struct BoardClean: Equatable {
     }
 
     /// The part of the found total that is ticked (D313), nil with nothing ticked. `held` is the scan's own record while a scheduled scan's
-    /// ticks wait for the Review to open: nothing is ticked yet, and the record has what will be.
+    /// ticks wait for the Review to open: nothing is ticked yet, and the record has what will be. A card ticked in part never makes a whole:
+    /// its ticks can be items its found figure leaves out.
     static func tickedShare(_ cards: [SmartCleanCard], held: [CleanLastScan.Card]?, total: UInt64) -> Double? {
         let found = Dictionary(cards.map { ($0.id, $0.foundBytes) }, uniquingKeysWith: { first, _ in first })
         let parts = held.map { $0.map { (id: $0.id, ticked: $0.ticked) } } ?? cards.map { (id: $0.id, ticked: $0.selectedBytes) }
         let ticked = parts.reduce(UInt64(0)) { $0.saturatingAdd(min($1.ticked, found[$1.id] ?? 0)) }
         guard ticked > 0, total > 0 else { return nil }
-        return min(1, Double(ticked) / Double(total))
+        let whole = held != nil || cards.allSatisfy { $0.foundBytes == 0 || $0.isInUse || $0.mark == .on }
+        return min(whole ? 1 : 0.99, Double(ticked) / Double(total))
     }
 
     /// `72 percent selected`, `all selected`: the bar for VoiceOver.
