@@ -493,17 +493,32 @@ extension AppState {
                                  }, present: shown)
     }
 
-    /// What the board's sheet and the confirmation say about the open apps, from the last process sample.
-    func boardOpenApps(in clean: CleanState) -> [SmartCleanHeldCaches.OpenApp] {
+    /// The running apps a held cache's process name is looked up in: what macOS lists now, then the last process sample for a helper
+    /// macOS does not list, so an app the sample missed is still named, counted and offered its Quit.
+    func openAppGroups() -> [AppGroup] { runningApps().compactMap(\.group) + groups }
+
+    /// The words and button of each held cache's app, for one drawing of the sheet: macOS is asked for its running apps once, and only when
+    /// an app holds something.
+    func heldLines() -> (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line {
+        var read: [AppGroup]?
+        return { [self] held in
+            let running = read ?? openAppGroups()
+            read = running
+            return heldFlow.line(held, running: running)
+        }
+    }
+
+    /// What the board's sheet and the confirmation say about the open apps. `running` is `openAppGroups()`, read once by the caller.
+    func boardOpenApps(in clean: CleanState, running: [AppGroup]) -> [SmartCleanHeldCaches.OpenApp] {
         SmartCleanHeldCaches.apps(categories: clean.heldCategories, entries: clean.smartCards, appName: .system,
-                                  line: { heldFlow.line($0, running: groups) })
+                                  line: { heldFlow.line($0, running: running) })
     }
 
     /// The app's one confirmation, with the open apps under it. A press on one of them is a Cancel of this Clean, whose preview is
     /// dropped; the app is then asked to close, and a fresh Clean asks again.
     private func boardConfirmClean(_ clean: CleanState, _ copy: ConfirmationCopy, _ previewId: String, back: BoardCleanBack?,
                                    decide: @escaping @MainActor (Bool) -> Void) {
-        let running = groups, apps = boardOpenApps(in: clean)
+        let running = openAppGroups(), apps = boardOpenApps(in: clean, running: running)
         let named = SmartCleanHeldCaches.confirmation(copy, apps: apps, added: back?.added, note: back?.note, open: back != nil,
                                                       icon: { SmartCleanHeldQuitRules.groups(named: [$0], in: running)?.first?.bundlePath })
         // One that comes back stands where it stood: the app that was asked to close, or another, may be in front now, and then TinySift has
@@ -533,21 +548,29 @@ extension AppState {
             return
         }
         guard line.working == nil else { boardCancelHeld(in: clean); return }
-        let app = boardOpenApps(in: clean).first { $0.id == line.id }
+        let running = openAppGroups(), app = boardOpenApps(in: clean, running: running).first { $0.id == line.id }
         let ask = asksAgain ? boardCleanAsk() : nil
         let before = clean.heldCategories
-        let guarded = self.actions, running = groups
+        let guarded = self.actions
         var refused: AppQuitResult?
-        let started = heldFlow.start(line, groups: SmartCleanCards.list(app?.groups ?? []), categories: { clean.categories }, close: { action in
+        let started = heldFlow.start(line, groups: SmartCleanCards.list(app?.groups ?? []), categories: { clean.categories }, close: { [weak self] action in
             if action == .stop {
                 let result = await AppQuitControl.stop(tool: line.held.process, actions: guarded)
                 refused = result.appIsGone ? nil : result
                 return result.appIsGone
             }
-            guard let apps = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running) else { return false }
-            let results = await AppQuitControl.quit(apps, actions: guarded)
-            refused = results.first { !$0.appIsGone }
-            return refused == nil
+            guard let self, let mine = heldFlow.work else { return false }
+            // Closed since the line was drawn: nothing to ask, and what it held is scanned.
+            if case .notRunning = await clean.toolState(line.held.process) { return true }
+            guard let app = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running)?.first,
+                  let path = app.bundlePath else { refused = .unconfirmed; return false }
+            // The app is read again at the press: the sample may be older than it, or name a process it has since replaced.
+            let found = await resolveUninstallQuit(path: path, name: app.name)
+            // A Cancel or another press during those reads, or the sheet of a Clean closed: nothing is asked.
+            guard heldFlow.work == mine, ask?.isDropped != true else { return false }
+            let result = await AppQuitControl.quit(found, actions: guarded)
+            refused = result.appIsGone ? nil : result
+            return result.appIsGone
         }, scan: { ids in
             // Queued behind another scan its end would not be known here: the line offers Scan again instead.
             guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids) else { return false }
