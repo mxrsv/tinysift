@@ -446,8 +446,10 @@ extension AppState {
         case .idle, .loading, .waiting: .reading
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
-        let others: Int? = if let releases, releases.checkedAt != nil, case .loaded(let apps) = uninstall.listing {
-            releases.offered(in: apps, besides: cask.updates).count
+        // The rows the sheet shows, so a list being read again keeps its count.
+        let rows = uninstall.sizing ?? uninstall.apps
+        let others: Int? = if let releases, releases.checkedAt != nil, !rows.isEmpty {
+            releases.offered(in: rows, besides: cask.updates).count
         } else { nil }
         // None found is only good news once the sources were asked and answered; one dead feed alone does not count (`incomplete`).
         let none: BoardApps.Updates = others == nil ? .unchecked : releases?.incomplete == true ? .failed : .count(0)
@@ -459,6 +461,8 @@ extension AppState {
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
         case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
+        // A source that was not asked, or did not answer, may have more.
+        let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
         case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
@@ -466,7 +470,7 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn, partly: others == nil)
+                         leftovers: LeftoversSwitch.isOn, partly: partly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
