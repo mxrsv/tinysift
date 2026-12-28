@@ -63,7 +63,7 @@ Result sheet says what was taken, group by group, and a history of past cleans a
 | A card that now holds ticked and unticked categories (Old toolchains: `rustup-toolchains` ticked, `nvm-versions` not) shows as partly ticked and keeps its pill. | Agent's choice |
 | Codex releases and test browsers are skipped while their apps run ([`codex_releases.rs`](../../crates/tiny-core/src/clean/providers/codex_releases.rs), [`test_browsers.rs`](../../crates/tiny-core/src/clean/providers/test_browsers.rs)); with agents always running, they may show under Stayed often. | Inference, not measured |
 | "Clean history ›" sits at the right end of the Smart Clean tile's header row, in the tile's fine-print size, with a hit area of at least 24 pt; it is hidden while there is no report, so the history's empty state is reached only if a report is lost. | Agent's proposal (mock "TinySift — Board — Last Clean on Smart Clean"); the owner chose its words (D13), not yet its place |
-| Every byte figure on the Result sheet, a history row and a past clean's sheet goes through `CleanCopy.bytes`, so one run reads the same in all of them and on D84's `Last clean:` line. | Mock review, 2026-12-21: the mocks mixed one and two decimals, and their total (125.9 GB) did not match the reports (125.84 GB) |
+| Every byte figure on the Result sheet, a history row and a past clean's sheet goes through `CleanCopy.bytes`, so one run reads the same in all of them and on the Review sheet's head after a clean (D302). | Mock review, 2026-12-21: the mocks mixed one and two decimals, and their total (125.9 GB) did not match the reports (125.84 GB) |
 | A group's size is the sum over its items of `freedBytes` for deleted, pruned and emptied items and `plannedBytes` for items moved to the Trash, so the groups add up to freed plus moved. | Mock review, 2026-12-21: planned sizes overstated a pruned `uv` cache by 52.5 MB (Dec 11, 17:04) and understated Rust build files by 72 MB (Dec 11, 17:26) |
 | The Planned line sums the report's `confirmed*` fields. What a tool's prune planned but kept is its own part; a failed item counts under stayed with its own Stayed row per cause; when a run freed more than it planned, the line names the difference. | Mock review, 2026-12-21, on D3: the Dec 11, 17:04 run planned 7.02 GB, its freed, moved and stayed parts add to 6.97 GB, and the 52.5 MB gap is the `uv` prune |
 | Cleaned lists every group that took more than 0 bytes, and its count matches the list. | Mock review, 2026-12-21: the mock left out Logs & Crash Reports (612 KB) |
@@ -100,7 +100,7 @@ Result sheet says what was taken, group by group, and a history of past cleans a
   | A group with more than ten items | Ten, then "Show N more" (D81). |
   | Reports that cannot be read | One unreadable file is skipped and the rest show; a folder that cannot be read says "TinySift couldn't read its clean records." instead of the empty state. |
 
-- Touches existing features: D84's `Last clean` line on the Review sheet header, the Result sheet (D70 to D77, D83, D156 of
+- Touches existing features: D84's way back to the result on the Review sheet, the Result sheet (D70 to D77, D83, D156 of
   [widget-board](2026-12-13-widget-board.md)), the confirmation's opening line (`rebuildsAll`), Large Files and the page cleans
   (they now write `source`).
 

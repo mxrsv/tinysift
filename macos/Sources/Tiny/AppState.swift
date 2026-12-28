@@ -417,6 +417,8 @@ final class AppState {
     let clean: CleanState
     /// The Quit or Stop at work on Smart Clean's sheet for a cache an open app holds.
     let heldFlow = SmartCleanHeldFlow()
+    /// The apps macOS lists as open now, replaced in checks (`openAppGroups`).
+    @ObservationIgnored var runningApps: @MainActor () -> [RunningApp] = RunningApp.now
     /// Read-only folder sizes and the startup-disk capacity; nothing scans until the user asks.
     let storage: StorageState
     /// Why the disk is full: Storage Explorer's first level in look v2.
@@ -652,7 +654,7 @@ final class AppState {
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
         clean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
         }
         clean.scanElsewhere = { [weak self] in
@@ -786,9 +788,9 @@ final class AppState {
         if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
-        if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
+        if largeFiles.holdsSlot || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
-        if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
+        if duplicates.holdsSlot || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         if docker.isScanning { scans.append(.docker) }
@@ -877,8 +879,6 @@ final class AppState {
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
         case .everything:
-            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
-            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
             // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
             if boardSheet == nil {
                 boardTrail = []

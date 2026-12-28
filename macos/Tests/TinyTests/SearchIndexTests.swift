@@ -104,7 +104,7 @@ import TinyEngine
     }
 
     private static func everydayWordsFindPagesAndSettings() throws {
-        let items = SearchIndex.items(SearchSampleData.sources(words: true))
+        let items = SearchIndex.items(SearchSampleData.sources())
         func found(_ query: String) -> SearchResults { SearchIndex.results(for: items, query: query) }
         let leads: [(query: String, screen: AppState.Screen)] = [
             ("uninstall", .apps), ("cache", .smartClean), ("trash", .smartClean), ("node_modules", .projects), ("disk space", .storage),
@@ -117,7 +117,6 @@ import TinyEngine
         for name in ["code", "activity monitor", "chrome"] {
             try check(found(name).sections.allSatisfy { $0.group != .pages }, "“\(name)” is an app’s name, so it leads to no page")
         }
-        try check(results("cache").sections.allSatisfy { $0.group != .pages }, "with the switch off a page answers to its name only")
         let schedule = found("schedule")
         try check(schedule.sections.map(\.group) == [.settings], "a setting is found by an everyday word")
         for name in ["tiny", "app"] {
@@ -143,7 +142,7 @@ import TinyEngine
     }
 
     private static func installedAppsAnswerAQueryAndOpenTheirRow() throws {
-        let items = SearchIndex.items(SearchSampleData.sources(words: true))
+        let items = SearchIndex.items(SearchSampleData.sources())
         let notion = try require(SearchIndex.results(for: items, query: "notion").items.first, "an app that is not running is found")
         try check(notion.group == .installed && notion.detail == "Not running · \(ResourceFormat.fileBytes(1_100_000_000))", "with its state and size")
         try check(notion.landing == .installed(path: "/Applications/Notion.app"), "it lands on its row in Applications")
@@ -164,8 +163,6 @@ import TinyEngine
     }
 
     private static func theAppsOwnListIsSearchedWithoutTheRunningOnes() async throws {
-        SearchWordsSwitch.override = true
-        defer { SearchWordsSwitch.override = nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-search-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let state = AppState(uninstallEngine: FakeUninstallEngine(marker: InFlightMarker(directory: directory)), markerDirectory: directory)
@@ -183,10 +180,7 @@ import TinyEngine
         state.searchRunning = { SearchRunning(apps: [.init(id: "com.hnc.Discord", path: "/Applications/Safari.app")]) }
         try check(state.searchSources().installed.map(\.name) == ["Discord"], "another listed app with the same bundle id is not this one")
         state.searchRunning = { SearchRunning() }
-        try check(state.searchSources().settings.contains { $0.section == .clean } && state.searchSources().words, "settings and words come with the switch")
-        SearchWordsSwitch.override = false
-        let off = state.searchSources()
-        try check(off.installed.isEmpty && off.settings.isEmpty && !off.words, "with the switch off search is as it was")
+        try check(state.searchSources().settings.contains { $0.section == .clean }, "the window's own search has the settings")
     }
 
     private static func aPIDMatchesDigitsAndAnOwnerMatchRanksBelowARealHit() throws {
@@ -230,7 +224,7 @@ import TinyEngine
                   "a session: open, quit, force quit, copy PID, reveal, open repo")
         try check(actions("Xcode") == [.open("CPU"), .quit, .forceQuit, .copyPID, .revealInFinder], "an app: no repo")
         try check(actions("WindowServer") == [.open("CPU"), .copyPID], "a process core refuses has no Quit or Force Quit, and no file to reveal")
-        try check(actions("Port 3001") == [.open("Network")] && actions("Overview")?.count == 1, "a port or a page can only be opened (question 13: no Copy port)")
+        try check(actions("Port 3001") == [.open("Network")] && actions("CPU") == [.openPage("CPU")], "a port or a page can only be opened (question 13: no Copy port)")
         try check(SearchAction.forceQuit.isDestructive && !SearchAction.quit.isDestructive, "only Force Quit is destructive")
         let state = AppState()
         try check(state.searchTarget(of: .process(ProcessIdentity(pid: 60_110, startTime: 1))) == nil

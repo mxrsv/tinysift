@@ -14,7 +14,6 @@ import TinyEngine
 //   BoardResult.Left                                        what the scan still lists after the run, opening the Review sheet (D71)
 //   BoardResult.left(clean:)                                what is left after the run (D71)
 //   BoardResult.unread(clean:)                              the groups the scan could not read in full (release 0.17 T3)
-//   BoardResult.lastClean                                   the Review sheet's line that opens a closed Result sheet again (D84)
 
 struct BoardResult: Equatable {
     enum Kind: Equatable { case freed, moved, stayed }
@@ -245,11 +244,6 @@ struct BoardResult: Equatable {
     /// What the scan could not read, its groups in the Review sheet's order.
     @MainActor static func unread(clean: CleanState) -> [String] {
         SmartCleanUnread.names(clean: clean, rowOrder: SmartCleanRefreshResults.make(clean: clean).rows.map(\.id))
-    }
-
-    /// `Last clean: 17.1 GB freed · 1.1 GB stayed`: the Review sheet's line while the run's report stands (D84).
-    var lastClean: String {
-        "Last clean: " + figures.map { "\($0.text) \($0.word)" }.joined(separator: " · ")
     }
 
     /// What VoiceOver says for the figures row.

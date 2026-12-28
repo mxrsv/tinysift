@@ -70,7 +70,7 @@ final class DockerState {
     }
 
     var isScanning: Bool { phase == .scanning }
-    /// The report the running scan will replace, to look at only (D291); nil with `RunningStatesSwitch` off and over no list.
+    /// The report the running scan will replace, to look at only (D291); nil over no list.
     private var kept: FfiDockerReport?
     var keepsList: Bool { isScanning && kept != nil }
 
@@ -111,7 +111,7 @@ final class DockerState {
     @discardableResult
     func scan() -> Task<Void, Never>? {
         guard scanHeld == nil else { return nil }
-        kept = RunningStatesSwitch.isOn ? report : nil
+        kept = report
         phase = .scanning
         problem = nil
         if kept == nil { clearList() }

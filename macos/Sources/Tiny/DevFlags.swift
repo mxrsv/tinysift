@@ -16,8 +16,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// What a held scan waits for, its `Scan When Done`, and the scans that run beside Homebrew (`WaitingStatesSwitch`).
-    case waitingStates = "TinyDevWaitingStates"
     /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
     case groupReasons = "TinyDevGroupReasons"
     /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
@@ -30,20 +28,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case toolLeftovers = "TinyDevToolLeftovers"
     /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
     case browserAIModel = "TinyDevBrowserAIModel"
-    /// What a tool does while it works, on its board tile and over its sheet's list (`RunningStatesSwitch`).
-    case runningStates = "TinyDevRunningStates"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
-    /// The way from a group of the Startup disk sheet to the tool that cleans it (`DiskToolsSwitch`).
-    case diskTools = "TinyDevDiskTools"
-    /// Search by everyday words, over installed apps and over Settings (`SearchWordsSwitch`).
-    case searchWords = "TinyDevSearchWords"
-    /// `Scan Everything`: every tool's scan in turn, and one total (`ScanEverythingSwitch`).
-    case scanEverything = "TinyDevScanEverything"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
-    /// The Smart Clean sheet's next step after a clean (`SmartCleanNextStepSwitch`).
-    case cleanNextStep = "TinyDevCleanNextStep"
 
     var id: String { rawValue }
 
@@ -55,20 +43,14 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .waitingStates: "Waiting States"
         case .groupReasons: "Smart Clean Group Reasons"
         case .keptLists: "Lists Kept After Quitting"
         case .largeFilesWider: "Wider Large Files Scan"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
         case .browserAIModel: "Browser AI Model"
-        case .runningStates: "Running Work on Tiles and Lists"
         case .smartCleanScanList: "Smart Clean Scan List"
-        case .diskTools: "Tools on the Disk Sheet"
-        case .searchWords: "Search by Everyday Words"
-        case .scanEverything: "Scan Everything"
         case .foundFill: "Tile Blue by Size Found"
-        case .cleanNextStep: "Next Step After a Clean"
         }
     }
 }

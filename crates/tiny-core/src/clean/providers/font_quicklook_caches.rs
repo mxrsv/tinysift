@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, run_tool, CleanProvider};
+use super::{root_as_item, run_tool, CleanProvider};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "font-quicklook-caches";
 const LABEL: &str = "Font + QuickLook caches";
@@ -89,9 +89,6 @@ impl CleanProvider for FontQuicklookCaches {
             items.extend(root_as_item(ctx, &p, ID, LABEL, RiskLevel::Safe));
         }
         Ok(items)
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 
