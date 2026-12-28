@@ -83,9 +83,10 @@ their own. Clean's run reports already keep paths on this Mac
 6. **The row.** Under the name, the catalogue's caption in small gray text. `14 MB in use by Slack` takes its place while an app holds part
    of the group, as `SmartCleanResultRow.line` already decides. A kept scan's row shows the caption too. A long caption may cut off.
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
-   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. With build output in Smart Clean on
-   ([spec](2026-12-24-smart-clean-build-output.md)), Recent Projects (`In use · not counted`) has the line too; Project Output has none,
-   since its pill says `Next build restores it`.
+   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. Recent Projects
+   (`In use · not counted`, [spec](2026-12-24-smart-clean-build-output.md)) has the line too, unless no build gives back any of it: its
+   folders say so. Project Output has none, since its pill says `Next build restores it` or `Hard to get back`; one that holds only Python
+   environments reads `Review first` and has their sentence.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
    items differ, it follows what the scan found: Xcode names build files, simulator systems and
    archives only where there are some. The sentences for simulator systems, for deleted simulators, for the rest of Xcode and for Python
@@ -99,8 +100,8 @@ their own. Clean's run reports already keep paths on this Mac
 | Scanning over a kept list, footer | `Checking what changed since your last scan` |
 | Test browsers | `After cleaning: Tests that need them stop working until you run the tool’s install command again.` |
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
-| Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
-| Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else |
+| Old toolchains, Xcode, projects in use, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
+| Projects in use that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else, in Project Output too |
 | Shared App Caches | `After cleaning: The apps that share them make them again when needed.` |
 | Deleted simulators, on Xcode's group | `After cleaning: Data inside a deleted simulator is gone.` |
 | Your files | `After cleaning: They wait in the Trash until you empty it.` |

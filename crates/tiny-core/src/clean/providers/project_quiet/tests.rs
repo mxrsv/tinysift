@@ -988,6 +988,56 @@ fn a_project_used_since_the_scan_is_skipped() {
     assert!(item.path.is_dir());
 }
 
+/// What no build gives back is listed as idle too, so it goes only while its
+/// project still is; one in use at the scan goes, ticked as that.
+#[test]
+fn what_is_hard_to_get_back_is_skipped_once_its_project_is_used() {
+    let repo = Repo::new();
+    let main = repo.main();
+    fs::remove_file(main.join("package-lock.json")).unwrap();
+    fs::write(main.join(".gitignore"), "node_modules\ntool\n").unwrap();
+    commit(&main, "no lockfile");
+    rest(&main);
+    let venv = main.join("tool/.venv");
+    fs::create_dir_all(&venv).unwrap();
+    fs::write(venv.join("pyvenv.cfg"), "home = x").unwrap();
+    touch(&venv.join("pyvenv.cfg"), LONG_AGO);
+    fs::create_dir(main.join("node_modules")).unwrap();
+    WORKING_DIRECTORIES.set(Some(elsewhere()));
+    let options = options(&repo.root());
+    let runner: Arc<dyn CommandRunner> = Arc::new(RealRunner);
+    let providers: [Box<dyn CleanProvider>; 2] = [
+        Box::new(NodeModules::with_options(&options, runner.clone())),
+        Box::new(PythonCaches::with_options(&options, runner)),
+    ];
+    for provider in &providers {
+        let ask = || -> CleanItem {
+            let found = provider.discover(&ScanContext::unchecked()).unwrap();
+            let [item] = <[CleanItem; 1]>::try_from(found).unwrap();
+            assert_eq!(item.risk, RiskLevel::Review);
+            assert!(item.evidence.contains(&Evidence::HardToRestore));
+            item
+        };
+        let again = |item: &CleanItem| provider.recheck_idle(item, &ScanContext::unchecked());
+        let used_since = Err(USED_SINCE.to_string());
+        let item = ask();
+        assert!(item.evidence.contains(&Evidence::IdleProject), "{item:?}");
+        assert_eq!(again(&item), Ok(()));
+
+        WORKING_DIRECTORIES.set(Some(vec![main.clone()]));
+        assert_eq!(again(&item), used_since, "a process works there");
+        WORKING_DIRECTORIES.set(Some(elsewhere()));
+        fs::write(main.join("app.js"), "edited\n").unwrap();
+        assert_eq!(again(&item), used_since, "a file was edited");
+
+        let in_use = ask();
+        assert!(!in_use.evidence.contains(&Evidence::IdleProject));
+        assert_eq!(again(&in_use), Ok(()), "ticked by hand as one in use");
+        git(&main, &["checkout", "-q", "--", "app.js"]);
+        rest(&main);
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_real_process_is_seen_working() {
