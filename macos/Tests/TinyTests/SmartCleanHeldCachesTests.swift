@@ -415,7 +415,13 @@ import TinyEngine
         state.boardCloseHeld(line, in: state.clean)
         for _ in 0..<400 where state.heldFlow.work != nil { try await Task.sleep(nanoseconds: 5_000_000) }
         let after = await engine.callLog.count
-        try check(state.heldFlow.work == nil && state.actions.pending == nil && after == before, "not running: no question and no scan")
+        try check(state.heldFlow.work == nil && state.actions.pending == nil && after == before, "macOS does not list it: no question and no scan")
+        // It closed while the line stood: nothing to ask, and what it held is scanned.
+        await engine.setToolState(.notRunning)
+        state.boardCloseHeld(line, in: state.clean)
+        for _ in 0..<400 where state.heldFlow.work != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        let scans = await engine.callLog.count
+        try check(state.heldFlow.work == nil && state.actions.pending == nil && scans > after, "closed: scanned without a question")
     }
 
     private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {

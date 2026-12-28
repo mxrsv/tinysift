@@ -493,9 +493,20 @@ extension AppState {
                                  }, present: shown)
     }
 
-    /// The running apps a held cache's process name is looked up in: the last process sample, then what macOS lists now, so an app the
-    /// sample missed is still named, counted and offered its Quit.
-    func openAppGroups() -> [AppGroup] { groups + runningApps().compactMap(\.group) }
+    /// The running apps a held cache's process name is looked up in: what macOS lists now, then the last process sample for a helper
+    /// macOS does not list, so an app the sample missed is still named, counted and offered its Quit.
+    func openAppGroups() -> [AppGroup] { runningApps().compactMap(\.group) + groups }
+
+    /// The words and button of each held cache's app, for one drawing of the sheet: macOS is asked for its running apps once, and only when
+    /// an app holds something.
+    func heldLines() -> (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line {
+        var read: [AppGroup]?
+        return { [self] held in
+            let running = read ?? openAppGroups()
+            read = running
+            return heldFlow.line(held, running: running)
+        }
+    }
 
     /// What the board's sheet and the confirmation say about the open apps. `running` is `openAppGroups()`, read once by the caller.
     func boardOpenApps(in clean: CleanState, running: [AppGroup]) -> [SmartCleanHeldCaches.OpenApp] {
@@ -548,12 +559,16 @@ extension AppState {
                 refused = result.appIsGone ? nil : result
                 return result.appIsGone
             }
-            guard let self, let app = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running)?.first,
+            guard let self else { return false }
+            let mine = heldFlow.work
+            // Closed since the line was drawn: nothing to ask, and what it held is scanned.
+            if case .notRunning = await clean.toolState(line.held.process) { return true }
+            guard let app = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running)?.first,
                   let path = app.bundlePath else { return false }
             // The app is read again at the press: the sample may be older than it, or name a process it has since replaced.
             let found = await resolveUninstallQuit(path: path, name: app.name)
-            // A Cancel during that read: nothing is asked.
-            guard heldFlow.work?.process == line.id else { return false }
+            // A Cancel, another press or a closed sheet during those reads: nothing is asked.
+            guard heldFlow.work == mine, ask?.isDropped != true else { return false }
             let result = await AppQuitControl.quit(found, actions: guarded)
             refused = result.appIsGone ? nil : result
             return result.appIsGone

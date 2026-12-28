@@ -101,7 +101,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
 | A9 | TinySift's own cache is not mentioned or counted, and `Show` never offers to quit TinySift. | It runs in every scan. |
-| A10 | An app counts as open when the last process sample or macOS's own list of running apps has it, and its Quit reads it again at the press. | The sample can be older than the app: a browser that was open was missing from the line, with everything it held. |
+| A10 | An app counts as open when macOS's own list of running apps or the last process sample has it. Its Quit reads it again at the press, and scans at once when it has closed since. | The sample can be older than the app: a browser that was open was missing from the line, with everything it held. |
 | A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
 
 ## Build

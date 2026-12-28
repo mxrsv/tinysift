@@ -39,7 +39,8 @@ struct RunningApp {
     /// Its group, enough to name it and find its bundle. Its process has no start time and no refusal: a Quit reads both at the press
     /// (`AppState.resolveUninstallQuit`). `nil` for a helper inside another app, as in the process sample.
     var group: AppGroup? {
-        guard let bundle = AppGroups.bundlePath(for: executablePath), executablePath.hasPrefix(bundle + "/Contents/MacOS/") else { return nil }
+        guard let bundle = AppGroups.bundlePath(for: executablePath),
+              (executablePath as NSString).deletingLastPathComponent == bundle + "/Contents/MacOS" else { return nil }
         let process = FfiProcessInfo(pid: pid, name: URL(fileURLWithPath: executablePath).lastPathComponent, user: nil, isCurrentUser: true,
                                      parentPid: nil, startTime: 0, cpuPercent: nil, cpuMeasured: false, memoryBytes: nil,
                                      executablePath: executablePath, refusal: nil)
