@@ -16,18 +16,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// What a Smart Clean group is and what follows from cleaning it, on the board's Review sheet (`GroupReasonsSwitch`).
-    case groupReasons = "TinyDevGroupReasons"
-    /// The tool sheets' last lists after a relaunch (`KeptListsSwitch`).
-    case keptLists = "TinyDevKeptLists"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
     case toolLeftovers = "TinyDevToolLeftovers"
-    /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
-    case browserAIModel = "TinyDevBrowserAIModel"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
@@ -47,12 +41,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .groupReasons: "Smart Clean Group Reasons"
-        case .keptLists: "Lists Kept After Quitting"
         case .largeFilesWider: "Wider Large Files Scan"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
-        case .browserAIModel: "Browser AI Model"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
