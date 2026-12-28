@@ -164,17 +164,17 @@ struct BoardDiskSheetView: View {
         // The one crumb line, under the summary (D158): where the person came from and the level shown, never the title alone.
         if !crumbSteps.isEmpty {
             BoardSheetCrumb(steps: crumbSteps, back: back)
-                .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s4 : 0)
-                .padding(.bottom, Theme.Space.s3)
+                .padding(.top, sheet.showsDiskSummary || sheet.folderSummary != nil ? Theme.Space.s3 : 0)
+                .padding(.bottom, Theme.Space.s2)
         } else if sheet.showsDiskSummary {
             // The summary's gap to the list, where the crumb would stand.
-            Color.clear.frame(height: Theme.Space.s4).accessibilityHidden(true)
+            Color.clear.frame(height: Theme.Space.s3).accessibilityHidden(true)
         }
         if let line = sheet.toolLine {
-            BoardDiskToolLine(line: line, open: actions.openTool).padding(.bottom, Theme.Space.s3)
+            BoardDiskToolLine(line: line, open: actions.openTool).padding(.bottom, Theme.Space.s2)
         }
         if showsToolbar {
-            toolbar.padding(.bottom, Theme.Space.s3)
+            toolbar.padding(.bottom, Theme.Space.s2)
         }
     }
 
@@ -267,11 +267,11 @@ struct BoardDiskSheetView: View {
     // MARK: Summary
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(sheet.free ?? sheet.missing).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(sheet.free ?? sheet.missing).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 if let total = sheet.total {
-                    Text(total).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                    Text(total).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -300,22 +300,22 @@ struct BoardDiskSheetView: View {
         }
         // The rows' inset at the sides, so the figure, the bar and Review start and end where the rows' swatches and sizes do.
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 
     private func folderSummaryCard(_ folderSummary: BoardDiskSheet.FolderSummary) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s3) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(folderSummary.size).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                Text(folderSummary.label).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                Text(folderSummary.size).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(folderSummary.label).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
                     .truncationMode(.middle).mayCutOff()
             }
             .accessibilityElement(children: .combine)
             if !folderSummary.parts.isEmpty { bar(for: folderSummary.parts) }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
     }
 
@@ -374,8 +374,8 @@ struct BoardDiskSheetView: View {
     @ViewBuilder private var content: some View {
         switch sheet.body {
         case .rows(let rows):
-            VStack(spacing: BoardLayout.sheetRowGap) {
-                ForEach(rows) { row in
+            VStack(spacing: 0) {
+                BoardRows(rows) { row in
                     BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
                                      open: { actions.open($0) },
                                      cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
@@ -464,7 +464,7 @@ private struct BoardDiskToolLine: View {
         let plain = line.tools.isEmpty
         HStack(spacing: Theme.Space.s2) {
             VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                Text(line.title).font(.scaled(.label, plain ? .text : .value))
+                Text(line.title).font(.scaled(.body, plain ? .text : .value))
                     .foregroundStyle(plain ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 if let detail = line.detail { Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption) }
             }
@@ -485,7 +485,7 @@ private struct BoardDiskToolLine: View {
 }
 
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
-/// item's tile (D293), the name over one line of detail, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
+/// item's tile (D293), the name and its detail on one line, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
 /// `›` on a row that opens a level.
 private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
@@ -508,7 +508,7 @@ private struct BoardDiskRowView: View {
 
     var body: some View {
         let lights = hovering || menuOpen || pointed || (row.part != nil && lit == row.part)
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             interactiveLabel
             if let reveal = row.reveal, showsActions {
                 HStack(spacing: Theme.Space.s1) {
@@ -533,7 +533,7 @@ private struct BoardDiskRowView: View {
                 }
             }
             if let size = row.size {
-                Text(size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+                Text(size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(row.quietSize ? Theme.Look.Board.caption : Theme.Look.Board.value)
             }
             Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
@@ -541,7 +541,7 @@ private struct BoardDiskRowView: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(lights ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace(lights ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .contentShape(Rectangle())
         // The whole lit row opens its level: its size, `›` and edges too. The name and the hover buttons take their own clicks first.
         .onTapGesture { if let level = row.opens, !StatsClick.isSecond { open(level) } }
@@ -570,10 +570,10 @@ private struct BoardDiskRowView: View {
     }
 
     @ViewBuilder private var interactiveLabel: some View {
-        let label = HStack(spacing: Theme.Space.s3) {
+        let label = HStack(spacing: BoardLayout.sheetRowSpace) {
             if !leadsWithMark { swatch }
             picture
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 name
                 if let detail = row.detail { detailText(detail) }
             }
@@ -657,13 +657,13 @@ private struct BoardDiskRowView: View {
     }
 
     @ViewBuilder private var name: some View {
-        let text = Text(row.name).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-        if row.mayCut { text.truncationMode(.middle).mayCutOff() } else { text }
+        let text = Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+        if row.mayCut { text.truncationMode(.middle).mayCutOff().help(row.name) } else { text }
     }
 
     @ViewBuilder private func detailText(_ detail: String) -> some View {
         let text = Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-        if row.mayCut { text.truncationMode(.middle).mayCutOff() } else { text }
+        if row.mayCut { text.truncationMode(.middle).mayCutOff().help(detail) } else { text }
     }
 
     @ViewBuilder private var swatch: some View {
@@ -695,9 +695,9 @@ private struct BoardDiskRowView: View {
                 let side = BoardLayout.sheetRowMark / IconArtwork.share
                 ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
             case .mark(.missingApp):
-                Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.large)).foregroundStyle(Theme.Look.Board.label)
+                Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
             case .mark(let mark):
-                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .medium, tone: Theme.Look.Board.diskTile(mark))
+                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .micro, radius: Theme.Radius.small, tone: Theme.Look.Board.diskTile(mark))
             case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
@@ -721,14 +721,17 @@ struct BoardSheetButton: View {
     var symbol: String?
     var label: String?
     var size = BoardLayout.sheetButton
+    /// False for a row's chevron, which stands on the row with no circle until the pointer is on it.
+    var filled = true
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(title: String, icon: NSImage? = nil, action: @escaping () -> Void) {
+    init(title: String, icon: NSImage? = nil, size: CGFloat = BoardLayout.sheetButton, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
+        self.size = size
         self.action = action
     }
 
@@ -739,10 +742,11 @@ struct BoardSheetButton: View {
         self.action = action
     }
 
-    init(symbol: String, label: String, size: CGFloat = BoardLayout.sheetButton, action: @escaping () -> Void) {
+    init(symbol: String, label: String, size: CGFloat = BoardLayout.sheetButton, filled: Bool = true, action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
         self.size = size
+        self.filled = filled
         self.action = action
     }
 
@@ -763,14 +767,14 @@ struct BoardSheetButton: View {
                         }
                     }
                         .padding(.horizontal, Theme.Space.s3)
-                        .frame(height: BoardLayout.sheetButton)
+                        .frame(height: size)
                 } else if let symbol {
                     Image(systemName: symbol).font(.icon(size < BoardLayout.sheetButton ? .micro : .small, .value))
                         .frame(width: size, height: size)
                 }
             }
             .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
-            .background(hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
+            .background(hovering && enabled ? Theme.Look.Board.buttonHover : filled ? Theme.Look.Board.button : .clear, in: Capsule())
             .contentShape(Capsule())
             .animation(BoardMotion.quick(reduceMotion), value: hovering)
         }
@@ -807,11 +811,12 @@ struct BoardScheduleButton: View {
 /// The board's blue push button (D40): System Blue with a white label.
 struct BoardActionButton: View {
     let title: String
+    var height = BoardLayout.sheetButton
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) { BoardActionFace(title: title, hovering: hovering) }
+        Button(action: action) { BoardActionFace(title: title, hovering: hovering, height: height) }
             .buttonStyle(BoardButtonStyle(dims: false))
             .onHover { hovering = $0 }
     }

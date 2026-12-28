@@ -576,7 +576,7 @@ struct BoardDiskSheet: Equatable {
 
     private static func itemRow(_ item: LookDiskItem, of group: FfiDiskGroup, inputs: Inputs, isPackage: (String) -> Bool) -> Row {
         let smaller = item.picture == .smaller
-        // The place under the name, unless the name already is it (`~/.cargo`).
+        // The place after the name, unless the name already is it (`~/.cargo`).
         let place = item.path.map { ($0 as NSString).abbreviatingWithTildeInPath }
         // Core reads no folder while it measures: the kept list's folders open again once it has ended. Its apps
         // offer no `Uninstall…` until then either, as the list is only to look at (D291).
