@@ -23,6 +23,6 @@ enum DuplicatesMetrics {
     static let foldedLine: CGFloat = 48
     /// The strip under the hero (mock `.meter`, 10).
     static let strip: CGFloat = 10
-    /// A copy's row in the modal (mock `.mrow`, 38) and its radio (16).
-    static let copyRow: CGFloat = 38, radio: CGFloat = 16
+    /// A copy's row in the modal (mock `.mrow`, 38).
+    static let copyRow: CGFloat = 38
 }

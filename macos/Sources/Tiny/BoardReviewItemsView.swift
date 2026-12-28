@@ -225,12 +225,11 @@ private struct BoardReviewItemRow: View {
             .frame(width: BoardLayout.glyph)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: item.row.name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
-                    .lineLimit(1).mayCutOff()
+                    .lineLimit(1).mayCutOff().help(item.row.name)
                 if !line.isEmpty {
                     Text(verbatim: line).font(.scaled(.caption))
                         .foregroundStyle(item.warns ? Theme.Look.Board.warning : Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                        // A warning is read before the end of a long name.
-                        .layoutPriority(item.warns ? 1 : 0).help(line)
+                        .help(line)
                 }
             }
             Spacer(minLength: Theme.Space.s2)
@@ -301,7 +300,7 @@ private struct BoardReviewTrashRow: View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             Color.clear.frame(width: BoardLayout.glyph, height: 1)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
                 if let added = item.added {
                     Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                 }

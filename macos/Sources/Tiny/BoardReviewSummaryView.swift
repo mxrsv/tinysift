@@ -175,8 +175,7 @@ struct BoardReviewLockedRow: View {
                 .frame(width: BoardLayout.sheetTick).accessibilityHidden(true)
             Image(systemName: SmartCleanGroupSymbol.of(manual: line.id)).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-            BoardRowSentence(name: line.name, sentence: line.sentence)
-            Spacer(minLength: Theme.Space.s3)
+            BoardRowSentence(name: line.name, sentence: line.sentence).frame(maxWidth: .infinity, alignment: .leading)
             BoardRowButton(title: line.actionTitle, action: action)
             Text(line.size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
             // The groups' chevron column, empty: the size ends where the figures do.

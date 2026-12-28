@@ -724,8 +724,7 @@ private struct BoardReviewManualRow: View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             // The groups' tick and symbol columns, empty: the words start where the groups' names do.
             Color.clear.frame(width: BoardLayout.sheetTick + BoardLayout.sheetRowSpace + BoardLayout.glyph, height: 1)
-            BoardRowSentence(name: line.lead, sentence: line.sentence)
-            Spacer(minLength: Theme.Space.s3)
+            BoardRowSentence(name: line.lead, sentence: line.sentence).frame(maxWidth: .infinity, alignment: .leading)
             BoardRowButton(title: line.actionTitle, action: action)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)

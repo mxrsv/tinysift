@@ -842,8 +842,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
   of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
-  whole in the row's tooltip or its details; a sentence that asks for a decision is never cut and wraps under the name instead
-  (`BoardRowSentence`). Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
+  (`BoardRowSentence`, `reasonWraps`). The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
+  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
   A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
   from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,

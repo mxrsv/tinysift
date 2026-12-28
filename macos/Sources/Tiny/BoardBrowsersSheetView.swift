@@ -275,7 +275,7 @@ struct BoardBrowsersSheetView: View {
         let held = browsers.isWorking ? BoardBrowsersSheet.waitForClean : browsers.writeElsewhere().map(RunningScan.waitFor)
         return HStack(spacing: BoardLayout.sheetRowSpace) {
             BoardRowSentence(name: BrowsersCopy.aiModelTitle, sentence: BrowsersCopy.aiModelDetail, weight: .text)
-            Spacer(minLength: Theme.Space.s3)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: BrowsersCopy.bytes(group.aiModelBytes)).font(Theme.number(.body)).foregroundStyle(Theme.Look.Board.caption)
                 .lineLimit(1).fixedSize()
             BoardRowButton(title: BrowsersCopy.aiModelAction) { actions.openAISettings(group.browser) }

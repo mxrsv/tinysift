@@ -162,7 +162,9 @@ struct BoardDockerSheetView: View {
         case .mark(let shown): mark = shown
         case .none: break
         }
-        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, badge: row.badge, reason: row.words, size: row.size, sizeQuiet: !row.ticked,
+        return BoardToolRow(id: row.id, name: row.name, detail: row.detail, badge: row.badge, reason: row.words,
+                            // What cannot be undone, and why a removal failed.
+                            reasonWraps: row.badge != nil || row.control == .mark(.warning), size: row.size, sizeQuiet: !row.ticked,
                             tick: tick, mark: mark, pictureWidth: Self.symbolColumn, focus: $focus, disclose: nil,
                             picture: { Color.clear }, hover: { EmptyView() }, details: { EmptyView() })
     }

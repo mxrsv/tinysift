@@ -598,12 +598,12 @@ private struct BoardDiskRowView: View {
 
     @ViewBuilder private var name: some View {
         let text = Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-        if row.mayCut { text.truncationMode(.middle).mayCutOff() } else { text }
+        if row.mayCut { text.truncationMode(.middle).mayCutOff().help(row.name) } else { text }
     }
 
     @ViewBuilder private func detailText(_ detail: String) -> some View {
         let text = Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-        if row.mayCut { text.truncationMode(.middle).mayCutOff() } else { text }
+        if row.mayCut { text.truncationMode(.middle).mayCutOff().help(detail) } else { text }
     }
 
     @ViewBuilder private var swatch: some View {

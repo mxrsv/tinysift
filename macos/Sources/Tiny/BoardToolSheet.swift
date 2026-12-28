@@ -472,6 +472,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     /// The end of the reason's line that is never cut (Duplicates' ` · oldest copy`): only `reason` gives way.
     var reasonTail: String?
     var reasonWarns = false
+    /// The reason is one to read before a decision (a Docker volume that may hold the only copy): where the line cannot hold it, it wraps
+    /// under the name and is never cut.
+    var reasonWraps = false
     /// A quiet count before the size (`3 files`).
     var meta: String?
     /// Why the orange triangle before `meta` is there (a group whose copies stayed), its tooltip and part of the row's name.
@@ -647,22 +650,26 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true).padding(.leading, indent)
             }
             // Name and reason share the line: with no priority between them, the shorter one stays whole and the longer one gives way.
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                nameLine
-                if let badge {
-                    Text(verbatim: badge).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.danger).lineLimit(1).fixedSize()
-                }
-                if let shown = showsHover ? lockReason ?? reason : reason {
-                    HStack(spacing: 0) {
-                        Text(verbatim: shown).truncationMode(.middle).mayCutOff().help(shown == reason ? shown : "")
-                        if shown == reason, let reasonTail { Text(verbatim: reasonTail).fixedSize() }
+            if reasonWraps, let reason {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        nameLine
+                        badgeText
+                        Text(verbatim: reason)
                     }
-                    .font(.scaled(.caption))
-                    .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
-                    .lineLimit(1)
-                    // A warning, or why a row is locked, is read before the end of a long name.
-                    .layoutPriority(reasonWarns || shown != reason ? 1 : 0)
+                    .fixedSize()
+                    VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                            nameLine
+                            badgeText
+                        }
+                        Text(verbatim: reason).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                .padding(.vertical, Theme.Space.s1)
+            } else {
+                oneLine
             }
             Spacer(minLength: Theme.Space.s2)
             if let state = columns.state {
@@ -674,7 +681,34 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder private var nameLine: some View {
+    @ViewBuilder private var badgeText: some View {
+        if let badge {
+            Text(verbatim: badge).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.danger).lineLimit(1).fixedSize()
+        }
+    }
+
+    private var oneLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            // A row that can never be ticked shows why under the pointer: its name comes first, so it does not move then.
+            nameLine.layoutPriority(lockReason == nil ? 0 : 1)
+            badgeText
+            if let shown = showsHover ? lockReason ?? reason : reason {
+                HStack(spacing: 0) {
+                    Text(verbatim: shown).truncationMode(.middle).mayCutOff().help(shown)
+                    if shown == reason, let reasonTail { Text(verbatim: reasonTail).fixedSize() }
+                }
+                .font(.scaled(.caption))
+                .foregroundStyle(reasonWarns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
+                .lineLimit(1)
+                // A warning is read before the end of a long name.
+                .layoutPriority(reasonWarns ? 1 : 0)
+            }
+        }
+    }
+
+    private var nameLine: some View { nameText.help([name, detail].compactMap { $0 }.joined(separator: Self.joiner(detail: detail ?? ""))) }
+
+    @ViewBuilder private var nameText: some View {
         if let detail, !detail.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: detail.hasPrefix(":") ? 0 : Theme.Space.s1) {
                 Text(verbatim: name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)

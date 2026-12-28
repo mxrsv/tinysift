@@ -429,7 +429,8 @@ struct BoardUpdateReview: View {
 
     @ViewBuilder private func names(of update: CaskUpdate) -> some View {
         Text(verbatim: update.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).truncationMode(.middle).mayCutOff()
-        Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+            .help(update.name)
+        Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(update.id)
     }
 
     private func versions(of update: CaskUpdate) -> some View {

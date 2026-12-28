@@ -419,9 +419,9 @@ private struct BoardStayedItemRow: View {
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
                 Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-                    .truncationMode(.middle).mayCutOff()
+                    .truncationMode(.middle).mayCutOff().help(caption)
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, !gone {

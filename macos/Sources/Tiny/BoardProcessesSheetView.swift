@@ -119,7 +119,7 @@ private struct BoardProcessesMenu: View {
     }
 }
 
-/// The destructive face (D226): Force Quit on `Theme.destructiveFill`, a white label, the footer's 32 pt capsule.
+/// The destructive face (D226): Force Quit on `Theme.destructiveFill`, a white label, the footer's 28 pt capsule.
 struct BoardDestructiveButton: View {
     let title: String
     let action: () -> Void

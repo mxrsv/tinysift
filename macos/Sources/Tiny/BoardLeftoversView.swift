@@ -227,9 +227,9 @@ private struct BoardLeftoversLine: View {
                 .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                    .lineLimit(1).truncationMode(.middle).mayCutOff()
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(title)
                 Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                    .numerals().lineLimit(1).mayCutOff()
+                    .numerals().lineLimit(1).mayCutOff().help(reason)
             }
             Spacer(minLength: Theme.Space.s2)
             if let heldBy {

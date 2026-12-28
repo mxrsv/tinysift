@@ -444,7 +444,7 @@ struct BoardLargeFilesPicture: View {
         case .app(let source), .system(let source): ItemIcon(source: source, size: Self.icon)
         case .marked(let source, let owner):
             ItemIcon(source: source, size: Self.icon).overlay(alignment: .bottomTrailing) {
-                ItemIcon(source: owner, size: CGSize(width: LookLargeFilesMetrics.mark, height: LookLargeFilesMetrics.mark))
+                ItemIcon(source: owner, size: CGSize(width: BoardLayout.sheetOwnerMark, height: BoardLayout.sheetOwnerMark))
                     .offset(LookLargeFilesMetrics.markOffset)
             }
         case .kit: ListIconView(icon: file.slotIcon)

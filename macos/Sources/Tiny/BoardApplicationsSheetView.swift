@@ -305,7 +305,7 @@ private struct BoardApplicationsRow: View {
                     HStack(spacing: Theme.Space.s2) {
                         // The reason comes and goes with the pointer: it takes only what the name leaves, so the name never moves.
                         Text(verbatim: row.app.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                            .lineLimit(1).truncationMode(.middle).mayCutOff().layoutPriority(1)
+                            .lineLimit(1).truncationMode(.middle).mayCutOff().help(row.app.name).layoutPriority(1)
                         if row.running {
                             Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                         }
