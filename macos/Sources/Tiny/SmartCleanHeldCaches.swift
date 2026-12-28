@@ -75,9 +75,6 @@ enum SmartCleanHeldCaches {
 
         enum Work: Equatable { case quitting, stopping, scanning }
 
-        /// Something can be done about it now: the confirmation counts and names it.
-        var isOffered: Bool { action == .quit || action == .stop || action == .scan }
-
         /// The row's words.
         var text: String {
             switch working {
@@ -215,23 +212,24 @@ enum SmartCleanHeldCaches {
             .map(\.element)
     }
 
-    /// Clean's confirmation with one line for the open apps it leaves alone; Show lists them, and each can be closed first. `added`: what
+    /// Clean's confirmation with one line for the open apps it leaves alone; Show lists every one, with a button where one can be closed. `added`: what
     /// the last one closed brought in. `note`: why one did not close. `open`: it comes back from that list, so the rows show at once.
     /// Emptying the Trash alone (`sections`) takes nothing an app could hold, so it says nothing of them.
     static func confirmation(_ base: ConfirmationCopy, apps: [OpenApp], added: String? = nil, note: String? = nil, open: Bool = false,
                              icon: (String) -> String? = { _ in nil }) -> ConfirmationCopy {
-        let offered = base.sections.isEmpty ? apps.filter(\.line.isOffered) : []
+        let skipped = base.sections.isEmpty ? apps : []
         var copy = base
         copy.added = added
         copy.appsNote = note
-        guard !offered.isEmpty else { return copy }
-        copy.appsLine = skipped(offered)
+        guard !skipped.isEmpty else { return copy }
+        copy.appsLine = Self.skipped(skipped)
         copy.appsOpen = open
-        copy.apps = offered.map { app in
+        copy.apps = skipped.map { app in
             let state: String? = switch app.line.action {
             case .stop: "Runs in the background"
             case .scan: "Closed since the scan"
-            case .quit, .inUse, .none: nil
+            case .inUse: "In use by a build"
+            case .quit, .none: nil
             }
             return ConfirmationCopy.App(id: app.id, name: app.line.held.app,
                                         caption: ([state].compactMap { $0 } + [SmartCleanCards.list(app.groups)]).joined(separator: " · "),
@@ -241,15 +239,16 @@ enum SmartCleanHeldCaches {
         return copy
     }
 
-    /// `6 open apps skipped · 1.3 GB`, the one line that says what Clean leaves alone; nil when nothing can be done about any of it. An app
-    /// with no size is counted and adds none.
+    /// `6 open apps skipped · 1.3 GB`, the one line that says what Clean leaves alone, whether or not TinySift can close it: an app
+    /// with no size is counted, and the figure is then `at least`. Nil when nothing is skipped.
     static func skipped(_ apps: [OpenApp]) -> String? {
-        let offered = apps.filter(\.line.isOffered)
-        guard let first = offered.first else { return nil }
-        let words = offered.count > 1 ? "\(offered.count) open apps skipped"
+        guard let first = apps.first else { return nil }
+        let words = apps.count > 1 ? "\(apps.count) open apps skipped"
             : first.line.action == .quit ? "1 open app skipped" : "\(first.line.held.app) skipped"
-        let total = offered.compactMap(\.line.held.bytes).reduce(UInt64(0)) { $0.saturatingAdd($1) }
-        return total > 0 ? "\(words) · \(CleanCopy.bytes(total))" : words
+        let total = apps.compactMap(\.line.held.bytes).reduce(UInt64(0)) { $0.saturatingAdd($1) }
+        guard total > 0 else { return words }
+        let isPartial = apps.contains { $0.line.held.bytes == nil }
+        return "\(words) · \(isPartial ? "at least " : "")\(CleanCopy.bytes(total))"
     }
 
     /// Clean's confirmation comes back once the app is gone and read, and after an answer that left it open. Not after a Cancel, a scan

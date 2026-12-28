@@ -73,6 +73,11 @@ actor FakeCleanEngine: CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { places }
     func setPlaces(_ count: Int?) { places = count }
 
+    /// What core says of any process that holds a cache; by default what an engine that cannot tell says.
+    private var toolState = FfiToolState.unsupported
+    func cleanToolState(_ process: String) async -> FfiToolState { toolState }
+    func setToolState(_ state: FfiToolState) { toolState = state }
+
     /// The next discovery waits, with the scan visible as running, until released.
     func holdDiscovery() { holdingDiscovery = true }
     private var stopsWhenHeld = false
