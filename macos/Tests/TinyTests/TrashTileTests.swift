@@ -26,14 +26,19 @@ import TinyEngine
         try await aPressDuringTheFlightIsKept()
         try await whatWasEmptiedElsewhereStaysGone()
         try await underASheetNothingFlies()
+        try await theOpenSheetStepsAside()
+        try await aSheetInUseStays()
+        try await theResultReplacesTheRunningSheet()
+        try await theSheetStepsAsideOnTheReturn()
+        try await anotherSheetEndsTheWait()
         try await reduceMotionShowsNeither()
         try await aCleanEndedElsewhereFliesOnTheReturn()
         try await theWaitingFlightOutlivesAnotherWrite()
         try await aCleanEndedBehindSettingsFliesOnTheBoard()
         try aSizeCountsUpInItsOwnDigits()
-        print("PASS: 26 Trash tile checks (the Disk figure waits for the landing, its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
+        print("PASS: 31 Trash tile checks (the Disk figure waits for the landing, its states, never 0 KB, Smart Clean beside it, the Disk's room, moved is not freed, a read after a "
               + "read, the press asks and empties, Cancel, a sheet drops it, a refusal, the flight's threshold, its dots, its tile, the "
-              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
+              + "Result sheet waits, none after an Empty Trash that worked, a toast under a sheet, a hidden tile, a press during a flight, a Trash emptied in Finder, a glow after a sheet, a sheet that steps aside, one in use, the result in place of the running sheet, one on the return, another sheet meanwhile, Reduce Motion, a flight kept for the return, one another write leaves alone, one behind Settings, and counting up)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -382,6 +387,8 @@ import TinyEngine
     private static func underASheetNothingFlies() async throws {
         let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
         defer { cleanup() }
+        SheetStepsAsideSwitch.override = false
+        defer { SheetStepsAsideSwitch.override = nil }
         state.openDiskSheet()
         state.boardRemoved(BoardRemoval(tile: "projects", freed: gb, moved: gb))
         try check(state.boardFlight == nil && state.boardGlow == nil, "the sheet covers the tiles")
@@ -393,6 +400,111 @@ import TinyEngine
         state.boardSheet = nil
         try await Task.sleep(nanoseconds: 50_000_000)
         try check(state.boardGlow?.id == first, "once")
+    }
+
+    /// D322: the sheet goes out of sight without closing, the dots leave once it has, and it is back when they have landed.
+    private static func theOpenSheetStepsAside() async throws {
+        let (state, _, _, cleanup) = try await makeStepping()
+        defer { cleanup() }
+        state.openDiskSheet()
+        state.boardFollow(.largeFiles)
+        let ended = Date()
+        state.boardRemoved(BoardRemoval(tile: "Large Files", moved: gb))
+        try check(state.boardSheetAside && state.boardSheet == .largeFiles && state.boardTrail == [.disk], "out of sight, not closed")
+        try check(state.boardFlight.map { $0.startedAt.timeIntervalSince(ended) >= 0.05 } == true, "the dots leave after the sheet")
+        let first = state.boardFlight?.id
+        state.boardRemoved(BoardRemoval(tile: "Large Files", moved: gb))
+        try check(state.boardSheetAside && state.boardFlight?.id != first, "a second clean flies in its place")
+        await state.boardFlightTask?.value
+        try check(!state.boardSheetAside && state.boardSheet == .largeFiles && state.boardTrail == [.disk], "back where it was")
+        let glow = state.boardGlow?.id
+        state.boardSheet = nil
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try check(glow != nil && state.boardGlow?.id == glow, "and its tiles do not light up again")
+    }
+
+    private static func aSheetInUseStays() async throws {
+        let (state, _, _, cleanup) = try await makeStepping()
+        defer { cleanup() }
+        func stays(_ why: String, _ removal: BoardRemoval = BoardRemoval(tile: "Projects", freed: gb)) throws {
+            state.boardRemoved(removal)
+            try check(!state.boardSheetAside && state.boardFlight == nil && state.boardFlightWaits == nil, why)
+        }
+        state.openDiskSheet()
+        try stays("a run that went wrong", BoardRemoval(tile: "Projects", freed: gb, wentWrong: true))
+        try stays("too little to fly", BoardRemoval(tile: "Projects", freed: BoardFlight.least - 1))
+        state.usesSheet = { true }
+        try stays("the person types in it")
+        state.usesSheet = { false }
+        state.reducesMotion = { true }
+        try stays("Reduce Motion")
+        state.reducesMotion = { false }
+        let ask = state.boardCleanAsk()
+        try stays("a confirmation on its way")
+        ask.end()
+        state.boardRemoved(BoardRemoval(tile: "Projects", freed: gb))
+        try check(state.boardSheetAside, "and steps aside with none of them")
+    }
+
+    /// The Review sheet opened while Smart Clean runs: it goes, the dots fly, and the Result sheet comes in its place, never both.
+    private static func theResultReplacesTheRunningSheet() async throws {
+        for away in [false, true] {
+            let (state, engine, _, cleanup) = try await makeStepping()
+            defer { cleanup() }
+            await engine.answerRemoval(with: EmptyTrashStepTests.report("uc-1", "user-caches", .deleted, .removed, freed: gb))
+            await engine.holdRemoval()
+            pressClean(state)
+            try await EmptyTrashStepTests.until { await engine.removalHeld }
+            state.openReviewSheet()
+            state.isFront = { !away }
+            await engine.releaseRemoval()
+            if away {
+                try await EmptyTrashStepTests.until { state.boardResultWaits != nil }
+                try check(state.boardSheet?.kind == .review && !state.boardSheetAside, "nothing moves while the person is away")
+                state.isFront = { true }
+                state.boardReturned()
+            }
+            try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil && state.boardResultFollows }
+            try check(state.boardSheet?.kind == .review && state.boardSheetAside, "the running sheet stepped aside")
+            await state.boardFlightTask?.value
+            try check(state.boardSheet == .result || state.boardSheetAside, "it does not come back before the result")
+            try await EmptyTrashStepTests.until { state.boardSheet == .result }
+            try check(!state.boardSheetAside && !state.boardResultFollows, "the Result sheet is in view")
+        }
+    }
+
+    private static func theSheetStepsAsideOnTheReturn() async throws {
+        let (state, _, _, cleanup) = try await makeStepping()
+        defer { cleanup() }
+        state.openLargeFiles()
+        state.isFront = { false }
+        state.boardRemoved(BoardRemoval(tile: "Large Files", moved: gb))
+        try check(!state.boardSheetAside && state.boardFlight == nil && state.boardFlightWaits?.under == .largeFiles, "kept for the return")
+        state.isFront = { true }
+        state.boardReturned()
+        try await EmptyTrashStepTests.until { state.boardFlight != nil }
+        try check(state.boardSheetAside && state.boardSheet == .largeFiles, "then it steps aside")
+        await state.boardFlightTask?.value
+        state.isFront = { false }
+        state.boardRemoved(BoardRemoval(tile: "Large Files", moved: gb))
+        state.openDiskSheet()
+        state.isFront = { true }
+        state.boardReturned()
+        try await EmptyTrashStepTests.until { state.boardFlightWaits == nil }
+        try check(!state.boardSheetAside && state.boardFlight == nil && state.boardSheet == .disk, "a sheet opened since stays")
+    }
+
+    private static func anotherSheetEndsTheWait() async throws {
+        let (state, _, _, cleanup) = try await makeStepping()
+        defer { cleanup() }
+        state.openLargeFiles()
+        for bringsBack in [{ state.openDiskSheet() }, { state.boardSheetReturns() }, { state.boardSheet = nil }] {
+            state.boardRemoved(BoardRemoval(tile: "Large Files", moved: gb))
+            try check(state.boardSheetAside, "aside")
+            bringsBack()
+            try check(!state.boardSheetAside, "what was asked for shows at once")
+            await state.boardFlightTask?.value
+        }
     }
 
     private static func reduceMotionShowsNeither() async throws {
@@ -499,6 +611,18 @@ import TinyEngine
         state.screen = .overview
         await state.trash.read().value
         return (state, engine, storage, cleanup)
+    }
+
+    /// `make` with the switch on and a flight long enough to look at.
+    private static func makeStepping() async throws -> (AppState, FakeCleanEngine, FakeStorageEngine, () -> Void) {
+        let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
+        SheetStepsAsideSwitch.override = true
+        state.usesSheet = { false }
+        state.boardFlightTimes = BoardFlightTimes(settles: .zero, fades: .milliseconds(50), lands: .milliseconds(50), rest: .milliseconds(150))
+        return (state, engine, storage, {
+            SheetStepsAsideSwitch.override = nil
+            cleanup()
+        })
     }
 
     private static func pressClean(_ state: AppState) {

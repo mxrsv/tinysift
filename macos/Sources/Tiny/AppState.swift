@@ -191,6 +191,8 @@ final class AppState {
     /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
     var boardSheet: BoardSheet? {
         didSet {
+            // Whatever opens or closes a sheet meanwhile shows at once.
+            boardSheetReturns()
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
             if boardSheet?.kind != .applications { boardUninstallAsk = nil }
@@ -216,10 +218,16 @@ final class AppState {
     /// whose Result sheet waits behind it.
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?
+    /// The open sheet is out of sight while a clean's dots fly; it stays `boardSheet`, drawn where it was.
+    var boardSheetAside = false
+    /// Smart Clean's Result sheet opens as the flight under way ends, so the sheet that stepped aside for it does not come back first.
+    @ObservationIgnored var boardResultFollows = false
     /// TinySift is the app in front; checks replace it.
     @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp?.isActive ?? false }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The person is doing something in the open sheet that hiding it would break off; checks replace it.
+    @ObservationIgnored var usesSheet: @MainActor () -> Bool = { SheetStepsAside.inUse }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
@@ -630,7 +638,8 @@ final class AppState {
         }
         for (page, tile) in [(projects.clean, Screen.projects), (browsers.clean, Screen.browsers)] {
             page.reportArrived = { [weak self] in
-                self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+                self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash,
+                                                wentWrong: $0.failedCount > 0 || $0.stopped != nil))
             }
         }
         clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }

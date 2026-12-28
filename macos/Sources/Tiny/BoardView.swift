@@ -99,8 +99,10 @@ struct BoardWindow: View {
             ZStack {
                 ForEach(state.boardTrail + (state.boardSheet.map { [$0] } ?? []), id: \.kind) { sheet in
                     // On the Settings tab the open sheet waits like one of the trail: hidden and inert, its level and scroll kept (D282).
-                    let shown = sheet.kind == state.boardSheet?.kind && !onSettings
+                    // So does one a clean's dots fly under (D322).
+                    let shown = sheet.kind == state.boardSheet?.kind && !onSettings && !state.boardSheetAside
                     sheetHost(sheet)
+                        .environment(\.sheetIsAside, state.boardSheetAside)
                         .opacity(shown ? 1 : 0)
                         .allowsHitTesting(shown)
                         .disabled(!shown)
@@ -109,6 +111,16 @@ struct BoardWindow: View {
                 }
             }
             .animation(BoardSheetMotion.exit, value: state.boardSheet?.kind)
+            .animation(BoardSheetMotion.exit, value: state.boardSheetAside)
+        }
+        // The board is only looked at meanwhile: a click brings the sheet back at once.
+        .overlay {
+            if state.boardSheetAside, !onSettings {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture { state.boardSheetReturns() }
+                    .overlay(alignment: .top) { LookWindowDragArea().frame(height: BoardLayout.topBar) }
+                    .accessibilityHidden(true)
+            }
         }
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
