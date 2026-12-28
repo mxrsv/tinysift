@@ -70,6 +70,7 @@ struct LookTableScroll: ViewModifier {
     let rows: Int
     let target: String?
     var anchor: UnitPoint? = nil
+    var indicators: ScrollIndicatorVisibility = .automatic
     /// The list's heights, for scene renders (`LookTableCensus`).
     @State private var probe = LookTableCensus.Probe()
 
@@ -80,7 +81,7 @@ struct LookTableScroll: ViewModifier {
         if on {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) { content.modifier(Censused(probe: probe, part: \.content)) }
-                    .scrollIndicators(.automatic).layoutPriority(1)
+                    .scrollIndicators(indicators).layoutPriority(1)
                     .onChange(of: target) { _, id in if let id { proxy.scrollTo(id, anchor: anchor) } }
                     .modifier(Censused(probe: probe, part: \.viewport))
             }
@@ -160,8 +161,9 @@ extension View {
     /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `rows` is how many it holds
     /// (the scene check reads it), `target` the row id to bring into view (Up and Down).
     /// `anchor`: where the target lands (`.top` puts it at the viewport's top edge); nil scrolls the least that shows it.
-    func lookTableScroll(rows: Int, target: String? = nil, anchor: UnitPoint? = nil) -> some View {
-        modifier(LookTableScroll(on: true, rows: rows, target: target, anchor: anchor))
+    func lookTableScroll(rows: Int, target: String? = nil, anchor: UnitPoint? = nil,
+                         indicators: ScrollIndicatorVisibility = .automatic) -> some View {
+        modifier(LookTableScroll(on: true, rows: rows, target: target, anchor: anchor, indicators: indicators))
     }
 }
 

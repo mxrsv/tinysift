@@ -11,7 +11,7 @@ import TinyEngine
 /// `board-result-trash`: App Caches alone with rebuilt items going to the Trash, so nothing was freed and what moved leads in white (D76).
 /// `board-result-older`: the same run, with the Trash holding things from before it (spec 2026-12-24-empty-trash-step, D5).
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
-/// `board-review-after-clean`: the Review sheet after that run, led by what it freed, with Show Result and its one next step (D84, D295).
+/// `board-review-after-clean`: the Review sheet after that run, led by what it freed, with Show Result and its one next step (D84, D300).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
 /// scrolling under a fixed header (D156; render "— Stayed Open").
 /// `board-result-unread` (release 0.17 T3): `board-result-clean` after a scan without Full Disk Access, at the window's minimum width.

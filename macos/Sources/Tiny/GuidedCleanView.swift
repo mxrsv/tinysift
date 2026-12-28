@@ -391,10 +391,13 @@ private struct GuidedPicture: View {
     var body: some View {
         ZStack(alignment: .top) {
             VStack(spacing: BoardLayout.stripGap) {
-                row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardClean.label, [Self.smartClean, Self.projects])
-                row(BoardTools.label, [Self.largeFiles, Self.duplicates], BoardApps.label, [Self.applications, Self.loginItems])
+                row(BoardSystem.storageLabel, [Self.disk, Self.trash], BoardApps.label, [Self.applications, Self.loginItems])
+                BoardStrip(label: BoardClean.label) {
+                    ForEach([Self.smartClean, Self.projects, Self.largeFiles, Self.duplicates, Self.browsers]) { BoardTile(content: $0) }
+                }
                 row(BoardSystem.label, [Self.cpu, Self.memory], BoardAgents.label, [Self.claude, Self.codex, Self.sessions])
             }
+            .environment(\.boardBarLane, true)
             .padding(BoardLayout.stripGap)
             .background(Theme.Look.Board.window, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
             .fixedSize()
@@ -414,21 +417,23 @@ private struct GuidedPicture: View {
         }
     }
 
-    private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .two,
-                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .halfDots(used: 31))
+    private static let disk = BoardTileContent(id: "guide-disk", label: "Disk", glyph: .symbol("internaldrive"), width: .three,
+                                               state: .value("186 GB free"), caption: "of 494 GB", graphic: .dots(used: 31))
     private static let trash = BoardTileContent(id: "guide-trash", label: BoardTrash.label, glyph: .symbol("trash"), width: .one,
                                                 state: .value("2.3 GB"), caption: BoardTrash.clickToEmpty)
     private static let projects = BoardTileContent(id: "guide-projects", label: "Projects", glyph: .symbol(AppState.Screen.projects.icon), width: .two,
                                                    state: .value("12.4 GB"), caption: "1 day ago")
-    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .two,
+    private static let smartClean = BoardTileContent(id: "guide-smart-clean", label: "Smart Clean", glyph: .broom, width: .wide,
                                                      state: .value("8.7 GB found"),
                                                      caption: BoardTools.caption(BoardClean.reviewAndClean, age: "just now"), graphic: .go,
                                                      valueTone: .cleanable, emphasis: .ready, shortCaption: BoardClean.reviewAndClean,
                                                      segments: [0.4, 0.37, 0.23], barLane: true)
     private static let largeFiles = BoardTileContent(id: "guide-large-files", label: "Large Files", glyph: .symbol(AppState.Screen.largeFiles.icon),
-                                                     width: .two, state: .value("2.1 GB"), caption: "over 100 MB")
-    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .two,
+                                                     width: .one, state: .value("2.1 GB"), caption: "over 100 MB")
+    private static let duplicates = BoardTileContent(id: "guide-duplicates", label: "Duplicates", glyph: .symbol(AppState.Screen.duplicates.icon), width: .one,
                                                      state: .value("255 MB"), caption: "1 day ago")
+    private static let browsers = BoardTileContent(id: "guide-browsers", label: "Browsers", glyph: .symbol(AppState.Screen.browsers.icon), width: .one,
+                                                   state: .value("640 MB"), caption: "1 day ago")
     private static let applications = BoardTileContent(id: "guide-applications", label: "Applications", glyph: .symbol(AppState.Screen.apps.icon),
                                                        width: .two, state: .value("56"), caption: "apps")
     private static let loginItems = BoardTileContent(id: "guide-login-items", label: "Login Items", glyph: .symbol(AppState.Screen.loginItems.icon), width: .one,

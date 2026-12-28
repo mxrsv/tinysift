@@ -5,7 +5,7 @@ import SwiftUI
 //
 // Public API
 //   BoardReviewSummaryView   the found figure in green, the ticked amount, the bar and the confirmation's split
-//   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D295)
+//   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D300)
 //   BoardReviewGapRow        the groups the scan could not read in full: one row over the list
 //   BoardReviewGapGroups     its groups and why, at the head of the list while the row is open
 //   BoardReviewEmptyGrid     the groups with nothing to clean, three names across under one heading
@@ -30,19 +30,12 @@ struct BoardReviewSummaryView: View {
             bar
             // A live list keeps the split's line while nothing is ticked, so a tick never moves the list.
             if summary.selected != nil {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-                    split
-                    Spacer(minLength: Theme.Space.s3)
-                    if let more = summary.more {
-                        Text(more).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
-                            .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                split
             }
         }
         .padding(.vertical, Theme.Space.s1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([summary.spoken, summary.more].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(summary.spoken)
     }
 
     private func quiet(_ text: String) -> some View {
@@ -78,13 +71,11 @@ struct BoardReviewSummaryView: View {
     }
 }
 
-/// D295: after a clean the sheet leads with what it freed; what is left is counted over the list.
+/// D300: after a clean the sheet leads with what it freed; what is left is counted over the list.
 struct BoardReviewCleanedView: View {
     let cleaned: BoardReviewCleaned
     /// What is left, where no Select all line says it.
     let left: String?
-    /// `2.8 GB more if you quit Google Chrome`.
-    let more: String?
     let showResult: () -> Void
 
     var body: some View {
@@ -102,7 +93,6 @@ struct BoardReviewCleanedView: View {
             }
             if let rest = cleaned.rest { line(rest).accessibilityHidden(true) }
             if let left { line("\(left) still here") }
-            if let more { line(more) }
         }
         .padding(.vertical, Theme.Space.s1)
     }
