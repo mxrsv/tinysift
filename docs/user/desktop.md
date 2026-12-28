@@ -212,7 +212,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **CLEAN** holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
   Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows its total over **Review and clean**, turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
-  [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**.
+  [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
+  what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
   it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again; a folder's Smart Clean has no such line
@@ -229,8 +230,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   **Review Trash…** when the Trash also held older items; the confirmation then puts those apart. Large Files, Duplicates, Projects,
   Browsers and Applications offer the same after a move. Once emptied from there, the app says how much was freed. Until the next scan the tile
   says what that clean deleted for good (*13.7 GB freed*) over what it left in the Trash or what is left to review; a clean that only moved
-  things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so, name the
-  groups it affects and offer **Allow Full Disk Access** while macOS does not grant it
+  things says *2.3 GB moved*. When the scan could not read some folders, both sheets say so and offer **Allow Full Disk Access** while macOS does not grant it; the result names the groups,
+  and the Review sheet lists them with why when you open its line
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than

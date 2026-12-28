@@ -5,10 +5,6 @@ import TinyEngine
 /// no tool is stopped and nothing is cleaned.
 @MainActor enum SmartCleanHeldCachesTests {
     static func run() async throws {
-        SmartCleanSummarySwitch.override = true
-        defer {
-            SmartCleanSummarySwitch.override = nil
-        }
         try theLineSaysWhatCanBeDone()
         try nestedFoldersCountOnce()
         try await openAppsAreSaidOnceAndNeverCounted()
@@ -23,14 +19,15 @@ import TinyEngine
         try await aGoneAppScansItsCategoriesAndTicksWhatItHeld()
         try await aTickClearedBeforeTheAppOpenedStaysCleared()
         try aKeptFolderIsNotOffered()
+        try await tinySiftNeverNamesItself()
         try await nothingScansUnlessTheAppIsGone()
         try await cancelLeavesTheRestToScan()
         try await aToolIsStoppedOnlyThroughItsConfirmation()
-        print("PASS: 17 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
+        print("PASS: 18 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
               + "the total, named there only when the scan ticks nothing, an empty list that owns what it skipped, no app for what a scan never ticks, the confirmation with its apps, "
               + "one line until Show and one name in one row, "
               + "its return after a quit and none after a Cancel or a closed sheet, no size where none was measured, only the held categories scanned with the freed "
-              + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, no scan "
+              + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, TinySift's own never named, no scan "
               + "after a refusal, Cancel starts no scan and offers one, Stop asks first)")
     }
 
@@ -124,8 +121,7 @@ import TinyEngine
         await flow.readTools(["sccache"]) { _ in .stoppable }
         let sheet = review(clean, flow)
         try check(sheet.rows.map(\.id) == ["logs", "user-caches"], "a group held whole is not listed: \(sheet.rows.map(\.id))")
-        try check(!sheet.empty.contains { $0.id == "browser-caches" }
-                  && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
+        try check(!sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
         try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
                   "each app once, over its groups, largest first: \(sheet.openApps)")
         try check(sheet.openApps.last.map { Set($0.groups) } == ["App Caches", "Browser Caches"], "with its groups")
@@ -184,11 +180,11 @@ import TinyEngine
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             let sheet = review(clean)
             try check(sheet.body == .nothing && sheet.listedApps.isEmpty && sheet.skipsUnsaid
-                      && sheet.releasedCaption.hasPrefix(BoardReviewGap.nothingInTheRest), "\(id): \(sheet.releasedCaption)")
+                      && sheet.nothingWords == BoardReviewGap.nothingInTheRest, "\(id): \(sheet.nothingWords)")
         }
         await engine.useCategories([T.category("user-logs")])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(!review(clean).skipsUnsaid, "nothing was skipped")
+        try check(!review(clean).skipsUnsaid && review(clean).nothingWords == BoardClean.nothing, "nothing was skipped")
     }
 
     /// Offline Site Data is never ticked, so it is no reason to quit a browser and in no figure.
@@ -363,6 +359,27 @@ import TinyEngine
             try check(left == (path == "/c" ? [] : ["sccache"]), "\(path): \(left)")
         }
         try check(Held.withoutKept(before(), rules: [rule("/c/Goo")])[0].held.count == 2, "a rule beside it keeps nothing")
+    }
+
+    /// Core reports TinySift's own cache folder as held by TinySift, which runs in every scan. It is no app to quit, and in no count or size.
+    private static func tinySiftNeverNamesItself() async throws {
+        let own = ProcessInfo.processInfo.processName
+        let group = AppGroup(id: "own", name: "TinySift", bundlePath: "/Applications/TinySift.app", members: [
+            process(2, own, "/Applications/TinySift.app/Contents/MacOS/\(own)")])
+        let cases: [[(String, String, UInt64)]] = [[], [("/c/Google", "Google Chrome", 3_000)]]
+        for others in cases {
+            let (clean, engine, _, cleanup) = T.make()
+            defer { cleanup() }
+            await engine.useCategories([held(T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")]),
+                                             [("/c/com.mxrsv.tinysift", own, 283)] + others)])
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            let flow = SmartCleanHeldFlow()
+            let sheet = BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent,
+                                         heldLine: { flow.line($0, running: running + [group]) })
+            try check(sheet.openApps.map(\.id) == others.map { $0.1 }, "only other apps: \(sheet.openApps.map(\.id))")
+            try check(Held.skipped(sheet.openApps) == (others.isEmpty ? nil : "1 open app skipped · \(CleanCopy.bytes(3_000))"),
+                      "its size is in no figure: \(Held.skipped(sheet.openApps) ?? "nil")")
+        }
     }
 
     private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {

@@ -77,7 +77,7 @@ extension Main {
              boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
-             boardReviewSummaryOff = "board-review-summary-off", boardReviewHeldCaches = "board-review-held-caches",
+             boardReviewHeldCaches = "board-review-held-caches",
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
