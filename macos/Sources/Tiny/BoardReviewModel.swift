@@ -381,10 +381,8 @@ struct BoardReview: Equatable {
             gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: partly ? .partly : .needsAccess))
         }
         // A group with rows of its own says which apps' data was left out of it too.
-        for entry in clean.smartCards where entry.part == .idle && !gaps.contains(where: { $0.id == entry.card.id }) {
-            let apps = SandboxAndWebCaches.leftOut(clean.categories.filter { entry.card.categoryIDs.contains($0.id) })
-            guard !apps.isEmpty else { continue }
-            gaps.append(BoardReviewGap.Group(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, cause: .leftOut(apps)))
+        for (card, apps) in SandboxAndWebCaches.leftOutGroups(clean.categories, entries: clean.smartCards) where !gaps.contains(where: { $0.id == card.id }) {
+            gaps.append(BoardReviewGap.Group(id: card.id, name: CleanCatalog.cardNames[card.id] ?? card.title, cause: .leftOut(apps)))
         }
         gap = BoardReviewGap(gaps)
         var missed = Set(gaps.map(\.id))

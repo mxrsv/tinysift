@@ -59,7 +59,15 @@ enum SandboxAndWebCaches {
         return App(folder: folder, name: folder)
     }
 
-    /// The apps, by their folders' names, whose data a scan left out of categories that offer nothing: one it could not read, or one only
+    /// The groups a scan left apps out of, with rows of their own or without, and those apps.
+    static func leftOutGroups(_ categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry]) -> [(card: CleanCatalog.Card, apps: [String])] {
+        entries.filter { $0.part == .idle }.compactMap { entry in
+            let apps = leftOut(categories.filter { entry.card.categoryIDs.contains($0.id) })
+            return apps.isEmpty ? nil : (entry.card, apps)
+        }
+    }
+
+    /// The apps, by their folders' names, whose data a scan left out of `categories`: one it could not read, or one only
     /// a lock says is open. An app known to be open is held instead.
     static func leftOut(_ categories: [FfiCleanCategory]) -> [String] {
         let paths = categories.filter { listedByApp.contains($0.id) }.flatMap(\.refused).map(\.path)

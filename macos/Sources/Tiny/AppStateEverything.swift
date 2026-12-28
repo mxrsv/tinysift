@@ -194,7 +194,8 @@ extension AppState {
             if projects.worktrees?.model.measuring == true { part?.mark = .atLeast }
             return part
         case .largeFiles:
-            return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [], unread: !largeFiles.unreadableFolders.isEmpty)
+            return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [],
+                                  unread: !largeFiles.unreadableFolders.isEmpty || !largeFiles.uncheckedProjects.isEmpty)
         case .duplicates:
             return everythingPage(.duplicates, tool, items: items ? everythingDuplicateItems : [],
                                   unread: !duplicates.unreadableFolders.isEmpty || !duplicates.unreadFiles.isEmpty)
@@ -237,6 +238,7 @@ extension AppState {
     /// data left out, a scan that failed. What an app known to be open holds is not one of them.
     private func everythingSmartCleanUnread(_ layout: SmartCleanCards.Layout) -> Bool {
         if !SmartCleanUnread.groups(categories: clean.categories, rowOrder: [], cards: clean.smartCards).isEmpty { return true }
+        if !SandboxAndWebCaches.leftOutGroups(clean.categories, entries: clean.smartCards).isEmpty { return true }
         if SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: false) != nil { return true }
         return layout.empty.contains { card in
             switch card.reason {
@@ -252,7 +254,7 @@ extension AppState {
         return clean.heldCategories.contains { category in
             guard shown.contains(category.id) else { return false }
             if case .appRunning = category.status { return true }
-            return !category.held.isEmpty
+            return !category.held.isEmpty || category.locked.contains { $0.reason == .headlessChromeRunning }
         }
     }
 
