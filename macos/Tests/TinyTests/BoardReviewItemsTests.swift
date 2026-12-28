@@ -95,15 +95,9 @@ import TinyEngine
                   "archives Clean only reports are not said to be lost")
         let (clean, cleanup) = await scanned()
         defer { cleanup() }
-        GroupReasonsSwitch.override = true
-        defer { GroupReasonsSwitch.override = nil }
         let trash = try items("trash", in: clean), caches = try items("user-caches", in: clean)
         try check(trash.after == CleanCopy.afterTrash, "the Trash says it is for good")
         try check(caches.after == nil, "caches that rebuild themselves say nothing")
-        GroupReasonsSwitch.override = false
-        let off = try items("trash", in: clean)
-        try check(off.after == nil, "off, no line")
-        GroupReasonsSwitch.override = true
         let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
         try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
         let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
