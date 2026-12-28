@@ -8,8 +8,8 @@ struct FoundTotal: Equatable {
 }
 
 /// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed, one the person stopped, or a finished
-/// scan with its total (`nil` when it found nothing), or one macOS let read nothing (`needsAccess`, Browsers alone). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the
-/// board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
+/// scan with its total (`nil` when it found nothing), or one that found nothing while macOS kept a browser private (`needsAccess`, Browsers
+/// alone). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
 enum PageFound: Equatable {
     case notScanned, scanning, lost, stopped, needsAccess
     case found(FoundTotal?)

@@ -320,7 +320,8 @@ when you come back from System Settings, with the guide still open or already cl
 A guide opened from Settings never starts a scan.
 
 Without access macOS can keep Chrome's and Safari's data private. When a scan finds nothing in the browsers it could read, the **Browsers**
-tile then says **needs access**; its sheet names the browsers it could not read and offers **Allow Full Disk Access** ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
+tile then says **needs access**; its sheet names the browsers it could not read, or marks them in the list, and
+offers the way to allow it ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 

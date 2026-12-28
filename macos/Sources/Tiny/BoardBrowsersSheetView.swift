@@ -77,7 +77,7 @@ struct BoardBrowsersSheetView: View {
     var body: some View {
         let page = browsers.keepsList ? browsers.settledPage : browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
-        let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
+        let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, accessAllowed: accessAllowed, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
         VStack(alignment: .leading, spacing: 0) {
@@ -212,7 +212,12 @@ struct BoardBrowsersSheetView: View {
     @ViewBuilder private func aboveProfiles(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
         // A profile macOS keeps private says so on its row; the way to allow it is also here, where it shows without opening a row.
         let locked = page.profiles.filter(\.locked).count
-        if locked > 0 {
+        if locked > 0, accessAllowed {
+            let held = BoardBrowsersSheet.scanHeld(browsers)
+            BoardToolNotice(text: "\(BrowsersCopy.accessAllowedTitle). \(BrowsersCopy.accessAllowedDetail)") {
+                BoardSheetButton(title: LookLargeFilesHubModel.Action.scanAgain.title, action: scan).disabled(held != nil || browsers.isScanning).help(held ?? "")
+            }
+        } else if locked > 0 {
             BoardToolNotice(text: "\(BrowsersCopy.accessTitle) for \(locked == 1 ? "1 profile" : "\(locked) profiles"). \(BrowsersCopy.accessDetail)") {
                 BoardSheetButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess)
             }
@@ -290,11 +295,11 @@ struct BoardBrowsersSheetView: View {
         let name = profile.solo ? profile.browser.shortName : profile.name
         let mark: SmartCleanCard.Mark = profile.rowTickable ? browsers.rowMark(of: profile) : .off
         let busy = browsers.isScanning || browsers.isWorking
-        let untickable = BoardBrowsersSheet.untickable(profile)
+        let untickable = BoardBrowsersSheet.untickable(profile, accessAllowed: accessAllowed)
         let tick = BoardToolTick(mark: mark, label: "\(mark == .off ? "Include" : "Leave out") \(name)", locked: busy || untickable != nil,
                                  lockedReason: busy ? nil : untickable) { browsers.toggleRow(profile.key) }
         return BoardToolRow(id: Self.rowID(profile.key), name: name,
-                            reason: profile.locked ? BrowsersCopy.accessTitle : profile.account ?? BrowsersCopy.notSignedIn,
+                            reason: profile.locked ? BrowsersCopy.lockedWords(allowed: accessAllowed) : profile.account ?? BrowsersCopy.notSignedIn,
                             reasonWarns: profile.locked, size: BoardBrowsersSheet.size(of: profile, ticks: browsers.ticks), sizeWidth: Self.sizeColumn,
                             column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: page.plan(profile.key).isEmpty, tick: tick, open: open,
                             pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace, focus: $focus,
@@ -335,7 +340,7 @@ struct BoardBrowsersSheetView: View {
         let off = browsers.isScanning || browsers.isWorking || plan.isEmpty || held != nil
         let help = browsers.isWorking ? "Cleaning" : browsers.isScanning ? CleanCopy.waitForScan : plan.isEmpty ? BoardBrowsersSheet.tickFirst : held ?? ""
         return VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            ForEach(BoardBrowsersSheet.parts(of: profile)) { part in partLine(part, of: profile) }
+            ForEach(BoardBrowsersSheet.parts(of: profile, accessAllowed: accessAllowed)) { part in partLine(part, of: profile) }
             if !notes.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(notes, id: \.self) { note in caption(note) }
@@ -343,7 +348,7 @@ struct BoardBrowsersSheetView: View {
                 .padding(.leading, BoardLayout.sheetTick + BoardLayout.sheetRowSpace)
             }
             HStack(spacing: Theme.Space.s2) {
-                if profile.locked {
+                if profile.locked, !accessAllowed {
                     BoardRowButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess).help(BrowsersCopy.accessDetail)
                 }
                 if profile.browser.kind == .safari, !profile.locked {
@@ -391,7 +396,7 @@ struct BoardBrowsersSheetView: View {
     // MARK: Extensions
 
     private func extensionsSegment(_ page: BrowsersPageModel) -> some View {
-        let groups = BoardBrowsersSheet.extensionGroups(page)
+        let groups = BoardBrowsersSheet.extensionGroups(page, accessAllowed: accessAllowed)
         let limit = BoardBrowsersSheet.listLimit
         let shown: (BoardBrowsersSheet.ExtensionGroup) -> [FfiBrowserExtension] = { group in
             expanded.contains(Self.rowID(group.id)) ? group.extensions : Array(group.extensions.prefix(limit))

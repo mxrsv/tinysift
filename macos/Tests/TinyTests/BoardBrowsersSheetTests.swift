@@ -65,6 +65,13 @@ import TinyEngine
         try check(mixed.page.profiles.map(\.locked) == [true, false], "Chrome keeps a row of its own that says why")
         try check(sheet(mixed).footerWords != BrowsersCopy.nothingToClean, "the rest is empty, not clean")
         try check(BoardBrowsersSheet.extensionGroups(mixed.page).first?.note == BrowsersCopy.accessTitle, "nor does it claim to have no extensions")
+        let allowed = BoardBrowsersSheet.make(browsers: mixed, page: mixed.page, now: Date(), accessAllowed: true) { _ in nil }
+        try check(allowed.footerWords == "Not read yet", "once granted it no longer asks for the access: \(allowed.footerWords)")
+        let (found, end) = await scanned([chrome, FfiBrowser(kind: .arc, name: "Arc", bundleId: "company.thebrowser.Browser", running: true, profiles: [
+            P.profile("Default", "Arc", privacy: P.privacy(kept: 1), cacheBytes: 5_000_000)], issue: nil)])
+        defer { end() }
+        try check(!found.needsAccess && found.foundTotal == FoundTotal(bytes: 5_000_000, mark: .atLeast), "beside a private browser a total is a floor")
+        try check(sheet(found).figure == BrowsersCopy.bytes(5_000_000, floor: true), "and so is the sheet's: \(sheet(found).figure)")
         try check(BrowsersCopy.accessDetail(["Chrome", "Safari"]) == "macOS keeps Chrome and Safari private until you allow it.", "two names")
         try check(BrowsersCopy.accessDetail(["Safari"]) == "macOS keeps Safari private until you allow it.", "one name")
         try check(BrowsersCopy.accessDetail(["Chrome", "Arc", "Edge", "Safari"]) == "macOS keeps Chrome, Arc and 2 more private until you allow it.",

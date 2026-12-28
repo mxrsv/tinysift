@@ -50,6 +50,8 @@ enum BrowsersCopy {
     /// The same place once macOS grants the access, before the scan that uses it.
     static let accessAllowedTitle = "Full Disk Access allowed"
     static let accessAllowedDetail = "Scan again to read your browsers."
+    /// What stands for a private profile: the access it needs, or that the list is from before the access was granted.
+    static func lockedWords(allowed: Bool) -> String { allowed ? "Not read yet" : accessTitle }
     static let aiModelTitle = "On-device AI model"
     static let aiModelDetail = "Turn off On-device AI in Chrome’s settings. Chrome then deletes the model and does not download it again."
     static let aiModelAction = "Open Chrome Settings"
