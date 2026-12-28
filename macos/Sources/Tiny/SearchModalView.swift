@@ -75,9 +75,9 @@ struct SearchModalView: View {
         HStack(spacing: Theme.Space.s3) {
             Image(systemName: "magnifyingglass").font(.icon(.medium, weight: .medium)).frame(width: 18)
                 .foregroundStyle(Theme.textMuted).accessibilityHidden(true)
-            TextField(SearchWordsSwitch.isOn ? "Search apps, sessions, pages, settings" : "Search apps, sessions, ports, pages", text: $query).textFieldStyle(.plain).font(.scaled(.lead))
+            TextField("Search apps, sessions, pages, settings", text: $query).textFieldStyle(.plain).font(.scaled(.lead))
                 .foregroundStyle(Theme.text).focused($inputFocused)
-                .accessibilityLabel(SearchWordsSwitch.isOn ? "Search apps, sessions, pages and settings" : "Search apps, sessions, ports and pages")
+                .accessibilityLabel("Search apps, sessions, pages and settings")
         }
         .padding(.horizontal, Theme.Space.s4).frame(height: Self.inputHeight)
     }

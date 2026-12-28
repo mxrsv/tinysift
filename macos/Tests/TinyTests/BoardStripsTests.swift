@@ -37,8 +37,6 @@ import TinyEngine
     /// D290: a tool that cleans, moves or puts back says it on its tile, with a bar only where the total is known; the Disk measuring
     /// keeps its live figure undimmed.
     private static func aToolAtWorkSaysSo() throws {
-        RunningStatesSwitch.override = true
-        defer { RunningStatesSwitch.override = nil }
         let found = BoardTools.Found(page: .found(FoundTotal(bytes: 8_400_000_000, mark: .exact)), kept: nil)
         func tools(_ runs: [AppState.Screen: BoardRun]) -> BoardTools {
             BoardTools(listed: [.largeFiles, .duplicates, .projects], found: [.largeFiles: found, .duplicates: found, .projects: found], docker: nil,

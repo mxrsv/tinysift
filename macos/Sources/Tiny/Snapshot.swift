@@ -147,8 +147,7 @@ extension Main {
              onboardingAccessNote = "onboarding-access-note"
         case boardReviewAsk = "board-review-ask"
         case boardEverything = "board-everything", boardEverythingScanning = "board-everything-scanning",
-             boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask",
-             boardEverythingButton = "board-everything-button"
+             boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",

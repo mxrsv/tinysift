@@ -9,7 +9,7 @@ struct SandboxedAppsLineView: View {
     let act: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .frame(width: BoardLayout.glyph).accessibilityHidden(true)
             Text(SandboxedAppsLine.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
@@ -17,7 +17,7 @@ struct SandboxedAppsLineView: View {
             BoardRowButton(title: line.button, action: act)
                 .disabled(locked != nil).opacity(locked != nil ? Theme.Look.Board.dimmed : 1).help(locked ?? "")
         }
-        .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardLayout.sheetRowInset)
+        .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetItemRow)
         .accessibilityElement(children: .contain)
     }

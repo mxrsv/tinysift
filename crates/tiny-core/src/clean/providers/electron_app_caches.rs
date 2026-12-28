@@ -22,12 +22,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use super::{execute_per_item, fully_read_item, home, pid_alive, web_profiles, CleanProvider};
+use super::{fully_read_item, home, pid_alive, web_profiles, CleanProvider};
 use crate::browsers::BrowserKind;
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::open_files::{OpenFiles, ProcessOpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
 use crate::options::CleanOptions;
 
@@ -290,9 +290,6 @@ impl CleanProvider for ElectronAppCaches {
         Ok(home()
             .map(|h| self.discover_in(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
     fn item_apps(&self, path: &Path) -> Vec<String> {
         item_app(path)
