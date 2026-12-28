@@ -12,17 +12,9 @@ import TinyEngine
 //   BoardDiskSheet(inputs:level:)   the sheet at one level: the header's words, the summary, the crumb and the list
 //   BoardDiskSheet.Level            the disk, one group, `Not measured`, or one folder (drill-down in place, D31, D102)
 //   BoardDiskSheet.Sort             Largest or Name, on a group's items and a folder's entries (D31, D102)
-//   BoardDiskSheet.ToolLine         a group's way on: the tools that clean what it holds, or why there is none (`DiskToolsSwitch`, D300)
+//   BoardDiskSheet.ToolLine         a group's way on: the tools that clean what it holds, or why there is none (D300)
 //   BoardDiskSheet.change(_:)       `Last 24 hours: 3.2 GB more used`, from the samples kept across Quit (`DiskRecord`)
 //   BoardDiskSheet.fullIn(_:)       `Full in about 21 days`, only while free space is falling and under a month
-
-/// The way from a group of the disk sheet to the tool that cleans it (spec 2026-12-13-widget-board, D300): on in a development or canary
-/// build (`DevFlag.diskTools`), off for release.
-enum DiskToolsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.diskTools) }
-}
 
 struct BoardDiskSheet: Equatable {
     /// Where the sheet is: the disk's groups, one group, `Not measured`, or one folder (D31, D102). No stacked sheets: a level replaces
@@ -331,7 +323,7 @@ struct BoardDiskSheet: Equatable {
     let folderSummary: FolderSummary?
     /// The measurement running over the one on the sheet; nil while none does, and on a folder's level.
     let rescan: BoardRescan?
-    /// The way on from a group's level; nil elsewhere, on a group no tool cleans, and with the switch off.
+    /// The way on from a group's level; nil elsewhere, and on a group no tool cleans.
     let toolLine: ToolLine?
     /// True on the disk, group and `Not measured` levels; false on a folder level (so disk breakdown figures never mix with folder sizes).
     var showsDiskSummary: Bool { if case .folder = level { false } else { true } }
@@ -382,7 +374,7 @@ struct BoardDiskSheet: Equatable {
         }
         self.level = level
         title = inputs.diskName
-        toolLine = if case .group(let group) = level, DiskToolsSwitch.isOn { Self.toolLine(for: group, installed: inputs.installed) } else { nil }
+        toolLine = if case .group(let group) = level { Self.toolLine(for: group, installed: inputs.installed) } else { nil }
         let trimmedQuery = inputs.query.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // One measurement for every number of the summary (AGENTS.md): the result's own capacity beside its groups, the live reading
@@ -602,7 +594,7 @@ struct BoardDiskSheet: Equatable {
     /// An app bundle's `Uninstall…`. Before the names are in every bundle has it, and the Applications sheet answers; after, only a listed
     /// app does, off with its reason when TinySift will not uninstall it.
     private static func uninstall(_ item: LookDiskItem, installed: Installed?) -> Uninstall? {
-        guard DiskToolsSwitch.isOn, case .app(let path) = item.picture, path.hasSuffix(".app") else { return nil }
+        guard case .app(let path) = item.picture, path.hasSuffix(".app") else { return nil }
         if let installed, !installed.paths.contains(path) { return nil }
         return Uninstall(ask: BoardUninstallAsk(path: path, name: item.name), held: installed?.blocked[path].map(UninstallCopy.blocked))
     }

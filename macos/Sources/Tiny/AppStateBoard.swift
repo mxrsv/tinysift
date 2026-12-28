@@ -104,7 +104,7 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
-    /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288), behind `ScanEverythingSwitch` as its button is.
+    /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
@@ -807,7 +807,7 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: DiskToolsSwitch.isOn ? listed.map(BoardDiskSheet.Installed.init) : nil)
+                                     installed: listed.map(BoardDiskSheet.Installed.init))
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

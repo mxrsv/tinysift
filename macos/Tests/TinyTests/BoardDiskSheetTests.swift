@@ -305,12 +305,8 @@ import TinyEngine
     }
 
     /// D300: each group names the tools that clean what it holds, macOS says there is nothing to clean, the other groups and levels have no
-    /// line, and with the switch off none does.
+    /// line.
     private static func aGroupLeadsToItsTools() throws {
-        defer { DiskToolsSwitch.override = nil }
-        DiskToolsSwitch.override = false
-        try check(BoardDiskSheet(inputs: inputs(), level: .group(.documents), apps: apps).toolLine == nil, "off for release")
-        DiskToolsSwitch.override = true
         func line(_ level: BoardDiskSheet.Level) -> BoardDiskSheet.ToolLine? { BoardDiskSheet(inputs: inputs(), level: level, apps: apps).toolLine }
         try check(line(.group(.documents))?.tools == [.largeFiles, .duplicates, .projects], "Documents: \(String(describing: line(.group(.documents))))")
         try check(line(.group(.developer))?.tools == [.smartClean], "Developer leads to Smart Clean")
@@ -332,7 +328,6 @@ import TinyEngine
     /// D300: only an app bundle in Applications has `Uninstall…`; a listed app TinySift will not uninstall says why, one that is not listed
     /// has none.
     private static func anAppRowOffersItsUninstall() throws {
-        defer { DiskToolsSwitch.override = nil }
         let bundles = ["Cursor", "Safari", "Ghost"].enumerated().map { index, name in
             FfiDiskItem(name: name, path: "/Applications/\(name).app", bytes: UInt64(9 - index) * 1_000_000_000, kind: .app)
         }
@@ -351,10 +346,6 @@ import TinyEngine
             guard case .rows(let rows) = BoardDiskSheet(inputs: read, level: .group(group), apps: resolves).body else { throw CheckFailure(message: "rows expected") }
             return rows
         }
-        DiskToolsSwitch.override = false
-        let off = try rows(.applications)
-        try check(off.allSatisfy { $0.uninstall == nil }, "off for release")
-        DiskToolsSwitch.override = true
         let unread = try rows(.applications)
         try check(unread.map { $0.uninstall?.ask.name } == ["Cursor", "Safari", "Ghost", nil, nil],
                   "before the names are in, every bundle and no folder or smaller apps")
