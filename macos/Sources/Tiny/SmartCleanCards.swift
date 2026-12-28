@@ -151,7 +151,7 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case needsAdministrator
         /// Its app is open, so the scan skipped it (SL4a): core's process name.
         case held(app: String)
-        /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): the group is named in `BoardUnreadNotice` too.
+        /// The scan could not read all of it, so nothing says it is clean (UR-M4, T3): `BoardReviewGap` names the group.
         case unread
         /// It found nothing, and macOS kept Safari's folders from it (`needsAccess`), so nothing says it is clean.
         case needsAccess
@@ -159,21 +159,6 @@ struct SmartCleanEmptyCard: Equatable, Identifiable {
         case leftOut([String])
         /// The scan of one of its categories failed.
         case failed
-
-        /// The row's words: `Nothing found`, `Quit Google Chrome to scan`.
-        @MainActor func text(_ appName: OpenAppName) -> String {
-            switch self {
-            case .nothingFound: "Nothing found"
-            case .cleaned: "Cleaned"
-            case .nothingToClean: "Nothing to clean"
-            case .needsAdministrator: "Needs an administrator"
-            case .held(let app): "Quit \(appName(app)) to scan"
-            case .unread: "Could not be read"
-            case .needsAccess: Self.needsAccessText
-            case .leftOut(let apps): SandboxAndWebCaches.couldNotCheck(apps)
-            case .failed: "Scan failed"
-            }
-        }
 
         /// Safari's is the one folder core refuses for want of Full Disk Access (`FfiRefusedPath.needsAccess`).
         static let needsAccessText = "Needs Full Disk Access to read Safari"

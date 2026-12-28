@@ -107,9 +107,6 @@ struct BoardReviewSheetView: View {
     /// The body stands alone: the question, never scanned, or the first scan.
     private var alone: Bool { ask != nil || review.standsAlone }
 
-    /// D254 to D257, until they are on for release.
-    private var summarized: Bool { SmartCleanSummarySwitch.isOn }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -141,7 +138,7 @@ struct BoardReviewSheetView: View {
                         .padding(.horizontal, BoardLayout.sheetInset)
                 }
                 .padding(.bottom, Theme.Space.s4)
-                .lookTableScroll(rows: review.rows.count + review.manual.count + review.empty.count + (review.scanList?.rows.count ?? 0),
+                .lookTableScroll(rows: review.rows.count + review.manual.count + review.emptySections.count + (review.scanList?.rows.count ?? 0),
                                  target: target, anchor: review.scanList == nil ? .top : nil)
                 // A finished scan's groups are another list: it starts at its top, with the figure in view.
                 .id(review.scanList != nil)
@@ -165,17 +162,16 @@ struct BoardReviewSheetView: View {
 
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
-        if summarized, let summary = review.summary {
+        if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
                 .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
         }
         if let lastClean { lastCleanLine(lastClean) }
-        if summarized, let gap = review.gap {
+        if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetBlockGap)
         }
-        if !summarized { BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess) }
     }
 
     /// D103: `~/Projects ×`, whose × returns the Review sheet to the whole Mac without scanning.
@@ -210,7 +206,7 @@ struct BoardReviewSheetView: View {
     private var header: some View {
         BoardSheetHeading(title: BoardReview.title) {
             // A caption, not a figure: SF Pro, never rounded numerals (build line (9)).
-            let scanned = summarized ? review.caption : review.releasedCaption
+            let scanned = review.caption
             if let caption = !alone ? scanned : ask == nil ? review.aloneCaption : review.body == .never ? BoardTools.notScannedYet : scanned {
                 Text(WaitingCopy.caption(caption, queued: hold?.queued == true && !waitsInBody)).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
@@ -263,11 +259,11 @@ struct BoardReviewSheetView: View {
     private var centred: Bool {
         if alone { return true }
         // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
-        if summarized, review.gap != nil { return false }
+        if review.gap != nil { return false }
         switch review.body {
         case .scanning: return review.scanList == nil
         case .never: return true
-        case .nothing: return review.listedApps.isEmpty && review.manual.isEmpty && review.empty.isEmpty && review.emptySections.isEmpty
+        case .nothing: return review.listedApps.isEmpty && review.manual.isEmpty && review.emptySections.isEmpty
         case .groups, .kept: return false
         }
     }
@@ -333,11 +329,7 @@ struct BoardReviewSheetView: View {
                 scanningBody
             }
         case .nothing:
-            if summarized && review.gap != nil || review.skipsUnsaid {
-                message(BoardReviewGap.nothingInTheRest)
-            } else {
-                message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)
-            }
+            message(review.nothingWords)
             openApps
             leftovers
         case .never:
@@ -441,7 +433,7 @@ struct BoardReviewSheetView: View {
     }
 
     /// The warning row shows its groups now.
-    private var gapOpens: Bool { summarized && gapOpen && review.gap != nil }
+    private var gapOpens: Bool { gapOpen && review.gap != nil }
 
     /// The warning row's groups open under it, at the head of the list; the row stays under the pointer.
     private func discloseGap() {
@@ -484,28 +476,15 @@ struct BoardReviewSheetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 sectionLabel(SmartCleanManual.title)
                 BoardRows(review.manual) { line in
-                    if summarized {
-                        BoardReviewLockedRow(line: line, action: { actions.manual(line) })
-                    } else {
-                        BoardReviewManualRow(line: line, action: { actions.manual(line) })
-                    }
+                    BoardReviewLockedRow(line: line, action: { actions.manual(line) })
                 }
             }
         }
-        if summarized {
-            ForEach(review.emptySections) { section in
-                VStack(alignment: .leading, spacing: 0) {
-                    // A scan that found nothing says so over the grid already.
-                    if review.body != .nothing || section.reason != .nothing { sectionLabel(section.title) }
-                    BoardReviewEmptyGrid(groups: section.groups)
-                }
-            }
-        } else if !review.empty.isEmpty {
+        ForEach(review.emptySections) { section in
             VStack(alignment: .leading, spacing: 0) {
-                sectionLabel(BoardReview.nothingToClean)
-                ForEach(review.empty) { row in
-                    BoardReviewEmptyRow(row: row)
-                }
+                // A scan that found nothing says so over the grid already.
+                if review.body != .nothing || section.reason != .nothing { sectionLabel(section.title) }
+                BoardReviewEmptyGrid(groups: section.groups)
             }
         }
     }
@@ -563,7 +542,7 @@ struct BoardReviewSheetView: View {
             if let job = held?.job {
                 BoardHeldLine(job: job)
             } else if !waitsInBody {
-                Text(summarized ? review.countWords : review.footerWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+                Text(review.countWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.s4)
@@ -603,7 +582,7 @@ struct BoardReviewSheetView: View {
     }
 }
 
-/// Smart Clean's line for folders its scan could not read (release 0.17 T3), on the Review and Result sheets: which groups, and
+/// Smart Clean's line for folders its scan could not read (release 0.17 T3), on the Result sheet: which groups, and
 /// `Allow Full Disk Access` while macOS does not grant it. Nothing when the scan read everything.
 struct BoardUnreadNotice: View {
     let names: [String]
@@ -713,48 +692,6 @@ private struct BoardReviewRowView<Items: View>: View {
 
     /// `Show items in App Caches` closed, `Hide items in App Caches` open.
     static func discloseLabel(open: Bool, name: String) -> String { "\(open ? "Hide" : "Show") items in \(name)" }
-}
-
-/// What TinySift found and cannot remove: a size, no tick, its one action (`Get Xcode…`, `Copy Command`).
-private struct BoardReviewManualRow: View {
-    let line: SmartCleanManualLine
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: BoardLayout.sheetRowSpace) {
-            // The groups' tick and symbol columns, empty: the words start where the groups' names do.
-            Color.clear.frame(width: BoardLayout.sheetTick + BoardLayout.sheetRowSpace + BoardLayout.glyph, height: 1)
-            BoardRowSentence(name: line.lead, sentence: line.sentence).frame(maxWidth: .infinity, alignment: .leading)
-            BoardRowButton(title: line.actionTitle, action: action)
-        }
-        .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s1)
-        .frame(minHeight: BoardLayout.sheetRow)
-        .boardRowFace()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(line.spoken)
-    }
-}
-
-/// A group the scan found nothing to clean in: its name and why, dimmed.
-private struct BoardReviewEmptyRow: View {
-    let row: SmartCleanEmptyRow
-
-    var body: some View {
-        HStack(spacing: BoardLayout.sheetRowSpace) {
-            // The groups' columns: the tick's room, the symbol under theirs, and the chevron's room, so the reason ends where the figures do.
-            Color.clear.frame(width: BoardLayout.sheetTick, height: 1)
-            Image(systemName: SmartCleanGroupSymbol.of(row.id)).font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
-                .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-            Text(row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
-            Spacer(minLength: Theme.Space.s3)
-            Text(row.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-            Color.clear.frame(width: BoardLayout.rowButton, height: 1)
-        }
-        .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetNameRow)
-        .accessibilityElement(children: .combine)
-    }
 }
 
 /// The sheet on the window's state: the whole home's `CleanState`, or a folder's while `smartCleanFolder` is active (D103). Its ticks
