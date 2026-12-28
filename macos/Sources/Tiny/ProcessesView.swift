@@ -96,7 +96,10 @@ struct ProcessesView: View {
     /// The board opens at its own size (spec 2026-12-13-widget-board, D49).
     static var defaultWidth: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).width }
     /// The board's three rows never scroll in a wide window at its minimum height (D49, D52, D258).
-    static var minimumHeight: CGFloat { max(WindowLayout.minimumHeight, BoardLayout.height(rows: BoardRowID.allCases.count)) }
+    /// With the tabs a window dragged shorter than its three rows scrolls them.
+    static var minimumHeight: CGFloat {
+        BoardTabsSwitch.isOn ? WindowLayout.minimumHeight : max(WindowLayout.minimumHeight, BoardLayout.height(rows: BoardRowID.allCases.count))
+    }
     static var defaultHeight: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).height }
 }
 

@@ -152,6 +152,16 @@ extension Font {
         .scaled(step, weight: role.font, design: design)
     }
 
+    /// Text at a step on a tile the board draws enlarged (`BoardTileSize.scale`): the whole tile grows, so its text does too.
+    static func scaled(_ step: TypeScale.Step, _ role: TypeScale.Weight = .text, by scale: CGFloat) -> Font {
+        .system(size: TypeScale.size(step) * scale, weight: role.font)
+    }
+
+    /// An SF Symbol on such a tile.
+    static func icon(_ icon: TypeScale.Icon, _ role: TypeScale.Weight = .text, by scale: CGFloat) -> Font {
+        .system(size: icon.rawValue * TypeScale.factor * scale, weight: role.font)
+    }
+
     // The surfaces drawn at the older type values (section 7: the menu bar item and its popover,
     // sheets, dialogs, the welcome page) pass `lookV2: false`: the older size, weight and digits. Moving one of them to the app's type
     // is the owner's decision.

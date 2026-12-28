@@ -230,7 +230,7 @@ final class LeftoversState {
             do {
                 let report = try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay)
                 phase = .moved(report)
-                actions.onRemoved(BoardRemoval(tile: "applications", moved: report.bytesMovedToTrash))
+                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: report.bytesMovedToTrash))
             } catch let error as FfiError {
                 refused(error, shown: shown)
             } catch {
