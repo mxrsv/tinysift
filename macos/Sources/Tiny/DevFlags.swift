@@ -12,8 +12,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
-    /// The figure, the one warning row and the names grid on the board's Smart Clean sheet (`SmartCleanSummarySwitch`).
-    case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
@@ -49,7 +47,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .menuBarToasts: "Menu Bar Toasts"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
-        case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
         case .waitingStates: "Waiting States"

@@ -85,7 +85,7 @@ import TinyEngine
         try check(!UnreadAccess(after.permissions.observation(.fullDiskAccess)).offersReview, "access granted since: no button")
         await after.engine.useCategories([CleanTests.category("user-logs", candidates: [CleanTests.candidate("lg-1", size: 300, path: "/l/lg-1")])])
         await after.state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(after.review.unread.isEmpty, "a scan that read everything has no line: \(after.review.unread)")
+        try check(after.review.gap == nil, "a scan that read everything has no row: \(String(describing: after.review.gap))")
         after.cleanup()
     }
 
@@ -122,8 +122,9 @@ import TinyEngine
                 CleanTests.category("trash", risk: .destructive, desktop: .emptyTrash, candidates: [trash], comesBack: .notRecoverable)])
             await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             let access = UnreadAccess(permissions.observation(.fullDiskAccess))
-            try check(Set(review.unread) == ["Trash", "Mail Attachments"], "\(route), Review names what was left out: \(review.unread)")
-            try check(SmartCleanUnread.text(review.unread, access: access)?.hasSuffix("Full Disk Access may fix that.") == true && access.offersReview,
+            let gap = review.gap
+            try check(Set(gap?.groups.map(\.name) ?? []) == ["Trash", "Mail Attachments"], "\(route), Review names what was left out: \(String(describing: gap))")
+            try check(gap?.accessHelps == true && access.offersReview,
                       "\(route), Review says why and offers the guide")
 
             let removed = FfiRemovalResult(candidateId: "lg-1", categoryId: "user-logs", path: "/l/lg-1", sizeBytes: 300, outcome: .deleted,
