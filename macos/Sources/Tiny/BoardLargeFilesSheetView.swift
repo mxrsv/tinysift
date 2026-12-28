@@ -198,9 +198,9 @@ struct BoardLargeFilesSheetView: View {
         let group = section.group
         let open = expanded.contains(group)
         let hidden = section.hidden(limit: Self.sectionLimit)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             groupHeader(section)
-            ForEach(section.shown(expanded: open, limit: Self.sectionLimit), id: \.id) { file in row(file) }
+            BoardRows(section.shown(expanded: open, limit: Self.sectionLimit), id: \.id) { file in row(file) }
             if !open, !hidden.isEmpty {
                 let picked = hidden.filter { files.isPicked($0.id) }.count
                 BoardToolMoreLine(title: "Show \(hidden.count) more · \(LargeFilesFigure(files: hidden).text)",
@@ -429,7 +429,7 @@ struct BoardLargeFilesLeftOutView: View {
     }
 }
 
-/// A file's picture at the row's 28 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
+/// A file's picture at the row's 18 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
 /// the picture's corner. The same pictures the page draws (`LookRecognitionSlot.picture(of:)`).
 struct BoardLargeFilesPicture: View {
     let file: FfiLargeFile

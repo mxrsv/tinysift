@@ -86,7 +86,7 @@ struct SmartCleanRefreshTick: View {
     let action: () -> Void
 
     var body: some View {
-        LookTickBox(mark: check.tickMark)
+        LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick)
             .opacity(locked ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
             .padding(SmartCleanRefreshTableLayout.tickReach)
             .contentShape(Rectangle())

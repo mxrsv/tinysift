@@ -100,24 +100,28 @@ struct BoardDockerSheetView: View {
         let folded = hidden(group)
         let rows = shown(group)
         let counted = rows.filter(\.counted)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        // The rows after the counted ones stand in their block, unless `Show N more` parts the two.
+        let uncounted = rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }
+        let tail = folded.isEmpty ? uncounted : []
+        let untagged = rows.filter { $0.id == DockerModel.untaggedID }
+        return VStack(alignment: .leading, spacing: 0) {
             BoardToolGroupHeader(name: group.kind.title, figure: group.figure,
                                  tick: group.tick.map { mark in
                                      BoardToolTick(mark: mark, label: "All \(group.kind.title)") { docker.toggle(kind: group.kind) }
                                  },
                                  kind: .init(symbol: group.kind.symbol, count: group.count, caption: group.kind.comesBack,
                                              captionSymbol: group.warns ? Severity.warning.symbol : nil, pictureWidth: Self.symbolColumn))
-            ForEach(rows.filter { $0.id == DockerModel.untaggedID }) { row in rowView(row) }
             if let old = group.old {
+                BoardRows(untagged) { row in rowView(row) }
                 heading(BoardDockerSheet.Old.title, note: old.note, button: old.button)
-                ForEach(counted.filter(\.old)) { row in rowView(row) }
                 let rest = counted.filter { !$0.old }
+                BoardRows(counted.filter(\.old) + (rest.isEmpty ? tail : [])) { row in rowView(row) }
                 if !rest.isEmpty {
                     heading(old.rest)
-                    ForEach(rest) { row in rowView(row) }
+                    BoardRows(rest + tail) { row in rowView(row) }
                 }
             } else {
-                ForEach(counted) { row in rowView(row) }
+                BoardRows(untagged + counted + tail) { row in rowView(row) }
             }
             if !folded.isEmpty {
                 let picked = folded.filter(\.ticked).count
@@ -125,7 +129,7 @@ struct BoardDockerSheetView: View {
                                   pictureWidth: Self.symbolColumn) { expanded.insert(group.kind) }
                     .accessibilityHint("Shows the rest of \(group.kind.title)")
             }
-            ForEach(rows.filter { !$0.counted && $0.id != DockerModel.untaggedID }) { row in rowView(row) }
+            if !folded.isEmpty { BoardRows(uncounted) { row in rowView(row) } }
         }
     }
 
@@ -177,8 +181,8 @@ struct BoardDockerSheetView: View {
         VStack(spacing: Theme.Space.s4) {
             if let disk = message.disk { offBody(message, disk: disk) } else { plainBody(message) }
             if !message.others.isEmpty {
-                VStack(spacing: BoardLayout.sheetRowGap) {
-                    ForEach(message.others) { other in
+                VStack(spacing: 0) {
+                    BoardRows(message.others) { other in
                         BoardToolRow(id: "disk:\(other.id)", name: other.name, detail: other.detail, reason: other.words, size: other.size,
                                      reservesTick: false, pictureWidth: 0, focus: $focus, disclose: nil,
                                      picture: { EmptyView() }, hover: { EmptyView() }, details: { EmptyView() })

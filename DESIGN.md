@@ -464,9 +464,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `heading` | 17 | 15.3 | New look only: a table's title, Network's two rates | `Top Processes` |
   | `subfigure` | 19 | 17.1 | New look only: Storage's used figure on Overview | `246 GB` |
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
-  | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure | `Overview`; `36%` |
+  | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure; on the board, the Smart Clean sheet's found figure (spec D254, D298) and the Result sheet's lead | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on the board, the Smart Clean sheet's found figure (spec D254) | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; never on a board sheet (spec D298) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;
@@ -836,8 +836,15 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 22 pt top radius (D264), a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
-  (spec D157) and is centred on the 32 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
-  card's sides take the rows' 14 pt inset, and a group's heading inside a list starts on it (D229). A level opens in place with a
+  (spec D157) and is centred on the 28 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
+  card's sides take the rows' 12 pt inset, and a group's heading inside a list starts on it (D229).
+  Every sheet is dense, so its list shows as many rows as it can (owner, 2026-12-28, spec D298; `BoardLayout.sheet*`): 20 pt from the
+  sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
+  between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
+  of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
+  whole in the row's tooltip or its details; a sentence that asks for a decision is never cut and wraps under the name instead
+  (`BoardRowSentence`). Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
   from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
   drawn and hidden, so Back finds it at its level, open group and scroll. One crumb line per sheet (`BoardSheetCrumb`), under the
@@ -851,14 +858,14 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
   over `<selected> selected of <found> found · scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
-  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
+  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 28 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); `TinySift can’t remove these for you`
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
   confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence stands under the name in
-  caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
+  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence follows the name and its pill in
+  caption gray, cut at the row's end, unless an app in use takes that line, and an open group that needs a decision starts with
   **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
   ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
   runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
@@ -866,7 +873,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
   (scene `board-review-held`). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
-  36 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
+  28 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
   partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
   the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
   Scan Again keeps the last groups at the dimmed figure's opacity under a `Scanning again` line with its bar (spec D281; scene
@@ -876,26 +883,26 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `board-disk-held`, `board-disk-measuring`).
   The sheet under `SmartCleanSummarySwitch` (spec D254 to D257; development and canary builds until it is on for release; scenes
   `board-review*`, the released sheet in `board-review-summary-off`): the header's caption is the scan's age alone. Under it, with no
-  card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
+  card and on the sheet's inset, the found figure in `cleanable` at `figure` with `found` in caption gray, the ticked amount at the
   right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
   rows' order, 2 pt apart, green for its ticked share and `free` gray for the rest, then the confirmation's split with its words in
   caption gray and its figures in ink. The figure and the warnings scroll away with the groups, here and on the Browsers sheet's Clean
   segment (spec D267): only the header, the crumb, a run's result line, a failure's line and the footer stay, so no number of warnings squeezes a list.
   A scan the person stopped is said in the header's caption (`Scan stopped · scanned 16 minutes ago`), with no triangle.
   The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
-  one 52 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
-  1 pt rule and a 36 pt line per group (symbol, name, reason ending where the figures do) at
-  the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name over its
-  sentence, its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
-  names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
+  one 28 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
+  1 pt rule and a 26 pt line per group (symbol, name, reason ending where the figures do) at
+  the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name with its
+  sentence after it (under it where the two do not fit), its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
+  names (24 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
   An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
-  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 36 pt items whose tick sits
-  under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), one
-  caption line (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
-  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 24 pt round buttons before the size on
+  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 26 pt items whose tick sits
+  under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
+  caption (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
+  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 20 pt round buttons before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
   `Show fewer`. A group's items slide open below its line, or away, within `base` (at once under Reduce Motion). What was clicked
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
@@ -904,7 +911,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
-  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
+  28 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
   the five largest, then `Show N more`, one open at a time while their project stays open (D270). Their ticks share the folders' column under its symbol.
@@ -928,7 +935,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo
   with no × until Refresh or the next switch (Login Items, spec D242 to D247, no render (D201);
   [`BoardLoginItemsSheetView.swift`](macos/Sources/Tiny/BoardLoginItemsSheetView.swift), scenes `board-login-items*`).
-  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 52 pt rows, but a
+  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 28 pt rows, but a
   `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
   open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit
   on System Blue, neither ending in `…` (scenes `board-processes*`).
@@ -939,7 +946,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
-  rule, then 36 pt lines largest first with the name, the folder as one caption line cut in the middle and the size, Show in Finder
+  rule, then 26 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and

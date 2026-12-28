@@ -15,10 +15,10 @@ struct BoardReviewSummaryView: View {
     let summary: BoardReviewSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: BoardLayout.gap) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 if !summary.lead.isEmpty { quiet(summary.lead) }
-                Text(summary.figure).font(Theme.number(.hero)).foregroundStyle(Theme.Look.Board.cleanable).lineLimit(1)
+                Text(summary.figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.cleanable).lineLimit(1)
                 quiet(BoardReviewSummary.foundWord)
                 Spacer(minLength: Theme.Space.s3)
                 if let selected = summary.selected {
@@ -38,7 +38,7 @@ struct BoardReviewSummaryView: View {
     }
 
     private func quiet(_ text: String) -> some View {
-        Text(text).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
     }
 
     /// Smart Clean's tile bar (D56), taller and by group: a part's green is its ticked share.
@@ -79,21 +79,21 @@ struct BoardReviewGapRow: View {
     let allow: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
-                .frame(width: LookTickBox.side).accessibilityHidden(true)
+                .frame(width: BoardLayout.sheetTick).accessibilityHidden(true)
             Text(gap.sentence).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Theme.Space.s3)
             if gap.accessHelps, access.offersReview {
-                BoardSheetButton(title: PermissionCopy.allowFullDisk, action: allow).help(PermissionCopy.reviewHelp)
+                BoardRowButton(title: PermissionCopy.allowFullDisk, action: allow).help(PermissionCopy.reviewHelp)
             }
             BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open),
-                             size: BoardLayout.rowButton, action: disclose)
+                             size: BoardLayout.rowButton, filled: false, action: disclose)
                 .help(Self.discloseLabel(open: open))
                 .accessibilityValue(open ? "expanded" : "collapsed")
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s2)
+        .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
         // Open, it and its groups are one card, cut by the list's edge.
         .background(Theme.Look.Board.row, in: UnevenRoundedRectangle(cornerRadii: .init(
@@ -105,14 +105,14 @@ struct BoardReviewGapRow: View {
     static func discloseLabel(open: Bool) -> String { open ? "Hide the groups" : "Show the groups" }
 }
 
-/// The opened warning row's groups: a 1 pt rule, then a 36 pt line for each with its reason.
+/// The opened warning row's groups: a 1 pt rule, then a 26 pt line for each with its reason.
 struct BoardReviewGapGroups: View {
     let groups: [BoardReviewGap.Group]
 
     /// Where a group's symbol starts: under the sentence, after the tick column and its gap.
-    private static var lead: CGFloat { BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3 }
+    private static var lead: CGFloat { BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace }
     /// Where a group's reason ends: before the chevron and its gap, as the figures do.
-    private static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3 }
+    private static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -129,7 +129,7 @@ struct BoardReviewGapGroups: View {
     }
 
     private func groupLine(_ group: BoardReviewGap.Group) -> some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: SmartCleanGroupSymbol.of(group.id)).font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
             Text(group.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).layoutPriority(1)
@@ -153,7 +153,7 @@ struct BoardReviewEmptyGrid: View {
             ForEach(groups) { group in
                 HStack(spacing: BoardLayout.gap) {
                     Image(systemName: SmartCleanGroupSymbol.of(group.id)).font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: LookTickBox.side, height: BoardLayout.glyph).accessibilityHidden(true)
+                        .frame(width: BoardLayout.sheetTick, height: BoardLayout.glyph).accessibilityHidden(true)
                     Text(group.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).lineLimit(1)
                 }
                 .frame(minHeight: BoardLayout.sheetNameRow)
@@ -170,26 +170,22 @@ struct BoardReviewLockedRow: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
-                .frame(width: LookTickBox.side).accessibilityHidden(true)
+                .frame(width: BoardLayout.sheetTick).accessibilityHidden(true)
             Image(systemName: SmartCleanGroupSymbol.of(manual: line.id)).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(line.name).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                Text(line.sentence).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
-            }
+            BoardRowSentence(name: line.name, sentence: line.sentence)
             Spacer(minLength: Theme.Space.s3)
-            BoardSheetButton(title: line.actionTitle, action: action)
-            Text(line.size).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
-                .padding(.leading, Theme.Space.s2)
+            BoardRowButton(title: line.actionTitle, action: action)
+            Text(line.size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
             // The groups' chevron column, empty: the size ends where the figures do.
             Color.clear.frame(width: BoardLayout.rowButton, height: 1)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s2)
+        .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(line.spoken)
     }

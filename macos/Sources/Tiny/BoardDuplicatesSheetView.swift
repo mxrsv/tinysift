@@ -138,17 +138,16 @@ struct BoardDuplicatesSheetView: View {
         }, dismiss: result.dismissable ? { page.dismissNotice() } : nil)
     }
 
-    /// Select all over the groups the chip shows, on a group line's height and top gap (`BoardToolGroupHeader`), its box in the rows' tick
+    /// Select all over the groups the chip shows, on a group line's height (`BoardToolGroupHeader`), its box in the rows' tick
     /// column.
     private var selectAll: some View {
         let tick = page.selectAllTick
         let label = page.selectAllLabel
-        return HStack(spacing: Theme.Space.s3) {
-            LookTickBox(mark: LookDuplicatesChips.mark(tick))
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
+            LookTickBox(mark: LookDuplicatesChips.mark(tick), size: BoardLayout.sheetTick)
             Text(label).font(.scaled(.body, .value)).foregroundStyle(page.canEdit ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.top, Theme.Space.s2)
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { page.toggleSelectAll() }
@@ -184,7 +183,7 @@ struct BoardDuplicatesSheetView: View {
                     BoardSheetButton(title: "Show All") { page.show(nil) }
                 }
             } else {
-                ForEach(groups) { group in row(group) }
+                BoardRows(groups) { group in row(group) }
                 if page.sharedGroups > 0 {
                     Text(DuplicatesCopy.shared(page.sharedGroups)).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                         .fixedSize(horizontal: false, vertical: true)
@@ -283,7 +282,7 @@ struct BoardDuplicatesSheetView: View {
     }
 }
 
-/// One copy of an open group (D112): its tick under the group's symbol, its Keep radio at the name's edge, its path over its date and
+/// One copy of an open group (D112): its tick under the group's symbol, its Keep radio at the name's edge, its path with its date and
 /// note, and what it frees. Quick Look and Reveal in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
 private struct BoardDuplicatesCopyLine: View {
     let copy: BoardDuplicatesSheet.Copy
@@ -297,18 +296,18 @@ private struct BoardDuplicatesCopyLine: View {
     @State private var hovering = false
     @State private var focused = false
 
-    /// The page's 16 pt marks, each in its 22 pt hit column.
+    /// The rows' 14 pt marks, each in its 22 pt hit column.
     private static var hit: CGFloat { DuplicatesMetrics.tickColumn }
-    private static var radio: CGFloat { DuplicatesMetrics.radio }
+    private static var radio: CGFloat { BoardLayout.sheetTick }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             // Under the group's own tick: empty.
-            Color.clear.frame(width: LookTickBox.side, height: 1).accessibilityHidden(true)
+            Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
             tickBox.frame(width: BoardLayout.sheetPicture)
             HStack(spacing: Theme.Space.s2) {
                 radioButton
-                VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     Text(verbatim: copy.shown).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                         .lineLimit(1).truncationMode(.middle).mayCutOff()
                     if !copy.caption.isEmpty {
@@ -360,7 +359,7 @@ private struct BoardDuplicatesCopyLine: View {
             Color.clear.frame(width: Self.hit, height: Self.hit).accessibilityHidden(true)
         } else {
             let enabled = editable && copy.tickable
-            LookTickBox(mark: copy.ticked ? .on : .off)
+            LookTickBox(mark: copy.ticked ? .on : .off, size: BoardLayout.sheetTick)
                 .opacity(enabled ? 1 : Theme.Look.Board.dimmed)
                 .frame(width: Self.hit, height: Self.hit)
                 .contentShape(Rectangle())
@@ -379,7 +378,7 @@ private struct BoardDuplicatesCopyLine: View {
     private var radioButton: some View {
         Group {
             if waiting {
-                ProgressView().progressViewStyle(.circular).controlSize(.small)
+                ProgressView().progressViewStyle(.circular).controlSize(.mini)
             } else {
                 ZStack {
                     Circle().strokeBorder(copy.isKeeper ? Theme.Look.Board.value : Theme.Look.Board.caption, lineWidth: LookTickBox.edge)

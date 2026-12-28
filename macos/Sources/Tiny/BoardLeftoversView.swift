@@ -51,12 +51,12 @@ struct BoardLeftoversView: View {
             } else {
                 BoardToolList(ids: found.apps.map(\.appId) + found.unsure.map(\.rowID), rows: found.apps.count + found.unsure.count, lazy: true,
                               focus: $focus, path: { id in path(id, in: found) }, content: {
-                    ForEach(found.apps, id: \.appId) { app in
+                    BoardRows(found.apps, id: \.appId) { app in
                         BoardLeftoversRow(leftovers: leftovers, app: app, movable: found.movable, focus: $focus).id(app.appId)
                     }
                     if !found.unsure.isEmpty {
-                        unsureHeader.padding(.top, found.apps.isEmpty ? 0 : Theme.Space.s4)
-                        ForEach(found.unsure, id: \.rowID) { shown in BoardUnsureLeftoversRow(shown: shown, focus: $focus).id(shown.rowID) }
+                        unsureHeader.padding(.top, found.apps.isEmpty ? 0 : Theme.Space.s3).padding(.bottom, Theme.Space.s1)
+                        BoardRows(found.unsure, id: \.rowID) { shown in BoardUnsureLeftoversRow(shown: shown, focus: $focus).id(shown.rowID) }
                     }
                 })
                 if found.movable, !found.apps.isEmpty { footer(count: found.apps.count) }
@@ -70,7 +70,7 @@ struct BoardLeftoversView: View {
 
     private var unsureHeader: some View {
         VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-            Text(LeftoversCopy.unsureTitle).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
+            Text(LeftoversCopy.unsureTitle).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
             Text(LeftoversCopy.unsureCaption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -92,7 +92,7 @@ struct BoardLeftoversView: View {
             BoardActionButton(title: LeftoversCopy.moveTitle, action: confirm).disabled(!leftovers.canMove)
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 
@@ -154,7 +154,7 @@ struct BoardLeftoversRunView: View {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
                 }
-                ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result, words: LeftoversCopy.outcome) }
+                BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result, words: LeftoversCopy.outcome) }
             }
         })
         HStack(spacing: Theme.Space.s4) {
@@ -163,7 +163,7 @@ struct BoardLeftoversRunView: View {
             BoardActionButton(title: "Done") { leftovers.done() }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 }
@@ -178,8 +178,8 @@ private struct BoardLeftoversRow: View {
     var focus: FocusState<String?>.Binding
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            if movable { tick.frame(width: LookTickBox.side) }
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            if movable { tick.frame(width: BoardLayout.sheetTick) }
             BoardLeftoversLine(title: LeftoversCopy.title(app), reason: LeftoversCopy.reason(app), bytes: app.sizeBytes, heldBy: app.heldBy)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeftoversCopy.spoken(app))
@@ -204,7 +204,7 @@ private struct BoardUnsureLeftoversRow: View {
     var focus: FocusState<String?>.Binding
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             BoardLeftoversLine(title: shown.name, reason: LeftoversCopy.reason(shown), bytes: shown.sizeBytes)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(LeftoversCopy.spoken(shown))
@@ -222,11 +222,11 @@ private struct BoardLeftoversLine: View {
     var heldBy: FfiProtectionGuard?
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: "app.dashed").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                Text(verbatim: title).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff()
                 Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .numerals().lineLimit(1).mayCutOff()
@@ -236,7 +236,7 @@ private struct BoardLeftoversLine: View {
                 Text(CleanCopy.protectionPill(heldBy)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
                     .lineLimit(1).fixedSize().help(CleanCopy.protection(heldBy))
             }
-            Text(verbatim: CleanCopy.bytes(bytes)).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
+            Text(verbatim: CleanCopy.bytes(bytes)).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
                 .numerals().lineLimit(1).fixedSize()
         }
     }
@@ -252,7 +252,7 @@ private struct BoardLeftoversRowFrame: ViewModifier {
         content
             .padding(.horizontal, BoardLayout.sheetRowInset)
             .frame(minHeight: BoardLayout.sheetRow)
-            .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+            .boardRowFace(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
             .onHover { hovering = $0 }
             .contextMenu {
                 Section("Show in Finder") {

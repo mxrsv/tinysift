@@ -29,7 +29,7 @@ struct BoardApplicationsFaceHeader: View {
     }
 
     var body: some View {
-        // The title centred on the buttons' 32 pt line, as every board sheet's heading is (`BoardSheetHeading`); the sentence under it.
+        // The title centred on the buttons' 28 pt line, as every board sheet's heading is (`BoardSheetHeading`); the sentence under it.
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s3) {
                 if let back {
@@ -55,7 +55,7 @@ struct BoardApplicationsFaceHeader: View {
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.top, BoardLayout.sheetInset - BoardLayout.handleTop - BoardLayout.handleHeight)
-        .padding(.bottom, Theme.Space.s4)
+        .padding(.bottom, Theme.Space.s3)
     }
 }
 
@@ -66,7 +66,7 @@ private struct BoardApplicationsGroupTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
+            Text(title).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value)
             if !text.isEmpty {
                 Text(text).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
             }
@@ -74,18 +74,18 @@ private struct BoardApplicationsGroupTitle: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // On the rows' inset, where their ticks start, as a tool sheet's group line and the Review sheet's section labels are.
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.top, Theme.Space.s2)
+        .padding(.top, Theme.Space.s2).padding(.bottom, Theme.Space.s1)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// One row's face in a review or the report: the board's row fill, 52 pt or as tall as its words.
+/// One row's face in a review or the report: the board's row fill, 28 pt or as tall as its words.
 extension View {
     fileprivate func boardApplicationsRow() -> some View {
-        padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s1)
             .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow, alignment: .leading)
-            .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+            .boardRowFace()
     }
 }
 
@@ -144,7 +144,7 @@ struct BoardUninstallReview: View {
             groups(preview)
             footer(preview)
         } else {
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { banners }
+            VStack(alignment: .leading, spacing: 0) { banners }
                 .padding(.horizontal, BoardLayout.sheetInset)
             if uninstall.previewLoading {
                 BoardSheetCentred { BoardToolMessage(title: "Checking \(appName) and the files it leaves behind…", spinning: true) { EmptyView() } }
@@ -214,7 +214,7 @@ struct BoardUninstallReview: View {
                 let items = preview.items.filter { UninstallCopy.group(of: $0) == kind }
                 if !items.isEmpty {
                     BoardApplicationsGroupTitle(title: kind.title, text: kind.subtitle)
-                    ForEach(items, id: \.itemId) { item in
+                    BoardRows(items, id: \.itemId) { item in
                         BoardUninstallItemRow(item: item, kind: kind, uninstall: uninstall, locked: locked)
                     }
                 }
@@ -243,7 +243,7 @@ struct BoardUninstallReview: View {
             BoardActionButton(title: UninstallCopy.moveTitle(uninstall.selection.count), action: confirm).disabled(!uninstall.canMove)
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 
@@ -295,12 +295,14 @@ private struct BoardUninstallItemRow: View {
     private var included: Bool { uninstall.selection.contains(item.itemId) }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            tick.frame(width: LookTickBox.side)
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            tick.frame(width: BoardLayout.sheetTick)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: CleanReviewPresentation.abbreviate(item.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
-                if item.kind == .appBundle, item.selectable { note("Always included") }
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(verbatim: CleanReviewPresentation.abbreviate(item.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff().help(item.path)
+                    if item.kind == .appBundle, item.selectable { note("Always included").layoutPriority(1) }
+                }
                 if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
                 if let words = UninstallCopy.note(for: item, app: uninstall.app?.name, identifier: uninstall.app?.bundleId) { note(words) }
             }
@@ -308,12 +310,12 @@ private struct BoardUninstallItemRow: View {
             if let held = item.heldBy {
                 Text(CleanCopy.protectionPill(held)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
                     .lineLimit(1).fixedSize()
-                    .padding(.horizontal, Theme.Space.s3).frame(height: BoardLayout.rowButton)
+                    .padding(.horizontal, BoardLayout.sheetRowSpace).frame(height: BoardLayout.rowButton)
                     .background(Theme.Look.Board.button, in: Capsule())
             }
             Text(kind.tag).font(.scaled(.micro, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                 .frame(minWidth: BoardLayout.appsTag, alignment: .trailing)
-            Text(CleanCopy.bytes(item.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(CleanCopy.bytes(item.sizeBytes)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(included ? Theme.Look.Board.value : Theme.Look.Board.caption)
                 .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
         }
@@ -329,7 +331,7 @@ private struct BoardUninstallItemRow: View {
     @ViewBuilder private var tick: some View {
         if item.selectable, item.kind == .appBundle {
             // The app is always part of an uninstall: a solid tick, not a disabled box that reads as unavailable.
-            LookTickBox(mark: .on)
+            LookTickBox(mark: .on, size: BoardLayout.sheetTick)
                 .help("Always included")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(name), always included")
@@ -362,14 +364,14 @@ struct BoardUpdateReview: View {
             if let preview = cask.updatePreview {
                 BoardToolList(ids: [], rows: preview.updates.count, focus: $focus, path: { _ in nil }) {
                     message
-                    ForEach(preview.updates) { update in row(update) }
+                    BoardRows(preview.updates) { update in row(update) }
                     ForEach(Array(preview.warnings.enumerated()), id: \.offset) { warning in
                         BoardApplicationsBanner(text: CaskCopy.envWarning(warning.element)) { EmptyView() }
                     }
                 }
                 footer
             } else {
-                VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { message }
+                VStack(alignment: .leading, spacing: 0) { message }
                     .padding(.horizontal, BoardLayout.sheetInset)
                 if cask.previewLoading {
                     BoardSheetCentred { BoardToolMessage(title: CaskCopy.checkingUpdates, spinning: true) { EmptyView() } }
@@ -399,19 +401,22 @@ struct BoardUpdateReview: View {
 
     private func row(_ update: CaskUpdate) -> some View {
         let ticked = cask.selection.contains(update.id)
-        return HStack(spacing: Theme.Space.s3) {
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
             SmartCleanRefreshTick(check: ticked ? .on : .off, label: CaskCopy.updateRowSpoken(update), locked: false) { cask.toggle(update.id) }
-                .frame(width: LookTickBox.side)
+                .frame(width: BoardLayout.sheetTick)
             CaskIconView(token: update.id, name: update.name, icon: AppsFlows.icon(cask), size: BoardLayout.sheetPicture)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                    Text(verbatim: update.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value)
-                        .lineLimit(1).truncationMode(.middle).mayCutOff()
-                    Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                // Neither version is cut off: where the three do not fit one line, the versions take a line of their own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        names(of: update)
+                        versions(of: update).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) { names(of: update) }
+                        versions(of: update).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                // Both versions on a line of their own, so neither is cut off.
-                Text(CaskCopy.versions(update)).font(.scaled(.caption, design: .monospaced)).foregroundStyle(Theme.Look.Board.label)
-                    .fixedSize(horizontal: false, vertical: true)
                 if update.isRunning { warning(CaskCopy.quitFirst) }
                 if update.appMissing { warning(CaskCopy.appMissingNote) }
                 if let refusal = update.refusal { warning(CaskStateCopy.refusal(refusal)) }
@@ -420,6 +425,15 @@ struct BoardUpdateReview: View {
         }
         .boardApplicationsRow()
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func names(of update: CaskUpdate) -> some View {
+        Text(verbatim: update.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).truncationMode(.middle).mayCutOff()
+        Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+    }
+
+    private func versions(of update: CaskUpdate) -> some View {
+        Text(CaskCopy.versions(update)).font(.scaled(.caption, design: .monospaced)).foregroundStyle(Theme.Look.Board.label)
     }
 
     private func warning(_ text: String) -> some View {
@@ -446,7 +460,7 @@ struct BoardUpdateReview: View {
             BoardActionButton(title: CaskCopy.updateForward(chosen)) { cask.update() }.disabled(!cask.canUpdate)
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 }
@@ -470,10 +484,10 @@ struct BoardUninstallReport: View {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
                 }
-                ForEach(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
+                BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
                 if !payoff.left.isEmpty {
                     BoardApplicationsGroupTitle(title: UninstallCopy.leftTitle, text: UninstallCopy.leftText)
-                    ForEach(payoff.left) { left in row(left) }
+                    BoardRows(payoff.left) { left in row(left) }
                 }
                 // What is not listed above: shared, unverified and kept items, and an unticked cache.
                 let others = payoff.unselectedCount - payoff.left.count
@@ -488,20 +502,20 @@ struct BoardUninstallReport: View {
                 BoardActionButton(title: "Done") { sheet.back() }
             }
             .padding(.horizontal, BoardLayout.sheetInset)
-            .padding(.vertical, Theme.Space.s4)
+            .padding(.vertical, BoardLayout.sheetCard)
             .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
         }
     }
 
     private func row(_ left: UninstallPayoff.Left) -> some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             // The review's tick column, empty: nothing was asked of this item.
-            Color.clear.frame(width: LookTickBox.side, height: 1).accessibilityHidden(true)
+            Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
             Text(verbatim: CleanReviewPresentation.abbreviate(left.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                 .lineLimit(1).truncationMode(.middle).mayCutOff().help(left.path)
             Spacer(minLength: Theme.Space.s2)
             Text(left.status).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
-            Text(CleanCopy.bytes(left.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(CleanCopy.bytes(left.sizeBytes)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.Look.Board.caption)
                 .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
         }
@@ -523,11 +537,11 @@ struct BoardMoveResultRow: View {
         case .notAttempted: .notAttempted
         }
         let warns = outcome == .failed || outcome == .skipped
-        return HStack(spacing: Theme.Space.s3) {
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: outcome.symbol).font(.icon(.small, .value))
                 .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label)
                 // The review's tick column, so the paths do not move when the review turns into the report.
-                .frame(width: LookTickBox.side).accessibilityHidden(true)
+                .frame(width: BoardLayout.sheetTick).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: CleanReviewPresentation.abbreviate(result.path)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(result.path)
@@ -539,7 +553,7 @@ struct BoardMoveResultRow: View {
             Spacer(minLength: Theme.Space.s2)
             Text(outcome == .moved ? "Moved to the Trash" : outcome.title).font(.scaled(.caption, .value))
                 .foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.label).lineLimit(1).fixedSize()
-            Text(CleanCopy.bytes(result.sizeBytes)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(CleanCopy.bytes(result.sizeBytes)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.Look.Board.caption)
                 .frame(minWidth: BoardLayout.appsSize, alignment: .trailing)
         }
