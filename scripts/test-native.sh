@@ -529,6 +529,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookStorageModel.swift"
   "$ROOT/macos/Sources/Tiny/DiskBreakdownState.swift"
   "$ROOT/macos/Sources/Tiny/DiskBreakdownStore.swift"
+  "$ROOT/macos/Sources/Tiny/DiskGrowth.swift"
+  "$ROOT/macos/Sources/Tiny/DiskGrowthHistory.swift"
+  "$ROOT/macos/Sources/Tiny/DiskMeasureSchedule.swift"
   "$ROOT/macos/Sources/Tiny/LookDiskBreakdown.swift"
   "$ROOT/macos/Sources/Tiny/StorageLevels.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStorageLevels.swift"
@@ -812,6 +815,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DiskGrowthTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PopoverContentTests.swift" \

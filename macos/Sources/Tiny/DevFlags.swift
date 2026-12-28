@@ -36,6 +36,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case foundFill = "TinyDevFoundFill"
     /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
     case boardTabs = "TinyDevBoardTabs"
+    /// The daily disk measurement and the Disk sheet's What Changed (`DiskGrowthSwitch`).
+    case diskGrowth = "TinyDevDiskGrowth"
 
     var id: String { rawValue }
 
@@ -57,6 +59,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
+        case .diskGrowth: "Where the Disk Grew"
         }
     }
 }

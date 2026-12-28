@@ -1,0 +1,205 @@
+import Foundation
+
+// Where the disk grew between two measurements (spec 2026-12-13-widget-board, D313). The rows never overlap and add up to the change in
+// used space: a folder that changed is taken out of the item that holds it, and whatever is too small to name is one last sum.
+//
+// Public API
+//   DiskGrowth(from:to:apps:)     the comparison: `total`, `grew`, `shrank`, `smaller`
+//   DiskGrowthSwitch.isOn         on in a development or canary build, off for release
+
+/// The daily measurement and the Disk sheet's What Changed.
+enum DiskGrowthSwitch {
+    static var isOn: Bool { DevFlags.shared.isOn(.diskGrowth) }
+}
+
+struct DiskGrowth: Equatable {
+    /// The tool that can clean a row. Opening it scans, ticks and removes nothing.
+    enum Tool: Equatable {
+        /// Smart Clean at the group that takes this category (`CleanCatalog.card(containing:)`).
+        case smartClean(category: String)
+        case largeFiles, projects
+        /// The Applications sheet at the bundle at this path.
+        case applications(String)
+    }
+
+    struct Row: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let detail: String?
+        var change: Int64
+        /// Its size in the newer measurement.
+        var now: UInt64
+        let tool: Tool?
+        /// Where it is, for its icon and Show in Finder; nil when it is several places or a volume. An app's data gives the app's bundle.
+        let path: String?
+    }
+
+    /// A change under this is not named.
+    static let minimumChange: Int64 = 200_000_000
+
+    let from: Date
+    let to: Date
+    /// The change in used space: `grew`, `shrank` and `smaller` add up to it.
+    let total: Int64
+    /// Largest change first.
+    let grew: [Row]
+    let shrank: [Row]
+    /// Every change too small to name, together.
+    let smaller: Int64
+
+    init(from old: DiskGrowthEntry, to new: DiskGrowthEntry, apps: LookDiskApps = .system) {
+        from = old.at
+        to = new.at
+        total = Self.difference(new.used, old.used)
+
+        var rows: [String: Row] = [:]
+        let before = Dictionary(old.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let after = Dictionary(new.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for id in Set(before.keys).union(after.keys) {
+            guard let place = after[id] ?? before[id] else { continue }
+            for part in Self.parts(of: place, from: before[id], to: after[id]) {
+                let row = DiskGrowthNames.row(for: place, folder: part.folder, change: part.change, now: part.now, apps: apps)
+                if var held = rows[row.id] {
+                    held.change += row.change
+                    held.now += row.now
+                    rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: held.tool,
+                                       path: held.path == row.path ? held.path : nil)
+                } else {
+                    rows[row.id] = row
+                }
+            }
+        }
+        rows["not-measured"] = Row(id: "not-measured", name: "Not measured", detail: "Folders TinySift could not read",
+                                   change: Self.difference(new.notMeasured, old.notMeasured), now: new.notMeasured, tool: nil, path: nil)
+
+        let named = rows.values.filter { $0.change.magnitude >= UInt64(Self.minimumChange) }
+            .sorted { $0.change.magnitude != $1.change.magnitude ? $0.change.magnitude > $1.change.magnitude : $0.id < $1.id }
+        grew = named.filter { $0.change > 0 }
+        shrank = named.filter { $0.change < 0 }
+        smaller = total - named.reduce(0) { $0 + $1.change }
+    }
+
+    /// An item's change split where it happened: each folder inside it that is its own row (`DiskGrowthNames.depth`), then the rest of the
+    /// item. The parts add up to the item's change.
+    private static func parts(of place: DiskGrowthEntry.Place, from old: DiskGrowthEntry.Place?,
+                              to new: DiskGrowthEntry.Place?) -> [(folder: String?, change: Int64, now: UInt64)] {
+        let before = Dictionary((old?.inside ?? []).map { ($0.name, $0.bytes) }, uniquingKeysWith: { first, _ in first })
+        let after = Dictionary((new?.inside ?? []).map { ($0.name, $0.bytes) }, uniquingKeysWith: { first, _ in first })
+        let names = Set(before.keys).union(after.keys)
+
+        func split(_ folder: String?, before oldBytes: UInt64, after newBytes: UInt64) -> [(folder: String?, change: Int64, now: UInt64)] {
+            var change = difference(newBytes, oldBytes)
+            var now = newBytes
+            var parts: [(folder: String?, change: Int64, now: UInt64)] = []
+            let level = folder.map { $0.split(separator: "/").count } ?? 0
+            for name in names where name.split(separator: "/").count == level + 1 && (folder.map { name.hasPrefix($0 + "/") } ?? true)
+                && DiskGrowthNames.isOwnRow(name, of: place) {
+                let was = before[name] ?? 0, holds = after[name] ?? 0
+                parts += split(name, before: was, after: holds)
+                change -= difference(holds, was)
+                now -= min(now, holds)
+            }
+            return parts + [(folder, change, now)]
+        }
+        return split(nil, before: old?.bytes ?? 0, after: new?.bytes ?? 0)
+    }
+
+    private static func difference(_ new: UInt64, _ old: UInt64) -> Int64 { Int64(clamping: new) - Int64(clamping: old) }
+}
+
+/// What a changed place is called, in the words the rest of the app uses, and the tool that can clean it.
+enum DiskGrowthNames {
+    /// Places whose first level is a list of apps or tools, each its own row.
+    private static let lists: Set<String> = [
+        "~/Library/Developer", "~/Library/Caches", "~/Library/Application Support", "~/.cache", "~/.local", "/private/var",
+        "/Library/Caches", "/Library/Application Support", "/Library/Developer", "/opt", "~/.cargo",
+    ]
+    /// Folders in those lists that hold one folder for each thing in turn.
+    private static let nested: Set<String> = ["Xcode", "Google", "JetBrains", "Microsoft"]
+    /// Folders of the person's own files: one row each, whatever they hold.
+    private static let ownFiles: Set<String> = ["Downloads", "Desktop", "Movies", "Music", "Pictures", "Public"]
+
+    /// Folders by what they are, wherever Smart Clean's categories take them (`CleanCatalog`).
+    private static let known: [String: (name: String, detail: String, category: String)] = {
+        var known: [String: (name: String, detail: String, category: String)] = [
+            "~/Library/Developer/Xcode/DerivedData": ("Xcode build files", "Rebuilds itself", "xcode-derived"),
+            "~/Library/Developer/Xcode/Archives": ("Xcode app archives", "Review first", "xcode-archives"),
+            "~/Library/Developer/Xcode/iOS DeviceSupport": ("Device debugging files", "Copied from your devices", "xcode-devicesupport"),
+            "~/Library/Developer/CoreSimulator": ("Simulators", "Devices and their caches", "simulator-devices"),
+            "~/Library/Logs": ("Logs", "Only useful for troubleshooting", "user-logs"),
+        ]
+        for (path, category) in ["~/.cargo/registry": "cargo", "~/.cargo/git": "cargo", "~/.npm": "npm", "~/Library/pnpm": "pnpm",
+                                 "~/Library/Caches/pnpm": "pnpm", "~/Library/Caches/Yarn": "yarn", "~/.cache/uv": "uv", "~/.bun": "bun-cache",
+                                 "~/Library/Caches/pip": "pip-cache", "~/Library/Caches/go-build": "go-cache", "~/.gradle": "gradle-maven",
+                                 "~/.m2": "gradle-maven"] {
+            known[path] = ("Downloaded packages", "Downloads again", category)
+        }
+        return known
+    }()
+
+    /// Whether the folder `name` inside `place` stands as a row of its own rather than in `place`'s.
+    static func isOwnRow(_ name: String, of place: DiskGrowthEntry.Place) -> Bool {
+        guard place.kind == .folder else { return false }
+        let steps = name.split(separator: "/").map(String.init)
+        if lists.contains(place.name) { return steps.count == 1 || steps.count == 2 && nested.contains(steps[0]) }
+        return steps.count == 1 && isOwnFolder(place.name)
+    }
+
+    /// A folder the person made in the home (`~/Developer`): what is in it is named, as its own name says little.
+    private static func isOwnFolder(_ name: String) -> Bool {
+        guard name.hasPrefix("~/"), !name.hasPrefix("~/."), !name.hasPrefix("~/Library") else { return false }
+        return !ownFiles.contains(String(name.dropFirst(2)))
+    }
+
+    static func row(for place: DiskGrowthEntry.Place, folder: String?, change: Int64, now: UInt64, apps: LookDiskApps) -> DiskGrowth.Row {
+        func row(_ id: String, _ name: String, _ detail: String?, _ tool: DiskGrowth.Tool? = nil, path: String?) -> DiskGrowth.Row {
+            DiskGrowth.Row(id: id, name: name, detail: detail, change: change, now: now, tool: tool, path: path)
+        }
+        let path = place.path.map { base in folder.map { "\(base)/\($0)" } ?? base }
+        switch place.kind {
+        case .volume:
+            return place.name == BoardDiskSheet.Mark.swapVolume ? row("swap", "Swap", "Memory macOS keeps on the disk", path: nil)
+                : row("macOS", "macOS", "Managed by the system", path: nil)
+        case .app:
+            return row("bundle:\(place.id)", place.name, "The app itself", place.path.map(DiskGrowth.Tool.applications), path: path)
+        case .container:
+            return appData(place.name, apps: apps).map { row("data:\($0.name.lowercased())", $0.name, "App data", path: $0.path) }
+                ?? row("container:\(place.name)", UUID(uuidString: place.name) == nil ? place.name : "Unnamed container", "App data", path: path)
+        case .file:
+            return row("path:\(place.id)", place.name, nil, path: path)
+        case .folder:
+            break
+        }
+
+        let full = folder.map { "\(place.name)/\($0)" } ?? place.name
+        if let known = known[full] ?? known[place.name] {
+            return row("known:\(known.name)", known.name, known.detail, .smartClean(category: known.category), path: path)
+        }
+        if full == "~/.Trash" { return row("trash", "Trash", "Still takes up space until it is emptied", path: path) }
+        if full.hasPrefix("/private/var/folders") { return row("temporary", "Temporary files", "Managed by macOS", path: path) }
+        guard let folder else {
+            let own = full.hasPrefix("~/") && !full.hasPrefix("~/.") && !full.hasPrefix("~/Library")
+            // The rest of a place whose folders have rows of their own.
+            let rest = lists.contains(full) || own && isOwnFolder(full)
+            return row("path:\(place.id)", rest ? "Other in \(full)" : own ? String(full.dropFirst(2)) : full, nil, own ? .largeFiles : nil, path: path)
+        }
+        let last = folder.split(separator: "/").last.map(String.init) ?? folder
+        switch place.name {
+        case "~/Library/Caches", "/Library/Caches":
+            let app = appData(last, apps: apps)
+            return row("cache:\(full)", app?.name ?? last, "App cache", place.name.hasPrefix("~") ? .smartClean(category: "user-caches") : nil,
+                       path: app?.path ?? path)
+        case "~/Library/Application Support", "/Library/Application Support":
+            let name = appData(last, apps: apps)?.name ?? last
+            return row("data:\(name.lowercased())", name, "App data", path: path)
+        default:
+            return row("path:\(place.id)/\(folder)", last, "In \(place.name)", isOwnFolder(place.name) ? .projects : nil, path: path)
+        }
+    }
+
+    /// The installed app a bundle identifier belongs to, or nil when none claims it.
+    private static func appData(_ identifier: String, apps: LookDiskApps) -> (name: String, path: String)? {
+        guard identifier.contains("."), let app = apps.app(for: identifier) else { return nil }
+        return (FileManager.default.displayName(atPath: app).replacingOccurrences(of: ".app", with: ""), app)
+    }
+}

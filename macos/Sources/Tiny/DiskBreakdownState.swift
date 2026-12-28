@@ -3,7 +3,7 @@ import Observation
 import TinyEngine
 
 /// Measures the startup disk on request. The last finished result can be restored with `keep(in:)`.
-/// Failed and stopped measurements preserve that result. Opening Storage never starts a measurement.
+/// Failed and stopped measurements preserve that result. Opening Storage never starts a measurement; `DiskMeasureSchedule` may, once a day.
 @MainActor @Observable
 final class DiskBreakdownState {
     enum Phase: Equatable {
@@ -45,6 +45,11 @@ final class DiskBreakdownState {
     @ObservationIgnored private let now: () -> Date
     /// Where a finished measurement is saved (A16); nil keeps results for the run only, as checks and scenes do.
     @ObservationIgnored private var store: DiskBreakdownStore?
+    /// The last week's measurements, one a day, for What Changed (D313); empty until `keepHistory(in:isOn:)`.
+    private(set) var history = DiskGrowthHistory()
+    @ObservationIgnored private var historyStore: DiskGrowthStore?
+    @ObservationIgnored private var keepsHistory: () -> Bool = { false }
+    @ObservationIgnored private var startedAt = Date.distantPast
     /// Something else holds Storage's scan slot or core's gate (a folder scan, a write elsewhere): measuring waits. Set by `AppState`.
     @ObservationIgnored var heldBy: () -> String? = { nil }
 
@@ -58,6 +63,13 @@ final class DiskBreakdownState {
     func keep(in store: DiskBreakdownStore) {
         self.store = store
         if result == nil, !isMeasuring, let saved = store.load(now: now()) { result = saved }
+    }
+
+    /// Adds every finished measurement to the history in `store` from now on, whoever started it, while `isOn`.
+    func keepHistory(in store: DiskGrowthStore, isOn: @escaping () -> Bool = { DiskGrowthSwitch.isOn }) {
+        historyStore = store
+        keepsHistory = isOn
+        if isOn() { history = store.load(now: now()) }
     }
 
     var isMeasuring: Bool { phase == .measuring }
@@ -77,10 +89,11 @@ final class DiskBreakdownState {
         return min(1, Double(progress.completed) / Double(total))
     }
 
-    /// Starts measuring the startup disk and shows the disk's level. Ignored while measuring or held.
+    /// Starts measuring the startup disk and shows the disk's level, unless nobody asked for it (`DiskMeasureSchedule`). Ignored while
+    /// measuring or held.
     @discardableResult
-    func measure() -> Task<Void, Never>? {
-        showsDisk = true
+    func measure(showingDisk: Bool = true) -> Task<Void, Never>? {
+        if showingDisk { showsDisk = true }
         guard !isMeasuring, !blocked else { return nil }
         generation += 1
         let id = generation
@@ -91,6 +104,7 @@ final class DiskBreakdownState {
         phase = .measuring
         holdsSlot = true
         startedWithAccess = accessObserved()
+        startedAt = now()
         let previous = inFlight
         let engine = engine
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
@@ -131,6 +145,12 @@ final class DiskBreakdownState {
         let result = Result(report: report, at: now(), measuredWithAccess: startedWithAccess)
         self.result = result
         if store?.save(result) == false { toast = Self.saveFailedMessage }
+        if let historyStore, keepsHistory() {
+            // Read again when it was off at launch: what the file holds is not lost to the first measurement after.
+            if history.entries.isEmpty { history = historyStore.load(now: result.at) }
+            history.append(DiskGrowthEntry(result, seconds: result.at.timeIntervalSince(startedAt)))
+            historyStore.save(history)
+        }
         phase = .idle
         token = nil
         progress = nil

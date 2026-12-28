@@ -206,6 +206,7 @@ import TinyEngine
             try await LookInteractionTests.run()
             try await CulpritRecordTests.run()
             try DiskRecordTests.run()
+            try await DiskGrowthTests.run()
             try ChangeArrowTests.run()
             try PopoverContentTests.run()
             try AttentionRulesTests.run()
