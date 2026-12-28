@@ -495,10 +495,12 @@ struct BoardApplicationsSheetHost: View {
 
     init(state: AppState) {
         self.state = state
-        _sheet = State(initialValue: BoardApplicationsSheet(
+        let sheet = BoardApplicationsSheet(
             uninstall: state.uninstall, cask: state.cask, actions: state.actions, leftovers: state.leftovers,
             measuring: { state.breakdown.holdsSlot },
-            resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) }))
+            resolveQuit: { path, name in await state.resolveUninstallQuit(path: path, name: name) })
+        if state.boardAppsOnLeftovers, sheet.offersLeftovers { sheet.segment = .leftovers }
+        _sheet = State(initialValue: sheet)
     }
 
     var body: some View {
@@ -539,6 +541,7 @@ struct BoardApplicationsSheetHost: View {
         }
         .onDisappear {
             _ = sheet.close()
+            state.boardAppsOnLeftovers = false
             state.leftovers.leave()
         }
     }

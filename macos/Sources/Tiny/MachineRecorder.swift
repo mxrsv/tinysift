@@ -74,6 +74,7 @@ final class MachineRecorder {
     @ObservationIgnored private var latestRead: (usage: FfiSystemUsage, at: Date)?
     @ObservationIgnored private var cachedHistory: (revision: UInt64, history: LookHistory)?
     @ObservationIgnored private var cachedCPULane: (revision: UInt64, range: LookRange, line: LookLine, span: TimeInterval)?
+    @ObservationIgnored private var cachedNetworkLane: (revision: UInt64, line: LookLine)?
     @ObservationIgnored private var cachedMemoryLane: (revision: UInt64, range: LookRange, totalBytes: UInt64, line: LookLine, span: TimeInterval)?
     @ObservationIgnored private var cachedOverviewLanes: (revision: UInt64, range: LookRange, totalBytes: UInt64, cpu: LookLine, memory: LookLine, axis: [String])?
 
@@ -141,6 +142,18 @@ final class MachineRecorder {
         let line = LookOverviewModel.cpuLine(history, span: span)
         cachedCPULane = (revision, range, line, span)
         return (line, span)
+    }
+
+    /// Cached download line of the last hour, for the board's Network tile; recomputed only when history advances.
+    func networkLane() -> LookLine {
+        let revision = historyRevision
+        if let cached = cachedNetworkLane, cached.revision == revision { return cached.line }
+        let history = lookHistory()
+        let span = history.drawnSpan(for: .hour, of: .download)
+        let runs = history.runs(last: span, of: .download)
+        let line = LookLine(runs: runs, span: span, newest: history.newest, ceiling: LookLine.networkCeiling(runs))
+        cachedNetworkLane = (revision, line)
+        return line
     }
 
     /// Cached Memory lane line and drawn span, recomputed only when history, range, or total RAM changes.

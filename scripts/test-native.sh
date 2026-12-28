@@ -610,6 +610,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
+  "$ROOT/macos/Sources/Tiny/BoardPages.swift"
+  "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
   "$ROOT/macos/Sources/Tiny/ClickFocus.swift"
@@ -738,6 +740,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \

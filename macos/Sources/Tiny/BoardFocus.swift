@@ -94,13 +94,14 @@ private struct BoardTileFocus: ViewModifier {
     let rim: Color
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
+    @Environment(\.boardTileSize) private var size
     /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`, or `rim`).
     @State private var focusShown = false
 
     func body(content: Content) -> some View {
         if let focus {
             content
-                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focus: focus, id: id,
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius * size.scale, focusTint: .clear, focus: focus, id: id,
                                   focusShown: { focusShown = $0 }, clickArea: clickArea) { open() }
                 .overlay { focusRim }
                 .background {
@@ -109,7 +110,7 @@ private struct BoardTileFocus: ViewModifier {
                     }
                 }
         } else {
-            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focusShown: { focusShown = $0 },
+            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius * size.scale, focusTint: .clear, focusShown: { focusShown = $0 },
                                      clickArea: clickArea) { open() }
                 .overlay { focusRim }
         }
@@ -117,7 +118,7 @@ private struct BoardTileFocus: ViewModifier {
 
     @ViewBuilder private var focusRim: some View {
         if focusShown {
-            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * size.scale, style: .continuous)
                 .strokeBorder(rim, lineWidth: 1)
                 .allowsHitTesting(false)
         }

@@ -421,8 +421,10 @@ private struct AgentsSessionLineView<Info: View, Controls: View>: View {
 
 /// D137 is the board's single exception to the line triangle.
 struct AgentsSheetWarning: View {
+    @Environment(\.boardTileSize) private var size
+
     var body: some View {
-        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro, by: size.scale)).foregroundStyle(Theme.Look.Board.warning)
     }
 }
 

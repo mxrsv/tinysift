@@ -15,6 +15,14 @@ import Observation
 /// One strip of the board.
 enum BoardStripID: String, CaseIterable, Sendable {
     case storage, apps, clean, system, agents
+    /// The tools apart from Smart Clean, while the board has its tabs (D310). Not `tools`: a layout saved before D295 has that key.
+    case tools = "cleanTools"
+    case manage, activity
+
+    /// The strips the board has now.
+    static var allCases: [BoardStripID] {
+        BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storage, .apps, .clean, .system, .agents]
+    }
 
     var label: String {
         switch self {
@@ -23,27 +31,53 @@ enum BoardStripID: String, CaseIterable, Sendable {
         case .clean: BoardClean.label
         case .apps: BoardApps.label
         case .agents: BoardAgents.label
+        case .tools: BoardTools.label
+        case .manage: BoardApps.manageLabel
+        case .activity: BoardMonitor.activityLabel
         }
     }
 
-    /// The row the strip is drawn in: CLEAN alone, the others in pairs (D26, D295).
-    var row: BoardRowID {
-        switch self {
-        case .storage, .apps: .storageAndApps
-        case .clean: .clean
-        case .system, .agents: .systemAndAgents
-        }
-    }
+    /// The row the strip is drawn in now.
+    var row: BoardRowID { BoardRowID.allCases.first { $0.strips.contains(self) } ?? .clean }
 }
 
 /// One row of the board, the unit that moves up and down (D26). A layout saved with earlier rows keeps its tiles
 /// (`BoardArrangement.init(from:)`).
 enum BoardRowID: String, CaseIterable, Sendable {
     case storageAndApps, clean, systemAndAgents
+    /// The tabs' rows (D310), one strip each; CLEAN's is `clean` on both boards.
+    case storage, tools, apps, manage, system, agents, activity
+
+    /// The rows the board has now, in their first order: CLEAN alone and the others in pairs (D26, D295), or each tab's own.
+    static var allCases: [BoardRowID] {
+        BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storageAndApps, .clean, .systemAndAgents]
+    }
 
     /// The row's strips, in order, and its name to VoiceOver and in the arrows' help.
-    var strips: [BoardStripID] { BoardStripID.allCases.filter { $0.row == self } }
+    var strips: [BoardStripID] {
+        switch self {
+        case .storageAndApps: [.storage, .apps]
+        case .systemAndAgents: [.system, .agents]
+        case .clean: [.clean]
+        case .storage: [.storage]
+        case .tools: [.tools]
+        case .apps: [.apps]
+        case .manage: [.manage]
+        case .system: [.system]
+        case .agents: [.agents]
+        case .activity: [.activity]
+        }
+    }
     var name: String { strips.map(\.label).joined(separator: " and ") }
+
+    /// The tab the row is on; the one board's rows are all on its only page.
+    var page: BoardPage {
+        switch self {
+        case .storageAndApps, .clean, .systemAndAgents, .storage, .tools: .clean
+        case .apps, .manage: .apps
+        case .system, .agents, .activity: .monitor
+        }
+    }
 }
 
 struct BoardArrangement: Equatable, Codable, Sendable {
@@ -96,15 +130,20 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         case .apps: ["applications"]
         case .loginItems: ["login-items"]
         case .agents: AgentTool.allCases.map { "limit-\($0.rawValue)" } + ["sessions"]
+        case .network: [BoardMonitor.networkID]
+        case .battery: [BoardMonitor.batteryID]
         case .largeFiles, .duplicates, .projects, .docker, .browsers: [key(of: page)]
         default: []
         }
     }
 
+    /// The rows the board has now, in the saved order. The other board's rows, tabs or none, stay in `rows`.
     var rowOrder: [BoardRowID] {
-        Self.merged(saved: rows.filter { BoardRowID(rawValue: $0) != nil }, defaults: BoardRowID.allCases.map(\.rawValue))
-            .compactMap(BoardRowID.init)
+        let now = BoardRowID.allCases.map(\.rawValue)
+        return Self.merged(saved: rows.filter(now.contains), defaults: now).compactMap(BoardRowID.init)
     }
+
+    func rowOrder(on page: BoardPage) -> [BoardRowID] { rowOrder.filter { $0.page == page } }
 
     /// The saved order with every key of `defaults` in it: a key the save does not know goes after the key it follows by default, so a
     /// tile new to the board appears in its default place. A saved key that is absent today keeps its place for when it comes back.
@@ -137,7 +176,9 @@ struct BoardArrangement: Equatable, Codable, Sendable {
     }
 
     private func fullOrder(_ free: [BoardTileContent], in strip: BoardStripID) -> [String] {
-        Self.merged(saved: order[strip.rawValue] ?? [], defaults: free.map { Self.key($0.id) })
+        // TOOLS starts in the order its tiles had in CLEAN on the one board.
+        let saved = order[strip.rawValue] ?? (strip == .tools ? order[BoardStripID.clean.rawValue] : nil) ?? []
+        return Self.merged(saved: saved, defaults: free.map { Self.key($0.id) })
     }
 
     /// The ids of the strip's tiles that can move and are shown, in drawn order.
@@ -190,17 +231,23 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         hidden.formUnion(keys)
     }
 
-    func canMove(_ row: BoardRowID, by step: Int) -> Bool {
-        guard let index = rowOrder.firstIndex(of: row) else { return false }
-        return rowOrder.indices.contains(index + step)
+    func canMove(_ row: BoardRowID, by step: Int) -> Bool { neighbour(of: row, by: step) != nil }
+
+    /// A row moves among its own page's.
+    mutating func move(_ row: BoardRowID, by step: Int) {
+        var next = rowOrder
+        guard let other = neighbour(of: row, by: step), let from = next.firstIndex(of: row), let to = next.firstIndex(of: other) else { return }
+        next.swapAt(from, to)
+        let shown = next.map(\.rawValue)
+        // The other board's rows stay where they were around CLEAN, the one row both boards have.
+        let clean = rows.firstIndex(of: BoardRowID.clean.rawValue) ?? rows.startIndex
+        rows = rows[..<clean].filter { !shown.contains($0) } + shown + rows[clean...].filter { !shown.contains($0) }
     }
 
-    mutating func move(_ row: BoardRowID, by step: Int) {
-        guard canMove(row, by: step) else { return }
-        var next = rowOrder
-        guard let index = next.firstIndex(of: row) else { return }
-        next.swapAt(index, index + step)
-        rows = next.map(\.rawValue)
+    private func neighbour(of row: BoardRowID, by step: Int) -> BoardRowID? {
+        let peers = rowOrder(on: row.page)
+        guard let index = peers.firstIndex(of: row), peers.indices.contains(index + step) else { return nil }
+        return peers[index + step]
     }
 }
 
@@ -321,7 +368,8 @@ final class BoardEditor {
         guard let from = visible.firstIndex(where: { $0.id == drag.tileID }) else { return nil }
         let widths = arrangement.arranged(tiles, in: strip).shown.map(\.width)
         guard BoardDragMath.isInside(drag.location, widths: widths) else { return nil }
-        return BoardDragMath.target(widths: visible.map(\.width.points), from: from, translation: drag.translation)
+        return BoardDragMath.target(frames: BoardDragMath.frames(ofMovable: arrangement.arranged(tiles, in: strip).shown), from: from,
+                                    translation: drag.translation)
     }
 
     private func save() {
@@ -330,39 +378,51 @@ final class BoardEditor {
     }
 }
 
-/// Where a dragged tile drops among its strip's tiles that can move, which stand together with `BoardLayout.gap` between them.
+/// Where a dragged tile drops among its strip's tiles that can move. Everything is in the tiles' own points, before the board enlarges them
+/// (`BoardTileSize`), from the leading top corner of the strip's first tile.
 enum BoardDragMath {
-    /// How far the first tile that can move stands from the strip's first: the locked tiles before it.
-    static func lead(_ shown: [BoardTileContent]) -> CGFloat {
-        shown.prefix { BoardArrangement.isLocked($0.id) }.reduce(0) { $0 + $1.width.points + BoardLayout.gap }
+    /// Where the strip draws the tiles that can move; a locked one may stand before them.
+    static func frames(ofMovable shown: [BoardTileContent]) -> [CGRect] {
+        zip(shown, BoardLayout.tileFrames(shown.map(\.width.points), room: BoardLayout.stripRoom))
+            .filter { !BoardArrangement.isLocked($0.0.id) }.map(\.1)
     }
 
     /// Whether `point`, from the leading top corner of the strip's first tile, is on the strip, its padding included. A drop anywhere
     /// else puts the tile back.
     static func isInside(_ point: CGPoint, widths: [BoardLayout.Width]) -> Bool {
         let pad = BoardLayout.stripPadding
-        return CGRect(x: -pad, y: -pad, width: BoardLayout.stripWidth(widths), height: BoardLayout.stripHeight).contains(point)
+        let tiles = BoardLayout.tileFrames(widths.map(\.points), room: BoardLayout.stripRoom).reduce(CGRect.zero) { $0.union($1) }
+        return tiles.insetBy(dx: -pad, dy: -pad).contains(point)
     }
 
-    /// The index among the other tiles: how many of them have their middle left of the dragged tile's.
+    /// The index among the other tiles: how many of them come before the dragged tile's middle, on the lines above it or left of it on its
+    /// own.
+    static func target(frames: [CGRect], from: Int, translation: CGSize) -> Int? {
+        guard frames.indices.contains(from) else { return nil }
+        let x = frames[from].midX + translation.width, y = frames[from].midY + translation.height
+        let line = frames.map(\.midY).min { abs($0 - y) < abs($1 - y) } ?? y
+        return frames.indices.filter { $0 != from && (frames[$0].midY < line || frames[$0].midY == line && frames[$0].midX < x) }.count
+    }
+
     static func target(widths: [CGFloat], from: Int, translation: CGSize) -> Int? {
-        guard widths.indices.contains(from) else { return nil }
-        let middle = left(of: from, widths: widths) + widths[from] / 2 + translation.width
-        return widths.indices.filter { $0 != from && left(of: $0, widths: widths) + widths[$0] / 2 < middle }.count
+        target(frames: BoardLayout.tileFrames(widths, room: nil), from: from, translation: translation)
     }
 
-    /// The insertion line's x from the first movable tile's left edge, in the middle of a gap; nil where the drop would change nothing.
-    static func line(widths: [CGFloat], from: Int, target: Int) -> CGFloat? {
-        guard widths.indices.contains(from), target != from else { return nil }
-        let others = widths.indices.filter { $0 != from }
+    /// Where the insertion line stands, its top on a line of tiles and its x in the middle of a gap; nil where the drop would change nothing.
+    static func line(frames: [CGRect], from: Int, target: Int) -> CGPoint? {
+        guard frames.indices.contains(from), target != from else { return nil }
+        let others = frames.indices.filter { $0 != from }
         guard !others.isEmpty, (0...others.count).contains(target) else { return nil }
-        if target < others.count { return left(of: others[target], widths: widths) - BoardLayout.gap / 2 }
-        let last = others[others.count - 1]
-        return left(of: last, widths: widths) + widths[last] + BoardLayout.gap / 2
+        if target < others.count {
+            let next = frames[others[target]]
+            return CGPoint(x: next.minX - BoardLayout.gap / 2, y: next.minY)
+        }
+        let last = frames[others[others.count - 1]]
+        return CGPoint(x: last.maxX + BoardLayout.gap / 2, y: last.minY)
     }
 
-    private static func left(of index: Int, widths: [CGFloat]) -> CGFloat {
-        widths[..<index].reduce(0, +) + CGFloat(index) * BoardLayout.gap
+    static func line(widths: [CGFloat], from: Int, target: Int) -> CGFloat? {
+        line(frames: BoardLayout.tileFrames(widths, room: nil), from: from, target: target)?.x
     }
 }
 

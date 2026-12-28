@@ -632,6 +632,12 @@ they become app-wide at cut-over is an open question in the spec.
   **CLEAN** alone (Smart Clean, then every tool that frees space: Projects, Large Files, Duplicates, Docker, Browsers); **SYSTEM** (CPU and
   Memory, live, no scan) beside **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt: Smart Clean is
   240 pt, and Projects is 2x where Docker is not listed. Every former sidebar page has a tile.
+- Behind `DevFlag.boardTabs`, off in a release (owner, 2026-12-28, spec D310 to D312; scenes `board`, `board-apps`, `board-monitor`): the
+  board is three tabs, `Clean | Apps | Monitor | Settings` in the top bar. Every strip is a row of its own, four units wide, and the window is one
+  size with the first row at one height on every tab. A tile keeps its proportions and is drawn a quarter larger, text and marks included
+  (`BoardTileSize`): never stretch a tile to fill a window. A figure carries its unit or what it counts beside the number (`60 apps`), and the line
+  under it only adds to it, or is absent. A 6 pt orange dot on a tab's name says something there runs low. A new tile goes to the tab of
+  its purpose: frees space, Clean; an app's life, Apps; a live reading, Monitor.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
