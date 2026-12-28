@@ -9,7 +9,7 @@ import TinyEngine
 //
 // Public API
 //   BoardUninstallReview(sheet:group:close:)        one app and its leftovers before anything moves, then the move with Stop
-//   BoardUpdateReview(sheet:close:)                 the updates to run, ticked, and Update
+//   BoardUpdateReview(sheet:running:close:)         the updates to run, ticked, and Update
 //   BoardUninstallReport(sheet:payoff:report:close:)   Show Details: each item of the run and what happened to it
 
 /// The header of what took the list's place: Back, the app's icon when there is one, the title over one sentence, and Close. Esc is Back
@@ -61,7 +61,7 @@ struct BoardApplicationsFaceHeader: View {
 }
 
 /// A group's or a list's own line: its name over what to expect.
-private struct BoardApplicationsGroupTitle: View {
+struct BoardApplicationsGroupTitle: View {
     let title: String
     var text = ""
 
@@ -83,7 +83,7 @@ private struct BoardApplicationsGroupTitle: View {
 
 /// One row's face in a review or the report: the board's row fill, 28 pt or as tall as its words.
 extension View {
-    fileprivate func boardApplicationsRow() -> some View {
+    func boardApplicationsRow() -> some View {
         padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s1)
             .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow, alignment: .leading)
             .boardRowFace()
@@ -367,27 +367,25 @@ private struct BoardUninstallItemRow: View {
 
 struct BoardUpdateReview: View {
     let sheet: BoardApplicationsSheet
+    /// Bundle paths of the apps running now.
+    var running: Set<String> = []
     let close: () -> Void
     @FocusState private var focus: String?
 
     private var cask: CaskState { sheet.cask }
     private var updates: [CaskUpdate] { cask.updatePreview?.updates ?? [] }
-    private var chosen: Int { updates.filter { cask.selection.contains($0.id) }.count }
+    /// Newer versions from anywhere but Homebrew, under review with them.
+    private var releases: [AppRelease] { sheet.releases?.reviewed ?? [] }
+    private var here: [AppRelease] { releases.filter { $0.way == .here } }
+    private var chosen: Int { sheet.chosenUpdates(running: running) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardApplicationsFaceHeader(title: CaskCopy.updateSheetTitle(cask.updatePreview?.updates.count), text: CaskCopy.updateLine,
+            let count = updates.count + releases.count
+            BoardApplicationsFaceHeader(title: CaskCopy.updateSheetTitle(count == 0 ? nil : count),
+                                        text: releases.isEmpty ? CaskCopy.updateLine : AppReleasesCopy.headline(count),
                                         back: { sheet.back() }, close: close)
-            if let preview = cask.updatePreview {
-                BoardToolList(ids: [], rows: preview.updates.count, focus: $focus, path: { _ in nil }) {
-                    message
-                    BoardRows(preview.updates) { update in row(update) }
-                    ForEach(Array(preview.warnings.enumerated()), id: \.offset) { warning in
-                        BoardApplicationsBanner(text: CaskCopy.envWarning(warning.element)) { EmptyView() }
-                    }
-                }
-                footer
-            } else {
+            if cask.previewLoading || cask.updatePreview == nil && releases.isEmpty {
                 VStack(alignment: .leading, spacing: 0) { message }
                     .padding(.horizontal, BoardLayout.sheetInset)
                 if cask.previewLoading {
@@ -395,8 +393,26 @@ struct BoardUpdateReview: View {
                 } else {
                     Spacer(minLength: 0)
                 }
+            } else {
+                BoardToolList(ids: [], rows: count, focus: $focus, path: { _ in nil }) {
+                    message
+                    if !releases.isEmpty, !(updates.isEmpty && here.isEmpty) {
+                        BoardApplicationsGroupTitle(title: AppReleasesCopy.here, text: hereText)
+                    }
+                    BoardRows(updates) { update in row(update) }
+                    if let state = sheet.releases, !releases.isEmpty { BoardReleaseRows(releases: state, running: running) }
+                    ForEach(Array((cask.updatePreview?.warnings ?? []).enumerated()), id: \.offset) { warning in
+                        BoardApplicationsBanner(text: CaskCopy.envWarning(warning.element)) { EmptyView() }
+                    }
+                }
+                // With nothing TinySift can update, each row's own button is the way on.
+                if !(updates.isEmpty && here.isEmpty) { footer }
             }
         }
+    }
+
+    private var hereText: String {
+        here.isEmpty ? AppReleasesCopy.onlyHomebrew : updates.isEmpty ? AppReleasesCopy.hereText : AppReleasesCopy.hereWithHomebrew
     }
 
     /// The state's notice with the one step it offers: a fresh review, or closing to read the list again.
@@ -447,7 +463,8 @@ struct BoardUpdateReview: View {
     @ViewBuilder private func names(of update: CaskUpdate) -> some View {
         Text(verbatim: update.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).truncationMode(.middle).mayCutOff()
             .help(update.name)
-        Text(verbatim: update.id).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(update.id)
+        Text(verbatim: releases.isEmpty ? update.id : AppReleasesCopy.withHomebrew).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+            .lineLimit(1).mayCutOff().help(update.id)
     }
 
     private func versions(of update: CaskUpdate) -> some View {
@@ -465,9 +482,9 @@ struct BoardUpdateReview: View {
     private var footer: some View {
         HStack(spacing: Theme.Space.s4) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(CaskCopy.selected(chosen, of: updates.count)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
+                Text(CaskCopy.selected(chosen, of: updates.count + here.count)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
                 Text(CaskCopy.needsNetwork).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
-                if let blocked = cask.updateBlockedReason {
+                if let blocked = sheet.updateBlocked(running: running) {
                     Text(blocked).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -475,7 +492,8 @@ struct BoardUpdateReview: View {
             if cask.updateBlockedByRunning && !cask.previewLoading {
                 BoardSheetButton(title: CaskCopy.reviewAgain) { cask.reviewAgain() }
             }
-            BoardActionButton(title: CaskCopy.updateForward(chosen)) { cask.update() }.disabled(!cask.canUpdate)
+            BoardActionButton(title: CaskCopy.updateForward(chosen)) { sheet.updateChosen(running: running) }
+                .disabled(!sheet.canUpdate(running: running))
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.vertical, BoardLayout.sheetCard)
