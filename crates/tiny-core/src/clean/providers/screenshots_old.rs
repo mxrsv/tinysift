@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::{execute_per_item, is_idle, run_tool, CleanProvider};
+use super::{is_idle, run_tool, CleanProvider};
 use crate::clean::fs_safe::{dir_size_checked, is_dir_safe, list_children};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "screenshots-old";
 const LABEL: &str = "Old screenshots";
@@ -75,9 +75,6 @@ impl CleanProvider for ScreenshotsOld {
             None => return Ok(Vec::new()),
         };
         Ok(list_old_screenshots(ctx, &dir, self.idle_days))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

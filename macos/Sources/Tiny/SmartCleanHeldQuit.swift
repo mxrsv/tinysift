@@ -1,12 +1,11 @@
-import Foundation
+import AppKit
 import TinyEngine
 
-// UR-M3: the Quit button on Smart Clean's held line (`Quit Safari and Arc to scan Browser Caches.`). Pure rules: which running apps the
-// line names, and when the scan starts again by itself. The button that calls them is `SmartCleanHeldQuitButton`.
+// Which running app a name on Smart Clean's lines about open apps is (`SmartCleanHeldCaches`), so its Quit asks the right one.
 //
 // Public API
 //   SmartCleanHeldQuitRules.groups(named:in:)   the running app groups for core's process names
-//   SmartCleanHeldQuitRules.run(...)            quit them all and, when every one is gone, scan again
+//   RunningApp                                  an app macOS lists as open now, for one the last process sample missed
 
 enum SmartCleanHeldQuitRules {
     /// The running apps behind the process names core reported as open, in the line's order, each once; `nil` unless EVERY name is such an
@@ -28,17 +27,31 @@ enum SmartCleanHeldQuitRules {
         guard let bundle = group.bundlePath, let path = member.executablePath, path.hasPrefix(bundle + "/Contents/MacOS/") else { return false }
         return URL(fileURLWithPath: path).lastPathComponent == process || member.name == process
     }
+}
 
-    /// Asks each named app to quit and scans again once every one is gone. It does nothing when the names do not all resolve to running
-    /// apps, and never scans after a refusal, a Cancel, an app still open, a question already open, or without having asked an app at all.
-    /// `quit` asks for each group in turn (`AppQuitControl.quit`); the notice for a refusal is the shared control's. Returns whether the
-    /// scan was started.
-    @MainActor @discardableResult
-    static func run(processes: [String], running: [AppGroup], quit: ([AppGroup]) async -> [AppQuitResult], rescan: () -> Void) async -> Bool {
-        guard let groups = groups(named: processes, in: running) else { return false }
-        let results = await quit(groups)
-        guard !results.isEmpty, results.count == groups.count, results.allSatisfy(\.appIsGone) else { return false }
-        rescan()
-        return true
+/// An app macOS lists as open now. The process sample can be older than the scan that found the app's caches (Chrome opened since, or the
+/// window was covered), and an app missing from it would leave the line about open apps without a word.
+struct RunningApp {
+    let pid: UInt32
+    let name: String
+    let executablePath: String
+
+    /// Its group, enough to name it and find its bundle. Its process has no start time and no refusal: a Quit reads both at the press
+    /// (`AppState.resolveUninstallQuit`). `nil` for a helper inside another app, as in the process sample.
+    var group: AppGroup? {
+        guard let bundle = AppGroups.bundlePath(for: executablePath),
+              (executablePath as NSString).deletingLastPathComponent == bundle + "/Contents/MacOS" else { return nil }
+        let process = FfiProcessInfo(pid: pid, name: URL(fileURLWithPath: executablePath).lastPathComponent, user: nil, isCurrentUser: true,
+                                     parentPid: nil, startTime: 0, cpuPercent: nil, cpuMeasured: false, memoryBytes: nil,
+                                     executablePath: executablePath, refusal: nil)
+        return AppGroup(id: "app:\(bundle)", name: name, bundlePath: bundle, members: [process])
+    }
+
+    @MainActor static func now() -> [RunningApp] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard !app.isTerminated, let pid = UInt32(exactly: app.processIdentifier), let executable = app.executableURL else { return nil }
+            let path = executable.path
+            return RunningApp(pid: pid, name: app.localizedName ?? executable.lastPathComponent, executablePath: path)
+        }
     }
 }

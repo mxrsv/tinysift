@@ -206,18 +206,18 @@ fn a_run_keeps_the_page() {
 /// on its app.
 #[test]
 fn a_read_opens_on_the_first_tickable_row_as_sorted() {
-    // Listed in this order; sorted by last use: Keynote, Alpha, Zed, Middle.
+    // Listed in this order; sorted by last use: Safari, Alpha, Zed, Middle.
     let engine = FakeEngine::listing(
         &[
             ("Middle", MB, None),
             ("Zed", MB, Some(1)),
-            ("Keynote", MB, Some(900)),
+            ("Safari", MB, Some(900)),
             ("Alpha", MB, Some(400)),
         ],
         0,
         0,
     )
-    .refusing("Keynote", super::fake_engine::APPLE_REFUSAL);
+    .refusing("Safari", super::fake_engine::APPLE_REFUSAL);
     let mut screen = open(engine, STANDARD);
     let highlighted = |screen: &mut PageHarness| {
         let text = screen.text();
@@ -229,7 +229,7 @@ fn a_read_opens_on_the_first_tickable_row_as_sorted() {
     let text = screen.text();
     let first = text.lines().nth(3).unwrap_or_default();
     assert!(
-        first.contains("– Keynote"),
+        first.contains("– Safari"),
         "the refused app sorts first:\n{text}"
     );
     assert!(highlighted(&mut screen).contains("◯ Alpha"));

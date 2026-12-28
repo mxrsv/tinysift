@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TinyEngine
 
@@ -14,10 +15,15 @@ import TinyEngine
         try aLevelReplacesTheList()
         try groupItemsSortAndFilter()
         try folderLevelWalksAndFilters()
+        try itemsLeadWithWhatTheyAre()
         try theChangeAndTheDaysToFull()
         try measuringShowsTheWalkAndKeepsNoLevel()
+        try measuringAgainKeepsTheMeasurement()
         try aMeasurementFromBeforeTheCleanSaysSo()
-        print("PASS: 11 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, the change and days to full, measuring, a measurement from before the clean)")
+        try aGroupLeadsToItsTools()
+        try anAppRowOffersItsUninstall()
+        try await aToolOpensInPlaceAndBackReturns()
+        print("PASS: 16 board disk sheet checks (opening measures nothing, the tile and chip open it, one measurement, the intro, groups by size with the gap last, levels in place, group sort and filter, folder level walk and actions, item tiles, the change and days to full, measuring, measuring again over the last one, a measurement from before the clean, a group's tools, an app row's uninstall, a tool in place with Back)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -218,6 +224,58 @@ import TinyEngine
         try check(scanning.body == .measuring("Scanning Projects · 4 of 10 items", share: 0.4), "folder scan progress: \(scanning.body)")
     }
 
+    /// D293: an item's tile says what it is, an installed app shows its own icon, and a missing app never looks like a tick box.
+    private static func itemsLeadWithWhatTheyAre() throws {
+        let home = "/Users/alice"
+        func marks(_ items: [FfiDiskItem], apps: LookDiskApps) throws -> [BoardDiskSheet.Row] {
+            let bytes = items.reduce(UInt64(0)) { $0 + $1.bytes }
+            var read = inputs(report: FfiDiskBreakdown(
+                containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000, measuredBytes: 300_000_000_000,
+                notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+                groups: [FfiDiskGroupReport(group: .systemData, bytes: bytes, items: items, smallerCount: 0, smallerBytes: 0)], refused: []))
+            read.home = home
+            let sheet = BoardDiskSheet(inputs: read, level: .group(.systemData), apps: apps)
+            guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }
+            try check(sheet.leadsWithMarks, "a group's items lead with tiles")
+            return rows
+        }
+        func item(_ name: String, _ path: String?, _ kind: FfiDiskItemKind) -> FfiDiskItem {
+            FfiDiskItem(name: name, path: path, bytes: 1_000_000_000, kind: kind)
+        }
+        let places: [(FfiDiskItem, BoardDiskSheet.Mark)] = [
+            (item("~/Library/Application Support", "\(home)/Library/Application Support", .folder), .appData),
+            (item("~/Library/Caches", "\(home)/Library/Caches", .folder), .cache),
+            (item("/private/var", "/private/var", .folder), .logs), (item("/private/tmp", "/private/tmp", .folder), .logs),
+            (item("/Library", "/Library", .folder), .library),
+            (item("/System", "/System/Volumes/Data/System", .folder), .system), (item("/opt", "/opt", .folder), .tools),
+            (item("Swap (VM volume)", nil, .volume), .swap), (item("Preboot", nil, .volume), .volume),
+            (item("Caches", "\(home)/Developer/app/Library/Caches", .folder), .folder),
+        ]
+        let rows = try marks(places.map(\.0), apps: apps)
+        for (place, mark) in places {
+            try check(rows.first { $0.name == place.name }?.picture == .mark(mark), "\(place.path ?? place.name) is \(mark)")
+        }
+        let containers = "\(home)/Library/Containers"
+        let utm = item("com.utmapp.UTM", "\(containers)/com.utmapp.UTM", .container)
+        let gone = try marks([utm, item("com.apple.mediaanalysisd", "\(containers)/com.apple.mediaanalysisd", .container)], apps: apps)
+        let missing = gone.first { $0.name == "com.utmapp.UTM" }
+        try check(missing?.picture == .mark(.missingApp) && missing?.detail?.hasPrefix("No matching app · ") == true,
+                  "app data with no installed app says so: \(String(describing: missing?.detail))")
+        let service = gone.first { $0.name == "com.apple.mediaanalysisd" }
+        try check(service?.picture == .mark(.system) && service?.detail?.contains("No matching app") == false, "macOS's own service is not a missing app")
+        let uuid = "1C989124-A596-4874-98AE-E96369D06A7B"
+        let unclear = try marks([item("UBF8T346G9.Office", "\(home)/Library/Group Containers/UBF8T346G9.Office", .container),
+                                 item(uuid, "\(containers)/\(uuid)", .container)], apps: apps)
+        try check(unclear.count == 2 && unclear.allSatisfy { $0.picture == .mark(.missingApp) && $0.detail?.hasPrefix("No matching app · ") == true },
+                  "a shared group and a UUID say no app matched: \(unclear.map(\.detail))")
+        let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
+        try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
+        try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
+        for mark in BoardDiskSheet.Mark.allCases {
+            try check(NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil) != nil, "\(mark.symbol) exists on this macOS")
+        }
+    }
+
     /// DA3, OV5: the last day's change and the days to full come from the kept samples, a shorter record says its real span.
     private static func theChangeAndTheDaysToFull() throws {
         var record = DiskRecord()
@@ -246,21 +304,138 @@ import TinyEngine
         try check(BoardDiskSheet.change(DiskRecord()) == nil, "no samples, no line")
     }
 
+    /// D300: each group names the tools that clean what it holds, macOS says there is nothing to clean, the other groups and levels have no
+    /// line.
+    private static func aGroupLeadsToItsTools() throws {
+        func line(_ level: BoardDiskSheet.Level) -> BoardDiskSheet.ToolLine? { BoardDiskSheet(inputs: inputs(), level: level, apps: apps).toolLine }
+        try check(line(.group(.documents))?.tools == [.largeFiles, .duplicates, .projects], "Documents: \(String(describing: line(.group(.documents))))")
+        try check(line(.group(.developer))?.tools == [.smartClean], "Developer leads to Smart Clean")
+        try check(line(.group(.macOs)) == BoardDiskSheet.ToolLine(title: "macOS needs this space. There is nothing to clean here."), "macOS has no tool")
+        for level: BoardDiskSheet.Level in [.disk, .notMeasured, .group(.iCloudDrive), .group(.otherUsers), .group(.systemData)] {
+            try check(line(level) == nil, "no line at \(level)")
+        }
+        try check(line(.group(.applications)) == BoardDiskSheet.ToolLine(title: "Remove apps you don’t use", tools: [.applications]),
+                  "no invented count before the names are in")
+        var one = inputs()
+        one.installed = BoardDiskSheet.Installed([app("/Applications/Cursor.app")])
+        try check(BoardDiskSheet(inputs: one, level: .group(.applications), apps: apps).toolLine?.detail == "1 app on this Mac", "the count, once known")
+    }
+
+    private static func app(_ path: String, blocked: String? = nil) -> FfiInstalledApp {
+        FfiInstalledApp(appId: path, name: path, bundleId: nil, path: path, sizeBytes: 0, lastUsedDays: nil, blockedReason: blocked)
+    }
+
+    /// D300: only an app bundle in Applications has `Uninstall…`; a listed app TinySift will not uninstall says why, one that is not listed
+    /// has none.
+    private static func anAppRowOffersItsUninstall() throws {
+        let bundles = ["Cursor", "Safari", "Ghost"].enumerated().map { index, name in
+            FfiDiskItem(name: name, path: "/Applications/\(name).app", bytes: UInt64(9 - index) * 1_000_000_000, kind: .app)
+        }
+        let folder = FfiDiskItem(name: "/Applications/Utilities", path: "/Applications/Utilities", bytes: 1_000_000_000, kind: .folder)
+        let container = FfiDiskItem(name: "com.example.Cursor", path: "/Users/alice/Library/Containers/com.example.Cursor", bytes: 1_000_000_000,
+                                    kind: .container)
+        let report = FfiDiskBreakdown(
+            containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000,
+            measuredBytes: 300_000_000_000, notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+            groups: [FfiDiskGroupReport(group: .applications, bytes: 28_000_000_000, items: bundles + [folder], smallerCount: 3, smallerBytes: 1_000_000_000),
+                     FfiDiskGroupReport(group: .systemData, bytes: 1_000_000_000, items: [container], smallerCount: 0, smallerBytes: 0)],
+            refused: [])
+        var read = inputs(report: report)
+        func rows(_ group: FfiDiskGroup) throws -> [BoardDiskSheet.Row] {
+            let resolves = LookDiskApps { _ in "/Applications/Cursor.app" }
+            guard case .rows(let rows) = BoardDiskSheet(inputs: read, level: .group(group), apps: resolves).body else { throw CheckFailure(message: "rows expected") }
+            return rows
+        }
+        let unread = try rows(.applications)
+        try check(unread.map { $0.uninstall?.ask.name } == ["Cursor", "Safari", "Ghost", nil, nil],
+                  "before the names are in, every bundle and no folder or smaller apps")
+        let containers = try rows(.systemData)
+        try check(containers.allSatisfy { $0.uninstall == nil }, "an app's container is not the app")
+        read.installed = BoardDiskSheet.Installed([app("/Applications/Cursor.app"),
+                                                   app("/Applications/Safari.app", blocked: "system app (com.apple.Safari) — refuse")])
+        let listed = try rows(.applications)
+        try check(listed[0].uninstall == BoardDiskSheet.Uninstall(ask: BoardUninstallAsk(path: "/Applications/Cursor.app", name: "Cursor"), held: nil),
+                  "a listed app: \(String(describing: listed[0].uninstall))")
+        read.measuring = true
+        let kept = try rows(.applications)
+        try check(kept.count == listed.count && kept.allSatisfy { $0.uninstall == nil }, "a list kept while the disk is measured again is only to look at (D291)")
+        read.measuring = false
+        try check(listed[1].uninstall?.held == "Part of macOS, can’t be removed.", "a system app says why")
+        try check(listed[2].uninstall == nil, "an app the Applications sheet does not list")
+    }
+
+    /// D300, D154: a tool takes the disk sheet's place, which waits for Back; an uninstall ask goes when the Applications sheet does.
+    private static func aToolOpensInPlaceAndBackReturns() async throws {
+        let suite = "tinysift-board-disk-\(UUID().uuidString)"
+        let markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            try? FileManager.default.removeItem(at: markers)
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
+        let engine = FakeUninstallEngine(marker: InFlightMarker(directory: markers))
+        let state = AppState(storageEngine: FakeDiskEngine(), uninstallEngine: engine, markerDirectory: markers, cleanDefaults: UserDefaults(suiteName: suite)!)
+        let kinds: [BoardDiskSheet.Tool: BoardSheet.Kind] = [.applications: .applications, .largeFiles: .largeFiles, .duplicates: .duplicates,
+                                                             .projects: .projects, .smartClean: .review]
+        for tool in BoardDiskSheet.Tool.allCases {
+            state.openDiskSheet()
+            state.boardAfterDisk = BoardAfterDisk(run: UUID(), sheet: .result)
+            state.boardOpenTool(tool)
+            try check(state.boardSheet?.kind == kinds[tool] && state.boardTrail == [.disk] && state.boardUninstallAsk == nil, "\(tool) in the disk sheet's place")
+            try check(state.boardAfterDisk == nil, "a result that waited behind the disk sheet does not open later over something else")
+            state.boardBack()
+            try check(state.boardSheet == .disk && state.boardTrail.isEmpty, "Back from \(tool)")
+        }
+        let ask = BoardUninstallAsk(path: "/Applications/Cursor.app", name: "Cursor")
+        state.boardUninstall(ask)
+        try check(state.boardSheet == .applications && state.boardTrail == [.disk] && state.boardUninstallAsk == ask, "Uninstall… carries the app")
+        state.boardBack()
+        try check(state.boardUninstallAsk == nil, "Back before the names are in drops the ask")
+
+        await state.uninstall.list()?.value
+        guard let discord = state.uninstall.apps.first else { throw CheckFailure(message: "no app") }
+        await state.uninstall.openReview(discord)?.value
+        guard state.uninstall.requestMove() != nil, let id = state.uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        await state.uninstall.finishConfirmation(true, previewId: id)?.value
+        try check(state.uninstall.phase == .finished, "a fake run ended with no sheet to show it")
+        state.openDiskSheet()
+        state.boardUninstall(ask)
+        try check(state.boardSheet == .applications && state.boardUninstallAsk == nil, "its result is shown first, so no ask is kept")
+    }
+
     /// While measuring the walk's count shows, the button is Stop, and the sheet stays at the disk.
     private static func measuringShowsTheWalkAndKeepsNoLevel() throws {
-        var measuring = inputs()
+        var measuring = inputs(report: nil)
         measuring.measuring = true
         measuring.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
         let sheet = BoardDiskSheet(inputs: measuring, level: .group(.developer), apps: apps)
         try check(sheet.measure == .stop && sheet.level == .disk, "Stop, at the disk")
-        try check(sheet.status == "Measuring · \(LookDiskRows.walked(measuring.progress!))", "the walk's count: \(sheet.status)")
-        try check(sheet.body == .measuring(sheet.status, share: 1_300_000.0 / 9_500_000.0),
+        try check(sheet.status == "Not measured yet", "the count is not said twice: \(sheet.status)")
+        try check(sheet.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: 1_300_000.0 / 9_500_000.0),
                   "the list waits for the walk, its words and the share walked (D153): \(sheet.body)")
         measuring.progress = FfiProgress(operation: "disk", completed: 1_284_551, total: nil, message: "", foundBytes: nil, category: nil,
                                          currentCategory: nil)
         let counting = BoardDiskSheet(inputs: measuring, apps: apps)
         try check(counting.body == .measuring("Measuring · \(LookDiskRows.walked(measuring.progress!))", share: nil),
                   "before the volume's count is known there is no share, so no bar: \(counting.body)")
+    }
+
+    /// D291: Measure Again keeps the last measurement on the sheet, dated, with the walk's line and bar over it.
+    private static func measuringAgainKeepsTheMeasurement() throws {
+        var again = inputs()
+        let settled = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
+        again.measuring = true
+        again.progress = FfiProgress(operation: "disk", completed: 1_300_000, total: 9_500_000, message: "", foundBytes: nil, category: nil, currentCategory: nil)
+        let sheet = BoardDiskSheet(inputs: again, level: .group(.developer), apps: apps)
+        try check(sheet.level == .group(.developer) && sheet.free == settled.free && sheet.status == "Measured 2 days ago",
+                  "the level, its rows, the figures and the age stay: \(sheet.status)")
+        try check(sheet.measure == .stop && sheet.rescan == BoardRescan(words: "Measuring again · \(LookDiskRows.walked(again.progress!))", share: 1_300_000.0 / 9_500_000.0),
+                  "Stop, and the walk over the list: \(String(describing: sheet.rescan))")
+        guard case .rows(let before) = settled.body, case .rows(let during) = sheet.body else { throw CheckFailure(message: "both list rows") }
+        try check(before.map(\.name) == during.map(\.name) && before.map(\.size) == during.map(\.size) && during.allSatisfy { $0.opens == nil },
+                  "the same rows, but no folder opens while core measures")
+        var first = inputs(report: nil)
+        first.measuring = true
+        try check(BoardDiskSheet(inputs: first, apps: apps).rescan == nil, "a first measurement has nothing to keep")
     }
 
     /// D159: opened after a clean whose report stands, the sheet measures nothing; a measurement from before that clean says so in place of

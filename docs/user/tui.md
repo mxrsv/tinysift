@@ -115,7 +115,7 @@ What is listed, what is removed and what is refused are in
 - The list is read when the tab first opens, with nothing ticked, least recently used first.
   `s` steps through last used, size and name; apps that tie are in name order. An app macOS
   has no last-use date for reads `unknown`.
-- Apple apps and Homebrew casks are listed greyed with the reason and cannot be ticked. There is
+- Apps that are part of macOS and Homebrew casks are listed greyed with the reason and cannot be ticked. There is
   no `--force` here: remove a cask with `brew uninstall --cask` or `sift uninstall --force`.
 - The highlighted app's leftovers are read as the cursor reaches it; the figure at the bottom is
   what Move to Trash or Hard delete removes for the ticked apps.

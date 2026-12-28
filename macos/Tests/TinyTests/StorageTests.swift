@@ -22,13 +22,15 @@ import TinyEngine
         try await capacityWatchRefreshesAndStops()
         try await everyWriteReadsTheDiskForTheMenuBarToo()
         try await theMenuBarKeepsTheNewestDiskReading()
+        try await theRecordersDiskReadingReachesTheWindow()
+        try await aFlightHoldsTheDiskFigure()
         try diskFiguresNeverInventZero()
         try heroFiguresSplitTheDisk()
         try await volumeComparisonRequiresNativeEvidence()
         try dialKeepsFinishOrder()
         try dialTicksAndNames()
         try await dialBelongsToOneScan()
-        print("PASS: 23 storage checks (no scan on init, loaded report, late completion, cancel, engine cancel, errors/busy, drill-down, kept folders open at once, opening keeps the list, unavailable capacity, capacity independence, root and crumbs, ancestor rescan, scan again, scans wait for the other screen, capacity watch, a write's end reads the disk for the window and the menu bar, the menu bar keeps the newest disk reading, disk figures, hero figures and copy, dial finish order, dial ticks and names, dial per scan and failed stop point)")
+        print("PASS: 25 storage checks (no scan on init, loaded report, late completion, cancel, engine cancel, errors/busy, drill-down, kept folders open at once, opening keeps the list, unavailable capacity, capacity independence, root and crumbs, ancestor rescan, scan again, scans wait for the other screen, capacity watch, a write's end reads the disk for the window and the menu bar, the menu bar keeps the newest disk reading, the recorder's disk reading reaches the window, a flight holds the disk figure, disk figures, hero figures and copy, dial finish order, dial ticks and names, dial per scan and failed stop point)")
     }
 
     private static func noScanOnInit() async throws {
@@ -363,6 +365,51 @@ import TinyEngine
         try check(later == 2, "a write that already ended reads nothing")
     }
 
+    /// The window's own watch stands still while the window is covered; the menu bar's record goes on, and the Disk tile shows its reading
+    /// instead of the last one from before.
+    private static func theRecordersDiskReadingReachesTheWindow() async throws {
+        @Sendable func disk(free: UInt64) -> FfiDiskCapacity { FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: free) }
+        let engine = FakeStorageEngine()
+        await engine.use(capacity: disk(free: 600))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let state = AppState(storageEngine: engine, markerDirectory: directory)
+        await state.storage.refreshCapacity().value
+        state.machine = MachineRecorder(engine: StillMachine(capacity: disk(free: 100)), battery: { .absent }, regions: [])
+        await state.machine?.sampleOnce()
+        try check(state.storage.diskCapacity?.availableBytes == 100, "the tile follows a disk that fills with the window covered")
+        let reads = await engine.capacityReads
+        try check(reads == 1, "with no read of the window's own")
+        state.machine = MachineRecorder(engine: StillMachine(), battery: { .absent }, regions: [])
+        await state.machine?.sampleOnce()
+        try check(state.storage.diskCapacity?.availableBytes == 100, "a failed read of the recorder's keeps the last figure")
+        try check(StorageState.capacityInterval <= .seconds(10), "on screen the figure is seconds old, not a minute")
+    }
+
+    /// The Disk figure changes as a clean's dots land on its tile (D277), so nothing else moves it while they fly.
+    private static func aFlightHoldsTheDiskFigure() async throws {
+        @Sendable func disk(free: UInt64) -> FfiDiskCapacity { FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 1_000, availableBytes: free) }
+        let engine = FakeStorageEngine()
+        await engine.use(capacity: disk(free: 100))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let state = AppState(storageEngine: engine, markerDirectory: directory)
+        await state.storage.refreshCapacity().value
+        await engine.use(capacity: disk(free: 300))
+        state.boardFlight = BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: BoardFlight.least), at: Date())
+        try check(state.boardFlight != nil, "the dots fly")
+        let watch = Task { await state.storage.watchCapacity(every: .milliseconds(5)) }
+        state.storage.adopt(capacity: disk(free: 300))
+        try await Task.sleep(for: .milliseconds(50))
+        let held = await engine.capacityReads
+        try check(held == 1 && state.storage.diskCapacity?.availableBytes == 100, "neither the watch nor the recorder moves the figure")
+        state.boardFlight = nil
+        for _ in 0..<400 where state.storage.diskCapacity?.availableBytes != 300 { try await Task.sleep(for: .milliseconds(5)) }
+        try check(state.storage.diskCapacity?.availableBytes == 300, "and the watch goes on once they landed")
+        watch.cancel()
+        await watch.value
+    }
+
     private static func capacityWatchRefreshesAndStops() async throws {
         let engine = FakeStorageEngine()
         await engine.use(capacity: FfiDiskCapacity(name: "Data", mountPoint: "/", totalBytes: 10, availableBytes: 4))
@@ -555,6 +602,27 @@ actor FakeStorageEngine: StorageEngine {
         if holding.contains(root) { await withCheckedContinuation { held[root] = $0 } }
         if let error = failures[root] { throw error }
         return reports[root] ?? StorageTests.report(root, children: [])
+    }
+
+    private var trash = FfiTrashReading.unreadable
+    private(set) var trashReads = 0
+    private var trashHolds = false
+    private var trashHeld: CheckedContinuation<Void, Never>?
+    var holdsTrash: Bool { trashHeld != nil }
+    func use(trash: FfiTrashReading) { self.trash = trash }
+    /// The next reading waits for `releaseTrash`, with what the Trash held when it began.
+    func holdTrash() { trashHolds = true }
+    func releaseTrash() {
+        trashHolds = false
+        trashHeld?.resume()
+        trashHeld = nil
+    }
+
+    func trashReading() async -> FfiTrashReading {
+        trashReads += 1
+        let seen = trash
+        if trashHolds { await withCheckedContinuation { trashHeld = $0 } }
+        return seen
     }
 
     private(set) var capacityReads = 0

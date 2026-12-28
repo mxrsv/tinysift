@@ -137,22 +137,26 @@ extension CleanState {
     /// The ticks went from `old` to `new` by the person's hand: remembers what they cleared, by path, until they tick it again.
     func notePersonTicks(from old: Set<String>, to new: Set<String>) {
         let changed = old.symmetricDifference(new)
-        guard HeldCachesSwitch.isOn, !changed.isEmpty else { return }
+        guard !changed.isEmpty else { return }
         for candidate in categories.lazy.flatMap(\.candidates) where changed.contains(candidate.id) {
             if new.contains(candidate.id) { personCleared.remove(candidate.path) } else { personCleared.insert(candidate.path) }
         }
     }
 
-    /// What an app held at the last scan (a folder, or a whole category in `skipped`) and the person had unticked before: listed again, it
-    /// stays unticked. Every other category without a result starts as in a first scan.
-    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, skipped: Set<String>) -> Set<String> {
+    /// What the person had unticked before it left the results (its app held it, a tool was in use, a scan failed): listed again, it stays
+    /// unticked, whether its folder was held (`released`) or its category had no item left to carry a tick. A category in `stale` starts as
+    /// in a first scan (CA1), and one with items follows its own carried ticks.
+    func clearedBeforeHeld(in found: [FfiCleanCategory], released: Set<String>, carried: Set<String>, stale: Set<String>) -> Set<String> {
         guard !personCleared.isEmpty else { return [] }
-        return personCleared.intersection(released.union(found.filter { skipped.contains($0.id) }.flatMap(\.candidates).map(\.path)))
+        let again = found.filter { !carried.contains($0.id) && !stale.contains($0.id) }.flatMap(\.candidates).map(\.path)
+        return personCleared.intersection(released.union(again))
     }
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
-    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), or newly idle by a manifest's age alone. A scan's tick and a person's are one set, so the tick is not
-    /// carried either way: it was made on an item that is no longer there (Fable review 2026-11-10, SC1).
+    /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), a cache whose app is
+    /// gone since, newly idle by a manifest's age alone, or no longer idle (`isIdleUnticked`). A
+    /// scan's tick and a person's are one set, so the tick is not carried either way: it was made on an item that is no longer there (Fable
+    /// review 2026-11-10, SC1).
     static func needsMoreCare(_ new: FfiCleanCandidate, than old: FfiCleanCandidate) -> Bool {
         let rank = { (risk: FfiRisk) -> Int in
             switch risk {
@@ -161,13 +165,15 @@ extension CleanState {
             case .destructive: 2
             }
         }
+        let inUseAgain = new.risk != .safe && isIdleUnticked(old) && !isIdleUnticked(new)
         return rank(new.risk) > rank(old.risk) || (isSensitive(new) && !isSensitive(old)) || (isIdleUnproven(new) && !isIdleUnproven(old))
             || (isHeldByProcess(new) && !isHeldByProcess(old)) || careMarks(new).contains { !careMarks(old).contains($0) }
+            || (isUnclaimed(new) && !isUnclaimed(old)) || inUseAgain
     }
 
     /// CS1 and the consent rules together. A category without an earlier result starts with the existing preselection
     /// (consent, kept paths, private-looking items, administrator, ancestors of unticked Review items) narrowed to
-    /// `CleanCatalog.startsSelected` (SL6: CS1's kinds plus every project's build output, owner 2026-12-02); a rescanned category keeps the ticks it had, as far as its items still exist,
+    /// `CleanCatalog.startsSelected` (SL6: CS1's kinds plus build output nobody works on); a rescanned category keeps the ticks it had, as far as its items still exist,
     /// may be ticked and need no more care than before. Emptying the Trash is never carried over by a scan of the Trash itself: it is irreversible, and its contents may have changed.
     /// `scanned` are the categories this scan replaced: only their Trash and report-only ticks are dropped, since another category's
     /// stay as the user left them (an earlier tick on the Trash survives a scan of Leftovers).
@@ -181,7 +187,7 @@ extension CleanState {
     {
         let ahead = Set(found.categories.filter { CleanCatalog.startsSelected.contains($0.id) }.flatMap { category -> [String] in
             let startsAgain = carried[category.id] == nil
-                || (buildOutputStartsAgain && scanned.contains(category.id) && SmartCleanBuildOutputSwitch.covers(category.id))
+                || (buildOutputStartsAgain && scanned.contains(category.id) && SmartCleanBuildOutput.covers(category.id))
             return category.candidates.filter { (startsAgain || released.contains($0.path)) && !cleared.contains($0.path) }.map(\.id)
         })
         var kept = Set<String>()

@@ -72,6 +72,8 @@ extension AppState {
                 return .found(Self.total(bytes: totals.pickedBytes.saturatingAdd(totals.staysBytes), mark: .exact))
             }
         case .browsers:
+            // A scan that failed over an earlier list leaves that list and its total (D291).
+            if browsers.showsEarlierList { return .found(browsers.foundTotal) }
             // Only this page's own scan hides the figure (status-display SR1); Smart Clean's scans are never this page's (IS1).
             if browsers.ownScanRunning { return .scanning }
             switch browsers.phase {
@@ -90,7 +92,7 @@ extension AppState {
     private static func total(bytes: UInt64, mark: CleanSizeMark) -> FoundTotal? { bytes > 0 ? FoundTotal(bytes: bytes, mark: mark) : nil }
 
     /// The sidebar's figure for a page with a scan of its own: this session's finished scan, else the last one kept for 7 days. A scan
-    /// that runs, failed or was stopped leaves the row blank, never a partial figure.
+    /// that runs, failed or was stopped leaves the row blank, never a partial figure; a list a stopped scan gave back shows its total again.
     func foundFigure(of screen: Screen) -> String? {
         switch pageFound(screen) {
         case .found(let total):
@@ -100,6 +102,18 @@ extension AppState {
         case .notScanned:
             guard let kept = foundTotals[screen.rawValue], kept.bytes > 0, kept.standing(at: folderClock()) != .stale else { return nil }
             return SmartCleanBand.sidebarFigure(bytes: kept.bytes, mark: kept.mark)
+        }
+    }
+
+    /// When the list a page shows was scanned, for the pages whose list comes back after a stopped scan: its total keeps that date, so a
+    /// stopped scan never reads as a finished one.
+    private func foundScannedAt(_ screen: Screen) -> Date? {
+        switch screen {
+        case .largeFiles: largeFiles.scannedAt
+        case .duplicates: duplicates.scannedAt
+        case .projects: projects.scannedAt
+        case .browsers: browsers.scannedAt
+        default: nil
         }
     }
 
@@ -114,22 +128,40 @@ extension AppState {
             case .scanning:
                 foundRescanned.insert(key)
             case .lost, .stopped:
-                next[key] = nil
                 foundSeen.remove(key)
+                // A scan that failed or was stopped changed nothing on disk: with a list to open onto, the last one keeps its figure.
+                if keptLists[key] == nil { next[key] = nil }
             case .notScanned:
+                // Duplicates, Projects and Browsers come back here from a first scan that was stopped, which `foundRescanned` still holds.
+                if keptLists[key] != nil, foundRescanned.contains(key) {
+                    foundSeen.remove(key)
+                    continue
+                }
                 // A page that had results and has none now was discarded; one never scanned this session keeps what was kept.
                 if foundSeen.remove(key) != nil { next[key] = nil }
             case .found(let found):
+                // Reset deleted this scan's list and figure: only a scan that finished since keeps one again, not one that was stopped.
+                if let forgotten = foundForgotten[key], forgotten == keptScanDate(screen) {
+                    foundRescanned.remove(key)
+                    continue
+                }
                 foundSeen.insert(key)
                 // A scan that found nothing is kept too, at zero, so its tile says `Nothing to clean` after a relaunch, never that it was
                 // not scanned (widget-board D251); the sidebar and the sheets read only a kept total above zero.
                 let total = found ?? FoundTotal(bytes: 0, mark: .exact)
                 let same = next[key].map { $0.bytes == total.bytes && $0.mark == total.mark } ?? false
-                if same, !foundRescanned.contains(key) { continue }
+                let scannedAt = foundScannedAt(screen) ?? keptScanDate(screen)
+                if same, !foundRescanned.contains(key), scannedAt == nil || next[key]?.finishedAt == scannedAt {
+                    // Another copy to keep in Duplicates changes a row's words and path, not the total.
+                    if keptLists[key] == nil || screen == .duplicates { keepList(screen, figure: next[key]) }
+                    continue
+                }
                 foundRescanned.remove(key)
-                next[key] = CleanLastScan(bytes: total.bytes, isLowerBound: total.mark == .atLeast, finishedAt: now,
+                next[key] = CleanLastScan(bytes: total.bytes, isLowerBound: total.mark == .atLeast, finishedAt: scannedAt ?? now,
                                           isUpperBound: total.mark == .upTo ? true : nil)
+                keepList(screen, figure: next[key])
             }
+            if next[key] == nil, keptLists[key] != nil { dropKeptList(screen) }
         }
         guard next != foundTotals else { return }
         foundTotals = next

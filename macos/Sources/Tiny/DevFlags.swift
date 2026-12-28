@@ -12,30 +12,22 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
-    /// The figure, the one warning row and the names grid on the board's Smart Clean sheet (`SmartCleanSummarySwitch`).
-    case smartCleanSummary = "TinyDevSmartCleanSummary"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
     case leftovers = "TinyDevLeftovers"
-    /// Smart Clean's scan, its question and its progress in its sheet (`ScanInSheetSwitch`).
-    case scanInSheet = "TinyDevScanInSheet"
-    /// The onboarding cards (`GuidedCleanSwitch`).
-    case guidedClean = "TinyDevGuidedClean"
     /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
     case largeFilesWider = "TinyDevLargeFilesWider"
-    /// What an open app holds back, in its group on the board's Smart Clean sheet (`HeldCachesSwitch`).
-    case heldCaches = "TinyDevHeldCaches"
     /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
     case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
     /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
     case toolLeftovers = "TinyDevToolLeftovers"
-    /// Chrome's on-device AI model on the board's Browsers sheet (`BrowserAIModelSwitch`).
-    case browserAIModel = "TinyDevBrowserAIModel"
-    /// Build output in the whole home's Smart Clean (`SmartCleanBuildOutputSwitch`).
-    case smartCleanBuildOutput = "TinyDevSmartCleanBuildOutput"
-    /// The board's Smart Clean tile in blue while there is something to clean, and what a Clean freed (`CleanHighlightSwitch`).
-    case cleanHighlight = "TinyDevCleanHighlight"
+    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
+    case smartCleanScanList = "TinyDevSmartCleanScanList"
+    /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
+    case foundFill = "TinyDevFoundFill"
+    /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
+    case boardTabs = "TinyDevBoardTabs"
 
     var id: String { rawValue }
 
@@ -45,18 +37,14 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .menuBarToasts: "Menu Bar Toasts"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
-        case .smartCleanSummary: "Smart Clean Summary"
         case .namedLeftovers: "Leftovers by Name"
         case .leftovers: "Leftovers of Removed Apps"
-        case .scanInSheet: "Scan in the Sheet"
-        case .guidedClean: "Onboarding Cards"
         case .largeFilesWider: "Wider Large Files Scan"
-        case .heldCaches: "Caches Held by Open Apps"
         case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
         case .toolLeftovers: "pnpm Stores and Headless Chrome"
-        case .browserAIModel: "Browser AI Model"
-        case .smartCleanBuildOutput: "Build Output in Smart Clean"
-        case .cleanHighlight: "Smart Clean Highlight"
+        case .smartCleanScanList: "Smart Clean Scan List"
+        case .foundFill: "Tile Blue by Size Found"
+        case .boardTabs: "Clean, Apps and Monitor Tabs"
         }
     }
 }

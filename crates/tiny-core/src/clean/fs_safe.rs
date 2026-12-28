@@ -248,6 +248,11 @@ impl PathFingerprint {
 }
 
 impl PathFingerprint {
+    /// A regular file, whose length and mtime this fingerprint also holds.
+    pub fn is_file(&self) -> bool {
+        self.kind == FileKind::File
+    }
+
     /// The device and inode, which a removal pins its root to.
     pub fn identity(&self) -> FileIdentity {
         FileIdentity {
@@ -498,10 +503,9 @@ fn visit_files(
 
 /// Gives `file` `root` itself or every regular file under it on `root`'s
 /// device. A folder on another device (a volume mounted inside `root`) is not
-/// entered, as the app's and uninstall's deletion
-/// (`remove_recursive_one_device`) never enters one, so no size counts bytes
+/// entered, as no deletion (`remove_recursive_one_device`,
+/// `remove_recursive_one_device_each`) enters one, so no size counts bytes
 /// they leave; a mount point shows the mounted volume's device to `lstat`.
-/// The CLI's `--hard` (`remove_recursive_safe`) does not stop there yet.
 ///
 /// Folders are read by the calling thread and, once enough of them wait, by
 /// free [`Helper`] threads. Each thread's files go to an accumulator of its
@@ -749,8 +753,8 @@ pub fn remove_recursive_one_device(root: &Path) -> std::io::Result<()> {
 
 /// `remove_recursive_one_device`, best effort: an entry that fails stays
 /// (every guard still applies to it) and the rest of `root` is removed.
-/// Clean's permanent deletion only; uninstall and the CLI stop at the first
-/// failure.
+/// Clean's permanent deletion only, in the app and `sift clean`; uninstall
+/// stops at the first failure.
 /// `identity`, when given, must still be the file at `root`, checked on the
 /// descriptor the removal starts from, so a root replaced after the last
 /// check is refused whole.

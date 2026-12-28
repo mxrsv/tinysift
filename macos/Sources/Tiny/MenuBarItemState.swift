@@ -20,7 +20,7 @@ struct MenuBarItemState: Hashable, Sendable {
     var usesLogo: Bool { style == .logo }
 
     /// The startup disk almost full in `Numbers` with Free disk not shown: a drive icon with the warning dot comes first, the only
-    /// time the item grows (owner, 2026-12-15, spec M27: a dot on another reading's icon read as that reading's warning). While Free
+    /// warning that widens the item (owner, 2026-12-15, spec M27: a dot on another reading's icon read as that reading's warning). While Free
     /// disk is shown it says it itself by its colour and its own dot (SE-54).
     /// With the toasts' switch on the drive icon is gone: the disk's toast says it, and the item never draws more than the two
     /// readings chosen (menubar-board M28; the cut-over deletes the icon).

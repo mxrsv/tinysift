@@ -10,7 +10,7 @@ import TinyEngine
 //                                           report only; nil for a group the panel does not know
 //   .shown(expanded:) / .more / .lessTitle  the ten largest, then `Show N more · <size>`, which lists the rest with `Show fewer` (D81)
 //   .notes(expanded:)                       why a shown item has no tick, and the paths core never offers, once each
-//   .parts                                  Project Output's two lines, `Merged or idle` and `Not in git`, each one tick; its folders
+//   .parts                                  Project Output's lines (`Merged or idle`, `Not in git`, `Hard to get back`), each one tick; its folders
 //                                           wait behind `Show N folders`
 //   BoardReviewItems.toggle(_:in:)          one item's tick, as the panel's, or one part's
 
@@ -64,7 +64,9 @@ import TinyEngine
     let items: [Item]
     /// More than one category in the group: each line names its tool first, as the panel's modal does (RM7).
     let showsTool: Bool
-    /// Empty for every group but Project Output, and for it while `SmartCleanBuildOutputSwitch` is off.
+    /// What follows from cleaning the group, for one that needs a decision (`CleanCopy.afterCleaning`); nil otherwise.
+    let after: String?
+    /// Empty for every group but Project Output.
     let parts: [Part]
     /// The Trash's five largest and the rest in one line: it empties whole, so no tick (RP10).
     var trash: CleanReviewPanelModel.TrashContents? { panel.trash }
@@ -92,6 +94,16 @@ import TinyEngine
         self.panel = panel
         items = tickable + rest
         showsTool = panel.sections.count > 1
+        after = clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
+            let ids = Set(entry.card.categoryIDs)
+            // Recent Projects and Project Output share their categories: each line follows its own items.
+            let own = clean.categories.filter { ids.contains($0.id) }.map { category in
+                var left = CleanState.withoutGone(category, gone: clean.goneIDs)
+                left.candidates = entry.part.items(of: left)
+                return left
+            }
+            return CleanCopy.afterCleaning(entry.card, categories: own, noBuild: clean.cachedHeadroomBasis.noBuildRestores(in: ids, part: entry.part))
+        }
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
     }
 
@@ -135,13 +147,16 @@ import TinyEngine
         }
     }
 
-    /// Project Output by whether a scan ticks it: what nobody works on, then what no git tells about.
+    /// Project Output by whether a scan ticks it: what nobody works on, then what no git tells about, then what no build gives back as it was,
+    /// wherever it is.
     private static func parts(of panel: CleanReviewPanelModel, candidates: [String: FfiCleanCandidate], in clean: CleanState) -> [Part] {
-        guard panel.cardID == CleanCatalog.projectOutputID, SmartCleanBuildOutputSwitch.isOn else { return [] }
-        let outsideGit = panel.members.filter { candidates[$0].map(CleanState.isIdleUnproven) == true }
-        let split = [(id: "part-idle", title: SmartCleanBuildOutputCopy.mergedOrIdle, members: panel.members.subtracting(outsideGit)),
-                     (id: "part-not-in-git", title: SmartCleanBuildOutputCopy.notInGit, members: outsideGit)]
-        // Both from one pass over what the group's tick takes, so their figures add up to the group's.
+        guard panel.cardID == CleanCatalog.projectOutputID else { return [] }
+        let hard = panel.members.filter { candidates[$0].map(CleanState.comesBackChanged) == true }
+        let outsideGit = panel.members.filter { candidates[$0].map(CleanState.isIdleUnproven) == true }.subtracting(hard)
+        let split = [(id: "part-idle", title: SmartCleanBuildOutputCopy.mergedOrIdle, members: panel.members.subtracting(outsideGit).subtracting(hard)),
+                     (id: "part-not-in-git", title: SmartCleanBuildOutputCopy.notInGit, members: outsideGit),
+                     (id: "part-hard-to-get-back", title: SmartCleanBuildOutputCopy.hardToGetBack, members: hard)]
+        // All from one pass over what the group's figure counts, so their figures add up to the group's.
         let amounts = clean.cachedHeadroomBasis.selection(panel.tickAll, in: clean.smartScanSet,
                                                           groups: Dictionary(uniqueKeysWithValues: split.map { ($0.id, $0.members) })).byGroup
         return split.compactMap { part in
@@ -152,7 +167,7 @@ import TinyEngine
         }
     }
 
-    /// How many items an open group lists before `more` is pressed: ten, or none under Project Output's two lines.
+    /// How many items an open group lists before `more` is pressed: ten, or none under Project Output's lines.
     private var listed: Int { parts.isEmpty ? Self.limit : 0 }
     /// What `more` reads once the whole list shows.
     var less: String { parts.isEmpty ? Self.lessTitle : SmartCleanBuildOutputCopy.hideFolders }
@@ -173,7 +188,7 @@ import TinyEngine
     var more: String? {
         let rest = items.dropFirst(listed)
         guard !rest.isEmpty else { return nil }
-        // The two lines above it say the sizes.
+        // The lines above it say the sizes.
         guard parts.isEmpty else { return SmartCleanBuildOutputCopy.showFolders(rest.count) }
         let bytes = rest.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let mark: CleanSizeMark = rest.contains(where: \.upperBound) ? .upTo : .exact

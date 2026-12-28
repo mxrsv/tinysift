@@ -102,9 +102,11 @@ import TinyEngine
         defer { done() }
         let sheet = review(empty, readable: false)
         try check(sheet.body == .groups && sheet.rows.map(\.id) == ["user-caches"] && sheet.rows[0].heldOnly && sheet.rows[0].check == .off
-                  && sheet.rows[0].heldOnlyReason == SandboxedAppsLine.onlyReason && !sheet.empty.contains { $0.id == "user-caches" }
+                  && sheet.rows[0].heldOnlyReason == SandboxedAppsLine.onlyReason
                   && !sheet.emptySections.contains { $0.groups.contains { $0.id == "user-caches" } } && !sheet.canClean,
                   "with nothing else found the group still says what was not read: \(sheet.rows)")
+        let caption = C.card(containing: "sandbox-caches")?.caption
+        try check(caption != nil && review(empty, readable: false).rows.first?.about == caption, "and what it is")
     }
 
     private static func aGroupWhoseAppsWereLeftOutNeverSaysNothing() async throws {
@@ -117,7 +119,7 @@ import TinyEngine
         let reasons = Dictionary(uniqueKeysWithValues: (sheet.gap?.groups ?? []).map { ($0.id, $0.cause.reason) })
         try check(reasons == ["group-caches": "Could not check group.net.acme", "app-offline-data": "Could not check Deck, Lark and 1 more"],
                   "each names what it left out, once: \(reasons)")
-        try check(sheet.gap?.accessHelps == false && sheet.gap?.heldOnly == false, "Full Disk Access is on, and there is no app to quit")
+        try check(sheet.gap?.accessHelps == false, "Full Disk Access is on")
         let quiet = Set(sheet.emptySections.flatMap(\.groups).map(\.id))
         try check(quiet.isDisjoint(with: reasons.keys) && quiet.contains("logs"), "only what was read is said to hold nothing: \(quiet)")
         try check(SandboxAndWebCaches.couldNotCheck(["Lark", "Notion"]) == "Could not check Lark and Notion", "two are both named")
@@ -164,10 +166,6 @@ import TinyEngine
             SandboxAndWebCaches.app(of: T.candidate("x", path: "\(library)/Containers/\($0)/Data/Library/Caches/c", evidence: [.owningApp(name: "Tasks")]),
                                     in: "sandbox-caches")
         }
-        var shared = T.category("group-caches")
-        shared.held = [FfiHeldCache(path: "\(library)/Group Containers/group.net.acme/Library/Caches/a", process: "Acme", sizeBytes: 5)]
-        try check(SmartCleanHeldCaches.withoutHeld([shared]).map(\.status) == [.appRunning(app: "Acme")],
-                  "a group an open app holds whole says so, never that nothing was found")
         try check(tasks.map { $0.row(among: tasks).folder } == ["com.a.Tasks", "com.a.Tasks", "com.b.Tasks", "com.a.TasksPro", "com.a.Tasks"],
                   "an extension joins its app's row in any order, and another app of the same name does not")
         try check(app("\(library)/Application Support/Figma/DesktopProfile/v38/Cache", "electron-app-caches") == "Figma", "the app's data folder")

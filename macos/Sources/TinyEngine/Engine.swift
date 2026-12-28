@@ -306,6 +306,15 @@ public actor Engine {
         }
     }
 
+    /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash: only items the preview marks `canSkipTrash`.
+    public nonisolated func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                                        progress: any ProgressListener) async throws -> FfiRemovalReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            try session.cleanRemoveForGood(previewId: previewId, forGood: forGood, token: token, progress: progress)
+        }
+    }
+
     /// Read-only size tree of one folder; drill down by scanning a child path. Off this actor
     /// so sampling continues; it takes the session gate, so an overlap gets `busy`. A cancelled
     /// scan throws `cancelled` and returns no partial tree.
@@ -572,10 +581,10 @@ public actor Engine {
     }
 
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
-    /// folders the app keeps under its own name.
-    public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
+    /// folders the app keeps under its own name; `homebrew` lets an app Homebrew installed be reviewed.
+    public nonisolated func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName, homebrew: homebrew) }
     }
 
     /// Moves what the chosen apps of a listing left to the Trash. Core scans again first and spends the listing.
@@ -594,6 +603,13 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) {
             try session.uninstallExecute(previewId: previewId, selectedItemIds: itemIds, token: token, progress: progress)
         }
+    }
+
+    /// Runs Homebrew again for the app the last uninstall moved to the Trash and Homebrew still lists. Takes the gate; the app itself is
+    /// not touched.
+    public nonisolated func uninstallRetryHomebrew() async throws -> FfiHomebrewRemoval {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallRetryHomebrew() }
     }
 
     /// Whether Homebrew is on this Mac, and which `brew.env` settings override how TinySift runs it. Ungated.
@@ -647,6 +663,17 @@ public actor Engine {
     /// Startup-volume capacity, or nil when no trustworthy sample exists (never zero). A quick, ungated read.
     public nonisolated func diskCapacity() async -> FfiDiskCapacity? {
         await Self.onQueue(Self.telemetryQueue) { TinyEngine.diskCapacity() }
+    }
+
+    /// What the home's Trash holds, or why that is not known. Read-only and ungated; it walks the Trash.
+    public nonisolated func trashReading() async -> FfiTrashReading {
+        await Self.onQueue(Self.ioQueue) { TinyEngine.trashReading() }
+    }
+
+    /// What the home's Trash holds that arrived before `date`, or nil when it cannot be read. An ungated, read-only walk of the Trash.
+    public nonisolated func trashOlder(than date: Date) async -> FfiTrashOlder? {
+        let before = Int64(date.timeIntervalSince1970.rounded(.down))
+        return await Self.onQueue(Self.ioQueue) { TinyEngine.trashOlderThan(before: before) }
     }
 
     static func requireCurrent(_ identity: ProcessIdentity, in snapshot: FfiProcessSnapshot) throws {

@@ -217,6 +217,9 @@ pub enum FfiEvidence {
     /// A running process works in the project.
     WorkedIn,
     VenvMarker,
+    /// Nobody works in the project any more: only `HardToRestore` or
+    /// `EditedInside` beside this keeps the folder from Safe.
+    IdleProject,
     /// Nothing brings the folder back quickly or exactly.
     HardToRestore,
     /// Files of a `node_modules` changed after the install that wrote it.
@@ -501,6 +504,10 @@ pub struct FfiPreviewItem {
     /// (a lock marker). Always `permanent`.
     #[uniffi(default = false)]
     pub needs_admin: bool,
+    /// Moves to the Trash, and `clean_remove_for_good` may delete it for
+    /// good instead when the person asks. Never with `permanent`.
+    #[uniffi(default = false)]
+    pub can_skip_trash: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -709,6 +716,7 @@ impl From<Evidence> for FfiEvidence {
             Evidence::MergedBranch => Self::MergedBranch,
             Evidence::WorkedIn => Self::WorkedIn,
             Evidence::VenvMarker => Self::VenvMarker,
+            Evidence::IdleProject => Self::IdleProject,
             Evidence::HardToRestore => Self::HardToRestore,
             Evidence::EditedInside => Self::EditedInside,
             Evidence::JobMayNeedIt => Self::JobMayNeedIt,

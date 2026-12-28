@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, run_tool, CleanProvider};
+use super::{root_as_item, run_tool, CleanProvider};
 use crate::clean::runner::{CommandRunner, RealRunner};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "go-cache";
 const LABEL: &str = "Go build/mod caches";
@@ -77,9 +77,6 @@ impl CleanProvider for GoCache {
             ));
         }
         Ok(items)
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

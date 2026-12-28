@@ -59,7 +59,7 @@ enum SmartCleanFixture {
     }
 
     /// A busy developer's Mac: every card has something, Project Output starts partial (idle projects only), AI & Automation and
-    /// Xcode & Simulators start partial (Puppeteer, DerivedData and simulator caches rebuild themselves).
+    /// Xcode & Simulators start partial (AI models and Xcode archives wait for a tick).
     static let busy: [FfiCleanCategory] = [
         Engine.category("xcode-derived", "DerivedData", "Sample", .safe, .rebuild(command: "Xcode build"), [item("dd-0", "Library/Developer/Xcode/DerivedData", 8_000)]),
         Engine.category("ios-simulators", "Simulator caches", "Sample", .safe, .appRecreates, [item("sim-0", "Library/Developer/CoreSimulator/Caches", 3_100)]),
@@ -139,7 +139,7 @@ enum SmartCleanFixture {
                                      reason: "deploy/ holds a program keypair, which is the program's id; a rebuild makes a new one")]),
         Engine.category("device-updates", "iPhone and iPad updates", "Sample", .review, .redownload, [
             item("du-0", "Library/iTunes/iPhone Software Updates/iPhone17,1_26.1_23B85_Restore.ipsw", 9_800, .review)]),
-        // Offline Site Data, so the results list has 21 rows (scripts/table-scenes.txt) after Docker left Smart Clean (#68).
+        // Offline Site Data, so the results list has 23 rows (scripts/table-scenes.txt) after Docker left Smart Clean (#68).
         Engine.category("browser-offline-data", "Offline site data", "Sample", .review, .trashOnly, [
             item("bod-0", "Library/Application Support/Google/Chrome/Default/Service Worker/CacheStorage", 520, .review)]),
     ] + empty(["quarantine", "macos-installers"])

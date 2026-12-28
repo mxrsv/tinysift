@@ -90,12 +90,19 @@ EXECUTABLES="$(mktemp -d)"
 trap 'rm -rf "$EXECUTABLES"' EXIT
 if [ "$TINY_UNIVERSAL" = 1 ]; then
   # One processor at a time, each copied away before the next: both builds may use the same products folder.
+  # The debug symbols go to macos/.build/symbols/<processor>: a crash report of a release cannot be read without them.
+  SYMBOLS="$ROOT/macos/.build/symbols"
+  rm -rf "$SYMBOLS"
   for ARCH in x86_64 arm64; do
     build_swift --arch "$ARCH"
-    cp "$(build_swift --arch "$ARCH" --show-bin-path)/Tiny" "$EXECUTABLES/$ARCH"
+    PRODUCTS="$(build_swift --arch "$ARCH" --show-bin-path)"
+    cp "$PRODUCTS/Tiny" "$EXECUTABLES/$ARCH"
+    if [ -d "$PRODUCTS/Tiny.dSYM" ]; then mkdir -p "$SYMBOLS/$ARCH"; ditto "$PRODUCTS/Tiny.dSYM" "$SYMBOLS/$ARCH/Tiny.dSYM"; fi
   done
   lipo -create "$EXECUTABLES/arm64" "$EXECUTABLES/x86_64" -output "$EXECUTABLES/Tiny"
-  lipo "$EXECUTABLES/Tiny" -verify_arch arm64 x86_64
+  # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
+  lipo "$EXECUTABLES/Tiny" -verify_arch arm64
+  lipo "$EXECUTABLES/Tiny" -verify_arch x86_64
 else
   build_swift
   cp "$(build_swift --show-bin-path)/Tiny" "$EXECUTABLES/Tiny"

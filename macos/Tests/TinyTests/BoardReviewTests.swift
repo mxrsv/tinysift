@@ -28,7 +28,8 @@ import TinyEngine
         try await aPreviewThatTakesNothingSaysWhy()
         try await theFigureFollowsTheTicks()
         try await everyGroupNotReadIsInOneRow()
-        print("PASS: 19 board Review sheet checks (a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
+        try await everyRowSaysWhatItsGroupIs()
+        print("PASS: 20 board Review sheet checks (every row says what its group is unless an app in use takes the line, a Clean whose preview takes nothing says why and gives the ticks back, the headline follows a preview that left an item out, the button's prune included, ticks and Select all hold still while a Clean's preview loads, a tick after another drop of the preview is not put back, "
               + "the figure, its bar and the count follow the ticks, every group not read in full is in one row and none of them reads as clean, "
               + "Select all ticks every group as its own tick would or clears them all, in three states, "
               + "locked with the rows; a failed preview says why and holds Clean, a failed first scan says why and offers Scan this Mac, folder Smart Clean and Large Files Here from disk keep the tile, start ticks, largest first, no tick on report-only "
@@ -37,6 +38,41 @@ import TinyEngine
     }
 
     private typealias T = CleanTests
+
+    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC7: the catalogue's caption on every live and kept row; an app in use replaces it.
+    private static func everyRowSaysWhatItsGroupIs() async throws {
+        let captions = Dictionary(CleanCatalog.smartCards.map { ($0.card.id, $0.card.caption) }, uniquingKeysWith: { first, _ in first })
+        try check(captions.values.allSatisfy { !$0.isEmpty }, "every catalogue card has a caption")
+        let kept = BoardReview.kept(captions.keys.map { CleanLastScan.Card(id: $0, found: 1_000, ticked: 0) }, age: nil)
+        try check(kept.rows.count == captions.count && kept.rows.allSatisfy { $0.about == captions[$0.id] }, "a kept scan's rows say it")
+        let (clean, engine, _, cleanup) = T.make()
+        defer { cleanup() }
+        await engine.useCategories([
+            T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1"), T.candidate("uc-2", size: 200, path: "/c/uc-2")]),
+            T.category("user-logs", candidates: [T.candidate("lg-1", size: 300, path: "/l/lg-1")]),
+        ])
+        await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        func rows() -> [BoardReview.Row] { BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows }
+        let logs = rows().first { $0.id == "logs" }
+        try check(logs?.about == captions["logs"] && logs?.inUse == nil, "a live row says what the group is: \(String(describing: logs?.about))")
+        // A Clean that Slack held one item of: its line takes the caption's place.
+        clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["uc-1", "uc-2"])
+        await clean.requestPreview()?.value
+        guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
+        let results = [
+            FfiRemovalResult(candidateId: "uc-1", categoryId: "user-caches", path: "/c/uc-1", sizeBytes: 100,
+                             outcome: .skipped(reason: .appRunning, detail: "Slack"), extent: .notRemoved, cause: .inUse),
+            FfiRemovalResult(candidateId: "uc-2", categoryId: "user-caches", path: "/c/uc-2", sizeBytes: 200, outcome: .deleted,
+                             extent: .removed, bytesFreed: 200),
+        ]
+        var report = T.removal(results.map(\.outcome))
+        report.results = results
+        await engine.answerRemoval(with: report)
+        await clean.finishConfirmation(true, previewId: preview.previewId)?.value
+        let caches = rows().first { $0.id == "user-caches" }
+        try check(caches?.inUse?.hasSuffix("in use by Slack") == true && caches?.about == nil,
+                  "an app in use replaces it: \(String(describing: caches))")
+    }
 
     // MARK: Fixtures
 
@@ -92,7 +128,7 @@ import TinyEngine
                   "a kept scan ticks nothing and asks for a scan")
     }
 
-    /// D255, D256: a group the scan could not read, skipped or failed on is in the warning row with its reason, and never in the grid.
+    /// D255, D256: a group the scan could not read or failed on is in the warning row with its reason, and never in the grid.
     private static func everyGroupNotReadIsInOneRow() async throws {
         var partly = T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")])
         partly.unreadable = [FfiUnreadablePath(path: "/c/locked", entries: 1, detail: "Operation not permitted")]
@@ -102,8 +138,9 @@ import TinyEngine
                                                  T.category("homebrew", status: .failed(detail: "brew exited 1")), T.category("browser-caches")])
         defer { cleanup() }
         let sheet = BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { $0 }, xcode: .absent)
-        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "chat", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
-        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .held(app: "Slack", process: "Slack"), .failed], "each with its cause")
+        try check(sheet.gap?.groups.map(\.id) == ["font-quicklook-caches", "user-caches", "homebrew"], "\(sheet.gap?.groups.map(\.id) ?? [])")
+        try check(sheet.gap?.groups.map(\.cause) == [.unread, .partly, .failed], "each with its cause")
+        try check(sheet.openApps.map(\.id) == ["Slack"], "a group an open app holds is not in the row: Clean's confirmation names its app")
         try check(sheet.gap?.accessHelps == true, "two of them were not read")
         try check(sheet.emptySections.flatMap(\.groups).map(\.id) == ["browser-caches"], "only a group that was read is said to hold nothing")
 
@@ -114,8 +151,8 @@ import TinyEngine
             let sheet = review(closed)
             try check(sheet.gap?.groups.map(\.name) == ["Browser Caches"] && sheet.gap?.groups.first?.cause == .needsAccess && sheet.gap?.accessHelps == true,
                       "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
-            // The release sheet's line and the Result sheet's, which draw no gap row.
-            try check(sheet.unread == ["Browser Caches"] && BoardResult.unread(clean: closed) == ["Browser Caches"], "both sheets name it: \(sheet.unread)")
+            // The Result sheet's line, which draws no gap row.
+            try check(BoardResult.unread(clean: closed) == ["Browser Caches"], "the Result sheet names it too")
             let cards = SmartCleanCards.make(clean: closed, basis: closed.cachedHeadroomBasis).cards
             try check(cards.allSatisfy { $0.available.mark == .exact }, "the other browsers' figure stays exact")
             try check(sheet.emptySections.isEmpty && sheet.rows.count == items.count, "never as nothing to clean, and what was found keeps its row")
@@ -123,7 +160,17 @@ import TinyEngine
 
         let (read, _, end) = await scanned()
         defer { end() }
-        try check(review(read).gap == nil, "a scan that read everything has no row")
+        let whole = review(read)
+        try check(whole.gap == nil, "a scan that read everything has no row")
+        try check(whole.manual.map(\.id) == ["system-simulator-caches"] && !whole.emptySections.contains { $0.reason == .administrator },
+                  "its own line says a group needs an administrator, so no heading says it again: \(whole.emptySections)")
+        let alone = T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
+                               candidates: [T.candidate("dyld", size: 0, path: "/Library/Developer/CoreSimulator/Caches/dyld")], needsAdmin: true)
+        let (unsaid, _, finish) = await scanned([alone])
+        defer { finish() }
+        let bare = review(unsaid)
+        try check(bare.manual.isEmpty && bare.emptySections.filter { $0.reason == .administrator }.flatMap(\.groups).map(\.id) == ["xc"],
+                  "with no line of its own the heading stays: \(bare.emptySections)")
     }
 
     /// Only these groups ticked, each as its click takes it.
@@ -244,7 +291,7 @@ import TinyEngine
         let sheet = review(clean)
         try check(!sheet.rows.contains { $0.id == "system-simulator-caches" }, "report-only is not a tickable group")
         try check(sheet.manual.map(\.id) == ["system-simulator-caches"] && sheet.manual.first?.actionTitle == "Copy Command",
-                  "it is listed with its size and action: \(sheet.manual.map(\.lead))")
+                  "it is listed with its size and action: \(sheet.manual)")
         try check(!SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.candidateIDs.contains("dyld"), "and in no figure")
 
         let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 0),
@@ -380,7 +427,7 @@ extension BoardReviewTests {
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let stopped = review(clean)
         try check(stopped.stopped && stopped.notice == nil, "no warning line: \(String(describing: stopped.notice))")
-        try check(stopped.caption?.hasPrefix(BoardReview.scanStopped) == true && stopped.releasedCaption.hasPrefix(BoardReview.scanStopped),
+        try check(stopped.caption?.hasPrefix(BoardReview.scanStopped) == true,
                   "the header says it: \(stopped.caption ?? "nil")")
         await engine.failDiscover(with: .Busy)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
@@ -466,15 +513,15 @@ extension BoardReviewTests {
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         tick(["pkg", "android-sdk"], in: clean)
-        func headline(_ items: Int, _ bytes: UInt64) -> String {
+        func headline(_ bytes: UInt64) -> String {
             let amount = CleanFigure.amount(bytes, mark: .upTo).replacingOccurrences(of: " ", with: "\u{00A0}")
-            return "\(CleanCopy.items(items)) · \(amount) from \(SmartCleanRefreshConfirmation.scopeName)."
+            return "Clean \(amount)?"
         }
         let asked = try await pressClean(clean, answer: false).copy
-        try check(asked?.message.hasPrefix(headline(3, 1_500)) == true, "the button's figure while the preview agrees: \(String(describing: asked?.message))")
+        try check(asked?.title == headline(1_500), "the button's figure while the preview agrees: \(String(describing: asked?.title))")
         await engine.configure { $0.addRule("/d/cargo/cg-2") }
         let left = try await pressClean(clean, answer: false).copy
-        try check(left?.message.hasPrefix(headline(2, 1_000)) == true, "without the item a new rule keeps: \(String(describing: left?.message))")
+        try check(left?.title == headline(1_000), "without the item a new rule keeps: \(String(describing: left?.title))")
     }
 
     /// A press whose every ticked item core keeps (rules made since the scan) has nothing to confirm: it says why instead of ending in

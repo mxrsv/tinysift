@@ -14,7 +14,8 @@ import TinyEngine
         try await anItemsTickMovesOnlyItsID()
         try await anItemAProcessHoldsWarns()
         try await theTrashListsItsFiveLargestWithNoTick()
-        print("PASS: 6 board Review item checks (a child opens its group and a kept scan opens nothing, the ten largest across categories "
+        try await aGroupThatNeedsADecisionSaysWhatFollows()
+        print("PASS: 7 board Review item checks (a group that needs a decision says what follows from cleaning it and no other does, a child opens its group and a kept scan opens nothing, the ten largest across categories "
               + "then Show N more for exactly the rest, report only last with no tick and why, an item's tick moves only its ID, an item a "
               + "process holds warns, the Trash's five largest with no tick)")
     }
@@ -62,6 +63,88 @@ import TinyEngine
     }
 
     // MARK: Checks
+
+    /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card whose pill asks for a decision has its line and no other card
+    /// does; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
+    private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
+        let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
+        SandboxAndWebCachesSwitch.override = true
+        defer { SandboxAndWebCachesSwitch.override = nil }
+        let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
+        for entry in entries {
+            let after = CleanCopy.afterCleaning(entry.card, categories: [])
+            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+        }
+        try check(entries.contains { $0.card.id == "group-caches" }, "the shared caches' group is among them")
+        let output = try require(entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")
+        try check(CleanCopy.afterCleaning(output, categories: []) == CleanCopy.reviewProjectComesBack, "projects in use say how their build output comes back")
+        let xcode = try require(CleanCatalog.smartCards.first { $0.card.id == "xc" }?.card, "the Xcode card")
+        func line(_ found: String...) -> String? {
+            let empty = T.category(CleanCopy.xcodeArchivesID, risk: .review)
+            return CleanCopy.afterCleaning(xcode, categories: [empty] + found.map { T.category($0, risk: .review, candidates: [T.candidate("\($0)-1")]) })
+        }
+        try check(line("xcode-devicesupport") == CleanCopy.afterXcodeRest, "no archive found, none named: \(line("xcode-devicesupport") ?? "nil")")
+        try check(line(CleanCopy.xcodeArchivesID) == CleanCopy.reviewArchivesLost, "an archive cannot be made again")
+        try check(line("simulator-runtimes") == CleanCopy.afterRuntimes, "a simulator system comes back only by hand")
+        try check(line("simulator-devices") == CleanCopy.afterSimulators, "a deleted simulator's data is gone")
+        try check(line("xcode-derived", CleanCopy.xcodeArchivesID) == "\(CleanCopy.reviewXcodeRebuilds) \(CleanCopy.reviewArchivesLost)",
+                  "build files are named only where some were found")
+        let reported = T.category(CleanCopy.xcodeArchivesID, risk: .review, desktop: .reportOnly(reason: .notPerPathTrash), candidates: [T.candidate("archive-1")])
+        let derived = T.category("xcode-derived", risk: .review, candidates: [T.candidate("derived-1")])
+        try check(CleanCopy.afterCleaning(xcode, categories: [derived, reported]) == CleanCopy.reviewXcodeRebuilds,
+                  "archives Clean only reports are not said to be lost")
+        let (clean, cleanup) = await scanned()
+        defer { cleanup() }
+        let trash = try items("trash", in: clean), caches = try items("user-caches", in: clean)
+        try check(trash.after == CleanCopy.afterTrash, "the Trash says it is for good")
+        try check(caches.after == nil, "caches that rebuild themselves say nothing")
+        let environment = T.category("python-caches", risk: .review, candidates: [T.candidate("env", risk: .review, evidence: [.venvMarker])])
+        try check(CleanCopy.afterCleaning(output, categories: [environment]) == CleanCopy.afterVirtualenvs, "environments alone: no build brings them back")
+        let unlocked = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", risk: .review, evidence: [.workedIn, .hardToRestore])])
+        try check(CleanCopy.afterCleaning(output, categories: [unlocked]) == nil, "nor what is hard to get back, which says so itself")
+        for (busyEnvironment, line) in [(false, CleanCopy.reviewProjectComesBack),
+                                        (true, "\(CleanCopy.reviewProjectComesBack) \(CleanCopy.afterVirtualenvs)")] {
+            let (projects, end) = await scanned([
+                T.category("node-modules", risk: .review, candidates: [T.candidate("nm-busy", risk: .review, path: "/u/w/busy/node_modules", evidence: [.workedIn])],
+                           comesBack: .rebuild(command: "npm install")),
+                T.category("python-caches", risk: .review, candidates: [
+                    T.candidate("env", risk: .review, path: "/u/w/api/.venv", evidence: busyEnvironment ? [.venvMarker] : [.venvMarker, .notGitRepo]),
+                ], comesBack: .rebuild(command: "python")),
+            ])
+            defer { end() }
+            let recent = try items(CleanCatalog.recentProjectsID, in: projects)
+            try check(recent.after == line, "an environment is named only in the group that holds it: \(recent.after ?? "nil")")
+        }
+        try await projectOutputsLineGoesByItsPill()
+    }
+
+    /// Project Output has the line only while its pill reads `Review first`: both leave out what the person keeps.
+    private static func projectOutputsLineGoesByItsPill() async throws {
+        let packages = T.category("node-modules", risk: .review, candidates: [T.candidate("nm", path: "/u/w/web/node_modules", evidence: [.lastActivity(at: 0)])],
+                                  comesBack: .rebuild(command: "npm install"))
+        let listed = T.candidate("api", path: "/u/w/api/.venv", evidence: [.venvMarker, .lastActivity(at: 0)])
+        let unlisted = T.candidate("lab", risk: .review, path: "/u/w/lab/venv", evidence: [.venvMarker, .idleProject, .hardToRestore])
+        let environments = { (items: [FfiCleanCandidate]) in
+            T.category("python-caches", risk: .review, candidates: items, comesBack: .rebuild(command: "python"))
+        }
+        let cases: [(name: String, found: [FfiCleanCategory], keeps: String?, pill: String, line: String?)] = [
+            ("environments alone", [environments([listed])], nil, "Review first", CleanCopy.afterVirtualenvs),
+            ("beside what a build restores", [packages, environments([listed])], nil, "Next build restores it", nil),
+            ("with no package list", [environments([unlisted])], nil, "Hard to get back", nil),
+            ("beside one the person keeps", [environments([listed, unlisted])], "/u/w/api", "Hard to get back", nil),
+        ]
+        for one in cases {
+            let (clean, engine, _, cleanup) = T.make()
+            defer { cleanup() }
+            await engine.useCategories(one.found)
+            if let path = one.keeps { await engine.configure { $0.addRule(path) } }
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(clean.protection.heldIDs == (one.keeps == nil ? [] : ["api"]), "\(one.name): held \(clean.protection.heldIDs.sorted())")
+            let pill = BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows.first { $0.id == CleanCatalog.projectOutputID }?.pill
+            let after = try items(CleanCatalog.projectOutputID, in: clean).after
+            try check(pill == one.pill && after == one.line, "\(one.name): \(pill ?? "no row"), \(after ?? "no line")")
+        }
+    }
 
     /// D79: a child tile's focus opens its own group; the arrow and More open none; a kept scan's rows have no items to open.
     private static func aChildOpensItsGroupAndAKeptScanOpensNothing() async throws {

@@ -25,7 +25,7 @@ extension Main {
     }
 
     /// The renders' five groups.
-    private static var boardDuplicatesGroups: [DuplicatesFixture.Group] {
+    static var boardDuplicatesGroups: [DuplicatesFixture.Group] {
         [duplicatesGroup("japan", "video", 2.4, reason: DuplicatesFixture.out,
                          [("Movies/Exports/Japan-trip.mov", (2026, 3, 14), .none), ("Downloads/Japan-trip.mov", (2026, 4, 2), .none),
                           ("Desktop/Japan-trip copy.mov", (2026, 4, 2), .none)]),
@@ -97,7 +97,7 @@ extension Main {
         let size = narrow ? NSSize(width: WindowLayout.minimumWidth, height: 1_040)
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         // Two days after the scan, as the render says.

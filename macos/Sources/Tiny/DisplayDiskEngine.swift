@@ -12,6 +12,7 @@ struct DisplayDiskEngine: StorageEngine {
     init(capacity: FfiDiskCapacity) { folders = DisplayStorageEngine(capacity: capacity) }
 
     func diskCapacity() async -> FfiDiskCapacity? { await folders.diskCapacity() }
+    func trashReading() async -> FfiTrashReading { await folders.trashReading() }
 
     func storageScan(_ root: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiStorageReport {
         try await folders.storageScan(root, token: token, progress: progress)

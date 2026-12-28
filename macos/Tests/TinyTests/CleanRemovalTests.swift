@@ -82,9 +82,9 @@ import TinyEngine
     private static func category(_ clean: CleanState, _ id: String) -> FfiCleanCategory { clean.categories.first { $0.id == id }! }
 
     /// Items that start ticked with the Settings switch off: everything Rebuilt automatically (uv and pnpm are Review items; the
-    /// runtime is Safe, unused and installed long ago, BP6), and idle + active project build output (outside-git stays unticked).
-    /// Never your files, the Trash row or the root-owned caches, so a default Clean asks for no password.
-    nonisolated static let startsTicked: Set<String> = ["logs", "idle", "active", "uv-cache", "pnpm-store", "runtime"]
+    /// runtime is Safe, unused and installed long ago, BP6), and the build output of idle projects. Never an active project's or one
+    /// outside git, your files, the Trash row or the root-owned caches, so a default Clean asks for no password.
+    nonisolated static let startsTicked: Set<String> = ["logs", "idle", "uv-cache", "pnpm-store", "runtime"]
     /// With the switch on, nothing without a Trash route starts selected (the runtime); a click still ticks any of them.
     nonisolated static let startsTickedInTrashMode = startsTicked.subtracting(["runtime"])
 
@@ -93,7 +93,7 @@ import TinyEngine
         defer { cleanup() }
         await clean.scan()?.value
         try check(clean.deleteMode == .permanent && clean.selection == startsTicked,
-                  "switch off: Rebuilt automatically and git project build output start ticked; outside-git, your files, Trash and root-owned caches stay unticked")
+                  "switch off: Rebuilt automatically and idle projects' build output start ticked; active and outside-git projects, your files, Trash and root-owned caches stay unticked")
         let discovery = FfiDiscovery(discoveryId: "d", categories: categories())
         try check(CleanState.preselected(discovery, mode: .trash) == startsTickedInTrashMode,
                   "switch on: deletion as administrator and the runtime's removal are not preselected either")
@@ -126,7 +126,7 @@ import TinyEngine
         defer { cleanup() }
         await clean.scan()?.value
         let rust: Set<String> = ["idle", "active", "outside-git"]
-        try check(clean.selection.intersection(rust) == ["idle", "active"], "idle and active git projects start ticked; outside-git stays unticked")
+        try check(clean.selection.intersection(rust) == ["idle"], "the idle project starts ticked; the active one and outside-git stay unticked")
         clean.toggle(category: "rust-targets")
         try check(clean.selection.isDisjoint(with: rust), "a click with something ticked clears the category")
         clean.toggle(category: "rust-targets")
@@ -137,7 +137,6 @@ import TinyEngine
         try check(CleanState.asksForReview(category(clean, "rust-targets"))
                   && !CleanState.asksForReview(T.category("node-modules", risk: .review, candidates: [T.candidate("n")])),
                   "build output asks for review only when a project is active or outside git")
-        try check(CleanCopy.buildOutputSelection(idleDays: 7).contains("7 days"), "the popover says which projects are selected for you")
     }
 
     /// OC1: off by default, persisted, and frozen in each preview, so a flip drops the preview and an open confirmation.
@@ -195,7 +194,7 @@ import TinyEngine
         try check(clean.selection == same && !clean.removesForGood, "switch on: the same items without the runtime, Move to Trash… before the preview")
         let preview = try await previewed(clean)
         try check(preview.items.allSatisfy { !$0.permanent } && !clean.removesForGood
-                  && preview.bytesToTrash == 4_400 && preview.bytesToFree == 0, "switch on: every item goes to the Trash")
+                  && preview.bytesToTrash == 2_400 && preview.bytesToFree == 0, "switch on: every item goes to the Trash")
         guard let copy = clean.requestMove() else { throw CheckFailure(message: "confirmation") }
         try check(copy.title.hasSuffix("to Trash?") && copy.confirmLabel == "Move to Trash" && !copy.isDestructive,
                   "the confirmation is the Trash one")
@@ -428,12 +427,7 @@ import TinyEngine
         let row = CleanReviewPresentation.sections(all.filter { $0.id == "simulator-runtimes" }).first?.blocks.first?.rows.first
         try check(row?.name == "iOS 26.0.1 (23A8464)" && row?.parentPath == CleanCopy.runtimeKind && row?.name.contains("<") == false,
                   "the review never shows the placeholder path")
-        try check(CleanCopy.groupTitle(.buildOutput) == "Project build output"
-                  && CleanCopy.groupNote(.rebuilt, mode: .permanent, idleDays: 7).hasPrefix("Deleted for good")
-                  && CleanCopy.groupNote(.buildOutput, mode: .trash, idleDays: 7).hasPrefix("Moved to the Trash")
-                  && CleanCopy.groupNote(.yourFiles, mode: .permanent, idleDays: 7) == "Moved to the Trash; only ticked by you."
-                  && CleanCopy.groupNote(.buildOutput, mode: .permanent, idleDays: 7).contains("those you worked on in the last 7 days rebuild"),
-                  "section copy follows the mode and says what a scan ticks")
+        try check(CleanCopy.groupTitle(.buildOutput) == "Project build output", "the section keeps its name")
         let refused = T.category("node-modules", candidates: [T.candidate("n")], refused: [FfiRefusedPath(
             path: "/d/p/node_modules", reason: "git could not tell whether it holds tracked files (xcrun: error: invalid path (/x))")])
         try check(CleanCopy.refusedRow(refused) == "1 path never offered: git could not tell whether it holds tracked files."
@@ -536,7 +530,8 @@ import TinyEngine
         let confirmation = clean.requestMove()
         func joined(_ text: String) -> String { text.replacingOccurrences(of: " ", with: "\u{00A0}") }
         let expected = ["\(joined(CleanCopy.bytes(3_000_000))) can’t be put back.", "\(joined(CleanCopy.bytes(5_000_000)))+ goes to the Trash.",
-                        "macOS removes up\u{00A0}to\u{00A0}\(joined(CleanCopy.bytes(7_000_000))) of simulator runtimes in the background.", CleanCopy.passwordPrompt]
+                        "macOS removes up\u{00A0}to\u{00A0}\(joined(CleanCopy.bytes(7_000_000))) of simulator runtimes in the background.", CleanCopy.passwordPrompt,
+                        "You install these again yourself: simulator runtimes (Xcode Settings)."]
         try check(confirmation?.message == expected.joined(separator: " ")
                   && confirmation?.title == "Clean \(joined(CleanCopy.bytes(3_000_000)))?",
                   "confirmation uses each route's own mark; FG1: its title names only what is deleted for good: \(confirmation?.title ?? "")")

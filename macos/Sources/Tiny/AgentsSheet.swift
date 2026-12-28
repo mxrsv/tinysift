@@ -7,7 +7,6 @@ struct AgentsSheetHost: View {
     let state: AppState
     @State private var held = AgentsHeldOrder()
     @State private var collapsed = Set<String>()
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -43,10 +42,7 @@ struct AgentsSheetHost: View {
 
     private func close() { state.boardSheet = nil }
 
-    private func settings() {
-        SettingsRoute.shared.section = .agents
-        openSettings()
-    }
+    private func settings() { state.showSettings(.agents) }
 
     private func land(_ inputs: AgentsBoardInputs, proxy: ScrollViewProxy) {
         if case .limits? = state.agentsOpening {
@@ -96,13 +92,15 @@ struct AgentsSheetActions {
     var session: (PopoverAction, AgentSession) -> Void = { _, _ in }
     var repo: (PopoverAction, [String]) -> Void = { _, _ in }
     var limits: (AgentLimitTile.Action) -> Void = { _ in }
+    /// Opens Settings › Agents.
+    var settings: () -> Void = {}
     var held: String?
 
     @MainActor static func live(_ state: AppState) -> Self {
         Self(end: { state.endOnAgentsSheet($0, scope: $1) },
              session: { state.actOnAgentsSheet($0, session: $1) },
              repo: { state.performAgents($0, repo: $1) },
-             limits: { state.changeBoardLimits($0) }, held: state.actions.blocker?.text)
+             limits: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents) }, held: state.actions.blocker?.text)
     }
 }
 
@@ -122,9 +120,10 @@ struct AgentsSheetView: View {
     /// A scene's open session popover: the session whose line it hangs from, which shows as under the pointer.
     var inlineSession: String?
     @State private var shown: String?
+    /// Off while Settings stands over the board: a popover is a window of its own and would stay above it.
+    @Environment(\.isEnabled) private var enabled
     /// The session whose popover is open; one at a time across the repos.
     @State private var shownSession: String?
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         // The sheet's width: the LIMITS strip keeps the panel's leading edge however few tiles it holds (owner, 2026-12-18), and wraps
@@ -141,7 +140,8 @@ struct AgentsSheetView: View {
                                     if let limit = tile.limit {
                                         BoardTile(content: tile, open: { shown = tile.id }, selected: shown == tile.id || inline == tile.id)
                                             .popover(isPresented: presented(tile.id), arrowEdge: .bottom) {
-                                                AgentsLimitPopover(limit: limit, close: { shown = nil }, act: actions.limits)
+                                                AgentsLimitPopover(limit: limit, close: { shown = nil }, act: actions.limits,
+                                                                   settings: actions.settings)
                                             }
                                             .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                                     } else {
@@ -168,6 +168,11 @@ struct AgentsSheetView: View {
         .frame(width: width, alignment: .leading)
         .font(.scaled(.label))
         .foregroundStyle(Theme.Look.Board.caption)
+        .onChange(of: enabled) { _, on in
+            guard !on else { return }
+            shown = nil
+            shownSession = nil
+        }
     }
 
     private func presented(_ id: String) -> Binding<Bool> {
@@ -176,15 +181,12 @@ struct AgentsSheetView: View {
 
     private var panel: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        return VStack(alignment: .leading, spacing: 0) {
             if let empty = model.empty {
                 HStack {
                     Text(empty)
                     if model.off {
-                        BoardSheetButton(title: AgentsSheetCopy.settings) {
-                            SettingsRoute.shared.section = .agents
-                            openSettings()
-                        }
+                        BoardSheetButton(title: AgentsSheetCopy.settings, action: actions.settings)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow)
@@ -207,8 +209,9 @@ struct AgentsSheetView: View {
             }
             if !model.sessions.ended.isEmpty { ended }
         }
+        .font(.scaled(.body))
         .padding(.horizontal, BoardLayout.stripPadding)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, Theme.Space.s3)
         .background(Theme.Look.Board.sheet, in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
     }
@@ -224,7 +227,7 @@ struct AgentsSheetView: View {
                 .help(reason ?? "End Idle Sessions…")
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.bottom, BoardLayout.gap)
+        .padding(.bottom, Theme.Space.s2)
     }
 
     private var ended: some View {
@@ -283,7 +286,7 @@ private struct AgentsRepoRow: View {
                 Image(systemName: "folder").font(.icon(.small))
                 // The name over its warning, as a tool sheet's row puts a reason under its name: the sheet has no room for a pill beside it.
                 VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                    Text(row.name).font(.scaled(.label, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
+                    Text(row.name).font(.scaled(.body, .title)).lineLimit(1).truncationMode(.middle).mayCutOff()
                     if let pill = row.pillText {
                         HStack(spacing: Theme.Space.s1) {
                             AgentsSheetWarning()
@@ -299,7 +302,9 @@ private struct AgentsRepoRow: View {
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.leading, BoardLayout.sheetRowInset)
             .padding(.trailing, AgentsColumns.controls + BoardLayout.gap - BoardLayout.rowButton)
-            .frame(height: BoardLayout.sheetRow)
+            // A repo with a warning is as tall as its two lines.
+            .padding(.vertical, Theme.Space.s1)
+            .frame(minHeight: BoardLayout.sheetRow)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
             .handCursor()
@@ -315,6 +320,7 @@ private struct AgentsRepoRow: View {
         .background(Theme.Look.Board.tile, in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1).opacity(hovering ? 1 : 0) }
         .onHover { hovering = $0 }
+        .padding(.top, Theme.Space.s1)
         if expanded {
             let labels = AgentsSheetModel.labels(row.sessions)
             ForEach(row.sessions) { session in
@@ -419,8 +425,10 @@ private struct AgentsSessionLineView<Info: View, Controls: View>: View {
 
 /// D137 is the board's single exception to the line triangle.
 struct AgentsSheetWarning: View {
+    @Environment(\.boardTileSize) private var size
+
     var body: some View {
-        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
+        Image(systemName: "exclamationmark.triangle.fill").font(.icon(.micro, by: size.scale)).foregroundStyle(Theme.Look.Board.warning)
     }
 }
 
@@ -428,7 +436,8 @@ struct AgentsLimitPopover: View {
     let limit: BoardAgents.Limit
     var close: () -> Void = {}
     var act: (AgentLimitTile.Action) -> Void = { _ in }
-    @Environment(\.openSettings) private var openSettings
+    /// As `AgentsSheetActions.settings`.
+    var settings: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.Popover.gap) {
@@ -454,8 +463,7 @@ struct AgentsLimitPopover: View {
                         // A server reading can exist with no status-line step. Only Settings owns the network switch (S11).
                         BoardPopoverButton(title: AgentsSheetCopy.settings, filled: false) {
                             close()
-                            SettingsRoute.shared.section = .agents
-                            openSettings()
+                            settings()
                         }
                         if limit.removable {
                             BoardPopoverButton(title: AgentsSheetCopy.turnOff, filled: false) { choose(.turnOff) }

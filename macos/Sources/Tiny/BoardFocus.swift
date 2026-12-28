@@ -35,8 +35,17 @@ private enum BoardFocusSpace {
 }
 
 private struct BoardArrowKeys: ViewModifier {
+    /// The strips take the arrows back once nothing stands over them: the board's own do, a sheet's leave its scroll where it was.
+    let takesBack: Bool
+    /// The board's tab (D310): its tiles go with it, and the focus stays the tab control's or the open sheet's if either has it.
+    let page: BoardPage?
+    /// Off while Settings or an onboarding card stands over the board.
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.boardOpenTiles) private var openTiles
     @FocusState private var focused: String?
     @State private var frames: [String: CGRect] = [:]
+    /// The strips lost the arrows to what covered the board, and have not taken them back.
+    @State private var owed = false
 
     func body(content: Content) -> some View {
         content
@@ -48,6 +57,13 @@ private struct BoardArrowKeys: ViewModifier {
             .focusEffectDisabled()
             .focused($focused, equals: BoardFocusSpace.strips)
             .onAppear { focused = BoardFocusSpace.strips }
+            // Back from Settings the strips take the arrows again, as when the board opens; an open sheet keeps the keys until it closes.
+            .onChange(of: enabled) { _, on in
+                if !on { owed = takesBack }
+                takeBack()
+            }
+            .onChange(of: openTiles.isEmpty) { takeBack() }
+            .onChange(of: page) { if focused != nil { focused = BoardFocusSpace.strips } }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 guard press.modifiers.isDisjoint(with: [.command, .option, .control, .shift]), let direction = Self.direction(press.key)
                 else { return .ignored }
@@ -55,6 +71,13 @@ private struct BoardArrowKeys: ViewModifier {
                 focused = next
                 return .handled
             }
+    }
+
+    private func takeBack() {
+        guard owed, enabled, openTiles.isEmpty else { return }
+        owed = false
+        // They are enabled only after this update.
+        Task { @MainActor in focused = BoardFocusSpace.strips }
     }
 
     private static func direction(_ key: KeyEquivalent) -> BoardFocusMove.Direction? {
@@ -74,13 +97,14 @@ private struct BoardTileFocus: ViewModifier {
     let rim: Color
     let open: () -> Void
     @Environment(\.boardFocus) private var focus
+    @Environment(\.boardTileSize) private var size
     /// Keyboard focus shows: the tile lightens its rim, never its face, so its caption keeps 4.5:1 (`Board.focusRim`, or `rim`).
     @State private var focusShown = false
 
     func body(content: Content) -> some View {
         if let focus {
             content
-                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focus: focus, id: id,
+                .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius * size.scale, focusTint: .clear, focus: focus, id: id,
                                   focusShown: { focusShown = $0 }, clickArea: clickArea) { open() }
                 .overlay { focusRim }
                 .background {
@@ -89,7 +113,7 @@ private struct BoardTileFocus: ViewModifier {
                     }
                 }
         } else {
-            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius, focusTint: .clear, focusShown: { focusShown = $0 },
+            content.statsActivatable(cornerRadius: Theme.Look.Board.tileRadius * size.scale, focusTint: .clear, focusShown: { focusShown = $0 },
                                      clickArea: clickArea) { open() }
                 .overlay { focusRim }
         }
@@ -97,7 +121,7 @@ private struct BoardTileFocus: ViewModifier {
 
     @ViewBuilder private var focusRim: some View {
         if focusShown {
-            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * size.scale, style: .continuous)
                 .strokeBorder(rim, lineWidth: 1)
                 .allowsHitTesting(false)
         }
@@ -105,7 +129,7 @@ private struct BoardTileFocus: ViewModifier {
 }
 
 extension View {
-    func boardArrowKeys() -> some View { modifier(BoardArrowKeys()) }
+    func boardArrowKeys(takesBack: Bool = false, page: BoardPage? = nil) -> some View { modifier(BoardArrowKeys(takesBack: takesBack, page: page)) }
 
     func boardTileFocus(id: String, clickArea: AnyShape? = nil, rim: Color = Theme.Look.Board.focusRim, open: @escaping () -> Void) -> some View {
         modifier(BoardTileFocus(id: id, clickArea: clickArea, rim: rim, open: open))

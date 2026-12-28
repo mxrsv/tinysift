@@ -163,7 +163,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let line: Line
     /// The largest things the tick takes; nil when the group names none (the Trash, whose figure counts its top-level items).
     let found: SmartCleanFound?
-    /// What the figure counts: the paths a tick takes, or the Trash's top-level items.
+    /// What the figure counts: the paths, or the Trash's top-level items.
     let itemCount: Int
     /// "1.86 GB" without its mark; the selected part when the group is partly ticked.
     let value: String
@@ -172,8 +172,14 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     /// "of 1.86 GB" when partly ticked (SL5); nil otherwise.
     let of: String?
     let check: ListCheck
-    /// Projects in use (`SmartCleanCard.isInUse`): Select all neither ticks nor waits for them.
+    /// Projects in use (`SmartCleanCard.isInUse`).
     let isInUse: Bool
+    /// Select all neither ticks nor waits for the group: projects in use, or nothing but caches no app claims (`SmartCleanCard.isUnclaimed`).
+    let skipsSelectAll: Bool
+    /// Where a click on the group stands (`SmartCleanCard.Click`).
+    let groupClick: SmartCleanCard.Click
+    /// Everything Select all would tick of it is ticked.
+    var isDone: Bool { check == .on || groupClick != .open }
 
     /// `value` written with its mark: "1.9 GB", "up to 2.1 GB"; a partly ticked group's alone drops a unit `of` repeats ("4.3").
     let figure: String
@@ -196,8 +202,11 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         id = card.id
         name = card.name
         family = card.family
-        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse : entry.pill
+        outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
+            : card.noBuild?.pill ?? entry.pill
         isInUse = card.isInUse
+        skipsSelectAll = card.isInUse || card.isUnclaimed
+        groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -206,23 +215,14 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         let part = card.mark == .mixed || card.selectedBytes > card.availableBytes
         value = CleanFigure.sizeText(part ? card.selectedBytes : card.availableBytes)
         mark = part ? card.selected.mark : card.available.mark
-        figure = card.mark == .mixed ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
-        of = card.mark == .mixed ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
+        figure = card.isPart ? CleanFigure.part(card.selected, of: card.available) : mark.write(value)
+        of = card.isPart ? "of \(CleanFigure.amount(card.availableBytes, mark: card.available.mark))" : nil
         check = switch card.mark {
         case .on: .on
         case .off: .off
         case .mixed: .mixed
         }
     }
-}
-
-/// A scanned group with nothing to clean (`SmartCleanEmptyCard`), as the table lists it under the groups found: dimmed, with why in
-/// place of what was found. It has no tick and no figure and opens nothing.
-struct SmartCleanEmptyRow: Equatable, Identifiable {
-    let id: String
-    let name: String
-    /// `Nothing found`, `Quit Google Chrome to scan`, `Needs an administrator`.
-    let reason: String
 }
 
 // MARK: Results
@@ -234,26 +234,21 @@ struct SmartCleanRefreshResults: Equatable {
     let band: SmartCleanBand
     /// Every group with something found, largest first; a tick never moves a row (SL4).
     let rows: [SmartCleanResultRow]
-    /// SC-U32: `Quit Slack to scan Chat & Streaming.`, with Scan again; nil when no open app held a group back (HC35–HC38).
-    let heldLine: String?
     /// The pass the band and the rows come from.
     let layout: SmartCleanCards.Layout
-    /// The apps `heldLine` names, by their Dock names (UR-M3's Quit).
-    var heldApps: [String] = []
-    /// The scanned groups with nothing to clean, in the catalogue's order: drawn under `rows`, and in no count, tick or figure.
-    var empty: [SmartCleanEmptyRow] = []
 
     var selectedCount: Int { rows.filter { $0.check != .off }.count }
     /// `N of M selected · <figure>`.
     var footer: String { "\(selectedCount) of \(rows.count) selected · \(band.figureText)" }
     var canReviewSelected: Bool { selectedCount > 0 }
 
-    /// Something other than projects in use is listed, so Select all has something to tick.
-    var offersSelectAll: Bool { rows.contains { !$0.isInUse } }
+    /// Something Select all may tick is listed: a group it does not skip (`skipsSelectAll`) that its own click ticks something of.
+    var offersSelectAll: Bool { rows.contains { !$0.skipsSelectAll && $0.groupClick != .nothing } }
 
-    /// The header's tick: on when every row but projects in use is, off when none has anything ticked, mixed otherwise.
+    /// The header's tick: on when all it takes is ticked (every group but those it skips, less `ownTicks`), off when nothing is ticked,
+    /// mixed otherwise.
     var allCheck: ListCheck {
-        if offersSelectAll, rows.allSatisfy({ $0.isInUse || $0.check == .on }) { return .on }
+        if offersSelectAll, rows.allSatisfy({ $0.skipsSelectAll || $0.isDone }) { return .on }
         return rows.contains { $0.check != .off } ? .mixed : .off
     }
 
@@ -273,9 +268,7 @@ struct SmartCleanRefreshResults: Equatable {
                 mode: clean.deleteMode)
             return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
-        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, heldLine: layout.skippedLine(appName), layout: layout,
-                                       heldApps: layout.skippedApps(appName),
-                                       empty: layout.empty.map { SmartCleanEmptyRow(id: $0.id, name: $0.name, reason: $0.reason.text(appName)) })
+        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, layout: layout)
     }
 
     /// Per group, what the last run could not remove because it was in use (RM2's cause, HC4): the leftover as the failure groups count
@@ -351,19 +344,17 @@ extension SmartCleanRefreshResults {
         }
     }
 
-    /// Tick-all (SC-F30): when every row is on it clears them all; otherwise every row ends selecting what its figure counts. Made of the
-    /// tick box's own click only, so it takes nothing a row's tick would not: a partly ticked row is cleared, then selected. Projects in
-    /// use are only ever cleared by it.
+    /// Tick-all (SC-F30): when it is on it clears every row; otherwise every row ends selecting what its own click takes, and nothing else
+    /// (`fill(card:)`). Projects in use, what asks for a tick of its own and a group of nothing but caches no app claims
+    /// (`skipsSelectAll`) are only ever cleared by it.
     @MainActor func tickAll(in clean: CleanState) {
         guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
         let clearing = allCheck == .on
-        for row in rows where clearing || !row.isInUse {
-            switch (row.check, clearing) {
-            case (.on, true), (.mixed, true), (.off, false): clean.toggle(card: row.id)
-            case (.mixed, false):
-                clean.toggle(card: row.id)
-                clean.toggle(card: row.id)
-            case (.on, false), (.off, true): continue
+        for row in rows {
+            if clearing {
+                if row.check != .off { clean.toggle(card: row.id) }
+            } else if !row.skipsSelectAll, !row.isDone {
+                clean.fill(card: row.id)
             }
         }
     }
@@ -429,7 +420,7 @@ struct SmartCleanSelectedToClean: Equatable {
         let base = confirmationBase(removal: removal, clean: clean)
         // The scope's own note (`SmartCleanCards.confirmationScope`): the projects Recent Projects takes.
         let note = SmartCleanCards.rebuildNote(for: removal, basis: clean.cachedHeadroomBasis, categories: clean.categories)
-        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact)
+        return (lines(of: base.message) + [note].compactMap { $0 }).map(fact) + [base.warning].compactMap { $0.map(CleanReviewFact.warning) }
     }
 
     /// `CleanCopy.confirmation` for `removal` as `CleanState.requestMove()` builds it before the preview: the split of the items it takes
@@ -444,14 +435,31 @@ struct SmartCleanSelectedToClean: Equatable {
         let categoryOf = Dictionary(categories.flatMap { category in category.candidates.map { ($0.id, category.id) } },
                                     uniquingKeysWith: { first, _ in first })
         // A cache no app claims sits in Rebuilt automatically, but nothing says an app makes it again (mxrsv/tinysift#32).
-        let rebuildsAll = !unique.isEmpty && unique.allSatisfy {
-            [.rebuilt, .buildOutput].contains(groupOf[$0.id]) && !CleanModelNames.categories.contains(categoryOf[$0.id] ?? "")
-                && !CleanState.isUnclaimed($0) && !CleanState.isVirtualenv($0) && !CleanState.comesBackChanged($0) && !CleanCatalog.comeBackOnlyByHand.contains(categoryOf[$0.id] ?? "")
-        }
+        let rebuildsAll = !unique.isEmpty && unique.allSatisfy { rebuilds($0, group: groupOf[$0.id], category: categoryOf[$0.id] ?? "") }
+        let left = clean.protection.heldIDs.union(clean.goneIDs)
+        let taken = Set(categories.filter { $0.candidates.contains { removal.candidateIDs.contains($0.id) && !left.contains($0.id) } }.map(\.id))
         let models = CleanModelNames.confirmationLine(unique.map { (categoryID: categoryOf[$0.id] ?? "", path: $0.path) })
         let emptiesTrash = !removal.candidateIDs.isDisjoint(with: CleanCopy.trashRows(categories))
         let preview = FfiPreview(previewId: "", items: [], excluded: [], bytesSelected: split.total, expiresInSeconds: 0)
-        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll, models: models)
+        // What another item carries along goes too, so this reads every item, not `unique`.
+        let items = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
+        return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
+                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand)), models: models,
+                                      warning: SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: categories, mode: clean.deleteMode))
+    }
+
+    /// An app, a tool or a build makes this item again by itself.
+    @MainActor private static func rebuilds(_ item: FfiCleanCandidate, group: CleanState.Group?, category: String) -> Bool {
+        guard let group, [.rebuilt, .buildOutput].contains(group) else { return false }
+        return !CleanModelNames.categories.contains(category) && !CleanCatalog.notMadeAgain.contains(category)
+            && !CleanState.isUnclaimed(item) && !CleanState.isVirtualenv(item) && !CleanState.comesBackChanged(item)
+    }
+
+    /// The same rule over what is ticked now: the Everything sheet calls it safe only then (D288).
+    @MainActor static func ticksRebuild(_ clean: CleanState) -> Bool {
+        clean.categories.allSatisfy { category in
+            category.candidates.allSatisfy { !clean.selection.contains($0.id) || rebuilds($0, group: CleanState.group(of: category), category: category.id) }
+        }
     }
 
     /// What the confirmation splits for `removal`: its items less Kept paths and what a run removed, each path once. The board's Review
@@ -478,6 +486,7 @@ struct SmartCleanSelectedToClean: Equatable {
         if line.hasSuffix("can’t be put back.") { return .warning(line) }
         let symbol = switch line {
         case CleanCopy.rebuildsAgain: "arrow.clockwise"
+        case _ where line.hasPrefix(CleanCopy.installedAgainOpening): "arrow.down.circle"
         case CleanCopy.emptyTrashReach: "macwindow"
         case CleanCopy.passwordPrompt: "lock"
         case _ where line.hasSuffix("next install or build."): "arrow.clockwise"

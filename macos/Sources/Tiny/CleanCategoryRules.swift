@@ -63,11 +63,23 @@ extension CleanState {
         candidate.evidence.contains(.owningAppUnknown)
     }
 
+    /// What a click on a whole row or card takes of `candidates`, all it could. A cache no app claims may be the only copy of something (a
+    /// script's work folder in ~/Library/Caches), so it waits for a tick on its own row, unless nothing else there has a size: then
+    /// the click is about it, and without it the card would read "Nothing to clean" and open nothing. Select all leaves such a card out
+    /// (`SmartCleanCard.isUnclaimed`).
+    nonisolated static func leavingUnclaimed(_ candidates: [FfiCleanCandidate]) -> [FfiCleanCandidate] {
+        let claimed = candidates.filter { !isUnclaimed($0) }
+        return claimed.contains { $0.sizeBytes > 0 } ? claimed : candidates
+    }
+
     /// A virtualenv Smart Clean offers with the other build output: no build and no app writes one again, only an install by hand, so no
     /// confirmation holding one says so.
     nonisolated static func isVirtualenv(_ candidate: FfiCleanCandidate) -> Bool {
-        SmartCleanBuildOutputSwitch.isOn && candidate.evidence.contains(.venvMarker)
+        candidate.evidence.contains(.venvMarker)
     }
+
+    /// A virtualenv the person makes again from its package list; one with none, or with edits inside, is hard to get back instead.
+    nonisolated static func isMadeByHand(_ candidate: FfiCleanCandidate) -> Bool { isVirtualenv(candidate) && !comesBackChanged(candidate) }
 
     /// Called idle on a manifest's age alone, outside git (`notGitRepo`): its activity is unknown, so a scan never ticks
     /// it, as it never ticks unknown-activity build output (Fable review 2026-11-10, SC24).
@@ -88,6 +100,28 @@ extension CleanState {
         careMarks(candidate).contains { $0 != .jobMayNeedIt }
     }
 
+    /// Nobody works on it, as far as core can tell, yet a scan leaves it to the person: its project is outside git (`isIdleUnproven`), or is
+    /// idle and only what makes the folder hard to get back keeps it from Safe (`idleProject`).
+    nonisolated static func isIdleUnticked(_ candidate: FfiCleanCandidate) -> Bool {
+        isIdleUnproven(candidate) || candidate.evidence.contains(.idleProject)
+    }
+
+    /// Ticked only by itself or on a line that names it, never with its whole group: a closed row does not say it holds one.
+    nonisolated static func asksForItsOwnTick(_ candidate: FfiCleanCandidate) -> Bool {
+        isIdleUnproven(candidate) || comesBackChanged(candidate)
+    }
+
+    /// Apps and tools make the item again by themselves: rebuilt data or build output, never a model, an item no app claims, one that would
+    /// not come back as it was, one someone must install again, nothing a scan leaves to a tick by category (`startsSelected`, `ticksSafeItemsOnly`), and nothing
+    /// without a Trash route while Settings moves rebuilt items there (`mode`), as `preselected`.
+    static func isMadeAgain(_ candidate: FfiCleanCandidate, in category: FfiCleanCategory, mode: FfiDeleteMode) -> Bool {
+        (group(of: category) == .buildOutput || group(of: category) == .rebuilt && CleanCatalog.startsSelected.contains(category.id))
+            && !(mode == .trash && isPermanentByNature(category)) && !CleanModelNames.categories.contains(category.id)
+            && !isUnclaimed(candidate) && !isVirtualenv(candidate) && !isIdleUnproven(candidate) && !staysUnticked(candidate)
+            && !CleanCatalog.notMadeAgain.contains(category.id)
+            && (candidate.risk == .safe || !CleanCatalog.ticksSafeItemsOnly.contains(category.id))
+    }
+
     /// Looks private (recovery codes, keys, ...): never selected by a category-level action.
     static func isSensitive(_ candidate: FfiCleanCandidate) -> Bool {
         candidate.evidence.contains { if case .sensitive = $0 { return true } else { return false } }
@@ -98,13 +132,13 @@ extension CleanState {
     nonisolated static func isHeldByProcess(_ candidate: FfiCleanCandidate) -> Bool { candidate.inUseBy != nil }
 
     /// What a scan ticks for you. Rebuilt automatically: every item, Safe or Review, because apps and tools make them
-    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project build output: every
-    /// item, idle projects and Recent Projects alike (preselected by default), or only core's Safe items while `SmartCleanBuildOutputSwitch` is on. Your files and the Trash row: nothing. Private-looking items, build output core
-    /// leaves to the person (`staysUnticked`), items a rule holds and items a running
+    /// again (OC23), except a virtualenv outside git (`isIdleUnproven`) and a Review item of `CleanCatalog.ticksSafeItemsOnly`. Project Output's
+    /// categories (`SmartCleanBuildOutput`): only core's Safe items, what nobody works on. Your files and the Trash row: nothing. Private-looking items, build output core
+    /// leaves to the person (`staysUnticked`), caches no app claims (`isUnclaimed`), items a rule holds and items a running
     /// process holds (`isHeldByProcess`) are never ticked.
     /// Deletion as administrator is never preselected, so a default Clean asks for no password; `includingAdministrator`
-    /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files for the
-    /// same click. With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
+    /// adds it for what a click on its category ticks, and `includingYourFiles` adds the Safe items of Your files and caches
+    /// no app claims for the same click (`clickAdds` puts those last). With the Settings switch on (`.trash`), what else has no Trash route (runtimes) is not preselected
     /// either, so the default selection only moves to the Trash.
     /// Core leaves out a path that would carry an unselected item (one inside it, or a Review or private-looking one at the
     /// same path), so such a path is not preselected. One pass is enough: an item dropped here holds an unticked item, and
@@ -116,10 +150,10 @@ extension CleanState {
                 && (includingAdministrator || $0.desktopAction != .deleteAsAdministrator)
                 && !(mode == .trash && isPermanentByNature($0)) }
             .flatMap { category -> [FfiCleanCandidate] in
-                let safeOnly = SmartCleanBuildOutputSwitch.covers(category.id)
+                let safeOnly = SmartCleanBuildOutput.covers(category.id)
                 return category.candidates.filter { candidate in
                     guard !isSensitive(candidate), !held.contains(candidate.id), !isIdleUnproven(candidate), !isHeldByProcess(candidate),
-                          !staysUnticked(candidate) else { return false }
+                          !staysUnticked(candidate), includingYourFiles || !isUnclaimed(candidate) else { return false }
                     if safeOnly, candidate.risk != .safe { return false }
                     switch group(of: category) {
                     // A model downloads again only when asked, or never when imported: a scan never ticks one (AM4).

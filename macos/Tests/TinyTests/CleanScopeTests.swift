@@ -111,6 +111,8 @@ import TinyEngine
         await clean.scan(categoryIDs: ["cargo", "cargo", "npm"])?.value
         var expected = CleanState.options
         expected.categories = ["cargo", "npm"]
+        expected.quietWorktrees = true
+        expected.measureHeld = true
         let sent = await engine.requestedOptions
         try check(sent == [expected], "the list is deduplicated and every other option is the app's: \(sent)")
         try check(clean.lastScan == nil, "a scan of some categories does not write the machine's last total")
@@ -508,9 +510,9 @@ import TinyEngine
         defer { cleanup() }
         await engine.configure { $0.addRule("/h/.npm/_cacache") }
         let others = await engine.currentCategories()
-        await engine.useCategories(others + [cat("go-cache", ["/p"]), cat("codex-releases", ["/p/m"], risk: .review)])
+        await engine.useCategories(others + [cat("go-cache", ["/p"]), cat("android-sdk", ["/p/m"], risk: .review)])
         await clean.scanAll(screen: .developer)?.value
-        try check(!clean.selection.contains("go-cache-0") && !clean.selection.contains("codex-releases-0"),
+        try check(!clean.selection.contains("go-cache-0") && !clean.selection.contains("android-sdk-0"),
                   "a path above an unticked Review item of a category that is not ticked ahead is not ticked either: \(clean.selection.sorted())")
         await engine.useCategories(others)
         await clean.scanAll(screen: .developer)?.value
@@ -740,45 +742,48 @@ import TinyEngine
 
     /// An item a running process holds when the scan ends (`inUseBy`) is not ticked and no figure counts it; a second scan that still
     /// finds it held leaves it out again, so it is not offered and skipped a second time. Once the process has ended the item counts in
-    /// its row's Clean again, but a rescan adds no tick of its own: the user may have cleared the row since. A tick on a free item is
-    /// dropped when a rescan finds it held; a tick made by hand on a held item stays.
+    /// its row's Clean again. A rescan then adds no tick of its own, since the user may have cleared the row since, except to build output,
+    /// whose clears are remembered (`clearedBuildOutput`). A tick on a free item is dropped when a rescan finds it held; a tick made by hand
+    /// on a held item stays.
     private static func anItemAProcessHoldsIsNotTickedUntilItIsFree() async throws {
-        let paths = ["/p/app/node_modules", "/p/old/node_modules"]
-        let output = { (gen: Int, holder: String?) in
-            var category = cat("node-modules", paths, gen: gen, risk: .review, itemRisk: .safe, comesBack: .rebuild(command: "npm install"))
-            category.candidates[0].inUseBy = holder
-            return category
+        for (id, comesBack) in [("cargo", FfiComesBack.redownload), ("node-modules", .rebuild(command: "npm install"))] {
+            let paths = ["/p/app/\(id)", "/p/old/\(id)"]
+            let output = { (gen: Int, holder: String?) in
+                var category = cat(id, paths, gen: gen, risk: .review, itemRisk: .safe, comesBack: comesBack)
+                category.candidates[0].inUseBy = holder
+                return category
+            }
+            let rescan = { (clean: CleanState, engine: FakeCleanEngine, category: FfiCleanCategory) in
+                await engine.useCategories([category])
+                await clean.scan(screen: .developer, requesting: [id])?.value
+            }
+            let (clean, engine, cleanup) = await make([output(1, "node")])
+            defer { cleanup() }
+            await clean.scan(screen: .developer, requesting: [id])?.value
+            try check(clean.selection == ["\(id)-1"], "the item node holds is not ticked: \(clean.selection.sorted())")
+            let own = clean.ownClean(in: [id])
+            try check(own.candidateIDs == ["\(id)-1"] && own.totals.bytes == 100, "and the row's Clean does not count it: \(own.candidateIDs.sorted()) \(own.totals.bytes)")
+            try check(clean.clickAdds(clean.categories[0]) == ["\(id)-1"], "nor does a click on its row add it: \(clean.clickAdds(clean.categories[0]).sorted())")
+            await rescan(clean, engine, output(2, "node"))
+            try check(clean.selection == ["\(id)-1-g2"], "a second scan that still finds it held leaves it out again: \(clean.selection.sorted())")
+            await rescan(clean, engine, output(3, nil))
+            let freed = clean.ownClean(in: [id]), tickedAgain = SmartCleanBuildOutput.covers(id)
+            try check(freed.candidateIDs == ["\(id)-0-g3", "\(id)-1-g3"], "once the process has ended the row's Clean counts it again: \(freed.candidateIDs.sorted())")
+            try check(clean.selection == (tickedAgain ? ["\(id)-0-g3", "\(id)-1-g3"] : ["\(id)-1-g3"]), "the rescan ticks build output alone: \(clean.selection.sorted())")
+            if !tickedAgain { clean.toggle(candidate: "\(id)-0-g3") }
+            await rescan(clean, engine, output(4, "node"))
+            try check(clean.selection == ["\(id)-1-g4"], "a tick on a free item is dropped when a rescan finds it held: \(clean.selection.sorted())")
+            clean.toggle(candidate: "\(id)-0-g4")
+            try check(clean.selection.contains("\(id)-0-g4"), "a held item can be ticked by hand: \(clean.selection.sorted())")
+            await rescan(clean, engine, output(5, "node"))
+            try check(clean.selection == ["\(id)-0-g5", "\(id)-1-g5"], "and that tick stays while the item is still held: \(clean.selection.sorted())")
+            // The user clears the row while one item is held: a rescan that finds it free must not tick it on its own.
+            clean.toggle(candidate: "\(id)-0-g5")
+            clean.toggle(candidate: "\(id)-1-g5")
+            await rescan(clean, engine, output(6, "node"))
+            try check(clean.selection.isEmpty, "a cleared row stays cleared while the item is held: \(clean.selection.sorted())")
+            await rescan(clean, engine, output(7, nil))
+            try check(clean.selection.isEmpty, "and stays cleared once the item is free: \(clean.selection.sorted())")
         }
-        let rescan = { (clean: CleanState, engine: FakeCleanEngine, category: FfiCleanCategory) in
-            await engine.useCategories([category])
-            await clean.scan(screen: .developer, requesting: ["node-modules"])?.value
-        }
-        let (clean, engine, cleanup) = await make([output(1, "node")])
-        defer { cleanup() }
-        await clean.scan(screen: .developer, requesting: ["node-modules"])?.value
-        try check(clean.selection == ["node-modules-1"], "the item node holds is not ticked: \(clean.selection.sorted())")
-        let own = clean.ownClean(in: ["node-modules"])
-        try check(own.candidateIDs == ["node-modules-1"] && own.totals.bytes == 100, "and the row's Clean does not count it: \(own.candidateIDs.sorted()) \(own.totals.bytes)")
-        try check(clean.clickAdds(clean.categories[0]) == ["node-modules-1"], "nor does a click on its row add it: \(clean.clickAdds(clean.categories[0]).sorted())")
-        await rescan(clean, engine, output(2, "node"))
-        try check(clean.selection == ["node-modules-1-g2"], "a second scan that still finds it held leaves it out again: \(clean.selection.sorted())")
-        await rescan(clean, engine, output(3, nil))
-        let freed = clean.ownClean(in: ["node-modules"])
-        try check(clean.selection == ["node-modules-1-g3"] && freed.candidateIDs == ["node-modules-0-g3", "node-modules-1-g3"],
-                  "once the process has ended the row's Clean counts it again, and the rescan ticks nothing by itself: \(clean.selection.sorted()) \(freed.candidateIDs.sorted())")
-        clean.toggle(candidate: "node-modules-0-g3")
-        await rescan(clean, engine, output(4, "node"))
-        try check(clean.selection == ["node-modules-1-g4"], "a tick on a free item is dropped when a rescan finds it held: \(clean.selection.sorted())")
-        clean.toggle(candidate: "node-modules-0-g4")
-        try check(clean.selection.contains("node-modules-0-g4"), "a held item can be ticked by hand: \(clean.selection.sorted())")
-        await rescan(clean, engine, output(5, "node"))
-        try check(clean.selection == ["node-modules-0-g5", "node-modules-1-g5"], "and that tick stays while the item is still held: \(clean.selection.sorted())")
-        // The user clears the row while one item is held: a rescan that finds it free must not tick it on its own.
-        clean.toggle(candidate: "node-modules-0-g5")
-        clean.toggle(candidate: "node-modules-1-g5")
-        await rescan(clean, engine, output(6, "node"))
-        try check(clean.selection.isEmpty, "a cleared row stays cleared while the item is held: \(clean.selection.sorted())")
-        await rescan(clean, engine, output(7, nil))
-        try check(clean.selection.isEmpty, "and stays cleared once the item is free: \(clean.selection.sorted())")
     }
 }

@@ -35,6 +35,12 @@ struct BoardProjectsSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
+    /// The last list, kept across launches: shown while this session has none (`KeptList`).
+    var kept: KeptList?
+    /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
+    var checksFiles = false
     var actions = Actions()
     /// `Show N more` was opened.
     @State private var expanded = false
@@ -46,19 +52,24 @@ struct BoardProjectsSheetView: View {
     @FocusState private var focus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
+    private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle, scanHeld: held, scanAgain: scan, stop: stopClicked,
+                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
                 }
             }
-            if let result = BoardProjectsSheet.Result.of(projects, finder: finder) { resultLine(result) }
+            let result = BoardProjectsSheet.Result.of(projects, finder: finder)
+            if let freed { freed }
+            if let result { resultLine(result) }
+            if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
@@ -67,8 +78,12 @@ struct BoardProjectsSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(projects.keepsList)
+                list.boardKept(projects.keepsList)
                 footer(sheet)
+            } else if let shownKept {
+                BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
+                                  picture: .folder)
             } else {
                 BoardSheetCentred { message }
             }
@@ -86,6 +101,7 @@ struct BoardProjectsSheetView: View {
     private func scan() {
         guard projects.scan() != nil else { return }
         startedAt = ProcessInfo.processInfo.systemUptime
+        guard !projects.keepsList else { return }
         expanded = false
         worktreesExpanded = nil
     }
@@ -129,7 +145,7 @@ struct BoardProjectsSheetView: View {
                 }
             }
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
-            ForEach(split.shown) { row in
+            BoardRows(split.shown) { row in
                 projectRow(row, logos: logos)
             }
             if !split.hidden.isEmpty {
@@ -150,7 +166,7 @@ struct BoardProjectsSheetView: View {
     }
 
     private func tile(_ side: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Look.Board.button)
+        RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.Look.Board.button)
             .frame(width: side, height: side)
             .overlay { content() }
     }
@@ -172,7 +188,7 @@ struct BoardProjectsSheetView: View {
                             reasonTail: BoardProjectsSheet.worktreeTail(row, open: open), size: BoardProjectsSheet.size(row),
                             sizeQuiet: row.tick == .off || row.tick == .disabled, tick: tick, open: open,
                             columns: columns(state: BoardProjectsSheet.state(row),
-                                             detailsLeading: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3),
+                                             detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
                             disclose: {
                                 // The open project's worktrees go with the change: a focused one hands the arrows to the clicked project.
@@ -183,7 +199,7 @@ struct BoardProjectsSheetView: View {
                             },
                             picture: {
                                 tile(BoardLayout.sheetPicture) {
-                                    Image(systemName: symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                                    Image(systemName: symbol).font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
                                 }
                             },
                             hover: { EmptyView() },
@@ -197,7 +213,7 @@ struct BoardProjectsSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let note = BoardProjectsSheet.activityNote(project, now: now) {
                 Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
+                    .padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             }
             if !row.worktrees.isEmpty, !project.outputs.isEmpty { sectionHeading(BoardProjectsSheet.outputHeading) }
             ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
@@ -220,7 +236,7 @@ struct BoardProjectsSheetView: View {
         let opened = split.shown.first { $0.id == projects.openedWorktree }
         return BoardToolNestedRows(ids: split.shown.map(\.focusID), openRow: opened?.focusID) {
             // The arrows scroll to a row by its focus id.
-            ForEach(split.shown, id: \.focusID) { worktree in
+            BoardRows(split.shown, id: \.focusID) { worktree in
                 worktreeRow(worktree, tool: logos[worktree.id]).id(worktree.focusID)
             }
             if !split.hidden.isEmpty {
@@ -231,14 +247,14 @@ struct BoardProjectsSheetView: View {
         }
         // A worktree row has its own inset inside the details': its tick stays in the folders' column under the project's symbol, and its
         // size ends where every size does.
-        .padding(.leading, -LookTickBox.side / 2)
+        .padding(.leading, BoardLayout.sheetPicture / 2 - BoardLayout.sheetRowInset - BoardLayout.sheetTick / 2)
         .padding(.trailing, -BoardLayout.sheetRowInset)
     }
 
     private func folderLine(_ folder: ProjectsModel.Folder, in project: FfiProject) -> some View {
         let size = CleanFigure.sizeText(folder.bytes)
         let line = ProjectsModel.folderLine(folder, in: project)
-        return HStack(spacing: Theme.Space.s3) {
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
             Group {
                 if let id = folder.candidateID {
                     BoardToolTickView(tick: BoardToolTick(mark: folder.ticked ? .on : .off, label: "\(folder.kind), \(line), \(size)",
@@ -248,7 +264,7 @@ struct BoardProjectsSheetView: View {
                 }
             }
             .frame(width: BoardLayout.sheetPicture)
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: folder.kind).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff()
                 Text(verbatim: line).font(.scaled(.caption)).foregroundStyle(folder.leftToYou ? Theme.Look.Board.value : Theme.Look.Board.caption)
@@ -256,7 +272,7 @@ struct BoardProjectsSheetView: View {
             }
             .accessibilityHidden(folder.candidateID != nil)
             Spacer(minLength: Theme.Space.s2)
-            Text(verbatim: size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(folder.ticked ? Theme.Look.Board.value : Theme.Look.Board.caption)
                 .accessibilityHidden(folder.candidateID != nil)
             // The row's chevron column, so the size ends where every size does.
@@ -288,7 +304,7 @@ struct BoardProjectsSheetView: View {
                                 projects.openWorktree(open ? nil : worktree.id)
                             },
                             picture: {
-                                tile(BoardLayout.sheetPicture - Theme.Space.s2) {
+                                tile(BoardLayout.sheetPicture) {
                                     if let tool {
                                         ToolLogo(tool: tool, size: BoardLayout.glyph)
                                     } else {
@@ -343,7 +359,8 @@ struct BoardProjectsSheetView: View {
             : BoardToolSecondAction(title: move, enabled: sheet.canMove, help: sheet.moveHelp, action: actions.move)
         return BoardToolFooter(words: sheet.footerWords, actionTitle: sheet.onlyMoves ? move : sheet.cleanTitle,
                                enabled: sheet.onlyMoves ? sheet.canMove : sheet.canClean, help: sheet.onlyMoves ? sheet.moveHelp : sheet.help,
-                               second: second, action: sheet.onlyMoves ? actions.move : actions.clean) {
+                               second: second, nothingSelected: sheet.footerWords == BoardProjectsSheet.nothingSelected,
+                               action: sheet.onlyMoves ? actions.move : actions.clean) {
             if sheet.hidesPicks {
                 BoardSheetButton(title: "Show All") { projects.setFilter(.all) }.help("Show every project")
                 BoardSheetButton(title: "Clear") { projects.clearHidden() }.disabled(projects.ticksLocked).help("Clear what this filter hides")
@@ -389,12 +406,17 @@ struct BoardProjectsSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardProjectsSheetView(projects: state.projects, now: context.date,
                                        finder: permissions?.observation(.finderAutomation) ?? .checking,
-                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: emptyTrashHeld,
+                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: state.emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
+                                       freed: state.trashFreedLine(on: .projects),
+                                       kept: state.keptList(.projects, now: context.date),
+                                       checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                        actions: actions)
+                    .boardHold(state.boardHold(for: .projects))
             }
         }
+        .scanEndsTrashFreed(state, scanning: state.projects.isScanning)
         .onAppear { _ = state.projects.openSheet() }
         // Behind another sheet or gone: a pressed Move opens no dialog there.
         .onChange(of: state.boardSheet?.kind) { _, kind in if kind != .projects { state.projects.sheetClosed() } }
@@ -404,12 +426,6 @@ struct BoardProjectsSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
-
-    private var emptyTrashHeld: String? {
-        if let scan = state.runningScans.first { return "\(scan.holdsUp). \(CleanCopy.waitForIt)" }
-        if let write = state.runningWrite(besides: .clean) { return RunningScan.waitFor(write) }
-        return state.clean.isBusy ? CleanCopy.waitForAction : nil
-    }
 
     private var actions: BoardProjectsSheetView.Actions {
         let projects = state.projects
@@ -428,7 +444,7 @@ struct BoardProjectsSheetHost: View {
             },
             history: AgentWorktreesSwitch.isOn ? { state.boardFollow(.cleanHistory) } : nil,
             emptyTrash: {
-                state.emptyTrashAfterLargeFilesMove(refused: { projects.noteEmptyTrashRefused() }) { projects.noteTrashEmptied() }
+                state.emptyTrashAfterLargeFilesMove(on: .projects, refused: { projects.noteEmptyTrashRefused() }) { projects.trashEmptiedHere() }
             },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) })
     }
