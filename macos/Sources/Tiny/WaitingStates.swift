@@ -115,6 +115,21 @@ enum WaitingCopy {
     var text: String { queued ? (cancel == nil ? WaitingCopy.nextHere : WaitingCopy.nextText) : job?.reason ?? "" }
 }
 
+extension BoardReview {
+    /// The job the footer's button waits for; nil while that button can act.
+    @MainActor func footerHold(_ hold: BoardHold?) -> BoardHold? {
+        // Select and Done after a clean wait for nothing, and their words say what they do.
+        guard let hold, nextStep == nil else { return nil }
+        return switch body {
+        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
+        case .groups where footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
+        case .groups: !canClean || cleanHeld != nil ? hold : nil
+        case .kept: hold.waits ? hold : nil
+        case .never, .scanning, .nothing: nil
+        }
+    }
+}
+
 extension BoardTileContent {
     /// A queued scan's tile (spec, Behavior 7): `Scan is next` over `after app updates`, and on a 1x tile the caption alone, which is as
     /// wide as the tile.

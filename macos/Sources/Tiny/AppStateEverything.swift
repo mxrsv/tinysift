@@ -17,24 +17,23 @@ extension AppState {
     @discardableResult
     func scanEverything() -> Task<Void, Never>? {
         guard !boardScanAsks else { return nil }
-        return everything.start(everythingSources)
+        return everything.start(everythingSources) { [weak self] in self?.scanWrite(besides: $0.scan) }
     }
 
-    var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
+    private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
         [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
                                   cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead },
-                                  scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: SmartCleanPlaces.scanSet) }, as: .clean),
+                                  scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: SmartCleanPlaces.scanSet) }),
          .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
-                                cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }, as: .projects),
+                                cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }),
          .largeFiles: Self.source(self, isScanning: { $0.largeFiles.isScanning }, start: { $0.largeFiles.scan(in: nil) },
                                   // The date a running scan gives back when it stops stands for the list from before it, so that list never counts as new.
-                                  cancel: { $0.largeFiles.cancel() }, result: { $0.largeFiles.listDate }, as: .largeFiles),
+                                  cancel: { $0.largeFiles.cancel() }, result: { $0.largeFiles.listDate }),
          .duplicates: Self.source(self, isScanning: { $0.duplicates.isScanning }, start: { $0.duplicates.scan(in: nil) },
-                                  cancel: { $0.duplicates.cancel() }, result: { $0.duplicates.scannedAt }, as: .duplicates),
+                                  cancel: { $0.duplicates.cancel() }, result: { $0.duplicates.scannedAt }),
          // Core dates the Browsers report while the caches' half may still run: without both there is no result.
          .browsers: Self.source(self, isScanning: { $0.browsers.ownScanRunning }, start: { $0.browsers.scan() }, cancel: { $0.browsers.cancel() },
-                                result: { $0.browsers.scannedAt }, whole: { !$0.browsers.clean.scanCancelled && !$0.browsers.clean.scanFailed },
-                                as: .browsers)]
+                                result: { $0.browsers.scannedAt }, whole: { !$0.browsers.clean.scanCancelled && !$0.browsers.clean.scanFailed })]
     }
 
     /// The result a tool had before the scan that is waited for.
@@ -49,8 +48,7 @@ extension AppState {
                                                   start: @escaping @MainActor (AppState) -> Task<Void, Never>?,
                                                   cancel: @escaping @MainActor (AppState) -> Void, result: @escaping @MainActor (AppState) -> Result?,
                                                   whole: @escaping @MainActor (AppState) -> Bool = { _ in true },
-                                                  scansAll: @escaping @MainActor (AppState) -> Bool = { _ in true },
-                                                  as own: RunningScan) -> ScanEverythingState.Source {
+                                                  scansAll: @escaping @MainActor (AppState) -> Bool = { _ in true }) -> ScanEverythingState.Source {
         let before = ResultMark(value: result(state))
         return ScanEverythingState.Source(
             isScanning: { [weak state] in
@@ -71,8 +69,7 @@ extension AppState {
             scansAll: { [weak state] in
                 guard let state else { return false }
                 return scansAll(state)
-            },
-            heldBy: { [weak state] in state?.scanWrite(besides: own) })
+            })
     }
 
     /// Projects' scan until its list is in. The task its own scan returns goes on to measure worktrees, which nothing can stop; their sizes join
@@ -118,14 +115,16 @@ extension AppState {
             return .scanning(steps: steps, figures: figures, places: places, stopping: everything.stopping)
         }
         var found: [ScanEverythingFound] = []
-        var missing: [ScanEverythingTool: String] = [:], waitedFor: [ScanEverythingTool: String] = [:]
+        var missing: [ScanEverythingTool: String] = [:], waitedFor: [ScanEverythingTool: BoardEverythingSheet.Waited] = [:]
         for tool in ScanEverythingTool.allCases {
             switch steps[tool] {
             case .done: if let part = everythingFound(tool, items: true) { found.append(part) }
             case .running: missing[tool] = BoardEverythingSheet.scanningNow
             case .held:
                 missing[tool] = BoardEverythingSheet.couldNotStart
-                waitedFor[tool] = everything.waitedFor[tool]
+                waitedFor[tool] = everything.waitedFor[tool].map {
+                    .init(write: $0, next: queuedScans.contains(tool.scan) ? .queued : scanWrite(besides: tool.scan) == nil ? .free : .held)
+                }
             default: missing[tool] = BoardEverythingSheet.didNotFinish
             }
         }

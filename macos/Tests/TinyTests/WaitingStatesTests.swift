@@ -399,18 +399,25 @@ import TinyEngine
         defer { rig.cleanup() }
         let state = rig.state
         let run = try await startUpdates(rig)
-        await state.everything.start(state.everythingSources)?.value
+        await state.scanEverything()?.value
         let steps = state.everything.steps
-        try check(steps[.smartClean] == .held && ScanEverythingTool.allCases.filter { steps[$0] == .held } == [.smartClean],
-                  "only Smart Clean waits for Homebrew: \(steps)")
+        try check(steps[.smartClean] == .held && steps.values.filter { $0 == .done }.count == 4, "only Smart Clean waits for Homebrew: \(steps)")
         guard case .results(let shown) = state.boardEverything(now: Date()).content else { return try check(false, "no results") }
-        let line = "Smart Clean had to wait for Homebrew, so there may be more. Scan again when it’s done."
-        try check(shown.notes.first == line, "the sheet names what held it up: \(shown.notes)")
+        let line = "Smart Clean had to wait for Homebrew, so there may be more."
+        func says(_ next: String) -> Bool {
+            guard case .results(let results) = state.boardEverything(now: Date()).content else { return false }
+            return results.notes.first == "\(line) \(next)" && !results.notes.contains(BoardEverythingSheet.missingLine)
+        }
+        try check(says("Scan again when it’s done."), "the sheet names what held it up: \(shown.notes)")
+        state.queueScan(.clean)
+        try check(says("Its scan is next."), "and asks for no scan that comes by itself")
+        state.cancelQueuedScan(.clean)
         await rig.cask.release(report: ghostty)
         await run?.value
-        await state.everything.start(state.everythingSources)?.value
+        try check(says("Scan again."), "nor for a wait once the update has ended")
+        await state.scanEverything()?.value
         guard case .results(let after) = state.boardEverything(now: Date()).content else { return try check(false, "no results") }
-        try check(state.everything.steps[.smartClean] == .done && !after.notes.contains(line), "and nothing waits after it: \(after.notes)")
+        try check(state.everything.steps[.smartClean] == .done && !after.notes.contains { $0.hasPrefix(line) }, "and nothing waits after it: \(after.notes)")
     }
 
     private static func aKeptListWithNothingLeftNeverAsksForAQueuedScan() throws {

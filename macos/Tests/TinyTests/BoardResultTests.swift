@@ -199,6 +199,11 @@ import TinyEngine
         pressClean(state)
         try await until { state.boardSheet == .result }
         let step = try require(BoardReview.make(clean: state.clean, busy: false, now: Date(), xcode: .absent).nextStep, "the sheet leads on")
+        let hold = BoardHold(job: RunningJob(title: "Apps are updating", reason: RunningJob.sizesMove), holdsScan: true)
+        var plain = BoardReview.make(clean: state.clean, busy: false, now: Date(), xcode: .absent)
+        try check(plain.footerHold(hold) == nil, "Select waits for no job elsewhere, so the footer keeps its words")
+        plain.nextStep = nil
+        try check(plain.footerHold(hold) != nil, "and with no step the footer says what Scan Again waits for")
         try check(step.ids == ["lg-1"] && step.words == SmartCleanNextStep.allWords, "what the run never reached is offered, and is all: \(step)")
         let head = try require(BoardReviewCleaned(state.boardResult(now: Date())), "the head stands")
         try check(!head.isCleanable && head.word == "moved to the Trash" && head.caption == "Cleanup stopped · just now", "in its own words: \(head)")
