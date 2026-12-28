@@ -104,7 +104,7 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
-    /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288), behind `ScanEverythingSwitch` as its button is.
+    /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
@@ -321,8 +321,8 @@ extension AppState {
     func boardFollow(_ next: BoardSheet) {
         // With the Docker page's switch off the sheet is not reachable from another sheet either.
         if next.kind == .docker, !DockerPageSwitch.isOn { return }
-        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
-        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's line (D84).
+        // The Review sheet's head opens a result that waited behind the disk sheet (D84), as `openReviewSheet` does.
+        // So does Find Large Files, which asks for something else and keeps a waiting result on the Review sheet's head (D84).
         // The disk sheet's other tools (D300) ask for something else too.
         if [.review, .largeFiles, .duplicates, .projects, .applications].contains(next.kind) { boardAfterDisk = nil }
         guard let current = boardSheet, current.kind != next.kind else {
@@ -402,7 +402,7 @@ extension AppState {
 
     /// The Startup disk sheet's Close (its button, Esc, a click on the dimmed board): a run that ended while it was open opens what it
     /// would have opened with no sheet open (D70), its Result sheet, or the Review sheet that says why it threw. `openingWaiting` false
-    /// (Find Large Files, which asks for something else) only forgets it; the Review sheet's `Last clean` line still opens the result.
+    /// (Find Large Files, which asks for something else) only forgets it; the Review sheet's head still opens the result.
     func closeDiskSheet(openingWaiting: Bool = true) {
         let waiting = boardAfterDisk
         boardAfterDisk = nil
@@ -500,7 +500,7 @@ extension AppState {
     /// Whole-home entries leave an idle folder Smart Clean so the sheet shows the whole Mac; an active folder Clean or confirmation holds
     /// the folder in place (FS8).
     func openReviewSheet(_ focus: BoardReviewFocus = .top) {
-        // The Review sheet's `Last clean` line opens a result that waited behind the disk sheet (D84).
+        // The Review sheet's head opens a result that waited behind the disk sheet (D84).
         boardAfterDisk = nil
         // From a tile, the chip, a toast, Search or the menu bar: a new trail (D154). A sheet's own Review follows (`boardFollow`).
         boardTrail = []
@@ -533,17 +533,32 @@ extension AppState {
                                  }, present: shown)
     }
 
-    /// What the board's sheet and the confirmation say about the open apps, from the last process sample.
-    func boardOpenApps(in clean: CleanState) -> [SmartCleanHeldCaches.OpenApp] {
+    /// The running apps a held cache's process name is looked up in: what macOS lists now, then the last process sample for a helper
+    /// macOS does not list, so an app the sample missed is still named, counted and offered its Quit.
+    func openAppGroups() -> [AppGroup] { runningApps().compactMap(\.group) + groups }
+
+    /// The words and button of each held cache's app, for one drawing of the sheet: macOS is asked for its running apps once, and only when
+    /// an app holds something.
+    func heldLines() -> (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line {
+        var read: [AppGroup]?
+        return { [self] held in
+            let running = read ?? openAppGroups()
+            read = running
+            return heldFlow.line(held, running: running)
+        }
+    }
+
+    /// What the board's sheet and the confirmation say about the open apps. `running` is `openAppGroups()`, read once by the caller.
+    func boardOpenApps(in clean: CleanState, running: [AppGroup]) -> [SmartCleanHeldCaches.OpenApp] {
         SmartCleanHeldCaches.apps(categories: clean.heldCategories, entries: clean.smartCards, appName: .system,
-                                  line: { heldFlow.line($0, running: groups) })
+                                  line: { heldFlow.line($0, running: running) })
     }
 
     /// The app's one confirmation, with the open apps under it. A press on one of them is a Cancel of this Clean, whose preview is
     /// dropped; the app is then asked to close, and a fresh Clean asks again.
     private func boardConfirmClean(_ clean: CleanState, _ copy: ConfirmationCopy, _ previewId: String, back: BoardCleanBack?,
                                    decide: @escaping @MainActor (Bool) -> Void) {
-        let running = groups, apps = boardOpenApps(in: clean)
+        let running = openAppGroups(), apps = boardOpenApps(in: clean, running: running)
         let named = SmartCleanHeldCaches.confirmation(copy, apps: apps, added: back?.added, note: back?.note, open: back != nil,
                                                       icon: { SmartCleanHeldQuitRules.groups(named: [$0], in: running)?.first?.bundlePath })
         // One that comes back stands where it stood: the app that was asked to close, or another, may be in front now, and then TinySift has
@@ -573,21 +588,29 @@ extension AppState {
             return
         }
         guard line.working == nil else { boardCancelHeld(in: clean); return }
-        let app = boardOpenApps(in: clean).first { $0.id == line.id }
+        let running = openAppGroups(), app = boardOpenApps(in: clean, running: running).first { $0.id == line.id }
         let ask = asksAgain ? boardCleanAsk() : nil
         let before = clean.heldCategories
-        let guarded = self.actions, running = groups
+        let guarded = self.actions
         var refused: AppQuitResult?
-        let started = heldFlow.start(line, groups: SmartCleanCards.list(app?.groups ?? []), categories: { clean.categories }, close: { action in
+        let started = heldFlow.start(line, groups: SmartCleanCards.list(app?.groups ?? []), categories: { clean.categories }, close: { [weak self] action in
             if action == .stop {
                 let result = await AppQuitControl.stop(tool: line.held.process, actions: guarded)
                 refused = result.appIsGone ? nil : result
                 return result.appIsGone
             }
-            guard let apps = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running) else { return false }
-            let results = await AppQuitControl.quit(apps, actions: guarded)
-            refused = results.first { !$0.appIsGone }
-            return refused == nil
+            guard let self, let mine = heldFlow.work else { return false }
+            // Closed since the line was drawn: nothing to ask, and what it held is scanned.
+            if case .notRunning = await clean.toolState(line.held.process) { return true }
+            guard let app = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running)?.first,
+                  let path = app.bundlePath else { refused = .unconfirmed; return false }
+            // The app is read again at the press: the sample may be older than it, or name a process it has since replaced.
+            let found = await resolveUninstallQuit(path: path, name: app.name)
+            // A Cancel or another press during those reads, or the sheet of a Clean closed: nothing is asked.
+            guard heldFlow.work == mine, ask?.isDropped != true else { return false }
+            let result = await AppQuitControl.quit(found, actions: guarded)
+            refused = result.appIsGone ? nil : result
+            return result.appIsGone
         }, scan: { ids in
             // Queued behind another scan its end would not be known here: the line offers Scan again instead.
             guard !clean.scanBlocked, let task = clean.scan(categoryIDs: ids) else { return false }
@@ -655,7 +678,7 @@ extension AppState {
 
     /// The run `mark` ended. With its report, the Result sheet opens (D70), in place of the Review sheet if the person opened it meanwhile
     /// (its ticks were locked for the run); the Startup disk sheet stays, and the result opens when it closes (`closeDiskSheet`), or
-    /// from the Review sheet's `Last clean` line (D84).
+    /// from the Review sheet's head (D84).
     /// A run that threw has no report of its own: the Review sheet opens and says why, as Smart Clean's page did.
     /// While the run's flight plays over the board (D277), the sheet waits for it. An Empty Trash that emptied it opens nothing: the board
     /// stays in view and one toast says what was freed, as from the Trash tile (D283).
@@ -682,7 +705,7 @@ extension AppState {
         Task { [weak self] in
             await flight?.value
             // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
-            // press on the Trash tile is what the person wants now: the Review sheet's `Last clean` line still opens the result.
+            // press on the Trash tile is what the person wants now: the Review sheet's head still opens the result.
             guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
                   !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
             showCleanEnd(mark)
@@ -785,7 +808,7 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: DiskToolsSwitch.isOn ? listed.map(BoardDiskSheet.Installed.init) : nil)
+                                     installed: listed.map(BoardDiskSheet.Installed.init))
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

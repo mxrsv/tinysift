@@ -308,7 +308,7 @@ import TinyEngine
             if page.phase == .moving {
                 return Result(mark: .running, title: movingLine(page), actions: [.stop(enabled: !page.stopping)], dismissable: false)
             }
-            if RunningStatesSwitch.isOn, page.holdsActionGuard {
+            if page.holdsActionGuard {
                 return Result(mark: .running, title: BoardRun.puttingBack.caption, actions: [], dismissable: false)
             }
             let run = page.lastRun

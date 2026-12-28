@@ -79,7 +79,7 @@ extension Main {
         let sheet: AnyView = if scene == .boardReviewAfterClean {
             AnyView(BoardSheetFrame(close: {}) {
                 BoardReviewSheetView(review: BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent),
-                                     lastClean: result.lastClean, cleaned: BoardReviewCleaned(result))
+                                     cleaned: BoardReviewCleaned(result))
             })
         } else {
             // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
@@ -97,7 +97,7 @@ extension Main {
                 .overlay { sheet }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)
-        print("Rendered \(scene.rawValue) (\(result.lastClean); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
+        print("Rendered \(scene.rawValue) (\(result.spokenFigures); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
     }
 
     /// The scene's one path gone since the run.

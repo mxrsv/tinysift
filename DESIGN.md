@@ -637,7 +637,7 @@ they become app-wide at cut-over is an open question in the spec.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
   whose menu holds Edit Board, Search (⌘K) and Show Welcome.
-- Behind `DevFlag.searchWords` (off for release), a search row is two lines: its name, and its detail under it in `caption`, which for a page
+- A search row is two lines: its name, and its detail under it in `caption`, which for a page
   is one line on what it is for. The bar names ↵ by where it goes (`Open Applications`, `Show in Applications`, `Open Settings`), and
   shows Actions only when there is more than that (owner, 2026-12-26, spec D284; scenes `search-words`, `search-installed`, `search-setting`).
 - Monochrome white on near-black; colour appears only on live data.
@@ -741,8 +741,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
-  Under `WaitingStatesSwitch` ([spec](docs/specs/2026-12-24-waiting-states.md); development and canary builds until it is on for
-  release; scenes `board-waiting*`) a job elsewhere is shown, not only named. A sheet with no list gives its body to the job: a title
+  A job elsewhere ([spec](docs/specs/2026-12-24-waiting-states.md); scenes `board-waiting*`) is shown, not only named. A sheet with no list gives its body to the job: a title
   (`Apps are updating`), one reason, a 320 pt card with the step, the count and the white bar where the code knows a total, then gray
   `Show Updates` and blue `Scan When Done`; once pressed the title is `Your scan is next`, over the same card, with `Cancel Scan`. A sheet
   with a list keeps it, and its footer reads `Updating Slack · 3 of 11` after a small spinner, with the way to the job, or a scan's
@@ -791,7 +790,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
   scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred),
   except where the earlier list comes back, which keeps its total with its own date (D280, D291).
-- A tool that cleans, moves or puts back reads the same way (spec D290, behind `runningStates`): its dimmed last figure over
+- A tool that cleans, moves or puts back reads the same way (spec D290): its dimmed last figure over
   `Cleaning · 3 of 12`, with the 4 pt white bar the full width of the tile where the total is known, and the words alone where it is not.
   The Disk tile does so while it measures, its live figure undimmed. The click opens the sheet, which holds Stop (scene `board-running`).
 - A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the tools,
@@ -883,7 +882,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
-  Behind `DiskToolsSwitch` (spec D300) a group's level has one line between the crumb and the list: what to do in `value`, a quiet
+  A group's level has one line between the crumb and the list (spec D300): what to do in `value`, a quiet
   `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
   on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
   `board-disk-group`, `board-disk-macos`).
@@ -918,7 +917,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
   52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
-  (spec D291, behind `runningStates`), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
+  (spec D291), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
   the five largest, then `Show N more`, one open at a time while their project stays open (D270). Their ticks share the folders' column under its symbol.
@@ -958,8 +957,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
-  the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
-  Behind `cleanNextStep` (spec D302; scene `board-review-after-clean`) that line and the found figure give way to what the clean freed, at
+  the blue Review over a 1 pt rim. While the run's report stands
+  (spec D302; scene `board-review-after-clean`) the Review sheet's found figure gives way to what the clean freed, at
   `hero` in `cleanable` with Show Result at the right, and what is left stands on the Select all line in caption gray. With nothing ticked
   the footer's one blue button is `Select 1.1 GB`, or `Done` when what is left is the person's call or nothing is.
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
@@ -976,7 +975,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
-- **Scan Everything** (spec D285 to D288; `ScanEverythingSwitch`, development and canary builds until it is on for release; scenes `board-everything*`): the
+- **Scan Everything** (spec D285 to D288; scenes `board-everything*`): the
   top bar's one blue button, gray once pressed. Its sheet lists the five tools as 52 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
   (white when the person ticked some of it or some may not come back by itself) with the

@@ -18,7 +18,8 @@ use crate::tui::work::TaskHandle;
 /// What one finished category did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Moved {
-    /// Scan sizes of the paths the engine removed.
+    /// Scan sizes of the paths the engine removed, and what it freed of the
+    /// ones it removed only in part.
     pub bytes: u64,
     /// Scan sizes of the paths a tool was asked to remove and finishes in the
     /// background: not cleaned yet, so counted apart (S8).
@@ -157,13 +158,22 @@ impl Run {
             // The engine names the app but no path: the reason stands for the category.
             kept.push((PathBuf::new(), format!("{app} is open")));
         }
-        let kept_bytes = kept
+        let freed_of = |path: &PathBuf| {
+            let part = report.partly_removed.iter().find(|(p, _)| p == path);
+            part.map_or(0, |(_, bytes)| *bytes)
+        };
+        let kept_bytes = kept.iter().fold(0u64, |sum, (path, _)| {
+            sum.saturating_add(size(path).saturating_sub(freed_of(path)))
+        });
+        let part_bytes = report
+            .partly_removed
             .iter()
-            .fold(0u64, |sum, (path, _)| sum.saturating_add(size(path)));
-        let moved_anything =
-            !report.removed_paths.is_empty() || !report.removal_requested.is_empty();
+            .fold(0u64, |sum, (_, bytes)| sum.saturating_add(*bytes));
+        let moved_anything = !report.removed_paths.is_empty()
+            || !report.removal_requested.is_empty()
+            || !report.partly_removed.is_empty();
         let moved = Moved {
-            bytes: sum(&report.removed_paths),
+            bytes: sum(&report.removed_paths).saturating_add(part_bytes),
             requested: sum(&report.removal_requested),
             whole_kept: !moved_anything && !kept.is_empty(),
             kept,

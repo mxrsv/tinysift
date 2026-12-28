@@ -67,7 +67,7 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
   - `CleanCatalog.swift`, `AgentSessions.swift` or `docs/app-metadata.json`: `node scripts/export-site-metadata.mjs --check`.
   - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run in CI only, when
     the maintainer asks ([CI](#ci)); until then the PR and the report say `native checks: not run`.
-  - `scripts/release*`, `scripts/test-release-safety.py` or `ci.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
+  - `scripts/release*`, `scripts/package-dmg.sh`, `scripts/test-release-safety.py`, `ci.yml` or `release.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
   - `scripts/build-ffi.sh` or `scripts/build-tiny-ffi.sh`: `python3 scripts/test-ffi-cache.py` (seconds, compiles nothing; no CI job
     runs it), then `scripts/build-tiny-ffi.sh` once for real.
   - `.githooks/**`: the changed hook by hand, on an input it must refuse and one it must pass.
@@ -101,6 +101,7 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
 | `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
+| `gh workflow run release.yml --ref main -f version=<version> -F notes=@notes.md` | The same release on GitHub's Macs, only on the maintainer's word; `publish` waits for their approval ([guide](docs/operations/release.md#release-on-github)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
 
 Generated bindings (`macos/Generated/`, `macos/Sources/TinyEngine/tiny_ffi.swift`) are gitignored.
@@ -249,6 +250,10 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
 - When asked, run it on the final commit: a new run cancels the branch's running one. Verify both native jobs passed on the current
   inputs; a quick run alone misses packaging and scenes. Never run or ask to run native tests locally.
+- [release.yml](.github/workflows/release.yml) releases the app from GitHub. Start it only when the maintainer asks to release that version.
+  Never approve or bypass its `release-publish` environment, and never change either release environment or its secrets: the approval is
+  the maintainer's alone ([guide](docs/operations/release.md#release-on-github)). Why: a run holds the Developer ID certificate, and an
+  agent's `gh` on the maintainer's Mac can do all of that. Doc only: GitHub cannot tell the two apart.
 - A release still needs a green full run on `main` ([release policy](scripts/release-policy.py)): ask the maintainer for it when preparing one.
   Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; never bypass checks.
 - Overnight batch and release rules (repo-specific): if any batch or integration fix touches file-deletion logic, stop immediately and notify the maintainer; preserve [release.md](docs/operations/release.md#app-release-checklist) second-Mac install/Gatekeeper checks (mark `not checked (requires another Mac)` on the release card when no second Mac is available); track real usage only through the daily Clean counter and the anonymous usage signals people turn on ([spec](docs/specs/2026-12-26-usage-sharing.md)); never add an ID, and never read the signals as a count of all users — if the daily Clean average stays below the prior 4-week average for 2 consecutive weeks, investigate and propose a roadmap review (only the maintainer changes roadmap priorities); keep owner approval on every release and revisit autonomous non-deletion patch releases only after 3–5 release cards run cleanly.

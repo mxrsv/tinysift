@@ -8,7 +8,8 @@ use super::freed_size::{union_bytes, SharedBlocks};
 use super::fs_safe::PathFingerprint;
 use super::providers::downloads_old::sensitive_reason;
 use super::providers::{
-    category_section, item_trash_only, may_skip_trash, trash_in_every_mode, DesktopTool, Section,
+    category_section, item_trash_only, may_skip_trash, trash_in_every_mode, CleanProvider,
+    DesktopTool, Section,
 };
 use super::types::{CleanItem, Evidence};
 
@@ -48,6 +49,9 @@ pub enum Removal {
     /// the person ticked to delete it for good (`can_skip_trash`). Never
     /// planned by a preview: only the confirmed run asks for it.
     DeleteAsAsked,
+    /// The same removal, for `sift clean`'s Hard delete: the person chose it
+    /// for the whole run (`can_hard_delete`). The app never plans it.
+    HardDelete,
     /// Finder's Empty Trash: only the `trash` row (`desktop_empties_trash`).
     EmptyTrash,
     /// The category's own tool command (`desktop_tool`).
@@ -137,6 +141,13 @@ pub fn can_skip_trash(planned: &PlannedItem) -> bool {
             .covers
             .iter()
             .all(|item| asked(item) || comes_back_deleted(item))
+}
+
+/// `sift clean`'s Hard delete may delete `item`, a category of `provider`:
+/// neither refuses it (`CleanProvider::hard_delete_refusal`) nor goes to the
+/// Trash in every mode.
+pub fn can_hard_delete(provider: &dyn CleanProvider, item: &CleanItem) -> bool {
+    provider.hard_delete_refusal(item).is_none() && !trash_in_every_mode(&item.category_id)
 }
 
 /// The bytes removing `items` together frees: their sizes, plus the blocks

@@ -12,9 +12,9 @@ use crate::browsers::{discover, BrowserFamily};
 use crate::error::Result;
 
 use super::browser_caches::{gate_apps, offer, profile_space_folders, ProfileFolder, SpacePart};
-use super::{execute_per_item, CleanProvider};
+use super::CleanProvider;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "browser-offline-data";
 const LABEL: &str = "Offline site data";
@@ -76,8 +76,5 @@ impl CleanProvider for BrowserOfflineData {
             Some(h) => self.discover_in(ctx, &h),
             None => Vec::new(),
         })
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
