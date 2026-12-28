@@ -71,7 +71,7 @@ struct BoardProjectsSheetView: View {
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
             if let freed { freed }
             if let result { resultLine(result) }
-            if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
+            if listed, let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)

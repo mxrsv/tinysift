@@ -102,7 +102,7 @@ extension BoardTileContent {
 }
 
 @MainActor extension ProjectsState {
-    /// Words alone: core reports no count for this scan (D153).
+    /// Words alone (D153): the size so far belongs to the new list, not to the one shown.
     var rescan: BoardRescan? { keepsList ? .again(nil) : nil }
 
     var boardRun: BoardRun? {
