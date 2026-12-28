@@ -158,13 +158,13 @@ struct BoardReview: Equatable {
     /// The scan ticks something of what it found, so its Clean can open the confirmation. It does not follow the ticks: clearing them by
     /// hand moves nothing in the list.
     var scanTicks = true
-    /// A group was skipped for something open that no line names (a build tool, or an app whose files a scan never ticks), so an empty
+    /// A group was skipped for something open that no line names (an app whose files a scan never ticks), so an empty
     /// list says only what could be scanned.
     var skipsUnsaid = false
     /// The open apps under a list the scan ticked nothing in: no confirmation can open to say what was skipped. Else empty.
     var listedApps: [SmartCleanHeldCaches.OpenApp] {
         guard body == .nothing || body == .groups && (!scanTicks || rows.allSatisfy(\.heldOnly)) else { return [] }
-        return openApps.filter { $0.line.isOffered || $0.line.working != nil }
+        return openApps
     }
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
     var adding: String?
@@ -256,7 +256,7 @@ struct BoardReview: Equatable {
             review.openApps = SmartCleanHeldCaches.apps(categories: clean.heldCategories, entries: clean.smartCards, appName: appName, line: heldLine)
             // A group an app holds whole is never said to hold nothing.
             let whole = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName)
-            let said = Set(review.openApps.filter(\.line.isOffered).flatMap(\.line.held.processes))
+            let said = Set(review.openApps.flatMap(\.line.held.processes))
             review.skipsUnsaid = whole.values.joined().contains { !said.contains($0.process) }
             review.scanTicks = review.openApps.isEmpty || ticksAhead(clean)
         }

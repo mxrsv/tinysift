@@ -51,14 +51,14 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
 1. **List.** No group has a line about an open app. A group an app holds whole is not listed, and is never said to hold nothing.
 2. **Header.** Nothing about open apps: the total is what Clean takes now.
 3. **Confirmation.** Smart Clean's own, `Clean 6.7 GB?`, has one quiet line for what it leaves alone, `6 open apps skipped · 1.3 GB`, with
-   `Show`. Clean runs at once and leaves them alone. Show lists each app with its groups, its size and `Quit…`; past six the list scrolls, its last row cut.
+   `Show`. Clean runs at once and leaves them alone. Show lists each app with its groups, its size and, where TinySift can close it, `Quit…`; past six the list scrolls, its last row cut.
    Emptying the Trash alone says nothing of open apps. The box that deletes files for good stands above the line and keeps it; closing an
    app from Show confirms nothing, ticked or not. A box the person unticked comes back unticked, whatever Settings says; one ticked by hand
    starts from Settings again, since a tick holds for one confirmation.
    The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
    nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
    alone, and what the other still holds after that comes back as its own row. When a scan ticks nothing of what it found that confirmation cannot
-   open, so the same line and Show stand under the list. An empty list that skipped something no line names (a build tool, Mail) reads
+   open, so the same line and Show stand under the list. An empty list that skipped something no line names (Mail) reads
    `Nothing to clean in what TinySift could scan`.
 4. **Quit.** It drops this confirmation and its preview, then asks through the app's one confirmation (`AppQuitControl`), as today. The app
    may show its own save dialog. Meanwhile the footer reads `Adding Browser Caches` with a spinner and `Cancel`, and Clean is held.
@@ -83,8 +83,8 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
   `The next Rust build starts it again.`
 - TinySift runs `sccache --stop-server` through the bounded runner. It never sends a signal and never runs through a shell.
 - A build that loses its server [fails by default](https://github.com/mozilla/sccache), so `Stop…` shows only when no compiler or build
-  tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, it has no
-  row and is not in the line's figure.
+  tool runs (`BUILDERS` in [`background_tool.rs`](../../crates/tiny-core/src/clean/background_tool.rs)). Core repeats that check right before the command and refuses when a probe fails. In use, its
+  row reads `In use by a build` with no button.
 - Each compile that goes through the server is a second process named `sccache`, so more than one counts as in use too, whatever the
   compiler is called.
 - The command counts only if no sccache process is left afterwards. A server on another port or socket does not answer it: the row then
@@ -102,7 +102,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
 | A9 | TinySift's own cache is not mentioned or counted, and `Show` never offers to quit TinySift. | It runs in every scan. |
 | A10 | An app counts as open when macOS's own list of running apps or the last process sample has it. Its Quit reads it again at the press, and scans at once when it has closed since. | The sample can be older than the app: a browser that was open was missing from the line, with everything it held. |
-| A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
+| A4 | A helper or tool TinySift cannot close is counted, sized and listed like the others, with no button (until 2026-12-28 it was left out). | The line's figure must never be below what Clean skips. |
 
 ## Build
 

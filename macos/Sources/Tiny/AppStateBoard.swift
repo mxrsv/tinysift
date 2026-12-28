@@ -559,15 +559,14 @@ extension AppState {
                 refused = result.appIsGone ? nil : result
                 return result.appIsGone
             }
-            guard let self else { return false }
-            let mine = heldFlow.work
+            guard let self, let mine = heldFlow.work else { return false }
             // Closed since the line was drawn: nothing to ask, and what it held is scanned.
             if case .notRunning = await clean.toolState(line.held.process) { return true }
             guard let app = SmartCleanHeldQuitRules.groups(named: [line.held.process], in: running)?.first,
-                  let path = app.bundlePath else { return false }
+                  let path = app.bundlePath else { refused = .unconfirmed; return false }
             // The app is read again at the press: the sample may be older than it, or name a process it has since replaced.
             let found = await resolveUninstallQuit(path: path, name: app.name)
-            // A Cancel, another press or a closed sheet during those reads: nothing is asked.
+            // A Cancel or another press during those reads, or the sheet of a Clean closed: nothing is asked.
             guard heldFlow.work == mine, ask?.isDropped != true else { return false }
             let result = await AppQuitControl.quit(found, actions: guarded)
             refused = result.appIsGone ? nil : result
