@@ -14,7 +14,7 @@ import TinyEngine
 /// `board-disk-applications` (D300): Applications with the way to its tool, Cursor's row as under the pointer with `Uninstall…`.
 /// `board-disk-macos`: macOS, which has none and says so.
 /// `board-disk-system` (D293): System Data's items, each kind on its tile, an installed app's own icon and an app that is gone.
-/// `board-disk-changed` (D332): What Changed over a week, both spans, a Review on what a tool cleans, and what shrank. `board-disk-changed-first`:
+/// `board-disk-changed` (D345): What Changed over a week, both spans, a Review on what a tool cleans, and what shrank. `board-disk-changed-first`:
 /// What Changed after the first measurement, with nothing to compare.
 /// `board-disk-folder` (D102): tinysift-core opened at its folder level with its own summary, crumb and Sort.
 extension Main {

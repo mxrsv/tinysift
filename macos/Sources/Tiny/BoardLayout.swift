@@ -389,7 +389,7 @@ enum BoardLayout {
     static let sheetRowInset: CGFloat = 12
     static let sheetRowSpace: CGFloat = 10
     static let sheetTick: CGFloat = 14
-    /// What Changed's columns on the Disk sheet (D332): the bar, then the change and the size now, then Review.
+    /// What Changed's columns on the Disk sheet (D345): the bar, then the change and the size now, then Review.
     static let sheetChangeBar: CGFloat = 80
     static let sheetChangeColumn: CGFloat = 72
     static let sheetReviewColumn: CGFloat = 60

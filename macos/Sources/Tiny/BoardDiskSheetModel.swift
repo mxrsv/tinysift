@@ -38,7 +38,7 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
-    /// What the disk's level lists (D332): what holds the space, or what changed since an earlier measurement.
+    /// What the disk's level lists (D345): what holds the space, or what changed since an earlier measurement.
     enum List: String, CaseIterable, Equatable {
         case used, changed
 
@@ -142,7 +142,7 @@ struct BoardDiskSheet: Equatable {
         var installed: Installed?
         /// The groups in their own colours, as the Disk tile's bar draws them (D323), instead of shades by rank.
         var coloured = false
-        /// The week of measurements What Changed compares (D332); nil keeps the one list and no way to another.
+        /// The week of measurements What Changed compares (D345); nil keeps the one list and no way to another.
         var history: DiskGrowthHistory?
         var list: List = .used
         var span: DiskGrowthSpan = .week
@@ -562,7 +562,7 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
-    // MARK: What Changed (D332)
+    // MARK: What Changed (D345)
 
     /// `18.6 GB more used than 7 days ago`, from the used space of two measurements.
     private static func change(from old: DiskGrowthEntry, to new: DiskGrowthEntry, now: Date) -> String {

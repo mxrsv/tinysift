@@ -18,7 +18,7 @@ import TinyEngine
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
 //   AppState.boardOpenTool(_:)       the Startup disk sheet's way on: the tool for the group shown (D300)
-//   AppState.boardReviewChange(_:)   What Changed's Review: the tool that can clean the place (D332)
+//   AppState.boardReviewChange(_:)   What Changed's Review: the tool that can clean the place (D345)
 //   AppState.boardUninstall(_:)      a Startup disk app row's Uninstall…: the Applications sheet, on that app's review (D300)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
@@ -353,7 +353,7 @@ extension AppState {
         }
     }
 
-    /// What Changed's Review (D332): the tool that can clean the place, at its group in Smart Clean. Scans, ticks and removes nothing.
+    /// What Changed's Review (D345): the tool that can clean the place, at its group in Smart Clean. Scans, ticks and removes nothing.
     func boardReviewChange(_ tool: DiskGrowth.Tool) {
         switch tool {
         case .smartClean(let category):

@@ -199,7 +199,7 @@ struct BoardDiskSheetView: View {
         searching.wrappedValue || !query.wrappedValue.isEmpty || sheet.offersSort
     }
 
-    /// `Space Used | What Changed` (D332), and across from it the measurement What Changed is set against. The pills are the app's neutral
+    /// `Space Used | What Changed` (D345), and across from it the measurement What Changed is set against. The pills are the app's neutral
     /// ones, as in the approved picture: blue here would read as the sheet's action.
     private func lists(_ list: BoardDiskSheet.List) -> some View {
         HStack(spacing: Theme.Space.s3) {
