@@ -61,7 +61,11 @@ struct KeptList: Codable, Equatable, Sendable {
     static let note = "From your last scan. Scan again to choose what to clean."
     static let scanningNote = "Checking what changed since your last scan"
     static let allGone = "Nothing from your last scan is left"
-    static let allGoneText = "Scan again to see what’s there now."
+    /// Under `allGone`: what to press, or what already comes by itself, so the sheet never asks for a scan that is on its way.
+    static func allGoneText(scanning: Bool, queued: Bool) -> String {
+        if scanning { return "The new list shows here when the scan finishes." }
+        return queued ? "\(WaitingCopy.nextTitle). \(WaitingCopy.nextText)" : "Scan again to see what’s there now."
+    }
     static var cutNote: String { "Showing the \(limit) largest" }
 
     static func size(_ row: Row) -> String { row.mark.write(amount(row)) }

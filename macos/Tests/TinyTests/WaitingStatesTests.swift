@@ -5,8 +5,6 @@ import TinyEngine
 /// nothing is scanned, moved or updated.
 @MainActor enum WaitingStatesTests {
     static func run() async throws {
-        defer { WaitingStatesSwitch.override = nil }
-        WaitingStatesSwitch.override = true
         try await homebrewHoldsOnlyTheScansItDisturbs()
         try await aScanBesideHomebrewLeavesDeletingHeld()
         try await aRunningScanHoldsOnlyWhatItDisturbs()
@@ -23,10 +21,8 @@ import TinyEngine
         try await aClosedReviewHoldsTheGateUntilHomebrewAnswers()
         try await dockersScanWaitsForDockersOwnUpdate()
         try await tilesSayWhatRunsAndWhatIsNext()
-        WaitingStatesSwitch.override = false
-        try await withTheSwitchOffNothingChanges()
-        try await turningTheSwitchOffEmptiesTheQueue()
-        print("PASS: 18 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a stopped scan core still ends, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, the switch)")
+        try aKeptListWithNothingLeftNeverAsksForAQueuedScan()
+        print("PASS: 17 waiting-state checks (which scans run beside Homebrew, deleting stays held, the job by name with its count and sheet, a queued scan starts once after a finish, a failure and a Stop, Cancel, an open confirmation and one on its way, the feature's own Clean, nothing but scans starts, a stopped scan core still ends, a queued scan opens no sheet, the first scan's question in the sheet, a closed review holds the gate, Docker's own update, the tiles, a kept list with nothing left)")
     }
 
     private struct Rig {
@@ -395,31 +391,9 @@ import TinyEngine
         try check(!cask.holdsGate && !rig.state.clean.scanBlocked, "the answer frees it")
     }
 
-    // MARK: The switch
-
-    private static func withTheSwitchOffNothingChanges() async throws {
-        let rig = await make()
-        defer { rig.cleanup() }
-        let run = try await startUpdates(rig)
-        rig.state.queueScan(.clean)
-        try check(rig.state.largeFiles.scanBlocked && rig.state.browsers.scanWaitsFor == "Homebrew" && rig.state.boardHold(for: .clean) == nil
-                      && rig.state.queuedScans.isEmpty && rig.state.boardAppsRun == nil && rig.state.clean.scanBlockedReason == "Another operation is running",
-                  "with the switch off every scan waits for Homebrew, in today's words, and nothing queues")
-        await rig.cask.release(report: ghostty)
-        await run?.value
-    }
-
-    private static func turningTheSwitchOffEmptiesTheQueue() async throws {
-        WaitingStatesSwitch.override = true
-        let rig = await make()
-        defer { rig.cleanup() }
-        let run = try await startUpdates(rig)
-        rig.state.queueScan(.clean)
-        WaitingStatesSwitch.override = false
-        await rig.cask.release(report: ghostty)
-        await run?.value
-        try await waitFor("the queue to empty") { rig.state.queuedScans.isEmpty }
-        let scans = await rig.clean.discoveryCount
-        try check(scans == 0, "a scan that nothing shows as queued never starts")
+    private static func aKeptListWithNothingLeftNeverAsksForAQueuedScan() throws {
+        try check(KeptList.allGoneText(scanning: false, queued: false).contains("Scan again"), "with no scan coming it asks for one")
+        try check(KeptList.allGoneText(scanning: false, queued: true) == "Your scan is next. It starts by itself. You can close this.", "queued")
+        try check(!KeptList.allGoneText(scanning: true, queued: false).contains("Scan again"), "nor while the scan runs")
     }
 }
