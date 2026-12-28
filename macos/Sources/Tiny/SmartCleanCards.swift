@@ -208,29 +208,12 @@ enum SmartCleanCards {
         /// HC32: the round button's figure, the sum of the selected cards (`SmartCleanButton.sum`).
         var sum = CleanFigure(bytes: 0)
         var sumBytes: UInt64 = 0
-        /// Groups the scan skipped because their app is open, by core's process name in first-seen order (SL4a).
-        var skipped: [(app: String, names: [String])] = []
         /// UR-M4: the cards a scan left out because macOS refused the read (nothing found and unreadable paths listed), by their names,
         /// largest first as the catalogue lists them. A scan that failed in another way is not here.
         var refused: [String] = []
         /// The scanned groups with nothing a tick takes, in the catalogue's order, each with why. A group no category of which has a
         /// result (a folder's scan reads build output only) was not looked at and is not here.
         var empty: [SmartCleanEmptyCard] = []
-
-        /// SL4a, HC35–HC37: "Quit Visual Studio Code and Codex to scan Editors and AI & Automation."; nil when nothing was skipped.
-        @MainActor func skippedLine(_ appName: OpenAppName) -> String? {
-            guard !skipped.isEmpty else { return nil }
-            return "Quit \(SmartCleanCards.list(skippedApps(appName))) to scan \(SmartCleanCards.list(skipped.flatMap(\.names)))."
-        }
-
-        /// The apps the line names, as it names them (UR-M3's Quit says them to VoiceOver).
-        @MainActor func skippedApps(_ appName: OpenAppName) -> [String] { skipped.map { appName($0.app) } }
-
-        static func == (lhs: Layout, rhs: Layout) -> Bool {
-            lhs.cards == rhs.cards && lhs.selection == rhs.selection && lhs.familyBytes == rhs.familyBytes
-                && lhs.skipped.elementsEqual(rhs.skipped) { $0.app == $1.app && $0.names == $1.names } && lhs.sum == rhs.sum && lhs.sumBytes == rhs.sumBytes
-                && lhs.refused == rhs.refused && lhs.empty == rhs.empty
-        }
     }
 
     @MainActor static func make(clean: CleanState, basis: CleanHeadroomBasis) -> Layout {
@@ -240,7 +223,6 @@ enum SmartCleanCards {
         let (selection, selectedByGroup) = basis.selection(clean.selection, in: scope, groups: cardItems)
         let ticked = clean.selection
         var ranked: [(index: Int, card: SmartCleanCard)] = []
-        var skipped: [(app: String, names: [String])] = []
         var refused: [String] = []
         var empty: [SmartCleanEmptyCard] = []
         let gone = clean.goneIDs
@@ -259,14 +241,10 @@ enum SmartCleanCards {
                 // what they could not read.
                 if isInUse || entry.part == .unclaimed { continue }
                 let found = entry.card.categoryIDs.compactMap { byID[$0] }
-                // A group skipped because its app is open is also said under the cards (SL4a), where its Quit is. Every scanned group
-                // with nothing to clean is listed with why (`empty`), a run that took everything the card held included (HC39).
+                // Every scanned group with nothing to clean is listed with why (`empty`), a run that took everything the card held
+                // included (HC39).
                 let held = found.lazy.compactMap { if case .appRunning(let app) = $0.status { app } else { nil } }.first
-                if let app = held {
-                    if let at = skipped.firstIndex(where: { $0.app == app }) { skipped[at].names.append(name) } else { skipped.append((app, [name])) }
-                } else if isRefused(found) {
-                    refused.append(name)
-                }
+                if held == nil, isRefused(found) { refused.append(name) }
                 if let reason = emptyReason(found, heldBy: held, gone: gone) {
                     empty.append(SmartCleanEmptyCard(id: entry.card.id, name: name, reason: reason))
                 }
@@ -297,7 +275,7 @@ enum SmartCleanCards {
         for entry in entries { families[entry.family, default: 0] += selectedByGroup[entry.card.id]?.bytes ?? 0 }
         let sum = SmartCleanButton.sum(whole: selection, byGroup: selectedByGroup)
         return Layout(cards: cards, selection: selection, familyBytes: families,
-                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, skipped: skipped, refused: refused, empty: empty)
+                      sum: CleanFigure(bytes: sum.bytes, mark: sum.mark), sumBytes: sum.bytes, refused: refused, empty: empty)
     }
 
     /// Why a group with nothing a tick takes is empty; nil when the scan has no result for any of its categories, so nothing can be

@@ -169,7 +169,7 @@ extension AppState {
         return BoardAgents.Limit.readings(tiles, history: statsFacts.limits.history, now: now, locale: locale, tab: false)
     }
 
-    /// TOOLS' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
+    /// CLEAN's tools' standing per scan-backed page: its phase, its kept total and, while it scans, its count so far (D153).
     var boardToolsFound: [Screen: BoardTools.Found] {
         Dictionary(uniqueKeysWithValues: Self.foundScreens.map { screen in
             let checked: UInt64? = switch screen {
@@ -473,13 +473,13 @@ extension AppState {
     /// confirmation, dropped when the sheet goes first (`boardCleanAsk`). A folder's Clean stays inside the sheet and never touches Smart
     /// Clean's tile. `present` replaces the dialog in checks.
     ///
-    /// The whole Mac's confirmation names the open apps it leaves alone (`HeldCachesSwitch`). `back` is one that comes back after an app was
+    /// The whole Mac's confirmation names the open apps it leaves alone. `back` is one that comes back after an app was
     /// asked to close from it.
     func boardRequestClean(present: (@MainActor (CleanState, ConfirmationCopy, String, @escaping @MainActor (Bool) -> Void) -> Void)? = nil,
                            back: BoardCleanBack? = nil) {
         let folder = smartCleanFolder
         var shown = present
-        if shown == nil, folder == nil, HeldCachesSwitch.isOn {
+        if shown == nil, folder == nil {
             shown = { [weak self] clean, copy, previewId, decide in
                 guard let self else { decide(false); return }
                 boardConfirmClean(clean, copy, previewId, back: back, decide: decide)

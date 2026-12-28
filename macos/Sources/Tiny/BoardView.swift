@@ -1,12 +1,12 @@
 import SwiftUI
 
-// The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the six strips, the app's only main
+// The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
 // window. A tile whose sheet is not built yet says so with a toast (D68).
 //
 // Public API
 //   BoardWindow(state:)      the board on the window's live state: what `ProcessesView` draws
 //   BoardView(content:...)   the board itself, from plain values, so a scene draws what the window draws
-//   BoardContent             the six strips and the chip
+//   BoardContent             the five strips and the chip
 
 /// Everything the board shows, derived from plain values (`BoardSystem`, `BoardClean`, `BoardTools`, `BoardApps`, `BoardAgents`).
 struct BoardContent: Equatable {
@@ -16,7 +16,7 @@ struct BoardContent: Equatable {
     var apps: BoardApps
     var agents: BoardAgents
     /// CLEAN's strip (`BoardClean.strip`).
-    var cleanTiles: [BoardTileContent] { BoardClean.strip(projects: tools.projects, smart: clean.smart) }
+    var cleanTiles: [BoardTileContent] { BoardClean.strip(smart: clean.smart, tools: tools.tiles) }
     /// The top bar's warning chip (D45); nil when no alert stands.
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
@@ -38,7 +38,7 @@ struct BoardShownPopover: Equatable {
 }
 
 /// The board on the window's state. Each strip lives in its own host view so 1–2 s `systemUsage` ticks redraw only STORAGE, SYSTEM and AGENTS,
-/// never recomputing Smart Clean, Tools, Apps or the top bar; `TimelineView` clocks stay scoped to the strips that show scan ages.
+/// never recomputing Smart Clean, its tools, Apps or the top bar; `TimelineView` clocks stay scoped to the strips that show scan ages.
 struct BoardWindow: View {
     let state: AppState
     /// Settings, for the top bar's second tab (D282).
@@ -57,7 +57,6 @@ struct BoardWindow: View {
                                       openSearch: { state.statsSearchOpen = true }) },
             storage: { BoardStorageHost(state: state, open: open) },
             clean: { BoardCleanHost(state: state, open: open) },
-            tools: { BoardToolsHost(state: state, open: open) },
             apps: { BoardAppsHost(state: state, open: open) },
             system: { BoardSystemHost(state: state, open: open) },
             agents: { BoardAgentsHost(state: state, open: open) },
@@ -278,25 +277,12 @@ private struct BoardCleanHost: View {
     }
 }
 
-private struct BoardToolsHost: View {
-    let state: AppState
-    let open: (BoardTarget) -> Void
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            BoardTilesStrip(strip: .tools, tiles: state.marked(state.boardTools(now: context.date).tiles), open: open) { tile, close in
-                BoardReasonHost(state: state, tile: tile, close: close)
-            }
-        }
-    }
-}
-
 private struct BoardAppsHost: View {
     let state: AppState
     let open: (BoardTarget) -> Void
 
     var body: some View {
-        BoardTilesStrip(strip: .apps, tiles: state.boardAppTiles, arrows: BoardLayout.toolTiles(listed: NavigationSections.listed).isEmpty, open: open) { tile, close in
+        BoardTilesStrip(strip: .apps, tiles: state.boardAppTiles, open: open) { tile, close in
             BoardReasonHost(state: state, tile: tile, close: close)
         }
     }
@@ -307,7 +293,7 @@ private struct BoardAgentsHost: View {
     let open: (BoardTarget) -> Void
 
     var body: some View {
-        BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, arrows: false, open: open) { tile, close in
+        BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, open: open) { tile, close in
             if let limit = tile.limit {
                 AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) },
                                    settings: { state.showSettings(.agents) })
@@ -339,8 +325,8 @@ private struct BoardTrayHost: View {
 
     var body: some View {
         let now = Date(), system = state.boardSystem
-        BoardTray(tiles: [.storage: system.storage, .clean: state.boardCleanTiles(now: now), .tools: state.marked(state.boardTools(now: now).tiles),
-                          .apps: state.boardAppTiles, .system: system.tiles, .agents: state.boardAgentTiles], editor: state.boardEditor)
+        BoardTray(tiles: [.storage: system.storage, .clean: state.boardCleanTiles(now: now), .apps: state.boardAppTiles,
+                          .system: system.tiles, .agents: state.boardAgentTiles], editor: state.boardEditor)
     }
 }
 
@@ -374,7 +360,7 @@ extension AppState {
 
     /// CLEAN's strip (`BoardClean.strip`).
     fileprivate func boardCleanTiles(now: Date) -> [BoardTileContent] {
-        BoardClean.strip(projects: boardTools(now: now).projects.map { marked([$0])[0] }, smart: marked(boardClean(now: now).smart, for: .clean))
+        BoardClean.strip(smart: marked(boardClean(now: now).smart, for: .clean), tools: marked(boardTools(now: now).tiles))
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -405,10 +391,10 @@ extension AppState {
     }
 }
 
-/// The board: the top bar over three rows of two strips (D258), centred in the window. A row wraps strip by strip when the window is too
-/// narrow for both (D42). Both the live window (`BoardWindow`, with isolated per-strip hosts) and snapshot scenes
+/// The board: the top bar over three rows, CLEAN's between two pairs of strips (D295), centred in the window. A pair wraps strip by
+/// strip when the window is too narrow for both (D42). Both the live window (`BoardWindow`, with isolated per-strip hosts) and snapshot scenes
 /// (`init(content:)`) draw through this one layout.
-struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: View, System: View, Agents: View, Tray: View>: View {
+struct BoardView<TopBar: View, Storage: View, Clean: View, Apps: View, System: View, Agents: View, Tray: View>: View {
     /// The board's layout and Edit Board; nil draws the tiles as derived.
     let editor: BoardEditor?
     let searchable: Bool
@@ -416,7 +402,6 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
     @ViewBuilder let topBar: () -> TopBar
     @ViewBuilder let storage: () -> Storage
     @ViewBuilder let clean: () -> Clean
-    @ViewBuilder let tools: () -> Tools
     @ViewBuilder let apps: () -> Apps
     @ViewBuilder let system: () -> System
     @ViewBuilder let agents: () -> Agents
@@ -443,8 +428,8 @@ struct BoardView<TopBar: View, Storage: View, Clean: View, Tools: View, Apps: Vi
                     BoardRowsLayout(room: inlinePopover == nil ? area.size.height - 2 * BoardLayout.stripGap : nil) {
                         ForEach(editor?.arrangement.rowOrder ?? BoardRowID.allCases, id: \.self) { row in
                             switch row {
-                            case .storageAndClean: BoardRowLayout { storage(); clean() }
-                            case .toolsAndApps: BoardRowLayout { tools(); apps() }
+                            case .storageAndApps: BoardRowLayout { storage(); apps() }
+                            case .clean: BoardRowLayout { clean() }
                             case .systemAndAgents: BoardRowLayout { system(); agents() }
                             }
                         }
@@ -565,9 +550,9 @@ private struct BoardRowsLayout: Layout {
     }
 }
 
-extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyView, Tools == AnyView, Apps == AnyView, System == AnyView,
+extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyView, Apps == AnyView, System == AnyView,
                           Agents == AnyView, Tray == AnyView {
-    /// Snapshot and plain-value entry point: draws all six strips from one `BoardContent` value.
+    /// Snapshot and plain-value entry point: draws all five strips from one `BoardContent` value.
     init(content: BoardContent, editor: BoardEditor? = nil, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
          openSearch: @escaping () -> Void, tab: MainWindowTab = .board, page: AnyView? = nil) {
         self.editor = editor
@@ -575,8 +560,8 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
         self.searchable = searchable
         tray = {
             guard let editor else { return AnyView(EmptyView()) }
-            return AnyView(BoardTray(tiles: [.storage: content.system.storage, .clean: content.cleanTiles, .tools: content.tools.tiles,
-                                             .apps: content.apps.tiles, .system: content.system.tiles, .agents: content.agents.tiles],
+            return AnyView(BoardTray(tiles: [.storage: content.system.storage, .clean: content.cleanTiles, .apps: content.apps.tiles,
+                                             .system: content.system.tiles, .agents: content.agents.tiles],
                                      editor: editor))
         }
         self.openSearch = openSearch
@@ -597,25 +582,18 @@ extension BoardView where TopBar == AnyView, Storage == AnyView, Clean == AnyVie
             AnyView(BoardCleanStrip(tiles: content.cleanTiles, open: open, inline: content.shown?.tile) { _, _ in EmptyView() })
         }
         let inline = content.shown?.tile
-        tools = { AnyView(BoardTilesStrip(strip: .tools, tiles: content.tools.tiles, open: open, inline: inline) { _, _ in EmptyView() }) }
-        apps = {
-            AnyView(BoardTilesStrip(strip: .apps, tiles: content.apps.tiles, arrows: content.tools.tiles.isEmpty, open: open, inline: inline) { _, _ in
-                EmptyView()
-            })
-        }
+        apps = { AnyView(BoardTilesStrip(strip: .apps, tiles: content.apps.tiles, open: open, inline: inline) { _, _ in EmptyView() }) }
         agents = {
-            AnyView(BoardTilesStrip(strip: .agents, tiles: content.agents.tiles, arrows: false, open: open, inline: inline) { _, _ in EmptyView() })
+            AnyView(BoardTilesStrip(strip: .agents, tiles: content.agents.tiles, open: open, inline: inline) { _, _ in EmptyView() })
         }
     }
 }
 
-/// TOOLS, APPS and AGENTS: a tile opens what it holds through `open`, and a failed or unavailable tile its reason popover under it, the
-/// board not dimmed, the tile showing the selected ring (D150; D27's recipe); so does a limit tile (D136).
+/// APPS and AGENTS, each second in its row: a tile opens what it holds through `open`, and a failed or unavailable tile its reason popover
+/// under it, the board not dimmed, the tile showing the selected ring (D150; D27's recipe); so does a limit tile (D136).
 private struct BoardTilesStrip<Reason: View>: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]
-    /// Whether this strip carries its row's arrows in Edit Board: the row's first strip does.
-    var arrows = true
     let open: (BoardTarget) -> Void
     /// A scene's open popover: the tile it hangs from.
     var inline: String? = nil
@@ -627,7 +605,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     var body: some View {
         // A page's strip with none of its tiles listed is no strip, in Edit Board either.
         if !tiles.isEmpty {
-            BoardArranged(strip: strip, tiles: tiles, arrows: arrows) { tiles in
+            BoardArranged(strip: strip, tiles: tiles, arrows: false) { tiles in
                 BoardStrip(label: strip.label) {
                     ForEach(tiles) { tile in
                         if tile.opensPopover {
@@ -655,7 +633,7 @@ private struct BoardTilesStrip<Reason: View>: View {
     }
 }
 
-/// CLEAN (D32, D151, D258): Smart Clean, then Projects (D273). A Projects tile whose scan failed opens its reason under it (D150), as in TOOLS.
+/// CLEAN (D32, D151, D295): Smart Clean, then the tools. A tool whose scan failed or that is unavailable opens its reason under it (D150).
 /// Smart Clean's tile carries one popover, under it with the board not dimmed (D27), the tile showing the selected ring: a failed scan's
 /// reason, which its click opens.
 private struct BoardCleanStrip<Reason: View>: View {
@@ -670,7 +648,7 @@ private struct BoardCleanStrip<Reason: View>: View {
     @State private var explaining: String?
 
     var body: some View {
-        BoardArranged(strip: .clean, tiles: tiles, arrows: false) { tiles in
+        BoardArranged(strip: .clean, tiles: tiles) { tiles in
             BoardStrip(label: BoardClean.label) {
                 ForEach(tiles) { tile in
                     let opens: (() -> Void)? = tile.target == .reason ? { explaining = explaining == tile.id ? nil : tile.id }

@@ -1,13 +1,12 @@
 import Foundation
 import TinyEngine
 
-/// UR-M3: which running apps the held line's Quit names, and when the scan starts again by itself. Fakes only: `quit` records the groups it
-/// is asked for and answers what the check says; no app is ever asked to quit.
+/// Which running app a name on a line about open apps is. No app is ever asked to quit.
 @MainActor enum SmartCleanHeldQuitTests {
-    static func run() async throws {
+    static func run() throws {
         try mapsProcessesToRunningApps()
-        try await rescansOnlyWhenEveryAppIsGone()
-        print("PASS: 2 smart clean held quit checks (a name resolves to an app only through a member whose executable is in that app's own bundle, so a command-line tool run from a terminal never names the terminal; one name that is no such app leaves no Quit; the scan starts again only after at least one app was asked and every one is gone, never after a refusal, a Cancel, an app still open, an open question or an empty match)")
+        print("PASS: 1 smart clean held quit check (a name resolves to an app only through a member whose executable is in that app's own "
+              + "bundle, so a command-line tool run from a terminal never names the terminal; one name that is no such app leaves no Quit)")
     }
 
     private static func process(_ pid: UInt32, _ name: String, executable: String?) -> FfiProcessInfo {
@@ -41,36 +40,5 @@ import TinyEngine
         try check(names(["Mail", "Arc"]) == nil, "a name not in the sample leaves no Quit")
         try check(names(["SafariNoPath"]) == nil, "a member with no executable path is not in a bundle")
         try check(names([]) == nil, "an empty line names nothing")
-    }
-
-    private static func rescansOnlyWhenEveryAppIsGone() async throws {
-        func outcome(_ processes: [String], answers: [AppQuitResult]) async -> (rescanned: Bool, asked: [String]?) {
-            var asked: [String]?
-            var scans = 0
-            _ = await SmartCleanHeldQuitRules.run(processes: processes, running: running, quit: { groups in
-                asked = groups.map(\.name)
-                return answers + Array(repeating: .blocked, count: max(0, groups.count - answers.count))
-            }, rescan: { scans += 1 })
-            return (scans == 1, asked)
-        }
-        let all = await outcome(["Code", "Arc"], answers: [.gone, .gone])
-        try check(all.rescanned && all.asked == ["Visual Studio Code", "Arc"], "every named app quit: it asks for both, then scans again once")
-        let tool = await outcome(["Arc", "cargo"], answers: [])
-        try check(!tool.rescanned && tool.asked == nil, "a tool on the line: nobody is asked and nothing scans")
-        let missing = await outcome(["Mail"], answers: [])
-        try check(!missing.rescanned && missing.asked == nil, "no app matches: no scan from an empty match")
-        let refused = await outcome(["Code", "Arc"], answers: [.gone, .refused("Not a macOS app bundle.")])
-        try check(!refused.rescanned, "one refusal leaves the line as it is")
-        let declined = await outcome(["Code", "Arc"], answers: [.declined, .gone])
-        try check(!declined.rescanned, "a Cancel leaves the line as it is")
-        let open = await outcome(["Code"], answers: [.stillOpen])
-        try check(!open.rescanned, "an app that is still open after the wait leaves the line as it is")
-        let blocked = await outcome(["Code", "Arc"], answers: [.blocked, .blocked])
-        try check(!blocked.rescanned, "another question already open: nothing happens")
-        var scans = 0
-        _ = await SmartCleanHeldQuitRules.run(processes: ["Code", "Arc"], running: running, quit: { _ in [.gone] }, rescan: { scans += 1 })
-        try check(scans == 0, "fewer answers than apps (the quit was cancelled part way): no scan")
-        _ = await SmartCleanHeldQuitRules.run(processes: ["Code"], running: running, quit: { _ in [] }, rescan: { scans += 1 })
-        try check(scans == 0, "no answer at all: no scan")
     }
 }

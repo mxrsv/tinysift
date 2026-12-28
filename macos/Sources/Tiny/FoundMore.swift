@@ -107,7 +107,7 @@ enum FoundMore {
 
     /// What open apps hold back that joins the found total: each folder once, and nothing while the sheet does not say so.
     @MainActor static func heldBytes(in clean: CleanState) -> UInt64 {
-        guard FoundMoreSwitch.isOn, HeldCachesSwitch.isOn else { return 0 }
+        guard FoundMoreSwitch.isOn else { return 0 }
         return SmartCleanHeldCaches.bytes(SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards).flatMap(\.held))
     }
 }

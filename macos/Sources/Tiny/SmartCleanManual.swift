@@ -41,7 +41,6 @@ struct SmartCleanManualLine: Equatable, Identifiable {
 enum SmartCleanManual {
     static let xcodeStoreURL = URL(string: "macappstore://apps.apple.com/app/xcode/id497799835")!
     static let title = "TinySift can’t remove these for you"
-    static let scanAgainTitle = "Scan Again"
 
     /// Order of the section; `docker-volumes` and `time-machine-local` are never shown (SC1).
     static let order = ["simulator-runtime-images", "system-simulator-caches", CleanModelNames.ollama]

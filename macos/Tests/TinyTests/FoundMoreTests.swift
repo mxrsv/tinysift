@@ -6,11 +6,9 @@ import TinyEngine
 @MainActor enum FoundMoreTests {
     static func run() async throws {
         FoundMoreSwitch.override = true
-        HeldCachesSwitch.override = true
         SmartCleanSummarySwitch.override = true
         defer {
             FoundMoreSwitch.override = nil
-            HeldCachesSwitch.override = nil
             SmartCleanSummarySwitch.override = nil
         }
         try theSwitchSplitsTheGroups()
@@ -242,6 +240,9 @@ import TinyEngine
         defer { cleanup() }
         try check(tile(held).foundBytes == 2_500 && review(held).subtitle.contains(amount(2_500)) && BoardResult.left(clean: held)?.groups == 1,
                   "what Chrome holds, on all three: \(review(held).subtitle)")
+        // Nothing here starts ticked, which alone would draw the line under the list too.
+        let once = review(held)
+        try check(!once.scanTicks && once.sections?.openApps != nil && once.listedApps.isEmpty, "Chrome is named in one line: \(once.listedApps.map(\.id))")
         left[0].held = []
         let (alone, _, done) = await scanned(left)
         defer { done() }

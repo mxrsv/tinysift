@@ -26,7 +26,8 @@ import TinyEngine
 /// first scan part way in, every group listed with where it stands (D280), the footer saying to wait. `board-review-rescanning` (D281): Scan
 /// Again pressed on the busy Mac, its groups dimmed under how far the new scan is.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
-/// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, the warning row opened on every group and its reason.
+/// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, which the list does not mention, the warning row
+/// opened on every group and its reason.
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
 /// It and `board-review-never` draw the body alone, with no footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
@@ -58,7 +59,6 @@ extension Main {
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
-        HeldCachesSwitch.override = scene != .boardReviewSummaryOff
         SmartCleanScanListSwitch.override = scene != .boardReviewSummaryOff
         SandboxAndWebCachesSwitch.override = scene != .boardReviewSummaryOff
         ToolLeftoversSwitch.override = scene == .boardReviewLocked
@@ -198,7 +198,6 @@ extension Main {
                 }
             }
         }
-        let heldQuit = SmartCleanHeldQuit(groups: { LookSmartCleanScene.running(held: ["Code"], tools: []) }, actions: actions)
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
             : scene == .boardCleanTickedApps ? NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
@@ -225,7 +224,6 @@ extension Main {
                         }
                     }
                 }
-                .environment(\.smartCleanHeldQuit, heldQuit)
                 // An offscreen render has no pointer: the scene draws Google's item as hovered, with its buttons.
                 .environment(\.cleanReviewPreviewedRow, scene == .boardReviewItems ? "uc-1" : nil)
                 .environment(\.openKeepPath) { _ in }

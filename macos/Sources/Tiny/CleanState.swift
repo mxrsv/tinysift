@@ -520,9 +520,8 @@ final class CleanState {
         var options = Self.options
         options.categories = request
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
-        // Read once, so a scan and its result agree. Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
-        let showsHeld = HeldCachesSwitch.isOn
-        options.measureHeld = showsHeld && recordsLastScan
+        // Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
+        options.measureHeld = recordsLastScan
         options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
         options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
         let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
@@ -535,8 +534,7 @@ final class CleanState {
         options.quietWorktrees = !isPage && SmartCleanBuildOutputSwitch.isOn
         return Task { [options] in
             do {
-                var found = try await engine.cleanDiscover(options, token: token, progress: relay)
-                if !showsHeld { found.categories = SmartCleanHeldCaches.withoutHeld(found.categories) }
+                let found = try await engine.cleanDiscover(options, token: token, progress: relay)
                 guard operation == id else { return }
                 // Still scanning: Move stays unavailable until Rust has said what the saved rules hold.
                 let request = protection.begin(.loading)

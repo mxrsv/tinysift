@@ -172,14 +172,10 @@ struct BoardReviewSheetView: View {
         }
         if let lastClean { lastCleanLine(lastClean) }
         if summarized, let gap = review.gap {
-            BoardReviewGapRow(gap: gap, access: access, locked: review.locked, open: gapOpens, disclose: discloseGap,
-                              allow: actions.allowAccess, scanAgain: actions.scanAgain)
+            BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, gapOpens ? 0 : BoardLayout.sheetRowGap)
         }
-        if !summarized {
-            BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess)
-            if let held = review.heldLine { heldLine(held) }
-        }
+        if !summarized { BoardUnreadNotice(names: review.unread, access: access, allow: actions.allowAccess) }
     }
 
     /// D103: `~/Projects ×`, whose × returns the Review sheet to the whole Mac without scanning.
@@ -236,21 +232,6 @@ struct BoardReviewSheetView: View {
         }
     }
 
-    /// The held line stays (spec "Running and busy"): `Quit Slack to scan Chat & Streaming.`, its Quit when every app is one, Scan Again.
-    private func heldLine(_ text: String) -> some View {
-        HStack(spacing: Theme.Space.s2) {
-            Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
-                .accessibilityHidden(true)
-            Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: Theme.Space.s2)
-            SmartCleanHeldQuitButton(processes: review.heldProcesses, names: review.heldApps, blockedReason: review.locked,
-                                     rescan: actions.scanAgain)
-            BoardSheetButton(title: SmartCleanManual.scanAgainTitle, action: actions.scanAgain).disabled(review.locked != nil)
-        }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.bottom, Theme.Space.s3)
-    }
-
     /// The last run's figures with the way back to its Result sheet, so a sheet closed by Esc loses none of Stayed's actions (D84).
     private func lastCleanLine(_ text: String) -> some View {
         HStack(spacing: Theme.Space.s2) {
@@ -282,7 +263,7 @@ struct BoardReviewSheetView: View {
     private var centred: Bool {
         if alone { return true }
         // A warning row that opens keeps the list's scroll while closed too, so its chevron keeps its place and its focus.
-        if summarized, review.gap?.heldOnly == false { return false }
+        if summarized, review.gap != nil { return false }
         switch review.body {
         case .scanning: return review.scanList == nil
         case .never: return true
@@ -293,7 +274,7 @@ struct BoardReviewSheetView: View {
 
     @ViewBuilder private var content: some View {
         if gapOpens, let gap = review.gap {
-            BoardReviewGapGroups(groups: gap.groups, locked: review.locked, scanAgain: actions.scanAgain)
+            BoardReviewGapGroups(groups: gap.groups)
                 .padding(.bottom, BoardLayout.sheetRowGap)
         }
         if alone { aloneBody } else { listBody }
@@ -352,7 +333,7 @@ struct BoardReviewSheetView: View {
                 scanningBody
             }
         case .nothing:
-            if summarized, review.gap != nil {
+            if summarized && review.gap != nil || review.skipsUnsaid {
                 message(BoardReviewGap.nothingInTheRest)
             } else {
                 message(review.folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing)
@@ -519,7 +500,7 @@ struct BoardReviewSheetView: View {
     }
 
     /// The warning row shows its groups now.
-    private var gapOpens: Bool { summarized && gapOpen && review.gap?.heldOnly == false }
+    private var gapOpens: Bool { summarized && gapOpen && review.gap != nil }
 
     /// The warning row's groups open under it, at the head of the list; the row stays under the pointer.
     private func discloseGap() {
@@ -885,8 +866,6 @@ struct BoardReviewSheetHost: View {
                     // Each state draws its own sheet: opened groups and scroll never carry between a folder and the whole Mac.
                     .id(ObjectIdentifier(activeClean))
             }
-            // The gap row's Quit asks about the apps running now, through the app's one confirmation (UR-M3).
-            .environment(\.smartCleanHeldQuit, SmartCleanHeldQuit(groups: { state.groups }, actions: state.actions))
             .environment(\.openKeepPath) { protectionPanel = .keep(candidateID: $0) }
             .environment(\.keepDialogClosures, keepDialogClosures)
             .onChange(of: protectionPanel) { _, now in

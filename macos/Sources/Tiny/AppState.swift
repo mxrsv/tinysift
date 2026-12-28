@@ -49,7 +49,7 @@ final class AppState {
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
         /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
         case projects = "Projects"
-        /// Docker, the board's TOOLS tile and sheet: development builds only (`DockerPageSwitch`).
+        /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
         /// Login Items, last in CLEAN after Storage (spec 2026-12-04-login-items-page, D7).
         case loginItems = "Login Items"
@@ -209,7 +209,7 @@ final class AppState {
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?
     /// TinySift is the app in front; checks replace it.
-    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp.isActive }
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp?.isActive ?? false }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
