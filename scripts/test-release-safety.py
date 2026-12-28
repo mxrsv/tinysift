@@ -92,8 +92,17 @@ elif name=='gh':
   if '--json' in a and a[a.index('--json')+1]=='conclusion':print(state['ci'])
   else:print(json.dumps([{'headSha':state.get('ci_commit','b'*40),'status':'completed','conclusion':state['ci'],'databaseId':1,'event':'workflow_dispatch'}]))
  elif a[:2]==['release','view']:
+  if '--json' in a and a[a.index('--json')+1]=='isDraft,targetCommitish':
+   if state.get('draft_left'):print('true '+state['draft_left'])
+   elif state.get('released'):print('false '+'b'*40)
+   else:sys.exit(1)
+   sys.exit(0)
+  if state.get('draft_left'):sys.exit(0)
   if not state.get('released'):sys.exit(1)
   if '--json' in a:print('sha256:'+state.get('sha','a'*64))
+ elif a[:2]==['release','delete']:
+  if not state.pop('draft_left',None):fail()
+  write('delete-draft');save()
  elif a[:2]==['release','create']:
   if '--prerelease' in a:fail()
   notes_path=pathlib.Path(a[a.index('--notes-file')+1])
@@ -199,6 +208,7 @@ class ReleaseSafetyTests(unittest.TestCase):
         os.symlink(shutil.which('python3'), self.bin / 'python3')
         self.env = {**os.environ, 'PATH': str(self.bin), 'RELEASE_FIXTURE': str(self.dir), 'TINY_SITE_PATH': str(self.site)}
         self.env.pop('RELEASE_GIT_REMOTE', None)
+        self.env.pop('GITHUB_ACTIONS', None)
 
     def run_shell(self, command='publish', extra='', args=''):
         (self.dir / 'writes').unlink(missing_ok=True)
@@ -419,6 +429,28 @@ cmd_{command} 0.1.4 {args}
         result = self.run_shell(extra=keys.format('PUBLIC'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
+
+    def test_publish_replaces_only_the_draft_its_own_commit_left(self):
+        self.state['draft_left'] = COMMIT
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['delete-draft', 'release', 'feed', 'cask'])
+        self.state['draft_left'] = 'e' * 40
+        self.assert_blocked(self.run_shell())
+
+    def test_on_github_nothing_stands_in_for_ci(self):
+        self.env['GITHUB_ACTIONS'] = 'true'
+        self.assertEqual(self.run_shell(extra='sleep() { :; }').returncode, 0)
+        self.state['ci'] = 'failure'
+        cargo = 'sleep() { :; }\ncargo() { echo cargo >> "$RELEASE_FIXTURE/writes"; }'
+        for command in ['prepare', 'publish']:
+            with self.subTest(command=command):
+                result = self.run_shell(command, extra=cargo)
+                self.assert_blocked(result)
+                self.assertIn('no green CI run on main', result.stderr)
+        result = self.run_shell('prepare', extra=f"app_ci_covering() {{ return 1; }}\nprepare_on_mac 0.1.4 4 x '{self.work}' {COMMIT} ''; exit $?")
+        self.assert_blocked(result)
+        self.assertIn('no green full CI run on main', result.stderr)
 
     def test_packaging_notarizes_with_the_api_key_file_before_the_profile(self):
         text = (ROOT / 'scripts/package-dmg.sh').read_text()

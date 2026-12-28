@@ -46,7 +46,10 @@ environments or their secrets, even where the maintainer's login on their Mac wo
   it before the approval. Try it before approving.
 - To stop a release, reject `publish`. Nothing has been published at that point.
 - If `publish` fails, use **Re-run failed jobs** and approve again: it finds what is already out and does the rest. Never start a second
-  run for that version, which would build a different DMG.
+  run for that version, and never use **Re-run all jobs**: both build a different DMG, which is refused once the release exists. If the run can
+  no longer be re-run (30 days), finish from the signing Mac: put its `release` artifact in `~/.tinysift-release/<version>/`, then `publish`.
+- The `build` job compiles the locked crates while the certificate is on the runner, as a build on the signing Mac does. A
+  dependency update is therefore reviewed before a release takes it.
 - Do not merge changes to `.github/workflows/` between the start and the approval: GitHub refuses to tag an older commit whose
   workflows differ, unless the token may write workflows, and `RELEASE_TOKEN` may not.
 - The `symbols-and-log` artifact holds the debug symbols a crash report needs. GitHub deletes it after 90 days, so download it.

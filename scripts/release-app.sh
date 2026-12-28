@@ -91,6 +91,12 @@ worktree_clean_at() {
 # and record the result so release-policy.py accepts it.
 require_core_ci() {
   local commit="$1" src="$2" record="$WORK_ROOT/core-checks/$1"
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    # Never the fallback below: it would run the crates' tests beside the release secrets. A failed request gets two more tries.
+    release_policy core-ci "$commit" || { sleep 20; release_policy core-ci "$commit"; } || { sleep 60; release_policy core-ci "$commit"; } \
+      || die "no green CI run on main could be confirmed for ${commit:0:7}"
+    return
+  fi
   release_policy core-ci "$commit" 2>/dev/null && return
   worktree_clean_at "$src" "$commit" || die "no green CI on ${commit:0:7}, and detached worktree $src is not clean at it"
   say "No green CI on ${commit:0:7}; running the Rust checks on this Mac (fmt, clippy, test). Log: $record.log"
@@ -156,6 +162,7 @@ preflight() {
   if security find-identity -v -p codesigning | grep -q '"Developer ID Application:'; then ok "Developer ID identity"
   else gap "no Developer ID Application identity in the keychain"; fi
   if xcrun notarytool history "${NOTARY_LOGIN[@]}" >/dev/null 2>&1; then ok "notary login"
+  elif [ -n "${TINY_NOTARY_KEY_FILE:-}" ]; then gap "Apple refuses the App Store Connect API key, its key ID or the issuer ID"
   else gap "no notary profile $NOTARY_PROFILE: xcrun notarytool store-credentials $NOTARY_PROFILE --key ~/.private_keys/AuthKey_<KEY_ID>.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>"; fi
   if security find-generic-password -s "$KEYCHAIN_SERVICE" -a "$DISCORD_ACCOUNT" >/dev/null 2>&1; then ok "Discord webhook"
   else say "  - no Discord webhook (optional, the announcement is skipped): security add-generic-password -s $KEYCHAIN_SERVICE -a $DISCORD_ACCOUNT -w '<webhook URL>'"; fi
@@ -187,6 +194,7 @@ prepare_on_mac() {
     checks=(true); say "Skipping the native checks: --skip-checks (the maintainer's call). The smoke test still runs."
   elif [ "$full" != --full ] && covered="$(app_ci_covering "$commit")"; then
     checks=(true); say "CI is green on ${covered:0:7}, which checked the same inputs; skipping the native checks (--full runs them)."
+  elif [ "${GITHUB_ACTIONS:-}" = true ]; then die "no green full CI run on main checked ${commit:0:7}'s native inputs"
   else
     say "Running the native checks here: no green CI run on main checked ${commit:0:7}'s inputs, or --full. Log: $dir/build.log"
   fi
@@ -370,6 +378,11 @@ cmd_publish() {
   fi
 
   publication_state "$version" >/dev/null
+  # A publish killed during the upload leaves its draft, which hides the missing release from `gh release view`. Only this commit's goes.
+  if [ "$(gh release view "app-v$version" -R "$RELEASES_REPO" --json isDraft,targetCommitish --jq '"\(.isDraft) \(.targetCommitish)"' 2>/dev/null)" = "true $DMG_COMMIT" ]; then
+    say "removing the unfinished draft an earlier publish of app-v$version left"
+    gh release delete "app-v$version" -R "$RELEASES_REPO" --yes
+  fi
   if gh release view "app-v$version" -R "$RELEASES_REPO" >/dev/null 2>&1; then
     say "release app-v$version already exists; verifying provenance and /releases/latest"
   else

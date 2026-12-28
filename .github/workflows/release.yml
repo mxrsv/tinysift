@@ -79,7 +79,6 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: x86_64-apple-darwin
-      # Before the certificate is on this Mac: it compiles code from crates.io.
       - run: cargo install cargo-about --locked --version 0.9.3 --features cli
       - name: Import the signing certificate and notary key
         env:
@@ -158,9 +157,10 @@ jobs:
           work="$HOME/.tinysift-release/$VERSION"
           mkdir -p "$RUNNER_TEMP/symbols"
           [ ! -f "$work/build.log" ] || cp "$work/build.log" "$RUNNER_TEMP/symbols/"
-          [ ! -d "$work/src/macos/.build" ] || find "$work/src/macos/.build" -type d -name Tiny.dSYM -prune | while read -r symbols; do
-            processor="$(lipo -archs "$symbols/Contents/Resources/DWARF/Tiny" | tr ' ' '-')"
-            ditto "$symbols" "$RUNNER_TEMP/symbols/$processor/Tiny.dSYM"
+          for processor in arm64 x86_64; do
+            symbols="$work/src/macos/.build/symbols/$processor"
+            if [ -d "$symbols" ]; then ditto "$symbols" "$RUNNER_TEMP/symbols/$processor"
+            else echo "::warning::No debug symbols for $processor: crash reports from those Macs cannot be read."; fi
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -205,6 +205,16 @@ jobs:
           mkdir -p "$work"
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n release -D "$work"
           echo "$SHA256  $work/TinySift-$VERSION.dmg" | shasum -a 256 -c -
+      # Before anything is public: a token that misses one repository would stop the release halfway. An unreferenced blob needs the
+      # same permission as the release, the feed push and the cask update, and changes nothing.
+      - name: Check the token can write to all three repositories
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          for repo in mxrsv/tinysift mxrsv/tinycore mxrsv/homebrew-tap; do
+            gh api -X POST "repos/$repo/git/blobs" -f content=release -f encoding=utf-8 > /dev/null ||
+              { echo "::error::RELEASE_TOKEN cannot write to $repo (Contents: read and write)."; exit 1; }
+          done
       - name: Publish
         env:
           # The maintainer's own token: only a repository admin may create an app-v* tag, and the job's token reaches no other repository.
