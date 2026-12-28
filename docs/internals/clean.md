@@ -802,16 +802,23 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 ([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`, behind
 `HomebrewUninstallSwitch` (off in a release); without it a cask is refused by name as before, and `sift` always refuses one.
 
-- **Which cask.** The link Homebrew leaves in the Caskroom names the app's path. A record with no link counts only when the cask is named
-  like the app and its receipt names that app file. A Caskroom without its `bin/brew` is not read. Nothing runs `brew` to find out.
-- **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only links in Homebrew's prefix
-  and the `quit` and `signal` directives. `pkgutil`, `delete`, `kext`, `launchctl`, a package or `sudo` is `NeedsPassword`; any other
-  artifact, directive or Ruby block, known or not, is `MoreThanTheApp`; a missing or unclear receipt, or two casks that claim the app, is
-  `Unreadable`. Those move nothing: the app shows the `brew uninstall --cask` command to copy. `zap` never runs.
+- **Which cask.** The link Homebrew leaves in the Caskroom names the app's path; a record with no link counts only when the cask is named
+  like the app. Either way the app `brew` would delete (the receipt's target, in the folder `config.json` says the cask was installed to)
+  must be that path. A Caskroom without its `bin/brew` is not read. The list reads files only.
+- **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only tools inside that app,
+  links in Homebrew's prefix and the `quit` directive, which asks the apps the cask names to quit. `pkgutil`, `delete`, `kext`,
+  `launchctl`, a package or `sudo` is `NeedsPassword`; any other artifact, directive (`signal` can kill an app) or Ruby block, known or
+  not, is `MoreThanTheApp`; a cask another installed one depends on is `NeededByAnother`. `Unreadable` is everything that leaves in doubt
+  what `brew` would remove: no receipt, no saved JSON cask file (`brew` would then use today's definition) or one that disagrees with the
+  receipt, two casks that claim the app, or a `brew.env` that turns our settings off (`HOMEBREW_NO_AUTOREMOVE`, which keeps `brew` from
+  removing formulae too, `HOMEBREW_NO_SUDO`). Those move nothing: the app shows the `brew uninstall --cask` command to copy, or for
+  `NeededByAnother` only why. `zap` never runs.
+- **Renamed casks.** `brew` follows an old name to the cask that has it now and uninstalls both. The preview asks `brew info` which cask it
+  would act on; another answer, a failed one, or an old name of the cask still installed as its own is `Unreadable`.
 - **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
-  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, `brew uninstall --cask --force
-  <token>` runs, also when the run was stopped later. With something at the path `brew` never runs: it would delete it.
-  `HOMEBREW_NO_AUTOREMOVE` keeps `brew` from removing formulae too.
+  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, every check above runs once more,
+  `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. With something at the path
+  (`AppPresent`) or a record that changed (`RecordChanged`) `brew` does not run: it could delete an app.
 - **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
   and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 

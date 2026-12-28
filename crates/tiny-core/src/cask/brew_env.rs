@@ -62,7 +62,41 @@ pub fn brew_env_warnings(brew: &Path, home: Option<&Path>) -> Vec<BrewEnvWarning
         .collect()
 }
 
+/// Whether these files let `brew uninstall` do more than its one cask, or ask
+/// for a password: one turns off a setting that call relies on, or moves the
+/// user's file to a place not read here. `brew` takes these words as off
+/// (`env_config.rb`).
+pub(super) fn undoes_removal_settings(brew: &Path, home: Option<&Path>) -> bool {
+    env_files(brew, home).iter().any(|file| undoes_in(file))
+}
+
+fn undoes_in(file: &Path) -> bool {
+    const RELIED_ON: &[&str] = &[
+        "HOMEBREW_NO_AUTOREMOVE",
+        "HOMEBREW_NO_SUDO",
+        "HOMEBREW_NO_AUTO_UPDATE",
+        "HOMEBREW_NO_INSTALL_CLEANUP",
+    ];
+    const OFF: &[&str] = &["", "0", "false", "no", "off", "nil"];
+    settings_in(file).iter().any(|(name, value)| {
+        let off = OFF.contains(&value.trim().to_lowercase().as_str());
+        name == "HOMEBREW_XDG_CONFIG_HOME" || (off && RELIED_ON.contains(&name.as_str()))
+    })
+}
+
 fn warnings_in(file: &Path) -> Vec<BrewEnvWarning> {
+    settings_in(file)
+        .into_iter()
+        .filter(|(name, _)| matters(name))
+        .map(|(variable, _)| BrewEnvWarning {
+            file: file.to_path_buf(),
+            variable,
+        })
+        .collect()
+}
+
+/// The `NAME=value` lines of a file; none for one that cannot be read.
+fn settings_in(file: &Path) -> Vec<(String, String)> {
     let mut text = String::new();
     let read = File::open(file).and_then(|f| f.take(READ_LIMIT).read_to_string(&mut text));
     if read.is_err() {
@@ -71,11 +105,7 @@ fn warnings_in(file: &Path) -> Vec<BrewEnvWarning> {
     text.lines()
         // `bin/brew` reads each line with `read -r`, which trims its ends.
         .filter_map(|line| line.trim().split_once('='))
-        .filter(|(name, _)| matters(name))
-        .map(|(name, _)| BrewEnvWarning {
-            file: file.to_path_buf(),
-            variable: name.to_string(),
-        })
+        .map(|(name, value)| (name.to_string(), value.to_string()))
         .collect()
 }
 

@@ -213,6 +213,7 @@ mod tests {
             "HOMEBREW_NO_SUDO",
             "HOMEBREW_NO_INSTALL_UPGRADE",
             "HOMEBREW_NO_INSTALL_CLEANUP",
+            "HOMEBREW_NO_AUTOREMOVE",
             "HOMEBREW_NO_ASK",
             "CI",
         ] {

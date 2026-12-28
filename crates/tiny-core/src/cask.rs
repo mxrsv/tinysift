@@ -77,7 +77,8 @@ pub use refresh::{refresh_index, IndexRefresh, REFRESH_TIMEOUT};
 pub use run::{run_item, CaskProgress, ProgressSink, RunOutcome, Stage, RUN_TIMEOUT};
 pub use tracked::{list_tracked, TrackedCask};
 pub use uninstall::{
-    forget_cask, CaskRecord, Caskrooms, ForgetError, RemovalRefusal, HOMEBREW_PREFIXES,
+    check_with_brew, forget_cask, CaskRecord, Caskrooms, ForgetError, RemovalRefusal,
+    HOMEBREW_PREFIXES,
 };
 pub use update::{
     check_apps_closed, plan_updates, run_state, run_updates, ExecutableOf, RunState,

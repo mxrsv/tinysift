@@ -146,7 +146,9 @@ pub enum FfiHomebrewRefusal {
     NeedsPassword,
     /// Homebrew would also delete other files, or run the cask's own script.
     MoreThanTheApp,
-    /// Homebrew's record does not say what it would remove.
+    /// Another Homebrew app depends on it, so Homebrew refuses too.
+    NeededByAnother,
+    /// It is not certain what Homebrew would remove.
     Unreadable,
 }
 
@@ -154,6 +156,8 @@ pub enum FfiHomebrewRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiHomebrewRemoval {
     pub token: String,
+    /// What clears the record in Terminal, for `StillListed` alone: after any
+    /// other outcome it could delete an app.
     pub command: String,
     pub outcome: FfiHomebrewOutcome,
 }
@@ -167,6 +171,9 @@ pub enum FfiHomebrewOutcome {
     },
     /// An app is at the path again, so Homebrew was not run: it would delete it.
     AppPresent,
+    /// Homebrew's record is no longer the reviewed one, so Homebrew was not run:
+    /// it could delete something else.
+    RecordChanged,
 }
 
 /// A run refused after the preview was spent (the app is running or its
@@ -270,6 +277,7 @@ impl From<&CaskRecord> for FfiHomebrewCask {
             refusal: record.refusal.map(|refusal| match refusal {
                 RemovalRefusal::NeedsPassword => FfiHomebrewRefusal::NeedsPassword,
                 RemovalRefusal::MoreThanTheApp => FfiHomebrewRefusal::MoreThanTheApp,
+                RemovalRefusal::NeededByAnother => FfiHomebrewRefusal::NeededByAnother,
                 RemovalRefusal::Unreadable => FfiHomebrewRefusal::Unreadable,
             }),
         }
@@ -282,10 +290,11 @@ pub(super) fn homebrew_removal(
 ) -> FfiHomebrewRemoval {
     FfiHomebrewRemoval {
         token: record.token.clone(),
-        command: record.command(),
+        command: record.forget_command(),
         outcome: match result {
             Ok(()) => FfiHomebrewOutcome::Removed,
             Err(ForgetError::AppPresent) => FfiHomebrewOutcome::AppPresent,
+            Err(ForgetError::RecordChanged) => FfiHomebrewOutcome::RecordChanged,
             Err(ForgetError::Failed(failure)) => FfiHomebrewOutcome::StillListed {
                 detail: failure
                     .detail()

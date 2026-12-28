@@ -51,18 +51,22 @@ enum UninstallCopy {
     /// Why only Terminal removes this app, and the step. Nothing has moved.
     static func homebrewRefusal(_ refusal: FfiHomebrewRefusal, app: String) -> (title: String, text: String) {
         switch refusal {
-        case .needsPassword: ("Homebrew needs your password to remove \(app).", "Run the command in Terminal.")
-        case .moreThanTheApp: ("Homebrew removes more than the app for \(app).", "Run the command in Terminal to let it.")
-        case .unreadable: ("Homebrew’s record of \(app) does not say what it removes.", "Run the command in Terminal.")
+        case .needsPassword: ("Homebrew needs your password to remove \(app).", terminalStep)
+        case .moreThanTheApp: ("Homebrew removes more than the app for \(app).", terminalStep)
+        case .neededByAnother: ("Another Homebrew app needs \(app).", "Homebrew removes it only after that app.")
+        case .unreadable: ("TinySift can’t tell what Homebrew removes with \(app).", terminalStep)
         }
     }
 
-    /// The result line while Homebrew's record is still there; nil once it is gone.
-    static func homebrewLeft(_ outcome: FfiHomebrewOutcome, app: String) -> (title: String, text: String)? {
+    private static let terminalStep = "Run the command in Terminal. Homebrew deletes the app without the Trash."
+
+    /// The result line while Homebrew's record is still there; nil once it is gone. `emptied`: the Trash was emptied since.
+    static func homebrewLeft(_ outcome: FfiHomebrewOutcome, app: String, emptied: Bool) -> (title: String, text: String)? {
         switch outcome {
         case .removed: nil
-        case .stillListed: ("Homebrew still lists \(app)", "The app is in the Trash.")
+        case .stillListed: ("Homebrew still lists \(app)", emptied ? "The app itself is gone." : "The app is in the Trash.")
         case .appPresent: ("Homebrew still lists \(app)", "An app is in its place again, so TinySift did not run Homebrew.")
+        case .recordChanged: ("Homebrew still lists \(app)", "Its record of the app changed, so TinySift did not run Homebrew.")
         }
     }
 

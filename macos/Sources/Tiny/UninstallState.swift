@@ -126,6 +126,8 @@ final class UninstallState {
     }
     /// What became of that app's Homebrew record; a retry replaces it.
     private(set) var homebrew: FfiHomebrewRemoval?
+    /// The run has moved the app and Homebrew is clearing its record: Stop has nothing left to stop.
+    var homebrewRuns: Bool { phase == .executing && progress?.operation == "homebrew" }
     /// Homebrew is being run again for it.
     private(set) var retryingHomebrew = false
     /// What became of Empty Trash on that result.

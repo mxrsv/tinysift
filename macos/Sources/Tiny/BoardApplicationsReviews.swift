@@ -139,9 +139,9 @@ struct BoardUninstallReview: View {
 
     @ViewBuilder private var review: some View {
         BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Uninstall \(appName)",
-                                    text: uninstall.preview?.homebrew == nil
-                                        ? "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here."
-                                        : UninstallCopy.homebrewReview,
+                                    text: uninstall.preview?.homebrew.map { $0.refusal == nil } ?? false
+                                        ? UninstallCopy.homebrewReview
+                                        : "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here.",
                                     backLabel: sheet.returnsOnBack ? BoardSheetCrumb.backTitle : BoardApplicationsFaceHeader.backTitle,
                                     back: { sheet.back() }, close: close)
         if let preview = uninstall.preview {
@@ -174,6 +174,13 @@ struct BoardUninstallReview: View {
             case .unknown(let detail):
                 BoardApplicationsBanner(text: UninstallCopy.runStateUnknown(appName, detail: detail), symbol: "questionmark.circle.fill") { checkAgain }
             case .notRunning: EmptyView()
+            }
+            // The list had it as removable; the review found that only Terminal removes it.
+            if let cask = preview.homebrew, let refusal = cask.refusal {
+                let words = UninstallCopy.homebrewRefusal(refusal, app: appName)
+                BoardApplicationsBanner(text: "\(words.title) \(words.text)") {
+                    if refusal != .neededByAnother { copyCommand(cask.command) }
+                }
             }
             if !preview.leftoversSearched {
                 BoardApplicationsBanner(text: UninstallCopy.leftoversNotSearched(preview.leftoversSkippedReason), symbol: "magnifyingglass") { EmptyView() }
@@ -237,8 +244,8 @@ struct BoardUninstallReview: View {
                     .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
                 Text(caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals()
                     .fixedSize(horizontal: false, vertical: true)
-                // A running or unknown app is explained in the banner above.
-                if preview.runState == .notRunning, let blocked = uninstall.moveBlockedReason {
+                // A running or unknown app, and one only Terminal removes, is explained in the banner above.
+                if preview.runState == .notRunning, preview.homebrew?.refusal == nil, let blocked = uninstall.moveBlockedReason {
                     Text(blocked).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).fixedSize(horizontal: false, vertical: true)
                 }
                 FinderConsentNote()
@@ -263,7 +270,7 @@ struct BoardUninstallReview: View {
     @ViewBuilder private var moving: some View {
         let update = uninstall.progress
         let total = max(update?.total ?? UInt64(uninstall.executedItems.count), 1)
-        let done = uninstall.phase == .finished ? total : min(update?.completed ?? 0, total)
+        let done = uninstall.phase == .finished || uninstall.homebrewRuns ? total : min(update?.completed ?? 0, total)
         BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Moving to the Trash", text: progressLine(update, done: done, total: total),
                                     back: nil, close: {})
         VStack(alignment: .leading, spacing: Theme.Space.s4) {
@@ -271,7 +278,7 @@ struct BoardUninstallReview: View {
             HStack(spacing: Theme.Space.s3) {
                 BoardSheetButton(title: uninstall.stopping ? "Stopping…" : "Stop") { uninstall.stop() }
                     .keyboardShortcut(.cancelAction)
-                    .disabled(uninstall.phase != .executing || uninstall.stopping)
+                    .disabled(uninstall.phase != .executing || uninstall.stopping || uninstall.homebrewRuns)
                 Text("Stopping finishes the current item; the rest are not attempted.").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -281,12 +288,15 @@ struct BoardUninstallReview: View {
     }
 
     private func progressLine(_ update: FfiProgress?, done: UInt64, total: UInt64) -> String {
-        // Homebrew runs after the last item.
-        if uninstall.phase == .executing, done == total, uninstall.preview?.homebrew != nil { return UninstallCopy.removingFromHomebrew(appName) }
+        if uninstall.homebrewRuns { return UninstallCopy.removingFromHomebrew(appName) }
         let current = update.map(\.message).flatMap { $0.hasPrefix("/") ? ($0 as NSString).lastPathComponent : nil }
             ?? uninstall.executedItems.first.map { ($0.path as NSString).lastPathComponent } ?? appName
         return "Checking \(current) again before it moves… \(done) of \(total) done"
     }
+}
+
+@MainActor private func copyCommand(_ command: String) -> some View {
+    BoardSheetButton(title: "Copy Command") { SmartCleanManual.copy(command, to: .general) }.help(command)
 }
 
 /// One item of the review: its tick (the app's is fixed, an item that never moves keeps the slot empty so paths line up), the path over
@@ -492,8 +502,12 @@ struct BoardUninstallReport: View {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
                 }
-                if let homebrew = sheet.uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName) {
-                    BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) { EmptyView() }
+                if let homebrew = sheet.uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName,
+                                                                                                  emptied: sheet.uninstall.payoffTrash == .emptied) {
+                    BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) {
+                        // After any other outcome the command could delete an app.
+                        if case .stillListed = homebrew.outcome { copyCommand(homebrew.command) }
+                    }
                 }
                 BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
                 if !payoff.left.isEmpty {

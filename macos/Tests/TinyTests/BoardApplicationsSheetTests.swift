@@ -339,7 +339,7 @@ import TinyEngine
         let listed = try row(rig, "Discord")
         try check(BoardApplicationsSheet.caption(of: listed, active: true) == "With Homebrew", "the row says where the app is from")
         let expected = BoardApplicationsSheet.Line(mark: .warning, title: "Homebrew needs your password to remove Discord.",
-                                                   detail: "Run the command in Terminal.", action: .copyCommand(command), dismiss: .homebrew)
+                                                   detail: "Run the command in Terminal. Homebrew deletes the app without the Trash.", action: .copyCommand(command), dismiss: .homebrew)
         try check(sheet.uninstallPressed(listed) == nil && sheet.line == expected, "the line carries the command: \(String(describing: sheet.line))")
         try check(rig.quits.sent == 0 && sheet.quitting == nil && sheet.face == .list, "nothing was asked to quit and no review opened")
         sheet.dismiss(.homebrew)

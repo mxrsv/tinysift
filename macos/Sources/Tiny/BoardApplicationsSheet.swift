@@ -460,7 +460,8 @@ final class BoardApplicationsSheet {
         }
         if let onlyTerminal, let cask = onlyTerminal.homebrew, let refusal = cask.refusal {
             let words = UninstallCopy.homebrewRefusal(refusal, app: onlyTerminal.name)
-            return Line(mark: .warning, title: words.title, detail: words.text, action: .copyCommand(cask.command), dismiss: .homebrew)
+            return Line(mark: .warning, title: words.title, detail: words.text, action: refusal == .neededByAnother ? nil : .copyCommand(cask.command),
+                        dismiss: .homebrew)
         }
         if let quitLine { return Line(mark: .warning, title: quitLine, dismiss: .quit) }
         if case .updates? = cask.subject, let report = cask.report {
@@ -470,7 +471,7 @@ final class BoardApplicationsSheet {
                         detail: report.failed.first.map { "\($0.problem) \($0.recovery)" }, action: .done)
         }
         if let payoff = uninstall.payoff {
-            if let homebrew = uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName) {
+            if let homebrew = uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName, emptied: uninstall.payoffTrash == .emptied) {
                 return Line(mark: uninstall.retryingHomebrew ? .running : .warning, title: left.title, detail: left.text,
                             action: .retryHomebrew(enabled: !uninstall.retryingHomebrew), dismiss: .payoff)
             }

@@ -7,6 +7,8 @@ use super::*;
 use crate::cask::test_support::outcome;
 use crate::runner::{CommandError, CommandOutcome, CommandOutput, CommandRunner};
 
+const HOME: &str = "/Users/a";
+
 /// A Homebrew prefix with a `brew` that is never run.
 struct Prefix {
     dir: TempDir,
@@ -28,6 +30,20 @@ impl Prefix {
         let folder = self.cask(token).join(".metadata");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("INSTALL_RECEIPT.json"), receipt.to_string()).unwrap();
+        self.config(token, json!({"default": {"appdir": "/Applications"}}));
+        self.saved(token, "1.0/20260101.000", json!({}));
+    }
+
+    fn config(&self, token: &str, config: Value) {
+        let file = self.cask(token).join(".metadata/config.json");
+        fs::write(file, config.to_string()).unwrap();
+    }
+
+    /// The cask file `brew` saved at `at` (`<version>/<timestamp>`).
+    fn saved(&self, token: &str, at: &str, cask: Value) {
+        let folder = self.cask(token).join(".metadata").join(at).join("Casks");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{token}.json")), cask.to_string()).unwrap();
     }
 
     fn artifacts(&self, token: &str, artifacts: Value) {
@@ -42,7 +58,7 @@ impl Prefix {
     }
 
     fn record(&self, app: &str) -> Option<CaskRecord> {
-        Caskrooms::read(&[self.dir.path()]).record_of(Path::new(app))
+        Caskrooms::read(&[self.dir.path()], Some(Path::new(HOME))).record_of(Path::new(app))
     }
 
     fn refusal(&self, artifacts: Value) -> Option<RemovalRefusal> {
@@ -62,16 +78,22 @@ fn the_link_homebrew_left_names_the_cask_of_an_app() {
         "2/disk/Nested.app",
         "/Applications/Other Name.app",
     );
-    let app = json!([{"app": ["Visual Studio Code.app"]}, {"binary": ["code"]},
+    let code_tool = "$APPDIR/Visual Studio Code.app/Contents/Resources/app/bin/code";
+    let app = json!([{"app": ["Visual Studio Code.app"]}, {"binary": [code_tool]},
         {"uninstall": [{"quit": "com.microsoft.VSCode"}]}, {"zap": [{"trash": "~/x"}]}]);
     prefix.artifacts("visual-studio-code", app);
-    prefix.artifacts("nested", json!([{"app": ["disk/Nested.app"]}]));
+    prefix.artifacts(
+        "nested",
+        json!([{"app": ["disk/Nested.app", {"target": "Other Name.app"}]}]),
+    );
 
     let record = prefix.record(code).unwrap();
     assert_eq!(record.token, "visual-studio-code");
     assert_eq!(record.brew, prefix.dir.path().join("bin/brew"));
     assert_eq!(record.refusal, None);
-    assert_eq!(record.command(), "brew uninstall --cask visual-studio-code");
+    let brew = record.brew.display();
+    let command = format!("{brew} uninstall --cask visual-studio-code");
+    assert_eq!(record.command(), command);
     let nested = prefix.record("/Applications/Other Name.app").unwrap();
     assert_eq!(nested.token, "nested");
     // The same app elsewhere is another copy.
@@ -132,6 +154,8 @@ fn a_cask_that_is_more_than_one_app_is_refused() {
         json!({"font": ["a.ttf"]}),
         json!({"artifact": ["x", {"target": "/Users/a/x"}]}),
         json!({"something_new": []}),
+        json!({"binary": ["tool"]}),
+        json!({"uninstall": [{"signal": ["KILL", "com.example.tool"]}]}),
         json!({"uninstall": [{"trash": "~/Library/Tool"}]}),
         json!({"uninstall": [{"rmdir": "~/Library/Tool"}]}),
         json!({"uninstall": [{"login_item": "Tool"}]}),
@@ -178,9 +202,97 @@ fn an_app_two_casks_claim_is_refused() {
     assert_eq!(record.refusal, Some(RemovalRefusal::Unreadable));
 }
 
-/// Answers every call with `outcome`, after removing `clears` as `brew` does
+#[test]
+fn only_the_app_homebrew_would_delete_is_the_casks() {
+    let prefix = Prefix::new();
+    let own = "/Applications/Zed.app";
+    let elsewhere = "/Users/a/Applications/Zed.app";
+    let app = json!([{"app": ["Zed.app"]}]);
+    prefix.artifacts("zed", app);
+    prefix.config(
+        "zed",
+        json!({"default": {"appdir": "/Applications"}, "env": {"appdir": "/Env"},
+            "explicit": {"appdir": "~/Applications"}}),
+    );
+    // Without a link, a copy the person downloaded is not the cask's.
+    assert_eq!(prefix.record(own), None);
+    assert_eq!(prefix.record(elsewhere).unwrap().refusal, None);
+    // A link to another place than the one brew would act on.
+    prefix.link("zed", "1/Zed.app", own);
+    let refusal = prefix.record(own).unwrap().refusal;
+    assert_eq!(refusal, Some(RemovalRefusal::Unreadable));
+
+    let prefix = Prefix::new();
+    let target = json!([{"app": ["Zed.app", {"target": "~/Applications/Zed.app"}]}]);
+    prefix.artifacts("zed", target);
+    assert_eq!(prefix.record(own), None);
+    assert_eq!(prefix.record(elsewhere).unwrap().refusal, None);
+}
+
+#[test]
+fn the_cask_file_brew_uninstalls_by_has_to_agree() {
+    let prefix = Prefix::new();
+    let app = "/Applications/Zed.app";
+    let refusal = || prefix.record(app).unwrap().refusal;
+    prefix.link("zed", "1/Zed.app", app);
+    prefix.artifacts("zed", json!([{"app": ["Zed.app"]}]));
+    assert_eq!(refusal(), None);
+    let more = json!({"artifacts": [{"app": ["Zed.app"]}, {"pkg": ["Zed.pkg"]}]});
+    // The newest by its time, whatever the version.
+    prefix.saved("zed", "0.9/20260301.000", more);
+    assert_eq!(refusal(), Some(RemovalRefusal::NeedsPassword));
+    prefix.saved("zed", "0.8/20260401.000", json!({"artifacts": []}));
+    assert_eq!(refusal(), Some(RemovalRefusal::Unreadable));
+    let other = json!({"artifacts": [{"app": ["Zed Two.app"]}]});
+    prefix.saved("zed", "0.8/20260501.000", other);
+    assert_eq!(refusal(), Some(RemovalRefusal::Unreadable));
+    let same = json!({"artifacts": [{"app": ["Zed.app"], "target": "/x"}]});
+    prefix.saved("zed", "0.8/20260601.000", same);
+    assert_eq!(refusal(), None);
+    // A Ruby cask file, and none at all.
+    let casks = prefix.cask("zed").join(".metadata/0.8/20260601.000/Casks");
+    fs::rename(casks.join("zed.json"), casks.join("zed.rb")).unwrap();
+    assert_eq!(refusal(), Some(RemovalRefusal::Unreadable));
+    fs::remove_file(casks.join("zed.rb")).unwrap();
+    assert_eq!(refusal(), Some(RemovalRefusal::Unreadable));
+}
+
+#[test]
+fn a_cask_another_one_needs_is_refused() {
+    let prefix = Prefix::new();
+    prefix.link("zed", "1/Zed.app", "/Applications/Zed.app");
+    prefix.artifacts("zed", json!([{"app": ["Zed.app"]}]));
+    let needs = json!({"cask": [{"full_name": "homebrew/cask/zed", "declared_directly": true}]});
+    prefix.receipt("plugin", json!({"runtime_dependencies": needs}));
+    let refusal = prefix.record("/Applications/Zed.app").unwrap().refusal;
+    assert_eq!(refusal, Some(RemovalRefusal::NeededByAnother));
+}
+
+#[test]
+fn a_brew_env_that_turns_our_settings_off_is_refused() {
+    let prefix = Prefix::new();
+    prefix.link("zed", "1/Zed.app", "/Applications/Zed.app");
+    prefix.artifacts("zed", json!([{"app": ["Zed.app"]}]));
+    let env = prefix.dir.path().join("etc/homebrew");
+    fs::create_dir_all(&env).unwrap();
+    for (line, refused) in [
+        ("HOMEBREW_NO_AUTOREMOVE=1", false),
+        ("HOMEBREW_CASK_OPTS=--appdir=/x", false),
+        ("HOMEBREW_NO_AUTOREMOVE=0", true),
+        ("HOMEBREW_NO_SUDO=", true),
+        ("HOMEBREW_NO_AUTO_UPDATE=Off", true),
+        ("HOMEBREW_XDG_CONFIG_HOME=/x", true),
+    ] {
+        fs::write(env.join("brew.env"), line).unwrap();
+        let refusal = prefix.record("/Applications/Zed.app").unwrap().refusal;
+        assert_eq!(refusal.is_some(), refused, "{line}");
+    }
+}
+
+/// Answers `brew info` with `info` and every other call with `outcome`, after removing `clears` as `brew` does
 /// with its own record.
 struct FakeBrew {
+    info: Value,
     outcome: CommandOutcome,
     clears: Option<PathBuf>,
     calls: std::sync::Mutex<Vec<String>>,
@@ -199,6 +311,9 @@ impl CommandRunner for FakeBrew {
         args: &[&str],
         _timeout: Duration,
     ) -> Result<CommandOutcome, CommandError> {
+        if args[0] == "info" {
+            return Ok(outcome(0, &self.info.to_string(), ""));
+        }
         let call = format!("{bin} {}", args.join(" "));
         self.calls.lock().unwrap().push(call);
         if let Some(folder) = &self.clears {
@@ -206,6 +321,11 @@ impl CommandRunner for FakeBrew {
         }
         Ok(self.outcome.clone())
     }
+}
+
+/// What `brew info` answers for `zed`.
+fn zed_info() -> Value {
+    json!({"casks": [{"token": "zed", "old_tokens": ["zed-old"]}]})
 }
 
 /// The `zed` cask, its app's path (absent) and a `brew` that exits `status`.
@@ -217,13 +337,16 @@ fn forget(
 ) -> (Result<(), ForgetError>, Vec<String>) {
     prefix.link("zed", "1/Zed.app", app.to_str().unwrap());
     prefix.artifacts("zed", json!([{"app": ["Zed.app"]}]));
+    let folder = app.parent().unwrap();
+    prefix.config("zed", json!({"default": {"appdir": folder}}));
     let runner = FakeBrew {
+        info: zed_info(),
         outcome: outcome(status, "", "Error: it broke"),
         clears: clears.then(|| prefix.cask("zed")),
         calls: Default::default(),
     };
     let record = prefix.record(app.to_str().unwrap()).unwrap();
-    let result = forget_cask(&Brew::new(&record.brew, &runner), &record, app);
+    let result = forget_cask(&Brew::new(&record.brew, &runner), &record, app, None);
     let calls = runner.calls.lock().unwrap().clone();
     (result, calls)
 }
@@ -275,11 +398,65 @@ fn a_refused_record_never_reaches_brew() {
     prefix.link("zed", "1/Zed.app", app.to_str().unwrap());
     let record = prefix.record(app.to_str().unwrap()).unwrap();
     let runner = FakeBrew {
+        info: zed_info(),
         outcome: outcome(0, "", ""),
         clears: None,
         calls: Default::default(),
     };
-    let result = forget_cask(&Brew::new(&record.brew, &runner), &record, &app);
+    let result = forget_cask(&Brew::new(&record.brew, &runner), &record, &app, None);
+    assert_eq!(result, Err(ForgetError::RecordChanged));
+    assert!(runner.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_cask_brew_takes_for_another_is_refused() {
+    let prefix = Prefix::new();
+    prefix.artifacts("zed", json!([{"app": ["Zed.app"]}]));
+    let refusal = |info: Value| {
+        let runner = FakeBrew {
+            info,
+            outcome: outcome(0, "", ""),
+            clears: None,
+            calls: Default::default(),
+        };
+        let record = prefix.record("/Applications/Zed.app").unwrap();
+        let brew = record.brew.clone();
+        check_with_brew(&Brew::new(&brew, &runner), record).refusal
+    };
+    let unsure = Some(RemovalRefusal::Unreadable);
+    assert_eq!(refusal(zed_info()), None);
+    let renamed = json!({"casks": [{"token": "zed-new", "old_tokens": ["zed"]}]});
+    assert_eq!(refusal(renamed), unsure);
+    assert_eq!(refusal(json!({"casks": []})), unsure);
+    assert_eq!(refusal(json!("?")), unsure);
+    // Its old name is still installed as a cask of its own; a link is not.
+    symlink(prefix.cask("zed"), prefix.cask("zed-old")).unwrap();
+    assert_eq!(refusal(zed_info()), None);
+    fs::remove_file(prefix.cask("zed-old")).unwrap();
+    fs::create_dir(prefix.cask("zed-old")).unwrap();
+    assert_eq!(refusal(zed_info()), unsure);
+}
+
+#[test]
+fn a_record_that_changed_since_the_review_never_reaches_brew() {
+    let prefix = Prefix::new();
+    let app = prefix.dir.path().join("Zed.app");
+    let (result, calls) = forget(&prefix, &app, 1, false);
     assert!(matches!(result, Err(ForgetError::Failed(_))));
+    assert_eq!(calls.len(), 1);
+    let record = prefix.record(app.to_str().unwrap()).unwrap();
+    // Reinstalled somewhere else before Try Again.
+    prefix.config(
+        "zed",
+        json!({"explicit": {"appdir": "/Users/a/Applications"}}),
+    );
+    let runner = FakeBrew {
+        info: zed_info(),
+        outcome: outcome(0, "", ""),
+        clears: None,
+        calls: Default::default(),
+    };
+    let result = forget_cask(&Brew::new(&record.brew, &runner), &record, &app, None);
+    assert_eq!(result, Err(ForgetError::RecordChanged));
     assert!(runner.calls.lock().unwrap().is_empty());
 }

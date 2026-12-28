@@ -74,7 +74,7 @@ pub(crate) trait AppCatalog {
         Ok(apps)
     }
     /// Homebrew's records of the apps it installed.
-    fn caskrooms(&self) -> Caskrooms {
+    fn caskrooms(&self, _home: Option<&Path>) -> Caskrooms {
         Caskrooms::default()
     }
 }
@@ -119,8 +119,8 @@ impl AppCatalog for SystemCatalog {
         list_system_app_identities()
     }
 
-    fn caskrooms(&self) -> Caskrooms {
-        Caskrooms::read(HOMEBREW_PREFIXES)
+    fn caskrooms(&self, home: Option<&Path>) -> Caskrooms {
+        Caskrooms::read(HOMEBREW_PREFIXES, home)
     }
 
     fn claims_known(&self, home: &Path) -> bool {

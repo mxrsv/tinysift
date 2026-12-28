@@ -82,6 +82,9 @@ impl OpenFiles for FakeOpenFiles {
 pub(super) struct FakeBrew {
     pub(super) caskroom: PathBuf,
     pub(super) fails: AtomicBool,
+    /// The cask `brew info` answers with instead of the one asked for.
+    pub(super) renamed: Mutex<Option<String>>,
+    /// Every call but `brew info`.
     pub(super) calls: Mutex<Vec<String>>,
 }
 
@@ -98,6 +101,19 @@ impl CommandRunner for FakeBrew {
         args: &[&str],
         _timeout: Duration,
     ) -> Result<CommandOutcome, CommandError> {
+        if let ["info", .., token] = args {
+            let token = self
+                .renamed
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or((*token).into());
+            return Ok(CommandOutcome {
+                status: Some(0),
+                stdout: format!(r#"{{"casks":[{{"token":"{token}","old_tokens":[]}}]}}"#),
+                stderr: String::new(),
+            });
+        }
         self.calls.lock().unwrap().push(args.join(" "));
         let fails = self.fails.load(Ordering::SeqCst);
         if !fails {
@@ -174,8 +190,8 @@ impl AppCatalog for FakeCatalog {
     fn claims_known(&self, _home: &Path) -> bool {
         !self.unread_folder.load(Ordering::SeqCst)
     }
-    fn caskrooms(&self) -> Caskrooms {
-        Caskrooms::read(&[&self.homebrew])
+    fn caskrooms(&self, home: Option<&Path>) -> Caskrooms {
+        Caskrooms::read(&[&self.homebrew], home)
     }
     fn system_identities(&self) -> Vec<AppEntry> {
         self.system.lock().unwrap().clone()
@@ -314,6 +330,7 @@ impl World {
             brew: FakeBrew {
                 caskroom: root.join("homebrew/Caskroom"),
                 fails: AtomicBool::new(false),
+                renamed: Mutex::default(),
                 calls: Mutex::default(),
             },
             listener: Listener::default(),
@@ -343,7 +360,7 @@ impl World {
         let apps = self.list();
         let app = apps.iter().find(|a| a.name == APP).unwrap();
         self.session
-            .preview_uninstall(&app.app_id, BY_NAME, &self.catalog, &self.probe)
+            .preview_uninstall(&app.app_id, BY_NAME, &self.catalog, &self.probe, &self.brew)
             .unwrap()
     }
 
@@ -403,14 +420,24 @@ impl World {
         for dir in [
             self.catalog.homebrew.join("bin"),
             folder.join("1.0"),
-            folder.join(".metadata"),
+            folder.join(".metadata/1.0/20261228.000/Casks"),
         ] {
             std::fs::create_dir_all(dir).unwrap();
         }
         std::fs::write(self.catalog.homebrew.join("bin/brew"), "").unwrap();
         symlink(self.app_path(), folder.join("1.0").join(BUNDLE)).unwrap();
         let receipt = format!(r#"{{"uninstall_artifacts":[{{"app":["{BUNDLE}"]}}{more}]}}"#);
-        std::fs::write(folder.join(".metadata/INSTALL_RECEIPT.json"), receipt).unwrap();
+        let config = format!(
+            r#"{{"default":{{"appdir":"{}"}}}}"#,
+            self.catalog.root.display()
+        );
+        for (file, text) in [
+            ("INSTALL_RECEIPT.json", receipt.as_str()),
+            ("config.json", config.as_str()),
+            ("1.0/20261228.000/Casks/fixture.json", "{}"),
+        ] {
+            std::fs::write(folder.join(".metadata").join(file), text).unwrap();
+        }
     }
 
     pub(super) fn app_path(&self) -> PathBuf {
@@ -420,7 +447,13 @@ impl World {
     pub(super) fn preview_with_homebrew(&self) -> FfiUninstallPreview {
         self.list();
         self.session
-            .preview_uninstall(&self.app_id(), WITH_HOMEBREW, &self.catalog, &self.probe)
+            .preview_uninstall(
+                &self.app_id(),
+                WITH_HOMEBREW,
+                &self.catalog,
+                &self.probe,
+                &self.brew,
+            )
             .unwrap()
     }
 

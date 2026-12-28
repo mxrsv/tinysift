@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use tiny_core::cask::{forget_cask, Brew, CaskRecord, Caskrooms};
+use tiny_core::cask::{check_with_brew, forget_cask, Brew, CaskRecord, Caskrooms};
 use tiny_core::clean::checked_execute::ItemOutcome;
 use tiny_core::clean::finder_trash::{FinderTrash, Trash};
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
@@ -37,7 +37,7 @@ use crate::clean::{
     app_runner, guards, protection_error, FfiItemOutcome, FfiProtectionGuard, PREVIEW_TTL,
 };
 use crate::session::{CancellationToken, ScanSlot};
-use crate::{lossy, unix_seconds, FfiError, ProgressListener, TinySession};
+use crate::{lossy, unix_seconds, FfiError, FfiProgress, ProgressListener, TinySession};
 
 pub(crate) mod catalog;
 mod gone;
@@ -189,7 +189,8 @@ impl TinySession {
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());
         let search = Search { by_name, homebrew };
-        self.preview_uninstall(&app_id, search, &SystemCatalog, &probe)
+        let brew = SystemBrew::new();
+        self.preview_uninstall(&app_id, search, &SystemCatalog, &probe, brew.runner())
     }
 
     /// Moves the selected items of a preview to Trash through Finder. The
@@ -260,7 +261,7 @@ impl TinySession {
             self.uninstall_state().preview = None;
         }
         let apps = catalog.list()?;
-        Ok(self.store_listing(apps, true, &catalog.caskrooms()))
+        Ok(self.store_listing(apps, true, &self.caskrooms(catalog)))
     }
 
     /// `uninstall_list_app_names` with an injected inventory (the test seam).
@@ -282,7 +283,7 @@ impl TinySession {
                     ..app
                 })
                 .collect();
-            self.store_listing(apps, false, &catalog.caskrooms())
+            self.store_listing(apps, false, &self.caskrooms(catalog))
         };
         // The kind reads one header per app; the slot is already free.
         Ok(listed
@@ -363,6 +364,7 @@ impl TinySession {
         search: Search,
         catalog: &dyn AppCatalog,
         probe: &dyn AppProbe,
+        brew: &dyn CommandRunner,
     ) -> Result<FfiUninstallPreview, FfiError> {
         let home = self.clean_home()?;
         let _gate = self.begin()?;
@@ -391,7 +393,11 @@ impl TinySession {
         let checked = build_checked_plan(&plan, &home, catalog.applications_root(), executable)
             .map_err(|r| refused(records::refusal(r, |i| i.to_string())))?;
         let homebrew = match search.homebrew {
-            true => Homebrew::Read(catalog.caskrooms().record_of(&app.path)),
+            true => {
+                let record = catalog.caskrooms(Some(&home)).record_of(&app.path);
+                let check = |r: CaskRecord| check_with_brew(&Brew::new(&r.brew.clone(), brew), r);
+                Homebrew::Read(record.map(check))
+            }
             false => Homebrew::NotAsked,
         };
         // Rules are read without the state lock (lock order).
@@ -469,7 +475,12 @@ impl TinySession {
         };
         recheck_owners(&run, seams.catalog, &home)?;
         if let Homebrew::Read(reviewed) = &run.homebrew {
-            if seams.catalog.caskrooms().record_of(&run.app.path) != *reviewed {
+            if seams
+                .catalog
+                .caskrooms(Some(&home))
+                .record_of(&run.app.path)
+                != *reviewed
+            {
                 return Err(FfiError::PreviewInvalid {
                     detail: "Homebrew's record of the app changed".into(),
                 });
@@ -495,6 +506,18 @@ impl TinySession {
                 && result.outcome == FfiItemOutcome::MovedToTrash
         });
         if let Some(record) = run.homebrew.record().filter(|_| moved) {
+            // Its own step on the screen, also after a stop. Swift drops an
+            // update that counts less than the one before.
+            progress.on_progress(FfiProgress {
+                operation: "homebrew".into(),
+                completed: report.results.len() as u64,
+                total: Some(report.results.len() as u64),
+                message: String::new(),
+                found_bytes: None,
+                category: None,
+                current_category: None,
+                places: Vec::new(),
+            });
             report.homebrew = Some(self.forget(
                 StoredCask {
                     record: record.clone(),
@@ -519,10 +542,15 @@ impl TinySession {
         Ok(self.forget(stored, brew))
     }
 
+    fn caskrooms(&self, catalog: &dyn AppCatalog) -> Caskrooms {
+        catalog.caskrooms(self.clean_home().ok().as_deref())
+    }
+
     /// Has Homebrew clear a record, keeping it for another try unless it did.
     fn forget(&self, cask: StoredCask, runner: &dyn CommandRunner) -> FfiHomebrewRemoval {
         let brew = Brew::new(&cask.record.brew, runner);
-        let result = forget_cask(&brew, &cask.record, &cask.app);
+        let home = self.clean_home().ok();
+        let result = forget_cask(&brew, &cask.record, &cask.app, home.as_deref());
         let removal = records::homebrew_removal(&cask.record, result);
         self.uninstall_state().homebrew =
             (removal.outcome != FfiHomebrewOutcome::Removed).then_some(cask);
