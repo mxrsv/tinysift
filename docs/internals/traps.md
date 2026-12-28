@@ -172,7 +172,8 @@ Things that are not obvious from reading one file.
   ask Finder ([`native_trash.rs`](../../crates/tiny-core/src/clean/native_trash.rs)). Grant access
   in System Settings → Privacy & Security → Automation.
 - **Clean's moves have no Put Back.** `NSFileManager trashItemAtURL` moves without telling Finder
-  where an item came from; drag it back out of the Trash instead. The native-move test that touches
+  where an item came from. In a development or canary build TinySift puts it back itself
+  ([Put Back](clean.md#put-back)); otherwise drag it out of the Trash. The native-move test that touches
   the real Trash is `#[ignore]`d; run it by hand with `--ignored`.
 - **The port smoke test is macOS-only and needs `/usr/sbin/lsof`.** It skips without
   `python3` ([`processes_smoke.rs`](../../crates/tiny/tests/processes_smoke.rs)); the

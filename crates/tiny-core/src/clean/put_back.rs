@@ -1,0 +1,100 @@
+//! Put Back for Smart Clean: an item a run moved to the Trash goes back to
+//! where it was, from what the run recorded (`ItemResult::trashed`). The move
+//! itself is [`undo_moves`]: nothing is replaced, no folder is created, and
+//! each item answers for itself. On top of it, an item whose app is running
+//! stays in the Trash. That covers the apps a provider names
+//! (`CleanProvider::item_apps`), not a program only its `check_item` looks for
+//! (for example sandboxed apps' containers, toolchains, agent transcripts,
+//! Gradle, headless Chrome): such a program may find its old files back.
+
+use std::fs;
+
+use super::checked_execute::ancestors_are_real_dirs;
+use super::fs_safe::PathFingerprint;
+use super::process::AppProbe;
+use super::undo::{in_a_trash, is_missing, undo_moves, UndoItem, UndoOutcome};
+
+/// One item in the Trash, as the run that moved it recorded it.
+#[derive(Debug, Clone)]
+pub struct TrashedItem {
+    pub moved: UndoItem,
+    /// The apps that had to be closed for the move (`CleanProvider::item_apps`
+    /// of the item and all it carried), and have to be for its way back.
+    pub apps: Vec<String>,
+}
+
+/// What the Trash holds at an item's location now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InTrash {
+    /// The item that moved.
+    Yes,
+    /// Nothing.
+    No,
+    /// Something else, or the item with its content changed since the move.
+    Replaced,
+    /// macOS did not let TinySift look, or the look failed.
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PutBackOutcome {
+    /// This app is running; it could be using or remaking the item.
+    AppRunning(String),
+    /// Whether an app is running could not be told.
+    AppCheckFailed(String),
+    Moved(UndoOutcome),
+}
+
+/// Read-only: whether `item` is still where its move left it.
+pub fn in_trash(item: &TrashedItem) -> InTrash {
+    let moved = &item.moved;
+    if !in_a_trash(&moved.trashed) {
+        return InTrash::No;
+    }
+    match fs::symlink_metadata(&moved.trashed) {
+        Ok(meta) if PathFingerprint::of(&meta) == moved.fingerprint => InTrash::Yes,
+        Ok(_) => InTrash::Replaced,
+        Err(error) if is_missing(&error) => InTrash::No,
+        Err(_) => InTrash::Unreadable,
+    }
+}
+
+/// Puts each item back, in order. Returns one outcome per item; one that
+/// stays never stops the others.
+pub fn put_back(items: &[TrashedItem], probe: &dyn AppProbe) -> Vec<PutBackOutcome> {
+    items.iter().map(|item| put_back_one(item, probe)).collect()
+}
+
+fn put_back_one(item: &TrashedItem, probe: &dyn AppProbe) -> PutBackOutcome {
+    for app in &item.apps {
+        match probe.probe(app) {
+            Ok(false) => {}
+            Ok(true) => return PutBackOutcome::AppRunning(app.clone()),
+            Err(error) => {
+                return PutBackOutcome::AppCheckFailed(format!(
+                    "running-app check for {app} failed: {error}"
+                ))
+            }
+        }
+    }
+    let outcome = match in_trash(item) {
+        // The move out went through real folders only. A link on the way back
+        // would put the item somewhere else, so its folder counts as gone.
+        InTrash::Yes if symlinked_folder(item) => UndoOutcome::FolderMissing,
+        _ => undo_moves(std::slice::from_ref(&item.moved)).remove(0),
+    };
+    PutBackOutcome::Moved(outcome)
+}
+
+/// The item's folder is there, but only through a symlink or as one. A folder
+/// that cannot be read is left to `undo_moves`, which says why.
+fn symlinked_folder(item: &TrashedItem) -> bool {
+    let original = &item.moved.original;
+    original
+        .parent()
+        .is_some_and(|folder| fs::symlink_metadata(folder).is_ok())
+        && !ancestors_are_real_dirs(original)
+}
+
+#[cfg(test)]
+mod tests;

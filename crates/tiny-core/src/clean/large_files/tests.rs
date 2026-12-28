@@ -13,13 +13,13 @@ use tempfile::TempDir;
 
 use super::app_version::AppVersions;
 use super::move_run::{move_to_trash, MoveContext, MoveOutcome, PlannedMove};
-use super::undo::{undo_moves, UndoItem, UndoOutcome};
 use super::*;
 use crate::clean::checked_execute::{SkipReason, StopReason};
 use crate::clean::failure_cause::FailureCause;
 use crate::clean::finder_trash::{Trash, TrashError};
 use crate::clean::protection::RuleScope;
 use crate::clean::protection_store::ProtectionStore;
+use crate::clean::undo::{undo_moves, UndoItem, UndoOutcome};
 
 const MB: usize = 1 << 20;
 

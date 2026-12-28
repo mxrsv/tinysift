@@ -32,7 +32,7 @@ extension RunningScan {
 
 /// A write that holds core's gate, as a control it holds up names it.
 enum RunningWrite: Equatable {
-    case clean, keptRule, largeFiles, projects, browsers, duplicates, uninstall, leftovers, homebrew, docker, worktrees, loginItems
+    case clean, keptRule, largeFiles, projects, browsers, duplicates, uninstall, leftovers, homebrew, docker, worktrees, loginItems, putBack
     /// A held cache's background tool, by its process name (`ActionState.stoppingTool`).
     case stoppingTool(String)
 
@@ -49,6 +49,7 @@ enum RunningWrite: Equatable {
         case .docker: "Docker"
         case .worktrees: "the worktree move"
         case .loginItems: "Login Items"
+        case .putBack: "Put Back"
         case .stoppingTool(let tool): "stopping \(tool)"
         }
     }
@@ -381,6 +382,7 @@ extension AppState {
         case .clean: cleanJob
         case .keptRule: RunningJob(title: "A Kept rule is being saved", reason: RunningJob.moment)
         case .loginItems: RunningJob(title: "Login Items is changing", reason: RunningJob.moment)
+        case .putBack: RunningJob(title: "Putting items back", reason: RunningJob.moment, after: "this")
         case .stoppingTool(let tool): RunningJob(title: "Stopping \(tool)", reason: RunningJob.moment, after: "this")
         case .largeFiles: largeFilesJob
         case .duplicates: duplicatesJob

@@ -23,6 +23,10 @@ protocol CleanEngine: Sendable {
     /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash. Core refuses any item that may only go there.
     func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport
+    /// What a run left in the Trash and where each item is now; nil for a run core does not know. Read-only.
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun?
+    /// Puts items of that run back where they were, by ID. Core replaces nothing.
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
@@ -39,6 +43,11 @@ extension CleanEngine {
     func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport {
         throw FfiError.Unsupported(detail: "this engine does not delete your files for good")
+    }
+    /// An engine that does not say puts nothing back.
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { nil }
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        throw FfiError.Unsupported(detail: "this engine does not put items back")
     }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.

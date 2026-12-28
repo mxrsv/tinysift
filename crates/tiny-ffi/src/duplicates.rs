@@ -29,11 +29,11 @@ use tiny_core::clean::fs_safe::PathFingerprint;
 use tiny_core::clean::large_files::move_run::{
     move_to_trash, FolderCopy, MoveContext, MoveOutcome, MoveReport, PlannedMove,
 };
-use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::private_size::PrivateSize;
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
+use tiny_core::clean::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::runner::RealRunner;
 use tiny_core::scan::ignore::IgnoreRules;
 

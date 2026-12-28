@@ -855,6 +855,26 @@ rules lease, then the short uninstall-state lock, which is never held across a p
 or callback. Tests inject the inventory (`AppCatalog`), probe and Trash, so none reads
 `/Applications`, calls `defaults`/`mdls` or Finder.
 
+## Put Back
+
+Clean remembers what each run moved to the Trash and puts it back, one item or several
+([`put_back.rs`](../../crates/tiny-core/src/clean/put_back.rs), [`clean/put_back.rs`](../../crates/tiny-ffi/src/clean/put_back.rs),
+[spec](../specs/2026-12-25-smart-clean-put-back.md)). Swift names a run and its items by ID, never a path.
+
+| Call | Gate | What it does |
+| --- | --- | --- |
+| `clean_put_back_run(run_id)` | none | Read-only. The run's items, each looked for in the Trash again: `InTrash`, `PutBack`, `Gone`, `Replaced` (something else has its name, or a file changed there), or `Unreadable` when macOS refuses to say. `None` for a run this session does not know. |
+| `clean_put_back(run_id, item_ids)` | takes it | Puts those items back. One outcome per item, and the run as it is after. |
+
+- `FfiRemovalReport.put_back_run` names the run; it is `None` when nothing moved with a known place in the Trash. What was deleted, pruned or
+  emptied is never in a run. The records of the last 50 runs live in the session's memory and end with it.
+- The restore is [`undo_moves`](../../crates/tiny-core/src/clean/undo.rs), shared with Large Files and Duplicates: the item must still be
+  the one that was moved (fingerprint), its folder must exist and not be a symlink, and `renamex_np(RENAME_EXCL)` replaces nothing. The apps
+  the provider names (`item_apps`) must be closed; a program only `check_item` looks for (for example sandboxed apps' containers,
+  toolchains, agent transcripts, Gradle, headless Chrome) is not asked about yet.
+- A Trash or folder macOS refuses to read is `NoPermission`, never `NotInTrash` or `FolderMissing`.
+- The app shows it only with the `smartCleanPutBack` switch on ([`SmartCleanPutBack.swift`](../../macos/Sources/Tiny/SmartCleanPutBack.swift)).
+
 ## Large Files
 
 [`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files page,
@@ -895,7 +915,7 @@ measured right before the move (`private_allocated_bytes`: blocks shared with an
 hard-linked inode counts only when all its links lie inside the measured path, otherwise 0), i.e. what emptying the Trash frees; `bytes_moved_is_upper_bound` is set when the volume could not vouch
 for every block. `frees_is_exact` on a record has the same meaning.
 
-**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/large_files/undo.rs)) uses the Trash location the move
+**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/undo.rs)) uses the Trash location the move
 reported (`Trash::move_to_trash_reporting`; `NativeTrash` returns Foundation's resulting URL) and the file's
 fingerprint from the move. Per item it refuses, and says why, when the location is not in a `.Trash`/`.Trashes`, the
 item is gone from the Trash, something else is there now, the original folder is gone, or the original path is taken.

@@ -131,6 +131,7 @@ struct BoardWindow: View {
         case .agents: AgentsSheetHost(state: state)
         case .loginItems: BoardLoginItemsSheetHost(state: state)
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
+        case .putBack(let run): BoardPutBackSheetHost(state: state, run: run)
         }
     }
 

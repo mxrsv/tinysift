@@ -1,6 +1,6 @@
 # Smart Clean can put back what it moved to the Trash
 
-Started: 2026-12-25 · Owner: maintainer · Repos: `mxrsv/tinysift` · Status: draft, pictures not approved yet
+Started: 2026-12-25 · Owner: maintainer · Repos: `mxrsv/tinysift` · Status: pictures approved 2026-12-28 (both steps, off for release)
 
 ## Goal
 
@@ -19,8 +19,8 @@ Finder cannot do it: Clean moves with `NSFileManager`, so its items have no Put 
 
 | Tool | After a move to the Trash |
 | --- | --- |
-| Large Files, Duplicates | Undo for the last move, in memory, all items at once ([`undo.rs`](../../crates/tiny-core/src/clean/large_files/undo.rs)) |
-| Smart Clean | Nothing. Core asks for the move without the place it went to ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)), so the location is lost |
+| Large Files, Duplicates | Undo for the last move, in memory, all items at once ([`undo.rs`](../../crates/tiny-core/src/clean/undo.rs)) |
+| Smart Clean, before step 1 | Nothing. Core asked for the move without the place it went to ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)), so the location was lost |
 
 [`CleanRunReport`](../../macos/Sources/Tiny/CleanRunReport.swift) already keeps the last 20 runs on disk with every original path, but
 neither the Trash location nor the item's identity, so it cannot drive a restore.
@@ -41,8 +41,8 @@ An item that was in the Trash can still stay there, with its reason:
 | Something is at the original path (an app made its cache again) | Both stay. Nothing is replaced or merged |
 | The original folder is gone | Stays in the Trash. No folder is created |
 | Emptied, renamed or taken out of the Trash | The row says it is no longer in the Trash |
-| Something else has its name in the Trash | Refused |
-| The app that owns it is open (the check Clean makes) | Refused until it quits; the button stays |
+| Something else has its name in the Trash, or a file was edited there | Refused |
+| The app that owns it is open (the apps core names for the item) | Refused until it quits; the button stays. A program only the Clean's own check looks for (`check_item`: for example sandboxed apps' containers, toolchains, agent transcripts, Gradle, headless Chrome) is not asked about in step 1; that check runs on the way back before the switch goes on for release |
 | macOS refuses to read the Trash or write the folder | Says so and offers the Full Disk Access guide. Never reported as "no longer in the Trash" |
 
 Core identifies a folder by device and inode, not by its contents: files changed inside it while in the Trash go back as they are.
@@ -59,12 +59,13 @@ Read in source on 2026-12-25.
 
 ## Scope
 
-- Smart Clean's own runs, a folder's Clean and a scheduled Clean included: the Result sheet, a new Moved to the Trash sheet, one line on
+- Smart Clean's own runs, and from step 2 a scheduled Clean's (it has no Result sheet): the Result sheet, a new Moved to the Trash sheet, one line on
   the Review sheet, one sentence in the Empty Trash confirmation.
 
 ## Out of scope
 
 - Large Files, Duplicates, Browsers, Projects, uninstall and `sift clean`.
+- A folder's Clean: its result is a line on the Startup disk sheet, with no room for the button. Core remembers its runs already.
 - Anything deleted for good, and anything TinySift did not move.
 - Making Finder's own Put Back work: that needs a Finder move and its Automation permission, or writes to Finder's `.DS_Store`.
 
@@ -80,10 +81,9 @@ Read in source on 2026-12-25.
 
 ## Behavior
 
-1. **Result sheet.** The `One step left` row of pull request 280 gains `Put Back…` before `Empty Trash…`. With that step switched off, the
-   button stands beside the moved figure. A run that moved nothing shows no button.
+1. **Result sheet.** The `One step left` row gains `Put Back…` before `Empty Trash…` (or `Review Trash…`). A run that moved nothing shows no button.
 2. **Moved to the Trash sheet.** Opens in the Result sheet's place with Back. One row per item, largest first: name, folder, size, Put Back.
-   The foot says what the run deleted for good and offers Put All Back. The Trash is checked when the sheet opens.
+   The foot says what the run deleted for good and offers Put All Back. The Trash is checked when the sheet opens and when the app becomes active.
 3. **After a press.** The row says `Put back`, or `Not put back` with its reason; the rows keep their places. One item failing never stops
    the others.
 4. **Figures.** `5.2 GB moved to the Trash` stays, since it is what the run did; a line adds `1.3 GB of it put back`, and the step counts only
@@ -100,6 +100,8 @@ Read in source on 2026-12-25.
 - Reuse `undo_moves`; move it out of `large_files` rather than copy it. Two changes: an unreadable Trash gets its own outcome, where today
   any read error becomes `NotInTrash`; and the owning app's check runs first.
 - Put Back is a write: it takes the session gate, the shared `ActionState` and an in-flight marker, and waits for a running scan or write.
+- A failed Empty Trash, or a new scan, takes the last Clean's place, without its Put Back…; the list of past runs (step 2) brings it back, so
+  step 1 alone is not released.
 - A run empties the Trash before it moves items there, so a report with `trashEmptied` ends earlier runs' records, never its own.
 - An item merged from several selected ones is one row, as it is one thing in the Trash.
 - Step 2 stores records in core's own file, readable only by the account, never sent anywhere. Device numbers can change after a restart,
@@ -124,7 +126,7 @@ Read in source on 2026-12-25.
 
 ## Build order
 
-1. Core records and restore, the Result sheet's button and the Moved to the Trash sheet, in memory for the latest run. After pull request 280.
+1. Core records and restore, the Result sheet's button and the Moved to the Trash sheet, in memory for the latest run.
 2. Records on disk, the Review sheet's line, runs grouped by date, the confirmation's sentence.
 
 Each step is one pull request, reviewed at High ([guide](../operations/review.md#pick-the-level)): they move files and, in step 2, store data.

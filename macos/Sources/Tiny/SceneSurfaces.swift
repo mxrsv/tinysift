@@ -141,7 +141,8 @@ enum SceneSurface: Equatable {
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
-                                          "board-result-stayed-open", "board-result-unread"]),
+                                          "board-result-stayed-open", "board-result-unread", "board-result-put-back"]),
+        (.view("BoardPutBackSheetView"), ["board-put-back", "board-put-back-after", "board-put-back-many"]),
     ])
 
     private static func table(_ rows: [(SceneSurface, [String])]) -> [String: SceneSurface] {

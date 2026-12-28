@@ -47,6 +47,7 @@ mod discovery_store;
 mod goal;
 mod projects;
 mod protection;
+mod put_back;
 mod records;
 mod removal;
 #[cfg(test)]
@@ -58,11 +59,13 @@ mod unattended;
 pub use goal::*;
 pub use projects::*;
 pub use protection::*;
+pub use put_back::*;
 pub use records::*;
 pub use removal::*;
 
 use discovery_store::{Scan, StoredCandidate, StoredDiscovery};
 use protection::{candidate_scope, split_protected};
+use put_back::StoredRun;
 
 /// How long a confirmed preview stays executable.
 pub const PREVIEW_TTL: Duration = Duration::from_secs(15 * 60);
@@ -157,6 +160,8 @@ pub(crate) struct CleanState {
     seen_policy: Option<PolicySnapshot>,
     /// Sticky across read/write failures and rescans: lost settings are never first use.
     stored_policy_seen: bool,
+    /// What each run of this session moved to the Trash, oldest first.
+    put_back: Vec<StoredRun>,
 }
 
 struct StoredPreview {

@@ -95,8 +95,11 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
+    /// Moved to the Trash: what one Smart Clean run (`FfiRemovalReport.putBackRun`) left there, opened from its result.
+    case putBack(run: String)
+
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, putBack }
 
     var kind: Kind {
         switch self {
@@ -113,6 +116,7 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: .agents
         case .loginItems: .loginItems
         case .cleanHistory: .cleanHistory
+        case .putBack: .putBack
         }
     }
 
@@ -121,7 +125,7 @@ enum BoardSheet: Equatable, Sendable {
     var tiles: Set<String> {
         switch self {
         case .disk: ["disk"]
-        case .review, .result: [BoardClean.smartCleanID]
+        case .review, .result, .putBack: [BoardClean.smartCleanID]
         case .largeFiles: [AppState.Screen.largeFiles.rawValue]
         case .duplicates: [AppState.Screen.duplicates.rawValue]
         case .projects: [AppState.Screen.projects.rawValue]
@@ -352,6 +356,7 @@ extension AppState {
             case .agents: AgentsSheetCopy.title
             case .loginItems: BoardLoginItemsSheet.title
             case .cleanHistory: CleanHistory.title
+            case .putBack: BoardPutBack.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
         }
@@ -683,7 +688,8 @@ extension AppState {
                                 unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
                                 trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,
                                 trashGone: clean.reportRun != nil && clean.trashFoundEmptyAfter == clean.reportRun,
-                                trashOlder: olderTrash.flatMap { $0.run == clean.reportRun ? $0.older : nil })
+                                trashOlder: olderTrash.flatMap { $0.run == clean.reportRun ? $0.older : nil },
+                                putBack: smartCleanPutBack)
     }
 
     /// Reads what the Trash held before Smart Clean's last run, for its Result sheet. Only a run that moved something there has a use for it.

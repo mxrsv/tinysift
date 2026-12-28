@@ -49,6 +49,10 @@ pub(super) struct Run<'a> {
     for_good: &'a [String],
 }
 
+/// Builds a call's reply from the preview's items, what ran, and the run's
+/// name for Put Back (`FfiRemovalReport.put_back_run`).
+type ReportOf<R> = fn(&[(String, PlannedItem)], CheckedExecReport, Option<String>) -> R;
+
 #[uniffi::export]
 impl TinySession {
     /// Runs a preview: each item is moved to the Trash, deleted for good,
@@ -263,7 +267,7 @@ impl TinySession {
         run: Run<'_>,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
-        report: fn(&[(String, PlannedItem)], CheckedExecReport) -> R,
+        report: ReportOf<R>,
     ) -> Result<R, FfiError> {
         let home = self.clean_home()?;
         let _gate = self.begin()?;
@@ -289,7 +293,8 @@ impl TinySession {
             policy: &policy,
         };
         let executed = execute_checked(&plan, &ctx);
-        Ok(report(&items, executed))
+        let put_back = self.remember_moves(&items, &executed);
+        Ok(report(&items, executed, put_back))
     }
 
     /// Marks the preview consumed, under the lock, before any mutation, once
@@ -457,6 +462,7 @@ fn providers_scanned_with(
 pub(super) fn exec_report(
     items: &[(String, PlannedItem)],
     executed: CheckedExecReport,
+    _put_back: Option<String>,
 ) -> FfiExecReport {
     let count = |keep: fn(&ItemOutcome) -> bool| executed.count(keep) as u64;
     let summary = FfiExecReport {

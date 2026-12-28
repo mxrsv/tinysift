@@ -197,6 +197,8 @@ final class AppState {
     }
     /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
+    /// What Smart Clean's runs left in the Trash, and the Put Back presses (`SmartCleanPutBack.swift`).
+    let putBack: PutBackState
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
     var boardFlight: BoardFlight?
     var boardGlow: BoardGlow?
@@ -566,6 +568,7 @@ final class AppState {
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
         trash = TrashTileState(engine: storageEngine ?? engine)
+        putBack = PutBackState(engine: cleanEngine ?? engine, actions: actions)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
         largeFiles = LargeFilesState(engine: largeFilesEngine ?? engine, actions: actions, now: now)
         if let cleanEngine { cleanFolderEngine = cleanEngine as? any CleanFolderEngine } else { cleanFolderEngine = engine }
@@ -816,6 +819,7 @@ final class AppState {
         if own != .docker, docker.cleaning { writes.append(.docker) }
         if worktrees.isMoving { writes.append(.worktrees) }
         if loginItems.isChanging { writes.append(.loginItems) }
+        if putBack.isWorking { writes.append(.putBack) }
         if let tool = actions.stoppingTool { writes.append(.stoppingTool(tool)) }
         return writes
     }

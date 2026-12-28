@@ -315,6 +315,18 @@ public actor Engine {
         }
     }
 
+    /// What a run (`FfiRemovalReport.putBackRun`) left in the Trash, looked for there now; nil for a run core does not know. Read-only.
+    public nonisolated func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.cleanPutBackRun(runId: runId) }
+    }
+
+    /// Puts items of a run back where they were; core replaces nothing and says why an item stayed.
+    public nonisolated func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPutBack(runId: runId, itemIds: items) }
+    }
+
     /// Read-only size tree of one folder; drill down by scanning a child path. Off this actor
     /// so sampling continues; it takes the session gate, so an overlap gets `busy`. A cancelled
     /// scan throws `cancelled` and returns no partial tree.

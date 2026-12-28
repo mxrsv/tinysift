@@ -297,6 +297,33 @@ actor FakeCleanEngine: CleanEngine {
                           bytesRequested: requested, bytesNeedingAdmin: admin, bytesPruneUpTo: pruneUpTo)
     }
 
+    /// What core says a run left in the Trash, and what each Put Back asked for. A press gives every item its scripted outcome, `putBack`
+    /// when there is none, and the run then says so.
+    private(set) var putBackRun: FfiPutBackRun?
+    private(set) var putBackAsks: [[String]] = []
+    private var putBackOutcomes: [String: FfiPutBackOutcome] = [:]
+    private var putBackError: FfiError?
+    func leaveInTrash(_ run: FfiPutBackRun?, outcomes: [String: FfiPutBackOutcome] = [:], error: FfiError? = nil) {
+        putBackRun = run
+        putBackOutcomes = outcomes
+        putBackError = error
+    }
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { putBackRun?.runId == runId ? putBackRun : nil }
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        putBackAsks.append(items)
+        if let putBackError { throw putBackError }
+        guard var run = putBackRun, run.runId == runId else { throw FfiError.InvalidInput(detail: "no such cleanup to put back from") }
+        let results = items.map { FfiPutBackResult(itemId: $0, outcome: putBackOutcomes[$0] ?? .putBack) }
+        let back = Set(results.filter { $0.outcome == .putBack }.map(\.itemId))
+        run.items = run.items.map { item in
+            var item = item
+            if back.contains(item.itemId) { item.state = .putBack }
+            return item
+        }
+        putBackRun = run
+        return FfiPutBackReport(results: results, run: run)
+    }
+
     /// What was gone by itself when the streamed run reached it.
     private var vanishedItems: Set<String> = []
     /// What core would let a scheduled Clean take; nil, as before a check sets it, is nothing.
