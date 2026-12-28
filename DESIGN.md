@@ -692,7 +692,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - A kept figure (D35, D38) is text, not disabled: it dims to `Board.dimmedFigure` (0.52, 4.7:1 on the tile), not a disabled
   control's `Board.dimmed` (0.45, 3.9:1) (owner, 2026-12-21).
-- Every bar part and mark reaches 3:1: on a tile the startup disk's free dots, a bar's track and the ring's track take
+- Every bar part and mark reaches 3:1, but the white symbol at the top of the Startup disk sheet's gray tile (2.8:1, D331): on a tile the startup disk's free dots, a bar's track and the ring's track take
   `Board.tileTrack` (`#767678`, 3.2:1; the 14% and 10% whites read 1.6:1 and 1.4:1, owner, 2026-12-21; Stitch's `#2A2A2A` is
   invisible on the tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
   gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
