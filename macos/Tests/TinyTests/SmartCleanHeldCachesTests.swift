@@ -20,14 +20,15 @@ import TinyEngine
         try await aTickClearedBeforeTheAppOpenedStaysCleared()
         try aKeptFolderIsNotOffered()
         try await tinySiftNeverNamesItself()
+        try await anAppTheSampleMissedIsNamed()
         try await nothingScansUnlessTheAppIsGone()
         try await cancelLeavesTheRestToScan()
         try await aToolIsStoppedOnlyThroughItsConfirmation()
-        print("PASS: 18 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
+        print("PASS: 19 held cache checks (the line's words and button for each state, nested folders once, open apps outside the list and "
               + "the total, named there only when the scan ticks nothing, an empty list that owns what it skipped, no app for what a scan never ticks, the confirmation with its apps, "
               + "one line until Show and one name in one row, "
               + "its return after a quit and none after a Cancel or a closed sheet, no size where none was measured, only the held categories scanned with the freed "
-              + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, TinySift's own never named, no scan "
+              + "folders ticked and every other tick kept, a tick cleared before the app opened still cleared, a Kept folder never offered, TinySift's own never named, an app the process sample missed still named, no scan "
               + "after a refusal, Cancel starts no scan and offers one, Stop asks first)")
     }
 
@@ -380,6 +381,41 @@ import TinyEngine
             try check(Held.skipped(sheet.openApps) == (others.isEmpty ? nil : "1 open app skipped · \(CleanCopy.bytes(3_000))"),
                       "its size is in no figure: \(Held.skipped(sheet.openApps) ?? "nil")")
         }
+    }
+
+    /// The process sample is older than Chrome, which macOS lists as open: the confirmation still names it with its size, and its Quit reads
+    /// it again. The app is made up and not running, so nothing can be asked to quit.
+    private static func anAppTheSampleMissedIsNamed() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-held-\(UUID().uuidString)")
+        let suite = "tinysift-held-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else { throw CheckFailure("no defaults") }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let name = "Tiny Check Browser", bundle = "/nonexistent/\(name).app"
+        let engine = FakeCleanEngine()
+        await engine.useCategories([held(T.category("user-caches", candidates: [T.candidate("uc-1", size: 100, path: "/c/uc-1")]),
+                                         [("/c/Check", name, 2_000)])])
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        // Core's word is that the process runs and is no tool to stop.
+        await state.heldFlow.readTools([name]) { _ in .unsupported }
+        func open(_ executable: String) -> [Held.OpenApp] {
+            state.runningApps = { [RunningApp(pid: 999_999, name: name, executablePath: executable)] }
+            return state.boardOpenApps(in: state.clean, running: state.openAppGroups())
+        }
+        try check(state.groups.isEmpty, "the sample has not seen it")
+        try check(Held.skipped(open("\(bundle)/Contents/Frameworks/Other.app/Contents/MacOS/\(name)")) == nil, "a helper is no app to quit")
+        let apps = open("\(bundle)/Contents/MacOS/\(name)")
+        try check(Held.skipped(apps) == "1 open app skipped · \(CleanCopy.bytes(2_000))", "named with its size: \(apps)")
+        try check(apps.first?.line.action == .quit, "and with its Quit")
+        guard let line = apps.first?.line else { return }
+        let before = await engine.callLog.count
+        state.boardCloseHeld(line, in: state.clean)
+        for _ in 0..<400 where state.heldFlow.work != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        let after = await engine.callLog.count
+        try check(state.heldFlow.work == nil && state.actions.pending == nil && after == before, "not running: no question and no scan")
     }
 
     private static func line(_ name: String, in clean: CleanState, _ flow: SmartCleanHeldFlow) throws -> Held.Line {

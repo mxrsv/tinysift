@@ -722,9 +722,10 @@ struct BoardReviewSheetHost: View {
         let folder = state.smartCleanFolder
         let activeClean = folder?.clean ?? state.clean
         TimelineView(.periodic(from: .now, by: 60)) { context in
+            let running = state.openAppGroups()
             let review = BoardReview.make(clean: activeClean, busy: state.actions.isRunning, now: context.date,
                                           folder: folder?.display,
-                                          heldLine: { heldFlow.line($0, running: state.groups) }, adding: folder == nil ? heldFlow.adding : nil,
+                                          heldLine: { heldFlow.line($0, running: running) }, adding: folder == nil ? heldFlow.adding : nil,
                                           containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed,
                                           queues: folder == nil && state.scanJob(for: .clean) != nil)
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
