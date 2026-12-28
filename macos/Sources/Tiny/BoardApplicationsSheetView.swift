@@ -108,6 +108,7 @@ struct BoardApplicationsSheetView: View {
     }
 
     private func resultLine(_ line: BoardApplicationsSheet.Line) -> some View {
+        let details = BoardToolResult.Action(title: "Show Details", help: "Every item of this run and what happened to it", run: { sheet.showDetails() })
         var actions: [BoardToolResult.Action] = []
         switch line.action {
         case nil: break
@@ -115,8 +116,11 @@ struct BoardApplicationsSheetView: View {
         case .stopUpdate(let enabled)?:
             actions = [.init(title: enabled ? "Stop" : "Stopping…", enabled: enabled, run: { sheet.cask.cancel() })]
         case .done?: actions = [.init(title: "Done", run: { _ = sheet.finishRun() })]
-        case .showDetails?:
-            actions = [.init(title: "Show Details", help: "Every item of this run and what happened to it", run: { sheet.showDetails() })]
+        case .showDetails?: actions = [details]
+        case .copyCommand(let command)?:
+            actions = [.init(title: "Copy Command", help: command, run: { SmartCleanManual.copy(command, to: .general) })]
+        case .retryHomebrew(let enabled)?:
+            actions = [.init(title: "Try Again", enabled: enabled, run: { sheet.uninstall.retryHomebrew() }), details]
         }
         switch line.trash {
         case nil: break
@@ -319,7 +323,7 @@ private struct BoardApplicationsRow: View {
                             Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
                         }
                         if let update = row.update { updatePill(update) }
-                        if row.app.blockedReason != nil, let caption {
+                        if let caption {
                             Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
                                 .help(caption)
                         }
@@ -352,7 +356,7 @@ private struct BoardApplicationsRow: View {
     private var spoken: String {
         var parts = [row.app.name]
         if row.running { parts.append("Running") }
-        if let reason = row.app.blockedReason { parts.append(UninstallCopy.blocked(reason)) }
+        if let reason = BoardApplicationsSheet.caption(of: row, active: true) { parts.append(reason) }
         if !row.loading, !row.unread { parts.append(ResourceFormat.fileBytes(row.size ?? 0)) }
         return parts.joined(separator: ", ")
     }

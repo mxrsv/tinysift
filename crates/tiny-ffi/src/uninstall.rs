@@ -4,29 +4,38 @@
 //! The session keeps the listing (app IDs) and one preview (a plan frozen by
 //! core with item IDs). Swift names an app ID, then a preview ID plus item IDs,
 //! never a path. Execution runs core's `execute_checked_uninstall` through the
-//! `Trash` seam only: no hard delete, no tool command, no replay.
+//! `Trash` seam only: no hard delete, no replay. The one tool command is
+//! core's `forget_cask`, for an app Homebrew installed: it runs after the app
+//! is in the Trash and only clears Homebrew's record of it. If that fails, the
+//! session keeps the record so `uninstall_retry_homebrew` can run it again;
+//! Swift passes no cask name.
 //!
 //! Locking: session gate, then the saved-rules lease, then a short
 //! uninstall-state lock that never spans a probe, Trash call or callback.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use tiny_core::cask::{forget_cask, Brew, CaskRecord, Caskrooms};
 use tiny_core::clean::checked_execute::ItemOutcome;
 use tiny_core::clean::finder_trash::{FinderTrash, Trash};
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
 use tiny_core::options::{NameSearch, UninstallOptions};
+use tiny_core::runner::CommandRunner;
 use tiny_core::uninstall::{
     blocked_reason, build_checked_plan, build_plan_in, doubt_reason, execute_checked_uninstall,
     valid_bundle_id, AppArch, AppEntry, CheckedItem, CheckedPlan, Consent, ItemKind,
     LeftoverClaims, Ownership, UninstallContext, UninstallReport,
 };
 
-use crate::clean::{app_runner, guards, protection_error, FfiProtectionGuard, PREVIEW_TTL};
+use crate::cask::host::{BrewHost, SystemBrew};
+use crate::clean::{
+    app_runner, guards, protection_error, FfiItemOutcome, FfiProtectionGuard, PREVIEW_TTL,
+};
 use crate::session::{CancellationToken, ScanSlot};
 use crate::{lossy, unix_seconds, FfiError, ProgressListener, TinySession};
 
@@ -51,8 +60,17 @@ pub(crate) struct UninstallState {
     preview: Option<StoredPreview>,
     /// The Leftovers listing.
     gone: Option<gone::StoredGone>,
+    /// An app in the Trash that Homebrew still lists.
+    homebrew: Option<StoredCask>,
     /// Test override for `PREVIEW_TTL`.
     ttl: Option<Duration>,
+}
+
+/// A cask whose app this session moved, and where the app was.
+#[derive(Clone)]
+struct StoredCask {
+    record: CaskRecord,
+    app: PathBuf,
 }
 
 struct StoredListing {
@@ -80,6 +98,24 @@ struct StoredPreview {
     consumed: bool,
     /// The saved rules this preview was authorized against.
     policy: PolicySnapshot,
+    homebrew: Homebrew,
+}
+
+/// What a preview knows of Homebrew's record of its app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Homebrew {
+    /// The preview was not asked to look; a cask is refused by name instead.
+    NotAsked,
+    Read(Option<CaskRecord>),
+}
+
+impl Homebrew {
+    fn record(&self) -> Option<&CaskRecord> {
+        match self {
+            Self::NotAsked => None,
+            Self::Read(record) => record.as_ref(),
+        }
+    }
 }
 
 /// What `consume_preview` hands to execution.
@@ -88,6 +124,16 @@ struct Run {
     plan: CheckedPlan,
     item_ids: Vec<String>,
     selection: BTreeSet<usize>,
+    homebrew: Homebrew,
+}
+
+/// What a preview looks for besides the app and its leftovers by identifier.
+#[derive(Clone, Copy)]
+pub(crate) struct Search {
+    /// The folders the app keeps under its own name.
+    pub(crate) by_name: bool,
+    /// Homebrew's record of the app.
+    pub(crate) homebrew: bool,
 }
 
 /// Everything execution touches besides the session: injected in tests.
@@ -96,6 +142,8 @@ pub(crate) struct Seams<'a> {
     pub(crate) probe: &'a dyn AppProbe,
     pub(crate) trash: &'a dyn Trash,
     pub(crate) open_files: &'a dyn OpenFiles,
+    /// What `brew` runs through.
+    pub(crate) brew: &'a dyn CommandRunner,
 }
 
 #[uniffi::export]
@@ -130,14 +178,18 @@ impl TinySession {
     /// any earlier preview. Reads the saved "always keep" rules; unreadable
     /// rules fail it (`ProtectionUnavailable`). `by_name` also looks for the
     /// folders the app keeps under its own name (`FfiUninstallOwnership::Named`).
+    /// `homebrew` lets an app Homebrew installed be reviewed, with its cask in
+    /// the preview; without it such an app is refused (`Blocked`).
     pub fn uninstall_preview(
         &self,
         app_id: String,
         by_name: bool,
+        homebrew: bool,
     ) -> Result<FfiUninstallPreview, FfiError> {
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());
-        self.preview_uninstall(&app_id, by_name, &SystemCatalog, &probe)
+        let search = Search { by_name, homebrew };
+        self.preview_uninstall(&app_id, search, &SystemCatalog, &probe)
     }
 
     /// Moves the selected items of a preview to Trash through Finder. The
@@ -147,7 +199,9 @@ impl TinySession {
     /// uncertain or held (all `InvalidInput`) and a changed rule set are
     /// refused first.
     /// Every outcome after execution starts is in the returned report;
-    /// a Finder Automation denial or cancellation stops it.
+    /// a Finder Automation denial or cancellation stops it. An app Homebrew
+    /// installed is then taken off Homebrew's list, also after a stop: the app
+    /// itself has already gone.
     pub fn uninstall_execute(
         &self,
         preview_id: String,
@@ -157,11 +211,13 @@ impl TinySession {
     ) -> Result<FfiUninstallReport, FfiError> {
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());
+        let brew = SystemBrew::new();
         let seams = Seams {
             catalog: &SystemCatalog,
             probe: &probe,
             trash: &FinderTrash,
             open_files: &ProcessOpenFiles::new(),
+            brew: brew.runner(),
         };
         self.execute_uninstall(
             &preview_id,
@@ -170,6 +226,13 @@ impl TinySession {
             &token,
             progress.as_ref(),
         )
+    }
+
+    /// Runs Homebrew again for the app the last `uninstall_execute` moved to
+    /// the Trash and Homebrew still lists. `PreviewInvalid` when there is none.
+    /// Holds the operation gate; the app itself is not touched.
+    pub fn uninstall_retry_homebrew(&self) -> Result<FfiHomebrewRemoval, FfiError> {
+        self.retry_homebrew(SystemBrew::new().runner())
     }
 }
 
@@ -197,7 +260,7 @@ impl TinySession {
             self.uninstall_state().preview = None;
         }
         let apps = catalog.list()?;
-        Ok(self.store_listing(apps, true))
+        Ok(self.store_listing(apps, true, &catalog.caskrooms()))
     }
 
     /// `uninstall_list_app_names` with an injected inventory (the test seam).
@@ -219,7 +282,7 @@ impl TinySession {
                     ..app
                 })
                 .collect();
-            self.store_listing(apps, false)
+            self.store_listing(apps, false, &catalog.caskrooms())
         };
         // The kind reads one header per app; the slot is already free.
         Ok(listed
@@ -260,7 +323,12 @@ impl TinySession {
 
     /// Stores a listing under fresh app ids. `sized`: every entry already
     /// carries its size (`uninstall_list_apps`).
-    fn store_listing(&self, mut apps: Vec<AppEntry>, sized: bool) -> Vec<FfiInstalledApp> {
+    fn store_listing(
+        &self,
+        mut apps: Vec<AppEntry>,
+        sized: bool,
+        caskrooms: &Caskrooms,
+    ) -> Vec<FfiInstalledApp> {
         apps.sort_by_key(|app| (app.name.to_lowercase(), app.path.clone()));
         let mut state = self.uninstall_state();
         let id = state.next_id();
@@ -270,7 +338,7 @@ impl TinySession {
             .enumerate()
             .map(|(index, app)| {
                 let app_id = format!("a{id}-{index}");
-                let record = installed_app(&app_id, &app);
+                let record = installed_app(&app_id, &app, caskrooms);
                 stored.insert(app_id, app);
                 record
             })
@@ -292,7 +360,7 @@ impl TinySession {
     pub(crate) fn preview_uninstall(
         &self,
         app_id: &str,
-        by_name: bool,
+        search: Search,
         catalog: &dyn AppCatalog,
         probe: &dyn AppProbe,
     ) -> Result<FfiUninstallPreview, FfiError> {
@@ -310,8 +378,9 @@ impl TinySession {
         let opts = UninstallOptions {
             shallow: false,
             leftovers_only: false,
-            force: false,
-            by_name: match by_name {
+            // Homebrew's record is read below instead of guessed by name.
+            force: search.homebrew,
+            by_name: match search.by_name {
                 false => NameSearch::Off,
                 true if catalog.claims_known(&home) => NameSearch::On,
                 true => NameSearch::Hold,
@@ -321,6 +390,10 @@ impl TinySession {
         let executable = catalog.executable(&app.path);
         let checked = build_checked_plan(&plan, &home, catalog.applications_root(), executable)
             .map_err(|r| refused(records::refusal(r, |i| i.to_string())))?;
+        let homebrew = match search.homebrew {
+            true => Homebrew::Read(catalog.caskrooms().record_of(&app.path)),
+            false => Homebrew::NotAsked,
+        };
         // Rules are read without the state lock (lock order).
         let policy = self.load_policy()?;
         let run_state = run_state(probe, &checked);
@@ -350,6 +423,7 @@ impl TinySession {
             selectable_bytes,
             expires_in_seconds: ttl.as_secs(),
             expires_at: unix_seconds(expires_at),
+            homebrew: homebrew.record().map(Into::into),
         };
         state.preview = Some(StoredPreview {
             id: preview_id,
@@ -362,6 +436,7 @@ impl TinySession {
             expires_at_wall: expires_at,
             consumed: false,
             policy,
+            homebrew,
         });
         Ok(preview)
     }
@@ -393,6 +468,13 @@ impl TinySession {
                 .unwrap_or_else(|| index.to_string())
         };
         recheck_owners(&run, seams.catalog, &home)?;
+        if let Homebrew::Read(reviewed) = &run.homebrew {
+            if seams.catalog.caskrooms().record_of(&run.app.path) != *reviewed {
+                return Err(FfiError::PreviewInvalid {
+                    detail: "Homebrew's record of the app changed".into(),
+                });
+            }
+        }
         let report = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
         let ctx = UninstallContext {
             home: &home,
@@ -405,7 +487,46 @@ impl TinySession {
         };
         let executed = execute_checked_uninstall(&run.plan, &run.selection, &ctx)
             .map_err(|r| refused(records::refusal(r, ids)))?;
-        Ok(exec_report(&run.item_ids, executed))
+        let mut report = exec_report(&run.item_ids, executed);
+        // The last run's record goes with its result.
+        self.uninstall_state().homebrew = None;
+        let moved = report.results.iter().any(|result| {
+            result.kind == FfiUninstallItemKind::AppBundle
+                && result.outcome == FfiItemOutcome::MovedToTrash
+        });
+        if let Some(record) = run.homebrew.record().filter(|_| moved) {
+            report.homebrew = Some(self.forget(
+                StoredCask {
+                    record: record.clone(),
+                    app: run.app.path.clone(),
+                },
+                seams.brew,
+            ));
+        }
+        Ok(report)
+    }
+
+    /// `uninstall_retry_homebrew` with an injected runner (the test seam).
+    pub(crate) fn retry_homebrew(
+        &self,
+        brew: &dyn CommandRunner,
+    ) -> Result<FfiHomebrewRemoval, FfiError> {
+        let _gate = self.begin()?;
+        let stored = self.uninstall_state().homebrew.clone();
+        let stored = stored.ok_or_else(|| FfiError::PreviewInvalid {
+            detail: "Homebrew has nothing left to remove".into(),
+        })?;
+        Ok(self.forget(stored, brew))
+    }
+
+    /// Has Homebrew clear a record, keeping it for another try unless it did.
+    fn forget(&self, cask: StoredCask, runner: &dyn CommandRunner) -> FfiHomebrewRemoval {
+        let brew = Brew::new(&cask.record.brew, runner);
+        let result = forget_cask(&brew, &cask.record, &cask.app);
+        let removal = records::homebrew_removal(&cask.record, result);
+        self.uninstall_state().homebrew =
+            (removal.outcome != FfiHomebrewOutcome::Removed).then_some(cask);
+        removal
     }
 
     /// Whether `uninstall_app_details` (or a sized listing) has read the
@@ -466,6 +587,15 @@ impl TinySession {
         if current_listing != Some(preview.listing_id) {
             return Err(invalid("the app list was replaced"));
         }
+        if preview
+            .homebrew
+            .record()
+            .is_some_and(|r| r.refusal.is_some())
+        {
+            return Err(FfiError::InvalidInput {
+                detail: "Homebrew has to remove this app".into(),
+            });
+        }
         let selection = resolve_selection(preview, selected_item_ids)?;
         if preview.policy != *policy {
             state.preview = None;
@@ -477,6 +607,7 @@ impl TinySession {
             plan: preview.plan.clone(),
             item_ids: preview.item_ids.clone(),
             selection,
+            homebrew: preview.homebrew.clone(),
         })
     }
 }
@@ -588,7 +719,7 @@ fn current_entry(listed: AppEntry, inventory: Option<&[AppEntry]>) -> Result<App
     })
 }
 
-fn installed_app(app_id: &str, app: &AppEntry) -> FfiInstalledApp {
+fn installed_app(app_id: &str, app: &AppEntry, caskrooms: &Caskrooms) -> FfiInstalledApp {
     FfiInstalledApp {
         app_id: app_id.to_string(),
         name: app.name.clone(),
@@ -597,6 +728,7 @@ fn installed_app(app_id: &str, app: &AppEntry) -> FfiInstalledApp {
         size_bytes: app.size,
         last_used_days: app.last_used_days,
         blocked_reason: blocked_reason(app, false),
+        homebrew: caskrooms.record_of(&app.path).as_ref().map(Into::into),
     }
 }
 
@@ -676,6 +808,7 @@ fn exec_report(item_ids: &[String], executed: UninstallReport) -> FfiUninstallRe
         skipped_count: count(|o| matches!(o, ItemOutcome::Skipped(_))),
         not_attempted_count: count(|o| matches!(o, ItemOutcome::NotAttempted)),
         stopped: executed.stopped.clone().map(Into::into),
+        homebrew: None,
     };
     let results = executed
         .results

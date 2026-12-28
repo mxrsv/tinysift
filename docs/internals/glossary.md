@@ -305,7 +305,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   the CLI's `app-orphans` category, which guesses from folder names.
 - **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use: an app whose vendor is still on this Mac, or
   a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
-- **Blocked** — A plan that must not run: an app that is part of macOS, or a Homebrew cask without `--force`.
+- **Blocked** — A plan that must not run: an app that is part of macOS, or a Homebrew cask without `--force` (the app, with
+  `HomebrewUninstallSwitch` on, uninstalls a cask instead).
   One blocked plan stops the whole invocation.
 - **Uninstall preview** — The app's reviewed uninstall of one installed app: core's plan frozen by
   `build_checked_plan`, with opaque item IDs; single-use, expires after 15 minutes, replaced by the

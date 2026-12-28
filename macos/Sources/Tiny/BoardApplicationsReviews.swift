@@ -139,7 +139,9 @@ struct BoardUninstallReview: View {
 
     @ViewBuilder private var review: some View {
         BoardApplicationsFaceHeader(appPath: uninstall.app?.path, title: "Uninstall \(appName)",
-                                    text: "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here.",
+                                    text: uninstall.preview?.homebrew == nil
+                                        ? "Choose what moves to the Trash. It stays there until you empty the Trash; nothing is deleted here."
+                                        : UninstallCopy.homebrewReview,
                                     backLabel: sheet.returnsOnBack ? BoardSheetCrumb.backTitle : BoardApplicationsFaceHeader.backTitle,
                                     back: { sheet.back() }, close: close)
         if let preview = uninstall.preview {
@@ -279,6 +281,8 @@ struct BoardUninstallReview: View {
     }
 
     private func progressLine(_ update: FfiProgress?, done: UInt64, total: UInt64) -> String {
+        // Homebrew runs after the last item.
+        if uninstall.phase == .executing, done == total, uninstall.preview?.homebrew != nil { return UninstallCopy.removingFromHomebrew(appName) }
         let current = update.map(\.message).flatMap { $0.hasPrefix("/") ? ($0 as NSString).lastPathComponent : nil }
             ?? uninstall.executedItems.first.map { ($0.path as NSString).lastPathComponent } ?? appName
         return "Checking \(current) again before it moves… \(done) of \(total) done"
@@ -307,6 +311,7 @@ private struct BoardUninstallItemRow: View {
                 }
                 if let held = item.heldBy { note(CleanCopy.protection(held), warns: !CleanCopy.protectionIsPlainFact(held)) }
                 if let words = UninstallCopy.note(for: item, app: uninstall.app?.name, identifier: uninstall.app?.bundleId) { note(words) }
+                if item.kind == .appBundle, let cask = uninstall.preview?.homebrew { note(UninstallCopy.installedWithHomebrew(cask.token)) }
             }
             Spacer(minLength: Theme.Space.s2)
             if let held = item.heldBy {
@@ -486,6 +491,9 @@ struct BoardUninstallReport: View {
                     BoardApplicationsBanner(text: stopped) {
                         if report.stopped == .automationDenied { FinderRecoveryAction() }
                     }
+                }
+                if let homebrew = sheet.uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName) {
+                    BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) { EmptyView() }
                 }
                 BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }
                 if !payoff.left.isEmpty {

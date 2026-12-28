@@ -752,7 +752,8 @@ The CLI never runs `sudo`: `execute` refuses a `needs_admin` category with
 built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
-   display, size, last-used days, and a `blocked_reason` for an app that is part of macOS or a Homebrew cask). It
+   display, size, last-used days, a `blocked_reason` for an app that is part of macOS
+   or is named like a Homebrew cask, and `homebrew`, the cask Homebrew's own record gives it). It
    replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
    form for the Apps table: same records with size 0 and no last use, each with its architecture
    (`FfiNamedApp.kind`, `FfiAppKind`, from the executable's Mach-O header), holding the Apps scan
@@ -760,7 +761,7 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    app's size and last-used date (seconds since 1970) outside the gate; it never replaces the
    listing or a preview, so app ids stay valid, and a preview of an app whose details have not
    arrived measures the bundle itself.
-2. `uninstall_preview(app_id, by_name)` reads the app's identity again, builds core's `Plan` with a fresh
+2. `uninstall_preview(app_id, by_name, homebrew)` reads the app's identity again, builds core's `Plan` with a fresh
    inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
@@ -794,6 +795,25 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    `source_still_present`, `Skipped` with a reason, `NotAttempted`) plus an optional
    `FfiUninstallStop` (cancellation, Automation denial, rules changed or unreadable, the app
    started mid-run). The run-time `Kept` skip stays as defence in depth.
+
+### An app Homebrew installed
+
+`brew uninstall --cask` deletes an app for good, so TinySift moves the app to the Trash itself and has Homebrew only clear its record
+([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`, behind
+`HomebrewUninstallSwitch` (off in a release); without it a cask is refused by name as before, and `sift` always refuses one.
+
+- **Which cask.** The link Homebrew leaves in the Caskroom names the app's path. A record with no link counts only when the cask is named
+  like the app and its receipt names that app file. A Caskroom without its `bin/brew` is not read. Nothing runs `brew` to find out.
+- **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only links in Homebrew's prefix
+  and the `quit` and `signal` directives. `pkgutil`, `delete`, `kext`, `launchctl`, a package or `sudo` is `NeedsPassword`; any other
+  artifact, directive or Ruby block, known or not, is `MoreThanTheApp`; a missing or unclear receipt, or two casks that claim the app, is
+  `Unreadable`. Those move nothing: the app shows the `brew uninstall --cask` command to copy. `zap` never runs.
+- **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
+  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, `brew uninstall --cask --force
+  <token>` runs, also when the run was stopped later. With something at the path `brew` never runs: it would delete it.
+  `HOMEBREW_NO_AUTOREMOVE` keeps `brew` from removing formulae too.
+- **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
+  and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 
 **Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
 name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of

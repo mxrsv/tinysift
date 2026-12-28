@@ -80,7 +80,7 @@ fn preview_refuses_unknown_and_blocked_apps() {
     let world = World::new();
     let early = world
         .session
-        .preview_uninstall("a1-0", true, &world.catalog, &world.probe);
+        .preview_uninstall("a1-0", BY_NAME, &world.catalog, &world.probe);
     assert!(
         matches!(early, Err(FfiError::PreviewInvalid { .. })),
         "no listing yet"
@@ -88,13 +88,13 @@ fn preview_refuses_unknown_and_blocked_apps() {
     let apps = world.list();
     let forged = world
         .session
-        .preview_uninstall("a99-0", true, &world.catalog, &world.probe);
+        .preview_uninstall("a99-0", BY_NAME, &world.catalog, &world.probe);
     assert!(matches!(forged, Err(FfiError::PreviewInvalid { .. })));
     let system = apps.iter().find(|a| a.blocked_reason.is_some()).unwrap();
     let blocked =
         world
             .session
-            .preview_uninstall(&system.app_id, true, &world.catalog, &world.probe);
+            .preview_uninstall(&system.app_id, BY_NAME, &world.catalog, &world.probe);
     assert!(matches!(
         expect_refusal(blocked.unwrap_err()),
         FfiUninstallRefusal::Blocked { .. }
@@ -104,7 +104,7 @@ fn preview_refuses_unknown_and_blocked_apps() {
     world.list();
     let stale = world
         .session
-        .preview_uninstall(&old, true, &world.catalog, &world.probe);
+        .preview_uninstall(&old, BY_NAME, &world.catalog, &world.probe);
     assert!(matches!(stale, Err(FfiError::PreviewInvalid { .. })));
 }
 
@@ -362,7 +362,7 @@ fn an_unreadable_inventory_at_preview_makes_leftovers_report_only() {
     let id = world.app_id();
     let preview = world
         .session
-        .preview_uninstall(&id, true, &world.catalog, &world.probe)
+        .preview_uninstall(&id, BY_NAME, &world.catalog, &world.probe)
         .unwrap();
     let selectable: Vec<_> = preview.items.iter().filter(|i| i.selectable).collect();
     assert_eq!(selectable.len(), 1);
@@ -540,7 +540,7 @@ fn uninstall_shares_the_gate_with_storage_and_clean() {
     let busy_preview =
         world
             .session
-            .preview_uninstall(&apps_id, true, &world.catalog, &world.probe);
+            .preview_uninstall(&apps_id, BY_NAME, &world.catalog, &world.probe);
     assert!(matches!(busy_preview, Err(FfiError::Busy)));
     let trash = FakeTrash::default();
     assert!(matches!(
@@ -581,7 +581,7 @@ fn the_app_list_loads_beside_a_scan_and_a_preview_waits_for_it() {
     let preview = || {
         world
             .session
-            .preview_uninstall(&app_id, true, &world.catalog, &world.probe)
+            .preview_uninstall(&app_id, BY_NAME, &world.catalog, &world.probe)
     };
     assert!(matches!(preview(), Err(FfiError::Busy)));
     drop(scan);
@@ -609,7 +609,7 @@ fn an_untrusted_home_refuses_preview_and_execute() {
     let id = world.app_id();
     let again = world
         .session
-        .preview_uninstall(&id, true, &world.catalog, &world.probe);
+        .preview_uninstall(&id, BY_NAME, &world.catalog, &world.probe);
     assert!(matches!(again, Err(FfiError::UntrustedHome { .. })));
     // Nothing was spent: the preview runs once HOME is trusted.
     world
@@ -632,7 +632,7 @@ fn preview_of(world: &World, name: &str) -> Result<FfiUninstallPreview, FfiError
     let app = apps.iter().find(|a| a.name == name).unwrap();
     world
         .session
-        .preview_uninstall(&app.app_id, true, &world.catalog, &world.probe)
+        .preview_uninstall(&app.app_id, BY_NAME, &world.catalog, &world.probe)
 }
 
 #[test]
@@ -683,7 +683,7 @@ fn an_app_removed_since_the_listing_cannot_be_previewed() {
     world.catalog.apps.lock().unwrap().clear();
     let run = world
         .session
-        .preview_uninstall(&id, true, &world.catalog, &world.probe);
+        .preview_uninstall(&id, BY_NAME, &world.catalog, &world.probe);
     assert!(
         matches!(run, Err(FfiError::PreviewInvalid { detail }) if detail.contains("no longer installed"))
     );
@@ -773,7 +773,7 @@ fn a_preview_opens_before_the_details_and_survives_them() {
         .clone();
     let preview = world
         .session
-        .preview_uninstall(&app_id, true, &world.catalog, &world.probe)
+        .preview_uninstall(&app_id, BY_NAME, &world.catalog, &world.probe)
         .unwrap();
     let bundle = preview
         .items
@@ -817,7 +817,7 @@ fn a_named_folder_is_offered_and_moves_only_when_picked() {
 
     let without = world
         .session
-        .preview_uninstall(&world.app_id(), false, &world.catalog, &world.probe)
+        .preview_uninstall(&world.app_id(), PLAIN, &world.catalog, &world.probe)
         .unwrap();
     assert!(!without.items.iter().any(|i| i.path.ends_with(NAMED)));
 }
@@ -1024,4 +1024,113 @@ fn an_app_installed_since_with_the_same_helper_keeps_what_the_helper_has() {
         })
     ));
     assert!(trash.moved_names().is_empty());
+}
+
+fn homebrew_outcome(report: &FfiUninstallReport) -> &FfiHomebrewOutcome {
+    &report.homebrew.as_ref().unwrap().outcome
+}
+
+#[test]
+fn a_homebrew_app_goes_to_the_trash_and_then_off_homebrews_list() {
+    let world = World::new();
+    world.make_cask("");
+    let listed = world.list();
+    let preview = world.preview_with_homebrew();
+    for app in &listed {
+        let expected = preview.homebrew.as_ref().filter(|_| app.name == APP);
+        assert_eq!(app.homebrew.as_ref(), expected);
+    }
+    let cask = preview.homebrew.as_ref().unwrap();
+    assert_eq!((cask.token.as_str(), cask.refusal), ("fixture", None));
+    assert_eq!(cask.command, "brew uninstall --cask fixture");
+    let trash = world.taking_trash();
+    let report = world.run(&trash, &preview, &[BUNDLE]).unwrap();
+    assert_eq!(trash.moved_names(), [BUNDLE]);
+    assert_eq!(homebrew_outcome(&report), &FfiHomebrewOutcome::Removed);
+    let calls = world.brew.calls.lock().unwrap().clone();
+    assert_eq!(calls, ["uninstall --cask --force fixture"]);
+    let again = world.session.retry_homebrew(&world.brew);
+    assert!(matches!(again, Err(FfiError::PreviewInvalid { .. })));
+}
+
+#[test]
+fn a_failed_homebrew_run_can_be_tried_again() {
+    let world = World::new();
+    world.make_cask("");
+    world.brew.fails.store(true, Ordering::SeqCst);
+    let preview = world.preview_with_homebrew();
+    let trash = world.taking_trash();
+    let report = world.run(&trash, &preview, &[BUNDLE]).unwrap();
+    assert_eq!(report.moved_count, 1);
+    assert!(matches!(
+        homebrew_outcome(&report),
+        FfiHomebrewOutcome::StillListed { detail } if detail.contains("it broke")
+    ));
+    // The app put back in the meantime is never deleted.
+    std::fs::create_dir(world.app_path()).unwrap();
+    let back = world.session.retry_homebrew(&world.brew).unwrap();
+    assert_eq!(back.outcome, FfiHomebrewOutcome::AppPresent);
+    assert_eq!(world.brew.calls.lock().unwrap().len(), 1);
+    std::fs::remove_dir(world.app_path()).unwrap();
+    world.brew.fails.store(false, Ordering::SeqCst);
+    let removed = world.session.retry_homebrew(&world.brew).unwrap();
+    assert_eq!(removed.outcome, FfiHomebrewOutcome::Removed);
+    assert!(!world.session.is_busy());
+}
+
+#[test]
+fn homebrew_never_runs_for_an_app_that_did_not_move() {
+    let world = World::new();
+    world.make_cask("");
+    let preview = world.preview_with_homebrew();
+    let trash = FakeTrash {
+        fail_on: Some((BUNDLE, TrashError::AutomationDenied("no".into()))),
+        ..FakeTrash::default()
+    };
+    let report = world.run(&trash, &preview, &[BUNDLE]).unwrap();
+    assert_eq!(report.homebrew, None);
+    // Finder answered, but the app is still there.
+    let preview = world.preview_with_homebrew();
+    let report = world
+        .run(&FakeTrash::default(), &preview, &[BUNDLE])
+        .unwrap();
+    assert_eq!(homebrew_outcome(&report), &FfiHomebrewOutcome::AppPresent);
+    assert!(world.brew.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_cask_homebrew_must_remove_itself_moves_nothing() {
+    let world = World::new();
+    world.make_cask(r#",{"uninstall":[{"pkgutil":"com.example.fixture"}]}"#);
+    let preview = world.preview_with_homebrew();
+    let cask = preview.homebrew.as_ref().unwrap();
+    assert_eq!(cask.refusal, Some(FfiHomebrewRefusal::NeedsPassword));
+    let trash = world.taking_trash();
+    let refused = world.run(&trash, &preview, &[BUNDLE]);
+    assert!(matches!(refused, Err(FfiError::InvalidInput { .. })));
+    assert!(trash.moved_names().is_empty());
+}
+
+#[test]
+fn a_homebrew_record_that_changed_after_the_review_refuses_the_run() {
+    let world = World::new();
+    let preview = world.preview_with_homebrew();
+    assert_eq!(preview.homebrew, None);
+    world.make_cask("");
+    let trash = world.taking_trash();
+    let refused = world.run(&trash, &preview, &[BUNDLE]);
+    assert!(matches!(refused, Err(FfiError::PreviewInvalid { .. })));
+    assert!(trash.moved_names().is_empty());
+}
+
+#[test]
+fn a_preview_not_asked_about_homebrew_leaves_it_alone() {
+    let world = World::new();
+    world.make_cask("");
+    let preview = world.preview();
+    assert_eq!(preview.homebrew, None);
+    let trash = world.taking_trash();
+    let report = world.run(&trash, &preview, &[BUNDLE]).unwrap();
+    assert_eq!(report.homebrew, None);
+    assert!(world.brew.calls.lock().unwrap().is_empty());
 }

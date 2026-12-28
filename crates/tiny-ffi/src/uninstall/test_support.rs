@@ -12,6 +12,7 @@ use tiny_core::clean::finder_trash::TrashError;
 use tiny_core::clean::open_files::Running;
 use tiny_core::clean::protection::RuleScope;
 use tiny_core::clean::protection_store::ProtectionStore;
+use tiny_core::runner::{CommandError, CommandOutcome, CommandOutput};
 use tiny_core::uninstall::AppDetails;
 
 use super::*;
@@ -22,6 +23,19 @@ pub(super) const ID: &str = "com.example.Fixture";
 pub(super) const EXE: &str = "FixtureExec";
 pub(super) const APP: &str = "Fixture App";
 pub(super) const FIXTURE_LAST_USED: i64 = 1_796_228_885;
+
+pub(super) const BY_NAME: Search = Search {
+    by_name: true,
+    homebrew: false,
+};
+pub(super) const PLAIN: Search = Search {
+    by_name: false,
+    homebrew: false,
+};
+pub(super) const WITH_HOMEBREW: Search = Search {
+    by_name: true,
+    homebrew: true,
+};
 
 #[derive(Default)]
 pub(super) struct Listener(pub(super) Mutex<Vec<FfiProgress>>);
@@ -63,6 +77,40 @@ impl OpenFiles for FakeOpenFiles {
     }
 }
 
+/// A `brew` that spawns nothing: `uninstall` clears the cask's record, or
+/// fails and leaves it.
+pub(super) struct FakeBrew {
+    pub(super) caskroom: PathBuf,
+    pub(super) fails: AtomicBool,
+    pub(super) calls: Mutex<Vec<String>>,
+}
+
+impl CommandRunner for FakeBrew {
+    fn which(&self, _bin: &str) -> bool {
+        false
+    }
+    fn run(&self, _bin: &str, _args: &[&str]) -> CommandOutput {
+        panic!("the cask code never uses the collapsing runner");
+    }
+    fn output(
+        &self,
+        _bin: &str,
+        args: &[&str],
+        _timeout: Duration,
+    ) -> Result<CommandOutcome, CommandError> {
+        self.calls.lock().unwrap().push(args.join(" "));
+        let fails = self.fails.load(Ordering::SeqCst);
+        if !fails {
+            std::fs::remove_dir_all(self.caskroom.join(args[args.len() - 1])).unwrap();
+        }
+        Ok(CommandOutcome {
+            status: Some(i32::from(fails)),
+            stdout: String::new(),
+            stderr: "Error: it broke".into(),
+        })
+    }
+}
+
 /// An inventory of fixture apps; `unreadable` makes `identities` fail.
 pub(super) struct FakeCatalog {
     pub(super) root: PathBuf,
@@ -76,6 +124,8 @@ pub(super) struct FakeCatalog {
     pub(super) unreadable: AtomicBool,
     /// A folder of apps outside the listing could not be read.
     pub(super) unread_folder: AtomicBool,
+    /// A Homebrew prefix, which exists only once a test makes it.
+    pub(super) homebrew: PathBuf,
     /// `None` makes the process name unknown.
     pub(super) executable: Mutex<Option<String>>,
 }
@@ -123,6 +173,9 @@ impl AppCatalog for FakeCatalog {
     }
     fn claims_known(&self, _home: &Path) -> bool {
         !self.unread_folder.load(Ordering::SeqCst)
+    }
+    fn caskrooms(&self) -> Caskrooms {
+        Caskrooms::read(&[&self.homebrew])
     }
     fn system_identities(&self) -> Vec<AppEntry> {
         self.system.lock().unwrap().clone()
@@ -173,6 +226,7 @@ pub(super) struct World {
     pub(super) catalog: FakeCatalog,
     pub(super) probe: FakeProbe,
     pub(super) open_files: FakeOpenFiles,
+    pub(super) brew: FakeBrew,
     pub(super) listener: Listener,
 }
 
@@ -242,6 +296,7 @@ impl World {
         ];
         Self {
             catalog: FakeCatalog {
+                homebrew: root.join("homebrew"),
                 root: apps,
                 apps: Mutex::new(installed),
                 nested: Mutex::new(Vec::new()),
@@ -256,6 +311,11 @@ impl World {
                 fails: AtomicBool::new(false),
             },
             open_files: FakeOpenFiles::default(),
+            brew: FakeBrew {
+                caskroom: root.join("homebrew/Caskroom"),
+                fails: AtomicBool::new(false),
+                calls: Mutex::default(),
+            },
             listener: Listener::default(),
             root,
             home,
@@ -283,7 +343,7 @@ impl World {
         let apps = self.list();
         let app = apps.iter().find(|a| a.name == APP).unwrap();
         self.session
-            .preview_uninstall(&app.app_id, true, &self.catalog, &self.probe)
+            .preview_uninstall(&app.app_id, BY_NAME, &self.catalog, &self.probe)
             .unwrap()
     }
 
@@ -310,6 +370,7 @@ impl World {
             probe: &self.probe,
             trash,
             open_files: &self.open_files,
+            brew: &self.brew,
         };
         let ids: Vec<String> = items.iter().map(|s| s.to_string()).collect();
         self.session
@@ -333,6 +394,46 @@ impl World {
             &ids,
             &CancellationToken::default(),
         )
+    }
+
+    /// Makes the fixture app the cask `fixture`, whose receipt lists `more`
+    /// after the app.
+    pub(super) fn make_cask(&self, more: &str) {
+        let folder = self.catalog.homebrew.join("Caskroom/fixture");
+        for dir in [
+            self.catalog.homebrew.join("bin"),
+            folder.join("1.0"),
+            folder.join(".metadata"),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(self.catalog.homebrew.join("bin/brew"), "").unwrap();
+        symlink(self.app_path(), folder.join("1.0").join(BUNDLE)).unwrap();
+        let receipt = format!(r#"{{"uninstall_artifacts":[{{"app":["{BUNDLE}"]}}{more}]}}"#);
+        std::fs::write(folder.join(".metadata/INSTALL_RECEIPT.json"), receipt).unwrap();
+    }
+
+    pub(super) fn app_path(&self) -> PathBuf {
+        self.catalog.root.join(BUNDLE)
+    }
+
+    pub(super) fn preview_with_homebrew(&self) -> FfiUninstallPreview {
+        self.list();
+        self.session
+            .preview_uninstall(&self.app_id(), WITH_HOMEBREW, &self.catalog, &self.probe)
+            .unwrap()
+    }
+
+    /// A Trash that takes the app off the disk, as Finder does.
+    pub(super) fn taking_trash(&self) -> FakeTrash<'_> {
+        FakeTrash {
+            on_move: Some(Box::new(|path| {
+                if path == self.app_path() {
+                    std::fs::remove_dir_all(path).unwrap();
+                }
+            })),
+            ..FakeTrash::default()
+        }
     }
 
     pub(super) fn save_rule(&self, path: &Path) {

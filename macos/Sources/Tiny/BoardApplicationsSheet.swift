@@ -28,6 +28,10 @@ final class BoardApplicationsSheet {
             case stopUpdate(enabled: Bool)
             case done
             case showDetails
+            /// The command that removes an app only Terminal can.
+            case copyCommand(String)
+            /// Homebrew again, for an app already in the Trash; `enabled` is false while it runs.
+            case retryHomebrew(enabled: Bool)
         }
 
         let mark: BoardToolMark
@@ -43,7 +47,7 @@ final class BoardApplicationsSheet {
 
         enum Trash: Equatable { case empty, openAutomation }
 
-        enum Dismiss: Equatable { case wait, quit, payoff, ask }
+        enum Dismiss: Equatable { case wait, quit, payoff, ask, homebrew }
     }
 
     static let title = "Applications"
@@ -77,6 +81,8 @@ final class BoardApplicationsSheet {
     private(set) var failedQuits: Set<String> = []
     /// What the result line says about a quit that did not happen (D216).
     private(set) var quitLine: String?
+    /// The app whose `Uninstall…` was pressed and only a command in Terminal removes (D321); its line carries the command.
+    private(set) var onlyTerminal: FfiInstalledApp?
     /// A press on a control held by other work: the result line names the wait while it lasts.
     var waitPressed = false { didSet { if waitPressed { asked = nil } } }
     /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
@@ -192,8 +198,8 @@ final class BoardApplicationsSheet {
     /// The second line under a row's name, kept for a blocked row: why TinySift will not uninstall it while the row is under the pointer
     /// or has keyboard focus (D211, D320). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
     static func caption(of row: AppsTableRow, active: Bool) -> String? {
-        if active, let reason = row.app.blockedReason { return UninstallCopy.blocked(reason) }
-        return nil
+        guard active else { return nil }
+        return row.app.blockedReason.map(UninstallCopy.blocked) ?? (row.app.homebrew == nil ? nil : UninstallCopy.withHomebrew)
     }
 
     /// The names of a row's actions, after `#` in their focus ids.
@@ -273,7 +279,7 @@ final class BoardApplicationsSheet {
         guard let asked else { return false }
         if case .failed = uninstall.listing { return true }
         guard namesAreIn else { return false }
-        guard let app = listed(asked.path), app.blockedReason == nil else { return true }
+        guard let app = listed(asked.path), app.blockedReason == nil, app.homebrew?.refusal == nil else { return true }
         return face == .list && wait == nil && !uninstallBusy
     }
 
@@ -293,11 +299,18 @@ final class BoardApplicationsSheet {
             quitLine = UninstallCopy.blocked(reason)
             return nil
         }
-        returnsOnBack = true
+        returnsOnBack = row.app.homebrew?.refusal == nil
         return startUninstall(row)
     }
 
     private func startUninstall(_ row: AppsTableRow) -> Task<Void, Never>? {
+        onlyTerminal = nil
+        // Said before a running app is asked to quit: nothing here would follow.
+        if row.app.homebrew?.refusal != nil {
+            quitLine = nil
+            onlyTerminal = row.app
+            return nil
+        }
         let control = uninstallControl(row)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -445,6 +458,10 @@ final class BoardApplicationsSheet {
                         detail: current.map { "\($0 + 1) of \(queue.count)" + (stage == .downloading ? " · downloading" : "") },
                         action: .stopUpdate(enabled: !cask.stopping))
         }
+        if let onlyTerminal, let cask = onlyTerminal.homebrew, let refusal = cask.refusal {
+            let words = UninstallCopy.homebrewRefusal(refusal, app: onlyTerminal.name)
+            return Line(mark: .warning, title: words.title, detail: words.text, action: .copyCommand(cask.command), dismiss: .homebrew)
+        }
         if let quitLine { return Line(mark: .warning, title: quitLine, dismiss: .quit) }
         if case .updates? = cask.subject, let report = cask.report {
             let failed = report.failed.count
@@ -453,12 +470,16 @@ final class BoardApplicationsSheet {
                         detail: report.failed.first.map { "\($0.problem) \($0.recovery)" }, action: .done)
         }
         if let payoff = uninstall.payoff {
+            if let homebrew = uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName) {
+                return Line(mark: uninstall.retryingHomebrew ? .running : .warning, title: left.title, detail: left.text,
+                            action: .retryHomebrew(enabled: !uninstall.retryingHomebrew), dismiss: .payoff)
+            }
             if let figures = payoff.figures, payoff.report != nil {
                 let trash = trashAction(figures)
                 let refused = trash == .openAutomation && uninstall.payoffTrash == .refused
                 let why = refused ? PermissionCopy.trashNotEmptied : trash == .openAutomation ? PermissionCopy.finderTurnedOff : nil
                 let emptied = uninstall.payoffTrash == .emptied
-                let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied)
+                let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied, offHomebrew: uninstall.homebrew?.outcome == .removed)
                 return Line(mark: figures.notMoved.count > 0 || refused ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
                             detail: [detail, why].compactMap { $0 }.joined(separator: "\n"), action: .showDetails, dismiss: .payoff,
@@ -485,6 +506,7 @@ final class BoardApplicationsSheet {
         case .wait: waitPressed = false
         case .ask: asked = nil
         case .quit: quitLine = nil
+        case .homebrew: onlyTerminal = nil
         case .payoff: uninstall.dismissPayoff()
         }
     }

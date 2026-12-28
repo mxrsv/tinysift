@@ -1,4 +1,4 @@
-//! Installing and updating desktop apps through the user's own Homebrew.
+//! Installing, updating and forgetting desktop apps through the user's own Homebrew.
 //!
 //! The contract, which the FFI session ([`tiny-ffi`'s `cask`](../../tiny-ffi/src/cask.rs))
 //! relies on and tests:
@@ -35,6 +35,9 @@
 //! - **Cancel.** A cancel interrupts a cask that is still downloading. Once
 //!   `brew` reports it is installing (`run_item`), the cask is let finish, and
 //!   nothing after it starts. [`RUN_TIMEOUT`] is the only hard stop then.
+//! - **An uninstall deletes no app.** [`forget_cask`] runs `brew uninstall`
+//!   only once the app is in the Trash, and only for a cask that is one app and
+//!   its links; the rules are in `uninstall.rs`.
 //! - **Previews are single-use.** Core builds and runs plan items; the FFI
 //!   session owns the preview's id, expiry, single use and the busy gate.
 //!
@@ -53,6 +56,7 @@ mod plan;
 mod refresh;
 mod run;
 mod tracked;
+mod uninstall;
 mod update;
 mod user_apps;
 mod version;
@@ -72,6 +76,9 @@ pub use plan::{CaskAction, CaskPlanItem};
 pub use refresh::{refresh_index, IndexRefresh, REFRESH_TIMEOUT};
 pub use run::{run_item, CaskProgress, ProgressSink, RunOutcome, Stage, RUN_TIMEOUT};
 pub use tracked::{list_tracked, TrackedCask};
+pub use uninstall::{
+    forget_cask, CaskRecord, Caskrooms, ForgetError, RemovalRefusal, HOMEBREW_PREFIXES,
+};
 pub use update::{
     check_apps_closed, plan_updates, run_state, run_updates, ExecutableOf, RunState,
     UpdateRequestError,
