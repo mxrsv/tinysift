@@ -915,10 +915,6 @@ struct BoardDiskSheetHost: View {
                     if state.storage.scanAgain() != nil { stopGuard.started() }
                 } else {
                     // The kept measurement stays at the level it was read at (D291).
-                    if !RunningStatesSwitch.isOn {
-                        parentGroup = nil
-                        level = .disk
-                    }
                     if breakdown.measure() != nil { stopGuard.started() }
                 }
             },
