@@ -6,7 +6,7 @@ import SwiftUI
 /// click still does what it was aimed at; the panel goes when the press ends, so nothing under the pointer moves between press and
 /// release.
 ///
-/// - A page: `detailPanel(isOpen:)` and `statsDetailOverlay(isOpen:)` hold the watcher; a page that lays its panel out itself calls
+/// - A page: `statsDetailOverlay(isOpen:)` holds the watcher; a page that lays its panel out itself calls
 ///   `detailPanelClicks(isOpen:)`.
 /// - A panel marks its surface with `detailPanelSurface(close:)`.
 /// - A control: `keepsDetailPanelOpen()`.

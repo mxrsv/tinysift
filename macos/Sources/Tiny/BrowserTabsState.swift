@@ -19,7 +19,7 @@ import os
 //                                                the tabs of every browser the page has opened
 //   BrowserTabsState.Phase                       one browser's card: checking, the Allow gate, asking, denied, loading, the list,
 //                                                not open, or a problem
-//   open(_:) / allow(_:) / close(_:in:replacing:) / undo() / dismissNotice() / endNotice() / toggleExpanded(_:)
+//   open(_:) / allow(_:) / close(_:in:replacing:) / undo() / dismissNotice() / endNotice()
 //   canClose(_:)                                 whether a row's Close can start now (no other action, no close or read under way)
 //   BrowserTabsState.notice                      "Closed <title>" with Undo, nil when nothing was closed
 //   BrowserTabsState.onPastDeadline              what a check waits on for a close or a reopen past its deadline; unset in the app

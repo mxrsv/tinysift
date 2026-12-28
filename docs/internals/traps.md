@@ -10,7 +10,7 @@ Things that are not obvious from reading one file.
   environment variable with `-y`; `uninstall` deletes the app and its cache leftovers permanently on the
   flags alone ([`uninstall.rs`](../../crates/tiny/src/render/uninstall.rs)).
 - **An `uninstall` plan stops at its first failing path**, leaving that app partly removed;
-  later apps still run ([`execute_plan`](../../crates/tiny-core/src/uninstall.rs)).
+  later apps still run ([`execute_prepared_plan`](../../crates/tiny-core/src/uninstall.rs)).
 - **Move to Trash is not always recoverable.** With "Empty Trash automatically" on, Finder
   deletes it later; on a volume without a Trash it may delete at once, so the app skips paths
   off the home volume ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)).
