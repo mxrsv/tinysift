@@ -381,7 +381,11 @@ import TinyEngine
         let sandboxed = CleanTests.candidate("sb-1", risk: .review, size: 100, path: "/Users/alice/Library/Containers/com.acme.a/Data/Library/Caches/a")
         let mixed = CleanTests.category("sandbox-caches", candidates: [sandboxed],
                                         refused: [FfiRefusedPath(path: "/Users/alice/Library/Containers/com.acme.b/Data/Library/Caches", reason: "no process list")])
+        var unsure = read, recent = read
+        unsure.locked = [FfiLockedCache(path: "/c/store", reason: .unknown(detail: "no list"), sizeBytes: 50)]
+        recent.locked = [FfiLockedCache(path: "/c/store", reason: .usedRecently, sizeBytes: 50)]
         let cases: [(String, [FfiCleanCategory], Bool, Bool)] = [
+            ("a cache's safety check gave no answer", [unsure], true, true), ("a cache was used a moment ago", [recent], true, false),
             ("all of it was read", [read], true, false), ("a folder in it was not", [partly], true, true),
             ("an app's data was left out", [read, leftOut], true, true), ("an app's data was left out of a group with rows", [mixed], true, true),
             ("sandboxed apps were not scanned", [read], false, true)]

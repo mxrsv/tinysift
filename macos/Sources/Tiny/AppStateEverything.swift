@@ -235,10 +235,12 @@ extension AppState {
     }
 
     /// The groups Smart Clean's own sheet warns about (`BoardReview.readGaps`): a folder that could not be read, Safari kept private, apps'
-    /// data left out, a scan that failed. What an app known to be open holds is not one of them.
+    /// data left out, a scan that failed. A cache whose safety check gave no answer counts too.
+    /// What an app known to be open holds is not one of them.
     private func everythingSmartCleanUnread(_ layout: SmartCleanCards.Layout) -> Bool {
         if !SmartCleanUnread.groups(categories: clean.categories, rowOrder: [], cards: clean.smartCards).isEmpty { return true }
         if !SandboxAndWebCaches.leftOutGroups(clean.categories, entries: clean.smartCards).isEmpty { return true }
+        if everythingListed.contains(where: { $0.locked.contains { if case .unknown = $0.reason { true } else { false } } }) { return true }
         if SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: false) != nil { return true }
         return layout.empty.contains { card in
             switch card.reason {
@@ -248,11 +250,15 @@ extension AppState {
         }
     }
 
-    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
-    private var everythingSkipsOpenApps: Bool {
+    /// What a scan left alone in the groups Smart Clean lists, without the folders a Kept rule covers.
+    private var everythingListed: [FfiCleanCategory] {
         let shown = Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
-        return clean.heldCategories.contains { category in
-            guard shown.contains(category.id) else { return false }
+        return clean.heldCategories.filter { shown.contains($0.id) }
+    }
+
+    /// Something open holds part of a group, or all of it, so nothing found is never said without it.
+    private var everythingSkipsOpenApps: Bool {
+        everythingListed.contains { category in
             if case .appRunning = category.status { return true }
             return !category.held.isEmpty || category.locked.contains { $0.reason == .headlessChromeRunning }
         }
