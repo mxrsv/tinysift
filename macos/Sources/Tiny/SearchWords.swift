@@ -74,6 +74,7 @@ enum SearchWords {
     static let settings: [Setting] = [
         Setting(title: "Open at login", section: .general, words: ["start at login", "launch at login", "startup", "autostart"]),
         Setting(title: "Global shortcut", section: .general, words: ["hotkey", "keyboard shortcut"]),
+        Setting(title: UsageSharingCopy.settingTitle, section: .general, words: ["analytics", "telemetry", "usage data"]),
         Setting(title: "Reset all settings", section: .general, words: ["defaults", "restore settings"]),
         Setting(title: SettingsSection.menuBar.title, section: .menuBar, words: ["menu bar icon", "status bar", "readings"]),
         Setting(title: "Update readings every", section: .monitor, words: ["refresh", "interval"]),
@@ -83,6 +84,7 @@ enum SearchWords {
         Setting(title: ScanScheduleCopy.title, section: .clean, words: ["schedule", "scheduled scan", "auto scan", "weekly", "monthly"]),
         Setting(title: "Build output is idle after", section: .clean, words: ["idle projects"]),
         Setting(title: "Use Trash for rebuilt items", section: .clean, words: ["move to trash", "delete for good"]),
+        Setting(title: DeleteForGood.settingTitle, section: .clean, words: ["skip the trash", "delete permanently"]),
         Setting(title: "Kept paths", section: .clean, words: ["exclude", "ignore", "whitelist", "protect folder", "never clean"]),
         Setting(title: SettingsSection.permissions.title, section: .permissions, words: ["full disk access", "privacy", "finder automation"]),
         Setting(title: "Automatically check for updates", section: .updates, words: ["check for updates", "new version"]),

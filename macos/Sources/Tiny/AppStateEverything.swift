@@ -220,7 +220,7 @@ extension AppState {
         let ticked = layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.selectedBytes) }
         var part = ScanEverythingFound(tool: .smartClean, bytes: bytes, mark: CleanSizeMark.combined(layout.cards.map(\.foundMark)), ticked: ticked,
                                        tickedMark: CleanSizeMark.combined(layout.cards.filter { $0.selectedBytes > 0 }.map(\.selected.mark)),
-                                       unread: everythingSmartCleanUnread(layout))
+                                       unread: everythingSmartCleanUnread(layout), skipsOpenApps: everythingSkipsOpenApps)
         guard items else { return part }
         var ids = layout.selection.candidateIDs
         // Projects someone works in count only what is ticked of them, as in the found figure.
@@ -242,6 +242,16 @@ extension AppState {
             case .unread, .needsAccess, .leftOut, .failed: true
             case .held, .nothingFound, .cleaned, .nothingToClean, .needsAdministrator: false
             }
+        }
+    }
+
+    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
+    private var everythingSkipsOpenApps: Bool {
+        let shown = Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
+        return clean.heldCategories.contains { category in
+            guard shown.contains(category.id) else { return false }
+            if case .appRunning = category.status { return true }
+            return !category.held.isEmpty
         }
     }
 

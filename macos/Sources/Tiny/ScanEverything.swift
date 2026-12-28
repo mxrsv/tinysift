@@ -165,6 +165,8 @@ struct ScanEverythingFound: Equatable {
     var items: [Item] = []
     /// Some of its folders or files could not be read, so it may hold more.
     var unread = false
+    /// An open app's caches were passed over (#360): said, but no part of any figure or its mark, as on Smart Clean's own sheet.
+    var skipsOpenApps = false
 }
 
 /// The five figures as one (D286). A path two tools list counts once, in the first of them (`ScanEverythingTool`'s order); a folder that holds
@@ -360,6 +362,7 @@ struct BoardEverythingSheet: Equatable {
     static let couldNotStart = "Could not start"
     static let scanningNow = "Scanning…"
     static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
+    static let openAppsLine = "Open apps were skipped, so there may be more."
     static let missingLine = "Not every tool finished, so there may be more."
     static let unknownLine = "Some sizes are not known yet, so there may be more."
     static let floorLine = "A size with + is at least that much."
@@ -418,6 +421,7 @@ struct BoardEverythingSheet: Equatable {
         let total = amount(totals.total, mark), ticked = amount(totals.ticked, totals.tickedMark), toCheck = amount(totals.toCheck, mark)
         let plus = ([total, ticked, toCheck].compactMap { $0 } + sized.map(\.row.words)).contains { $0.hasSuffix(CleanSizeMark.trailMark) }
         if notes.isEmpty, totals.found.contains(where: { $0.mark == .atLeast }) { notes.append(plus ? floorLine : unknownLine) }
+        if totals.found.contains(where: \.skipsOpenApps) { notes.append(openAppsLine) }
         let tools = ScanEverythingTool.allCases.count
         let results = Results(total: total, ticked: ticked, ticks: ticks,
                               toCheck: toCheck, rows: sized.map(\.row) + absent, footnote: footnote(totals), notes: notes,

@@ -25,10 +25,12 @@ import TinyEngine
         try await aFolderScanEndsFirst()
         try await aFolderWithAScanStays()
         try whatCouldNotBeReadIsSaid()
+        try await skippedOpenAppsAreSaid()
+        try await aLateScanTakesNoSheetsPlace()
         try await smartCleansUnreadFolderIsSaid()
         try offInAReleaseNothingOpens()
-        print("PASS: 20 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, the switch)")
+        print("PASS: 22 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, open apps skipped, a late scan over another sheet, the switch)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -301,7 +303,9 @@ import TinyEngine
         let during = try results(state.boardEverything(now: Date()))
         try check(during.rows.last?.words == "Scanning…", "with no size: \(during.rows)")
         state.largeFiles.cancel()
-        try check(state.everythingStep(.largeFiles) == .unfinished, "stopped, it has no size either, never 0 KB")
+        // D289: Stop gives the earlier list back, and with it this run's own size.
+        try check(state.everythingStep(.largeFiles) == .done && state.everythingFound(.largeFiles, items: false)?.bytes == 4_000_000_000,
+                  "stopped, it has the size from before again, never 0 KB")
         await again?.value
         await state.largeFiles.scan(in: nil)?.value
         try check(state.everythingStep(.largeFiles) == .done, "and a scan that finishes counts again")
@@ -385,6 +389,39 @@ import TinyEngine
             await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             try check(state.everythingFound(.smartClean, items: false)?.unread == unread, what)
         }
+    }
+
+    /// Something open keeps its caches: the sheet says they were skipped, and no figure changes for it.
+    private static func skippedOpenAppsAreSaid() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        let read = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        var partly = read
+        partly.held = [FfiHeldCache(path: "/c/chrome", process: "Google Chrome", sizeBytes: 50)]
+        for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, true),
+                                        ("an app holds the group", CleanTests.category("user-caches", status: .appRunning(app: "Google Chrome")), true)] {
+            await rig.clean.useCategories([category])
+            await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            let part = state.everythingFound(.smartClean, items: false)
+            try check(part?.skipsOpenApps == skips && part?.mark == .exact, "\(what): \(String(describing: part))")
+        }
+        let empty = try results(.results(ScanEverythingTotals([ScanEverythingFound(tool: .smartClean, bytes: 0, skipsOpenApps: true)]), missing: [:],
+                                         ticks: .safe, finishedAt: now, now: now))
+        try check(empty.notes == [BoardEverythingSheet.openAppsLine] && empty.total == nil, "nothing found is not said without it")
+    }
+
+    /// Access observed long after the press starts the scan and leaves the sheet the person opened meanwhile.
+    private static func aLateScanTakesNoSheetsPlace() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        state.boardSheet = .disk
+        let scan = state.resumeScan(.everything)
+        try check(scan != nil && state.boardSheet == .disk, "the open sheet stays")
+        await scan?.value
+        state.boardSheet = nil
+        let again = state.resumeScan(.everything)
+        try check(state.boardSheet == .everything, "with none open, it shows itself")
+        await again?.value
     }
 
     private static func whatCouldNotBeReadIsSaid() throws {
