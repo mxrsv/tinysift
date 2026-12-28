@@ -28,7 +28,8 @@ extension AppState {
          .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
                                 cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }),
          .largeFiles: Self.source(self, isScanning: { $0.largeFiles.isScanning }, start: { $0.largeFiles.scan(in: nil) },
-                                  cancel: { $0.largeFiles.cancel() }, result: { $0.largeFiles.scannedAt }),
+                                  // The date a running scan gives back when it stops stands for the list from before it, so that list never counts as new.
+                                  cancel: { $0.largeFiles.cancel() }, result: { $0.largeFiles.listDate }),
          .duplicates: Self.source(self, isScanning: { $0.duplicates.isScanning }, start: { $0.duplicates.scan(in: nil) },
                                   cancel: { $0.duplicates.cancel() }, result: { $0.duplicates.scannedAt }),
          // Core dates the Browsers report while the caches' half may still run: without both there is no result.
