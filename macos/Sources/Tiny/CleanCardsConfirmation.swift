@@ -19,7 +19,7 @@ struct CleanControlScope: Equatable {
     /// Smart Clean on one folder: the folder's `~/` path, which the confirmation names in place of the scope's name and figure
     /// (FS9).
     var folder: String?
-    /// The confirmation leads with the figure (`Clean 6.7 GB?`) instead of the scope's name: Smart Clean's with `HeldCachesSwitch` on.
+    /// The confirmation leads with the figure (`Clean 6.7 GB?`) instead of the scope's name: the whole Mac's Smart Clean.
     var leadsWithFigure = false
 
     struct Shown: Equatable {
