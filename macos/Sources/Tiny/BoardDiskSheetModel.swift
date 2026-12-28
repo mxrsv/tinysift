@@ -628,7 +628,7 @@ struct BoardDiskSheet: Equatable {
         // What shrank needs no cleaning.
         return changeRow(id: row.id, name: row.name, detail: row.detail, bytes: row.change, now: row.now, largest: largest, tool: row.change > 0 ? row.tool : nil,
                          picture: row.app.map { .app($0) } ?? row.mark.map { .mark($0) } ?? .none, path: path,
-                         isFolder: path != nil && path != row.app && row.mark != .file)
+                         isFolder: path != nil && path?.hasSuffix(".app") != true && row.mark != .file)
     }
 
     private static func changeRow(id: String, name: String, detail: String?, bytes: Int64, now: UInt64?, largest: UInt64, tool: DiskGrowth.Tool?,

@@ -87,7 +87,7 @@ struct DiskGrowthHistory: Equatable, Sendable {
     /// A comparison closer than this says more about the hour than about the day.
     static let minimumSpan: TimeInterval = 18 * 3_600
 
-    /// Oldest first, one a day.
+    /// Oldest first, one a day, or two of one date at least `minimumSpan` apart.
     private(set) var entries: [DiskGrowthEntry] = []
 
     /// The entries of a file, whose order is not trusted. One dated after `now` (a wrong clock) is dropped.

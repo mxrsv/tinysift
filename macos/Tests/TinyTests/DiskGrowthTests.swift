@@ -206,6 +206,7 @@ import TinyEngine
         let expected: [String: String?] = [
             "Example Browser": "user-caches", "Google/Chrome": "browser-caches", "Firefox": "browser-caches", "com.apple.Safari": "browser-caches",
             "JetBrains/IntelliJIdea2026.3": "jetbrains", "Cypress": "cypress", "ms-playwright": "playwright", "com.apple.Music": nil, "com.spotify.client": nil,
+            "Google/AndroidStudio2026.1": nil, "deno": nil,
         ]
         for (folder, category) in expected {
             let parent = folder.split(separator: "/").first.map(String.init) ?? folder

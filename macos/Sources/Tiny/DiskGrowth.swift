@@ -140,10 +140,10 @@ enum DiskGrowthNames {
     private static let browserCaches: Set<String> = [
         "Google/Chrome", "Arc", "BraveSoftware", "Microsoft Edge", "Vivaldi", "com.operasoftware.Opera", "com.apple.Safari", "Firefox",
     ]
-    /// Caches no category takes: Apple's without its prefix, and what nothing rebuilds.
+    /// Caches no category takes: Apple's without its prefix, what nothing rebuilds, and tools that can keep such state in their cache.
     private static let keptCaches: Set<String> = [
         "Animoji", "CloudKit", "FamilyCircle", "familycircled", "GeoServices", "PassKit", "com.spotify.client", "ms-playwright-mcp", "camoufox", "Buzz",
-        "llama.cpp", "kitty",
+        "llama.cpp", "kitty", "pypoetry", "deno", "org.R-project.R",
     ]
 
     /// Folders by what they are, wherever Smart Clean's categories take them (`CleanCatalog`).
@@ -237,6 +237,8 @@ enum DiskGrowthNames {
         let first = folder.split(separator: "/").first.map(String.init) ?? folder
         if browserCaches.contains(folder) { return "browser-caches" }
         if first == "JetBrains" { return "jetbrains" }
+        // Like JetBrains' own, it holds the person's edit history, and no category takes the rest.
+        if folder.hasPrefix("Google/AndroidStudio") { return nil }
         if folder == "Cypress" { return "cypress" }
         if folder == "ms-playwright" { return "playwright" }
         return first.lowercased().hasPrefix("com.apple.") || keptCaches.contains(first) ? nil : "user-caches"
