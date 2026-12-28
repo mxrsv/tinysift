@@ -8,6 +8,12 @@ details in a popover or a sheet, never inside the tile. What it reads stays on y
 the total cleaned on tinysift.app** under Settings) and, if you turn it on, anonymous usage (**Share anonymous usage**), and removing files requires confirmation. TinySift is free and open source under
 GPL-3.0-only. The board's decisions are recorded in its [spec](../specs/2026-12-13-widget-board.md).
 
+**Scan Everything** ([sheet](../../macos/Sources/Tiny/ScanEverything.swift); development and canary builds until it is on for release) on the top
+bar runs the Smart Clean, Projects, Large Files, Duplicates and Browsers scans one after the other and adds them up. A file two of them
+list counts once in the total. It deletes nothing: **Review and Clean…** opens Smart Clean's review, and each other row opens its tool. You
+can close the sheet while it scans; **Stop** keeps what the finished tools found,
+and the sheet then says how many it scanned and that there may be more.
+
 ## Build
 
 You need macOS 14 or later, Swift 6.2 or newer, the Xcode Command Line Tools and Rust 1.91 or newer; the
@@ -89,7 +95,9 @@ smaller window sizes.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
-  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)).
+  every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)). In development and canary builds only, Search
+  also takes everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
+  Clean, and an app that is not running or a setting is found by name. Return opens the place; Search itself changes nothing.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found

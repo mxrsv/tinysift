@@ -5,7 +5,7 @@ import SwiftUI
 //
 // Public API
 //   BoardReviewSummaryView   the found figure in green, the ticked amount, the bar and the confirmation's split
-//   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D300)
+//   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D302)
 //   BoardReviewGapRow        the groups the scan could not read in full: one row over the list
 //   BoardReviewGapGroups     its groups and why, at the head of the list while the row is open
 //   BoardReviewEmptyGrid     the groups with nothing to clean, three names across under one heading
@@ -71,7 +71,7 @@ struct BoardReviewSummaryView: View {
     }
 }
 
-/// D300: after a clean the sheet leads with what it freed; what is left is counted over the list.
+/// D302: after a clean the sheet leads with what it freed; what is left is counted over the list.
 struct BoardReviewCleanedView: View {
     let cleaned: BoardReviewCleaned
     /// What is left, where no Select all line says it.

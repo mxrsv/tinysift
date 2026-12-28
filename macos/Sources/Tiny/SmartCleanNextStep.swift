@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-// What the Smart Clean sheet leads to while a finished clean's result stands (spec 2026-12-13-widget-board, D300). A clean clears its
+// What the Smart Clean sheet leads to while a finished clean's result stands (spec 2026-12-13-widget-board, D302). A clean clears its
 // ticks (CL11), so the sheet was left with no button that stood out. Logic only: `BoardReview` holds the step, `BoardReviewSheet` draws it.
 //
 // Public API

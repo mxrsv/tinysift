@@ -120,7 +120,7 @@ import TinyEngine
 
     // MARK: Checks
 
-    /// D300: with nothing ticked after a clean, the Review sheet's one button ticks what apps and tools make again, never what the run just
+    /// D302: with nothing ticked after a clean, the Review sheet's one button ticks what apps and tools make again, never what the run just
     /// failed on, an AI model or a file of yours; its figure is Clean's after the press. With nothing of that kind left it is Done.
     private static func theReviewSheetLeadsOnAfterAClean() async throws {
         SmartCleanNextStepSwitch.override = true
@@ -190,7 +190,7 @@ import TinyEngine
         try check(review().nextStep == nil && BoardReviewCleaned(state.boardResult(now: Date())) == nil, "the next scan puts its own head and ticks back")
     }
 
-    /// D300: what a run that stopped never reached is offered again, and when all of what is left comes back the words say so; a run that
+    /// D302: what a run that stopped never reached is offered again, and when all of what is left comes back the words say so; a run that
     /// freed nothing leads with the Trash, not in green.
     private static func aStoppedOrTrashOnlyCleanLeadsWithItsOwnWords() async throws {
         SmartCleanNextStepSwitch.override = true

@@ -131,7 +131,7 @@ struct BoardReview: Equatable {
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
     var cleanHeld: String?
-    /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D300); nil otherwise.
+    /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D302); nil otherwise.
     var nextStep: SmartCleanNextStep?
     /// A listed group's size counts as left whatever is ticked: projects in use alone count only their ticks.
     var countsLeft = false

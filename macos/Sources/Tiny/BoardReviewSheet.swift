@@ -22,7 +22,7 @@ struct BoardReviewSheetView: View {
         var tickItem: (BoardReviewItems.Item) -> Void = { _ in }
         var tickPart: (BoardReviewItems.Part) -> Void = { _ in }
         var clean: () -> Void = {}
-        /// The footer's Select after a clean: ticks what comes back by itself (D300).
+        /// The footer's Select after a clean: ticks what comes back by itself (D302).
         var select: (SmartCleanNextStep) -> Void = { _ in }
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
@@ -50,7 +50,7 @@ struct BoardReviewSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// `Last clean: 17.1 GB freed · 1.1 GB stayed` while the last run's report stands (D84); nil otherwise.
     var lastClean: String?
-    /// What the last clean did, at the head of the sheet in place of `lastClean` and the found figure (D300); nil with the switch off.
+    /// What the last clean did, at the head of the sheet in place of `lastClean` and the found figure (D302); nil with the switch off.
     var cleaned: BoardReviewCleaned?
     /// True while a folder Clean, preview or confirmation holds the folder chip's `×` off (FS8).
     var folderLocked = false
