@@ -28,6 +28,10 @@ final class BoardApplicationsSheet {
             case stopUpdate(enabled: Bool)
             case done
             case showDetails
+            /// The command that removes an app only Terminal can.
+            case copyCommand(String)
+            /// Homebrew again, for an app already in the Trash; `enabled` is false while it runs.
+            case retryHomebrew(enabled: Bool)
         }
 
         let mark: BoardToolMark
@@ -43,7 +47,7 @@ final class BoardApplicationsSheet {
 
         enum Trash: Equatable { case empty, openAutomation }
 
-        enum Dismiss: Equatable { case wait, quit, payoff, ask }
+        enum Dismiss: Equatable { case wait, quit, payoff, ask, homebrew }
     }
 
     static let title = "Applications"
@@ -77,6 +81,8 @@ final class BoardApplicationsSheet {
     private(set) var failedQuits: Set<String> = []
     /// What the result line says about a quit that did not happen (D216).
     private(set) var quitLine: String?
+    /// The app whose `Uninstall…` was pressed and only a command in Terminal removes (D321); its line carries the command.
+    private(set) var onlyTerminal: FfiInstalledApp?
     /// A press on a control held by other work: the result line names the wait while it lasts.
     var waitPressed = false { didSet { if waitPressed { asked = nil } } }
     /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
@@ -91,6 +97,8 @@ final class BoardApplicationsSheet {
     @ObservationIgnored let uninstall: UninstallState
     @ObservationIgnored let cask: CaskState
     @ObservationIgnored let actions: ActionState
+    /// Newer versions from anywhere but Homebrew; nil where the sheet offers none.
+    @ObservationIgnored let otherReleases: AppReleasesState?
     /// Nil where the sheet has no Leftovers list.
     @ObservationIgnored let leftovers: LeftoversState?
     @ObservationIgnored private let measuring: @MainActor () -> Bool
@@ -107,13 +115,15 @@ final class BoardApplicationsSheet {
     /// False once the sheet has left the screen: a quit that ends later opens no review behind it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
-    init(uninstall: UninstallState, cask: CaskState, actions: ActionState, leftovers: LeftoversState? = nil, measuring: @escaping @MainActor () -> Bool,
+    init(uninstall: UninstallState, cask: CaskState, actions: ActionState, leftovers: LeftoversState? = nil,
+         releases: AppReleasesState? = nil, measuring: @escaping @MainActor () -> Bool,
          isLive: @escaping @MainActor (String) -> Bool = { BoardApplicationsSheet.isRunning(path: $0) },
          resolveQuit: @escaping (_ path: String, _ name: String) async -> AppQuit.Resolution) {
         self.uninstall = uninstall
         self.cask = cask
         self.actions = actions
         self.leftovers = leftovers
+        otherReleases = releases
         self.measuring = measuring
         self.isLive = isLive
         self.resolveQuit = resolveQuit
@@ -128,6 +138,7 @@ final class BoardApplicationsSheet {
     var face: Face {
         if uninstall.isOpen { return .review }
         if case .reviewing(.updates) = cask.flow { return .updates }
+        if releases?.reviewing != nil { return .updates }
         if reportOpen, uninstall.payoff?.report != nil { return .report }
         return .list
     }
@@ -182,18 +193,25 @@ final class BoardApplicationsSheet {
     var homebrewOn: Bool { cask.homebrew != .missing }
     var updates: [CaskUpdate] { homebrewOn ? cask.updates : [] }
     var sizing: Bool { uninstall.sizing != nil }
+    /// Updates from any source; nil with the switch off.
+    var releases: AppReleasesState? { AnyAppUpdatesSwitch.isOn ? otherReleases : nil }
+    /// The newer versions of listed apps that Homebrew does not update.
+    var newer: [AppRelease] {
+        releases?.offered(in: uninstall.sizing ?? uninstall.apps) ?? []
+    }
+    var updateCount: Int { updates.count + newer.count }
 
     func rows(running: Set<String>) -> [AppsTableRow] {
         let all = AppsTableModel.rows(listed: uninstall.sizing ?? uninstall.apps, sizing: sizing, kinds: uninstall.kinds,
-                                      details: uninstall.details, failed: uninstall.detailsFailed, running: running, updates: updates)
+                                      details: uninstall.details, failed: uninstall.detailsFailed, running: running, updates: updates, releases: newer)
         return AppsTableModel.ordered(all, sort: sort, query: query, sizing: sizing)
     }
 
     /// The second line under a row's name, kept for a blocked row: why TinySift will not uninstall it while the row is under the pointer
-    /// or has keyboard focus (D211). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
+    /// or has keyboard focus (D211, D320). `Running` sits inline after the name (`BoardApplicationsRow`), not here.
     static func caption(of row: AppsTableRow, active: Bool) -> String? {
-        if active, let reason = row.app.blockedReason { return UninstallCopy.blocked(reason) }
-        return nil
+        guard active else { return nil }
+        return row.app.blockedReason.map(UninstallCopy.blocked) ?? (row.app.homebrew == nil ? nil : UninstallCopy.withHomebrew)
     }
 
     /// The names of a row's actions, after `#` in their focus ids.
@@ -216,11 +234,12 @@ final class BoardApplicationsSheet {
 
     var uninstallBusy: Bool {
         quitting != nil || uninstall.isOpen || uninstall.isReplacingListing || uninstall.actions.isRunning || actions.pending != nil
-            || cask.isExecuting
+            || cask.isExecuting || releases?.holds == true
     }
 
     /// A quit for an uninstall holds the update controls too: the review it opens must not land over an update flow (D213).
-    var updateBusy: Bool { cask.holdsReview || cask.actions.isRunning || cask.refreshing || uninstall.isOpen || quitting != nil }
+    var updateBusy: Bool { cask.holdsReview || cask.actions.isRunning || cask.refreshing || uninstall.isOpen || quitting != nil
+        || releases?.holds == true }
 
     func uninstallControl(_ row: AppsTableRow) -> AppsTableControl {
         AppsTableModel.uninstall(picked: row, busy: uninstallBusy, wait: wait, quitFailed: failedQuits.contains(row.app.path))
@@ -229,15 +248,26 @@ final class BoardApplicationsSheet {
     var updateAllControl: AppsTableControl {
         let failed = if case .failed = cask.outdated { true } else { false }
         let checking = cask.outdated == .loading || cask.outdated == .idle
-        return AppsTableModel.updateAll(count: updates.count, homebrewMissing: !homebrewOn, checkFailed: failed, checking: checking,
+        guard let releases else {
+            return AppsTableModel.updateAll(count: updates.count, homebrewMissing: !homebrewOn, checkFailed: failed, checking: checking,
+                                            busy: updateBusy, wait: wait)
+        }
+        // Homebrew is one source of several: missing or failed, it only stands in the way when nothing else has an update.
+        return AppsTableModel.updateAll(count: updateCount, homebrewMissing: false, checkFailed: updateCount == 0 && (failed || releases.incomplete),
+                                        checking: homebrewOn && checking || releases.checking || releases.checkedAt == nil,
                                         busy: updateBusy, wait: wait)
     }
 
     func rowUpdateControl(_ row: AppsTableRow, _ update: CaskUpdate) -> AppsTableControl {
-        AppsTableModel.rowUpdate(update, name: row.app.name, busy: updateBusy, wait: wait)
+        AppsTableModel.rowUpdate(to: update.to, name: row.app.name, busy: updateBusy, wait: wait)
+    }
+
+    func rowUpdateControl(_ release: AppRelease) -> AppsTableControl {
+        AppsTableModel.rowUpdate(to: release.to, name: release.name, busy: updateBusy, wait: wait)
     }
 
     func isUpdating(_ update: CaskUpdate) -> Bool { cask.isExecuting && cask.currentToken == update.id }
+    func isUpdating(_ release: AppRelease) -> Bool { releases?.current?.path == release.path }
 
     // MARK: Presses
 
@@ -260,7 +290,7 @@ final class BoardApplicationsSheet {
         asked = ask
     }
 
-    private var namesAreIn: Bool {
+    var namesAreIn: Bool {
         guard !uninstall.isReplacingListing else { return false }
         if case .loaded = uninstall.listing { return true }
         return sizing
@@ -273,7 +303,7 @@ final class BoardApplicationsSheet {
         guard let asked else { return false }
         if case .failed = uninstall.listing { return true }
         guard namesAreIn else { return false }
-        guard let app = listed(asked.path), app.blockedReason == nil else { return true }
+        guard let app = listed(asked.path), app.blockedReason == nil, app.homebrew?.refusal == nil else { return true }
         return face == .list && wait == nil && !uninstallBusy
     }
 
@@ -293,11 +323,18 @@ final class BoardApplicationsSheet {
             quitLine = UninstallCopy.blocked(reason)
             return nil
         }
-        returnsOnBack = true
+        returnsOnBack = row.app.homebrew?.refusal == nil
         return startUninstall(row)
     }
 
     private func startUninstall(_ row: AppsTableRow) -> Task<Void, Never>? {
+        onlyTerminal = nil
+        // Said before a running app is asked to quit: nothing here would follow.
+        if row.app.homebrew?.refusal != nil {
+            quitLine = nil
+            onlyTerminal = row.app
+            return nil
+        }
         let control = uninstallControl(row)
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -364,11 +401,16 @@ final class BoardApplicationsSheet {
         }
         shownApp = nil
         reportOpen = false
-        guard cask.report != nil else { return cask.openUpdate(updates.map(\.id)) }
+        let cask = cask, releases = releases, newer = newer.map(\.path)
+        releases?.dismissReport()
+        guard cask.report != nil else {
+            releases?.open(newer)
+            return cask.openUpdate(updates.map(\.id))
+        }
         let reload = finishRun()
-        let cask = cask
         return Task {
             await reload?.value
+            releases?.open(newer)
             if cask.openUpdate(cask.updates.map(\.id)) == nil, let reason = cask.waitReason {
                 cask.actions.post(ActionNotice(tone: .info, text: reason))
             }
@@ -385,8 +427,78 @@ final class BoardApplicationsSheet {
             return nil
         }
         reportOpen = false
+        releases?.dismissReport()
         if cask.report != nil { return updateAfterRun(update.id) }
         return cask.openUpdate([update.id])
+    }
+
+    /// A row's `Update` for an app Homebrew does not manage: the review with that app alone, which updates it, or opens what does.
+    func updatePressed(_ release: AppRelease) {
+        movedOn()
+        let control = rowUpdateControl(release)
+        guard control.enabled else {
+            if control.waits { waitPressed = true }
+            return
+        }
+        reportOpen = false
+        releases?.dismissReport()
+        if cask.report != nil { _ = finishRun() }
+        releases?.open([release.path])
+    }
+
+    // MARK: The update review's button
+
+    /// What the review's button would update now: Homebrew's ticked apps, then the others.
+    func chosenUpdates(running: Set<String>) -> Int { chosenCasks + (releases?.chosen(running: running).count ?? 0) }
+
+    private var chosenCasks: Int { (cask.updatePreview?.updates ?? []).filter { cask.selection.contains($0.id) }.count }
+
+    /// Why the button is off, in words; Homebrew's own reasons count only while one of its apps is ticked.
+    func updateBlocked(running: Set<String>) -> String? {
+        if chosenCasks > 0 { return cask.updateBlockedReason }
+        return chosenUpdates(running: running) == 0 ? CaskStateCopy.nothingTicked : nil
+    }
+
+    func canUpdate(running: Set<String>) -> Bool {
+        !cask.previewLoading && !cask.actions.isRunning && updateBlocked(running: running) == nil
+    }
+
+    /// The review's one button. Homebrew goes first: its review expires, the others' does not.
+    @discardableResult
+    func updateChosen(running: Set<String>) -> Task<Void, Never>? {
+        guard canUpdate(running: running) else { return nil }
+        let others = releases?.chosen(running: running) ?? []
+        let casks = chosenCasks
+        guard casks > 0 else {
+            if case .reviewing = cask.flow { cask.close() }
+            return releases?.update(others)
+        }
+        guard let first = cask.update() else { return nil }
+        guard !others.isEmpty else {
+            releases?.close()
+            return first
+        }
+        let cask = cask
+        return releases?.update(others, after: first, before: casks) { cask.report != nil }
+    }
+
+    /// Stop on the result line: Homebrew's part and the others', whichever runs, and what waits after it.
+    func stopUpdates() {
+        cask.cancel()
+        releases?.stop()
+    }
+
+    /// Done on the result line.
+    func finishUpdates() {
+        releases?.dismissReport()
+        if cask.report != nil { _ = finishRun() }
+    }
+
+    /// The list is in, or Check for Updates was pressed (`again`).
+    func checkReleases(again: Bool = false) {
+        guard let releases, namesAreIn else { return }
+        let apps = uninstall.sizing ?? uninstall.apps
+        if again { releases.check(apps) } else { releases.checkIfNeeded(apps) }
     }
 
     // MARK: Back and Close
@@ -407,7 +519,7 @@ final class BoardApplicationsSheet {
                 returnsOnBack = false
                 leave()
             }
-        case .updates: cask.close()
+        case .updates: closeUpdateReview()
         case .report: reportOpen = false
         }
     }
@@ -417,11 +529,16 @@ final class BoardApplicationsSheet {
     func close() -> Bool {
         guard uninstall.phase != .executing, leftovers?.isMoving != true else { return false }
         if uninstall.isOpen { uninstall.close() }
-        if case .reviewing = cask.flow { cask.close() }
+        closeUpdateReview()
         reportOpen = false
         asked = nil
         generation += 1
         return true
+    }
+
+    private func closeUpdateReview() {
+        if case .reviewing = cask.flow { cask.close() }
+        releases?.close()
     }
 
     // MARK: Result line
@@ -430,7 +547,8 @@ final class BoardApplicationsSheet {
         // Over rows on screen: a list still being read says so itself.
         if let asked, sizing || !uninstall.apps.isEmpty, !canAnswer {
             // What holds it keeps its own Stop.
-            let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) } else { nil }
+            let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) }
+                else if let releases, releases.isRunning { .stopUpdate(enabled: !releases.stopping) } else { nil }
             return Line(mark: .running, title: "\(wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
                         dismiss: .ask)
         }
@@ -442,10 +560,22 @@ final class BoardApplicationsSheet {
             let current = queue.firstIndex { $0.id == cask.currentToken }
             let name = current.map { queue[$0].name } ?? "apps"
             return Line(mark: .running, title: "Updating \(name)…",
-                        detail: current.map { "\($0 + 1) of \(queue.count)" + (stage == .downloading ? " · downloading" : "") },
+                        detail: current.map { Self.position($0, of: queue.count + (releases?.waiting.count ?? 0), stage) },
                         action: .stopUpdate(enabled: !cask.stopping))
         }
+        if let releases, let app = releases.current {
+            let place = releases.queue.firstIndex(of: app) ?? 0
+            return Line(mark: .running, title: "Updating \(app.name)…",
+                        detail: Self.position(releases.before + place, of: releases.before + releases.queue.count, releases.stage),
+                        action: .stopUpdate(enabled: !releases.stopping))
+        }
+        if let onlyTerminal, let cask = onlyTerminal.homebrew, let refusal = cask.refusal {
+            let words = UninstallCopy.homebrewRefusal(refusal, app: onlyTerminal.name)
+            return Line(mark: .warning, title: words.title, detail: words.text, action: refusal == .neededByAnother ? nil : .copyCommand(cask.command),
+                        dismiss: .homebrew)
+        }
         if let quitLine { return Line(mark: .warning, title: quitLine, dismiss: .quit) }
+        if let report = releases?.report { return updatedLine(report) }
         if case .updates? = cask.subject, let report = cask.report {
             let failed = report.failed.count
             guard failed > 0 else { return Line(mark: .symbol("checkmark"), updated: report.done.count, action: .done) }
@@ -453,12 +583,16 @@ final class BoardApplicationsSheet {
                         detail: report.failed.first.map { "\($0.problem) \($0.recovery)" }, action: .done)
         }
         if let payoff = uninstall.payoff {
+            if let homebrew = uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName, emptied: uninstall.payoffTrash == .emptied) {
+                return Line(mark: uninstall.retryingHomebrew ? .running : .warning, title: left.title, detail: left.text,
+                            action: .retryHomebrew(enabled: !uninstall.retryingHomebrew), dismiss: .payoff)
+            }
             if let figures = payoff.figures, payoff.report != nil {
                 let trash = trashAction(figures)
                 let refused = trash == .openAutomation && uninstall.payoffTrash == .refused
                 let why = refused ? PermissionCopy.trashNotEmptied : trash == .openAutomation ? PermissionCopy.finderTurnedOff : nil
                 let emptied = uninstall.payoffTrash == .emptied
-                let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied)
+                let detail = UninstallCopy.movedLine(payoff, figures: figures, emptied: emptied, offHomebrew: uninstall.homebrew?.outcome == .removed)
                 return Line(mark: figures.notMoved.count > 0 || refused ? .warning : .symbol("trash"),
                             title: UninstallCopy.payoffCaption(payoff.appName, figures: figures),
                             detail: [detail, why].compactMap { $0 }.joined(separator: "\n"), action: .showDetails, dismiss: .payoff,
@@ -468,6 +602,19 @@ final class BoardApplicationsSheet {
                         dismiss: .payoff)
         }
         return nil
+    }
+
+    private static func position(_ index: Int, of count: Int, _ stage: CaskStage) -> String {
+        "\(index + 1) of \(count)" + (stage == .downloading ? " · downloading" : "")
+    }
+
+    /// One result for the whole run: Homebrew's part, when it had one, and the others'.
+    private func updatedLine(_ report: AppReleasesState.Report) -> Line {
+        let homebrew: CaskRunReport? = if case .updates? = cask.subject { cask.report } else { nil }
+        let failed = report.failed.count + (homebrew?.failed.count ?? 0), done = report.updated.count + (homebrew?.done.count ?? 0)
+        guard failed > 0 else { return Line(mark: .symbol("checkmark"), updated: done, action: .done) }
+        let why = report.failed.map { "\($0.name): \($0.problem)" } + (homebrew?.failed ?? []).map { "\($0.problem) \($0.recovery)" }
+        return Line(mark: .warning, title: "\(failed) \(failed == 1 ? "update" : "updates") failed", detail: why.joined(separator: "\n"), action: .done)
     }
 
     /// Empty Trash beside an uninstall's result, as on the other tools' lines: System Settings instead while macOS keeps Finder from TinySift.
@@ -485,6 +632,7 @@ final class BoardApplicationsSheet {
         case .wait: waitPressed = false
         case .ask: asked = nil
         case .quit: quitLine = nil
+        case .homebrew: onlyTerminal = nil
         case .payoff: uninstall.dismissPayoff()
         }
     }

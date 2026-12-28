@@ -111,6 +111,12 @@ enum Flags {
     None,
 }
 
+/// Whether macOS itself keeps the entry from being removed (System Integrity
+/// Protection's `restricted`, or a system flag).
+pub(crate) fn has_system_flag(meta: &std::fs::Metadata) -> bool {
+    matches!(flags(meta), Flags::System)
+}
+
 #[cfg(target_os = "macos")]
 fn flags(meta: &std::fs::Metadata) -> Flags {
     use std::os::macos::fs::MetadataExt;
