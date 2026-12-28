@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The body of a tool sheet while its first scan runs (spec 2026-12-13-widget-board, D298). `BoardToolScan` says what it shows.
+// The body of a tool sheet while its first scan runs (spec 2026-12-13-widget-board, D320). `BoardToolScan` says what it shows.
 //
 // Public API
 //   BoardToolScanView(scan:stop:)   the symbol, what is being read, the figure, a quiet line, the bar and Stop

@@ -77,7 +77,7 @@ struct BoardBrowsersSheetView: View {
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
-        // The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
+        // The first scan has the body to itself, its Stop included (D320); a list, or one kept from before, keeps the header's Stop.
         let scansInBody = ToolScanSwitch.isOn && browsers.phase == .scanning && !listed && shownKept == nil
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: scanning, stopsInBody: scansInBody,

@@ -53,7 +53,7 @@ struct BoardProjectsSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
-    /// The first scan has the body to itself, its Stop included (D298); a list, or one kept from before, keeps the header's Stop.
+    /// The first scan has the body to itself, its Stop included (D320); a list, or one kept from before, keeps the header's Stop.
     private var scansInBody: Bool { ToolScanSwitch.isOn && projects.isScanning && !listed && shownKept == nil }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }

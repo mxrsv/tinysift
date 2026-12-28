@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// The board's design round (spec 2026-12-13-widget-board, D297 to D299): the Result sheet's disk bar never claims more than the disk grew by,
+/// The board's design round (spec 2026-12-13-widget-board, D297, D299 and D320): the Result sheet's disk bar never claims more than the disk grew by,
 /// and a tool sheet's scan shows only what core reported. Every engine is a fake: nothing is scanned or cleaned.
 @MainActor enum BoardDesignTests {
     static func run() async throws {

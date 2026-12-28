@@ -466,7 +466,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
   | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure; on the board, the Smart Clean sheet's found figure (spec D254, D298) and the Result sheet's lead | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298) | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298), and, behind their switches, what a clean freed and a tool's first scan (spec D297, D320) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;
@@ -881,7 +881,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
   (scene `board-review-held`). Behind `DevFlag.toolScan` (off for release) the first scan of Projects, Large Files, Duplicates and Browsers
   has one body instead: symbol, title, a `hero` figure, a quiet line, the bar where a total is known, and Stop, which the header then drops
-  ([`BoardToolScanView`](macos/Sources/Tiny/BoardToolScanView.swift), spec D298). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
+  ([`BoardToolScanView`](macos/Sources/Tiny/BoardToolScanView.swift), spec D320). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
   28 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
   partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
   the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
