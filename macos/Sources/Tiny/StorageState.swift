@@ -103,7 +103,8 @@ final class StorageState {
     var scanHeldReason: String? { heldBy().map(RunningScan.waitFor) }
     /// Told of every capacity read, nil when it failed: the menu bar's record takes each good one. Set by `AppState`.
     @ObservationIgnored var onCapacity: (FfiDiskCapacity?) -> Void = { _ in }
-    /// A clean's dots are in the air: the figure changes as they land, so neither the watch nor a reading made elsewhere moves it before.
+    /// A clean runs or its dots are in the air: the figure changes as they land (D277), or when the run ends with none, so neither the
+    /// watch nor a reading made elsewhere moves it before. `refreshCapacity`, which both ends call, always does.
     @ObservationIgnored var holdsCapacity: () -> Bool = { false }
     @ObservationIgnored private var capacityGeneration = 0
     @ObservationIgnored private let engine: any StorageEngine
@@ -361,13 +362,16 @@ final class StorageState {
 
     /// Reads the startup-disk capacity. Independent of the scan; a failed read is unavailable, never zero.
     @discardableResult
-    func refreshCapacity() -> Task<Void, Never> {
+    func refreshCapacity() -> Task<Void, Never> { readCapacity(watching: false) }
+
+    /// `watching`: the watch's own read, dropped when a hold began while it was under way.
+    private func readCapacity(watching: Bool) -> Task<Void, Never> {
         capacityGeneration += 1
         let id = capacityGeneration
         let engine = engine
         return Task {
             let disk = await engine.diskCapacity()
-            guard capacityGeneration == id else { return }
+            guard capacityGeneration == id, !(watching && holdsCapacity()) else { return }
             capacity = disk.map(Capacity.available) ?? .unavailable
             updateVolumeComparison()
             onCapacity(disk)
@@ -402,7 +406,7 @@ final class StorageState {
     /// (the Overview tile leaving the screen, or the window hiding).
     func watchCapacity(every interval: Duration = capacityInterval) async {
         while !Task.isCancelled {
-            if !holdsCapacity() { await refreshCapacity().value }
+            if !holdsCapacity() { await readCapacity(watching: true).value }
             do { try await Task.sleep(for: interval) } catch { return }
         }
     }

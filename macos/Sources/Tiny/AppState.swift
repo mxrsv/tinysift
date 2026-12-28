@@ -602,7 +602,7 @@ final class AppState {
         // A new write makes what an earlier Empty Trash freed old news; that run's own start comes before its figure is set.
         actions.onTrackedBegin = { [weak self] in self?.emptiedTrash = nil }
         storage.onCapacity = { [weak self] in self?.machine?.adopt(disk: $0) }
-        storage.holdsCapacity = { [weak self] in self?.boardFlight != nil }
+        storage.holdsCapacity = { [weak self] in self?.holdsDiskFigure ?? false }
         // Core runs scans of different features together and gives a write its gate alone
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
