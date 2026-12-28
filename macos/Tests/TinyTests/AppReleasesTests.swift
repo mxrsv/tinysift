@@ -404,6 +404,8 @@ import TinyEngine
         try check(rig.releases.offered(in: rig.sheet.uninstall.apps.filter { $0.name != "Two" }).count == 2, "an app that is gone does not count")
         let cask = CaskUpdate(id: "two-app", name: "Two", from: "1.0", to: "1.1", isRunning: false, appPath: "/Applications/Two.app")
         try check(rig.releases.offered(in: rig.sheet.uninstall.apps, besides: [cask]).map(\.name) == ["Claude", "Three"], "Homebrew's update is not offered twice")
+        try check(rig.releases.found(in: rig.sheet.uninstall.apps, besides: [cask]) == 2 && rig.releases.found(in: [], besides: [cask]) == 2,
+                  "the board's count stands while the list is read again")
     }
 
     private static func aMacWithoutHomebrewStillUpdates() async throws {
@@ -413,6 +415,7 @@ import TinyEngine
         let offline = AppReleasesState(services: .init(fetcher: Web([:]), facts: { path, name in
             AppBundleFacts(path: path, name: name, identifier: "x", version: "1", build: "1")
         }, isOpen: { _ in false }, replace: { _, _ in .replaced }, country: "US", system: "15.1", own: ""), actions: rig.actions)
+        try check(offline.found(in: rig.sheet.uninstall.apps, besides: []) == nil, "no count before the first check")
         await offline.check(rig.sheet.uninstall.apps)?.value
         try check(offline.offline && offline.releases.isEmpty, "a check that reached nobody says so")
         let retried = offline.checkIfNeeded(rig.sheet.uninstall.apps)

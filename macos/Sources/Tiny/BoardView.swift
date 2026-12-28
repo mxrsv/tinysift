@@ -446,11 +446,7 @@ extension AppState {
         case .idle, .loading, .waiting: .reading
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
-        // The rows the sheet shows, so a list being read again keeps its count.
-        let rows = uninstall.sizing ?? uninstall.apps
-        let others: Int? = if let releases, releases.checkedAt != nil, !rows.isEmpty {
-            releases.offered(in: rows, besides: cask.updates).count
-        } else { nil }
+        let others = releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates)
         // None found is only good news once the sources were asked and answered; one dead feed alone does not count (`incomplete`).
         let none: BoardApps.Updates = others == nil ? .unchecked : releases?.incomplete == true ? .failed : .count(0)
         func found(_ count: Int) -> BoardApps.Updates { count > 0 ? .count(count) : none }
@@ -461,7 +457,7 @@ extension AppState {
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
         case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
-        // A source that was not asked, or did not answer, may have more.
+        // A source that was not asked, or did not answer, may have more; one dead feed alone does not count here either.
         let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)

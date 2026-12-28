@@ -130,6 +130,15 @@ final class AppReleasesState {
         return releases.filter { listed.contains($0.path) }
     }
 
+    /// How many the last check found, for the board; nil before the first check. With no rows (the list is being read again, or its read
+    /// failed) what the check found stands.
+    func found(in apps: [FfiInstalledApp], besides casks: [CaskUpdate]) -> Int? {
+        guard checkedAt != nil else { return nil }
+        guard apps.isEmpty else { return offered(in: apps, besides: casks).count }
+        let brewed = Set(casks.compactMap(\.appPath))
+        return releases.filter { !brewed.contains($0.path) }.count
+    }
+
     // MARK: Review
 
     func open(_ paths: [String]) {
