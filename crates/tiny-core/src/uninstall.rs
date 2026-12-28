@@ -533,8 +533,9 @@ pub fn sort_apps(mut apps: Vec<AppEntry>, sort: &SortBy) -> Vec<AppEntry> {
 
 // ---------- Planning ----------
 
-/// Every other place macOS keeps apps of its own: Finder and Archive Utility,
-/// Keychain Access, and Safari. One that a macOS version lacks adds nothing.
+/// The other folders macOS keeps apps in: Finder and Archive Utility, Keychain
+/// Access, and Safari. One that a macOS version lacks adds nothing. Apps inside
+/// other apps are not looked for.
 const OTHER_SYSTEM_APP_DIRS: [&str; 3] = [
     "/System/Library/CoreServices",
     "/System/Library/CoreServices/Applications",
@@ -542,30 +543,30 @@ const OTHER_SYSTEM_APP_DIRS: [&str; 3] = [
 ];
 
 /// The identifiers of the apps that come with macOS, in lower case. `None`
-/// when a folder of them could not be read. Read once: the system volume does
-/// not change while the program runs.
+/// when a folder of them could not be read. A full read is kept: the system
+/// volume does not change while the program runs.
 fn system_app_ids() -> Option<&'static HashSet<String>> {
-    static IDS: OnceLock<Option<HashSet<String>>> = OnceLock::new();
-    IDS.get_or_init(|| {
-        let mut paths = Vec::new();
-        for dir in SYSTEM_APP_DIRS {
-            paths.extend(app_paths_in(Path::new(dir)).ok()?);
+    static IDS: OnceLock<HashSet<String>> = OnceLock::new();
+    if let Some(ids) = IDS.get() {
+        return Some(ids);
+    }
+    let ids = read_system_app_ids()?;
+    Some(IDS.get_or_init(|| ids))
+}
+
+fn read_system_app_ids() -> Option<HashSet<String>> {
+    let mut paths = Vec::new();
+    for dir in SYSTEM_APP_DIRS {
+        paths.extend(app_paths_in(Path::new(dir)).ok()?);
+    }
+    for dir in OTHER_SYSTEM_APP_DIRS {
+        match fs::symlink_metadata(dir) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => paths.extend(app_paths_in(Path::new(dir)).ok()?),
         }
-        for dir in OTHER_SYSTEM_APP_DIRS {
-            match fs::symlink_metadata(dir) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                _ => paths.extend(app_paths_in(Path::new(dir)).ok()?),
-            }
-        }
-        Some(
-            paths
-                .iter()
-                .filter_map(|path| read_bundle_id(path))
-                .map(|id| id.to_ascii_lowercase())
-                .collect(),
-        )
-    })
-    .as_ref()
+    }
+    let ids = paths.iter().filter_map(|path| read_bundle_id(path));
+    Some(ids.map(|id| id.to_ascii_lowercase()).collect())
 }
 
 /// Whether the Apple app `id` at `path` belongs to macOS, not to the person:

@@ -526,6 +526,7 @@ private struct BoardDiskRowView: View {
                         // As on the Applications sheet: an app that cannot be uninstalled has the reason in the button's place.
                         if let held = app.held {
                             Text(verbatim: held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(held)
+                                .accessibilityHidden(true)
                         } else {
                             BoardRowButton(title: Self.uninstallTitle, ink: Theme.Look.Board.danger) { uninstall(app.ask) }
                                 .help(AppsTableCopy.review(app.ask.name))
