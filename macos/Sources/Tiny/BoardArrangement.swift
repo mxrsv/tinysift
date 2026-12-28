@@ -305,6 +305,7 @@ final class BoardEditor {
         selected = nil
         drag = nil
         keyboardFocus = []
+        drawn = []
     }
 
     func keyboardFocus(_ control: String, _ focused: Bool) {

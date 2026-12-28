@@ -170,8 +170,8 @@ enum BoardLayout {
         return tiles.reduce(0) { $0 + $1.points } + CGFloat(tiles.count - 1) * gap + 2 * stripPadding
     }
 
-    /// How much wider a strip's line of tiles may be before the next tile goes under it: four units with the tabs, which is every strip's
-    /// width there (D310); nil on the one board, whose strips never wrap.
+    /// How much wider a strip's line of tiles may be before the next tile goes under it: four units with the tabs, the widest
+    /// a strip gets there (D310); nil on the one board, whose strips never wrap.
     static var stripRoom: CGFloat? { BoardTabsSwitch.isOn ? Width.four.points : nil }
 
     /// Where a strip's tiles stand: `gap` apart on a line, a new line where the next would pass `room` (nil: one line). `size` enlarges it all.
