@@ -84,7 +84,11 @@ import Sparkle
         appcast.items.first { agreed($0) } ?? SUAppcastItem.empty()
     }
 
-    private func agreed(_ item: SUAppcastItem) -> Bool { item.versionString == release.offered && item.channel == nil }
+    private func agreed(_ item: SUAppcastItem) -> Bool {
+        item.versionString.trimmingCharacters(in: .whitespacesAndNewlines) == release.offered && item.channel == nil
+    }
+
+    private static let another = AppReplaceOutcome.failed("Its developer offers another version now. Check for updates again.")
 
     // MARK: User driver
 
@@ -105,7 +109,7 @@ import Sparkle
             return reply(.dismiss)
         }
         guard agreed(item), !item.isMajorUpgrade else {
-            refusal = .failed("Its developer offers another version now. Check for updates again.")
+            refusal = Self.another
             return reply(.dismiss)
         }
         // A page to read, or an installer package, which asks for a password and does more than replace the app.
@@ -119,7 +123,12 @@ import Sparkle
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {}
     func showUpdateReleaseNotesFailedToDownloadWithError(_ error: any Error) {}
 
-    func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
+    /// The agreed version left the feed since the check. Sparkle would say the app is up to date, which it is not.
+    func showUpdateNotFoundWithError(_ error: any Error, acknowledgement: @escaping () -> Void) {
+        if !stopped { refusal = Self.another }
+        acknowledgement()
+    }
+
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) { acknowledgement() }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {

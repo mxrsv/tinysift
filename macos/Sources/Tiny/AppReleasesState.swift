@@ -38,6 +38,8 @@ final class AppReleasesState {
 
     /// A check this fresh is not repeated when the sheet opens again; Check for Updates always checks.
     static let fresh: TimeInterval = 6 * 60 * 60
+    /// When a source did not answer. A Mac that reached nobody asks again at the next visit.
+    static let retry: TimeInterval = 10 * 60
 
     private(set) var releases: [AppRelease] = []
     private(set) var checking = false
@@ -86,7 +88,7 @@ final class AppReleasesState {
     @discardableResult
     func checkIfNeeded(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
         guard AnyAppUpdatesSwitch.isOn else { return nil }
-        if let checkedAt, !incomplete, now().timeIntervalSince(checkedAt) < Self.fresh {
+        if let checkedAt, !offline, now().timeIntervalSince(checkedAt) < (incomplete ? Self.retry : Self.fresh) {
             if !holds { prune(apps) }
             return nil
         }

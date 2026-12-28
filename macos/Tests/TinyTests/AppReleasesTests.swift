@@ -118,6 +118,8 @@ import TinyEngine
         let again = AppBundleFacts.read(path: path, name: "A")
         try check(again?.fromAppStore == true && again?.version == "1.1", "read from the file again, not kept from before the update")
         try check(AppBundleFacts.read(path: folder.path, name: "none") == nil, "no Info.plist, no facts")
+        try check(AppBundleFacts.mayGive(owner: getuid(), group: getgid()) && !AppBundleFacts.mayGive(owner: getuid() + 1, group: getgid())
+            && !AppBundleFacts.mayGive(owner: getuid(), group: 54_321) && !AppBundleFacts.mayGive(owner: nil, group: nil), "another owner or group needs a password")
     }
 
     private static func theAppStoreAnswersForMacAppsAlone() throws {
@@ -211,6 +213,11 @@ import TinyEngine
         try check(dead.offline && dead.incomplete && dead.releases.isEmpty && dead.unanswered.count == 5, "nobody answered")
         let part = await AppReleaseCheck.run(apps, with: Web(["fed.example": newer("11", "1.1"), "formulae.brew.sh": list]), country: "US", system: "15.1")
         try check(!part.offline && part.incomplete && part.unanswered == [xcode.path], "one source missing is not everything up to date")
+        let silent = await AppReleaseCheck.run([fed, plain("Claude", "com.example.claude")], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(silent.incomplete && !silent.offline, "no feed answered")
+        let other = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1", build: "1", feed: URL(string: "https://dead.example/b.xml"))
+        let dying = await AppReleaseCheck.run([fed, other], with: Web(["fed.example": newer("11", "1.1")]), country: "US", system: "15.1")
+        try check(!dying.incomplete && dying.unanswered == [other.path], "one dead feed does not fail every check")
         let none = await AppReleaseCheck.run([], with: Web([:]), country: "US", system: "15.1")
         try check(!none.offline, "nothing to ask is not offline")
     }
@@ -230,6 +237,7 @@ import TinyEngine
         var open: Set<String> = []
         var outcomes: [String: AppReplaceOutcome] = [:]
         var replaced: [String] = []
+        var time = Date()
         /// Held until Stop.
         var held: String?
     }
@@ -267,7 +275,7 @@ import TinyEngine
             if outcome == .replaced, world.outcomes[name] == nil { disk.set(name, "11") }
             return outcome
         }, country: "US", system: "15.1", own: "com.mxrsv.tinysift")
-        let releases = AppReleasesState(services: services, actions: actions)
+        let releases = AppReleasesState(services: services, actions: actions, now: { world.time })
         let uninstall = UninstallState(engine: engine, actions: actions), cask = CaskState(engine: caskEngine, actions: actions)
         let sheet = BoardApplicationsSheet(uninstall: uninstall, cask: cask, actions: actions, releases: releases, measuring: { false },
                                            isLive: { _ in false }, resolveQuit: { _, _ in .unavailable("") })
@@ -389,7 +397,10 @@ import TinyEngine
         await rig.web.hold(false)
         await late?.value
         try check(rig.sheet.newer.map(\.name) == ["Claude", "Three", "Two"], "\(rig.sheet.newer.map(\.name))")
-        try check(rig.releases.incomplete && !rig.releases.offline, "the next visit asks again")
+        try check(rig.releases.incomplete && !rig.releases.offline, "one source is missing")
+        try check(rig.releases.checkIfNeeded(rig.sheet.uninstall.apps) == nil, "not asked again at once")
+        rig.world.time += AppReleasesState.retry + 1
+        try check(rig.releases.checkIfNeeded(rig.sheet.uninstall.apps) != nil, "but long before six hours")
         try check(rig.releases.offered(in: rig.sheet.uninstall.apps.filter { $0.name != "Two" }).count == 2, "an app that is gone does not count")
     }
 

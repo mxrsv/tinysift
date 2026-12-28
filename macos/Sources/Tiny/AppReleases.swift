@@ -51,7 +51,7 @@ struct AppBundleFacts: Equatable, Sendable {
     let build: String
     let feed: URL?
     let fromAppStore: Bool
-    /// The person owns the bundle and may replace it, so no password is asked for.
+    /// The person owns the bundle, is in its group and may replace it: Sparkle asks for a password otherwise.
     let replaceable: Bool
 
     init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, fromAppStore: Bool = false,
@@ -73,12 +73,22 @@ struct AppBundleFacts: Equatable, Sendable {
               let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty else { return nil }
         let files = FileManager.default
         let folder = (path as NSString).deletingLastPathComponent
-        let owner = (try? files.attributesOfItem(atPath: path))?[.ownerAccountID] as? NSNumber
+        let attributes = try? files.attributesOfItem(atPath: path)
+        let owner = attributes?[.ownerAccountID] as? NSNumber, group = attributes?[.groupOwnerAccountID] as? NSNumber
         let build = info["CFBundleVersion"] as? String ?? ""
         return AppBundleFacts(path: path, name: name, identifier: identifier, version: info["CFBundleShortVersionString"] as? String ?? build,
                               build: build, feed: feed(info["SUFeedURL"] as? String),
                               fromAppStore: files.fileExists(atPath: contents.appendingPathComponent("_MASReceipt/receipt").path),
-                              replaceable: owner?.uint32Value == getuid() && files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
+                              replaceable: mayGive(owner: owner?.uint32Value, group: group?.uint32Value)
+                                  && files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
+    }
+
+    /// Whether the person can give a new bundle this owner and group without an administrator.
+    static func mayGive(owner: uid_t?, group: gid_t?) -> Bool {
+        guard let owner, let group, owner == getuid() else { return false }
+        var groups = [gid_t](repeating: 0, count: max(0, Int(getgroups(0, nil))))
+        let count = getgroups(Int32(groups.count), &groups)
+        return group == getgid() || groups.prefix(max(0, Int(count))).contains(group)
     }
 
     /// A feed is read only over https and without a login in it.
@@ -350,7 +360,7 @@ enum AppReleaseCheck {
         var releases: [AppRelease] = []
         /// Nothing answered: the Mac is most likely offline.
         var offline = false
-        /// The App Store or Homebrew's list did not answer, or nothing did: the check is worth repeating soon.
+        /// The App Store, Homebrew's list or every feed did not answer: the check is worth repeating soon. One dead feed is no reason to.
         var incomplete = false
         /// Apps whose source did not answer: what was known of them still stands.
         var unanswered: Set<String> = []
@@ -370,7 +380,7 @@ enum AppReleaseCheck {
         let asked = parts.compactMap { $0 }
         let releases = asked.flatMap(\.releases).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let offline = !asked.isEmpty && asked.allSatisfy { !$0.answered }
-        let incomplete = offline || [parts[0], parts[2]].contains { $0.map { !$0.unanswered.isEmpty } ?? false }
+        let incomplete = asked.contains { !$0.answered } || parts[0]?.unanswered.isEmpty == false
         return Answer(releases: releases, offline: offline, incomplete: incomplete, unanswered: Set(asked.flatMap(\.unanswered)))
     }
 

@@ -451,12 +451,13 @@ extension AppState {
         } else { nil }
         // None found is only good news when every source answered.
         let none: BoardApps.Updates = releases?.incomplete == true ? .failed : .count(0)
+        func found(_ count: Int) -> BoardApps.Updates { count > 0 ? .count(count) : none }
         let listed: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }
         let updates = listed.map { $0 + (others ?? 0) } ?? others
         let outdated: BoardApps.Updates = switch cask.outdated {
-        case .loaded(let items): .count(items.count + (others ?? 0))
+        case .loaded(let items): found(items.count + (others ?? 0))
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
-        case .idle, .loading: cask.homebrew == .missing ? others.map { $0 > 0 ? .count($0) : none } ?? .noHomebrew : .reading
+        case .idle, .loading: cask.homebrew == .missing ? others.map(found) ?? .noHomebrew : .reading
         }
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
