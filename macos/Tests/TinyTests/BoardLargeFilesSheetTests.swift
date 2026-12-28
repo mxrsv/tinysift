@@ -137,7 +137,7 @@ import TinyEngine
         try check(BoardLargeFilesSheet.Result.of(state, finder: .observed("read")) == nil, "the next scan ends it")
     }
 
-    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, and not a stale or empty one.
+    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, and not a stale one.
     private static func aSavedScanDatesTheCaptionAfterARelaunch() async throws {
         let (state, _, folder) = await make()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -151,7 +151,8 @@ import TinyEngine
         }
         try check(caption(saved(2 * 86_400)) == "Home folder · scanned 2 days ago", "a saved scan dates the caption: \(caption(saved(2 * 86_400)))")
         try check(caption(saved(9 * 86_400)) == "Home folder · not scanned yet", "a stale one is the tile's gray Scan: \(caption(saved(9 * 86_400)))")
-        try check(caption(saved(86_400, bytes: 0)) == "Home folder · not scanned yet", "a saved scan that found nothing shows no figure on the tile")
+        try check(caption(saved(86_400, bytes: 0)) == "Home folder · scanned 1 day ago",
+                  "a saved scan that found nothing dates it too, as its tile says Nothing to clean: \(caption(saved(86_400, bytes: 0)))")
         try check(caption(nil) == "Home folder · not scanned yet", "no saved scan")
         try check(caption(saved(86_400), folder: "~/Movies") == "~/Movies · not scanned yet", "a folder never takes the home's saved scan")
         await state.scan()?.value

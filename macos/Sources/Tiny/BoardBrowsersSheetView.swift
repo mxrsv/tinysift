@@ -160,6 +160,21 @@ struct BoardBrowsersSheetView: View {
         if let message = browsers.scanFailure {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
+        if page.needsAccess {
+            BoardSheetCentred { accessNeeded(page) }.boardKept(browsers.keepsList)
+        } else {
+            profileList(page, sheet)
+        }
+    }
+
+    /// macOS let the scan read no browser (D332): why and the one button, in place of a list of rows that say it one by one.
+    private func accessNeeded(_ page: BrowsersPageModel) -> some View {
+        BoardToolMessage(title: BrowsersCopy.accessTitle, text: BrowsersCopy.accessDetail(page.groups.map(\.browser.shortName))) {
+            BoardActionButton(title: PermissionCopy.allowFullDisk, action: actions.reviewAccess)
+        }
+    }
+
+    @ViewBuilder private func profileList(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
         let ids = page.profiles.map { Self.rowID($0.key) }
         BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath,
                       openRow: .some(browsers.detail.map(Self.rowID)),

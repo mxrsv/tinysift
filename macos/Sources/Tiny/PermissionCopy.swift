@@ -191,8 +191,9 @@ enum PermissionCopy {
     /// visible words, so a spoken command finds it (WCAG 2.5.3, label in name).
     static let scanWithoutItHint = "Scans without Full Disk Access"
     static let allowFullDisk = "Allow Full Disk Access"
-    /// The same question's line in the Smart Clean sheet (spec 2026-12-24-onboarding-and-tour).
-    static let sheetScanAsk = "Without it, some folders are left out. Scanning only reads."
+    /// The same question's line on the sheets that ask it (spec 2026-12-24-onboarding-and-tour): it announces macOS's own three questions,
+    /// which a scan without Full Disk Access brings up one after another.
+    static let sheetScanAsk = "Without it, macOS asks about Desktop, Documents and Downloads one by one, and some folders are left out."
 
     // MARK: Empty Trash after a Large Files move (R4)
 

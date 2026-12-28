@@ -76,6 +76,8 @@ import TinyEngine
         let idle = hub(state)
         try check(idle.phase == .idle && idle.mark == AppState.Screen.largeFiles.icon && idle.value == nil, "Idle: the empty ring, the page's mark")
         try check(idle.title == "Find the large files worth removing" && idle.sentence == nil, "Idle keeps the page's words: \(idle.title)")
+        let asks = LookLargeFilesHubModel.of(state, reviewsPermissions: true, asksAccess: true)
+        try check(asks.sentence == PermissionCopy.sheetScanAsk, "the first scan's question announces what macOS will ask")
         try check(idle.actions == [.start] && idle.actions[0].title == "Start Scan" && idle.actions[0].symbol == "magnifyingglass"
                   && idle.actions[0].scans, "Idle's one action is Start Scan in the body, which waits like any scan")
         try check(idle.quiet == LookLargeFilesHubModel.QuietLine(symbol: "checkmark.shield", text: "Home folder · read-only scan"),

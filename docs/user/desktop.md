@@ -312,11 +312,15 @@ the places it leaves out.
 
 The first time TinySift opens on a Mac, a few [cards](../../macos/Sources/Tiny/GuidedClean.swift) show how a scan and a Clean go, ask
 whether to share anonymous usage, and offer Full Disk Access. They scan and remove nothing; **Skip** closes them, and **Show Welcome** in the
-**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan
+**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan,
+and says that without it macOS asks about Desktop, Documents and Downloads one by one
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
 Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
 A guide opened from Settings never starts a scan.
+
+Without access macOS can keep Chrome's and Safari's data private. **Browsers** then says **needs access** on its tile, and its sheet names
+the browsers it could not read and offers **Allow Full Disk Access** ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 

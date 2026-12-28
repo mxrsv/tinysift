@@ -71,11 +71,9 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         let found = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let plan = page.plan
         let nothing = !profiles.contains { profile in BrowserPart.allCases.contains { profile.canTick($0) } }
-        // Nothing can be ticked because macOS keeps every profile private: that is a permission, never `Nothing to clean`.
-        let empty = !profiles.isEmpty && profiles.allSatisfy(\.locked) ? BrowsersCopy.accessTitle : BrowsersCopy.nothingToClean
         let legend: String
         if plan.isEmpty {
-            legend = nothing && !browsers.isScanning ? empty : nothingSelected
+            legend = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
         } else if plan.bytes > 0 {
             legend = "\(BrowsersCopy.bytes(plan.bytes, floor: plan.isFloor)) selected"
         } else {
@@ -88,7 +86,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         } else if let held {
             words = held
         } else if plan.isEmpty {
-            words = nothing && !browsers.isScanning ? empty : nothingSelected
+            words = nothing && !browsers.isScanning ? BrowsersCopy.nothingToClean : nothingSelected
         } else {
             let ticked = profiles.filter { !page.plan($0.key).isEmpty }.count
             words = "\(ticked) of \(profiles.count) \(noun(profiles.count)) selected"
@@ -126,7 +124,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     static func caption(browsers: BrowsersState, page: BrowsersPageModel, now: Date, saved: CleanLastScan? = nil) -> String {
         let count = page.groups.count
         let scope = count == 0 ? nil : "\(count) \(count == 1 ? "browser" : "browsers")"
-        let age: String
+        let age: String?
         let scanned = browsers.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         switch browsers.phase {
         case .idle:
@@ -134,7 +132,8 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         case .scanning: age = browsers.keepsList ? scanned : "scanning…"
         case .failed: age = browsers.showsEarlierList ? scanned : "scan failed"
         case .ready:
-            age = browsers.isScanning && !browsers.keepsList ? "scanning…" : scanned
+            // A scan that could read no browser has nothing to date (D332).
+            age = browsers.isScanning && !browsers.keepsList ? "scanning…" : page.needsAccess ? nil : scanned
         }
         return [scope, age].compactMap { $0 }.joined(separator: " · ")
     }
@@ -372,7 +371,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             case .firefox: return nil
             case .safari: return ExtensionGroup(profile: profile, title: title, note: BrowsersCopy.safariExtensions, extensions: [])
             case .chrome, .arc, .brave, .edge, .vivaldi, .opera:
-                return ExtensionGroup(profile: profile, title: title, note: profile.extensions.isEmpty ? BrowsersCopy.noExtensions : nil,
+                return ExtensionGroup(profile: profile, title: title, note: !profile.extensions.isEmpty ? nil : profile.locked ? BrowsersCopy.accessTitle : BrowsersCopy.noExtensions,
                                       extensions: profile.extensions)
             }
         }

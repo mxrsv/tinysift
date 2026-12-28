@@ -85,9 +85,10 @@ import TinyEngine
     static let nothingSelected = "Nothing selected"
     static let waitForOperation = "Wait for the current task to finish."
 
-    /// The saved scan the tile shows (D106): the kept total's date while it is fresh and found something; nil otherwise.
+    /// The saved scan the tile shows (D106) while it is fresh, one that found nothing too (D251): the tile then says `Nothing to clean`,
+    /// so its sheet never says it was not scanned.
     static func savedScan(_ kept: CleanLastScan?, now: Date) -> CleanLastScan? {
-        kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
+        kept.flatMap { $0.standing(at: now) != .stale ? $0 : nil }
     }
 
     /// `scanned 2 days ago`, or what the state says before a list: the page's own status words in lower case.

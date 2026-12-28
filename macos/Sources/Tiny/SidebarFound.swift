@@ -8,10 +8,10 @@ struct FoundTotal: Equatable {
 }
 
 /// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed, one the person stopped, or a finished
-/// scan with its total (`nil` when it found nothing). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the
+/// scan with its total (`nil` when it found nothing), or one macOS let read nothing (`needsAccess`, Browsers alone). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the
 /// board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
 enum PageFound: Equatable {
-    case notScanned, scanning, lost, stopped
+    case notScanned, scanning, lost, stopped, needsAccess
     case found(FoundTotal?)
 }
 
@@ -73,14 +73,14 @@ extension AppState {
             }
         case .browsers:
             // A scan that failed over an earlier list leaves that list and its total (D291).
-            if browsers.showsEarlierList { return .found(browsers.foundTotal) }
+            if browsers.showsEarlierList { return browsers.needsAccess ? .needsAccess : .found(browsers.foundTotal) }
             // Only this page's own scan hides the figure (status-display SR1); Smart Clean's scans are never this page's (IS1).
             if browsers.ownScanRunning { return .scanning }
             switch browsers.phase {
             case .idle: return .notScanned
             case .scanning: return .scanning
             case .failed: return .lost
-            case .ready: return .found(browsers.foundTotal)
+            case .ready: return browsers.needsAccess ? .needsAccess : .found(browsers.foundTotal)
             }
         default:
             return .notScanned
@@ -97,7 +97,7 @@ extension AppState {
         switch pageFound(screen) {
         case .found(let total):
             return total.map { SmartCleanBand.sidebarFigure(bytes: $0.bytes, mark: $0.mark) }
-        case .scanning, .lost, .stopped:
+        case .scanning, .lost, .stopped, .needsAccess:
             return nil
         case .notScanned:
             guard let kept = foundTotals[screen.rawValue], kept.bytes > 0, kept.standing(at: folderClock()) != .stale else { return nil }
@@ -131,6 +131,11 @@ extension AppState {
                 foundSeen.remove(key)
                 // A scan that failed or was stopped changed nothing on disk: with a list to open onto, the last one keeps its figure.
                 if keptLists[key] == nil { next[key] = nil }
+            case .needsAccess:
+                // Nothing was read: a zero kept from it would say `Nothing to clean` after a relaunch, and an older figure is no longer true.
+                foundSeen.remove(key)
+                foundRescanned.remove(key)
+                next[key] = nil
             case .notScanned:
                 // Duplicates, Projects and Browsers come back here from a first scan that was stopped, which `foundRescanned` still holds.
                 if keptLists[key] != nil, foundRescanned.contains(key) {

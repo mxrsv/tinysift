@@ -408,7 +408,7 @@ struct BoardProjectsSheetHost: View {
                                        finder: permissions?.observation(.finderAutomation) ?? .checking,
                                        scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: state.emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
-                                       saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
+                                       saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
                                        freed: state.trashFreedLine(on: .projects),
                                        kept: state.keptList(.projects, now: context.date),
                                        checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,

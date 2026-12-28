@@ -199,6 +199,9 @@ final class BrowsersState {
                                 basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
     }
 
+    /// The last report read nothing, since macOS keeps every browser in it private (widget-board D332).
+    var needsAccess: Bool { report != nil && settledPage.needsAccess }
+
     private func settledState(_ id: String) -> BrowsersPageModel.CategoryState {
         guard clean.scopeLedger.covered.contains(id) else { return .unread }
         guard let category = clean.categories.first(where: { $0.id == id }) else { return .read }
@@ -243,7 +246,7 @@ final class BrowsersState {
                 if case .blocked = await safariAccess.value { next.noAccess.insert(.safari) }
                 guard operation == id else { return false }
                 session = next
-                report = found
+                report = Self.installed(found, paths: appPaths)
                 if scannedAt == nil { scannedAt = now() }
                 phase = .ready
                 reported = true
@@ -280,6 +283,14 @@ final class BrowsersState {
         }
         ownScanTask = task
         return task
+    }
+
+    /// `report` without the browsers macOS refused to list and has no app for: other apps make a browser's folder too, and core cannot look
+    /// inside to tell.
+    private static func installed(_ report: FfiBrowsersReport, paths: (String) -> Set<String>) -> FfiBrowsersReport {
+        var report = report
+        report.browsers.removeAll { $0.profiles.isEmpty && $0.issue?.kind == .permissionDenied && paths($0.bundleId).isEmpty }
+        return report
     }
 
     /// The task of the scan pressed on this page last: what a Clean waiting on a quit awaits when the quit's own scan started first.

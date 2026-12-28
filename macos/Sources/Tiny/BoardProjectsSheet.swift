@@ -108,14 +108,9 @@ import TinyEngine
 
     private static func count(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }
 
-    /// The saved scan the tile shows: the kept total's date while it is fresh and found something; nil otherwise.
-    static func savedScan(_ kept: CleanLastScan?, now: Date) -> CleanLastScan? {
-        kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
-    }
-
     static func age(_ projects: ProjectsState, now: Date, saved: CleanLastScan? = nil) -> String {
         switch projects.phase {
-        case .idle: return savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
+        case .idle: return BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning where !projects.keepsList: return "scanning…"
         case .failed: return "scan failed"
         case .ready, .scanning:
