@@ -180,9 +180,8 @@ import TinyEngine
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             let sheet = review(clean)
             // A scan ticks cargo's files, so its line says it was skipped, with no size; it never ticks Mail's.
-            let named = id == "cargo"
-            try check(sheet.body == .nothing && sheet.listedApps.map(\.id) == (named ? ["cargo"] : []) && sheet.skipsUnsaid == !named
-                      && sheet.nothingWords == (named ? BoardClean.nothing : BoardReviewGap.nothingInTheRest), "\(id): \(sheet.nothingWords)")
+            try check(sheet.body == .nothing && sheet.listedApps.map(\.id) == (id == "cargo" ? ["cargo"] : []) && sheet.skipsUnsaid
+                      && sheet.nothingWords == BoardReviewGap.nothingInTheRest, "\(id): \(sheet.nothingWords)")
         }
         await engine.useCategories([T.category("user-logs")])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
@@ -202,6 +201,7 @@ import TinyEngine
         // Skipped whole and not measured: named without a size.
         let editors = T.category("vscode", status: .appRunning(app: "Code"))
         try check(apps([editors]).map(\.line.held.bytes) == [nil] && Held.skipped(apps([editors])) == "1 open app skipped", "no size, no figure")
+        try check(Held.skipped(apps(both + [editors])) == "2 open apps skipped · at least \(CleanCopy.bytes(2_000))", "one unsized: a lower bound")
     }
 
     private static func theConfirmationNamesTheAppsItSkips() async throws {

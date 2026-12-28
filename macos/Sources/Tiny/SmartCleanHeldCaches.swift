@@ -234,14 +234,16 @@ enum SmartCleanHeldCaches {
         return copy
     }
 
-    /// `6 open apps skipped · 1.3 GB`, the one line that says what Clean leaves alone, whether or not TinySift can close it: the figure is
-    /// never below what is skipped. An app with no size is counted and adds none; nil when there is none.
+    /// `6 open apps skipped · 1.3 GB`, the one line that says what Clean leaves alone, whether or not TinySift can close it: an app
+    /// with no size is counted, and the figure is then `at least`. Nil when nothing is skipped.
     static func skipped(_ apps: [OpenApp]) -> String? {
         guard let first = apps.first else { return nil }
         let words = apps.count > 1 ? "\(apps.count) open apps skipped"
             : first.line.action == .quit ? "1 open app skipped" : "\(first.line.held.app) skipped"
         let total = apps.compactMap(\.line.held.bytes).reduce(UInt64(0)) { $0.saturatingAdd($1) }
-        return total > 0 ? "\(words) · \(CleanCopy.bytes(total))" : words
+        guard total > 0 else { return words }
+        let isPartial = apps.contains { $0.line.held.bytes == nil }
+        return "\(words) · \(isPartial ? "at least " : "")\(CleanCopy.bytes(total))"
     }
 
     /// Clean's confirmation comes back once the app is gone and read, and after an answer that left it open. Not after a Cancel, a scan

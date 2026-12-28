@@ -58,7 +58,7 @@ how much, and one button that gets it. Clean itself never needs an app closed. B
    The line and the rows count only categories a scan ticks: Offline Site Data is no reason to quit a browser, since quitting would add
    nothing. Apps whose names differ only in case (`Claude` and the `claude` it runs) share one row with both sizes; its Quit asks the app
    alone, and what the other still holds after that comes back as its own row. When a scan ticks nothing of what it found that confirmation cannot
-   open, so the same line and Show stand under the list. An empty list that skipped something no line names (Mail) reads
+   open, so the same line and Show stand under the list. An empty list that skipped something no line gives a size for (a build tool, Mail) reads
    `Nothing to clean in what TinySift could scan`.
 4. **Quit.** It drops this confirmation and its preview, then asks through the app's one confirmation (`AppQuitControl`), as today. The app
    may show its own save dialog. Meanwhile the footer reads `Adding Browser Caches` with a spinner and `Cancel`, and Clean is held.
@@ -102,7 +102,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
 | A9 | TinySift's own cache is not mentioned or counted, and `Show` never offers to quit TinySift. | It runs in every scan. |
 | A10 | An app counts as open when macOS's own list of running apps or the last process sample has it. Its Quit reads it again at the press, and scans at once when it has closed since. | The sample can be older than the app: a browser that was open was missing from the line, with everything it held. |
-| A4 | A helper or tool TinySift cannot close is counted, sized and listed like the others, with no button (until 2026-12-28 it was left out). | The line's figure must never be below what Clean skips. |
+| A4 | A helper or tool TinySift cannot close is counted, sized and listed like the others, with no button (until 2026-12-28 it was left out). | The line's figure must not read as less than Clean skips; with an app of no size in it, it says `at least`. |
 
 ## Build
 
