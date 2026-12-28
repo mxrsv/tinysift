@@ -19,6 +19,8 @@ struct CleanControlScope: Equatable {
     /// Smart Clean on one folder: the folder's `~/` path, which the confirmation names in place of the scope's name and figure
     /// (FS9).
     var folder: String?
+    /// The confirmation leads with the figure (`Clean 6.7 GB?`) instead of the scope's name: Smart Clean's with `HeldCachesSwitch` on.
+    var leadsWithFigure = false
 
     struct Shown: Equatable {
         let bytes: UInt64
@@ -60,6 +62,7 @@ struct CleanControlScope: Equatable {
         scope.shown = Shown(bytes: taken, mark: CleanSizeMark(limits))
         scope.note = note
         scope.folder = folder
+        scope.leadsWithFigure = leadsWithFigure
         return scope
     }
 }
@@ -69,6 +72,16 @@ struct CleanControlScope: Equatable {
 /// from `CleanCopy.confirmation`, which this adds to and does not replace.
 enum CleanCardsConfirmation {
     static func copy(_ base: ConfirmationCopy, scope: CleanControlScope) -> ConfirmationCopy {
+        // The amount never wraps between its number and its unit.
+        let amount = CleanFigure.amount(scope.bytes, mark: scope.mark).replacingOccurrences(of: " ", with: "\u{00A0}")
+        if scope.leadsWithFigure, scope.bytes > 0, !scope.emptiesTrash, !base.title.hasPrefix("Prune") {
+            var copy = ConfirmationCopy(title: base.isDestructive ? "Clean \(amount)?" : "Move \(amount) to the Trash?",
+                                        message: [base.message, scope.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "),
+                                        confirmLabel: base.isDestructive ? "Clean \(amount)" : base.confirmLabel, isDestructive: base.isDestructive)
+            copy.cancelLabel = base.cancelLabel
+            copy.detail = base.detail
+            return copy
+        }
         let title: String
         if scope.emptiesTrash {
             title = "Empty the Trash?"
@@ -77,8 +90,6 @@ enum CleanCardsConfirmation {
         } else {
             title = base.isDestructive ? "Clean \(scope.name)?" : "Move \(scope.name) to the Trash?"
         }
-        // The amount sits in the message, so it never wraps between its number and its unit.
-        let amount = CleanFigure.amount(scope.bytes, mark: scope.mark).replacingOccurrences(of: " ", with: "\u{00A0}")
         let named = scope.folder.map { FolderScopeCopy.confirmScope(items: scope.items, folder: $0) }
             ?? "\(CleanCopy.items(scope.items)) · \(amount) from \(scope.name)."
         let message = [named, base.message, scope.note].compactMap { $0 }
