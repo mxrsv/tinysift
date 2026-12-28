@@ -174,16 +174,16 @@ private struct BoardEverythingScanRow: View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             mark.frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(row.tool.title).font(.scaled(.body, .value)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(row.tool.title).font(.scaled(.label, .value)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
                 Text(row.detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).mayCutOff().help(row.detail)
             }
             Spacer(minLength: Theme.Space.s3)
             if let figure = row.figure {
-                Text(figure).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(figure).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(height: BoardLayout.sheetRow)
+        .frame(height: BoardLayout.sheetGroupRow)
         .boardRowFace()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.spoken)
@@ -212,13 +212,13 @@ private struct BoardEverythingResultRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: Theme.Space.s2) {
-                Text(row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                Text(row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Spacer(minLength: Theme.Space.s3)
-                Text(row.words).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                Text(row.words).font(.scaled(.label, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
                 Image(systemName: "chevron.right").font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.caption)
             }
             .padding(.horizontal, Theme.Space.s2)
-            .frame(height: BoardLayout.sheetItemRow)
+            .frame(height: BoardLayout.sheetGroupRow)
             .background(hovering ? Theme.Look.Board.buttonHover : .clear, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
             .contentShape(Rectangle())
         }

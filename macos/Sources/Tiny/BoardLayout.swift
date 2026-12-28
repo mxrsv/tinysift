@@ -381,6 +381,8 @@ enum BoardLayout {
     /// A list row: one line, 28 pt tall and 12 pt inside, its parts 10 pt apart, its tick 14 pt; a button in it 20 pt. Rows stand on each
     /// other as one block (`BoardRows`), and blocks stand 8 pt apart (owner, 2026-12-28; 52 pt rows showed too few).
     static let sheetRow: CGFloat = 28
+    /// A row of a list that never grows, the disk's groups and Scan Everything's tools: 40 pt, its name one step up (D330).
+    static let sheetGroupRow: CGFloat = 40
     static let sheetBlockGap: CGFloat = 8
     /// Above and below what stands in a summary card and in a footer.
     static let sheetCard: CGFloat = 10
