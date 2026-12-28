@@ -1153,10 +1153,7 @@ fn a_cask_homebrew_knows_by_another_name_moves_nothing() {
     let report = world
         .run(&world.taking_trash(), &preview, &[BUNDLE])
         .unwrap();
-    assert_eq!(
-        homebrew_outcome(&report),
-        &FfiHomebrewOutcome::RecordChanged
-    );
+    assert_eq!(homebrew_outcome(&report), &FfiHomebrewOutcome::Unsure);
     assert!(world.brew.calls.lock().unwrap().is_empty());
 }
 

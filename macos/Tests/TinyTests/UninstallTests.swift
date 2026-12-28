@@ -568,6 +568,8 @@ import TinyEngine
         try check(state.homebrew == nil, "the record goes with the result")
         try check(UninstallCopy.homebrewLeft(.removed, app: "X", emptied: false) == nil
                   && UninstallCopy.homebrewSaid(.stillListed(detail: "Error: it broke")).contains("it broke"), "the report carries Homebrew's words")
+        let offered = [FfiHomebrewOutcome.stillListed(detail: ""), .unsure, .appPresent, .recordChanged].map(UninstallCopy.homebrewOffersCommand)
+        try check(offered == [true, true, false, false], "no command where it would delete an app the person has")
         let left = UninstallCopy.homebrewLeft(.stillListed(detail: ""), app: "X", emptied: true)
         try check(left?.text.contains("in the Trash") == false, "an emptied Trash no longer holds the app")
     }

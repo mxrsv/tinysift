@@ -335,8 +335,9 @@ fn read_json(path: &Path) -> Option<Value> {
 
 /// The cask file `brew` saved when it installed the cask, which is what it
 /// uninstalls by (`caskroom.rb`, `cask_installed_caskfile`): in the newest
-/// folder of `.metadata/<version>/<timestamp>`. Only a JSON one is read; `brew`
-/// would run a Ruby one as code.
+/// folder of `.metadata/<version>/<timestamp>`. Only `<token>.json` is read:
+/// `brew` would run a Ruby one as code, and `.internal.json` was a short-lived
+/// format with its list elsewhere.
 fn saved_cask_file(metadata: &Path, token: &str) -> Option<Value> {
     let newest = real_folders(metadata)?
         .into_iter()
@@ -344,12 +345,7 @@ fn saved_cask_file(metadata: &Path, token: &str) -> Option<Value> {
         .max()?
         .1
         .join("Casks");
-    let files = [format!("{token}.json"), format!("{token}.internal.json")];
-    let file = files
-        .iter()
-        .map(|name| newest.join(name))
-        .find(|f| !is_gone(f))?;
-    read_json(&file)
+    read_json(&newest.join(format!("{token}.json")))
 }
 
 /// Where the cask was installed to: what the person asked for then, then what
@@ -375,7 +371,8 @@ fn removal_in(artifacts: &Value, mut more: bool) -> Result<String, RemovalRefusa
             match key.as_str() {
                 "app" => apps.push(app_target(value).ok_or(Unreadable)?),
                 "binary" => binaries.push(first_text(value).ok_or(Unreadable)?),
-                "zap" => {}
+                // Run at install only; the ones for removal have other names.
+                "zap" | "preflight" | "postflight" => {}
                 "uninstall" => {
                     for directives in value.as_array().ok_or(Unreadable)? {
                         let directives = directives.as_object().ok_or(Unreadable)?;
@@ -441,48 +438,79 @@ pub enum ForgetError {
     /// Something is at the app's path (or it could not be checked), so `brew`
     /// was not run: it would delete it for good.
     AppPresent,
-    /// The record no longer says that `brew` would remove only this app, so
-    /// `brew` was not run.
+    /// `brew` would delete another app now, so it was not run.
     RecordChanged,
+    /// It is not certain what `brew` would remove now, so it was not run: `brew
+    /// info` failed, or a run that stopped halfway took the receipt with it.
+    Unsure,
     Failed(CaskFailure),
 }
 
 /// `record`, refused unless `brew` itself says it would act on this cask and no
 /// other. A renamed token leads `brew` to the cask with the new name, and a cask
-/// that took over an old token makes it uninstall the old one as well.
+/// that took over an old token makes it uninstall the old one as well. Refused
+/// too when an installed cask needs it by today's definition, which is what
+/// `brew` goes by; if `brew` cannot list those, the receipts have been read.
 pub fn check_with_brew(brew: &Brew<'_>, mut record: CaskRecord) -> CaskRecord {
-    if record.refusal.is_none() && !stands_alone(brew, &record) {
-        record.refusal = Some(RemovalRefusal::Unreadable);
+    if record.refusal.is_none() {
+        record.refusal = match stands_alone(brew, &record) {
+            None => Some(RemovalRefusal::Unreadable),
+            Some(names) => needed_now(brew, &names).then_some(RemovalRefusal::NeededByAnother),
+        };
     }
     record
 }
 
-fn stands_alone(brew: &Brew<'_>, record: &CaskRecord) -> bool {
-    let args = ["info", "--cask", "--json=v2", &record.token];
-    let answer = match brew.output(&args, INFO_TIMEOUT) {
-        Ok(outcome) if outcome.success() => serde_json::from_str::<Value>(&outcome.stdout).ok(),
-        _ => None,
-    };
-    let (Some(answer), Some(prefix)) = (answer, record.prefix()) else {
-        return false;
-    };
-    let Some([cask]) = answer
-        .get("casks")
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-    else {
-        return false;
-    };
-    let same = cask.get("token").and_then(Value::as_str) == Some(record.token.as_str());
-    let old = cask.get("old_tokens").and_then(Value::as_array);
-    let caskroom = prefix.join("Caskroom");
-    // A migrated old token is a link to the new one's folder.
-    let installed = |token: &Value| {
-        token.as_str().is_none_or(|token| {
-            fs::symlink_metadata(caskroom.join(token)).is_ok_and(|found| found.is_dir())
+/// The casks `brew info` answers with.
+fn info(brew: &Brew<'_>, what: &str) -> Option<Vec<Value>> {
+    let args = ["info", "--cask", "--json=v2", what];
+    let outcome = brew.output(&args, INFO_TIMEOUT).ok()?;
+    let answer: Value = serde_json::from_str(&outcome.stdout).ok()?;
+    let casks = answer.get("casks")?.as_array()?.clone();
+    outcome.success().then_some(casks)
+}
+
+/// Whether an installed cask depends on one with any of these names.
+fn needed_now(brew: &Brew<'_>, names: &[String]) -> bool {
+    let installed = info(brew, "--installed").unwrap_or_default();
+    installed.iter().any(|cask| {
+        let needs = cask.get("depends_on").and_then(|on| on.get("cask"));
+        let needs = needs.and_then(Value::as_array).into_iter().flatten();
+        needs.filter_map(Value::as_str).any(|need| {
+            let token = need.rsplit('/').next().unwrap_or(need);
+            names.iter().any(|name| name == token)
         })
+    })
+}
+
+/// Every name of the cask, or `None` when `brew` would act on another one too or
+/// could not say.
+fn stands_alone(brew: &Brew<'_>, record: &CaskRecord) -> Option<Vec<String>> {
+    let casks = info(brew, &record.token)?;
+    let [cask] = casks.as_slice() else {
+        return None;
     };
-    same && !old.into_iter().flatten().any(installed)
+    if cask.get("token")?.as_str()? != record.token {
+        return None;
+    }
+    let mut names = Vec::new();
+    for old in cask
+        .get("old_tokens")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        names.push(old.as_str()?.to_string());
+    }
+    let caskroom = record.prefix()?.join("Caskroom");
+    // A migrated old token is a link to the new one's folder.
+    let installed =
+        |old: &String| fs::symlink_metadata(caskroom.join(old)).is_ok_and(|found| found.is_dir());
+    if names.iter().any(installed) {
+        return None;
+    }
+    names.push(record.token.clone());
+    Some(names)
 }
 
 /// Runs `brew uninstall --cask --force <token>` for an app already in the
@@ -496,9 +524,9 @@ pub fn forget_cask(
     home: Option<&Path>,
 ) -> Result<(), ForgetError> {
     let failed = |failure| Err(ForgetError::Failed(failure));
-    let prefix = record.prefix().ok_or(ForgetError::RecordChanged)?;
+    let prefix = record.prefix().ok_or(ForgetError::Unsure)?;
     if record.refusal.is_some() || !valid_token(&record.token) {
-        return Err(ForgetError::RecordChanged);
+        return Err(ForgetError::Unsure);
     }
     if !is_gone(app) {
         return Err(ForgetError::AppPresent);
@@ -510,9 +538,13 @@ pub fn forget_cask(
     // By token, not by link: a run that stopped halfway may have taken the link.
     let now = Caskrooms::read(&[prefix], home);
     let cask = now.casks.iter().find(|cask| cask.token == record.token);
-    let same = cask.is_some_and(|cask| now.removal_of(cask).as_deref() == Ok(app));
-    if !same || !stands_alone(brew, record) {
-        return Err(ForgetError::RecordChanged);
+    match cask.map(|cask| now.removal_of(cask)) {
+        Some(Ok(target)) if target == app => {}
+        Some(Ok(_)) => return Err(ForgetError::RecordChanged),
+        _ => return Err(ForgetError::Unsure),
+    }
+    if stands_alone(brew, record).is_none() {
+        return Err(ForgetError::Unsure);
     }
     if !is_gone(app) {
         return Err(ForgetError::AppPresent);

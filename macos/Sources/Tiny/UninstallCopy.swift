@@ -66,7 +66,16 @@ enum UninstallCopy {
         case .removed: nil
         case .stillListed: ("Homebrew still lists \(app)", emptied ? "The app itself is gone." : "The app is in the Trash.")
         case .appPresent: ("Homebrew still lists \(app)", "An app is in its place again, so TinySift did not run Homebrew.")
-        case .recordChanged: ("Homebrew still lists \(app)", "Its record of the app changed, so TinySift did not run Homebrew.")
+        case .recordChanged: ("Homebrew still lists \(app)", "It would delete another copy of the app now, so TinySift did not run it.")
+        case .unsure: ("Homebrew still lists \(app)", "TinySift can’t tell what Homebrew would remove now, so it did not run it.")
+        }
+    }
+
+    /// The Terminal command goes with the outcomes after which it cannot delete an app the person still has.
+    static func homebrewOffersCommand(_ outcome: FfiHomebrewOutcome) -> Bool {
+        switch outcome {
+        case .stillListed, .unsure: true
+        case .removed, .appPresent, .recordChanged: false
         }
     }
 

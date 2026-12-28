@@ -347,6 +347,11 @@ import TinyEngine
         sheet.ask(BoardUninstallAsk(path: discord, name: "Discord"))
         try check(sheet.canAnswer && sheet.answer(running: []) == nil && sheet.line == expected, "an ask from another sheet gets the same line")
         try check(!sheet.returnsOnBack, "and there is no review to come back from")
+        app.homebrew?.refusal = .neededByAnother
+        await rig.uninstall.useApps([app])
+        await sheet.uninstall.list()?.value
+        sheet.uninstallPressed(try row(rig, "Discord"))
+        try check(sheet.line?.action == nil && sheet.line?.title == "Another Homebrew app needs Discord.", "a command Homebrew refuses is not offered")
     }
 
     private static func aHomebrewAppsResultSaysWhereItStands() async throws {

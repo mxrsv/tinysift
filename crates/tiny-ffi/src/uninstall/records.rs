@@ -156,8 +156,8 @@ pub enum FfiHomebrewRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiHomebrewRemoval {
     pub token: String,
-    /// What clears the record in Terminal, for `StillListed` alone: after any
-    /// other outcome it could delete an app.
+    /// What clears the record in Terminal, for `StillListed` and `Unsure`: after
+    /// `AppPresent` or `RecordChanged` it would delete an app.
     pub command: String,
     pub outcome: FfiHomebrewOutcome,
 }
@@ -171,9 +171,10 @@ pub enum FfiHomebrewOutcome {
     },
     /// An app is at the path again, so Homebrew was not run: it would delete it.
     AppPresent,
-    /// Homebrew's record is no longer the reviewed one, so Homebrew was not run:
-    /// it could delete something else.
+    /// Homebrew would delete another app now, so it was not run.
     RecordChanged,
+    /// It is not certain what Homebrew would remove now, so it was not run.
+    Unsure,
 }
 
 /// A run refused after the preview was spent (the app is running or its
@@ -295,6 +296,7 @@ pub(super) fn homebrew_removal(
             Ok(()) => FfiHomebrewOutcome::Removed,
             Err(ForgetError::AppPresent) => FfiHomebrewOutcome::AppPresent,
             Err(ForgetError::RecordChanged) => FfiHomebrewOutcome::RecordChanged,
+            Err(ForgetError::Unsure) => FfiHomebrewOutcome::Unsure,
             Err(ForgetError::Failed(failure)) => FfiHomebrewOutcome::StillListed {
                 detail: failure
                     .detail()

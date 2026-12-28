@@ -505,8 +505,7 @@ struct BoardUninstallReport: View {
                 if let homebrew = sheet.uninstall.homebrew, let left = UninstallCopy.homebrewLeft(homebrew.outcome, app: payoff.appName,
                                                                                                   emptied: sheet.uninstall.payoffTrash == .emptied) {
                     BoardApplicationsBanner(text: "\(left.title). \(left.text)" + UninstallCopy.homebrewSaid(homebrew.outcome)) {
-                        // After any other outcome the command could delete an app.
-                        if case .stillListed = homebrew.outcome { copyCommand(homebrew.command) }
+                        if UninstallCopy.homebrewOffersCommand(homebrew.outcome) { copyCommand(homebrew.command) }
                     }
                 }
                 BoardRows(report.results, id: \.itemId) { result in BoardMoveResultRow(result: result) }

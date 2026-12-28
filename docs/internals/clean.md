@@ -808,7 +808,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 - **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only tools inside that app,
   links in Homebrew's prefix and the `quit` directive, which asks the apps the cask names to quit. `pkgutil`, `delete`, `kext`,
   `launchctl`, a package or `sudo` is `NeedsPassword`; any other artifact, directive (`signal` can kill an app) or Ruby block, known or
-  not, is `MoreThanTheApp`; a cask another installed one depends on is `NeededByAnother`. `Unreadable` is everything that leaves in doubt
+  not, is `MoreThanTheApp`; a cask another installed one depends on (by its receipt, or when the preview asks `brew info --installed`, by
+  today's definition) is `NeededByAnother`. `Unreadable` is everything that leaves in doubt
   what `brew` would remove: no receipt, no saved JSON cask file (`brew` would then use today's definition) or one that disagrees with the
   receipt, two casks that claim the app, or a `brew.env` that turns our settings off (`HOMEBREW_NO_AUTOREMOVE`, which keeps `brew` from
   removing formulae too, `HOMEBREW_NO_SUDO`). Those move nothing: the app shows the `brew uninstall --cask` command to copy, or for
@@ -818,7 +819,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 - **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
   (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, every check above runs once more,
   `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. With something at the path
-  (`AppPresent`) or a record that changed (`RecordChanged`) `brew` does not run: it could delete an app.
+  (`AppPresent`) or a record that names another path now (`RecordChanged`) `brew` does not run: it would delete an app. Nor does it when a
+  check gives no answer (`Unsure`), as after a `brew` that stopped halfway and took the receipt with it; the report then has the command.
 - **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
   and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 
