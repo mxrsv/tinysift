@@ -11,6 +11,8 @@ struct LoadedIcon: @unchecked Sendable {
     var darkTile = false
     /// A picture of the file's content, not an icon standing for it.
     var preview = false
+    /// The file is only in iCloud: its icon stands in until it is downloaded, so the answer is not kept.
+    var standsIn = false
 }
 
 /// Loads row icons on demand and keeps them in an `NSCache` keyed by source and size. Nothing loads until a row asks,
@@ -52,9 +54,12 @@ final class ItemIconLoader {
         let loaded = await Task.detached(priority: .utility) { await Self.read(source, points: points, scale: scale) }.value
         guard let image = loaded?.image, !Task.isCancelled else { return nil }
         let key = source.cacheKey(points: points, scale: scale)
+        if loaded?.standsIn == true {
+            previews.remove(key)
+            return image
+        }
         cache.setObject(image, forKey: key as NSString)
         if loaded?.darkTile == true { darkTiles.insert(key) }
-        // A file can gain or lose its picture between two loads (its download from iCloud ended).
         if loaded?.preview == true { previews.insert(key) } else { previews.remove(key) }
         return image
     }
@@ -68,10 +73,13 @@ final class ItemIconLoader {
         case .file(let path): return finderIcon(path, points: points)
         case .thumbnail(let path):
             // Drawing a file whose content is only in iCloud would make macOS download it.
-            if !CleanReviewIcon.isDataless(path), let image = await thumbnail(path, points: points, scale: scale) { return image }
+            let dataless = CleanReviewIcon.isDataless(path)
+            if !dataless, let image = await thumbnail(path, points: points, scale: scale) { return image }
             // Quick Look has no preview for this file: its Finder icon, square, says what kind it is.
             let side = min(points.width, points.height)
-            return finderIcon(path, points: CGSize(width: side, height: side))
+            var icon = finderIcon(path, points: CGSize(width: side, height: side))
+            icon.standsIn = dataless
+            return icon
         }
     }
 

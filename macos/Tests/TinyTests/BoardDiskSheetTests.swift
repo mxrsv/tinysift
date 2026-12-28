@@ -208,6 +208,8 @@ import TinyEngine
         guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "folder rows expected") }
         try check(rows.map(\.name) == ["zeta", "alpha.zip", "Tool.app", "Private", "5 smaller items"],
                   "largest first with omitted last: \(rows.map(\.name))")
+        try check(rows[1].picture == .file("\(rootPath)/alpha.zip") && rows[0].picture == .mark(.folder) && rows[2].picture == .app("\(rootPath)/Tool.app"),
+                  "a file leads with itself, a folder with its tile, an app with its icon (D321): \(rows.map(\.picture))")
         try check(rows[0].opens == .folder("\(rootPath)/zeta") && rows[0].folderActions?.canCleanInside == true
                   && rows[0].folderActions?.canFindLargeFiles == true, "project folder opens and allows both actions")
         try check(rows[2].folderActions?.canCleanInside == false && rows[2].folderActions?.canFindLargeFiles == true,

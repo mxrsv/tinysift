@@ -443,10 +443,7 @@ struct BoardLargeFilesPicture: View {
         switch LookRecognitionSlot.picture(of: file.slotIcon) {
         case .frame(let source, _), .app(let source), .system(let source): FilePictureView(source: source)
         case .marked(let source, let owner):
-            FilePictureView(source: source).overlay(alignment: .bottomTrailing) {
-                ItemIcon(source: owner, size: CGSize(width: BoardLayout.sheetOwnerMark, height: BoardLayout.sheetOwnerMark))
-                    .offset(LookLargeFilesMetrics.markOffset)
-            }
+            FilePictureView(source: source, owner: owner)
         case .kit: ListIconView(icon: file.slotIcon)
         case .none: EmptyView()
         }
