@@ -32,7 +32,8 @@ struct DiskGrowthEntry: Codable, Equatable, Sendable {
         var id: String { path ?? "volume:\(name)" }
     }
 
-    /// Items under this are left to `DiskGrowth`'s smaller changes: thousands of preference files would fill the history.
+    /// Items under this are left to `DiskGrowth`'s smaller changes: thousands of preference files would fill the history. Core reports a
+    /// folder inside an item from the same size (`MIN_SPOT_BYTES`), so one that is missing holds up to this, not nothing.
     static let minimumBytes: UInt64 = 10_000_000
 
     let at: Date

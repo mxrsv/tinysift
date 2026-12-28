@@ -12,13 +12,14 @@ import TinyEngine
         try rowsAddUpToTheChange()
         try aFolderIsTakenOutOfTheItemThatHoldsIt()
         try oppositeChangesInOneItemBothShow()
+        try foldersCrossingTheListedSizeInventNothing()
         try placesOfOneThingAreOneRow()
         try anAppsPlacesAreItsData()
         try whatGrewNamesTheToolThatCleansIt()
         try await aFinishedMeasurementIsKeptOnlyWhileOn()
         try aMeasurementIsDueOnceADay()
         try await theScheduleMeasuresOnceAndStepsAside()
-        print("PASS: 13 disk growth checks (one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
+        print("PASS: 14 disk growth checks (one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_798_000_000)
@@ -135,11 +136,20 @@ import TinyEngine
                   "an item that did not change can still hold two that did")
     }
 
+    private static func foldersCrossingTheListedSizeInventNothing() throws {
+        let names = (0..<60).map { "app\($0)" }
+        let growth = try growth(entry(0, [place("~/Library/Caches", 1_000)]), entry(1, [place("~/Library/Caches", 1_060, inside: names.map { ($0, 10.5) })]))
+        try check(growth.grew.isEmpty && growth.shrank.isEmpty && growth.smaller == 60_000_000, "sixty folders that each grew a little are no large change")
+        let gone = try Self.growth(entry(0, [place("~/Library/Caches", 3_000, inside: names.map { ($0, 45) })]), entry(1, [place("~/Library/Caches", 300)]))
+        try check(gone.shrank.isEmpty && gone.smaller == -2_700_000_000, "sixty deleted ones leave nothing behind in the folder's own row")
+    }
+
     private static func placesOfOneThingAreOneRow() throws {
         let growth = try growth(entry(0, [place("~/.npm", 100), place("~/.cargo", 1_000, inside: [("registry", 800)]), place("System volume", 10_000, .volume)]),
                                 entry(1, [place("~/.npm", 250), place("~/.cargo", 1_150, inside: [("registry", 950)]), place("System volume", 10_300, .volume),
-                                          place("Preboot", 100, .volume)]))
-        try check(changes(growth.grew) == ["Downloaded packages": 300, "macOS": 400], "two small package folders are one row, as macOS's volumes are")
+                                          place("Preboot", 100, .volume), place("Work", 500, .volume)]))
+        try check(changes(growth.grew) == ["Downloaded packages": 300, "macOS": 400, "Work": 500],
+                  "two small package folders are one row, as macOS's volumes are, and a volume of the person's own keeps its name")
         try check(growth.grew.first { $0.name == "Downloaded packages" }?.path == nil, "with no one place to show in Finder")
     }
 
@@ -158,10 +168,10 @@ import TinyEngine
         let bundle = DiskGrowthEntry.Place(name: "Cursor", path: app, kind: .app, bytes: megabytes(400), inside: [])
         let growth = try growth(entry(0), entry(1, [
             place("~/Library/Developer", 900, inside: [("Xcode", 900), ("Xcode/DerivedData", 900)]), place("~/Downloads", 800),
-            place("~/Developer", 700, inside: [("tinysift", 700)]), bundle, place("~/.Trash", 300), place("/private/var", 250, inside: [("folders", 250)]),
+            place("~/Developer", 700, inside: [("tinysift", 700)]), place("~/Documents", 600, inside: [("Taxes", 600)]), bundle, place("~/.Trash", 300), place("/private/var", 250, inside: [("folders", 250)]),
         ]))
         let tools = Dictionary(uniqueKeysWithValues: growth.grew.map { ($0.name, $0.tool) })
-        try check(tools == ["Xcode build files": .smartClean(category: "xcode-derived"), "Downloads": .largeFiles, "tinysift": .projects,
+        try check(tools == ["Xcode build files": .smartClean(category: "xcode-derived"), "Downloads": .largeFiles, "tinysift": .projects, "Taxes": .largeFiles,
                             "Cursor": .applications(app), "Trash": nil, "Temporary files": nil], "each row's tool, and none where there is nothing to clean")
         for row in growth.grew {
             if case .smartClean(let category)? = row.tool { try check(CleanCatalog.card(containing: category) != nil, "\(category) is on a card") }
@@ -218,12 +228,15 @@ import TinyEngine
         }
         let app = AppState(storageEngine: engine, markerDirectory: markers, cleanDefaults: defaults)
         app.visible = true
+        var isFront = false
+        app.isFront = { isFront }
+        let power = ScheduledScanTests.FakePower()
         var hasAccess = false
         app.breakdown.accessObserved = { hasAccess }
         app.breakdown.showsDisk = false
         let clock = TestClock(Date())
         var isOn = false
-        let schedule = DiskMeasureSchedule(state: app, power: ScheduledScanTests.FakePower(), defaults: defaults, isOn: { isOn }, now: { clock.date })
+        let schedule = DiskMeasureSchedule(state: app, power: power, defaults: defaults, isOn: { isOn }, now: { clock.date })
         hasAccess = true
         try check(schedule.check() == nil, "off, nothing starts")
         isOn = true
@@ -235,23 +248,56 @@ import TinyEngine
         let stopped = schedule.check()
         try check(stopped != nil && app.breakdown.isMeasuring && !app.breakdown.showsDisk, "due: it measures, and moves nothing on screen")
         try await DiskBreakdownTests.waitUntil { await engine.holding }
-        app.boardSheet = .disk
-        for _ in 0..<20 { await Task.yield() }
-        try check(app.breakdown.isMeasuring, "the Disk sheet shows it")
-        app.boardSheet = .largeFiles
+        isFront = true
         try await DiskBreakdownTests.waitUntil { !app.breakdown.isMeasuring }
         await engine.release()
         await stopped?.value
-        try check(app.breakdown.result == nil && !schedule.isRunning, "another sheet stops it: a clean there would have waited")
-        try check(schedule.check() == nil && schedule.verdict() == .busy, "and it waits while the sheet is open")
-        app.boardSheet = nil
-        try await DiskBreakdownTests.waitUntil { !app.breakdown.holdsSlot }
+        try check(app.breakdown.result == nil && !schedule.isRunning, "the person coming to the app stops it: a clean there would have waited")
+        clock.date += DiskMeasureSchedule.retryAfter - 60
+        try check(schedule.verdict() == .notDue, "the next try is not at the next check")
+        clock.date += 120
+        try check(schedule.check() == nil && schedule.verdict() == .busy, "nor while the person is there")
+        isFront = false
+        app.popoverOpen = true
+        try check(schedule.verdict() == .busy, "or has the popover open")
+        app.popoverOpen = false
+
+        await engine.hold()
+        let unplugged = schedule.check()
+        try check(unplugged != nil, "then it tries again, the window still open behind another app")
+        try await DiskBreakdownTests.waitUntil { await engine.holding }
+        power.isOnMains = false
+        try await DiskBreakdownTests.waitUntil { !app.breakdown.isMeasuring }
+        await engine.release()
+        await unplugged?.value
+        power.isOnMains = true
+        clock.date += DiskMeasureSchedule.retryAfter + 60
+        try check(app.breakdown.result == nil, "unplugging stops it")
+
+        await engine.fail(.Io(detail: "Input/output error"))
+        await schedule.check()?.value
+        try check(app.breakdown.phase == .idle && app.breakdown.toast == nil, "one nobody asked for fails without a word")
+        try check(schedule.verdict() == .notDue, "and waits for the next day")
+        await engine.fail(nil)
+        clock.date += DiskMeasureRule.interval + 60
 
         await schedule.check()?.value
-        try check(app.breakdown.result != nil, "a stopped one is tried again")
+        try check(app.breakdown.result != nil, "which measures")
         try check(schedule.check() == nil && schedule.verdict() == .notDue, "and a finished one waits for the next day")
-        clock.date = Date().addingTimeInterval(21 * 3_600)
+        clock.date += 21 * 3_600
         try check(schedule.verdict() == .start, "which then comes")
+
+        await engine.hold()
+        let late = schedule.check()
+        try await DiskBreakdownTests.waitUntil { await engine.holding }
+        isFront = true
+        try await DiskBreakdownTests.waitUntil { !app.breakdown.isMeasuring }
+        let own = app.breakdown.measure()
+        try await Task.sleep(for: .milliseconds(600))
+        try check(own != nil && app.breakdown.isMeasuring, "a measurement the person asks for before the stopped one has unwound goes on")
+        await engine.release()
+        await late?.value
+        await own?.value
     }
 
     @MainActor private final class TestClock {

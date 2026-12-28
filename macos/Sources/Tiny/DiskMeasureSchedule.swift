@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 // The disk measurement TinySift starts by itself, so there is something to compare with (spec 2026-12-13-widget-board, D314). It is
 // the read-only measurement of the Disk sheet's own button.
@@ -29,6 +28,10 @@ enum DiskMeasureRule {
 @MainActor final class DiskMeasureSchedule {
     /// Kept across launches, so a measurement that failed or was stopped is not started again at every launch.
     static let lastAttemptKey = "diskMeasure.lastAttemptAt"
+    /// How long one that stepped aside waits.
+    static let retryAfter: TimeInterval = 3_600
+    /// How soon a running one notices the person: before they have found the button it would hold.
+    private static let lookEvery: Duration = .milliseconds(250)
 
     private let state: AppState
     private let power: any PowerSource
@@ -57,42 +60,43 @@ enum DiskMeasureRule {
     func verdict() -> DiskMeasureRule.Verdict {
         DiskMeasureRule.verdict(lastFinished: state.breakdown.result?.at, lastAttempt: lastAttempt, now: now(),
                                 hasAccess: state.breakdown.accessObserved(), onMains: power.isOnMains,
-                                quiet: state.isQuietForScheduledScan && !state.breakdown.blocked)
+                                quiet: state.isQuietForDiskMeasure && !state.breakdown.blocked)
     }
 
     /// Starts a measurement when one is due. The returned task ends with it.
     @discardableResult
     func check() -> Task<Void, Never>? {
         guard isOn(), !isRunning, !state.breakdown.isMeasuring, verdict() == .start,
-              let measurement = state.breakdown.measure(showingDisk: false) else { return nil }
+              let measurement = state.breakdown.measure(asked: false) else { return nil }
         lastAttempt = now()
         isRunning = true
-        stepAsideForPerson()
+        let watch = Task { [weak self] in
+            // Over with its one cancel: the next measurement may be the person's own.
+            while !Task.isCancelled, let self, !self.stepAside() {
+                try? await Task.sleep(for: Self.lookEvery)
+            }
+        }
         return Task { [weak self] in
             await measurement.value
+            watch.cancel()
             self?.isRunning = false
         }
     }
 
-    /// A measurement holds up every clean, so one nobody asked for stops when the person opens a sheet, and is tried again at a later
-    /// check. The Disk sheet shows it instead, with its own Stop.
-    private func stepAsideForPerson() {
-        guard isRunning, state.breakdown.isMeasuring else { return }
-        if state.holdsUpPerson {
-            lastAttempt = nil
-            state.breakdown.cancel()
-            return
-        }
-        withObservationTracking {
-            _ = state.holdsUpPerson
-            _ = state.breakdown.phase
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.stepAsideForPerson() }
-        }
+    /// A measurement holds up every clean and locks part of the Disk sheet, so one nobody asked for stops when the person comes to the
+    /// app, and when the Mac leaves mains power or the switch goes off. It is tried again `retryAfter` later, not at the next check: each
+    /// try starts the walk from the beginning.
+    private func stepAside() -> Bool {
+        guard state.breakdown.isMeasuring, state.personIsHere || !power.isOnMains || !isOn() else { return false }
+        lastAttempt = now().addingTimeInterval(Self.retryAfter - DiskMeasureRule.interval)
+        state.breakdown.cancel()
+        return true
     }
 
     /// Looks shortly after launch, then as often as the scheduled scan does. The switch is read at each look, so the Develop menu works at once.
+    /// A distribution build cannot turn the switch on, so it keeps no timer.
     func start() {
+        guard DevFlags.built else { return }
         timer?.cancel()
         timer = Task { [weak self] in
             try? await Task.sleep(for: ScheduledScan.firstCheck, tolerance: .seconds(5))
@@ -105,9 +109,12 @@ enum DiskMeasureRule {
 }
 
 extension AppState {
-    /// A sheet other than Disk's is open on a visible window: what it does next may be a clean, which a measurement would hold up.
-    fileprivate var holdsUpPerson: Bool {
-        guard windowReads, let boardSheet else { return false }
-        return boardSheet.kind != .disk
+    /// The person is in the app: its window is in front, or the menu bar popover is open.
+    var personIsHere: Bool { popoverReads || windowReads && isFront() }
+
+    /// Nothing runs that a measurement would disturb, or that would disturb it, and nobody is waiting to use the app. A selection held in
+    /// Smart Clean does not count, as it does for a scheduled scan: a measurement changes no list.
+    fileprivate var isQuietForDiskMeasure: Bool {
+        runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning && !asleep && !personIsHere
     }
 }

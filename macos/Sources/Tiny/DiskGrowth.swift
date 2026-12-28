@@ -87,6 +87,10 @@ struct DiskGrowth: Equatable {
         let after = Dictionary((new?.inside ?? []).map { ($0.name, $0.bytes) }, uniquingKeysWith: { first, _ in first })
         let names = Set(before.keys).union(after.keys)
 
+        /// The size of a folder one list leaves out, from its size in the other. Core lists folders from `minimumBytes`, so one near it was
+        /// about as large before: a crowd of them crossing it is no change. A larger one is taken as new, or gone.
+        func unlisted(_ other: UInt64) -> UInt64 { other < 2 * DiskGrowthEntry.minimumBytes ? min(other, DiskGrowthEntry.minimumBytes) : 0 }
+
         func split(_ folder: String?, before oldBytes: UInt64, after newBytes: UInt64) -> [(folder: String?, change: Int64, now: UInt64)] {
             var change = difference(newBytes, oldBytes)
             var now = newBytes
@@ -94,7 +98,8 @@ struct DiskGrowth: Equatable {
             let level = folder.map { $0.split(separator: "/").count } ?? 0
             for name in names where name.split(separator: "/").count == level + 1 && (folder.map { name.hasPrefix($0 + "/") } ?? true)
                 && DiskGrowthNames.isOwnRow(name, of: place) {
-                let was = before[name] ?? 0, holds = after[name] ?? 0
+                let was = before[name] ?? unlisted(after[name] ?? 0)
+                let holds = after[name] ?? unlisted(was)
                 parts += split(name, before: was, after: holds)
                 change -= difference(holds, was)
                 now -= min(now, holds)
@@ -118,6 +123,13 @@ enum DiskGrowthNames {
     private static let nested: Set<String> = ["Xcode", "Google", "JetBrains", "Microsoft"]
     /// Folders of the person's own files: one row each, whatever they hold.
     private static let ownFiles: Set<String> = ["Downloads", "Desktop", "Movies", "Music", "Pictures", "Public"]
+    /// The home folders named for projects among those core's Projects scan searches (`project_roots.rs`). It also searches others that hold
+    /// a project, which a name cannot tell from files.
+    private static let projectRoots: Set<String> = ["Projects", "Code", "Developer", "Workspace"]
+    /// Core's names of the space no mounted volume accounts for (`disk_breakdown.rs`).
+    private static let unmounted: Set<String> = ["Recovery and other volumes", "Other volumes"]
+    /// Core's names of the volumes macOS runs from (`volumes.rs`).
+    private static let systemVolumes: Set<String> = ["System volume", "Preboot", "Recovery", "Update", "Hardware", "xarts", "iSCPreboot"]
 
     /// Folders by what they are, wherever Smart Clean's categories take them (`CleanCatalog`).
     private static let known: [String: (name: String, detail: String, category: String)] = {
@@ -158,8 +170,12 @@ enum DiskGrowthNames {
         let path = place.path.map { base in folder.map { "\(base)/\($0)" } ?? base }
         switch place.kind {
         case .volume:
-            return place.name == BoardDiskSheet.Mark.swapVolume ? row("swap", "Swap", "Memory macOS keeps on the disk", path: nil)
-                : row("macOS", "macOS", "Managed by the system", path: nil)
+            if place.name == BoardDiskSheet.Mark.swapVolume { return row("swap", "Swap", "Memory macOS keeps on the disk", path: nil) }
+            // Core's sum of what is not mounted: Recovery, and any volume of the person's that is not mounted now.
+            if unmounted.contains(place.name) { return row("unmounted", "Other volumes", "On this disk, not mounted", path: nil) }
+            // Any other volume on the startup disk can be one the person made.
+            return systemVolumes.contains(place.name) ? row("macOS", "macOS", "Managed by the system", path: nil)
+                : row(place.id, place.name, "A volume on this disk", path: nil)
         case .app:
             return row("bundle:\(place.id)", place.name, "The app itself", place.path.map(DiskGrowth.Tool.applications), path: path)
         case .container:
@@ -193,7 +209,8 @@ enum DiskGrowthNames {
             let name = appData(last, apps: apps)?.name ?? last
             return row("data:\(name.lowercased())", name, "App data", path: path)
         default:
-            return row("path:\(place.id)/\(folder)", last, "In \(place.name)", isOwnFolder(place.name) ? .projects : nil, path: path)
+            return row("path:\(place.id)/\(folder)", last, "In \(place.name)", projectRoots.contains(String(place.name.dropFirst(2))) ? .projects : isOwnFolder(place.name) ? .largeFiles : nil,
+                       path: path)
         }
     }
 
