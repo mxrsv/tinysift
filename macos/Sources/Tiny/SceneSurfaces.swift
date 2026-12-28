@@ -84,8 +84,9 @@ enum SceneSurface: Equatable {
         (.view("BoardSessionPopoverView"), ["board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
-        (.view("BoardView"), ["board", "board-first-scan", "board-scanning", "board-cleaning", "board-running", "board-ready", "board-freed",
-                                "board-worst", "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
+        (.view("BoardView"), ["board", "board-apps", "board-apps-worst", "board-monitor", "board-monitor-worst",
+                                "board-first-scan", "board-scanning", "board-cleaning", "board-running", "board-ready", "board-freed", "board-worst",
+                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
@@ -97,7 +98,8 @@ enum SceneSurface: Equatable {
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
-                                         "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
+                                         "board-review-items-models", "board-review-build-output", "board-review-build-output-open",
+                                         "board-review-build-output-clean", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",

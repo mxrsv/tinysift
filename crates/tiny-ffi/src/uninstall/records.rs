@@ -1,5 +1,6 @@
 //! Records and enums the uninstall API exposes to Swift.
 
+use tiny_core::cask::{CaskRecord, ForgetError, RemovalRefusal};
 use tiny_core::uninstall::{ItemKind, LeftoverClass, Ownership, StopReason, UninstallRefusal};
 
 use crate::clean::{FfiItemOutcome, FfiProtectionGuard};
@@ -15,9 +16,13 @@ pub struct FfiInstalledApp {
     pub path: String,
     pub size_bytes: u64,
     pub last_used_days: Option<u64>,
-    /// Why the app cannot be uninstalled (a system app, a Homebrew cask);
-    /// English diagnostic text. `None` when it can be previewed.
+    /// Why the app cannot be uninstalled (part of macOS, or a name Homebrew
+    /// has a cask for); English diagnostic text. `None` when it can be
+    /// previewed. A preview asked with `homebrew` ignores the cask reason.
     pub blocked_reason: Option<String>,
+    /// The app's Homebrew record; `None` for any other app.
+    #[uniffi(default = None)]
+    pub homebrew: Option<FfiHomebrewCask>,
 }
 
 /// Finder's "Kind" for an app: the architectures its executable runs on.
@@ -118,6 +123,56 @@ pub struct FfiUninstallPreview {
     pub expires_in_seconds: u64,
     /// Unix seconds.
     pub expires_at: i64,
+    /// The app's Homebrew record; `None` for any other app, and when the
+    /// preview was not asked to look.
+    #[uniffi(default = None)]
+    pub homebrew: Option<FfiHomebrewCask>,
+}
+
+/// The cask an app belongs to. Without a `refusal`, execution moves the app to
+/// the Trash and then has Homebrew clear its record; with one, execution
+/// refuses the preview and only `command` removes the app.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiHomebrewCask {
+    pub token: String,
+    /// What the person runs in Terminal instead. For display and copying.
+    pub command: String,
+    pub refusal: Option<FfiHomebrewRefusal>,
+}
+
+/// Why TinySift leaves a cask to Terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiHomebrewRefusal {
+    NeedsPassword,
+    /// Homebrew would also delete other files, or run the cask's own script.
+    MoreThanTheApp,
+    /// Another Homebrew app depends on it, so Homebrew refuses too.
+    NeededByAnother,
+    /// It is not certain what Homebrew would remove.
+    Unreadable,
+}
+
+/// What became of Homebrew's record once the app was in the Trash. No Terminal command goes with it: run later,
+/// with none of the checks, `brew uninstall --force` can delete another copy of the app.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiHomebrewRemoval {
+    pub token: String,
+    pub outcome: FfiHomebrewOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiHomebrewOutcome {
+    Removed,
+    /// Homebrew still lists the app; `uninstall_retry_homebrew` tries again.
+    StillListed {
+        detail: String,
+    },
+    /// An app is at the path again, so Homebrew was not run: it would delete it.
+    AppPresent,
+    /// Homebrew would delete another app now, so it was not run.
+    RecordChanged,
+    /// It is not certain what Homebrew would remove now, so it was not run.
+    Unsure,
 }
 
 /// A run refused after the preview was spent (the app is running or its
@@ -208,6 +263,44 @@ pub struct FfiUninstallReport {
     pub skipped_count: u64,
     pub not_attempted_count: u64,
     pub stopped: Option<FfiUninstallStop>,
+    /// Set when the app went to the Trash and Homebrew had a record of it.
+    #[uniffi(default = None)]
+    pub homebrew: Option<FfiHomebrewRemoval>,
+}
+
+impl From<&CaskRecord> for FfiHomebrewCask {
+    fn from(record: &CaskRecord) -> Self {
+        Self {
+            token: record.token.clone(),
+            command: record.command(),
+            refusal: record.refusal.map(|refusal| match refusal {
+                RemovalRefusal::NeedsPassword => FfiHomebrewRefusal::NeedsPassword,
+                RemovalRefusal::MoreThanTheApp => FfiHomebrewRefusal::MoreThanTheApp,
+                RemovalRefusal::NeededByAnother => FfiHomebrewRefusal::NeededByAnother,
+                RemovalRefusal::Unreadable => FfiHomebrewRefusal::Unreadable,
+            }),
+        }
+    }
+}
+
+pub(super) fn homebrew_removal(
+    record: &CaskRecord,
+    result: Result<(), ForgetError>,
+) -> FfiHomebrewRemoval {
+    FfiHomebrewRemoval {
+        token: record.token.clone(),
+        outcome: match result {
+            Ok(()) => FfiHomebrewOutcome::Removed,
+            Err(ForgetError::AppPresent) => FfiHomebrewOutcome::AppPresent,
+            Err(ForgetError::RecordChanged) => FfiHomebrewOutcome::RecordChanged,
+            Err(ForgetError::Unsure) => FfiHomebrewOutcome::Unsure,
+            Err(ForgetError::Failed(failure)) => FfiHomebrewOutcome::StillListed {
+                detail: failure
+                    .detail()
+                    .map_or_else(|| failure.problem(), String::from),
+            },
+        },
+    }
 }
 
 impl From<ItemKind> for FfiUninstallItemKind {

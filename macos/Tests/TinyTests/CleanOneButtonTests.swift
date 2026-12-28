@@ -72,9 +72,9 @@ import TinyEngine
             T.category(
                 "python-caches", risk: .review,
                 candidates: [
-                    T.candidate("pycache", risk: .review, path: "/p/a/__pycache__"),
+                    T.candidate("pycache", path: "/p/a/__pycache__"),
                     T.candidate(
-                        "venv-git", risk: .review, path: "/p/a/.venv",
+                        "venv-git", path: "/p/a/.venv",
                         evidence: [manifest, .lastCommit(at: 1_780_000_000), .workTreeClean, .venvMarker]),
                     T.candidate("venv-no-git", risk: .review, path: "/p/b/.venv", evidence: [manifest, .venvMarker, .notGitRepo]),
                 ], comesBack: .rebuild(command: "python -m venv, then pip install"))
@@ -85,8 +85,10 @@ import TinyEngine
         let found = FfiDiscovery(discoveryId: "d", categories: categories)
         let smart = CleanState.scopedStart(found, mode: .permanent, carried: [:], scanned: ["python-caches"])
         try check(smart == ["pycache", "venv-git"], "Smart Clean's first scan does too: \(smart)")
-        let card = CleanHeadroomBasis(categories: categories, held: [], gone: [], mode: .permanent).ownClean(in: ["python-caches"])
-        try check(card.candidateIDs == ["pycache", "venv-git"], "Project Output's own Clean leaves it out too: \(card.candidateIDs)")
+        let basis = CleanHeadroomBasis(categories: categories, held: [], gone: [], mode: .permanent)
+        let own = basis.ownClean(in: ["python-caches"]).candidateIDs, click = basis.cardClick(in: ["python-caches"])
+        try check(click == ["pycache", "venv-git"], "a click on Project Output leaves it out too: \(click.sorted())")
+        try check(own == ["pycache", "venv-git", "venv-no-git"], "though its figure counts it: \(own.sorted())")
     }
 
     /// A folder core would leave out is not ticked: it covers an unticked Review item (or a private-looking one).

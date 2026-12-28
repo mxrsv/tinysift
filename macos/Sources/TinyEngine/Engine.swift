@@ -602,10 +602,10 @@ public actor Engine {
     }
 
     /// Builds the one-use uninstall preview for a listed app ID. Read-only; it never moves anything. `byName` also looks for the
-    /// folders the app keeps under its own name.
-    public nonisolated func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
+    /// folders the app keeps under its own name; `homebrew` lets an app Homebrew installed be reviewed.
+    public nonisolated func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName) }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallPreview(appId: appId, byName: byName, homebrew: homebrew) }
     }
 
     /// Moves what the chosen apps of a listing left to the Trash. Core scans again first and spends the listing.
@@ -624,6 +624,13 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) {
             try session.uninstallExecute(previewId: previewId, selectedItemIds: itemIds, token: token, progress: progress)
         }
+    }
+
+    /// Runs Homebrew again for the app the last uninstall moved to the Trash and Homebrew still lists. Takes the gate; the app itself is
+    /// not touched.
+    public nonisolated func uninstallRetryHomebrew() async throws -> FfiHomebrewRemoval {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.uninstallRetryHomebrew() }
     }
 
     /// Whether Homebrew is on this Mac, and which `brew.env` settings override how TinySift runs it. Ungated.

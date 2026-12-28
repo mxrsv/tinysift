@@ -233,7 +233,8 @@ visited in the last 90 days stay, so you stay signed in there. It runs only whil
 TinySift never quits it without asking. The change is on this Mac only: a browser's sync account keeps its own copy.
 Safari history is never edited. Before anything changes, a backup of the browser's files goes to the Trash;
 Undo puts them back until the profile is scanned again, as long as the browser has not changed them since, and
-the backup stays in the Trash after that. The
+the backup stays in the Trash after that. Under Chrome's profiles the page also shows how much Chrome's on-device AI model takes, with a
+button to the Chrome setting that removes it. TinySift never removes it: Chrome would download it again. The
 [internals](../internals/clean.md#browsers) list what Privacy leaves in place. `sift clean` has no Privacy step.
 
 ## Scanning in the desktop app
