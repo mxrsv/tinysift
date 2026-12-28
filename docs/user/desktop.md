@@ -128,7 +128,8 @@ smaller window sizes.
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
   many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
-  project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
+  project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. A pnpm store is always pruned by pnpm, for good:
+  other folders link into it, so it cannot be moved. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
   nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** starts Smart Clean's
   confirmation with its **Also delete … for good** box ticked. That box deletes this Clean's files among old downloads, screenshots and Mail

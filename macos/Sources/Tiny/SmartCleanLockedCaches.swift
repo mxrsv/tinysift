@@ -5,26 +5,16 @@ import TinyEngine
 // and the line of one that nothing can clean safely now. Logic only; `SmartCleanLockedLineView` draws the line.
 //
 // Public API
-//   ToolLeftoversSwitch         on in development and canary builds only
 //   ToolLeftovers               an item's name and where it comes from, in place of its folder's name
 //   SmartCleanLockedCaches      what a scan measured and does not offer, per group, with why
-
-/// Whether a scan looks for every pnpm store and offers headless Chrome's leftovers on their own: on in development and canary builds, where
-/// the Develop menu turns it off and on; off in a release until the owner says it is on. Checks and scenes set `override`.
-enum ToolLeftoversSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.toolLeftovers) }
-}
 
 enum ToolLeftovers {
     static let headlessChrome = "Headless Chrome leftovers"
     static let headlessChromeOrigin = "From finished background runs"
     static let pnpmRemoves = "pnpm removes what no project uses"
 
-    /// `pnpm store v11` for a store's folder, `Headless Chrome leftovers` for Chrome's; nil for any other item, and while the switch is off.
+    /// `pnpm store v11` for a store's folder, `Headless Chrome leftovers` for Chrome's; nil for any other item.
     static func name(categoryID: String, path: String) -> String? {
-        guard ToolLeftoversSwitch.isOn else { return nil }
         switch categoryID {
         case "pnpm": return "pnpm store \((path as NSString).lastPathComponent)"
         case "user-caches" where isHeadlessChrome(path): return headlessChrome
