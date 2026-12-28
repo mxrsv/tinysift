@@ -275,6 +275,7 @@ struct BoardReview: Equatable {
             review.empty.removeAll { whole[$0.id] != nil }
             let said = Set(review.openApps.filter(\.line.isOffered).flatMap(\.line.held.processes))
             review.skipsUnsaid = whole.values.joined().contains { !said.contains($0.process) }
+            review.scanTicks = review.openApps.isEmpty || ticksAhead(clean)
         }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding
@@ -291,6 +292,13 @@ struct BoardReview: Equatable {
             review.unread = SmartCleanUnread.names(clean: clean, rowOrder: review.rows.map(\.id))
         }
         return review
+    }
+
+    /// Whether a scan would tick something of what is left now: the scan's own rule, less what a run took or a Kept rule holds.
+    @MainActor private static func ticksAhead(_ clean: CleanState) -> Bool {
+        let scope = CleanCatalog.startsSelected.intersection(clean.smartScanSet)
+        let left = clean.categories.filter { scope.contains($0.id) }.map { CleanState.withoutGone($0, gone: clean.goneIDs) }
+        return !CleanState.preselected(FfiDiscovery(discoveryId: "review", categories: left), held: clean.protection.heldIDs, mode: clean.deleteMode).isEmpty
     }
 
     @MainActor private static func sheet(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName, xcode: XcodePresence,
@@ -325,8 +333,6 @@ struct BoardReview: Equatable {
             let scope = BoardReviewClean.scope(removal: results.layout.selection, clean: clean, folder: folder)
             let blocked = results.band.canClean ? BoardReviewClean.held(scope, clean: clean, busy: busy) : nil
             var review = live(results, split: split, age: age)
-            let ahead = Set(SmartCleanHeldCaches.ticked(clean.categories).filter { !$0.candidates.isEmpty }.map(\.id))
-            review.scanTicks = results.layout.cards.contains { !$0.isInUse && !$0.isUnclaimed && !ahead.isDisjoint(with: $0.categoryIDs) }
             review.manual = SmartCleanManual.lines(clean: clean, xcode: xcode)
             review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)
