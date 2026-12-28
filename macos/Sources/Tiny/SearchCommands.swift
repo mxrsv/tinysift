@@ -117,7 +117,8 @@ struct SearchCommandSources: Equatable, Sendable {
         var lastUsed: String?
         /// Why it can never be uninstalled, in words.
         var blocked: String?
-        var running = false
+        /// Nil until the running apps are known.
+        var running: Bool?
         /// The newer version.
         var update: String?
     }
@@ -141,8 +142,10 @@ struct SearchCommandSources: Equatable, Sendable {
         let owner: String?
         let on: Bool
         let running: Bool
-        /// macOS switches it in System Settings alone, or it could not be read.
-        let locked: Bool
+        /// `At login`, `On a schedule`, as its own row says it.
+        let starts: String
+        /// Why TinySift cannot switch it, in its own row's words. Its state is then not known for sure either.
+        var locked: String?
     }
 
     /// A tool with a scan of its own.
@@ -163,7 +166,8 @@ struct SearchCommandSources: Equatable, Sendable {
     var toggles: [SearchToggle: Bool] = [:]
     var scansEverything = false
 
-    var updates: [App] { apps.filter { $0.update != nil } }
+    /// Every newer version the Applications sheet offers, each app with the version it goes to.
+    var updates: [SearchFact] = []
 }
 
 enum SearchCommands {
@@ -240,7 +244,7 @@ enum SearchCommands {
         case .quit, .forceQuit: places.filter { $0.group == .apps && $0.isApp && $0.canQuit }.map { quitItem($0, force: verb == .forceQuit) }
         // The largest first: a listing with no size yet stands last.
         case .uninstall: sources.apps.filter { $0.blocked == nil }.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }.map { uninstallItem($0, places: places) }
-        case .update: sources.updates.map(updateItem)
+        case .update: sources.apps.filter { $0.update != nil }.map(updateItem)
         case .open: []
         }
         guard !rest.isEmpty else { return Array(candidates.prefix(appsForVerb)) }
@@ -269,8 +273,8 @@ enum SearchCommands {
             id: "uninstall:\(app.path)", group: .actions, mark: .app(bundlePath: app.path), title: "Uninstall \(app.name)…", names: [app.name],
             detail: "The app and what it leaves behind", value: size, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
             opening: .run(.uninstall(path: app.path, name: app.name), "Review and Uninstall…"), revealPath: app.path)
-        item.about = SearchDetail(title: "Uninstall \(app.name)", status: app.running ? "Open now" : "Not running", facts: appFacts(app),
-                                  note: (app.running ? "\(app.name) is open. TinySift asks it to quit first. " : "") + "You see every file before anything moves to the Trash.")
+        item.about = SearchDetail(title: "Uninstall \(app.name)", status: openNow(app), facts: appFacts(app),
+                                  note: (app.running == true ? "\(app.name) is open. TinySift asks it to quit first. " : "") + "You see every file before anything moves to the Trash.")
         // An app that runs is quit from its own row, by what it is now.
         if let running = places.first(where: { $0.group == .apps && $0.revealPath == app.path }), running.canQuit {
             item.subject = running.subject
@@ -279,12 +283,15 @@ enum SearchCommands {
         return item
     }
 
+    /// Nil while the running apps are not known.
+    private static func openNow(_ app: SearchCommandSources.App) -> String? { app.running.map { $0 ? "Open now" : "Not running" } }
+
     private static func updateItem(_ app: SearchCommandSources.App) -> SearchItem {
         var item = SearchItem(
             id: "update:\(app.path)", group: .actions, mark: .app(bundlePath: app.path), title: "Update \(app.name)…", names: [app.name],
-            detail: app.running ? "Open now" : "Not running", value: app.update, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
+            detail: openNow(app), value: app.update, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
             opening: .run(.updateApp(path: app.path), "Review Update…"), revealPath: app.path)
-        item.about = SearchDetail(title: "Update \(app.name)", status: app.running ? "Open now" : "Not running", facts: appFacts(app))
+        item.about = SearchDetail(title: "Update \(app.name)", status: openNow(app), facts: appFacts(app))
         return item
     }
 
@@ -366,9 +373,9 @@ enum SearchCommands {
         let updates = sources.updates
         guard let first = updates.first else { return nil }
         let line = switch updates.count {
-        case 1: first.name
-        case 2: "\(first.name) and \(updates[1].name)"
-        default: "\(first.name), \(updates[1].name) and \(updates.count - 2) more"
+        case 1: first.label
+        case 2: "\(first.label) and \(updates[1].label)"
+        default: "\(first.label), \(updates[1].label) and \(updates.count - 2) more"
         }
         var item = SearchItem(id: "command:update-apps", group: .actions, mark: .command(.symbol("arrow.down.circle")), title: "Update apps…", names: ["Update apps"],
                               words: ["updates", "upgrade", "outdated", "homebrew"], detail: line, value: ResourceFormat.count(updates.count), landing: .page(.apps),
@@ -376,7 +383,7 @@ enum SearchCommands {
                               extra: [.openPage(AppState.Screen.apps.title)])
         let left = updates.count - groupsShown
         item.about = SearchDetail(title: "App updates", status: updates.count == 1 ? "1 app" : "\(updates.count) apps",
-                                  facts: updates.prefix(groupsShown).map { SearchFact(label: $0.name, value: $0.update ?? "") }
+                                  facts: updates.prefix(groupsShown)
                                       + (left > 0 ? [SearchFact(label: "\(left) more", value: "")] : []),
                                   note: "You pick which apps to update first.")
         return item
@@ -432,7 +439,8 @@ enum SearchCommands {
                 item.isOn = on
                 item.opening = .run(.turn(toggle), on ? "Turn Off" : "Turn On")
                 item.extra = [.openSettings]
-                item.about = SearchDetail(title: found.title, status: found.detail, facts: [SearchFact(label: "Now", value: on ? "On" : "Off")])
+                item.about = SearchDetail(title: found.title, status: found.detail, facts: [SearchFact(label: "Now", value: on ? "On" : "Off")],
+                                          note: toggle == .sharesUsage ? UsageSharingCopy.settingNote : nil)
             default: break
             }
             return item
@@ -463,7 +471,7 @@ enum SearchCommands {
 
     /// The other processes of the app a query names best, by CPU: a browser's helpers, which its row counts together.
     @MainActor private static func processItems(_ search: SearchSources, query: String) -> [SearchItem] {
-        let best = search.groups.filter { $0.isApplication && $0.members.count > 1 }
+        let best = ResourceTable.withoutSessions(search.groups, sessions: search.sessionsLocked ? [] : search.sessions).filter { $0.isApplication && $0.members.count > 1 }
             .map { (group: $0, score: SearchIndex.score($0.name, query: query)) }.filter { $0.score > 1 }
             .max { ($0.score, $0.group.cpuPercent ?? 0) < ($1.score, $1.group.cpuPercent ?? 0) }
         guard let group = best?.group, let main = SearchIndex.mainProcess(of: group) else { return [] }
@@ -488,11 +496,12 @@ enum SearchCommands {
             return SearchItem(
                 id: "login:\(login.id)", group: .onThisMac, mark: .command(.symbol("power")), title: login.name, names: [login.name, login.owner].compactMap { $0 },
                 detail: title, landing: .page(.loginItems), destination: title,
-                opening: login.locked ? .openPage(title) : .run(.turnLoginItem(login.id), login.on ? "Turn Off" : "Turn On"),
-                about: SearchDetail(title: login.name, status: login.owner.map { "Starts with your Mac, from \($0)" } ?? "Starts with your Mac",
-                                    facts: [SearchFact(label: "Now", value: login.on ? "On" : "Off"), SearchFact(label: "Running", value: login.running ? "Yes" : "No")],
-                                    note: login.locked ? "macOS turns this one on and off in System Settings." : nil),
-                extra: login.locked ? [] : [.openPage(title)], isOn: login.locked ? nil : login.on)
+                opening: login.locked != nil ? .openPage(title) : .run(.turnLoginItem(login.id), login.on ? "Turn Off" : "Turn On"),
+                about: SearchDetail(title: login.name, status: login.owner.map { "From \($0)" },
+                                    facts: (login.locked == nil ? [SearchFact(label: "Starts", value: login.starts)] : [])
+                                        + [SearchFact(label: "Running", value: login.running ? "Yes" : "No")],
+                                    note: login.locked),
+                extra: login.locked == nil ? [.openPage(title)] : [], isOn: login.locked == nil ? login.on : nil)
         }
     }
 

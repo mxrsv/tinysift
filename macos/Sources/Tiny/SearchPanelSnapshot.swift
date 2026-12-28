@@ -33,7 +33,8 @@ private struct SearchPanelScene: View {
         }
         _query = State(initialValue: query)
         var selection = SearchSelection()
-        if scene == .searchPanelActions { selection.enterActions() }
+        let rows = SearchPanelView.rows(SearchCommands.results(SearchSampleData.sources(), SearchSampleData.commands, query: query))
+        if scene == .searchPanelActions, let first = rows.first { selection.enterActions(of: first) }
         _selection = State(initialValue: selection)
     }
 

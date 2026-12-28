@@ -562,6 +562,8 @@ struct BoardApplicationsSheetHost: View {
             state.boardUpdateAsk = nil
             sheet.ask(ask)
         }
+        // Settings took the window: no review opens behind it.
+        .onChange(of: state.settingsShowing) { _, showing in if showing { sheet.dismiss(.ask) } }
         .onChange(of: sheet.canAnswerUpdate, initial: true) { _, ready in if ready { sheet.answerUpdate(running: state.runningBundlePaths) } }
         // Search's `Show in Applications` (D284).
         .onChange(of: state.boardAppShown, initial: true) { _, path in

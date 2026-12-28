@@ -300,6 +300,14 @@ import TinyEngine
         rig.sheet.back()
         rig.sheet.ask(.app(path: "/Applications/Gone.app"))
         try check(rig.sheet.answerUpdate(running: []) == nil && rig.sheet.face == .list, "an app that is gone opens nothing")
+        rig.sheet.uninstall.scanElsewhere = { "Homebrew’s lists are loading" }
+        rig.sheet.ask(.app(path: discord))
+        try check(!rig.sheet.canAnswerUpdate && rig.sheet.answerUpdate(running: []) == nil && rig.sheet.line == BoardApplicationsSheet.Line(
+            mark: .running, title: "Homebrew’s lists are loading.", detail: "The review of Discord opens after that.", dismiss: .ask),
+                  "a held one waits and says for what: \(String(describing: rig.sheet.line))")
+        rig.sheet.dismiss(.ask)
+        rig.sheet.uninstall.scanElsewhere = { nil }
+        try check(rig.sheet.askedUpdate == nil && rig.sheet.line == nil && rig.sheet.face == .list, "its × drops it, and nothing opens later")
         rig.sheet.ask(.all)
         try check(rig.sheet.close() && rig.sheet.askedUpdate == nil && !rig.sheet.canAnswerUpdate, "a closed sheet drops the ask")
     }

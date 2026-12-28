@@ -67,6 +67,9 @@ import TinyEngine
         let without = AppFixture(skipped, reading)
         without.permissions.beginLaunch()
         try check(without.permissions.asksBeforeScan, "the first scan asks")
+        _ = without.state.run(.scan(.largeFiles))
+        try check(without.state.boardSheet == .largeFiles && !without.state.largeFiles.isScanning, "asked for in Search it asks too, in its sheet")
+        without.state.boardSheet = nil
         without.permissions.scanWithoutAccess()
         try await without.saysSo("after Scan Without It")
         without.cleanup()

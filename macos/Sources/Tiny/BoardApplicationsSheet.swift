@@ -300,7 +300,7 @@ final class BoardApplicationsSheet {
     }
 
     var canAnswerUpdate: Bool {
-        guard let askedUpdate, namesAreIn else { return false }
+        guard let askedUpdate, namesAreIn, face == .list, !updateBusy, wait == nil else { return false }
         return askedUpdate != .all || !checkingUpdates
     }
 
@@ -309,7 +309,6 @@ final class BoardApplicationsSheet {
     func answerUpdate(running: Set<String>) -> Task<Void, Never>? {
         guard canAnswerUpdate, let ask = askedUpdate else { return nil }
         askedUpdate = nil
-        guard face == .list else { return nil }
         switch ask {
         case .all: return updateAllPressed()
         case .app(let path):
@@ -577,13 +576,24 @@ final class BoardApplicationsSheet {
 
     // MARK: Result line
 
+    /// What an ask that cannot be answered yet is for.
+    private var waitingAsk: String? {
+        if let asked { return canAnswer ? nil : asked.name }
+        guard let askedUpdate, !canAnswerUpdate else { return nil }
+        switch askedUpdate {
+        case .all: return AppsTableCopy.appUpdates
+        case .app(let path): return listed(path)?.name ?? AppsTableCopy.appUpdates
+        }
+    }
+
     var line: Line? {
         // Over rows on screen: a list still being read says so itself.
-        if let asked, sizing || !uninstall.apps.isEmpty, !canAnswer {
+        if let name = waitingAsk, sizing || !uninstall.apps.isEmpty {
             // What holds it keeps its own Stop.
             let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) }
                 else if let releases, releases.isRunning { .stopUpdate(enabled: !releases.stopping) } else { nil }
-            return Line(mark: .running, title: "\(wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
+            let reason = wait?.text ?? (askedUpdate == .all && !updateBusy && checkingUpdates ? AppsTableCopy.checking : AppsTableCopy.busy)
+            return Line(mark: .running, title: "\(reason).", detail: AppsTableCopy.opensAfter(name), action: stop,
                         dismiss: .ask)
         }
         if waitPressed, let wait {
@@ -664,7 +674,9 @@ final class BoardApplicationsSheet {
     func dismiss(_ what: Line.Dismiss) {
         switch what {
         case .wait: waitPressed = false
-        case .ask: asked = nil
+        case .ask:
+            asked = nil
+            askedUpdate = nil
         case .quit: quitLine = nil
         case .homebrew: onlyTerminal = nil
         case .payoff: uninstall.dismissPayoff()

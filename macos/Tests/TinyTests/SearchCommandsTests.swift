@@ -16,12 +16,14 @@ import TinyEngine
         try nothingFoundOffersWordsThatFind()
         try theDetailListsEachActionOnce()
         try theArrowsReachTheActions()
+        try returnIsWhatWasDrawn()
+        try whatIsNotKnownIsNotSaid()
         try theFieldMakesRoomOnTheBoard()
         try aCommandOpensWhatItsButtonOpens()
         try whatNeedsAnAnswerAsksFirst()
         try searchStandsOnTheBoardAlone()
         try offKeepsTheOldSearch()
-        print("PASS: 14 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
+        print("PASS: 16 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
     }
 
     // MARK: Sources
@@ -40,8 +42,10 @@ import TinyEngine
             .init(name: "Safari", path: safari, bytes: 10_000_000, blocked: "Part of macOS"),
         ]
         sources.files = [.init(name: "xcode-backup.zip", path: "/Users/me/Downloads/xcode-backup.zip", bytes: 840_000_000)]
-        sources.logins = [.init(id: "one", name: "Xcode helper", owner: "Xcode", on: true, running: false, locked: false),
-                          .init(id: "two", name: "Notion agent", owner: "Notion", on: true, running: false, locked: true)]
+        sources.logins = [.init(id: "one", name: "Xcode helper", owner: "Xcode", on: true, running: false, starts: "On a schedule"),
+                          .init(id: "two", name: "Notion agent", owner: "Notion", on: true, running: false, starts: "At login", locked: "Only System Settings can turn it off.")]
+        // One Homebrew updates that the list does not show.
+        sources.updates = [SearchFact(label: "Xcode", value: "27.2"), SearchFact(label: "wget", value: "1.25")]
         sources.browsers = [.init(name: "Google Chrome", size: "1.2 GB", profiles: 3, extensions: 14)]
         sources.tools = [.init(screen: .largeFiles, title: "Large Files", scanning: false), .init(screen: .projects, title: "Projects", scanning: true)]
         sources.toggles = [.openAtLogin: false, .sharesUsage: true]
@@ -136,6 +140,23 @@ import TinyEngine
         try check(locked.isOn == nil && locked.opens == .openPage(AppState.Screen.loginItems.title), "one macOS holds only opens its sheet")
     }
 
+    private static func whatIsNotKnownIsNotSaid() throws {
+        let locked = try item("notion", "login:two"), free = try item("xcode", "login:one")
+        try check(locked.about?.note == "Only System Settings can turn it off." && locked.about?.facts.map(\.label) == ["Running"], "a locked login item's state is not claimed")
+        try check(free.about?.facts.first == SearchFact(label: "Starts", value: "On a schedule"), "one that starts on a schedule says so")
+        var sources = sources()
+        sources.apps[1].update = "4.0"
+        for query in ["uninstall notion", "update notion"] {
+            let row = try item(query, "\(query.prefix { $0 != " " }):\(notion)", sources)
+            try check(row.about?.status == nil, "\(query): whether it runs is left out until that is known")
+        }
+        sources.apps[1].running = true
+        let open = try item("uninstall notion", "uninstall:\(notion)", sources)
+        try check(open.about?.status == "Open now" && open.about?.note?.hasPrefix("Notion is open.") == true, "and said once it is")
+        let updates = try item("", "command:update-apps")
+        try check(updates.value == "2" && updates.detail == "Xcode and wget", "the count is the sheet's, one the list does not show included")
+    }
+
     private static func nothingFoundOffersWordsThatFind() throws {
         try check(results("wifi password").sections.isEmpty, "nothing found")
         for offer in SearchCommands.tries { try check(!results(offer.title).sections.isEmpty, "“\(offer.title)” finds something") }
@@ -153,13 +174,47 @@ import TinyEngine
     }
 
     private static func theArrowsReachTheActions() throws {
+        let app = try item("xcode", "group:\(SearchSampleData.groups.first { $0.name == "Xcode" }?.id ?? "")")
         var selection = SearchSelection()
-        selection.enterActions()
-        try check(selection.actionsOpen && selection.actionIndex == 1, "→ starts on what ↵ does not already do")
-        selection.moveAction(-1, count: 3)
-        try check(selection.actionIndex == 0, "↑ reaches it")
+        selection.enterActions(of: app)
+        try check(selection.actionsOpen && selection.actionIndex == 1 && selection.action == app.sideActions[1], "→ starts on what ↵ does not already do")
+        selection.moveAction(-1, of: app)
+        try check(selection.actionIndex == 0 && selection.action == app.opens, "↑ reaches it")
         try check(!selection.escape() && !selection.actionsOpen, "← and Escape go back to the list")
         try check(selection.escape(), "Escape then closes Search")
+    }
+
+    /// The list and its actions change under the hand with every sample: Return is what was drawn, or nothing.
+    private static func returnIsWhatWasDrawn() throws {
+        let rows = results("xcode").items, app = rows[0]
+        var selection = SearchSelection()
+        selection.redrawn(rows, shown: nil)
+        try check(selection.selected == app.id, "the best match is held once it shows")
+        selection.redrawn(rows.reversed(), shown: app.id)
+        try check(selection.answer(in: rows.reversed())?.item.id == app.id, "a new order keeps it")
+        try check(selection.answer(in: Array(rows.dropFirst())) == nil && selection.answer(in: Array(rows.dropFirst()))?.item.id == rows[1].id,
+                  "gone: the first Return does nothing, the next is what is drawn")
+
+        selection = SearchSelection()
+        selection.enterActions(of: app)
+        while selection.action?.title != "Uninstall…" { selection.moveAction(1, of: app) }
+        var updated = app
+        updated.extra.removeAll { $0.title == "Update…" }
+        selection.redrawn([updated], shown: app.id)
+        try check(updated.sideActions[selection.actionIndex].title == "Uninstall…" && selection.answer(in: [updated])?.action.title == "Uninstall…", "an action that moved is still the one")
+        updated.extra = []
+        selection.redrawn([updated], shown: app.id)
+        try check(!updated.sideActions.indices.contains(selection.actionIndex), "one that is gone lights no other")
+        try check(selection.answer(in: [updated]) == nil && !selection.actionsOpen, "and Return does nothing but leave the actions")
+
+        var sources = Sources()
+        sources.smartClean.phase = .scanning
+        let scanning = try item("smart clean", "command:smart-clean", sources), stop = SearchAction.run(.stopSmartClean, "Stop Scanning")
+        sources.smartClean.phase = .never
+        let stopped = try item("smart clean", "command:smart-clean", sources)
+        selection = SearchSelection()
+        selection.ran(stop, of: scanning)
+        try check(stopped.opens == .run(.scanSmartClean, "Scan") && selection.answer(in: [stopped]) == nil, "a second Return after Stop starts no scan")
     }
 
     private static func theFieldMakesRoomOnTheBoard() throws {
@@ -243,6 +298,9 @@ import TinyEngine
         state.boardSheet = nil
         state.showSettings()
         try check(!state.searchFits, "nor on Settings")
+        state.showBoard()
+        state.boardEditor.begin()
+        try check(!state.searchFits, "nor while the tiles are edited")
     }
 
     private static func offKeepsTheOldSearch() throws {

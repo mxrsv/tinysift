@@ -29,6 +29,10 @@ private struct SearchPanelKeys: View {
         SearchPanelView(query: $query, results: results, selection: $selection, run: { run($0, on: $1) }, dismiss: state.closeSearch)
             .onAppear { keys.start { handle($0) } }
             .onDisappear { keys.stop() }
+            .onChange(of: Drawn(query: query, rows: SearchPanelView.rows(results)), initial: true) { old, new in
+                if old.query != new.query { selection.queryChanged() }
+                selection.redrawn(new.rows, shown: old.query == new.query ? old.rows.first?.id : nil)
+            }
             .onChange(of: state.actions.pending?.id) { _, pending in
                 guard let request = asked, pending == nil else { return }
                 asked = nil
@@ -36,13 +40,18 @@ private struct SearchPanelKeys: View {
             }
     }
 
+    private struct Drawn: Equatable {
+        let query: String
+        let rows: [SearchItem]
+    }
+
     private func run(_ action: SearchAction, on item: SearchItem) {
-        selection.actionsOpen = false
         if case .run(.type(let word), _) = action {
             query = word
         } else if SearchActionRunner.perform(action, on: item, state: state) {
             state.closeSearch()
         } else {
+            selection.ran(action, of: item)
             asked = state.actions.pending?.id
         }
     }
@@ -51,22 +60,20 @@ private struct SearchPanelKeys: View {
     private func handle(_ key: SearchKey) -> Bool {
         let rows = SearchPanelView.rows(SearchPanel.results(state, query: query)), ids = rows.map(\.id)
         let chosen = selection.index(in: ids).map { rows[$0] }
-        let actions = chosen?.sideActions ?? []
         switch key {
         case .up, .down:
             let step = key == .down ? 1 : -1
-            if selection.actionsOpen { selection.moveAction(step, count: actions.count) } else { selection.move(step, in: ids) }
+            if selection.actionsOpen, let chosen { selection.moveAction(step, of: chosen) } else { selection.move(step, in: ids) }
         case .right:
             if selection.actionsOpen { return true }
             // Inside the words the arrow is the caret's.
-            guard actions.count > 1, Self.caretAtEnd else { return false }
-            selection.enterActions()
+            guard let chosen, chosen.sideActions.count > 1, Self.caretAtEnd else { return false }
+            selection.enterActions(of: chosen)
         case .left:
             guard selection.actionsOpen else { return false }
             _ = selection.escape()
         case .enter:
-            guard let chosen, !actions.isEmpty else { return true }
-            run(selection.actionsOpen ? actions[min(selection.actionIndex, actions.count - 1)] : actions[0], on: chosen)
+            if let answer = selection.answer(in: rows) { run(answer.action, on: answer.item) }
         case .commandK:
             state.closeSearch()
         case .escape:

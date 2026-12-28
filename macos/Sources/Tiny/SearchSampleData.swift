@@ -83,7 +83,8 @@ import TinyEngine
         ]
         held.browsers = [.init(name: "Google Chrome", size: "1.2 GB", profiles: 3, extensions: 14)]
         held.files = [.init(name: "chrome-profile-backup.zip", path: "/Users/me/Downloads/chrome-profile-backup.zip", bytes: 840_000_000)]
-        held.logins = [.init(id: "chrome", name: "Chrome updater", owner: "Google Chrome", on: true, running: false, locked: false)]
+        held.logins = [.init(id: "chrome", name: "Chrome updater", owner: "Google Chrome", on: true, running: false, starts: "On a schedule")]
+        held.updates = held.apps.compactMap { app in app.update.map { SearchFact(label: app.name, value: $0) } }
         held.tools = [.init(screen: .projects, title: AppState.Screen.projects.title, scanning: false),
                       .init(screen: .largeFiles, title: AppState.Screen.largeFiles.title, scanning: false)]
         held.toggles = [.openAtLogin: true, .sharesUsage: false]

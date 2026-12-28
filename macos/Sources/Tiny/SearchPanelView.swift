@@ -32,7 +32,6 @@ struct SearchPanelView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .onChange(of: query) { selection.queryChanged() }
         .task { typing = true }
         // Focus stays in the field, so VoiceOver hears neither the count nor the arrowed row unless they are spoken.
         .task(id: "\(typed)|\(results.items.count)") { await announceCount() }
@@ -180,7 +179,7 @@ private struct SearchPanelRow: View {
         .padding(.horizontal, Theme.Space.s2)
         .contentShape(shape).handCursor()
         .gesture(TapGesture(count: 2).onEnded { if item.isOn == nil { run() } })
-        .simultaneousGesture(TapGesture().onEnded(isTry ? run : choose))
+        .simultaneousGesture(TapGesture().onEnded { if isTry { run() } else { choose() } })
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, item.detail, item.value].compactMap { $0 }.joined(separator: ", "))
