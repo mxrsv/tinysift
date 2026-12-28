@@ -207,6 +207,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
+  APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in
+  ([sizes](analyze.md#reading-the-list)).
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the
@@ -261,6 +263,12 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   opened only once this sheet is, so macOS may ask for that folder then, and it says *Not checked* until its signature is read. A lock marks an item TinySift cannot switch: its switch says why, and for an
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
+
+In development and canary builds only ([switch](../../macos/Sources/Tiny/BoardPages.swift)), the board is three tabs beside **Settings**, with
+larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile for Homebrew's, and MANAGE, with **Leftovers** while that
+list is offered) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
+of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
+arranges the tab it is opened on.
 
 ### Sheets
 

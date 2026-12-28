@@ -49,6 +49,7 @@ extension AppState {
         boardResultWaits = nil
         boardSheet = nil
         guidedGivesWay()
+        boardPage = .monitor
         boardPopoverAsked = kind
     }
 }

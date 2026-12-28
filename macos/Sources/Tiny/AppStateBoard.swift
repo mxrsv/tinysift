@@ -223,8 +223,8 @@ extension AppState {
         // A limit and More open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
-        // No popover tile opens these; the board's Trash tile does.
-        case .emptyTrash, .trashAccess: screen = .overview
+        // No popover tile opens these; the board's own do.
+        case .emptyTrash, .trashAccess, .leftovers: screen = .overview
         // The popover maps a board tile's reason back to its page (`MenuBarBoard.agentTiles`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }
@@ -291,7 +291,8 @@ extension AppState {
     /// "⌘R on the board"). Never a first scan, which is the tile's own press, and never while Clean scans or cleans.
     var boardRescans: Bool {
         // `isBusy`: a scan, a run (whose mode stays `results`) or a Kept rule being saved; Search draws over the board.
-        guard boardSheet == nil, !settingsShowing, !statsSearchOpen, smartCleanFolder == nil, !clean.isBusy else { return false }
+        // On another tab Smart Clean is out of sight.
+        guard boardSheet == nil, !settingsShowing, boardShowsClean, !statsSearchOpen, smartCleanFolder == nil, !clean.isBusy else { return false }
         switch SmartCleanStatus.of(clean).mode {
         case .results: return true
         case .idle: return clean.lastScan?.freshCards(at: Date()) != nil
@@ -459,9 +460,7 @@ extension AppState {
             return true
         // The tile, Search and the menu bar land on the Applications sheet, as a new trail (D154); it uninstalls and updates nothing by opening.
         case .apps:
-            boardAfterDisk = nil
-            boardTrail = []
-            boardSheet = .applications
+            openApplicationsSheet()
             return true
         // The AGENTS strip's Sessions tile, Search and the menu bar open the Agents sheet as a new trail (D154); a
         // session's landing opens its repo there (`statsOpenRequest`).
@@ -486,6 +485,14 @@ extension AppState {
         default:
             return false
         }
+    }
+
+    /// The Applications sheet as a new trail; `leftovers` opens it on that list, which scans as it comes up.
+    func openApplicationsSheet(leftovers: Bool = false) {
+        boardAfterDisk = nil
+        boardTrail = []
+        boardAppsOnLeftovers = leftovers
+        boardSheet = .applications
     }
 
     /// The CPU or Memory popover's `Show all processes` (D27, D99): the Processes sheet on that measure, as a new trail (D154). It reads
@@ -663,6 +670,8 @@ extension AppState {
     func boardCleanStarted(_ confirmed: CleanConfirmed) -> Task<Void, Never>? {
         guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
         boardCleanRun = mark
+        // The run shows on Smart Clean's tile, whichever tab the sheet stood over.
+        boardPage = .clean
         // A flight nobody came back to is an earlier clean's: this one shows its own.
         boardFlightWaits = nil
         boardResultWaits = nil
