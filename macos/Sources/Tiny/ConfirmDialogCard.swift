@@ -208,7 +208,9 @@ struct ConfirmDialogCard: View {
             if let size = app.size {
                 Text(verbatim: size).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()
             }
-            rowButton(app.button) { respond(.closeApp(app.id, unticked: offered.tick != nil && !isTicked)) }.help(app.spoken).accessibilityLabel(app.spoken)
+            if !app.button.isEmpty {
+                rowButton(app.button) { respond(.closeApp(app.id, unticked: offered.tick != nil && !isTicked)) }.help(app.spoken).accessibilityLabel(app.spoken)
+            }
         }
         .padding(.vertical, Theme.Space.s2)
         .accessibilityElement(children: .contain)
