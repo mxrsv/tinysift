@@ -755,7 +755,7 @@ The CLI never runs `sudo`: `execute` refuses a `needs_admin` category with
 built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
-   display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
+   display, size, last-used days, and a `blocked_reason` for an app that is part of macOS or a Homebrew cask). It
    replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
    form for the Apps table: same records with size 0 and no last use, each with its architecture
    (`FfiNamedApp.kind`, `FfiAppKind`, from the executable's Mach-O header), holding the Apps scan
@@ -1219,7 +1219,7 @@ of the gate, so the page can draw the browsers it will scan while a scan or a wr
 its profiles ([`ai_model.rs`](../../crates/tiny-core/src/browsers/ai_model.rs)); 0 for every other browser. No category offers
 them: Chrome downloads a deleted model again, and [removes it itself](https://support.google.com/chrome/answer/16961953) once
 On-device AI is off. The sheet shows the size with a button to that setting and counts it in no figure
-(`BrowserGroupModel.aiModelBytes`, behind [`BrowserAIModelSwitch`](../../macos/Sources/Tiny/BrowsersModel.swift)).
+([`BrowserGroupModel.aiModelBytes`](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **Space (B12).** `FfiProfileSpace` holds the bytes of the profile's folders that `browser-caches` and
 `browser-offline-data` offer, listed by the same

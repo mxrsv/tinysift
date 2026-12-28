@@ -81,8 +81,8 @@ deletes the app and the `cache` entries permanently with no confirmation at all*
 
 ## What is refused
 
-- Apple's own apps, recognised by a `com.apple.` bundle identifier, or by name when the
-  identifier cannot be read.
+- Apps that are part of macOS, such as Safari: a `com.apple.` bundle identifier on an app that macOS protects, that lives in
+  `/System` or that is a copy of one, or a known name when the identifier cannot be read. Apple's apps from the App Store, such as Xcode and Pages, are removed like any other app.
 - Homebrew casks, recognised only when `/opt/homebrew/Caskroom/<app name>` exists, or
   `/usr/local/Caskroom/<app name>` beside a `/usr/local/bin/brew` (Homebrew's place on Intel), with
   the name in lower case and spaces as hyphens. Use `brew uninstall --cask <name>`, or pass
