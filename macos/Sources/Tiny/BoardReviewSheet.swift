@@ -135,7 +135,7 @@ struct BoardReviewSheetView: View {
             // it (D267). A body with no rows has nothing to scroll.
             if centred {
                 aboveList
-                BoardSheetCentred { content }
+                BoardSheetCentred(givesWay: review.nextStep == nil) { content }
                     .padding(.horizontal, BoardLayout.sheetInset)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -525,23 +525,11 @@ struct BoardReviewSheetView: View {
     // MARK: Footer
 
     /// The sheet has no list and its scan waits: `BoardSheetCentred` draws the waiting body.
-    private var waitsInBody: Bool { centred && hold?.waits == true }
-
-    /// The job the footer's button waits for; nil while that button can act.
-    private var footerHold: BoardHold? {
-        guard let hold else { return nil }
-        return switch review.body {
-        // With nothing selected the job is not what holds Clean, unless Scan Again waits for it too.
-        case .groups where review.footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
-        case .groups: !review.canClean || review.cleanHeld != nil ? hold : nil
-        case .kept: hold.waits ? hold : nil
-        case .never, .scanning, .nothing: nil
-        }
-    }
+    private var waitsInBody: Bool { centred && review.nextStep == nil && hold?.waits == true }
 
     /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
-        let held = footerHold
+        let held = review.footerHold(hold)
         return HStack(spacing: Theme.Space.s4) {
             if review.adding != nil, held?.job == nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
