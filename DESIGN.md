@@ -264,7 +264,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   outline, the toggle, the checkbox, the selection fill and the tab underline. A view takes the
   tokens, never a hex: `Theme.accentFill` and `accentInk` (ink on it), `Theme.ink`, `Theme.selection`,
   `Theme.outline`. Red is the destructive face (`Theme.destructiveFill`) and appears only on Force Quit
-  and final destructive confirmations.
+  and final destructive confirmations. One exception: the words `Uninstall…` on an app's row are red on the gray button (spec D320).
 - **Data is system Blue** (`Theme.data`): the chart line, bars, rings, and Storage's strip, whose ranks step from system Blue toward the tile
   (`StorageTone`). What moved to the Trash is data too: Moved is Blue in the
   hero bars and in the uninstall report's result rows, while Failed and Skipped keep red and orange with their symbol
@@ -679,7 +679,7 @@ holds its ceilings.
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); the Disk's figure from 85% used and a limit's at 10% left or less, with a small filled triangle after the label (spec D259); a tile's "Scan failed" triangle; the held-app triangle of a board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
-| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
+| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo"), and the words `Uninstall…` on an app's row, in `Board.danger` on the gray button (spec D320) | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
 Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
@@ -724,7 +724,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
-- An item on the Startup disk sheet leads with a 28 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
+- An item on the Startup disk sheet leads with an 18 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
   (`BoardDiskSheet.Mark`, `Board.diskTile`), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a
   dashed question mark, never an empty square, which reads as a tick box; command-line tools take a graphite outside the twelve tones,
   as on the approved picture (owner, 2026-12-27, spec D293).
@@ -855,7 +855,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
   of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
-  (`BoardRowSentence`, `reasonWraps`). The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
+  (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
+  stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group keeps 28 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
   shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
   A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
@@ -949,6 +950,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
   there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
+  On an app's row `Uninstall…` is red (about 3.5:1, the owner's choice on the picture) and `Update` is `actionText` blue (about 4.7:1), both on the gray button; an app that cannot be uninstalled has
+  no `Uninstall…`, only its reason (spec D320). A Homebrew app that only Terminal removes keeps its button: the press puts the reason
+  and `Copy Command` on the result line (spec D321).
   A tool sheet whose rows act one at a time and can be undone has a switch at the row's end and no tick, footer or confirmation: the
   header holds `Read <age>`, the tool's own way out (System Settings with that app's icon) and Refresh (⌘R); the card's figure is what
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo
@@ -988,10 +992,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
 - **Scan Everything** (spec D285 to D288; scenes `board-everything*`): the
-  top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 28 pt rows while they run (dotted circle, spinner, check mark
+  top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 40 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
   (white when the person ticked some of it or some may not come back by itself) with the
-  sheet's one blue button, and what to check, white, a 26 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row.
+  sheet's one blue button, and what to check, white, a 40 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row, level with the first tool.
   Footnotes in caption gray say what the total counts once and why there may be more.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.

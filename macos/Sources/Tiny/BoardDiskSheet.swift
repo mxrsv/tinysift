@@ -375,7 +375,7 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: 0) {
                 BoardRows(rows) { row in
-                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
+                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
                                      open: { actions.open($0) },
                                      cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
                 }
@@ -490,6 +490,8 @@ private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
     /// The level's rows lead with a tile and draw no swatch (`BoardDiskSheet.leadsWithMarks`).
     let leadsWithMark: Bool
+    /// One of the disk's own groups, a list that never grows (D330).
+    let roomy: Bool
     @Binding var lit: String?
     var focus: FocusState<String?>.Binding
     let pointed: Bool
@@ -523,23 +525,27 @@ private struct BoardDiskRowView: View {
                                    opened: { menuOpen = $0 })
                         .help("More actions")
                     if let app = row.uninstall {
-                        BoardRowButton(title: Self.uninstallTitle) { uninstall(app.ask) }
-                            .disabled(app.held != nil)
-                            .opacity(app.held == nil ? 1 : Theme.Look.Board.dimmed)
-                            .help(app.held ?? AppsTableCopy.review(app.ask.name))
-                            .accessibilityHidden(true)
+                        // As on the Applications sheet: an app that cannot be uninstalled has the reason in the button's place.
+                        if let held = app.held {
+                            Text(verbatim: held).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(held)
+                                .accessibilityHidden(true)
+                        } else {
+                            BoardRowButton(title: Self.uninstallTitle, ink: Theme.Look.Board.danger) { uninstall(app.ask) }
+                                .help(AppsTableCopy.review(app.ask.name))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
             }
             if let size = row.size {
-                Text(size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
+                Text(size).font(.scaled(roomy ? .label : .body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(row.quietSize ? Theme.Look.Board.caption : Theme.Look.Board.value)
             }
             Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetRow)
+        .frame(minHeight: roomy ? BoardLayout.sheetGroupRow : BoardLayout.sheetRow)
         .boardRowFace(lights ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .contentShape(Rectangle())
         // The whole lit row opens its level: its size, `›` and edges too. The name and the hover buttons take their own clicks first.
@@ -560,9 +566,9 @@ private struct BoardDiskRowView: View {
                     Button(Self.cleanInsideTitle) { cleanInside(folder.path) }.disabled(!folder.canCleanInside)
                     Button(FolderScopeCopy.findLargeFilesHere) { findLargeFilesHere(folder.path) }.disabled(!folder.canFindLargeFiles)
                 }
-                if let app = row.uninstall {
+                if let app = row.uninstall, app.held == nil {
                     Divider()
-                    Button(Self.uninstallTitle) { uninstall(app.ask) }.disabled(app.held != nil)
+                    Button(Self.uninstallTitle) { uninstall(app.ask) }
                 }
             }
         }
@@ -598,7 +604,7 @@ private struct BoardDiskRowView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([row.name, row.detail, row.size].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([row.name, row.detail, row.size, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
             .accessibilityActions {
                 if let path = row.reveal {
                     Button("Open in Finder") { openInFinder(path) }
@@ -649,14 +655,14 @@ private struct BoardDiskRowView: View {
             items.append(LookMenuItem(title: FolderScopeCopy.findLargeFilesHere, enabled: folder.canFindLargeFiles,
                                       section: FolderScopeCopy.insideLabel) { findLargeFilesHere(folder.path) })
         }
-        if let app = row.uninstall {
-            items.append(LookMenuItem(title: Self.uninstallTitle, enabled: app.held == nil) { uninstall(app.ask) })
+        if let app = row.uninstall, app.held == nil {
+            items.append(LookMenuItem(title: Self.uninstallTitle) { uninstall(app.ask) })
         }
         return items
     }
 
     @ViewBuilder private var name: some View {
-        let text = Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+        let text = Text(row.name).font(.scaled(roomy ? .label : .body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
         if row.mayCut { text.truncationMode(.middle).mayCutOff().help(row.name) } else { text }
     }
 
@@ -687,7 +693,7 @@ private struct BoardDiskRowView: View {
         Group {
             switch row.picture {
             case .symbol(let name):
-                Image(systemName: name).font(.icon(.small, .value))
+                Image(systemName: name).font(.icon(roomy ? .medium : .small, .value))
                     .foregroundStyle(row.warning ? Theme.Look.Board.warning : Theme.Look.Board.value)
             case .app(let path):
                 // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
@@ -702,8 +708,8 @@ private struct BoardDiskRowView: View {
                 Color.clear
             }
         }
-        .frame(width: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph,
-               height: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph)
+        .frame(width: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }

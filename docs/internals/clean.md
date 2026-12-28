@@ -755,7 +755,8 @@ The CLI never runs `sudo`: `execute` refuses a `needs_admin` category with
 built like Clean's Trash path: Swift names IDs and never sends a path.
 
 1. `uninstall_list_apps` lists the installed apps under opaque app IDs (name, bundle id, path for
-   display, size, last-used days, and a `blocked_reason` for a system app or Homebrew cask). It
+   display, size, last-used days, a `blocked_reason` for an app that is part of macOS
+   or is named like a Homebrew cask, and `homebrew`, the cask Homebrew's own record gives it). It
    replaces the previous listing and any preview. `uninstall_list_app_names` is the names-first
    form for the Apps table: same records with size 0 and no last use, each with its architecture
    (`FfiNamedApp.kind`, `FfiAppKind`, from the executable's Mach-O header), holding the Apps scan
@@ -763,7 +764,7 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    app's size and last-used date (seconds since 1970) outside the gate; it never replaces the
    listing or a preview, so app ids stay valid, and a preview of an app whose details have not
    arrived measures the bundle itself.
-2. `uninstall_preview(app_id, by_name)` reads the app's identity again, builds core's `Plan` with a fresh
+2. `uninstall_preview(app_id, by_name, homebrew)` reads the app's identity again, builds core's `Plan` with a fresh
    inventory for the O5 twin check, freezes it with `build_checked_plan` (trusted home,
    `/Applications`, the bundle's `CFBundleExecutable`) and stores it under a single-use preview ID
    that expires after 15 minutes. It reports the bundle id it used and whether leftovers were
@@ -797,6 +798,37 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
    `source_still_present`, `Skipped` with a reason, `NotAttempted`) plus an optional
    `FfiUninstallStop` (cancellation, Automation denial, rules changed or unreadable, the app
    started mid-run). The run-time `Kept` skip stays as defence in depth.
+
+### An app Homebrew installed
+
+`brew uninstall --cask` deletes an app for good, so TinySift moves the app to the Trash itself and has Homebrew only clear its record
+([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`; `sift` refuses
+a cask by its name.
+
+- **Which cask.** The link Homebrew leaves in the Caskroom names the app's path; a record with no link counts only when the cask is named
+  like the app. Either way the app `brew` would delete (the receipt's target, in the folder `config.json` says the cask was installed to)
+  must be that path. A Caskroom without its `bin/brew` is not read. The list reads files only.
+- **Which casks.** The receipt (`.metadata/INSTALL_RECEIPT.json`) must list exactly one app, and besides it only tools inside that app,
+  links in Homebrew's prefix and the `quit` directive, which asks the apps the cask names to quit. `pkgutil`, `delete`, `kext`,
+  `launchctl`, a package or `sudo` is `NeedsPassword`; any other artifact, directive (`signal` can kill an app) or Ruby block, known or
+  not, is `MoreThanTheApp`; a cask another installed one depends on (by its receipt, or when the preview asks `brew info --installed`, by
+  today's definition) is `NeededByAnother`. `Unreadable` is everything that leaves in doubt
+  what `brew` would remove: no receipt, no saved JSON cask file (`brew` would then use today's definition) or one that disagrees with the
+  receipt, two casks that claim the app, or a `brew.env` that turns our settings off (`HOMEBREW_NO_AUTOREMOVE`, which keeps `brew` from
+  removing formulae too, `HOMEBREW_NO_SUDO`). Those move nothing: the app shows the `brew uninstall --cask` command to copy, or for
+  `NeededByAnother` only why. `zap` never runs.
+- **Renamed casks.** `brew` follows an old name to the cask that has it now and uninstalls both. The preview asks `brew info` which cask it
+  would act on; another answer, a failed one, or an old name of the cask still installed as its own is `Unreadable`.
+- **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
+  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, the checks above run once more,
+  `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. Two do not: whether another
+  record claims the app, and whether today's definition of an installed cask needs this one, which `brew` refuses itself. With something at the path
+  (`AppPresent`) or a record that names another path now (`RecordChanged`) `brew` does not run: it would delete an app. Nor does it when a
+  check gives no answer (`Unsure`), as after a `brew` that stopped halfway and took the receipt with it.
+  The sheet's result line offers `Try Again`, and nothing there gives a Terminal command: run later with no checks, `--force` can delete
+  another copy of the app. A record `brew` left half removed stays `Unsure`.
+- **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
+  and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 
 **Folders found by name.** With `by_name`, core also lists the folders the app keeps under its own
 name ([`named.rs`](../../crates/tiny-core/src/uninstall/named.rs)): a direct child of

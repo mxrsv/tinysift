@@ -204,7 +204,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
-  which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
+  which opens that app's review; an app TinySift will not uninstall shows the reason instead. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
   APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in
@@ -265,17 +265,24 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 In development and canary builds only ([switch](../../macos/Sources/Tiny/BoardPages.swift)), the board is three tabs beside **Settings**, with
-larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile for Homebrew's, and MANAGE, with **Leftovers** while that
+larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile, and MANAGE, with **Leftovers** while that
 list is offered) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
 of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
 arranges the tab it is opened on.
 
 ### Sheets
 
-Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and Homebrew updates), Agents, Login Items and the full
+Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and updates), Agents, Login Items and the full
 process list open as sheets over the board; so does Docker, in development and canary builds only
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
+
+**Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
+**Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
+through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app. An
+open app is not updated. An app with no known source has no **Update**
+([sources](../../macos/Sources/Tiny/AppReleases.swift)). **Uninstall…** on a Homebrew app moves it to the Trash, then has Homebrew take
+it off its list. When Homebrew needs your password or would remove more than the app, nothing moves and the sheet gives the command.
 
 A sheet that has to wait shows what runs, how far it is and a button to it, such as **Show
 Updates**. **Scan When Done** leaves its scan to start by itself once that ends; **Cancel Scan** takes it back, and quitting TinySift

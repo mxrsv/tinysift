@@ -1047,6 +1047,7 @@ struct BoardToolMessage<Actions: View>: View {
 struct BoardRowButton: View {
     let title: String
     var symbol: String?
+    var ink = Theme.Look.Board.value
     let action: () -> Void
     @State private var hovering = false
 
@@ -1056,7 +1057,7 @@ struct BoardRowButton: View {
                 if let symbol { Image(systemName: symbol).font(.icon(.micro, .value)).accessibilityHidden(true) }
                 Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
             }
-            .foregroundStyle(Theme.Look.Board.value)
+            .foregroundStyle(ink)
             .padding(.horizontal, BoardLayout.sheetRowSpace)
             .frame(height: BoardLayout.rowButton)
             .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
