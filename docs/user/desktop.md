@@ -204,7 +204,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
-  which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
+  which opens that app's review; an app TinySift will not uninstall shows the reason instead. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
   APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in

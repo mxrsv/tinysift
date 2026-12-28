@@ -16,7 +16,7 @@ use super::fake_gate::{Gate, GateHandle};
 
 pub const LIBRARY: &str = "/Users/someone/Library";
 const MB: u64 = 1_000_000;
-pub const APPLE_REFUSAL: &str = "system app (com.apple.Keynote) — refuse";
+pub const APPLE_REFUSAL: &str = "system app (com.apple.Safari) — refuse";
 pub const CASK_REFUSAL: &str =
     "looks like a Homebrew cask — use `brew uninstall --cask docker` (or pass --force)";
 
@@ -157,7 +157,7 @@ impl FakeEngine {
         }
     }
 
-    /// The mock's normal list: six apps, Keynote and Docker refused.
+    /// The mock's normal list: six apps, Safari and Docker refused.
     pub fn normal() -> Self {
         let alt = app("AltTab", "com.lwouis.alt-tab-macos", 11_310_000, Some(298));
         let pixelmator = app(
@@ -196,14 +196,14 @@ impl FakeEngine {
             apps: vec![
                 alt,
                 pixelmator,
-                app("Keynote", "com.apple.Keynote", 702 * MB, Some(120)),
+                app("Safari", "com.apple.Safari", 702 * MB, Some(120)),
                 app("Windows App", "com.microsoft.rdc.macos", 412 * MB, Some(41)),
                 app("Docker", "com.docker.docker", 2_100 * MB, Some(3)),
                 app("Raycast", "com.raycast.macos", 180 * MB, Some(0)),
             ],
             items,
             refusals: HashMap::from([
-                ("Keynote".to_string(), APPLE_REFUSAL.to_string()),
+                ("Safari".to_string(), APPLE_REFUSAL.to_string()),
                 ("Docker".to_string(), CASK_REFUSAL.to_string()),
             ]),
             ..Self::default()
@@ -280,7 +280,7 @@ impl FakeEngine {
     }
 
     /// The engine refuses `app` once its plan is built again at enter.
-    /// The engine refuses `app` as soon as the list is read (an Apple app).
+    /// The engine refuses `app` as soon as the list is read (part of macOS).
     pub fn refusing(self, app: &str, reason: &str) -> Self {
         let mut refusals = self.refusals;
         refusals.insert(app.into(), reason.into());
