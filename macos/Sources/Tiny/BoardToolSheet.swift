@@ -13,7 +13,7 @@ import SwiftUI
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
 //   BoardToolRow(...)                          one 28 pt row; its details open inside it, one row at a time
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
-//   BoardToolResult(mark:title:detail:actions:)   the result line under the header (D92, D104): a × only without Undo, so Undo is never dropped
+//   BoardToolResult(mark:title:detail:actions:)   the result line in the summary card, or under the header (D92, D104, D341): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
 //   BoardToolFooter(words:...)                 the selection's words and the System Blue button that names its action and size
 //   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
@@ -886,7 +886,7 @@ struct BoardToolResult: View {
     }
 
     private func detailText(_ detail: String) -> some View {
-        Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals()
+        Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).monospacedDigit()
     }
 }
 
