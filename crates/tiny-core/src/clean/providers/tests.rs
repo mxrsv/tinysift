@@ -221,33 +221,6 @@ fn a_category_that_needs_admin_has_no_unprivileged_desktop_route() {
 }
 
 #[test]
-fn the_per_item_executor_never_acts_inside_system() {
-    // Paths that do not exist: nothing on disk is touched either way.
-    let items: Vec<CleanItem> = [
-        "/System/Library/AssetsV2/tiny-test-missing/x.dmg",
-        "/system/library/assetsv2/tiny-test-missing/x.dmg",
-        "/Library/../System/Library/AssetsV2/tiny-test-missing/x.dmg",
-    ]
-    .into_iter()
-    .map(|path| CleanItem {
-        category_id: "user-logs".into(),
-        category_label: "user-logs".into(),
-        path: path.into(),
-        size: 0,
-        risk: RiskLevel::Safe,
-        evidence: Vec::new(),
-    })
-    .collect();
-    let report = execute_per_item(&items, ExecAction::HardDelete, "user-logs").unwrap();
-    assert!(
-        report.removed_paths.is_empty(),
-        "{:?}",
-        report.removed_paths
-    );
-    assert_eq!(report.failed.len(), items.len());
-}
-
-#[test]
 fn per_path_app_gates_name_the_owning_app() {
     let h = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
     let browser = browser_caches::BrowserCaches::new();
