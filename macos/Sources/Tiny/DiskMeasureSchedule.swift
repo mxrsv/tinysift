@@ -50,10 +50,11 @@ enum DiskMeasureRule {
         self.now = now
     }
 
+    /// Seconds as `Date` holds them: converted to 1970 and back, one could land a hair after now, and a date after now is not trusted.
     private var lastAttempt: Date? {
-        get { (defaults.object(forKey: Self.lastAttemptKey) as? Double).map(Date.init(timeIntervalSince1970:)) }
+        get { (defaults.object(forKey: Self.lastAttemptKey) as? Double).map(Date.init(timeIntervalSinceReferenceDate:)) }
         set {
-            if let newValue { defaults.set(newValue.timeIntervalSince1970, forKey: Self.lastAttemptKey) } else { defaults.removeObject(forKey: Self.lastAttemptKey) }
+            if let newValue { defaults.set(newValue.timeIntervalSinceReferenceDate, forKey: Self.lastAttemptKey) } else { defaults.removeObject(forKey: Self.lastAttemptKey) }
         }
     }
 

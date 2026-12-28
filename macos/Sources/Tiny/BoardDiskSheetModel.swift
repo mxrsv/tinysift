@@ -249,6 +249,8 @@ struct BoardDiskSheet: Equatable {
         case appData, cache, logs, library, system, tools, swap, volume, folder, file
         /// App data TinySift can tie to no installed app.
         case missingApp
+        /// Several small things together.
+        case more
 
         var symbol: String {
             switch self {
@@ -265,6 +267,7 @@ struct BoardDiskSheet: Equatable {
             case .file: "doc.fill"
             // Never the empty `app` square: it read as an unticked tick box (owner, 2026-12-27).
             case .missingApp: "questionmark.app.dashed"
+            case .more: "ellipsis"
             }
         }
 
@@ -451,8 +454,10 @@ struct BoardDiskSheet: Equatable {
         let history = inputs.history.flatMap { history in
             history.entries.last.flatMap { newest in inputs.measuredAt.map { abs(newest.at.timeIntervalSince($0)) < 1 } } == true ? history : nil
         }
-        // `Than 7 days ago` is counted from now, so it needs a measurement of the last day.
-        let recent = inputs.measuredAt.map { inputs.now.timeIntervalSince($0) < DiskRecord.changeWindow } == true
+        // `Than 7 days ago` is counted from now, so it needs a measurement of the last day, and none from before a clean.
+        let recent = inputs.measuredAt.map { at in
+            inputs.now.timeIntervalSince(at) < DiskRecord.changeWindow && inputs.cleanedAt.map { at < $0 } != true
+        } == true
         let weekly = report != nil && recent ? history?.pair(.week).map { Self.change(from: $0.from, to: $0.to, now: inputs.now) } : nil
         changeLeads = weekly != nil
         change = weekly ?? (current ? Self.change(inputs.record) : nil)
@@ -594,17 +599,17 @@ struct BoardDiskSheet: Equatable {
         let growth = DiskGrowth(from: pair.from, to: pair.to, apps: apps)
         let between = age(pair.to.at.timeIntervalSince(pair.from.at))
         var changed = Changed(body: .rows([]), spans: spans, span: shown, over: spans.isEmpty ? "Over \(between)" : nil)
-        guard !growth.grew.isEmpty || !growth.shrank.isEmpty else {
+        guard !growth.grew.isEmpty || !growth.shrank.isEmpty || growth.smaller.magnitude >= UInt64(DiskGrowth.minimumChange) else {
             changed.body = .empty("Nothing grew or shrank by \(BoardSystem.size(UInt64(DiskGrowth.minimumChange))) or more over \(between).")
             return changed
         }
-        let largest = (growth.grew + growth.shrank).map(\.change.magnitude).max() ?? 1
+        let largest = max((growth.grew + growth.shrank).map(\.change.magnitude).max() ?? 0, growth.smaller.magnitude)
         func rows(_ list: [DiskGrowth.Row], grew: Bool) -> [Row] {
             var rows = filter(list.map { row($0, largest: largest) }, query: query)
             // The rest of the change, on the side it falls: with it both lists add up to the difference in used space.
             if query.isEmpty, growth.smaller.magnitude >= 1_000_000, (growth.smaller > 0) == grew {
                 rows.append(changeRow(id: "smaller", name: "Smaller changes", detail: "Too small to list one by one", bytes: growth.smaller, now: nil,
-                                      largest: largest, tool: nil, picture: .none, path: nil))
+                                      largest: largest, tool: nil, picture: .mark(.more), path: nil))
             }
             return rows
         }
@@ -614,14 +619,16 @@ struct BoardDiskSheet: Equatable {
         return changed
     }
 
-    static let firstMeasurement = "What changed shows here once TinySift has measured the disk again, a day or more after the last time."
-    static let allowDaily = "With Full Disk Access it does so by itself about once a day."
+    static let firstMeasurement = "What changed shows here once there are two measurements to compare, a day or more apart."
+    static let allowDaily = "With Full Disk Access TinySift measures by itself about once a day."
 
     private static func row(_ row: DiskGrowth.Row, largest: UInt64) -> Row {
-        let app = row.path.flatMap { $0.hasSuffix(".app") ? $0 : nil }
+        // What is gone has nothing to show in Finder.
+        let path = row.now > 0 ? row.path : nil
         // What shrank needs no cleaning.
         return changeRow(id: row.id, name: row.name, detail: row.detail, bytes: row.change, now: row.now, largest: largest, tool: row.change > 0 ? row.tool : nil,
-                         picture: app.map { .app($0) } ?? row.mark.map { .mark($0) } ?? .none, path: row.path, isFolder: app == nil && row.mark != .file)
+                         picture: row.app.map { .app($0) } ?? row.mark.map { .mark($0) } ?? .none, path: path,
+                         isFolder: path != nil && path != row.app && row.mark != .file)
     }
 
     private static func changeRow(id: String, name: String, detail: String?, bytes: Int64, now: UInt64?, largest: UInt64, tool: DiskGrowth.Tool?,

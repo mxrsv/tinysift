@@ -18,11 +18,13 @@ import TinyEngine
         try whatGrewNamesTheToolThatCleansIt()
         try theSheetListsWhatChanged()
         try theSheetSaysWhyThereIsNothingToList()
+        try aRowActsOnThePlaceThatChanged()
+        try aCacheNamesTheGroupThatTakesIt()
         try reviewOpensTheToolAtItsGroup()
         try await aFinishedMeasurementIsKeptOnlyWhileOn()
         try aMeasurementIsDueOnceADay()
         try await theScheduleMeasuresOnceAndStepsAside()
-        print("PASS: 17 disk growth checks (the sheet's What Changed, why it has nothing to list, Review opens the tool, one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
+        print("PASS: 19 disk growth checks (the sheet's What Changed, why it has nothing to list, a row acts on its own place, a cache's group, Review opens the tool, one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_798_000_000)
@@ -70,6 +72,7 @@ import TinyEngine
         history.append(entry(12.01, other: 5), calendar: utc)
         try check(history.entries.count == 8 && history.entries.last?.used == megabytes(5), "a day's newest measurement replaces its earlier one")
         history.append(entry(6), calendar: utc)
+        try check(DiskGrowthHistory([entry(0), entry(0.79)], calendar: utc).pair(.day) != nil, "two of one date far enough apart to compare both stay")
         try check(history.entries.map(\.at) == [5, 6].map { base.addingTimeInterval($0 * day) }, "a clock set back drops what is dated after it")
     }
 
@@ -168,12 +171,70 @@ import TinyEngine
                   "a history that does not end at the sheet's measurement is not its")
         let quiet = sheet(DiskGrowthHistory([entry(4), entry(7, other: 120)], calendar: utc))
         guard case .empty(let words) = quiet.body else { throw CheckFailure(message: "words expected") }
+        let crowd = Self.sheet(DiskGrowthHistory([entry(4), entry(7, [place("~/Downloads", 300)], other: 3_600)], calendar: utc)), rows = try rows(crowd)
+        try check(rows.map(\.name) == ["Downloads", "Smaller changes"] && rows.last?.change?.share == 1 && (rows.first?.change?.share ?? 1) < 0.1,
+                  "the small changes together can be the largest, on the one scale")
+        let many = try Self.rows(Self.sheet(DiskGrowthHistory([entry(4), entry(7, other: 3_600)], calendar: utc)))
+        try check(many.map(\.name) == ["Smaller changes"], "gigabytes in small changes are never nothing")
         try check(words.hasSuffix("over 3 days.") && quiet.over == "Over 3 days" && quiet.spans.isEmpty, "nothing large changed: \(words)")
     }
 
-    private static func reviewOpensTheToolAtItsGroup() throws {
+    private static func aRowActsOnThePlaceThatChanged() throws {
+        let app = "/Applications/Notes Example.app"
+        let apps = LookDiskApps { $0 == "com.example.notes" ? app : nil }
+        let history = DiskGrowthHistory([
+            entry(0, [place("~/Library/Caches", 900, inside: [("com.example.gone", 900)])]),
+            entry(7, [place("~/Library/Caches", 1_000, inside: [("com.example.notes", 1_000)]), place("~/Library/Application Support", 500, inside: [("com.example.notes", 500)]),
+                      place("com.example.notes", 300, .container)]),
+        ], calendar: utc)
+        var inputs = BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: DiskBreakdownTests.report(), measuredAt: base.addingTimeInterval(7 * day),
+                                           now: base.addingTimeInterval(7.1 * day))
+        inputs.history = history
+        inputs.list = .changed
+        let sheet = BoardDiskSheet(inputs: inputs, level: .disk, apps: apps)
+        let cache = try unwrap(try rows(sheet).first { $0.detail == "App cache" }), data = try unwrap(try rows(sheet).first { $0.detail == "App data" })
+        try check(cache.picture == .app(app) && cache.reveal?.hasSuffix("Library/Caches/com.example.notes") == true && cache.isFolder,
+                  "the app's icon, and Finder on the cache itself: \(cache)")
+        try check(data.picture == .app(app) && data.reveal == nil, "an app's data in two places keeps its icon and has no one place")
+        let gone = try unwrap(sheet.shrank.first)
+        try check(gone.name == "com.example.gone" && gone.reveal == nil, "what is gone is not offered in Finder")
+        inputs.cleanedAt = base.addingTimeInterval(7.05 * day)
+        try check(sheet.change != nil && BoardDiskSheet(inputs: inputs, level: .disk, apps: apps).change == nil, "a clean since then ends the summary's line")
+    }
+
+    private static func aCacheNamesTheGroupThatTakesIt() throws {
+        let expected: [String: String?] = [
+            "Example Browser": "user-caches", "Google/Chrome": "browser-caches", "Firefox": "browser-caches", "com.apple.Safari": "browser-caches",
+            "JetBrains/IntelliJIdea2026.3": "jetbrains", "Cypress": "cypress", "ms-playwright": "playwright", "com.apple.Music": nil, "com.spotify.client": nil,
+        ]
+        for (folder, category) in expected {
+            let parent = folder.split(separator: "/").first.map(String.init) ?? folder
+            let inside = [(folder, 900.0)] + (parent == folder ? [] : [(parent, 900.0)])
+            let growth = try growth(entry(0), entry(1, [place("~/Library/Caches", 900, inside: inside)]))
+            try check(growth.grew.count == 1 && growth.grew[0].tool == category.map { .smartClean(category: $0) }, "\(folder): \(growth.grew)")
+        }
+    }
+
+    @MainActor private static func reviewOpensTheToolAtItsGroup() throws {
+        let suite = "tinysift-disk-review-\(UUID().uuidString)"
+        let defaults = try unwrap(UserDefaults(suiteName: suite)), markers = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: markers)
+        }
+        let state = AppState(storageEngine: FakeDiskEngine(), markerDirectory: markers, cleanDefaults: defaults)
+        let opens: [(DiskGrowth.Tool, BoardSheet)] = [
+            (.smartClean(category: "xcode-derived"), .review(.group("xc"))), (.smartClean(category: "npm"), .review(.group("pkg"))),
+            (.smartClean(category: "no such"), .review(.top)), (.largeFiles, .largeFiles), (.projects, .projects), (.applications("/Applications/Cursor.app"), .applications),
+        ]
+        for (tool, sheet) in opens {
+            state.openDiskSheet()
+            state.boardReviewChange(tool)
+            try check(state.boardSheet == sheet && state.boardTrail == [.disk], "\(tool) opens \(sheet): \(String(describing: state.boardSheet))")
+            state.boardBack()
+        }
         for category in ["xcode-derived", "xcode-archives", "xcode-devicesupport", "simulator-devices", "user-logs", "cargo", "npm", "pnpm", "yarn", "uv", "bun-cache",
-                         "pip-cache", "go-cache", "gradle-maven", "user-caches"] {
+                         "pip-cache", "go-cache", "gradle-maven", "user-caches", "browser-caches", "jetbrains", "cypress", "playwright"] {
             try check(CleanCatalog.card(containing: category) != nil, "\(category) is in a group Smart Clean has")
         }
     }

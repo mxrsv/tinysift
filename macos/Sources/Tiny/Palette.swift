@@ -1102,7 +1102,7 @@ extension Theme.Look {
             case .tools: diskToolsTile
             case .swap: CategoryTone.magenta
             case .volume: CategoryTone.sea
-            case .system, .folder, .file, .missingApp: tileNeutral
+            case .system, .folder, .file, .missingApp, .more: tileNeutral
             }
         }
         /// Command-line tools' graphite, as a terminal window's.

@@ -96,10 +96,11 @@ struct DiskGrowthHistory: Equatable, Sendable {
     }
 
     /// Adds a finished measurement. The newest of a day replaces that day's earlier one; what is older than `retention`, or dated after
-    /// the new one (the clock was set back), goes.
+    /// the new one (the clock was set back), goes. Two far enough apart to compare both stay, or a move across time zones would lose one.
     mutating func append(_ entry: DiskGrowthEntry, calendar: Calendar = .current) {
         entries.removeAll {
-            $0.at >= entry.at || entry.at.timeIntervalSince($0.at) > Self.retention || calendar.isDate($0.at, inSameDayAs: entry.at)
+            $0.at >= entry.at || entry.at.timeIntervalSince($0.at) > Self.retention
+                || calendar.isDate($0.at, inSameDayAs: entry.at) && entry.at.timeIntervalSince($0.at) < Self.minimumSpan
         }
         entries.append(entry)
     }

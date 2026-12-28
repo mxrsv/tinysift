@@ -30,8 +30,10 @@ struct DiskGrowth: Equatable {
         /// Its size in the newer measurement.
         var now: UInt64
         let tool: Tool?
-        /// Where it is, for its icon and Show in Finder; nil when it is several places or a volume. An app's data gives the app's bundle.
+        /// Where it is, for Show in Finder; nil when it is several places or a volume.
         let path: String?
+        /// The bundle of the installed app it is or belongs to, for its icon.
+        let app: String?
         /// What it is, for its tile where it has no app's icon; nil draws none.
         let mark: BoardDiskSheet.Mark?
     }
@@ -65,14 +67,14 @@ struct DiskGrowth: Equatable {
                     held.change += row.change
                     held.now += row.now
                     rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: held.tool,
-                                       path: held.path == row.path ? held.path : nil, mark: held.mark)
+                                       path: held.path == row.path ? held.path : nil, app: held.app ?? row.app, mark: held.mark)
                 } else {
                     rows[row.id] = row
                 }
             }
         }
         rows["not-measured"] = Row(id: "not-measured", name: "Not measured", detail: "Folders TinySift could not read",
-                                   change: Self.difference(new.notMeasured, old.notMeasured), now: new.notMeasured, tool: nil, path: nil, mark: nil)
+                                   change: Self.difference(new.notMeasured, old.notMeasured), now: new.notMeasured, tool: nil, path: nil, app: nil, mark: nil)
 
         let named = rows.values.filter { $0.change.magnitude >= UInt64(Self.minimumChange) }
             .sorted { $0.change.magnitude != $1.change.magnitude ? $0.change.magnitude > $1.change.magnitude : $0.id < $1.id }
@@ -87,7 +89,10 @@ struct DiskGrowth: Equatable {
                               to new: DiskGrowthEntry.Place?) -> [(folder: String?, change: Int64, now: UInt64)] {
         let before = Dictionary((old?.inside ?? []).map { ($0.name, $0.bytes) }, uniquingKeysWith: { first, _ in first })
         let after = Dictionary((new?.inside ?? []).map { ($0.name, $0.bytes) }, uniquingKeysWith: { first, _ in first })
-        let names = Set(before.keys).union(after.keys)
+        /// The folders with a row of their own, by the one that holds them.
+        let rows = Dictionary(grouping: Set(before.keys).union(after.keys).filter { DiskGrowthNames.isOwnRow($0, of: place) }) { name in
+            name.lastIndex(of: "/").map { String(name[..<$0]) } ?? ""
+        }
 
         /// The size of a folder one list leaves out, from its size in the other. Core lists folders from `minimumBytes`, so one near it was
         /// about as large before: a crowd of them crossing it is no change. A larger one is taken as new, or gone.
@@ -97,9 +102,7 @@ struct DiskGrowth: Equatable {
             var change = difference(newBytes, oldBytes)
             var now = newBytes
             var parts: [(folder: String?, change: Int64, now: UInt64)] = []
-            let level = folder.map { $0.split(separator: "/").count } ?? 0
-            for name in names where name.split(separator: "/").count == level + 1 && (folder.map { name.hasPrefix($0 + "/") } ?? true)
-                && DiskGrowthNames.isOwnRow(name, of: place) {
+            for name in rows[folder ?? ""] ?? [] {
                 let was = before[name] ?? unlisted(after[name] ?? 0)
                 let holds = after[name] ?? unlisted(was)
                 parts += split(name, before: was, after: holds)
@@ -132,6 +135,16 @@ enum DiskGrowthNames {
     private static let unmounted: Set<String> = ["Recovery and other volumes", "Other volumes"]
     /// Core's names of the volumes macOS runs from (`volumes.rs`).
     private static let systemVolumes: Set<String> = ["System volume", "Preboot", "Recovery", "Update", "Hardware", "xarts", "iSCPreboot"]
+
+    /// Where the browsers keep their caches (core's `browsers.rs`, `browser_caches.rs`).
+    private static let browserCaches: Set<String> = [
+        "Google/Chrome", "Arc", "BraveSoftware", "Microsoft Edge", "Vivaldi", "com.operasoftware.Opera", "com.apple.Safari", "Firefox",
+    ]
+    /// Caches no category takes: Apple's without its prefix, and what nothing rebuilds.
+    private static let keptCaches: Set<String> = [
+        "Animoji", "CloudKit", "FamilyCircle", "familycircled", "GeoServices", "PassKit", "com.spotify.client", "ms-playwright-mcp", "camoufox", "Buzz",
+        "llama.cpp", "kitty",
+    ]
 
     /// Folders by what they are, wherever Smart Clean's categories take them (`CleanCatalog`).
     private static let known: [String: (name: String, detail: String, category: String, mark: BoardDiskSheet.Mark)] = {
@@ -166,9 +179,9 @@ enum DiskGrowthNames {
     }
 
     static func row(for place: DiskGrowthEntry.Place, folder: String?, change: Int64, now: UInt64, apps: LookDiskApps) -> DiskGrowth.Row {
-        func row(_ id: String, _ name: String, _ detail: String?, _ tool: DiskGrowth.Tool? = nil, path: String?,
+        func row(_ id: String, _ name: String, _ detail: String?, _ tool: DiskGrowth.Tool? = nil, path: String?, app: String? = nil,
                  mark: BoardDiskSheet.Mark = .folder) -> DiskGrowth.Row {
-            DiskGrowth.Row(id: id, name: name, detail: detail, change: change, now: now, tool: tool, path: path, mark: mark)
+            DiskGrowth.Row(id: id, name: name, detail: detail, change: change, now: now, tool: tool, path: path, app: app, mark: mark)
         }
         let path = place.path.map { base in folder.map { "\(base)/\($0)" } ?? base }
         switch place.kind {
@@ -180,9 +193,9 @@ enum DiskGrowthNames {
             return systemVolumes.contains(place.name) ? row("macOS", "macOS", "Managed by the system", path: nil, mark: .system)
                 : row(place.id, place.name, "A volume on this disk", path: nil, mark: .volume)
         case .app:
-            return row("bundle:\(place.id)", place.name, "The app itself", place.path.map(DiskGrowth.Tool.applications), path: path)
+            return row("bundle:\(place.id)", place.name, "The app itself", place.path.map(DiskGrowth.Tool.applications), path: path, app: path)
         case .container:
-            return appData(place.name, apps: apps).map { row("data:\($0.name.lowercased())", $0.name, "App data", path: $0.path, mark: .appData) }
+            return appData(place.name, apps: apps).map { row("data:\($0.name.lowercased())", $0.name, "App data", path: path, app: $0.path, mark: .appData) }
                 ?? row("container:\(place.name)", UUID(uuidString: place.name) == nil ? place.name : "Unnamed container", "App data", path: path, mark: .missingApp)
         case .file:
             return row("path:\(place.id)", place.name, nil, path: path, mark: .file)
@@ -206,15 +219,27 @@ enum DiskGrowthNames {
         switch place.name {
         case "~/Library/Caches", "/Library/Caches":
             let app = appData(last, apps: apps)
-            return row("cache:\(full)", app?.name ?? last, "App cache", place.name.hasPrefix("~") ? .smartClean(category: "user-caches") : nil,
-                       path: app?.path ?? path, mark: .cache)
+            let category = place.name.hasPrefix("~") ? cacheCategory(folder) : nil
+            return row("cache:\(full)", app?.name ?? last, "App cache", category.map(DiskGrowth.Tool.smartClean),
+                       path: path, app: app?.path, mark: .cache)
         case "~/Library/Application Support", "/Library/Application Support":
-            let name = appData(last, apps: apps)?.name ?? last
-            return row("data:\(name.lowercased())", name, "App data", path: path, mark: .appData)
+            let app = appData(last, apps: apps), name = app?.name ?? last
+            return row("data:\(name.lowercased())", name, "App data", path: path, app: app?.path, mark: .appData)
         default:
             return row("path:\(place.id)/\(folder)", last, "In \(place.name)", projectRoots.contains(String(place.name.dropFirst(2))) ? .projects : isOwnFolder(place.name) ? .largeFiles : nil,
                        path: path)
         }
+    }
+
+    /// Smart Clean's category for a folder in `~/Library/Caches`, or nil where it takes none: core's `user_caches.rs` leaves out Apple's
+    /// folders, those another category takes and those nothing rebuilds (`never_cache.rs`).
+    private static func cacheCategory(_ folder: String) -> String? {
+        let first = folder.split(separator: "/").first.map(String.init) ?? folder
+        if browserCaches.contains(folder) { return "browser-caches" }
+        if first == "JetBrains" { return "jetbrains" }
+        if folder == "Cypress" { return "cypress" }
+        if folder == "ms-playwright" { return "playwright" }
+        return first.lowercased().hasPrefix("com.apple.") || keptCaches.contains(first) ? nil : "user-caches"
     }
 
     /// The installed app a bundle identifier belongs to, or nil when none claims it.
