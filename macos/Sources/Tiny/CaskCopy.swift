@@ -214,10 +214,4 @@ enum CaskCopy {
     /// Reading a list asks Homebrew and the Mac and changes neither.
     static let listLoadingCaption = "Nothing is changed."
     static let tryAgain = "Try Again"
-
-    // MARK: No Homebrew
-
-    static let missingText = "TinySift installs and updates apps with Homebrew. It never installs Homebrew itself."
-    static let checkAgain = "Check Again"
-    static let missingCaption = "Uninstall and Quit work without it."
 }

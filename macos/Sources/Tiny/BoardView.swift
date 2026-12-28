@@ -447,9 +447,9 @@ extension AppState {
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
         let others: Int? = if let releases, releases.checkedAt != nil, case .loaded(let apps) = uninstall.listing {
-            releases.offered(in: apps).count
+            releases.offered(in: apps, besides: cask.updates).count
         } else { nil }
-        // None found is only good news once every source was asked and answered.
+        // None found is only good news once the sources were asked and answered; one dead feed alone does not count (`incomplete`).
         let none: BoardApps.Updates = others == nil ? .unchecked : releases?.incomplete == true ? .failed : .count(0)
         func found(_ count: Int) -> BoardApps.Updates { count > 0 ? .count(count) : none }
         let listed: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }

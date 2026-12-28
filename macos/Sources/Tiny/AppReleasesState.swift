@@ -122,10 +122,11 @@ final class AppReleasesState {
         releases = offered(in: apps).filter { services.facts($0.path, $0.name)?.build == $0.build }
     }
 
-    /// The newer versions of these listed apps: what the sheet and the board both count.
-    func offered(in apps: [FfiInstalledApp]) -> [AppRelease] {
+    /// The newer versions of these listed apps: what the sheet and the board both count. An app Homebrew has an update for goes through
+    /// Homebrew alone: core cannot tell every cask from its name, so `looksAfter` may miss one.
+    func offered(in apps: [FfiInstalledApp], besides casks: [CaskUpdate] = []) -> [AppRelease] {
         guard !releases.isEmpty else { return [] }
-        let listed = Set(apps.filter(Self.looksAfter).map(\.path))
+        let listed = Set(apps.filter(Self.looksAfter).map(\.path)).subtracting(casks.compactMap(\.appPath))
         return releases.filter { listed.contains($0.path) }
     }
 

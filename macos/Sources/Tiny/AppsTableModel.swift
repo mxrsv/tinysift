@@ -138,7 +138,7 @@ enum AppsTableModel {
         return AppsTableControl(enabled: true, help: AppsTableCopy.review(picked.app.name))
     }
 
-    /// `Update All (N)…`: always in the toolbar ("Buttons stay put"); off with no update, Homebrew missing, a failed check, while an
+    /// `Update All (N)…`: always in the toolbar ("Buttons stay put"); off with no update, a failed check, while an
     /// update runs, or while other work holds the gate.
     static func updateAll(count: Int, checkFailed: Bool, checking: Bool, busy: Bool,
                           wait: AppsTableWait?) -> AppsTableControl {

@@ -402,6 +402,8 @@ import TinyEngine
         rig.world.time += AppReleasesState.retry + 1
         try check(rig.releases.checkIfNeeded(rig.sheet.uninstall.apps) != nil, "but long before six hours")
         try check(rig.releases.offered(in: rig.sheet.uninstall.apps.filter { $0.name != "Two" }).count == 2, "an app that is gone does not count")
+        let cask = CaskUpdate(id: "two-app", name: "Two", from: "1.0", to: "1.1", isRunning: false, appPath: "/Applications/Two.app")
+        try check(rig.releases.offered(in: rig.sheet.uninstall.apps, besides: [cask]).map(\.name) == ["Claude", "Three"], "Homebrew's update is not offered twice")
     }
 
     private static func aMacWithoutHomebrewStillUpdates() async throws {

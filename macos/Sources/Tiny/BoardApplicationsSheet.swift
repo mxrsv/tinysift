@@ -195,7 +195,7 @@ final class BoardApplicationsSheet {
     var sizing: Bool { uninstall.sizing != nil }
     /// The newer versions of listed apps that Homebrew does not update.
     var newer: [AppRelease] {
-        releases?.offered(in: uninstall.sizing ?? uninstall.apps) ?? []
+        releases?.offered(in: uninstall.sizing ?? uninstall.apps, besides: updates) ?? []
     }
     var updateCount: Int { updates.count + newer.count }
 

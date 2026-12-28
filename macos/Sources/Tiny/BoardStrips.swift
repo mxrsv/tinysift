@@ -466,7 +466,7 @@ struct BoardTools: Equatable {
 
 // MARK: APPS
 
-/// The APPS strip (D13): Applications 2x with the installed count and Homebrew's updates, Login Items 1x with the items turned on.
+/// The APPS strip (D13): Applications 2x with the installed count and the updates ready, Login Items 1x with the items turned on.
 struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
     /// MANAGE's, on the Apps tab (D310); empty on the one board.
@@ -492,14 +492,14 @@ struct BoardApps: Equatable {
         var short = BoardApps.updating
     }
 
-    /// Homebrew's outdated list, as the Updates tile says it.
+    /// The updates ready from every source, as the Updates tile says them.
     enum Updates: Equatable {
         case reading, failed, unchecked, count(Int)
     }
 
-    /// `updates` is nil when Homebrew's outdated list is not read (no Homebrew, or not yet). `run` shows over all of it, so a run whose
+    /// `updates` is nil until a source was read. `run` shows over all of it, so a run whose
     /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
-    /// `outdated` is the same list for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
+    /// `outdated` is the same count for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
     init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false) {
         let tabs = BoardTabsSwitch.isOn
         let apps = AppState.Screen.apps
