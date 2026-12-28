@@ -44,6 +44,11 @@ struct CleanPageEngine: CleanEngine {
         try await base.cleanRemove(previewId, token: token, progress: progress)
     }
 
+    func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
+                     progress: any ProgressListener) async throws -> FfiRemovalReport {
+        try await base.cleanRemove(previewId, forGood: forGood, token: token, progress: progress)
+    }
+
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { try await base.cleanProjects(token: token) }
 
     /// A page names no places (its own copy says what it checks).
@@ -115,5 +120,7 @@ extension AppState {
         // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
         Self.recordRuns(state.runRecorder, as: clean.runRecorder)
         state.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
+        state.scanFinished = { [weak self] in self?.clean.scanFinished() }
+        state.runRemoved = { [weak self] in self?.clean.runRemoved() }
     }
 }

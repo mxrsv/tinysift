@@ -740,6 +740,8 @@ struct BoardToolResult: View {
     let mark: BoardToolMark
     let title: String
     var detail: String?
+    /// The title says what was freed: the board's green (D72).
+    var titleIsCleanable = false
     /// With a detail line, the mark stays on the title's line (Duplicates); false keeps the mark centred on the buttons whatever the
     /// detail (Large Files).
     var markFollowsTitle = false
@@ -765,7 +767,9 @@ struct BoardToolResult: View {
             // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
             // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                Text(title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals().fixedSize(horizontal: false, vertical: true)
+                CountUpText(text: title, counts: mark == .symbol("checkmark"))
+                    .font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+                    .numerals().fixedSize(horizontal: false, vertical: true)
                 if let detail {
                     Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                 }
@@ -783,6 +787,58 @@ struct BoardToolResult: View {
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, Theme.Space.s3)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The one line over a list kept from the last scan while the next one runs (D291): what the scan is through, and a bar where the total is
+/// known. Stop is the header's.
+struct BoardToolRescan: View {
+    let rescan: BoardRescan
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            HStack(spacing: Theme.Space.s3) {
+                ProgressView().progressViewStyle(.circular).controlSize(.small)
+                    .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+                Text(rescan.words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).numerals()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: BoardLayout.sheetButton, alignment: .leading)
+            }
+            if let share = rescan.share { BoardBar(share: share).padding(.bottom, Theme.Space.s1) }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .padding(.horizontal, BoardLayout.sheetInset)
+        .padding(.bottom, Theme.Space.s3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(rescan.words)
+    }
+}
+
+/// What an Empty Trash pressed on the sheet freed, in the move's place (spec 2026-12-24-empty-trash-step), with a ×.
+struct BoardTrashFreedLine: View {
+    let freed: TrashFreed
+    let dismiss: () -> Void
+
+    var body: some View {
+        BoardToolResult(mark: .symbol("checkmark"), title: freed.title, detail: freed.detail, titleIsCleanable: true,
+                        markFollowsTitle: true, dismiss: dismiss)
+    }
+}
+
+extension View {
+    /// A list from the last scan while the next one runs: dimmed as a kept figure is, still to scroll and open.
+    func boardKept(_ kept: Bool) -> some View { opacity(kept ? Theme.Look.Board.dimmedFigure : 1) }
+
+    /// On a tool sheet's host, which stays while its faces change: a scan started there ends the freed line, as it ends the tool's own.
+    func scanEndsTrashFreed(_ state: AppState, scanning: Bool) -> some View {
+        onChange(of: scanning) { _, now in if now { state.emptiedTrash = nil } }
+    }
+}
+
+extension AppState {
+    func trashFreedLine(on place: BoardSheet.Kind) -> BoardTrashFreedLine? {
+        trashFreed(on: place).map { freed in BoardTrashFreedLine(freed: freed, dismiss: { self.emptiedTrash = nil }) }
     }
 }
 
@@ -1059,9 +1115,15 @@ struct BoardToolList<Content: View>: View {
     var openRow: String??
     /// What stands over the rows and scrolls away with them (the Browsers sheet's warnings and summary, D267); each part has its own inset.
     var above: AnyView?
+    /// A row to bring into view and focus once the list holds it (Search's `Show in Applications`, D284); ↓ and ↑ go on from it. If it
+    /// moves while this stands, the list follows it only while it still has the focus, and never takes the focus back.
+    var reveal: String?
+    var onRevealed: () -> Void = {}
     @ViewBuilder var content: () -> Content
     /// A lazy list scrolls the row that took the focus into view: ↓ past the rows built so far reaches the next one.
     @State private var scrollTarget: String?
+    /// The row `reveal` already brought into view and focused.
+    @State private var landed: String?
     /// The clicked line to put back where it was on screen; nil once the scroll is set.
     @State private var pin: BoardToolHold.Pin?
     @State private var places = BoardReviewPlaces()
@@ -1075,7 +1137,35 @@ struct BoardToolList<Content: View>: View {
             .padding(.bottom, Theme.Space.s4)
             .onChange(of: focus.wrappedValue) { _, id in QuickLookPanel.shared.follow(id.flatMap(path)) }
             .onChange(of: pin) { _, now in if now != nil { pin = nil } }
+            .task(id: revealed) {
+                guard let row = revealed?.id else { return }
+                let first = landed != row
+                guard first || focus.wrappedValue.map(rowID) == row else { return }
+                scrollTarget = nil
+                try? await Task.sleep(for: Self.revealStep)
+                guard !Task.isCancelled else { return }
+                scrollTarget = row
+                if first {
+                    // A lazy row exists only once the scroll reached it: focus asked for sooner goes nowhere.
+                    try? await Task.sleep(for: Self.revealStep)
+                    guard !Task.isCancelled else { return }
+                    landed = row
+                    focus.wrappedValue = row
+                }
+                onRevealed()
+            }
             .lookTableScroll(rows: rows, target: pin?.line ?? (lazy ? scrollTarget : nil), anchor: pin?.anchor)
+    }
+
+    private struct Revealed: Equatable {
+        let id: String
+        let index: Int
+    }
+
+    private static var revealStep: Duration { .milliseconds(60) }
+
+    private var revealed: Revealed? {
+        reveal.flatMap { id in ids.firstIndex(of: id).map { Revealed(id: id, index: $0) } }
     }
 
     @ViewBuilder private var column: some View {
@@ -1116,7 +1206,7 @@ struct BoardToolList<Content: View>: View {
 
     private func move(_ step: Int) -> KeyPress.Result {
         guard !ids.isEmpty else { return .ignored }
-        let index = focus.wrappedValue.flatMap { ids.firstIndex(of: rowID($0)) }.map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
+        let index = (focus.wrappedValue ?? reveal).flatMap { ids.firstIndex(of: rowID($0)) }.map { $0 + step } ?? (step > 0 ? 0 : ids.count - 1)
         let next = ids[min(max(index, 0), ids.count - 1)]
         focus.wrappedValue = next
         scrollTarget = next

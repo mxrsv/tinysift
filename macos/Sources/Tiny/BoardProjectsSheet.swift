@@ -63,7 +63,9 @@ import TinyEngine
         let wait = onlyMoves ? moveHeld : held ?? moveHeld
         let hiddenProjects = projects.hiddenPicks, hiddenWorktrees = projects.hiddenWorktreePicks
         let words: String
-        if hiddenProjects > 0 || hiddenWorktrees > 0 {
+        if projects.keepsList {
+            words = CleanCopy.waitForScan
+        } else if hiddenProjects > 0 || hiddenWorktrees > 0 {
             var hidden: [String] = []
             if hiddenProjects > 0 { hidden.append(count(hiddenProjects, "project")) }
             if hiddenWorktrees > 0 { hidden.append(count(hiddenWorktrees, "worktree")) }
@@ -114,9 +116,9 @@ import TinyEngine
     static func age(_ projects: ProjectsState, now: Date, saved: CleanLastScan? = nil) -> String {
         switch projects.phase {
         case .idle: return savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
-        case .scanning: return "scanning…"
+        case .scanning where !projects.keepsList: return "scanning…"
         case .failed: return "scan failed"
-        case .ready:
+        case .ready, .scanning:
             if projects.cleaning { return "cleaning…" }
             return projects.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         }

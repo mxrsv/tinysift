@@ -35,6 +35,8 @@ struct BoardProjectsSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
     var kept: KeptList?
     /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
@@ -50,7 +52,7 @@ struct BoardProjectsSheetView: View {
     @FocusState private var focus: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var listed: Bool { projects.phase == .ready && projects.totals.allProjects > 0 }
+    private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
@@ -64,7 +66,10 @@ struct BoardProjectsSheetView: View {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
                 }
             }
-            if let result = BoardProjectsSheet.Result.of(projects, finder: finder) { resultLine(result) }
+            let result = BoardProjectsSheet.Result.of(projects, finder: finder)
+            if let freed { freed }
+            if let result { resultLine(result) }
+            if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
@@ -73,7 +78,8 @@ struct BoardProjectsSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(projects.keepsList)
+                list.boardKept(projects.keepsList)
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
@@ -95,6 +101,7 @@ struct BoardProjectsSheetView: View {
     private func scan() {
         guard projects.scan() != nil else { return }
         startedAt = ProcessInfo.processInfo.systemUptime
+        guard !projects.keepsList else { return }
         expanded = false
         worktreesExpanded = nil
     }
@@ -399,15 +406,17 @@ struct BoardProjectsSheetHost: View {
             BoardSheetFrame(close: close) {
                 BoardProjectsSheetView(projects: state.projects, now: context.date,
                                        finder: permissions?.observation(.finderAutomation) ?? .checking,
-                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: emptyTrashHeld,
+                                       scanHeld: state.boardRetryHeld(.scan(.projects)), emptyTrashHeld: state.emptyTrashHeld,
                                        trail: state.boardCrumb(now: context.date),
                                        saved: BoardProjectsSheet.savedScan(state.foundTotals[AppState.Screen.projects.rawValue], now: context.date),
+                                       freed: state.trashFreedLine(on: .projects),
                                        kept: state.keptList(.projects, now: context.date),
                                        checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                        actions: actions)
                     .boardHold(state.boardHold(for: .projects))
             }
         }
+        .scanEndsTrashFreed(state, scanning: state.projects.isScanning)
         .onAppear { _ = state.projects.openSheet() }
         // Behind another sheet or gone: a pressed Move opens no dialog there.
         .onChange(of: state.boardSheet?.kind) { _, kind in if kind != .projects { state.projects.sheetClosed() } }
@@ -417,12 +426,6 @@ struct BoardProjectsSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
-
-    private var emptyTrashHeld: String? {
-        if let scan = state.runningScans.first { return "\(scan.holdsUp). \(CleanCopy.waitForIt)" }
-        if let write = state.runningWrite(besides: .clean) { return RunningScan.waitFor(write) }
-        return state.clean.isBusy ? CleanCopy.waitForAction : nil
-    }
 
     private var actions: BoardProjectsSheetView.Actions {
         let projects = state.projects
@@ -441,7 +444,7 @@ struct BoardProjectsSheetHost: View {
             },
             history: AgentWorktreesSwitch.isOn ? { state.boardFollow(.cleanHistory) } : nil,
             emptyTrash: {
-                state.emptyTrashAfterLargeFilesMove(refused: { projects.noteEmptyTrashRefused() }) { projects.noteTrashEmptied() }
+                state.emptyTrashAfterLargeFilesMove(on: .projects, refused: { projects.noteEmptyTrashRefused() }) { projects.trashEmptiedHere() }
             },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) })
     }

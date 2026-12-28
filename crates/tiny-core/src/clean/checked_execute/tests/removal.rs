@@ -475,6 +475,40 @@ fn the_executor_refuses_a_removal_the_category_does_not_allow() {
     let _ = remove_recursive_safe(&root);
 }
 
+/// A deletion the person asked for is judged again too: only a listed file of
+/// theirs goes, never a cache, nor a file that carries a folder no app claims.
+#[test]
+fn the_executor_deletes_only_what_may_skip_the_trash_when_asked() {
+    use crate::clean::types::Evidence;
+    let root = fixture_root("asked", &["a", "b", "c", "d"]);
+    let asked = planned("downloads-old", &root, "a", Removal::DeleteAsAsked);
+    let cache = planned("user-logs", &root, "b", Removal::DeleteAsAsked);
+    let mut unclaimed = plan("user-caches", &root, "d").item;
+    unclaimed.evidence = vec![Evidence::OwningAppUnknown];
+    let carrying = PlannedItem {
+        covers: vec![unclaimed],
+        ..planned("downloads-old", &root, "c", Removal::DeleteAsAsked)
+    };
+    let sinks = Sinks::default();
+    let report = run_sinks(
+        &TempStore::new(),
+        &[asked, cache, carrying],
+        &MockChecker::none(),
+        &sinks,
+    );
+    let only_trash = || {
+        ItemOutcome::Skipped(SkipReason::ProviderGuard(
+            "only the Trash may take it".into(),
+        ))
+    };
+    assert_eq!(
+        outcomes(&report),
+        vec![ItemOutcome::Deleted, only_trash(), only_trash()]
+    );
+    assert_eq!(sinks.log(), ["delete a"]);
+    let _ = remove_recursive_safe(&root);
+}
+
 /// The run derives the removal again from the trusted plan: a folder no app
 /// claims, alone or carried along, is never deleted, whatever the plan says.
 #[test]

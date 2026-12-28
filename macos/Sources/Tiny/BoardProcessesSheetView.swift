@@ -444,7 +444,6 @@ struct BoardProcessesSheetHost: View {
     @State private var opens: String?
     @State private var openGroups: Set<ProcessKindGroup.Key>
     @FocusState private var focus: String?
-    @Environment(\.openSettings) private var openSettings
 
     init(state: AppState, measure: BoardPopoverKind, initial: BoardProcessesInitial = BoardProcessesInitial()) {
         self.state = state
@@ -520,9 +519,7 @@ struct BoardProcessesSheetHost: View {
             held: $held, trail: state.boardCrumb(now: now),
             actions: BoardProcessesTableView.Actions(
                 close: close, refresh: { state.requestRefresh() }, activityMonitor: { LookActivityMonitor.open() },
-                monitorSettings: {
-                    state.showSettings(.monitor) { openSettings() }
-                },
+                monitorSettings: { state.showSettings(.monitor) },
                 pickMeasure: pickMeasure, pickRange: { state.lookRange = $0 }, open: { open($0, ranked: ranked) },
                 menu: { row in menu(row, index: index, ranked: ranked) }, trailBack: { state.boardBack(steps: $0) }),
             pickTab: { tab = $0; held = nil }, pickSort: { sort = sort.picking($0); held = nil }, focus: $focus)

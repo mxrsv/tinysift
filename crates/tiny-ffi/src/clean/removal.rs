@@ -19,7 +19,7 @@ use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::PolicySnapshot;
 use tiny_core::clean::providers::{all_providers_with, CleanProvider};
-use tiny_core::clean::trash_plan::{PlannedItem, Removal};
+use tiny_core::clean::trash_plan::{can_skip_trash, PlannedItem, Removal};
 use tiny_core::options::CleanOptions;
 
 use super::protection::protection_error;
@@ -45,6 +45,8 @@ pub(super) struct Run<'a> {
     elevated: &'a dyn ElevatedDelete,
     /// `clean_execute`, whose report cannot show a permanent removal.
     trash_only: bool,
+    /// The items `clean_remove_for_good` was asked to delete for good.
+    for_good: &'a [String],
 }
 
 #[uniffi::export]
@@ -69,28 +71,81 @@ impl TinySession {
         token: Arc<CancellationToken>,
         progress: Arc<dyn ProgressListener>,
     ) -> Result<FfiRemovalReport, FfiError> {
-        // The only caller of the real dialog route; tests use `remove_clean`.
+        self.remove_for_real(&preview_id, &[], &token, progress.as_ref())
+    }
+
+    /// `clean_remove`, deleting `for_good` for good instead of moving them to
+    /// the Trash: the items the confirmation named and the person ticked.
+    /// Each must be one this preview marks `can_skip_trash`; any other ID
+    /// refuses the whole call with the preview unspent (`InvalidInput`).
+    /// Every other item goes as the preview said, and nothing that was in
+    /// the Trash before is touched.
+    pub fn clean_remove_for_good(
+        &self,
+        preview_id: String,
+        for_good: Vec<String>,
+        token: Arc<CancellationToken>,
+        progress: Arc<dyn ProgressListener>,
+    ) -> Result<FfiRemovalReport, FfiError> {
+        self.remove_for_real(&preview_id, &for_good, &token, progress.as_ref())
+    }
+}
+
+impl TinySession {
+    /// The one caller of the real routes, the administrator dialog's among
+    /// them; tests use `remove_clean`.
+    fn remove_for_real(
+        &self,
+        preview_id: &str,
+        for_good: &[String],
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiRemovalReport, FfiError> {
         if cfg!(test) {
             panic!("a test must run `remove_clean` with fake routes");
         }
         let runner = app_runner();
         let probe = RunnerProbe(runner.as_ref());
         let providers = |options: &CleanOptions| all_providers_with(options, runner.clone());
-        self.remove_clean_holding(
-            &preview_id,
-            &providers,
-            &probe,
-            &ProcessOpenFiles::new(),
-            &NativeTrash::default(),
-            &SafeDelete,
-            &OsascriptDelete,
-            &token,
-            progress.as_ref(),
-        )
+        let run = Run {
+            providers: &providers,
+            probe: &probe,
+            open_files: &ProcessOpenFiles::new(),
+            trash: &NativeTrash::default(),
+            delete: &SafeDelete,
+            elevated: &OsascriptDelete,
+            trash_only: false,
+            for_good,
+        };
+        self.run_preview(preview_id, run, token, progress, removal_report)
     }
-}
 
-impl TinySession {
+    /// `clean_remove_for_good` with injected routes (the test seam).
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn remove_clean_for_good(
+        &self,
+        preview_id: &str,
+        for_good: &[String],
+        providers: ProviderFactory<'_>,
+        probe: &dyn AppProbe,
+        sinks: &(impl Trash + Delete + ElevatedDelete),
+        token: &CancellationToken,
+        progress: &dyn ProgressListener,
+    ) -> Result<FfiRemovalReport, FfiError> {
+        let run = Run {
+            providers,
+            probe,
+            open_files: &tiny_core::clean::open_files::NoOpenFiles,
+            trash: sinks,
+            delete: sinks,
+            elevated: sinks,
+            trash_only: false,
+            for_good,
+        };
+        self.run_preview(preview_id, run, token, progress, removal_report)
+    }
+
     /// `clean_remove` with injected providers, probe, Trash, deletion and
     /// deletion as administrator (the test seam).
     #[cfg(test)]
@@ -121,6 +176,7 @@ impl TinySession {
 
     /// `remove_clean` while running processes hold what `open_files` says;
     /// `remove_clean` itself runs as if nothing were held.
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn remove_clean_holding(
         &self,
@@ -142,6 +198,7 @@ impl TinySession {
             delete,
             elevated,
             trash_only: false,
+            for_good: &[],
         };
         self.run_preview(preview_id, run, token, progress, removal_report)
     }
@@ -191,6 +248,7 @@ impl TinySession {
             delete: &SafeDelete,
             elevated: &NoElevation,
             trash_only: true,
+            for_good: &[],
         };
         self.run_preview(preview_id, run, token, progress, exec_report)
     }
@@ -214,7 +272,7 @@ impl TinySession {
         self.remember_policy(policy.snapshot())
             .map_err(protection_error)?;
         let (items, scanned_with) =
-            self.consume_preview(preview_id, policy.snapshot(), run.trash_only)?;
+            self.consume_preview(preview_id, policy.snapshot(), run.trash_only, run.for_good)?;
         let providers = providers_scanned_with(run.providers, &scanned_with);
         let plan: Vec<PlannedItem> = items.iter().map(|(_, plan)| plan.clone()).collect();
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
@@ -242,6 +300,7 @@ impl TinySession {
         preview_id: &str,
         policy: &PolicySnapshot,
         trash_only: bool,
+        for_good: &[String],
     ) -> Result<(Vec<(String, PlannedItem)>, ScannedWith), FfiError> {
         let invalid = |detail: &str| FfiError::PreviewInvalid {
             detail: detail.into(),
@@ -268,6 +327,16 @@ impl TinySession {
         {
             return Err(FfiError::InvalidInput {
                 detail: "this preview removes items for good; run it with clean_remove".into(),
+            });
+        }
+        let deletable = |id: &String| {
+            preview.items.iter().any(|(item, plan)| {
+                item == id && plan.removal == Removal::MoveToTrash && can_skip_trash(plan)
+            })
+        };
+        if !for_good.iter().all(deletable) {
+            return Err(FfiError::InvalidInput {
+                detail: "an item asked to be deleted for good only goes to the Trash".into(),
             });
         }
         if Instant::now() >= preview.expires_at || SystemTime::now() >= preview.expires_at_wall {
@@ -314,7 +383,10 @@ impl TinySession {
         preview.consumed = true;
         // Every candidate an item carries along is gated by its provider
         // too; the check above made the covered IDs current.
-        let items = std::mem::take(&mut preview.items);
+        let mut items = std::mem::take(&mut preview.items);
+        for (_, plan) in items.iter_mut().filter(|(id, _)| for_good.contains(id)) {
+            plan.removal = Removal::DeleteAsAsked;
+        }
         let covered = std::mem::take(&mut preview.covered);
         preview.selected.clear();
         let scanned_with = scanned_with(

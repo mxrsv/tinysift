@@ -39,6 +39,8 @@ struct BoardLargeFilesSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The whole home's last finished scan, kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// What an Empty Trash pressed here freed, while its line stands.
+    var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
     var kept: KeptList?
     /// Full Disk Access is on, so a kept row whose file is gone can be found out without a permission question.
@@ -58,7 +60,7 @@ struct BoardLargeFilesSheetView: View {
     /// A group lists ten files before `Show N more` (D108), not the page's five.
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
-    private var listed: Bool { files.phase == .found && !files.found.isEmpty }
+    private var listed: Bool { (files.phase == .found || files.keepsList) && !files.found.isEmpty }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
     private var problem: String? { if case .failed(let message) = files.phase { message } else { nil } }
@@ -85,7 +87,10 @@ struct BoardLargeFilesSheetView: View {
                         .disabled(files.isWorking).help(FolderScopeCopy.clearHelp)
                 }
             }
-            if let result = BoardLargeFilesSheet.Result.of(files, finder: finder) { resultLine(result) }
+            let result = BoardLargeFilesSheet.Result.of(files, finder: finder)
+            if let freed { freed }
+            if let result { resultLine(result) }
+            if let rescan = files.rescan { BoardToolRescan(rescan: rescan) }
             if listed, !files.unreadableFolders.isEmpty { unreadNotice }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
@@ -95,7 +100,8 @@ struct BoardLargeFilesSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, Theme.Space.s3)
-                list
+                .boardKept(files.keepsList)
+                list.boardKept(files.keepsList)
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: files.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
@@ -212,7 +218,7 @@ struct BoardLargeFilesSheetView: View {
         var tick: BoardToolTick?
         if group.canPickAll {
             tick = BoardToolTick(mark: count == 0 ? .off : section.allPicked ? .on : .mixed,
-                                 label: section.allPicked ? "Clear \(group.title)" : "Select all of \(group.title)", locked: files.isWorking) {
+                                 label: section.allPicked ? "Clear \(group.title)" : "Select all of \(group.title)", locked: files.ticksLocked) {
                 files.togglePickAll(group)
             }
         }
@@ -265,7 +271,7 @@ struct BoardLargeFilesSheetView: View {
         if let owner { rowActions.append(BoardToolRowAction(title: owner) { LargeFilesPageActions.openOwner(file) }) }
         var tick: BoardToolTick?
         if !file.isElsewhere {
-            tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.isWorking) { files.toggle(file.id) }
+            tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.ticksLocked) { files.toggle(file.id) }
         }
         return BoardToolRow(id: file.id, name: file.title, reason: reason(file), size: figure.text, sizeSpoken: figure.spoken,
                             sizeQuiet: !picked, tick: tick, open: open, focus: $focus,
@@ -348,7 +354,7 @@ struct BoardLargeFilesSheetView: View {
                 BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind\(files.listedWider ? " and age" : ""), at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
-                BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.isWorking)
+                BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.ticksLocked)
             }
         }
     }
@@ -465,6 +471,7 @@ struct BoardLargeFilesSheetHost: View {
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
                                          saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         freed: state.trashFreedLine(on: .largeFiles),
                                          kept: state.keptList(.largeFiles, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
                                          actions: actions(files))
@@ -473,6 +480,7 @@ struct BoardLargeFilesSheetHost: View {
                     .id(ObjectIdentifier(files))
             }
         }
+        .scanEndsTrashFreed(state, scanning: files.isScanning)
         // R9: the Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: files.lastMove?.moved) { if files.lastMove != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }
@@ -492,7 +500,9 @@ struct BoardLargeFilesSheetHost: View {
             scanFolder: { state.pickFolder(for: .largeFiles) },
             wholeHome: { state.leaveLargeFilesFolder() },
             move: { LargeFilesPageActions.requestMove(files) },
-            emptyTrash: { state.emptyTrashAfterLargeFilesMove(refused: { files.noteEmptyTrashRefused() }) { files.dismissMove() } },
+            emptyTrash: {
+                state.emptyTrashAfterLargeFilesMove(on: .largeFiles, refused: { files.noteEmptyTrashRefused() }) { files.trashEmptiedHere() }
+            },
             openAutomation: { _ = permissions?.openSystemSettings(.finderAutomation) },
             reviewPermissions: permissions.flatMap { permissions in
                 files.unreadableFolders.isEmpty || !UnreadAccess(permissions.observation(.fullDiskAccess)).offersReview ? nil : { permissions.showGuide(.fullDiskAccess) }

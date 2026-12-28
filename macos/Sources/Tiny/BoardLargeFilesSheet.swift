@@ -52,7 +52,8 @@ import TinyEngine
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
         // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
         let waiting = files.phase == .found && !files.isBusy && files.writeBlocked && files.moveBlockedReason == nil
-        let held = files.moveBlockedReason.map { "\($0). Wait for it to finish." } ?? (waiting ? files.writeHeldReason ?? Self.waitForOperation : nil)
+        let held = files.keepsList ? CleanCopy.waitForScan : files.moveBlockedReason.map { "\($0). Wait for it to finish." }
+            ?? (files.isEndingScan ? Self.waitForOperation : waiting ? files.writeHeldReason ?? Self.waitForOperation : nil)
         let words: String
         // A hold comes before `Nothing selected`: the header's Scan Again waits on it too and says why only here (D152).
         if let held {
@@ -94,10 +95,10 @@ import TinyEngine
         switch files.phase {
         // After a relaunch the tile shows the saved total with its age; the caption dates the same scan, its body is the page's idle hub.
         case .idle: return savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
-        case .scanning: return "scanning…"
+        case .scanning where !files.keepsList: return "scanning…"
         case .cancelled: return "scan stopped"
         case .failed(let message): return message == LargeFilesState.busyMessage ? "another operation is running" : "scan failed"
-        case .found:
+        case .found, .scanning:
             return files.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         }
     }
@@ -133,10 +134,16 @@ import TinyEngine
         /// Undo's own help, which was the notice's second line (`Undo restores the last move only`).
         let undoHelp: String?
         let actions: [Action]
-        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped.
+        /// A line with no Undo keeps its × (D104); one that carries Undo has none, so Undo is never dropped, nor while a stopped scan
+        /// that ends in core holds Undo back.
         let dismissable: Bool
 
         @MainActor static func of(_ files: LargeFilesState, finder: PermissionObservation) -> Result? {
+            // A new scan ends the last move's line; Stop brings it back.
+            if files.isScanning { return nil }
+            if RunningStatesSwitch.isOn, files.holdsActionGuard, files.moving == nil {
+                return Result(mark: .running, title: BoardRun.puttingBack.caption, detail: nil, undoHelp: nil, actions: [], dismissable: false)
+            }
             guard let toast = LargeFilesToast.of(files, finder: finder) else { return nil }
             let mark: BoardToolMark = switch toast.mark {
             case .running: .running
@@ -156,7 +163,7 @@ import TinyEngine
             let details = [undoLine ? nil : toast.detail, files.canUndo ? BoardBrowsersSheet.scanEndsUndo : nil].compactMap { $0 }
             return Result(mark: mark, title: toast.title, detail: details.isEmpty ? nil : details.joined(separator: "\n"),
                           undoHelp: files.canUndo ? LargeFilesToast.undoLine : nil, actions: actions,
-                          dismissable: !actions.contains(.undo))
+                          dismissable: !actions.contains(.undo) && !files.isEndingScan)
         }
     }
 }

@@ -36,6 +36,7 @@ struct SearchResultMark: View {
         case .process: StatsRowIconView(icon: .item(.symbol("cpu.fill")), size: size)
         case .app(let path): StatsRowIconView(icon: .item(.app(bundlePath: path)), size: size)
         case .port: StatsRowIconView(icon: .item(.symbol("arrow.up.arrow.down")), size: size)
+        case .settings(let section): StatsRowIconView(icon: .item(.symbol(section.symbol)), size: size)
         case .page(let screen):
             LookCategoryTile(glyph: SidebarRowFace.filled(screen.glyph), size: size, icon: .medium, tone: Theme.Look.pageTile(screen))
         }
@@ -69,15 +70,24 @@ struct SearchResultRow: View {
     /// Muted grey falls under 4.5:1 on the selection fill, so the selected row lifts its detail and value one step.
     private var quiet: Color { selected ? Theme.textSecondary : Theme.textMuted }
 
+    @ViewBuilder private var words: some View {
+        Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.text, matched: Theme.text))
+            .lineLimit(1).truncationMode(.tail).mayCutOff()
+        if let detail = item.detail {
+            Text(SearchHighlight.attributed(detail, query: query, step: .caption, base: quiet, matched: Theme.text))
+                .lineLimit(1).truncationMode(.tail).layoutPriority(1)
+        }
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
         HStack(spacing: 10) {
             SearchResultMark(mark: item.mark).frame(width: Theme.LookSize.searchMark)
-            Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.text, matched: Theme.text))
-                .lineLimit(1).truncationMode(.tail)
-            if let detail = item.detail {
-                Text(SearchHighlight.attributed(detail, query: query, step: .caption, base: quiet, matched: Theme.text))
-                    .lineLimit(1).truncationMode(.tail).layoutPriority(1)
+            if SearchWordsSwitch.isOn {
+                // A page's line is a sentence, so every row puts its detail under its title (D284).
+                VStack(alignment: .leading, spacing: 1) { words }
+            } else {
+                words
             }
             Spacer(minLength: 0)
             if let value = item.value {

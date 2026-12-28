@@ -38,7 +38,14 @@ extension AppState {
         // A folder's Clean writes its run report (RM4) and adds to the cleaned total, as the whole home's does.
         Self.recordRuns(folderClean.runRecorder, as: clean.runRecorder)
         folderClean.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }
-        folderClean.reportArrived = { [weak self] in self?.trashEmptied(by: $0) }
+        folderClean.scanFinished = { [weak self] in self?.clean.scanFinished() }
+        folderClean.runRemoved = { [weak self] in self?.clean.runRemoved() }
+        folderClean.reportArrived = { [weak self] in
+            self?.trashEmptied(by: $0)
+            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+        }
+        folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
+        folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
         shareWrites(of: folderClean)
         nameTrashedWorktrees(in: folderClean)
         let folder = SmartCleanFolder(path: path, fromStorage: fromStorage, clean: folderClean)
@@ -121,8 +128,7 @@ extension AppState {
         } else {
             boardShowFolderSheet(.largeFiles)
         }
-        largeFilesFolderScan = files.scan(in: path)
-        return largeFilesFolderScan
+        return files.scan(in: path)
     }
 
     /// ✕ on Large Files' chip (FS8): the folder's list, picks and Undo go, and the page shows the whole home's list as it was left, with
@@ -131,10 +137,9 @@ extension AppState {
     func leaveLargeFilesFolder() {
         guard let folder = largeFilesFolder, !folder.files.holdsFolderPage else { return }
         cancelQueuedScan(.largeFiles)
-        let stopping = folder.files.isScanning ? largeFilesFolderScan : nil
+        let stopping = folder.files.scanInCore
         folder.files.cancel()
         largeFilesFolder = nil
-        largeFilesFolderScan = nil
         if let stopping {
             largeFilesFolderLeaving = stopping
             Task { [weak self] in
@@ -183,8 +188,7 @@ extension AppState {
         }
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
         boardShowFolderSheet(.duplicates)
-        duplicatesFolderScan = state.scan(in: path)
-        return duplicatesFolderScan
+        return state.scan(in: path)
     }
 
     /// ✕ on Duplicates' folder chip: the folder's list, ticks and Undo go, and the page shows the whole home's list as it was left, with
@@ -193,10 +197,9 @@ extension AppState {
     func leaveDuplicatesFolder() {
         guard let folder = duplicatesFolder, !folder.state.holdsFolderPage else { return }
         cancelQueuedScan(.duplicates)
-        let stopping = folder.state.isScanning ? duplicatesFolderScan : nil
+        let stopping = folder.state.scanInCore
         folder.state.cancel()
         duplicatesFolder = nil
-        duplicatesFolderScan = nil
         if let stopping {
             duplicatesFolderLeaving = stopping
             Task { [weak self] in

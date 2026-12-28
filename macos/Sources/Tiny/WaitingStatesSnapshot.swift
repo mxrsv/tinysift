@@ -51,7 +51,7 @@ extension Main {
         }
         let window = BoardLayout.defaultWindow(listed: NavigationSections.listed)
         try await renderInTitledWindow(
-            BoardView(content: content, openSearch: {}, openSettings: {})
+            BoardView(content: content, openSearch: {})
                 .overlay { if let sheet { BoardSheetFrame(close: {}) { sheet } } }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: NSSize(width: window.width, height: window.height), to: url, pageScrolls: true)

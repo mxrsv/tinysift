@@ -37,8 +37,9 @@ What each part of the app does: [desktop guide](docs/user/desktop.md).
 - Public copy opens on a problem the user meets, in our own voice, and names no competitor.
 - Free and open source under GPL-3.0-only: no trial, no license key, no paid plan.
 - Data stays on the Mac. Anything that leaves it is a switch the user can see and turn off.
-- Clean changes nothing until the user confirms. The user's own files always go to the Trash; only what a tool makes again by
-  itself may be deleted for good ([Clean guide](docs/user/clean.md)).
+- Clean changes nothing until the user confirms. The user's own files go to the Trash unless the user ticks, for that one
+  clean, to delete the files it names for good; otherwise only what a tool makes again by itself is deleted for good
+  ([desktop guide](docs/user/desktop.md)).
 
 ## Capabilities and Constraints
 

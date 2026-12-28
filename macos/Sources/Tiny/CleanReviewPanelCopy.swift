@@ -29,7 +29,7 @@ extension CleanCopy {
     /// SF2: the run re-checks each item and skips one whose size, date or identity changed since the scan.
     static let reviewChangedSkipped = "A file changed since the scan is skipped."
     static let reviewTrashForGood = "Emptying deletes for good. There is no Undo."
-    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash on your other disks."
+    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash in iCloud Drive and on your other disks."
     static let reviewProjectComesBack = "Comes back on the project’s next install or build."
     static let reviewGitTracked = "Folders with files git tracks are never offered."
     static let reviewKeptNeverTouched = "Kept paths are never touched."
@@ -40,6 +40,8 @@ extension CleanCopy {
     static let reviewNotRecoverable = "Removing it can’t be undone."
     /// mxrsv/tinysift#32: said when the card deletes for good but holds a cache no app claims, which core moves to the Trash instead.
     static let reviewUnclaimedToTrash = "Caches no app claims go to the Trash."
+    /// Test Browsers: a test run asks for its browser, it never downloads it.
+    static let reviewTestBrowsersByHand = "Comes back only when you install it again with its npx command."
     /// Old Toolchains: nothing installs an old Node version or Rust toolchain again by itself.
     static let reviewToolchainsByHand = "Comes back only when you install it again with nvm or rustup."
     static let xcodeArchivesID = "xcode-archives"
@@ -106,6 +108,8 @@ extension CleanCopy {
                     archives ? .warning(reviewArchivesLost) : CleanReviewFact(symbol: lockSymbol, text: reviewKeptNeverTouched)]
         case "tools":
             return [CleanReviewFact(symbol: rebuildSymbol, text: reviewToolchainsByHand), CleanReviewFact(symbol: lockSymbol, text: reviewKeptNeverTouched)]
+        case "test-browsers":
+            return [CleanReviewFact(symbol: rebuildSymbol, text: reviewTestBrowsersByHand), CleanReviewFact(symbol: lockSymbol, text: reviewKeptNeverTouched)]
         case "models":
             return [CleanReviewFact(symbol: undoSymbol, text: CleanModelNames.reviewTrash),
                     CleanReviewFact(symbol: rebuildSymbol, text: CleanModelNames.reviewComesBack),
