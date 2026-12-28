@@ -7,7 +7,6 @@ extension AppState {
     /// The top bar's button. The first press opens the sheet and scans; while that scan runs, and once it has ended, a press opens the sheet
     /// alone, whose Scan Again scans.
     func openEverything() {
-        guard ScanEverythingSwitch.isOn else { return }
         boardAfterDisk = nil
         boardTrail = []
         boardSheet = .everything
@@ -17,7 +16,7 @@ extension AppState {
     /// Scans every tool in turn. While the first scan's Full Disk Access question stands the sheet asks it and nothing runs.
     @discardableResult
     func scanEverything() -> Task<Void, Never>? {
-        guard ScanEverythingSwitch.isOn, !boardScanAsks else { return nil }
+        guard !boardScanAsks else { return nil }
         return everything.start(everythingSources)
     }
 
@@ -192,6 +191,8 @@ extension AppState {
             var part = everythingPage(.projects, tool, items: items ? everythingProjectItems : [])
             // A worktree with no size yet counts as nothing until it is measured.
             if projects.worktrees?.model.measuring == true { part?.mark = .atLeast }
+            // Xcode's build files are passed over while Xcode is open.
+            part?.skipsOpenApps = Self.skipsOpenApps(projects.clean, in: Set(ProjectsState.categoryIDs))
             return part
         case .largeFiles:
             return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [], unread: !largeFiles.unreadableFolders.isEmpty)
@@ -248,9 +249,12 @@ extension AppState {
 
     /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
     private var everythingSkipsOpenApps: Bool {
-        let shown = Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
-        return clean.heldCategories.contains { category in
-            guard shown.contains(category.id) else { return false }
+        Self.skipsOpenApps(clean, in: Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs)))
+    }
+
+    private static func skipsOpenApps(_ clean: CleanState, in categoryIDs: Set<String>) -> Bool {
+        clean.heldCategories.contains { category in
+            guard categoryIDs.contains(category.id) else { return false }
             if case .appRunning = category.status { return true }
             return !category.held.isEmpty
         }
