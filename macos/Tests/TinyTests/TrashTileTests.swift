@@ -7,8 +7,8 @@ import TinyEngine
     static func run() async throws {
         try theTileSaysWhatTheTrashHolds()
         try anUnreadTrashIsNeverEmpty()
-        try smartCleanStandsBesideTheTrash()
-        try theDiskMakesRoom()
+        try smartCleanLeadsItsStrip()
+        try theDiskLeadsBesideTheTrash()
         try aMoveIsNeverCalledFreed()
         try await aReadAfterAReadSeesTheChange()
         try await thePressAsksThenEmpties()
@@ -65,26 +65,26 @@ import TinyEngine
                   "a part that could not be read makes the size a floor")
     }
 
-    private static func smartCleanStandsBesideTheTrash() throws {
+    private static func smartCleanLeadsItsStrip() throws {
+        // Smart Clean leads CLEAN, under the Trash's row (D295), and stays there.
         let smart = tile(BoardClean.smartCleanID), projects = tile(AppState.Screen.projects.rawValue)
-        let strip = BoardClean.strip(projects: projects, smart: smart)
+        let strip = BoardClean.strip(smart: smart, tools: [projects])
         try check(strip.map(\.id) == [smart.id, projects.id], "Smart Clean first: \(strip.map(\.id))")
         let shown = BoardArrangement().arranged(strip, in: .clean).shown
         try check(shown.map(\.id) == [smart.id, projects.id], "and the saved layout keeps it there: \(shown.map(\.id))")
         try check(BoardDragMath.lead(shown) == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
-        try check(BoardClean.strip(projects: nil, smart: smart).map(\.id) == ["smart-clean"], "alone without Projects")
+        try check(BoardClean.strip(smart: smart, tools: []).map(\.id) == ["smart-clean"], "alone without the tools")
     }
 
-    private static func theDiskMakesRoom() throws {
+    private static func theDiskLeadsBesideTheTrash() throws {
         let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 500 * gb, availableBytes: 100 * gb)
         let system = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, trash: BoardTrash.tile(.reading))
         try check(system.storage.map(\.id) == ["disk", BoardTrash.id] && system.storage.map(\.width) == BoardLayout.storageTiles,
                   "the Disk then the Trash, in the layout's widths: \(system.storage.map(\.width))")
-        guard case .halfDots = system.disk.graphic else { throw CheckFailure(message: "the smaller Disk draws the smaller dots") }
-        let every: [AppState.Screen] = [.largeFiles, .duplicates, .projects, .docker, .browsers]
-        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.cleanTiles(listed: every)]) == 810, "the row keeps its width")
+        guard case .dots = system.disk.graphic, system.disk.lead else { throw CheckFailure(message: "the Disk leads the board, with its large dots (D258, D295)") }
+        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.appTiles]) == 810, "beside APPS it fills the row")
         let plain = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false)
-        try check(plain.storage.map(\.id) == ["disk"] && plain.disk.width == .three && plain.disk.lead, "the popover's Disk stays as it was")
+        try check(plain.storage.map(\.id) == ["disk"] && plain.disk == system.disk, "with no Trash tile the Disk is the same")
     }
 
     /// D276: a Clean that only moved things says so in gray; one that did both says what still takes space.

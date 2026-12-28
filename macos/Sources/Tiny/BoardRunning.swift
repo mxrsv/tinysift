@@ -33,7 +33,7 @@ struct BoardRun: Equatable {
     static let stopping = BoardRun(caption: "Stopping…")
     static let puttingBack = BoardRun(caption: "Putting back…")
 
-    /// `Measuring · 1.3M of 9.5M files`, the Startup disk sheet's own words; beside the Trash tile the Disk has room for the count alone.
+    /// `Measuring · 1.3M of 9.5M files`, the Startup disk sheet's own words; a Disk tile too narrow for them shows the count alone.
     static func measuring(_ progress: FfiProgress?, share: Double?) -> BoardRun {
         BoardRun(caption: BoardDiskSheet.measuringWords(progress), short: "Measuring", middle: progress.map(LookDiskRows.walked), share: share)
     }

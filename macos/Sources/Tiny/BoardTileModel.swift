@@ -267,8 +267,8 @@ enum BoardRingTone: Equatable, Sendable {
 }
 
 /// The machine's live tiles, with no scan (D13, D18, D258; spec "Tiles and their data"): the SYSTEM strip's CPU and Memory, 1x each, and the
-/// STORAGE strip's Disk, 2x beside the Trash (3x in the menu bar's popover, which has no Trash). Derived from the readings the window already holds, so a scene and a check feed the same derivation the window does. A reading
-/// not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
+/// STORAGE strip's Disk, 3x beside the Trash (2x in the menu bar's popover, which has no Trash). Derived from the readings the window
+/// already holds, so a scene and a check feed the same derivation the window does. A reading not in yet is `warming`, one that could not be read `unavailable`: never a zero (D17).
 struct BoardSystem: Equatable {
     private(set) var cpu: BoardTileContent
     private(set) var memory: BoardTileContent
@@ -286,7 +286,7 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    /// `trash` is the Trash tile where the board has one: the Disk then gives up a column, its fifty dots drawn smaller.
+    /// `trash` is the Trash tile where the board has one.
     init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
          measuring: BoardRun? = nil) {
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
@@ -305,11 +305,6 @@ struct BoardSystem: Equatable {
             disk.progress = measuring.share
         }
         self.trash = trash
-        if trash != nil {
-            disk.width = .two
-            disk.lead = false
-            if case .dots(let used)? = disk.graphic { disk.graphic = .halfDots(used: used) }
-        }
     }
 
     /// `36%` and `4.3 of 12 cores` (`LookOverviewModel.cpu`, `coresLine`); warming until two samples (`cpuWarmingUp`).

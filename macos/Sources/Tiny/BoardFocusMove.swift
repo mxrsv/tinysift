@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Where an arrow key takes keyboard focus on the board (spec 2026-12-13-widget-board, D129): left and right along the tiles on the
-/// focused tile's line, TOOLS into APPS included, up and down to the nearest line and on it the tile nearest sideways. A logic type:
+/// focused tile's line, STORAGE into APPS included, up and down to the nearest line and on it the tile nearest sideways. A logic type:
 /// it reads the frames the tiles report, so a wrapped row and a rearranged board move as they are drawn.
 enum BoardFocusMove {
     enum Direction: CaseIterable, Sendable { case left, right, up, down }

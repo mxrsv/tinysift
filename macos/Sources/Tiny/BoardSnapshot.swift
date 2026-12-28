@@ -347,8 +347,8 @@ private struct BoardTilesSpecimen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
             BoardStrip(label: "Width classes") {
-                ForEach(BoardLayout.Width.allCases, id: \.self) { width in
-                    BoardTile(content: tile("w\(width.rawValue)", "\(width.rawValue)x tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
+                ForEach([("1x", .one), ("2x", .two), ("3x", .three), ("4x", .four)] as [(String, BoardLayout.Width)], id: \.0) { name, width in
+                    BoardTile(content: tile("w\(name)", "\(name) tile", width: width, .value("\(Int(width.points)) pt"), caption: "100 pt tall"))
                 }
             }
             BoardStrip(label: "Live readings") {
