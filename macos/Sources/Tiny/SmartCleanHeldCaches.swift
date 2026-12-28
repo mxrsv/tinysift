@@ -12,6 +12,17 @@ import TinyEngine
 //   SmartCleanHeldFlow          one Quit or Stop at a time: it waits, then scans only what that app held
 
 enum SmartCleanHeldCaches {
+    /// `categories` without the folders TinySift itself holds: it always runs, so it would name itself and offer to quit itself in every
+    /// scan. `own` is this app's executable, the name core reports a holder by.
+    static func withoutOwn(_ categories: [FfiCleanCategory], own: String = ProcessInfo.processInfo.processName) -> [FfiCleanCategory] {
+        categories.map { category in
+            guard category.held.contains(where: { $0.process == own }) else { return category }
+            var category = category
+            category.held.removeAll { $0.process == own }
+            return category
+        }
+    }
+
     /// `categories` without the held and locked folders a Kept rule covers or lies inside: nothing would free any of them.
     static func withoutKept(_ categories: [FfiCleanCategory], rules: [FfiProtectionRule]) -> [FfiCleanCategory] {
         guard !rules.isEmpty else { return categories }

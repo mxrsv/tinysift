@@ -97,7 +97,7 @@ enum SceneSurface: Equatable {
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-held", "board-review-scanning", "board-review-rescanning",
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
-                                         "board-review-unread-open", "board-review-summary-off",
+                                         "board-review-unread-open",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",
                                          "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
                                          "board-review-open-apps-all", "board-review-locked", "board-review-found-more", "board-review-found-more-open",

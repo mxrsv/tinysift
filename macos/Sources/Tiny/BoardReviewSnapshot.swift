@@ -43,7 +43,6 @@ import TinyEngine
 /// `board-review-found-more` (spec 2026-12-27-found-more-unticked): `FoundMoreSwitch` on, on the approved picture's Mac: 24.9 GB found and
 /// 2.8 GB ready to clean, in two sections; the tile behind says both. `board-review-found-more-open`: Simulators open and ticked, so the second
 /// heading no longer says nothing there is.
-/// `board-review-summary-off`: the same Mac with `SmartCleanSummarySwitch` off, the sheet a release draws until D254 to D257 are on for it.
 extension Main {
     static let foundMoreScenes: Set<SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen]
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
@@ -51,16 +50,15 @@ extension Main {
                                                         .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
                                                         .boardReviewFromDisk, .boardReviewFolder,
-                                                        .boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff,
+                                                        .boardReviewUnread, .boardReviewUnreadOpen,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly,
                                                         .boardReviewOpenApps, .boardReviewOpenAppsAdded, .boardReviewOpenAppsMany, .boardReviewOpenAppsAll, .boardReviewLocked,
                                                         .boardReviewFoundMore, .boardReviewFoundMoreOpen,
                                                         .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
-        SmartCleanSummarySwitch.override = scene != .boardReviewSummaryOff
-        SmartCleanScanListSwitch.override = scene != .boardReviewSummaryOff
-        SandboxAndWebCachesSwitch.override = scene != .boardReviewSummaryOff
+        SmartCleanScanListSwitch.override = true
+        SandboxAndWebCachesSwitch.override = true
         ToolLeftoversSwitch.override = scene == .boardReviewLocked
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
@@ -94,7 +92,7 @@ extension Main {
         case .boardReviewNoContainers: BoardFixture.sandboxAndWebCaches(readable: false)
         case .boardReviewLocked: BoardFixture.lockedCaches
         case .boardReviewFoundMore, .boardReviewFoundMoreOpen: BoardFixture.foundMore
-        case .boardReviewUnreadOpen, .boardReviewSummaryOff: BoardFixture.unreadAndHeld
+        case .boardReviewUnreadOpen: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
                 DisplayCleanEngine.item("nm-1", "\(ReviewFixture.home)/Developer/landing-site/node_modules", 1_850_000_000, .safe, []),
@@ -209,7 +207,7 @@ extension Main {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
                                              trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
                                                  ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
-                                             access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardReviewSummaryOff].contains(scene) ? .blocked : .unknown,
+                                             access: [.boardReviewUnread, .boardReviewUnreadOpen].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
                                              expanded: scene == .boardReviewItemsWorst, gapOpen: scene == .boardReviewUnreadOpen,
@@ -231,7 +229,7 @@ extension Main {
             // The sheet's list scrolls inside the sheet by design, as a table's does in its card.
             size: size, to: url, pageScrolls: true)
         let items = opened.flatMap { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }
-        print("Rendered \(scene.rawValue) (\(review.rows.count) groups, \(review.footerWords)"
+        print("Rendered \(scene.rawValue) (\(review.rows.count) groups, \(review.countWords)"
               + "\(items.map { "; \($0.items.count) items open, \($0.more ?? "no more line")" } ?? "")"
               + "\(confirmation.map { "; confirming “\($0.title) \($0.message)”" } ?? "")) to \(url.path)")
     }

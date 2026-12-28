@@ -100,6 +100,7 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
 | A2 | Core names the held folders in every scan and measures them only when a scan asks (`measure_held`), as the app's Smart Clean does. The `DevFlag` case `heldCaches` that covered the app's part is gone since 2026-12-27. | The owner turned it on for release. |
 | A3 | A held size is a figure of that moment. The scan after the quit replaces it. | The app is still writing to the folder. |
 | A5 | A folder a Kept rule covers, or that holds a kept path, is not counted. | Closing the app would free nothing. |
+| A9 | TinySift's own cache is not mentioned or counted, and `Show` never offers to quit TinySift. | It runs in every scan. |
 | A4 | A helper or tool with no app to quit and no stop command is left out of the confirmation. | Nothing can be done about it there. |
 
 ## Build

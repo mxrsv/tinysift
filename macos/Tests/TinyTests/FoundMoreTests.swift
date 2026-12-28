@@ -6,10 +6,8 @@ import TinyEngine
 @MainActor enum FoundMoreTests {
     static func run() async throws {
         FoundMoreSwitch.override = true
-        SmartCleanSummarySwitch.override = true
         defer {
             FoundMoreSwitch.override = nil
-            SmartCleanSummarySwitch.override = nil
         }
         try theSwitchSplitsTheGroups()
         try await onlySmartCleanAsksForMore()

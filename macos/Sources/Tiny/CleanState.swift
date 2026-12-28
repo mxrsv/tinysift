@@ -378,8 +378,10 @@ final class CleanState {
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
-    /// `categories` with only the held folders that closing their app would add, and the locked ones no Kept rule covers.
-    var heldCategories: [FfiCleanCategory] { SmartCleanHeldCaches.withoutKept(categories, rules: protection.rules) }
+    /// `categories` with only the held folders that closing another app would add, and the locked ones no Kept rule covers.
+    var heldCategories: [FfiCleanCategory] {
+        SmartCleanHeldCaches.withoutKept(SmartCleanHeldCaches.withoutOwn(categories), rules: protection.rules)
+    }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
         let holding = (preview?.excluded ?? []).flatMap { left -> [String] in

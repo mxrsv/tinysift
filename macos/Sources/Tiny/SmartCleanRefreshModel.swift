@@ -224,15 +224,6 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     }
 }
 
-/// A scanned group with nothing to clean (`SmartCleanEmptyCard`), as the table lists it under the groups found: dimmed, with why in
-/// place of what was found. It has no tick and no figure and opens nothing.
-struct SmartCleanEmptyRow: Equatable, Identifiable {
-    let id: String
-    let name: String
-    /// `Nothing found`, `Quit Google Chrome to scan`, `Needs an administrator`.
-    let reason: String
-}
-
 // MARK: Results
 
 struct SmartCleanRefreshResults: Equatable {
@@ -244,8 +235,6 @@ struct SmartCleanRefreshResults: Equatable {
     let rows: [SmartCleanResultRow]
     /// The pass the band and the rows come from.
     let layout: SmartCleanCards.Layout
-    /// The scanned groups with nothing to clean, in the catalogue's order: drawn under `rows`, and in no count, tick or figure.
-    var empty: [SmartCleanEmptyRow] = []
 
     var selectedCount: Int { rows.filter { $0.check != .off }.count }
     /// `N of M selected · <figure>`.
@@ -278,8 +267,7 @@ struct SmartCleanRefreshResults: Equatable {
                 mode: clean.deleteMode)
             return SmartCleanResultRow(card: card, entry: entry.card, inUse: held[card.id], itemCount: count, found: found)
         }
-        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, layout: layout,
-                                       empty: layout.empty.map { SmartCleanEmptyRow(id: $0.id, name: $0.name, reason: $0.reason.text(appName)) })
+        return SmartCleanRefreshResults(band: SmartCleanBand(layout), rows: rows, layout: layout)
     }
 
     /// Per group, what the last run could not remove because it was in use (RM2's cause, HC4): the leftover as the failure groups count

@@ -155,8 +155,8 @@ import TinyEngine
             let sheet = review(closed)
             try check(sheet.gap?.groups.map(\.name) == ["Browser Caches"] && sheet.gap?.groups.first?.cause == .needsAccess && sheet.gap?.accessHelps == true,
                       "Safari kept private is named with \(items.count) other items: \(String(describing: sheet.gap))")
-            // The release sheet's line and the Result sheet's, which draw no gap row.
-            try check(sheet.unread == ["Browser Caches"] && BoardResult.unread(clean: closed) == ["Browser Caches"], "both sheets name it: \(sheet.unread)")
+            // The Result sheet's line, which draws no gap row.
+            try check(BoardResult.unread(clean: closed) == ["Browser Caches"], "the Result sheet names it too")
             let cards = SmartCleanCards.make(clean: closed, basis: closed.cachedHeadroomBasis).cards
             try check(cards.allSatisfy { $0.available.mark == .exact }, "the other browsers' figure stays exact")
             try check(sheet.emptySections.isEmpty && sheet.rows.count == items.count, "never as nothing to clean, and what was found keeps its row")
@@ -164,7 +164,17 @@ import TinyEngine
 
         let (read, _, end) = await scanned()
         defer { end() }
-        try check(review(read).gap == nil, "a scan that read everything has no row")
+        let whole = review(read)
+        try check(whole.gap == nil, "a scan that read everything has no row")
+        try check(whole.manual.map(\.id) == ["system-simulator-caches"] && !whole.emptySections.contains { $0.reason == .administrator },
+                  "its own line says a group needs an administrator, so no heading says it again: \(whole.emptySections)")
+        let alone = T.category("system-simulator-caches", desktop: .reportOnly(reason: .needsAdministrator),
+                               candidates: [T.candidate("dyld", size: 0, path: "/Library/Developer/CoreSimulator/Caches/dyld")], needsAdmin: true)
+        let (unsaid, _, finish) = await scanned([alone])
+        defer { finish() }
+        let bare = review(unsaid)
+        try check(bare.manual.isEmpty && bare.emptySections.filter { $0.reason == .administrator }.flatMap(\.groups).map(\.id) == ["xc"],
+                  "with no line of its own the heading stays: \(bare.emptySections)")
     }
 
     /// Only these groups ticked, each as its click takes it.
@@ -285,7 +295,7 @@ import TinyEngine
         let sheet = review(clean)
         try check(!sheet.rows.contains { $0.id == "system-simulator-caches" }, "report-only is not a tickable group")
         try check(sheet.manual.map(\.id) == ["system-simulator-caches"] && sheet.manual.first?.actionTitle == "Copy Command",
-                  "it is listed with its size and action: \(sheet.manual.map(\.lead))")
+                  "it is listed with its size and action: \(sheet.manual)")
         try check(!SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection.candidateIDs.contains("dyld"), "and in no figure")
 
         let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 0),
@@ -421,7 +431,7 @@ extension BoardReviewTests {
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let stopped = review(clean)
         try check(stopped.stopped && stopped.notice == nil, "no warning line: \(String(describing: stopped.notice))")
-        try check(stopped.caption?.hasPrefix(BoardReview.scanStopped) == true && stopped.releasedCaption.hasPrefix(BoardReview.scanStopped),
+        try check(stopped.caption?.hasPrefix(BoardReview.scanStopped) == true,
                   "the header says it: \(stopped.caption ?? "nil")")
         await engine.failDiscover(with: .Busy)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value

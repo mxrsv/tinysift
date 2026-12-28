@@ -850,12 +850,12 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
-  over `<selected> selected of <found> found · scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
+  over `scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
   the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); `TinySift can’t remove these for you`
-  (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
-  confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
+  (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with
+  how many groups are ticked and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
   and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence stands under the name in
   caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
@@ -874,8 +874,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`).
-  The sheet under `SmartCleanSummarySwitch` (spec D254 to D257; development and canary builds until it is on for release; scenes
-  `board-review*`, the released sheet in `board-review-summary-off`): the header's caption is the scan's age alone. Under it, with no
+  Around the list (spec D254 to D257; scenes `board-review*`): the header's caption is the scan's age alone. Under it, with no
   card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
   right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
   rows' order, 2 pt apart, green for its ticked share and `free` gray for the rest, then the confirmation's split with its words in
@@ -887,7 +886,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   1 pt rule and a 36 pt line per group (symbol, name, reason ending where the figures do) at
   the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name over its
   sentence, its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
-  names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
+  names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason; a group whose own line already says it
+  needs an administrator is not in the grid.
   An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).

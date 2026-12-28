@@ -33,8 +33,6 @@ struct SmartCleanManualLine: Equatable, Identifiable {
         }
     }
 
-    /// "Simulator runtimes · 20.8 GB." in primary text, the sentence after it in secondary.
-    var lead: String { "\(name) · \(size)." }
     var spoken: String { "\(name), \(size). \(sentence)" }
 }
 
