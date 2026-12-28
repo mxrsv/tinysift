@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import plistlib
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -143,8 +144,11 @@ elif name=='node':
 elif name=='security':sys.exit(1)
 elif name=='curl':
  if any('POST' in v or v in ['-d','--data'] for v in a):fail()
- print(state['feed'])
+ if state.get('live_feed_fail'):sys.exit(22)
+ if '-o' in a:pathlib.Path(a[a.index('-o')+1]).write_text(state['feed'])
+ else:print(state['feed'])
 elif name=='generate_appcast':
+ if state.get('key_file') and a[:2]!=['--ed-key-file',state['key_file']]:fail()
  # Publisher must ask for the policy's phased rollout, or a new build reaches every Mac at once.
  if '--phased-rollout-interval' not in a or a[a.index('--phased-rollout-interval')+1]!='86400':fail()
  if state.get('appcast_fail'):print(state['appcast_fail']);sys.exit(1)
@@ -385,6 +389,107 @@ cmd_{command} 0.1.4 {args}
                 if args in ('--full', '--skip-checks'):
                     self.assertTrue(self.writes()[0].endswith(f' {args}'), self.writes())
         self.assertNotEqual(self.run_shell('prepare', extra=mac, args='--bogus').returncode, 0)
+
+    def test_prepare_on_github_reads_the_live_feed_and_builds_the_given_commit(self):
+        mac = 'prepare_on_mac() {{ echo "mac $*" >> \'{}\'; }}'.format(self.dir / 'writes')
+        # No site checkout: any use of it fails.
+        shutil.rmtree(self.site)
+        self.env.update(TINY_LIVE_FEED='1', TINY_RELEASE_COMMIT='d' * 40)
+        self.state['ci_commit'] = 'd' * 40
+        result = self.run_shell('prepare', extra=mac)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.work / 'commit').read_text().strip(), 'd' * 40)
+        self.assertTrue(self.writes()[0].startswith('mac 0.1.4 4 '), self.writes())
+        for broken in [{'live_feed_fail': True}, {'feed': '<html></html>'}, {'not_on_main': True}, {'feed': feed('0.1.4', 4)}]:
+            with self.subTest(broken=broken):
+                good, self.state = self.state, {**self.state, **broken}
+                self.assert_blocked(self.run_shell('prepare', extra=mac))
+                self.state = good
+        self.env['TINY_RELEASE_COMMIT'] = 'main'
+        self.assert_blocked(self.run_shell('prepare', extra=mac))
+
+    def test_publish_on_github_signs_the_feed_with_the_key_file_and_refuses_another_key(self):
+        key = self.dir / 'sparkle-key'
+        key.write_text('private')
+        self.env['TINY_SPARKLE_KEY_FILE'] = self.state['key_file'] = str(key)
+        keys = 'plist_value() {{ echo PUBLIC; }}\nswift() {{ [ "$SPARKLE_ED_PRIVATE_KEY" = private ] && echo {}; }}'
+        result = self.run_shell(extra=keys.format('OTHER'))
+        self.assert_blocked(result)
+        self.assertIn('does not sign for SUPublicEDKey', result.stderr)
+        result = self.run_shell(extra=keys.format('PUBLIC'))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
+
+    def test_packaging_notarizes_with_the_api_key_file_before_the_profile(self):
+        text = (ROOT / 'scripts/package-dmg.sh').read_text()
+        login = text[text.index('NOTARY_LOGIN=()'):text.index('if [ "${#NOTARY_LOGIN[@]}"')]
+        env = {'PATH': os.environ['PATH']}
+        key = {'TINY_NOTARY_KEY_FILE': 'k.p8', 'TINY_NOTARY_KEY_ID': 'ID', 'TINY_NOTARY_ISSUER_ID': 'ISS'}
+
+        def login_with(extra):
+            return subprocess.run(['bash', '-uc', login + 'echo "${#NOTARY_LOGIN[@]} ${NOTARY_LOGIN[*]-}"'],
+                                  env={**env, **extra}, text=True, capture_output=True)
+
+        self.assertEqual(login_with({**key, 'TINY_NOTARY_PROFILE': 'p'}).stdout.strip(), '6 --key k.p8 --key-id ID --issuer ISS')
+        self.assertEqual(login_with({'TINY_NOTARY_PROFILE': 'p'}).stdout.strip(), '2 --keychain-profile p')
+        self.assertEqual(login_with({}).stdout.strip(), '0')
+        self.assertNotEqual(login_with({**key, 'TINY_NOTARY_KEY_ID': ''}).returncode, 0)
+
+    def test_release_environments_must_be_limited_to_main_and_wait_for_a_reviewer(self):
+        policy_bin = self.dir / 'environments-bin'
+        policy_bin.mkdir()
+        (policy_bin / 'gh').write_text(
+            '#!' + shutil.which('python3') + '\n'
+            'import json,os,sys\n'
+            'data=json.loads(os.environ["GH_ENVIRONMENTS"]); name=sys.argv[2].split("/environments/")[1]\n'
+            'if name not in data: print("gh: Not Found (HTTP 404)",file=sys.stderr); sys.exit(1)\n'
+            'print(json.dumps(data[name]))\n')
+        (policy_bin / 'gh').chmod(0o755)
+        limited = {'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}, 'protection_rules': []}
+        reviewed = {**limited, 'protection_rules': [{'type': 'required_reviewers', 'reviewers': [{'type': 'User'}]}]}
+        main = {'branch_policies': [{'name': 'main', 'type': 'branch'}]}
+        good = {'release-signing': limited, 'release-signing/deployment-branch-policies': main,
+                'release-publish': reviewed, 'release-publish/deployment-branch-policies': main}
+
+        def accepted(changes):
+            data = {name: value for name, value in {**good, **changes}.items() if value is not None}
+            env = {**os.environ, 'PATH': f'{policy_bin}:/usr/bin:/bin', 'GH_ENVIRONMENTS': json.dumps(data)}
+            return subprocess.run([shutil.which('python3'), str(ROOT / 'scripts/release-policy.py'), 'environments'],
+                                  env=env, text=True, capture_output=True).returncode == 0
+
+        self.assertTrue(accepted({}))
+        for changes in [
+            {'release-signing': None}, {'release-publish': None}, {'release-publish': limited},
+            {'release-publish': {**reviewed, 'protection_rules': [{'type': 'required_reviewers', 'reviewers': []}]}},
+            {'release-signing': {**limited, 'deployment_branch_policy': None}},
+            {'release-signing/deployment-branch-policies': {'branch_policies': [{'name': '*', 'type': 'branch'}]}},
+            {'release-publish/deployment-branch-policies': {'branch_policies': main['branch_policies'] + [{'name': 'x', 'type': 'branch'}]}},
+            {'release-publish/deployment-branch-policies': {'branch_policies': [{'name': 'main', 'type': 'tag'}]}},
+        ]:
+            with self.subTest(changes=changes):
+                self.assertFalse(accepted(changes))
+
+    def test_the_release_workflow_keeps_its_secrets_behind_the_two_environments(self):
+        text = (ROOT / '.github/workflows/release.yml').read_text()
+        ci = (ROOT / '.github/workflows/ci.yml').read_text()
+        pinned = re.compile(r'^  RUST_TOOLCHAIN: .*$', re.M)
+        self.assertEqual(pinned.search(text)[0], pinned.search(ci)[0])
+        self.assertEqual(re.findall(r'^  (\w+):', text[text.index('\non:'):text.index('\npermissions:')], re.M), ['workflow_dispatch'])
+        jobs = dict(re.findall(r'^  (check|build|publish):\n(.*?)(?=^  \w+:\n|\Z)', text, re.M | re.S))
+        self.assertEqual(sorted(jobs), ['build', 'check', 'publish'])
+        used = {name: set(re.findall(r'secrets\.(\w+)', body)) for name, body in jobs.items()}
+        self.assertEqual(used['check'], set())
+        self.assertEqual(used['build'], {'DEVELOPER_ID_P12', 'DEVELOPER_ID_P12_PASSWORD', 'NOTARY_KEY_P8', 'NOTARY_KEY_ID', 'NOTARY_ISSUER_ID'})
+        self.assertEqual(used['publish'], {'RELEASE_TOKEN', 'SPARKLE_PRIVATE_KEY'})
+        self.assertIn('    needs: check\n', jobs['build'])
+        self.assertIn('    environment: release-signing\n', jobs['build'])
+        self.assertIn('    needs: build\n', jobs['publish'])
+        self.assertIn('    environment:\n      name: release-publish\n', jobs['publish'])
+        # Another workflow run can write a cache, and an input pasted into a script would run as code.
+        self.assertNotRegex(text, r'uses: (actions/cache|Swatinem/rust-cache)')
+        for body in jobs.values():
+            for script in re.findall(r'^ +run: (?:\|\n(?:(?: {10}.*)?\n)+|.*\n)', body, re.M):
+                self.assertNotIn('${{', script)
 
     def test_app_ci_requires_passed_macos_job_and_tracks_all_native_inputs(self):
         repo = self.dir / 'repo'
