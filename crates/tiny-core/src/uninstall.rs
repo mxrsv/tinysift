@@ -19,9 +19,11 @@ pub use ownership::{doubt_reason, valid_bundle_id, Consent, LeftoverClass, Owner
 use crate::engine_error;
 use crate::error::{Context, Result};
 use crate::options::{SortBy, UninstallOptions as UninstallOpts};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 /// The installed-app folder both the CLI and the desktop list.
 pub const APPLICATIONS_DIR: &str = "/Applications";
@@ -531,16 +533,55 @@ pub fn sort_apps(mut apps: Vec<AppEntry>, sort: &SortBy) -> Vec<AppEntry> {
 
 // ---------- Planning ----------
 
-/// Whether the bundle at `path` belongs to macOS itself, not to the person: it
-/// (or the link to it, as `Safari.app` in `/Applications` is) carries a system
-/// flag, or it lives in the system's own tree. Apple's apps from the App Store
-/// (Xcode, Pages) have neither and go like any other app. A path that cannot be
-/// read counts as macOS's, so doubt never removes one.
-fn is_part_of_macos(path: &Path) -> bool {
+/// Every other place macOS keeps apps of its own: Finder and Archive Utility,
+/// Keychain Access, and Safari. One that a macOS version lacks adds nothing.
+const OTHER_SYSTEM_APP_DIRS: [&str; 3] = [
+    "/System/Library/CoreServices",
+    "/System/Library/CoreServices/Applications",
+    "/System/Cryptexes/App/System/Applications",
+];
+
+/// The identifiers of the apps that come with macOS, in lower case. `None`
+/// when a folder of them could not be read. Read once: the system volume does
+/// not change while the program runs.
+fn system_app_ids() -> Option<&'static HashSet<String>> {
+    static IDS: OnceLock<Option<HashSet<String>>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        let mut paths = Vec::new();
+        for dir in SYSTEM_APP_DIRS {
+            paths.extend(app_paths_in(Path::new(dir)).ok()?);
+        }
+        for dir in OTHER_SYSTEM_APP_DIRS {
+            match fs::symlink_metadata(dir) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                _ => paths.extend(app_paths_in(Path::new(dir)).ok()?),
+            }
+        }
+        Some(
+            paths
+                .iter()
+                .filter_map(|path| read_bundle_id(path))
+                .map(|id| id.to_ascii_lowercase())
+                .collect(),
+        )
+    })
+    .as_ref()
+}
+
+/// Whether the Apple app `id` at `path` belongs to macOS, not to the person:
+/// it (or the link to it, as `Safari.app` in `/Applications` is) carries a
+/// system flag, it lives in the system's own tree, or it is a copy of an app in
+/// `system`, whose settings and caches the copy shares. Apple's apps from the
+/// App Store (Xcode, Pages) are none of these and go like any other app. What
+/// cannot be read counts as macOS's, so doubt never removes one.
+fn is_part_of_macos(id: &str, path: &Path, system: Option<&HashSet<String>>) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return true;
     };
     if crate::clean::failure_cause::has_system_flag(&meta) {
+        return true;
+    }
+    if system.is_none_or(|ids| ids.contains(&id.to_ascii_lowercase())) {
         return true;
     }
     fs::canonicalize(path).map_or(true, |real| {
@@ -552,7 +593,10 @@ fn is_part_of_macos(path: &Path) -> bool {
 /// macOS, or a Homebrew cask unless `force`.
 pub fn blocked_reason(app: &AppEntry, force: bool) -> Option<String> {
     match &app.bundle_id {
-        Some(bid) if bid.starts_with(SYSTEM_BUNDLE_PREFIX) && is_part_of_macos(&app.path) => {
+        Some(bid)
+            if bid.starts_with(SYSTEM_BUNDLE_PREFIX)
+                && is_part_of_macos(bid, &app.path, system_app_ids()) =>
+        {
             return Some(format!("system app ({}) — refuse", bid));
         }
         None if is_known_system_app_name(&app.name) => {
@@ -899,26 +943,48 @@ mod tests {
     }
 
     #[test]
-    fn an_apple_app_the_person_installed_is_not_refused() {
+    fn an_apple_app_the_person_installed_is_not_part_of_macos() {
         let dir = tempfile::tempdir().unwrap();
-        let mut app = mk("Zzz Fixture Xcode", 0);
-        app.bundle_id = Some("com.apple.dt.Xcode".into());
-        app.path = dir.path().join("Zzz Fixture Xcode.app");
-        fs::create_dir(&app.path).unwrap();
-        assert_eq!(blocked_reason(&app, false), None);
+        let app = dir.path().join("Zzz Fixture Xcode.app");
+        fs::create_dir(&app).unwrap();
+        let system = HashSet::from(["com.apple.terminal".to_string()]);
+        let part = |id, system| is_part_of_macos(id, &app, system);
+        assert!(!part("com.apple.dt.Xcode", Some(&system)));
+        // A copy of a macOS app shares its settings, whatever it is called.
+        assert!(part("com.apple.Terminal", Some(&system)));
+        assert!(part("com.apple.dt.Xcode", None), "the system's apps unread");
     }
 
-    /// `/Applications/Safari.app` is a link into the system, so a link stands in for it.
+    /// `/Applications/Safari.app` is a link into the system.
     #[test]
-    fn an_apple_app_that_lives_in_the_system_is_refused() {
+    fn a_link_into_the_system_is_part_of_macos() {
         let dir = tempfile::tempdir().unwrap();
-        let mut app = mk("Notes", 0);
-        app.bundle_id = Some("com.apple.Notes".into());
-        app.path = PathBuf::from("/System/Applications/Notes.app");
-        assert!(blocked_reason(&app, true).unwrap().contains("system app"));
-        let link = dir.path().join("Notes.app");
-        std::os::unix::fs::symlink(&app.path, &link).unwrap();
-        app.path = link;
+        let link = dir.path().join("Zzz Fixture.app");
+        // Exists on every Mac, and holds no app identifier of its own.
+        std::os::unix::fs::symlink("/System/Library", &link).unwrap();
+        assert!(is_part_of_macos(
+            "com.apple.fixture",
+            &link,
+            Some(&HashSet::new())
+        ));
+    }
+
+    /// On a real Mac: the ids are read, a copy of Terminal is refused and Xcode's is not.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_apps_of_this_macos_are_known() {
+        let ids = system_app_ids().unwrap();
+        for id in ["com.apple.terminal", "com.apple.finder", "com.apple.notes"] {
+            assert!(ids.contains(id), "{id}");
+        }
+        assert!(!ids.contains("com.apple.dt.xcode"));
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = mk("Zzz Fixture Xcode", 0);
+        app.path = dir.path().join("Zzz Fixture Xcode.app");
+        fs::create_dir(&app.path).unwrap();
+        app.bundle_id = Some("com.apple.dt.Xcode".into());
+        assert_eq!(blocked_reason(&app, false), None);
+        app.bundle_id = Some("com.apple.Terminal".into());
         assert!(blocked_reason(&app, true).unwrap().contains("system app"));
     }
 

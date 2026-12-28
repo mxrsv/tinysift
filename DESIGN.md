@@ -942,7 +942,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
   there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
-  On an app's row `Uninstall…` is red and `Update` is `actionText` blue, both on the gray button; an app that cannot be uninstalled has
+  On an app's row `Uninstall…` is red (about 3.5:1, the owner's choice on the picture) and `Update` is `actionText` blue (about 4.7:1), both on the gray button; an app that cannot be uninstalled has
   no `Uninstall…`, only its reason (spec D320).
   A tool sheet whose rows act one at a time and can be undone has a switch at the row's end and no tick, footer or confirmation: the
   header holds `Read <age>`, the tool's own way out (System Settings with that app's icon) and Refresh (⌘R); the card's figure is what

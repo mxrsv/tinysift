@@ -601,7 +601,7 @@ private struct BoardDiskRowView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([row.name, row.detail, row.size].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([row.name, row.detail, row.size, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
             .accessibilityActions {
                 if let path = row.reveal {
                     Button("Open in Finder") { openInFinder(path) }
