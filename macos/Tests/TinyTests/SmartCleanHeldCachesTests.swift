@@ -5,10 +5,6 @@ import TinyEngine
 /// no tool is stopped and nothing is cleaned.
 @MainActor enum SmartCleanHeldCachesTests {
     static func run() async throws {
-        SmartCleanSummarySwitch.override = true
-        defer {
-            SmartCleanSummarySwitch.override = nil
-        }
         try theLineSaysWhatCanBeDone()
         try nestedFoldersCountOnce()
         try await openAppsAreSaidOnceAndNeverCounted()
@@ -124,8 +120,7 @@ import TinyEngine
         await flow.readTools(["sccache"]) { _ in .stoppable }
         let sheet = review(clean, flow)
         try check(sheet.rows.map(\.id) == ["logs", "user-caches"], "a group held whole is not listed: \(sheet.rows.map(\.id))")
-        try check(!sheet.empty.contains { $0.id == "browser-caches" }
-                  && !sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
+        try check(!sheet.emptySections.flatMap(\.groups).contains { $0.id == "browser-caches" }, "nor said to hold nothing")
         try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
                   "each app once, over its groups, largest first: \(sheet.openApps)")
         try check(sheet.openApps.last.map { Set($0.groups) } == ["App Caches", "Browser Caches"], "with its groups")
@@ -184,11 +179,11 @@ import TinyEngine
             await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             let sheet = review(clean)
             try check(sheet.body == .nothing && sheet.listedApps.isEmpty && sheet.skipsUnsaid
-                      && sheet.releasedCaption.hasPrefix(BoardReviewGap.nothingInTheRest), "\(id): \(sheet.releasedCaption)")
+                      && sheet.nothingWords == BoardReviewGap.nothingInTheRest, "\(id): \(sheet.nothingWords)")
         }
         await engine.useCategories([T.category("user-logs")])
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
-        try check(!review(clean).skipsUnsaid, "nothing was skipped")
+        try check(!review(clean).skipsUnsaid && review(clean).nothingWords == BoardClean.nothing, "nothing was skipped")
     }
 
     /// Offline Site Data is never ticked, so it is no reason to quit a browser and in no figure.
