@@ -418,6 +418,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelKeep.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewIcon.swift"
+  "$ROOT/macos/Sources/Tiny/FilePicture.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanReviewFlow.swift"
   "$ROOT/macos/Sources/Tiny/StatsDetailPanelLayout.swift"
   "$ROOT/macos/Sources/Tiny/DetailPanelOutsideClick.swift"

@@ -271,6 +271,17 @@ import TinyEngine
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
+        // D321: a file is itself once its folder was read, or with Full Disk Access; else a tile, so no icon asks for a folder.
+        var report = inputs(report: FfiDiskBreakdown(
+            containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000, measuredBytes: 300_000_000_000,
+            notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+            groups: [FfiDiskGroupReport(group: .documents, bytes: 1_000_000_000, items: [item("trip.mov", "\(home)/Movies/trip.mov", .file)],
+                                        smallerCount: 0, smallerBytes: 0)], refused: []))
+        for (access, picture) in [(false, BoardDiskSheet.Row.Picture.mark(.file)), (true, .file("\(home)/Movies/trip.mov"))] {
+            report.accessObserved = access
+            guard case .rows(let files) = BoardDiskSheet(inputs: report, level: .group(.documents), apps: apps).body else { throw CheckFailure(message: "rows expected") }
+            try check(files.first?.picture == picture, "Full Disk Access \(access): \(String(describing: files.first?.picture))")
+        }
         for mark in BoardDiskSheet.Mark.allCases {
             try check(NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil) != nil, "\(mark.symbol) exists on this macOS")
         }

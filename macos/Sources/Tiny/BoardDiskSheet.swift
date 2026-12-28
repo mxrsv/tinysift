@@ -693,6 +693,8 @@ private struct BoardDiskRowView: View {
                 // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
                 let side = BoardLayout.sheetRowMark / IconArtwork.share
                 ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .file(let path):
+                FilePictureView(source: FilePicture.source(path))
             case .mark(.missingApp):
                 Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
             case .mark(let mark):
@@ -702,8 +704,9 @@ private struct BoardDiskRowView: View {
                 Color.clear
             }
         }
-        .frame(width: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph,
-               height: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph)
+        // A tile stands in the middle of the files' wider column, so every name starts on one edge.
+        .frame(width: leadsWithMark ? BoardLayout.sheetFilePicture.width : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetFilePicture.height : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }
