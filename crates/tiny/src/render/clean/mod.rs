@@ -182,7 +182,7 @@ fn print_exec_report(report: &types::ExecReport) {
             .iter()
             .fold(0u64, |sum, (_, bytes)| sum.saturating_add(*bytes));
         println!(
-            "◐ deleted part of {} path{} for good ({} freed)",
+            "◐ deleted part of {} path{} for good (about {} freed)",
             partly,
             if partly == 1 { "" } else { "s" },
             format_bytes(freed)

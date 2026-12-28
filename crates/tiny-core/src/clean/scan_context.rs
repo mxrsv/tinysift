@@ -113,6 +113,9 @@ pub struct ScanContext<'a> {
     probe: &'a dyn AppProbe,
     /// Set by the desktop and the CLI: refuse protected paths at discovery.
     protected_home: Option<PathBuf>,
+    /// Set by the CLI: a tool empties its own cache wherever it lies, so only
+    /// a category removed by path must keep inside the home folder.
+    tools_reach_outside_home: bool,
     findings: RefCell<ScanFindings>,
     /// Each dev root walked once for every project provider of this scan.
     project_walks: RefCell<BTreeMap<PathBuf, Arc<ProjectWalk>>>,
@@ -145,6 +148,7 @@ impl<'a> ScanContext<'a> {
             cancel,
             probe,
             protected_home: None,
+            tools_reach_outside_home: false,
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
@@ -166,6 +170,19 @@ impl<'a> ScanContext<'a> {
             protected_home: Some(home),
             ..self
         }
+    }
+
+    /// Keep listing a cache outside the home folder when `sift` empties it
+    /// through its own tool (`uv cache prune`), which no executor refuses.
+    pub(crate) fn letting_tools_reach_outside_home(self) -> Self {
+        Self {
+            tools_reach_outside_home: true,
+            ..self
+        }
+    }
+
+    pub(crate) fn tools_reach_outside_home(&self) -> bool {
+        self.tools_reach_outside_home
     }
 
     /// A scan of one folder (`CleanOptions::root`, FS15): the project walk

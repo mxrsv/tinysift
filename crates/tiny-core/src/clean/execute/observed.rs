@@ -13,6 +13,7 @@ use super::super::protection_store::ProtectionStore;
 use super::super::types::{CleanAction, CleanItem, ExecReport};
 use super::{
     execute_group, policy_failure, reviewed_items, run_order, GroupRun, ReviewExclusion, Routes,
+    RunSoFar,
 };
 
 /// What one group did, handed to `execute_observed`'s observer right after
@@ -53,15 +54,15 @@ pub(super) fn execute_observed_in(
         )
     })?;
     let mut run = ObservedRun::default();
-    let stopped = std::cell::Cell::new(false);
+    let so_far = RunSoFar::default();
     let unchanged = || {
-        if stopped.get() {
+        if so_far.rules_lost.get() {
             return Err(engine_error!(
                 "kept paths changed or unavailable; run stopped"
             ));
         }
         lease.ensure_unchanged().map_err(|e| {
-            stopped.set(true);
+            so_far.rules_lost.set(true);
             engine_error!("kept paths changed or unavailable: {e}")
         })
     };
@@ -97,7 +98,7 @@ pub(super) fn execute_observed_in(
                     seen: &group.seen,
                     handed: &handed,
                     action,
-                    rules_lost: &stopped,
+                    so_far: &so_far,
                 };
                 match (items.is_empty(), provider) {
                     (true, _) => Ok(()),

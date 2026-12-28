@@ -310,8 +310,8 @@ private-looking downloads and never ticks them for you.
   Tool-backed categories are checked before their batch command.
 - **Hard delete goes on past what it cannot delete.** A locked file inside a folder stays and is reported, with
   how much of the folder was deleted; the rest of the folder is gone for good.
-- **A tool's cache outside your home folder is left out** (`npm`, `yarn`, `go-cache` pointed elsewhere), and `sift` says
-  how many paths it refused.
+- **A tool's cache outside your home folder is left out** (`npm`, `yarn`, `go-cache` pointed elsewhere), and the
+  command says how many paths it refused. `uv`, `pnpm` and the others that run their own tool still clean one there.
 
 > Move to Trash is still deletion if macOS empties the Trash automatically
 > (System Settings → General → Storage). Turn that off or use `--dry-run` first.

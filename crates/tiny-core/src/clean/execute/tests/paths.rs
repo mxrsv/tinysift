@@ -82,6 +82,8 @@ struct Sinks {
     trash: PathBuf,
     log: Mutex<Vec<String>>,
     deny: bool,
+    /// Emptying the Trash times out.
+    empty_fails: bool,
     /// A Hard delete leaves entries of this name.
     stuck: Option<&'static str>,
     /// Runs after each move.
@@ -112,6 +114,9 @@ impl Trash for Sinks {
     }
     fn empty_trash(&self) -> std::result::Result<(), TrashError> {
         self.log.lock().unwrap().push("empty".into());
+        if self.empty_fails {
+            return Err(TrashError::Failed("timed out (-1712)".into()));
+        }
         Ok(())
     }
 }
@@ -172,6 +177,7 @@ impl Home {
                 trash,
                 log: Mutex::default(),
                 deny: false,
+                empty_fails: false,
                 stuck: None,
                 after: None,
             },
@@ -542,25 +548,49 @@ fn the_trash_is_emptied_only_while_it_holds_what_the_scan_listed() {
 /// Trash from being emptied nor be emptied with it.
 #[test]
 fn the_trash_is_emptied_before_the_run_moves_anything_there() {
-    let home = Home::with(&["model"]);
-    let bin = home.sinks.trash.clone();
-    let items = vec![item(bin.to_str().unwrap(), "trash")];
-    let group = CategoryGroup {
-        seen: SeenAtScan::of(&items, vec![bin], true),
-        ..group_with(items, "trash")
-    };
-    let models = home.scan("huggingface", &["model"]);
-    let trash = Paths {
-        empties_trash: true,
-        ..paths("trash")
-    };
-    let report = home.run(
-        &[&models, &group],
-        CleanAction::HardDelete,
-        vec![paths("huggingface"), trash],
-    );
-    assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(home.sinks.log(), ["empty", "move model"]);
+    for fails in [false, true] {
+        let mut home = Home::with(&["model"]);
+        home.sinks.empty_fails = fails;
+        let bin = home.sinks.trash.clone();
+        let items = vec![item(bin.to_str().unwrap(), "trash")];
+        let group = CategoryGroup {
+            seen: SeenAtScan::of(&items, vec![bin], true),
+            ..group_with(items, "trash")
+        };
+        let models = home.scan("huggingface", &["model"]);
+        let trash = Paths {
+            empties_trash: true,
+            ..paths("trash")
+        };
+        let report = home.run(
+            &[&models, &group],
+            CleanAction::HardDelete,
+            vec![paths("huggingface"), trash],
+        );
+        // Finder may still be emptying after a timeout, and would take the model.
+        if fails {
+            assert_eq!(home.sinks.log(), ["empty"]);
+            assert!(report.removed_paths.is_empty());
+            assert_eq!(report.failed.len(), 2, "{:?}", report.failed);
+            assert!(home.caches.join("model/old.txt").exists());
+        } else {
+            assert!(report.failed.is_empty(), "{:?}", report.failed);
+            assert_eq!(home.sinks.log(), ["empty", "move model"]);
+        }
+    }
+}
+
+/// A path that cannot be read may still be there, so its guards still count.
+#[test]
+fn what_a_folder_carries_counts_until_it_is_surely_gone() {
+    let home = Home::with(&["a"]);
+    let at = |rest: &str| item(home.caches.join(rest).to_str().unwrap(), "inner");
+    let outer = item(home.caches.join("a").to_str().unwrap(), "outer");
+    // `old.txt` is a file, so looking inside it fails, but not with "not found".
+    let (unread, gone) = (at("a/old.txt/x"), at("a/gone"));
+    let carried = carried_along(&outer, &[&unread, &gone]);
+    assert_eq!(carried.len(), 1);
+    assert_eq!(carried[0].path, unread.path);
 }
 
 /// What went of a folder whose rest stayed is gone for good, so it is said.

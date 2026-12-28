@@ -233,12 +233,14 @@ pub fn discover_for_cli_with(
 }
 
 /// A scan for `sift clean`: it leaves out what the executor would refuse
-/// (`protected_reason`), such as a tool's cache outside the home folder, so
-/// no plan offers it. Without an absolute `HOME` no provider finds anything.
+/// (`protected_reason`), such as npm's cache outside the home folder, so no
+/// plan offers it. A cache its own tool empties (uv, pnpm) stays listed. Without an absolute `HOME` no provider finds anything.
 fn cli_context<'a>(cancel: Option<&'a AtomicBool>, probe: &'a dyn AppProbe) -> ScanContext<'a> {
     let ctx = ScanContext::new(cancel, probe);
     match std::env::var_os("HOME").map(PathBuf::from) {
-        Some(home) if home.is_absolute() => ctx.refusing_protected_paths(home),
+        Some(home) if home.is_absolute() => ctx
+            .refusing_protected_paths(home)
+            .letting_tools_reach_outside_home(),
         _ => ctx,
     }
 }
@@ -551,9 +553,11 @@ fn discover_each(
         let mut holds_back = false;
         let outcome = match outcome {
             Some(Ok(items)) => {
+                let inside_home_only = provider.roots_from_tool_output()
+                    && (provider.desktop_trash_paths() || !ctx.tools_reach_outside_home());
                 let protected = |path: &Path| {
                     let home = ctx.protected_home()?;
-                    protected_reason(path, Some(home), provider.roots_from_tool_output())
+                    protected_reason(path, Some(home), inside_home_only)
                 };
                 let mut folders = std::mem::take(&mut findings.held);
                 folders.retain(|path, _| protected(path).is_none());

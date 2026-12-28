@@ -19,10 +19,12 @@ use crate::error::Result;
 
 use crate::options::CleanOptions as CleanOpts;
 
-use super::checked_execute::{ancestors_are_real_dirs, execute_checked, ExecContext, StopReason};
+use super::checked_execute::{
+    ancestors_are_real_dirs, execute_checked, ExecContext, ItemOutcome, StopReason,
+};
 use super::discover::{CategoryGroup, SeenAtScan};
 use super::elevated_delete::{ElevatedDelete, ElevatedError};
-use super::finder_trash::{FinderTrash, Trash};
+use super::finder_trash::{FinderTrash, Trash, TrashError};
 use super::freed_size::SharedBlocks;
 use super::fs_safe::{Delete, SafeDelete};
 use super::open_files::{OpenFiles, ProcessOpenFiles};
@@ -164,9 +166,19 @@ struct GroupRun<'a> {
     seen: &'a SeenAtScan,
     handed: &'a [&'a CleanItem],
     action: CleanAction,
-    /// Set when the saved rules changed or could not be read again: nothing
-    /// more goes in this run.
-    rules_lost: &'a Cell<bool>,
+    so_far: &'a RunSoFar,
+}
+
+/// What an earlier group of the run means for the ones after it.
+#[derive(Default)]
+struct RunSoFar {
+    /// The saved rules changed or could not be read again: nothing more goes
+    /// in this run.
+    rules_lost: Cell<bool>,
+    /// Emptying the Trash failed or timed out, so Finder may still be at it
+    /// and would take what the run moves there. `execute_checked` holds the
+    /// same rule inside one plan.
+    emptying_failed: Cell<bool>,
 }
 
 fn execute_group(
@@ -218,6 +230,10 @@ fn remove_paths(
     for item in group.items {
         let covers = carried_along(item, group.handed);
         match removal_of(provider, item, &covers, action, routes.providers) {
+            Ok(Removal::MoveToTrash) if group.so_far.emptying_failed.get() => {
+                let reason = "kept: the Trash was not emptied cleanly, so nothing is moved into it";
+                report.failed.push((item.path.clone(), reason.into()));
+            }
             Ok(removal) => plan.push(PlannedItem {
                 item: item.clone(),
                 fingerprint: group.seen.fingerprints.get(&item.path).cloned(),
@@ -249,7 +265,16 @@ fn remove_paths(
         ran.stopped,
         Some(StopReason::ProtectionChanged | StopReason::ProtectionUnavailable(_))
     ) {
-        group.rules_lost.set(true);
+        group.so_far.rules_lost.set(true);
+    }
+    // A denial means Finder never started emptying.
+    if action == ExecAction::EmptyTrash
+        && ran.results.iter().any(|result| {
+            matches!(&result.outcome, ItemOutcome::Failed { error, .. }
+                if !matches!(error, TrashError::AutomationDenied(_)))
+        })
+    {
+        group.so_far.emptying_failed.set(true);
     }
     report.merge(outcome::exec_report(ran));
     report
