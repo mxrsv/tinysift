@@ -186,7 +186,7 @@ enum CleanHistory {
                        home: String = NSHomeDirectory()) -> ConfirmationCopy {
         guard let trashed else {
             var warned = copy
-            warned.warning = trashUnchecked
+            warned.warning = [copy.warning, trashUnchecked].compactMap { $0 }.joined(separator: " ")
             return warned
         }
         guard let newest = trashed.map(\.movedAt).max() else { return copy }

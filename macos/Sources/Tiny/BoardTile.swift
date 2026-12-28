@@ -209,8 +209,7 @@ struct BoardTile: View {
                 labelText
                 if let text = content.captionText {
                     ViewThatFits(in: .horizontal) {
-                        ForEach(size.captionSteps, id: \.self) { doorCaption(text, step: $0) }
-                        if let short = content.shortCaption { ForEach(size.captionSteps, id: \.self) { doorCaption(short, step: $0) } }
+                        ForEach(BoardCaptionTry.all([text, content.shortCaption], steps: size.captionSteps)) { doorCaption($0.words, step: $0.step) }
                     }
                 }
             }
@@ -289,9 +288,7 @@ struct BoardTile: View {
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
-                    ForEach(Array([text, content.middleCaption, content.shortCaption].compactMap { $0 }.enumerated()), id: \.offset) { _, words in
-                        ForEach(captionSteps, id: \.self) { captionRow(words, step: $0) }
-                    }
+                    ForEach(BoardCaptionTry.all([text, content.middleCaption, content.shortCaption], steps: captionSteps)) { captionRow($0.words, step: $0.step) }
                     captionRow(content.shortCaption ?? text, step: content.state.wraps ? size.wrappedStep : .micro, naturalWidth: false)
                 }
             }

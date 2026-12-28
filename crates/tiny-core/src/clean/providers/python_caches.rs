@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::error::Result;
 
-use super::build_guards::size_and_guard;
+use super::build_guards::{leave_to_user, size_and_guard};
 use super::project_activity::{
     assess, assess_build_output, refuse_if_may_be_needed, refuse_if_used_since, refuse_needed,
     refuse_tracked, repository_root, tracked_pycache_dirs, SafeRule,
@@ -106,23 +106,26 @@ impl CleanProvider for PythonCaches {
             let project = Project::holding(folder);
             return refuse_if_in_use(&*self.runner, project, self.safe_days, run);
         }
-        if item.evidence.contains(&Evidence::HardToRestore) {
-            // Listed with no idle project behind it: only its use now counts.
-            let folder = item.path.parent().unwrap_or(&item.path);
+        let folder = item.path.parent().unwrap_or(&item.path);
+        let idle = item.offered_as_idle();
+        let unlisted = item.evidence.contains(&Evidence::HardToRestore);
+        if unlisted && !(idle && self.quiet) {
+            // No manifest says when its project was last used: only its use
+            // now counts, except under the rule that asks its own file.
             return refuse_if_worked_in(Project::holding(folder));
         }
-        let manifest = item
-            .path
-            .parent()
-            .and_then(python_manifest)
+        // Without a package list its own file stands in, as in the scan.
+        let manifest = python_manifest(folder)
+            .or_else(|| unlisted.then(|| item.path.join(VENV_CONFIG)))
             .ok_or("its project no longer has a Python manifest")?;
-        if item.risk == RiskLevel::Safe {
+        if idle {
             refuse_if_may_be_needed(&item.path, run)?;
         }
-        let Some(project) = Project::of_manifest(&manifest).filter(|_| self.quiet) else {
+        let project = Project::of_output(&item.path, &manifest).filter(|_| self.quiet);
+        let Some(project) = project else {
             return refuse_if_used_since(&*self.runner, &manifest, self.idle_days, run);
         };
-        if item.risk == RiskLevel::Safe {
+        if idle {
             refuse_if_in_use(&*self.runner, project, self.safe_days, run)?;
             return refuse_if_used_since(&*self.runner, &manifest, self.safe_days, run);
         }
@@ -209,8 +212,7 @@ impl CleanProvider for PythonCaches {
                     }));
                 }
                 if !listed {
-                    risk = RiskLevel::Review;
-                    evidence.push(Evidence::HardToRestore);
+                    leave_to_user(&mut risk, &mut evidence, Evidence::HardToRestore);
                 }
                 evidence.push(Evidence::VenvMarker);
                 candidates.push((found, risk, evidence));

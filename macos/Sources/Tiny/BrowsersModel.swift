@@ -186,13 +186,6 @@ struct BrowserProfileModel: Identifiable, Equatable {
     }
 }
 
-/// Whether the Browsers sheet shows Chrome's on-device AI model. Off in a distribution build.
-enum BrowserAIModelSwitch {
-    /// The checks' own value; nil reads the switch.
-    nonisolated(unsafe) static var override: Bool?
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.browserAIModel) }
-}
-
 struct BrowserGroupModel: Identifiable, Equatable {
     let browser: BrowserIdentity
     let profiles: [BrowserProfileModel]
@@ -328,7 +321,7 @@ struct BrowsersPageModel: Equatable {
             }
             if !profiles.isEmpty {
                 groups.append(BrowserGroupModel(browser: identity, profiles: profiles,
-                                                aiModelBytes: BrowserAIModelSwitch.isOn ? browser.aiModelBytes : 0))
+                                                aiModelBytes: browser.aiModelBytes))
             }
         }
         let all = groups.flatMap(\.profiles)

@@ -264,7 +264,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   outline, the toggle, the checkbox, the selection fill and the tab underline. A view takes the
   tokens, never a hex: `Theme.accentFill` and `accentInk` (ink on it), `Theme.ink`, `Theme.selection`,
   `Theme.outline`. Red is the destructive face (`Theme.destructiveFill`) and appears only on Force Quit
-  and final destructive confirmations.
+  and final destructive confirmations. One exception: the words `Uninstall…` on an app's row are red on the gray button (spec D320).
 - **Data is system Blue** (`Theme.data`): the chart line, bars, rings, and Storage's strip, whose ranks step from system Blue toward the tile
   (`StorageTone`). What moved to the Trash is data too: Moved is Blue in the
   hero bars and in the uninstall report's result rows, while Failed and Skipped keep red and orange with their symbol
@@ -679,7 +679,7 @@ holds its ceilings.
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
 | Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); the Disk's figure from 85% used and a limit's at 10% left or less, with a small filled triangle after the label (spec D259); a tile's "Scan failed" triangle; the held-app triangle of a board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
-| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
+| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo"), and the words `Uninstall…` on an app's row, in `Board.danger` on the gray button (spec D320) | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
 Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
@@ -877,9 +877,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with
   how many groups are ticked and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence follows the name and its pill in
+  and the footer's button is Scan Again. The catalogue's sentence (spec D269) follows the name and its pill in
   caption gray, cut at the row's end, unless an app in use takes that line, and an open group that needs a decision starts with
-  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  **After cleaning:** in `label` gray. A tool sheet's last list after a relaunch
   ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
   runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
@@ -893,7 +893,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `board-review-rescanning`). The Startup disk sheet's status line adds a held Measure's reason
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
-  `board-disk-held`, `board-disk-measuring`).
+  `board-disk-held`, `board-disk-measuring`); the status line keeps `Not measured yet` through a first measurement.
+  A scroll bar that takes room (macOS set to always show it) stands in a sheet's 20 pt inset, so the rows keep their width (`lookTableScroll`, `barInInset`).
   A group's level has one line between the crumb and the list (spec D300): what to do in `value`, a quiet
   `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
   on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
@@ -948,6 +949,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
   there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
+  On an app's row `Uninstall…` is red (about 3.5:1, the owner's choice on the picture) and `Update` is `actionText` blue (about 4.7:1), both on the gray button; an app that cannot be uninstalled has
+  no `Uninstall…`, only its reason (spec D320).
   A tool sheet whose rows act one at a time and can be undone has a switch at the row's end and no tick, footer or confirmation: the
   header holds `Read <age>`, the tool's own way out (System Settings with that app's icon) and Refresh (⌘R); the card's figure is what
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo

@@ -83,9 +83,10 @@ their own. Clean's run reports already keep paths on this Mac
 6. **The row.** Under the name, the catalogue's caption in small gray text. `14 MB in use by Slack` takes its place while an app holds part
    of the group, as `SmartCleanResultRow.line` already decides. A kept scan's row shows the caption too. A long caption may cut off.
 7. **After cleaning.** An open group whose pill is `Review first`, `Your files`, `Large downloads` or `Can’t undo` starts with one line,
-   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. With build output in Smart Clean on
-   ([spec](2026-12-24-smart-clean-build-output.md)), Recent Projects (`In use · not counted`) has the line too; Project Output has none,
-   since its pill says `Next build restores it`.
+   `After cleaning:` and what follows. A group that rebuilds itself or downloads again has none. Recent Projects
+   (`In use · not counted`, [spec](2026-12-24-smart-clean-build-output.md)) has the line too, unless no build gives back any of it: its
+   folders say so. Project Output has none, since its pill says `Next build restores it` or `Hard to get back`; one that holds only Python
+   environments reads `Review first` and has their sentence.
 8. **True to the scan.** The line is the group's own sentence, the one the earlier Review panel had for the same card. Where a group's
    items differ, it follows what the scan found: Xcode names build files, simulator systems and
    archives only where there are some. The sentences for simulator systems, for deleted simulators, for the rest of Xcode and for Python
@@ -99,8 +100,8 @@ their own. Clean's run reports already keep paths on this Mac
 | Scanning over a kept list, footer | `Checking what changed since your last scan` |
 | Test browsers | `After cleaning: Tests that need them stop working until you run the tool’s install command again.` |
 | Gatekeeper History | `After cleaning: macOS asks once more before it opens a download you approved.` |
-| Old toolchains, Xcode, project build files, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
-| Project build files that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else |
+| Old toolchains, Xcode, projects in use, AI models | `CleanReviewPanelCopy`'s sentences for the same card |
+| Projects in use that hold a Python environment | The sentence above, then `Python environments come back only when you create them again.`; that one alone where the group holds nothing else, in Project Output too |
 | Shared App Caches | `After cleaning: The apps that share them make them again when needed.` |
 | Deleted simulators, on Xcode's group | `After cleaning: Data inside a deleted simulator is gone.` |
 | Your files | `After cleaning: They wait in the Trash until you empty it.` |
@@ -111,7 +112,7 @@ their own. Clean's run reports already keep paths on this Mac
 | ID | Choice | Why |
 | --- | --- | --- |
 | A1 | At most 500 rows a tool | A figure to start from; measure the file and the opening time while building |
-| A2 | Two switches, `keptLists` and `groupReasons`, off in a distribution build until the owner says yes | The parts are independent ([rule](../../AGENTS.md#native-macos-rules)) |
+| A2 | Two switches, `keptLists` and `groupReasons`, off in a distribution build until the owner says yes (both are gone since 2026-12-28) | The parts are independent ([rule](../../AGENTS.md#native-macos-rules)) |
 | A3 | Left out of backups | A list of a person's files should not outlive its 7 days in Time Machine |
 | A4 | No setting to turn kept lists off | One more choice for little; Reset clears them |
 
@@ -140,7 +141,7 @@ takes its footer instead.
 6. Logic test, in a temporary folder: a row whose path is gone is left out, a dangling link counts as existing, a refused path stays.
 7. Logic test: every catalogue card gives its row a caption; an app in use replaces it.
 8. Logic test: every card whose pill asks for a decision has its `After cleaning:` line and no other card does; Xcode with and without archives.
-9. With both switches off, the sheets are today's.
+9. Until each part was on for release: with its switch off, the sheets were D30's and D94's.
 10. Scenes for a kept list, a scan over it, Review's rows and an open group, the smallest window included; then the owner's eye on the
     running app.
 
@@ -149,6 +150,10 @@ takes its footer instead.
 - 2026-12-24: pictures approved, spec written.
 - 2026-12-24: both parts written in a Linux container with no Swift compiler: not compiled, no native check run, no scene rendered, AC10's
   look at the running app open. Both switches are off for release.
+- 2026-12-28: the owner chose to turn both parts on after 0.17.3, each in its own pull request once its open check is done. Part B's switch,
+  `groupReasons`, is deleted: the sentences are in every build. AC10's look at the running app is still open.
+- 2026-12-28: Part A's switch, `keptLists`, is deleted too. A kept Large Files row names the day its file changed (`changed 12/24/26`): core's
+  `changed today` counts from the scan and was read as today's days later.
 - 2026-12-25: compiled and its logic checks passed on GitHub at `bae8958`, before `main` with PR 276 came in. AC10 is still open. Known
   limit: a kept list drops a row only when the row's own path is gone. After a relaunch, a Projects row keeps its size though Smart Clean
   or a worktree move took part of it, and so does a Browsers row whose cache Smart Clean cleaned, until the next scan or the 7 days end.

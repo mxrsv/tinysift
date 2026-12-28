@@ -55,10 +55,8 @@ import TinyEngine
         try check(sheet(open).footerWords != BrowsersCopy.accessTitle, "a readable profile keeps the selection's words")
     }
 
-    /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it, and it is off with its switch.
+    /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it.
     private static func chromesAIModelIsShownAndNeverCounted() async throws {
-        defer { BrowserAIModelSwitch.override = nil }
-        BrowserAIModelSwitch.override = true
         let (without, _, cleanup) = await make()
         defer { cleanup() }
         var report = P.report()
@@ -72,10 +70,6 @@ import TinyEngine
         try check(drawn.figure == bare.figure && drawn.legend == bare.legend && drawn.cleanTitle == bare.cleanTitle && drawn.share == bare.share,
                   "the card and the button leave the model out: \(drawn.figure) / \(drawn.cleanTitle)")
         try check(BrowsersCopy.aiSettingsURL?.absoluteString == "chrome://settings/?search=On-device%20AI", "Chrome's own settings")
-        BrowserAIModelSwitch.override = false
-        let (off, _, end) = await make(report)
-        defer { end() }
-        try check(off.page.groups.allSatisfy { $0.aiModelBytes == 0 }, "with the switch off the row is gone")
     }
 
     /// D291: a scan has two halves. With the cache half stopped or failed its sizes are still the earlier scan's, so the date stays theirs,

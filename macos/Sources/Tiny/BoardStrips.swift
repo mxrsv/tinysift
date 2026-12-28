@@ -224,7 +224,7 @@ struct BoardClean: Equatable {
     static func ordered(_ groups: [Group]) -> [Group] {
         let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
                                uniquingKeysWith: { first, _ in first })
-        let last = SmartCleanBuildOutputSwitch.isOn ? CleanCatalog.recentProjectsID : nil
+        let last = CleanCatalog.recentProjectsID
         return groups.filter { $0.bytes > 0 }.sorted {
             if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }
             return $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
@@ -292,9 +292,10 @@ struct BoardClean: Equatable {
 
 // MARK: CLEAN's tools
 
-/// The features with a scan of their own (D13), each with its own page; none is in Smart Clean's total. They stand in the CLEAN
-/// strip after Smart Clean (D295). A tile is listed only where its page is (`NavigationSections.listed`). Figures are each page's found
-/// total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
+/// The features with a scan of their own (D13), each with its own page. Smart Clean's total counts part of two of them too: Projects'
+/// idle build output, and Browsers' caches and offline data. They stand in the CLEAN strip after Smart Clean (D295). A tile is listed
+/// only where its page is (`NavigationSections.listed`). Figures are each page's found total, as the sidebar keeps it for 7 days; the
+/// age joins the caption (D47).
 struct BoardTools: Equatable {
     var tiles: [BoardTileContent]
 

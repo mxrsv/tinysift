@@ -134,7 +134,8 @@ smaller window sizes.
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
-  many days. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
+  many days. For a git worktree Smart Clean waits a day, or 4 hours once its branch is merged, whatever the number;
+  a Python environment in one waits the chosen days too. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
   project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
@@ -203,7 +204,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
-  which opens that app's review; it is off, with the reason, for an app TinySift will not uninstall. A folder there opens its own level in place, with Back (⌘[); the
+  which opens that app's review; an app TinySift will not uninstall shows the reason instead. A folder there opens its own level in place, with Back (⌘[); the
   header's **⋯** adds **Choose Folder…**, which measures a folder you pick, and **Search Folders**. A folder's right-click menu
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
   APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in
@@ -218,6 +219,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
   what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
+  Each group says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) under its name; open one that needs a decision, such as your files or
+  AI models, and its first line, **After cleaning:**, says [what follows](../../macos/Sources/Tiny/CleanReviewPanelCopy.swift).
   [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
   it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again (a tool a build uses has no button); a folder's Smart Clean has no such line
@@ -226,6 +229,10 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
   Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
   versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  **Project Output** is what builds and installs left in your projects (`node_modules`, `target` and the like). A scan ticks the folders of
+  projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
+  get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to
+  get back in orange. **Recent Projects**, the last group, is build output in use: no scan ticks it and the total leaves it out.
   Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
@@ -281,6 +288,12 @@ be in use, with the reason: other apps of the same maker are installed, or only 
 never moved. Tick an app and **Move to Trash…** moves everything it left,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
+
+Large Files, Duplicates, Projects and Browsers keep their [last list](../../macos/Sources/Tiny/KeptList.swift) after you quit TinySift, for 7 days
+from its scan. It is for reading, in gray and with no ticks: scan again to choose what to clean. The old list stays in sight while that scan
+runs. TinySift keeps it in `~/Library/Application Support/com.mxrsv.tinysift/last-lists/`: names, folders, sizes and the reason on each row, at most
+500 rows a tool, and for Browsers only the browser, the profile's name and its size. Only your account can read it, Time Machine leaves it
+out, and it is never sent anywhere. **Reset all settings** deletes it.
 
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).

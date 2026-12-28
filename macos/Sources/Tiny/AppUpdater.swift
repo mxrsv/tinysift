@@ -228,7 +228,7 @@ import TinyEngine
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
         if let store = DiskGrowthStore.standard() { state.breakdown.keepHistory(in: store) }
 #if !TINY_LOGIC_CHECKS
-        // Never from the checks' binary: with the switch off this deletes what is stored.
+        // Never from the checks' binary: it would read and write the person's own lists.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
 #endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.

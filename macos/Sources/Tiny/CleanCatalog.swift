@@ -77,12 +77,12 @@ enum CleanCatalog {
             card("adv", "Gatekeeper History", "Review first", .warn, "macOS asks again before opening approved downloads", ["quarantine"]),
         ],
         .developer: [
-            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, Yarn, uv, Bun, pip, Go, Gradle & Maven, conda and more",
+            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, uv, pip, Go, Maven and more",
                  ["cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
-            card("out", "Project build files", "Review first", .warn, "node_modules, Rust target, build folders, Python environments",
+            card("out", "Project build files", "Next build restores it", .ok, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
-            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support, documentation, simulators",
+            card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support and more",
                  ["xcode-derived", "xcode-archives", "xcode-devicesupport", "xcode-caches", "ios-simulators", "simulator-devices", "system-simulator-caches",
                   "simulator-runtimes", "simulator-runtime-images"]),
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),
@@ -107,7 +107,7 @@ enum CleanCatalog {
             // one of your files, never `Browser Caches` and never ticked ahead.
             card("browser-offline-data", "Offline Site Data", "Your files", .warn, "Copies sites keep to work offline · moves to the Trash"),
             // CE-A5, I1: a conversation is the only copy, so it is one of your files, never ticked ahead and always moved to the Trash.
-            card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Claude Code and Codex sessions idle for 14+ days · moves to the Trash"),
+            card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Sessions idle for 14+ days · moves to the Trash"),
             // CE-A8: large downloads Finder and the App Store fetch again; only Finder's updates are ticked ahead (D2).
             card("installers", "Updates & Installers", "Downloads again", .warn, "iPhone and iPad updates, macOS installers", ["device-updates", "macos-installers"]),
             card("trash", "Trash", "Can’t undo", .danger, "Emptying it deletes for good"),
