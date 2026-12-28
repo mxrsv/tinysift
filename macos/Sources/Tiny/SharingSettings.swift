@@ -45,6 +45,7 @@ struct UsageSentList: View {
             list(UsageSharingCopy.onceTitle, UsageSharingCopy.once)
             list(UsageSharingCopy.monthlyTitle, UsageSharingCopy.monthly)
             note(UsageSharingCopy.listPromise)
+            note(UsageSharingCopy.listApart)
         }
         .padding(Theme.Space.s4)
         .frame(width: Self.width, alignment: .leading)

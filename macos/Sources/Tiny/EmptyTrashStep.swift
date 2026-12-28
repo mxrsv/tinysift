@@ -5,22 +5,10 @@ import TinyEngine
 // taken and offers Empty Trash, the confirmation names what goes for good, and the emptied Trash has a result of its own. Logic only.
 //
 // Public API
-//   EmptyTrashSwitch.isOn                                         whether this build and the Develop menu show the step
 //   TrashHoldings.make(categories:ids:)                           what the scanned Trash row holds; nil when the scan read no contents
 //   TrashHoldings.readEmpty(_:)                                   the scan read the whole Trash and it holds nothing
 //   EmptyTrashConfirmation.copy(_:scope:categories:cleanStartedAt:endsUndo:)   the confirmation's words and its boxes of names
 //   TrashFreed.make(_:record:)                                    the line a tool's sheet shows once its Empty Trash emptied the Trash
-
-/// On in development and canary builds only until the maintainer turns it on for release; there the Develop menu turns it off and on
-/// again at once (`DevFlags`). Checks and scenes set `override`.
-enum EmptyTrashSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.emptyTrashStep) }
-
-    /// Whether an Empty Trash names what goes for good: with the step, and with the board's Trash tile, whose only words are that dialog's.
-    static var namesTrash: Bool { isOn || TrashTileSwitch.isOn }
-}
 
 /// What the Trash row's own scan read at the top of the Trash: core names the largest entries and counts the others.
 struct TrashHoldings: Equatable {
@@ -192,6 +180,7 @@ extension ConfirmationCopy {
         copy.paths = paths
         copy.pathsMore = pathsMore
         copy.note = note
+        copy.warning = warning
         return copy
     }
 }

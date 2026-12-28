@@ -29,7 +29,7 @@ extension CleanCopy {
     /// SF2: the run re-checks each item and skips one whose size, date or identity changed since the scan.
     static let reviewChangedSkipped = "A file changed since the scan is skipped."
     static let reviewTrashForGood = "Emptying deletes for good. There is no Undo."
-    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash on your other disks."
+    static let reviewTrashFinder = "Emptied through Finder, which also empties the Trash in iCloud Drive and on your other disks."
     static let reviewProjectComesBack = "Comes back on the project’s next install or build."
     static let reviewGitTracked = "Folders with files git tracks are never offered."
     static let reviewKeptNeverTouched = "Kept paths are never touched."
@@ -98,9 +98,7 @@ extension CleanCopy {
         case "out":
             let days = "\(idleDays) \(idleDays == 1 ? "day" : "days")"
             return [CleanReviewFact(symbol: rebuildSymbol, text: reviewProjectComesBack),
-                    CleanReviewFact(symbol: clockSymbol, text: SmartCleanBuildOutputSwitch.isOn
-                        ? "A scan ticks worktrees merged or idle for a day, and other projects idle for more than \(days)."
-                        : "Only projects idle for more than \(days).")]
+                    CleanReviewFact(symbol: clockSymbol, text: "A scan ticks worktrees merged or idle for a day, and other projects idle for more than \(days).")]
         case "xc":
             // The warning is about archives: it stands only when this scan found some. Without them the card says what every card can.
             let archives = categories.contains { $0.id == xcodeArchivesID && !$0.candidates.isEmpty }
@@ -156,9 +154,10 @@ extension CleanCopy {
 
     /// What follows from cleaning `card`, for a group that needs a decision (`decidingPills`); nil for one that rebuilds itself, downloads
     /// again or comes back with the next build. `categories` are what the scan found of it: Xcode's line says
-    /// only what follows for the kinds found, and a project group's names Python environments only where it holds one.
-    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
-        guard decidingPills.contains(card.pill) else { return nil }
+    /// only what follows for the kinds found, and Recent Projects names Python environments only where it holds one. Project Output's line
+    /// goes by what its pill does (`noBuild`): only `Review first` has one.
+    static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory], noBuild: NoBuildRestores? = nil) -> String? {
+        guard decidingPills.contains(card.pill) || card.id == CleanCatalog.projectOutputID else { return nil }
         switch card.id {
         case "trash": return afterTrash
         case "adv": return afterGatekeeper
@@ -166,11 +165,14 @@ extension CleanCopy {
         case "tools": return reviewToolchainsByHand
         case "group-caches": return afterSharedCaches
         case "models": return CleanModelNames.reviewComesBack
-        case "out", "recent":
+        case CleanCatalog.projectOutputID: return noBuild == .byHand ? afterVirtualenvs : nil
+        case "recent":
             let found = categories.filter(CleanState.isActionable).flatMap(\.candidates)
-            let virtualenvs = found.filter { $0.evidence.contains(.venvMarker) }
-            if virtualenvs.isEmpty { return reviewProjectComesBack }
-            return virtualenvs.count == found.count ? afterVirtualenvs : "\(reviewProjectComesBack) \(afterVirtualenvs)"
+            let virtualenvs = found.contains { $0.evidence.contains(.venvMarker) }
+            // A folder no build gives back as it was says so itself, and the group's click leaves it.
+            let rebuilt = found.isEmpty || found.contains { !$0.evidence.contains(.venvMarker) && !CleanState.comesBackChanged($0) }
+            let lines = [rebuilt ? reviewProjectComesBack : nil, virtualenvs ? afterVirtualenvs : nil].compactMap { $0 }
+            return lines.isEmpty ? nil : lines.joined(separator: " ")
         case "xc":
             // What Clean cannot take (a report-only category) has nothing to follow.
             let found = Set(categories.filter { CleanState.isActionable($0) && !$0.candidates.isEmpty }.map(\.id))

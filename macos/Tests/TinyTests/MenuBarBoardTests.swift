@@ -74,7 +74,7 @@ import TinyEngine
     private static func figuresAreTheBoardTiles() throws {
         let system = BoardSystem(usage: usage(), capacity: disk(freeGB: 158.2), sampling: true, awaitsDisk: true)
         let model = board()
-        try check(model.rows.count == 3 && model.rows.allSatisfy { $0.reduce(0) { $0 + $1.width.rawValue } <= MenuBarBoard.rowUnits },
+        try check(model.rows.count == 3 && model.rows.allSatisfy { BoardLayout.stripWidth($0.map(\.width)) <= BoardLayout.stripWidth([.four]) },
                   "three rows, each within a 4x tile: \(model.rows.map { $0.map(\.width) })")
         let row = model.rows[1]
         try check(row.map(\.id) == ["cpu", "memory", "disk"] && row.map(\.width) == [.one, .one, .two], "CPU 1x, Memory 1x, disk 2x")

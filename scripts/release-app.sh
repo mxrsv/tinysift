@@ -9,6 +9,11 @@
 #   publish <version> [--dry-run]
 #                        ship that exact DMG from this Mac: full GitHub release in mxrsv/tinysift, Sparkle appcast and
 #                        releases.json in TINY_SITE_PATH (default ../tiny-cli/site), Homebrew cask, optional Discord
+# .github/workflows/release.yml runs prepare and publish on GitHub's Macs, which hold no keychain and, in prepare, no site checkout:
+#   TINY_RELEASE_COMMIT       the commit of main to build, instead of its tip
+#   TINY_LIVE_FEED=1          prepare reads the live feed at tinysift.app instead of a site checkout
+#   TINY_NOTARY_KEY_FILE, TINY_NOTARY_KEY_ID, TINY_NOTARY_ISSUER_ID   App Store Connect API key instead of the notary profile
+#   TINY_SPARKLE_KEY_FILE     Sparkle's private key instead of the keychain account
 # Work files live outside the repository, in $WORK_ROOT/<version>. Never set -x: secrets pass through here.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,10 +25,16 @@ CASK_PATH=Casks/tinysift.rb
 # 0.1.2 polls /appcast.xml, which site/next.config.ts rewrites to the feed; both must offer the new version.
 FEED_URLS="https://tinysift.app/updates/appcast.xml https://tinysift.app/appcast.xml"
 NOTARY_PROFILE="${TINY_NOTARY_PROFILE:-tinysift-notary}"
+if [ -n "${TINY_NOTARY_KEY_FILE:-}" ]; then
+  NOTARY_LOGIN=(--key "$TINY_NOTARY_KEY_FILE" --key-id "${TINY_NOTARY_KEY_ID:-}" --issuer "${TINY_NOTARY_ISSUER_ID:-}")
+else NOTARY_LOGIN=(--keychain-profile "$NOTARY_PROFILE"); fi
 SPARKLE_ACCOUNT=tinysift
+if [ -n "${TINY_SPARKLE_KEY_FILE:-}" ]; then SPARKLE_LOGIN=(--ed-key-file "$TINY_SPARKLE_KEY_FILE")
+else SPARKLE_LOGIN=(--account "$SPARKLE_ACCOUNT"); fi
 KEYCHAIN_SERVICE=tinysift-release
 DISCORD_ACCOUNT=discord-webhook
-WORK_ROOT="$HOME/Library/Caches/tinysift-release"
+# Not in ~/Library/Caches: Smart Clean lists what is there, and one tick would take the build.
+WORK_ROOT="$HOME/.tinysift-release"
 # Feed, update key and core path come from the release worktree itself, never from a shell left over from testing.
 SHELL_OVERRIDES=(TINY_UPDATE_FEED_URL TINY_UPDATE_PUBLIC_KEY TINY_CORE_PATH)
 
@@ -45,7 +56,13 @@ site_feed_path() { printf '%spublic/updates/appcast.xml' "$(site_prefix)"; }
 site_releases_path() { printf '%ssrc/data/releases.json' "$(site_prefix)"; }
 
 # The feed in the site repo decides the build number and the lowest allowed version.
-feed_on_main() { git -C "$SITE_DIR" show "origin/main:$(site_feed_path)"; }
+LIVE_FEED_FILE=""
+fetch_live_feed() {
+  LIVE_FEED_FILE="$1"
+  curl -fsS "${FEED_URLS%% *}" -o "$LIVE_FEED_FILE" || die "could not read the live feed at ${FEED_URLS%% *}"
+  [ -n "$(feed_build)" ] && [ -n "$(feed_version)" ] || die "the live feed at ${FEED_URLS%% *} names no version or build"
+}
+feed_on_main() { if [ -n "$LIVE_FEED_FILE" ]; then cat "$LIVE_FEED_FILE"; return; fi; git -C "$SITE_DIR" show "origin/main:$(site_feed_path)"; }
 feed_build() { feed_on_main | sed -n 's|.*<sparkle:version>\([0-9][0-9]*\)</sparkle:version>.*|\1|p' | sort -n | tail -1; }
 feed_version() { feed_on_main | sed -n 's|.*<sparkle:shortVersionString>\([0-9.]*\)</sparkle:shortVersionString>.*|\1|p' | sort -V | tail -1; }
 is_newer() { [ -z "$2" ] || { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }; }
@@ -74,6 +91,12 @@ worktree_clean_at() {
 # and record the result so release-policy.py accepts it.
 require_core_ci() {
   local commit="$1" src="$2" record="$WORK_ROOT/core-checks/$1"
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    # Never the fallback below: it would run the crates' tests beside the release secrets. A failed request gets two more tries.
+    release_policy core-ci "$commit" || { sleep 20; release_policy core-ci "$commit"; } || { sleep 60; release_policy core-ci "$commit"; } \
+      || die "no green CI run on main could be confirmed for ${commit:0:7}"
+    return
+  fi
   release_policy core-ci "$commit" 2>/dev/null && return
   worktree_clean_at "$src" "$commit" || die "no green CI on ${commit:0:7}, and detached worktree $src is not clean at it"
   say "No green CI on ${commit:0:7}; running the Rust checks on this Mac (fmt, clippy, test). Log: $record.log"
@@ -91,6 +114,11 @@ publication_state() {
 
 # Prints the main commit whose green push CI run checked the same native-check inputs as $1; fails when none did.
 app_ci_covering() { release_policy app-ci "$ROOT" "$1" 2>/dev/null; }
+
+sparkle_public_key() {
+  if [ -n "${TINY_SPARKLE_KEY_FILE:-}" ]; then SPARKLE_ED_PRIVATE_KEY="$(cat "$TINY_SPARKLE_KEY_FILE")" swift "$ROOT/scripts/sparkle-public-key.swift"
+  else "$(sparkle_bin "$1")/generate_keys" --account "$SPARKLE_ACCOUNT" -p; fi
+}
 
 sparkle_bin() { printf '%s/macos/.build/artifacts/sparkle/Sparkle/bin' "$1"; }
 
@@ -116,11 +144,13 @@ preflight() {
   gap() { say "  ✗ $*"; missing=$((missing + 1)); }
   ok() { say "  ✓ $*"; }
   say "Release preflight"
-  for repo in "$RELEASES_REPO" "$TAP_REPO"; do
+  # A build on GitHub holds neither the publishing token nor the Sparkle key; the publish job checks both.
+  [ -n "${TINY_LIVE_FEED:-}" ] || for repo in "$RELEASES_REPO" "$TAP_REPO"; do
     if [ "$(gh api "repos/$repo" --jq .permissions.push 2>/dev/null)" = true ]; then ok "gh can write $repo"
     else gap "gh cannot write $repo (gh auth login with repo scope)"; fi
   done
-  if [ -d "$SITE_DIR" ] && git -C "$SITE_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+  if [ -n "${TINY_LIVE_FEED:-}" ]; then ok "reading the live feed, no site checkout"
+  elif [ -d "$SITE_DIR" ] && git -C "$SITE_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
     ok "site checkout found at $SITE_DIR"
   else
     gap "site checkout missing at $SITE_DIR (set TINY_SITE_PATH)"
@@ -131,7 +161,8 @@ preflight() {
   else gap "Rust cannot build for Intel: rustup target add x86_64-apple-darwin"; fi
   if security find-identity -v -p codesigning | grep -q '"Developer ID Application:'; then ok "Developer ID identity"
   else gap "no Developer ID Application identity in the keychain"; fi
-  if xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then ok "notary profile $NOTARY_PROFILE"
+  if xcrun notarytool history "${NOTARY_LOGIN[@]}" >/dev/null 2>&1; then ok "notary login"
+  elif [ -n "${TINY_NOTARY_KEY_FILE:-}" ]; then gap "Apple refuses the App Store Connect API key, its key ID or the issuer ID"
   else gap "no notary profile $NOTARY_PROFILE: xcrun notarytool store-credentials $NOTARY_PROFILE --key ~/.private_keys/AuthKey_<KEY_ID>.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>"; fi
   if security find-generic-password -s "$KEYCHAIN_SERVICE" -a "$DISCORD_ACCOUNT" >/dev/null 2>&1; then ok "Discord webhook"
   else say "  - no Discord webhook (optional, the announcement is skipped): security add-generic-password -s $KEYCHAIN_SERVICE -a $DISCORD_ACCOUNT -w '<webhook URL>'"; fi
@@ -141,10 +172,10 @@ preflight() {
     elif [ -f "$WORK_ROOT/core-checks/$commit" ]; then ok "Rust checks passed on this Mac on ${commit:0:7}"
     else say "  - CI is not green on ${commit:0:7}: prepare runs the Rust checks on this Mac"; fi
   fi
-  if [ -n "$src" ]; then
+  if [ -n "$src" ] && [ -z "${TINY_LIVE_FEED:-}" ]; then
     local expected actual
     expected="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$src/macos/Resources/Updates.plist")"
-    actual="$("$(sparkle_bin "$src")/generate_keys" --account "$SPARKLE_ACCOUNT" -p 2>/dev/null || true)"
+    actual="$(sparkle_public_key "$src" 2>/dev/null || true)"
     if [ "$actual" = "$expected" ]; then ok "Sparkle key '$SPARKLE_ACCOUNT' signs for SUPublicEDKey"
     else gap "the Sparkle key '$SPARKLE_ACCOUNT' in the keychain does not sign for SUPublicEDKey"; fi
   fi
@@ -163,6 +194,7 @@ prepare_on_mac() {
     checks=(true); say "Skipping the native checks: --skip-checks (the maintainer's call). The smoke test still runs."
   elif [ "$full" != --full ] && covered="$(app_ci_covering "$commit")"; then
     checks=(true); say "CI is green on ${covered:0:7}, which checked the same inputs; skipping the native checks (--full runs them)."
+  elif [ "${GITHUB_ACTIONS:-}" = true ]; then die "no green full CI run on main checked ${commit:0:7}'s native inputs"
   else
     say "Running the native checks here: no green CI run on main checked ${commit:0:7}'s inputs, or --full. Log: $dir/build.log"
   fi
@@ -170,7 +202,7 @@ prepare_on_mac() {
   identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)"
   [ -n "$identity" ] || die "no Developer ID Application identity"
   rust_builds_for_intel || die "Rust cannot build for Intel; run: rustup target add x86_64-apple-darwin"
-  xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 || die "no notary profile $NOTARY_PROFILE; see: $0 doctor"
+  xcrun notarytool history "${NOTARY_LOGIN[@]}" >/dev/null 2>&1 || die "the notary login fails (profile $NOTARY_PROFILE, or the API key on GitHub); see: $0 doctor"
   # The Intel half starts under Rosetta, where this Mac has it. That is not a check on an Intel Mac.
   if arch -x86_64 /usr/bin/true 2>/dev/null; then intel_smoke=(arch -x86_64 macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test)
   else say "NOT CHECKED: this Mac has no Rosetta, so the app's Intel half was built but never started."; fi
@@ -205,11 +237,15 @@ cmd_prepare() {
     case "$flag" in --full) full=--full ;; --skip-checks) full=--skip-checks ;; --local) ;; *) die "unknown option '$flag'" ;; esac
   done
   check_version "$version"
-  site_repo_root >/dev/null
+  dir="$WORK_ROOT/$version"; src="$dir/src"
+  [ -n "${TINY_LIVE_FEED:-}" ] || site_repo_root >/dev/null
   git -C "$ROOT" fetch --quiet origin main
-  git -C "$SITE_DIR" fetch --quiet origin main
-  commit="$(git -C "$ROOT" rev-parse origin/main)"
-  dir="$WORK_ROOT/$version"; src="$dir/src"; mkdir -p "$dir"
+  commit="${TINY_RELEASE_COMMIT:-$(git -C "$ROOT" rev-parse origin/main)}"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "TINY_RELEASE_COMMIT must be a full commit SHA, got '$commit'"
+  git -C "$ROOT" merge-base --is-ancestor "$commit" origin/main || die "$commit is not on origin/main"
+  mkdir -p "$dir"
+  if [ -n "${TINY_LIVE_FEED:-}" ]; then fetch_live_feed "$dir/live-feed.xml"
+  else git -C "$SITE_DIR" fetch --quiet origin main; fi
   export_commit "$commit" "$src"
   require_core_ci "$commit" "$src"
   preflight "$version" "$src" "$commit"
@@ -254,7 +290,9 @@ verify_dmg() {
   ACTIVE_MOUNT="$mount"
   hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg" >/dev/null
   plist="$mount/TinySift.app/Contents/Info.plist"
-  lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 x86_64 || die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
+  # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
+  { lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch arm64 && lipo "$mount/TinySift.app/Contents/MacOS/Tiny" -verify_arch x86_64; } ||
+    die "the DMG's app does not run on both Apple silicon and Intel; run: $0 prepare $version"
   DMG_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
   DMG_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
   DMG_COMMIT="$(cat "$mount/TinySift.app/Contents/Resources/core-revision")"
@@ -310,13 +348,18 @@ cmd_publish() {
     printf 'SHA-256: `%s`\n' "$DMG_SHA"
   } > "$notes"
   url="https://github.com/$RELEASES_REPO/releases/download/app-v$version/"
+  # A feed signed with another key would leave every installed copy refusing the update.
+  if [ -n "${TINY_SPARKLE_KEY_FILE:-}" ]; then
+    [ "$(sparkle_public_key "$src")" = "$(plist_value "$src/macos/Resources/Updates.plist" SUPublicEDKey)" ] \
+      || die "the Sparkle key in TINY_SPARKLE_KEY_FILE does not sign for SUPublicEDKey"
+  fi
   message="**TinySift $version** is out. Open TinySift and choose *Check for Updates*, or download it here: https://github.com/$RELEASES_REPO/releases/tag/app-v$version"
 
   # Update feed, signed with the keychain's Sparkle key; built before anything is published.
   feed_dir="$dir/feed"; rm -rf "$feed_dir"; mkdir -p "$feed_dir"; cp "$dmg" "$feed_dir/"
   # generate_appcast pairs notes with an archive by file name. The update window shows them; the source link and hash stay on GitHub.
   cp "$dir/notes.md" "$feed_dir/TinySift-$version.md"
-  "$(sparkle_bin "$src")/generate_appcast" --account "$SPARKLE_ACCOUNT" --download-url-prefix "$url" \
+  "$(sparkle_bin "$src")/generate_appcast" "${SPARKLE_LOGIN[@]}" --download-url-prefix "$url" \
     --phased-rollout-interval "$(release_policy rollout-interval)" --embed-release-notes \
     -o "$feed_dir/appcast.xml" "$feed_dir" > "$dir/appcast.log" 2>&1 || die "generate_appcast failed; see $dir/appcast.log"
   DMG_BYTES="$(wc -c < "$dmg" | tr -d ' ')"
@@ -335,6 +378,11 @@ cmd_publish() {
   fi
 
   publication_state "$version" >/dev/null
+  # A publish killed during the upload leaves its draft, which hides the missing release from `gh release view`. Only this commit's goes.
+  if [ "$(gh release view "app-v$version" -R "$RELEASES_REPO" --json isDraft,targetCommitish --jq '"\(.isDraft) \(.targetCommitish)"' 2>/dev/null)" = "true $DMG_COMMIT" ]; then
+    say "removing the unfinished draft an earlier publish of app-v$version left"
+    gh release delete "app-v$version" -R "$RELEASES_REPO" --yes
+  fi
   if gh release view "app-v$version" -R "$RELEASES_REPO" >/dev/null 2>&1; then
     say "release app-v$version already exists; verifying provenance and /releases/latest"
   else

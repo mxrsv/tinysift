@@ -50,8 +50,8 @@ import TinyEngine
 
     private static func places() throws {
         let scan = SmartCleanPlaces.scanIDs
-        try check(!scan.isEmpty && Set(scan).count == scan.count && scan == C.offeredIDs.filter { !ProjectsPageSwitch.categoryIDs.contains($0) },
-                  "one scan names every offered category but Projects' once, never an empty list")
+        try check(!scan.isEmpty && Set(scan).count == scan.count && scan == C.offeredIDs.filter { $0 != "xcode-derived" },
+                  "one scan names every offered category but DerivedData once, never an empty list")
         try check(!scan.contains { C.neverOffered.contains($0) }, "SC1: nothing the cards never offer")
         try check(SmartCleanPlaces.placeCount == scan.count && SmartCleanPlaces.idleLine == "\(scan.count) places · read-only",
                   "idle and scanning count the same places: \(SmartCleanPlaces.idleLine)")

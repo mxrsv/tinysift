@@ -50,7 +50,7 @@ actor DisplayUninstallEngine: UninstallEngine {
         }
     }
 
-    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview {
         guard let app = apps().first(where: { $0.appId == appId }) else {
             throw FfiError.PreviewInvalid(detail: "unknown app \(appId); list the apps again")
         }

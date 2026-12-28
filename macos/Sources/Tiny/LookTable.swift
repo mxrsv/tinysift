@@ -70,6 +70,13 @@ struct LookTableScroll: ViewModifier {
     let rows: Int
     let target: String?
     var anchor: UnitPoint? = nil
+    var indicators: ScrollIndicatorVisibility = .automatic
+    /// The list's inset holds a scroll bar that takes room (System Settings: always show scroll bars): the rows keep the width they have
+    /// without it, so they end where what stands over the list does.
+    var barInInset = false
+    /// The scroll view's width and what its bar leaves the list: the same where the bar floats.
+    @State private var fullWidth: CGFloat = 0
+    @State private var listWidth: CGFloat = 0
     /// The list's heights, for scene renders (`LookTableCensus`).
     @State private var probe = LookTableCensus.Probe()
 
@@ -79,9 +86,15 @@ struct LookTableScroll: ViewModifier {
         #endif
         if on {
             ScrollViewReader { proxy in
-                ScrollView(.vertical) { content.modifier(Censused(probe: probe, part: \.content)) }
-                    .scrollIndicators(.automatic).layoutPriority(1)
+                ScrollView(.vertical) {
+                    content.frame(maxWidth: barInInset ? .infinity : nil, alignment: .leading)
+                        .padding(.trailing, barInInset && listWidth > 0 ? -max(0, fullWidth - listWidth) : 0)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { if barInInset { listWidth = $0 } }
+                        .modifier(Censused(probe: probe, part: \.content))
+                }
+                    .scrollIndicators(indicators).layoutPriority(1)
                     .onChange(of: target) { _, id in if let id { proxy.scrollTo(id, anchor: anchor) } }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { if barInInset { fullWidth = $0 } }
                     .modifier(Censused(probe: probe, part: \.viewport))
             }
         } else {
@@ -159,9 +172,11 @@ struct LookTrend: View {
 extension View {
     /// Scrolls a list of rows the way `LookTable(scrolls: true)` does, for a list that draws its own rows; `rows` is how many it holds
     /// (the scene check reads it), `target` the row id to bring into view (Up and Down).
+    /// `barInInset`: the list has an inset at its right that a scroll bar may stand in (a board sheet's 20 pt).
     /// `anchor`: where the target lands (`.top` puts it at the viewport's top edge); nil scrolls the least that shows it.
-    func lookTableScroll(rows: Int, target: String? = nil, anchor: UnitPoint? = nil) -> some View {
-        modifier(LookTableScroll(on: true, rows: rows, target: target, anchor: anchor))
+    func lookTableScroll(rows: Int, target: String? = nil, anchor: UnitPoint? = nil,
+                         indicators: ScrollIndicatorVisibility = .automatic, barInInset: Bool = false) -> some View {
+        modifier(LookTableScroll(on: true, rows: rows, target: target, anchor: anchor, indicators: indicators, barInInset: barInInset))
     }
 }
 

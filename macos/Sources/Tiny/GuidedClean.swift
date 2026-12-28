@@ -2,29 +2,13 @@ import Foundation
 import Observation
 
 // The onboarding cards (spec 2026-12-24-onboarding-and-tour): the welcome, a demo of the scan, a demo of choosing and cleaning, anonymous
-// usage (`UsageSharingSwitch`), and Full Disk Access. Logic only: which card stands, when it shows, and what ends the flow. Nothing in it
+// usage, and Full Disk Access. Logic only: which card stands, when it shows, and what ends the flow. Nothing in it
 // scans, ticks or cleans.
 //
 // Public API
-//   ScanInSheetSwitch / GuidedCleanSwitch   the two parts' switches (`DevFlag`)
 //   GuidedClean                             the card the flow stands at
 //   AppState.guidedCard                     the card to draw now; nil when none is
 //   AppState.guided…()                      what the cards' buttons and what else opens do to the flow
-
-/// Part A: every scan of Smart Clean a person starts opens its sheet, which holds the Full Disk Access question and the progress. On in
-/// development and canary builds only until the maintainer turns it on for release. Checks set `override`.
-enum ScanInSheetSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.scanInSheet) }
-}
-
-/// Part B: the onboarding cards, over the board on a fresh install and from the `…` menu.
-enum GuidedCleanSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.guidedClean) }
-}
 
 @MainActor @Observable final class GuidedClean {
     enum Card: Int, CaseIterable, Sendable { case welcome, scan, clean, share, access }
@@ -69,7 +53,7 @@ enum GuidedCleanSwitch {
 extension AppState {
     /// The card to draw now: none over a sheet or a permission guide.
     var guidedCard: GuidedClean.Card? {
-        guard GuidedCleanSwitch.isOn, boardSheet == nil, permissions.sheet == nil, let card = guided.card else { return nil }
+        guard boardSheet == nil, permissions.sheet == nil, let card = guided.card else { return nil }
         return card == .access && guidedHasAccess ? nil : card
     }
 
@@ -78,7 +62,7 @@ extension AppState {
         GuidedClean.Card.allCases.filter { card in
             switch card {
             case .welcome, .scan, .clean: true
-            case .share: UsageSharingSwitch.isOn && (guided.shared || !settings.sharesUsage)
+            case .share: guided.shared || !settings.sharesUsage
             case .access: !guidedHasAccess
             }
         }
@@ -90,7 +74,7 @@ extension AppState {
     var boardAsksInSheet: Bool { boardScanAskInSheet && boardScanAsks }
 
     /// `Show Welcome` can start: nothing covers the board.
-    var canShowWelcome: Bool { GuidedCleanSwitch.isOn && boardSheet == nil }
+    var canShowWelcome: Bool { boardSheet == nil }
 
     /// `Share Anonymous Usage`: on, then the next card. Its `Not Now` is `guidedNext()`, which leaves sharing as it is.
     func guidedShare() {

@@ -50,7 +50,7 @@ import TinyEngine
     /// The board behind a sheet rings the tile the sheet belongs to (spec 0.17, T2), by the ids the strips give their tiles.
     private static func anOpenSheetRingsItsOwnTile() throws {
         let derived = BoardTools(listed: AppState.foundScreens, found: [:], docker: nil, largeFilesFloor: "100 MB", now: now)
-        let tools = (derived.tiles + [derived.projects].compactMap { $0 }).map(\.id)
+        let tools = derived.tiles.map(\.id)
         for (sheet, screen) in [(BoardSheet.largeFiles, AppState.Screen.largeFiles), (.duplicates, .duplicates), (.projects, .projects), (.browsers, .browsers)] {
             try check(sheet.tiles == [screen.rawValue] && tools.contains(screen.rawValue), "\(screen.rawValue): \(sheet.tiles), \(tools)")
         }
@@ -155,7 +155,7 @@ import TinyEngine
                      BoardClean(phase: .results, cards: [], lastScan: kept, pills: ["xc": "Review first"], failed: true, now: now).smart]
         let lost = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map { ($0, BoardTools.Found(page: .lost, kept: nil)) })
         let derived = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now)
-        let tools = derived.tiles + [derived.projects].compactMap { $0 }
+        let tools = derived.tiles
         let apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed).tiles
         let limits = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: []).tiles
         let failing = smart + tools + apps + limits
@@ -232,8 +232,8 @@ import TinyEngine
         let scans = await engine.callLog.filter { $0 == "discover" }.count
         await state.boardRetry(.smartClean)?.value
         let again = await engine.callLog.filter { $0 == "discover" }.count
-        try check(again == scans + 1 && !state.clean.scanFailed && state.screen == .overview && state.boardSheet == nil,
-                  "Scan Again scans on the board, opening nothing: \(scans) → \(again)")
+        try check(again == scans + 1 && !state.clean.scanFailed && state.screen == .overview && state.boardSheet?.kind == .review,
+                  "Scan Again scans in the Smart Clean sheet: \(scans) → \(again)")
         try check(state.boardReason(for: BoardTileContent(id: "smart-clean", label: "Smart Clean", glyph: first.glyph, width: .three,
                                                           state: .failed(nil), target: .reason)) == nil,
                   "a scan that no longer fails has no reason")
@@ -342,21 +342,20 @@ import TinyEngine
                                          .duplicates: BoardTools.Found(page: .scanning, kept: nil, checked: 0),
                                          .projects: BoardTools.Found(page: .scanning, kept: nil)],
                                  docker: nil, largeFilesFloor: "100 MB", now: now)
-        // Projects stands in CLEAN (D258), so it comes on its own.
-        let tools = derived.tiles + [derived.projects].compactMap { $0 }
+        let tools = derived.tiles
         let checked = LargeFilesCopy.checked(41_203)
-        try check(tools.map(\.id) == [AppState.Screen.largeFiles, .duplicates, .projects].map(\.rawValue), "the two tools, then CLEAN's Projects: \(tools.map(\.id))")
-        try check(tools[0].dimmed && tools[0].captionText == "Scanning · \(checked)" && tools[0].shortCaption == checked,
-                  "the dimmed figure over its words and count, the count alone as the short form: \(tools[0])")
+        try check(tools.map(\.id) == [AppState.Screen.projects, .largeFiles, .duplicates].map(\.rawValue), "CLEAN's order: \(tools.map(\.id))")
+        try check(tools[1].dimmed && tools[1].captionText == "Scanning · \(checked)" && tools[1].shortCaption == checked,
+                  "the dimmed figure over its words and count, the count alone as the short form: \(tools[1])")
         try check(tools.allSatisfy { $0.progress == nil && $0.graphic != .stop }, "no bar and no Stop on a tool's tile")
-        try check(tools[1].state == .scanning && tools[1].captionText == BoardTileContent.scanning && tools[1].shortCaption == nil,
+        try check(tools[2].state == .scanning && tools[2].captionText == BoardTileContent.scanning && tools[2].shortCaption == nil,
                   "before its first count, its words alone")
-        try check(tools[2].captionText == BoardTileContent.scanning, "a scan that reports no count says its words alone")
+        try check(tools[0].captionText == BoardTileContent.scanning, "a scan that reports no count says its words alone")
         let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
         func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
         let room = BoardLayout.valueRoom(.one)
         let widest = [99_999, 999_999, 1_999_999, 99_999_999, 999_999_999].map { BoardTools.checkedShort($0) }
-        try check(BoardLayout.toolWidth(for: .largeFiles) == .one && widest.allSatisfy { width($0) < room },
+        try check(BoardLayout.toolWidth(for: .largeFiles, listed: [.largeFiles]) == .one && widest.allSatisfy { width($0) < room },
                   "the count alone fits a 1x tile: \(widest.map { "\($0) \(Int(width($0)))" }) of \(Int(room)) pt")
         try check(BoardTools.checkedShort(41_203) == checked, "under 100,000, the count as the page writes it")
     }

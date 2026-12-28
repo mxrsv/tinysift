@@ -14,9 +14,9 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
 [![CI](https://img.shields.io/github/actions/workflow/status/mxrsv/tinysift/ci.yml?branch=main&label=CI)](https://github.com/mxrsv/tinysift/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![macOS 14+ on Apple silicon](https://img.shields.io/badge/macOS_14+-Apple_silicon-black?logo=apple)](https://tinysift.app)
+[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app)
 
-[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
+[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Roadmap](#roadmap) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
 
 <a href="https://macbase.app/apps/tinysift?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://macbase.app/badge/featured-on-macbase-dark.svg"><img src="https://macbase.app/badge/featured-on-macbase.svg" height="54" alt="TinySift is featured on MacBase"></picture></a>
 <a href="https://www.trymacapps.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png"><img src="https://www.trymacapps.com/badge.png" width="180" alt="Featured on TryMacApps"></picture></a>
@@ -33,8 +33,8 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 | **First run** | Open TinySift, then grant Full Disk Access ([desktop guide](docs/user/desktop.md#permissions)) | `sift clean --dry-run` lists what it would clean and changes nothing |
 | **License** | Free & open source ([GPL-3.0-only](LICENSE)) | Free & open source ([GPL-3.0-only](LICENSE)) |
 
-Both need Apple silicon and macOS 14 or later. Every download is Developer ID signed and
-notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
+Both need macOS 14 or later. The app runs on Apple silicon and Intel Macs, the command line on
+Apple silicon only. Every download is Developer ID signed and notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
 DMG from [tinysift.app](https://tinysift.app) or the
 [Releases page](https://github.com/mxrsv/tinysift/releases).
 
@@ -43,17 +43,118 @@ DMG from [tinysift.app](https://tinysift.app) or the
 
 ## What the app does
 
-| Screen | What you get |
-| --- | --- |
-| **The board** | One window of live tiles: CPU, memory and the startup disk, what Smart Clean can free, your tools, apps and agent sessions ([desktop guide](docs/user/desktop.md#the-board)). |
-| **CPU and Memory** | A popover under each tile: the last hour and the top apps and agents, with Quit. |
-| **Agents** | Every Claude Code, Codex, Antigravity and OpenCode session, with CPU, memory and limits. |
-| **Menu bar** | The same readings in a popover; right-click for Smart Clean, Settings and updates. |
-| **Smart Clean** | Developer caches, logs and leftovers: Xcode DerivedData, simulators, `node_modules`, npm, pnpm, cargo and [more](docs/user/clean.md#categories). |
-| **Disk** | What fills the disk, by group, one level down into each group's largest items, and any folder's own level. |
+One window of live tiles, the [board](docs/user/desktop.md#the-board). Each tile opens its tool in a sheet or a popover
+([desktop guide](docs/user/desktop.md#sheets)). The pictures are illustrations with sample data.
 
-Large Files, Duplicates, Projects, Browsers, Applications (Uninstall), Login Items and the full process list open as sheets over the
-board ([desktop guide](docs/user/desktop.md#sheets)).
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/smart-clean.webp" width="100%" alt="Smart Clean, illustration with sample data: caches, project output and browser caches ticked, old downloads and mail attachments left unticked, and a Clean 13.0 GB button"><br>
+<b>Smart Clean</b><br>
+One scan of developer caches, logs and leftovers: Xcode DerivedData, simulators, <code>node_modules</code>, npm, pnpm, cargo and <a href="docs/user/clean.md#categories">more</a>.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/disk.webp" width="100%" alt="Disk, illustration with sample data: 118.6 GB free of 494.4 GB, then Documents, System Data, Applications, macOS and iCloud Drive with their sizes"><br>
+<b>Disk</b><br>
+What fills the disk, group by group, then item by item. Applications, Documents and Developer lead to the tools that clean them.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/projects.webp" width="100%" alt="Projects, illustration with sample data: three projects with their target, node_modules and .next folders, the one in use left unticked"><br>
+<b>Projects</b><br>
+Build output, sized project by project. A project you still work on starts unticked.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/large-files.webp" width="100%" alt="Large Files, illustration with sample data: a video copy and an installer ticked, an old backup not ticked"><br>
+<b>Large Files</b><br>
+What is over 100 MB in your home folder: copies, installers and files you have not used lately.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/duplicates.webp" width="100%" alt="Duplicates, illustration with sample data: one photo marked Keep and its two copies ticked to go to the Trash"><br>
+<b>Duplicates</b><br>
+The same file kept in more than one place. One copy always stays.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/browsers.webp" width="100%" alt="Browsers, illustration with sample data: Safari 2.1 GB, Chrome 1.8 GB and Firefox 0.7 GB"><br>
+<b>Browsers</b><br>
+Caches of each browser profile. Logins, bookmarks and settings are left alone.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/uninstall.webp" width="100%" alt="Uninstall, illustration with sample data: Discord and its caches ticked, its data not ticked"><br>
+<b>Uninstall</b><br>
+An app and what it left behind, moved to the Trash together. Your data stays unless you tick it.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/login-items.webp" width="100%" alt="Login Items, illustration with sample data: Raycast and Telegram on, Spotify off"><br>
+<b>Login Items</b><br>
+What starts by itself, the app behind it, and a switch to turn it off.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/cpu-memory.webp" width="100%" alt="CPU and Memory, illustration with sample data: CPU at 36 percent, 14.9 GB of memory, an hour's chart and the busiest apps"><br>
+<b>CPU and Memory</b><br>
+The last hour and the top apps and agents, with Quit in each row.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/agent-limits.webp" width="100%" alt="Agent limits, illustration with sample data: Claude Code with 82 percent of its weekly limit left, Codex with 50 percent of its 5-hour limit left"><br>
+<b>Agent limits</b><br>
+How much of your Claude Code and Codex limits is left, and when they reset.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/sessions.webp" width="100%" alt="Agent sessions, illustration with sample data: two working sessions with their branch, CPU and local port"><br>
+<b>Agent sessions</b><br>
+Every Claude Code, Codex, Antigravity and OpenCode session, with its folder, CPU and memory.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/menu-bar.webp" width="100%" alt="Menu bar, illustration with sample data: two readings in the menu bar and a popover with Smart Clean, CPU, Disk and Codex"><br>
+<b>Menu bar</b><br>
+The same readings one click away; right-click for Smart Clean, Settings and updates.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/readme/features/alerts.webp" width="100%" alt="Alerts, illustration with sample data: notifications for an almost full startup disk, a hot Mac and a low agent limit"><br>
+<b>Alerts</b><br>
+A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on.
+</td>
+<td width="50%" valign="top">
+<img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the words free up space, with Smart Clean as the first result"><br>
+<b>Search</b><br>
+⌘K, then what you want to do in your own words. It opens the right place and changes nothing.
+</td>
+</tr>
+</table>
+
+Applications also updates the apps you installed with Homebrew, and the full process list opens from CPU or Memory.
+
+## Roadmap
+
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: the new board, Trash on the board, Intel Macs, From Disk to the right tool, Build output in Smart Clean and Scan Everything. You are here, 0.17.4. Next and later are listed below."></a>
+
+No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
+something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
+
+<details>
+<summary>What each one does</summary>
+
+| Next, being built now | Later, decided |
+| --- | --- |
+| **Uninstall Homebrew apps** from the same list as every other app | **What filled the disk**: compare it with last week and see which folders grew |
+| **Updates for more apps**, not only the ones from Homebrew | **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles |
+| **A calmer first scan** that says which folders macOS will ask about, and why | **Leftovers of removed apps**: files left by apps no longer on your Mac |
+| **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
+| **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
+| **File previews** for photos, videos and PDFs in the lists | **When space runs low**: a scan below a level you set, off until you turn it on |
+
+</details>
 
 ## Safe by design
 
@@ -65,19 +166,25 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **You pick.** A Smart Clean scan ticks caches, tools and downloads it can name, some marked Review
   ([which ones](docs/user/desktop.md)); you can clear any tick, and nothing else moves until you tick it. A folder that holds a
   Review item left unticked is left alone ([explicit selection](docs/internals/clean.md#the-desktops-checked-removal)).
-- **You see what is permanent.** Your own files, such as old downloads, and cache folders TinySift
-  cannot tie to an app only ever go to the Trash.
+- **You see what is permanent.** Your own files, such as old downloads, go to the Trash unless you tick the box in
+  Smart Clean's confirmation that deletes the ones it names for good. Cache folders TinySift cannot tie to an app only ever go to the Trash.
   Caches and build output that tools create again are deleted for good by default; a setting sends
   most of them to the Trash instead. The confirmation says how much goes each way ([removal routes](docs/internals/clean.md#the-desktops-checked-removal)).
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account and no analytics. Release builds make two optional requests on their own:
+- **Privacy & network.** No account, and nothing about how you use the app unless you share it. Release builds make two optional
+  requests on their own:
   Sparkle update checks (with `SUSendProfileInfo=false`, no system profile sent) and an optional
   anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
   that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
-  device info) to `tinysift.app`. You can turn it off in **Settings → Clean → Add to the total cleaned
-  on tinysift.app**; development builds never send it ([privacy](https://tinysift.app/privacy)). **Star**, in
+  device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
+  on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
+  signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
+  Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
+  looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
+  from its developer, asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
+  from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 
@@ -162,7 +269,7 @@ prints the help as before.
 - **[DevCleaner for Xcode](https://github.com/vashpan/xcode-dev-cleaner)** cleans Xcode only.
   TinySift also covers `node_modules`, npm, pnpm, cargo, logs and app leftovers.
 
-TinySift runs only on Apple silicon with macOS 14 or later. It does not remove malware or tune
+The TinySift app needs macOS 14 or later, on Apple silicon or Intel. It does not remove malware or tune
 system settings.
 
 ## Contributing

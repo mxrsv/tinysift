@@ -70,7 +70,7 @@ struct BoardResultSheetView: View {
             // parts between the header and Left to clean scroll, the header fixed (agent's line, "Polish round, group B").
             ViewThatFits(in: .vertical) {
                 parts
-                parts.lookTableScroll(rows: scrollRows)
+                parts.lookTableScroll(rows: scrollRows, barInInset: true)
             }
             // Over Left to clean, whose figure is a floor for the same reason; last on the sheet when nothing is left.
             BoardUnreadNotice(names: result.unread, access: access, allow: actions.allowAccess)
@@ -100,7 +100,7 @@ struct BoardResultSheetView: View {
     }
 
     private var parts: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s4) {
+        VStack(alignment: .leading, spacing: Theme.Space.s3) {
             figures
             if result.freeLine != nil || !result.notes.isEmpty { facts }
             if let step = result.trashStep { trashStep(step) }
@@ -125,10 +125,6 @@ struct BoardResultSheetView: View {
                     Text(figure.text).font(.scaled(index == 0 ? .figure : .title, .title))
                         .foregroundStyle(index == 0 && result.leadIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
                     Text(figure.word).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
-                    if figure.kind == .moved, result.emptiesTrash, result.trashStep == nil {
-                        BoardSheetButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
-                            .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
-                    }
                 }
                 .numerals().lineLimit(1).fixedSize()
             }
@@ -158,7 +154,7 @@ struct BoardResultSheetView: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, Theme.Space.s3)
+        .padding(.vertical, BoardLayout.sheetCard)
         .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .contain)
     }
@@ -193,17 +189,17 @@ struct BoardResultSheetView: View {
     /// One row per cause, always open (D73): the app's sentence, which wraps and is never cut (the administrator's "deletes it for good"
     /// must stay readable), its one action, and the disclosure that lists its paths inside the row (D156).
     private var stayed: some View {
-        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(BoardResult.stayedTitle).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
                 .padding(.leading, BoardLayout.sheetRowInset).padding(.bottom, Theme.Space.s1)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(result.stayed) { row in
+            BoardRows(result.stayed) { row in
                 BoardStayedRowView(row: row, open: opened.contains(row.id), exists: exists, disclose: { toggle(row.id) }) {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
-                        BoardSheetButton(title: title) { act(row, action) }
-                            .disabled(scans && blocked != nil).help(scans ? blocked ?? "" : "")
+                        BoardRowButton(title: title) { act(row, action) }
+                            .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
                     }
                 }
             }
@@ -229,8 +225,8 @@ struct BoardResultSheetView: View {
     private func leftRow(_ left: BoardResult.Left) -> some View {
         HStack(spacing: Theme.Space.s4) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(BoardResult.leftTitle).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value)
-                Text(left.line).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals()
+                Text(BoardResult.leftTitle).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                Text(left.line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals()
             }
             .lineLimit(1)
             .accessibilityElement(children: .combine)
@@ -238,7 +234,7 @@ struct BoardResultSheetView: View {
             BoardActionButton(title: BoardResult.review, action: actions.review)
         }
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 }
@@ -269,7 +265,7 @@ struct BoardStarInvite: View {
                 }
             }
             .padding(.horizontal, BoardLayout.sheetRowInset)
-            .padding(.vertical, Theme.Space.s3)
+            .padding(.vertical, Theme.Space.s2)
             .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
             .accessibilityElement(children: .contain)
         }
@@ -308,7 +304,7 @@ struct BoardResultSheetHost: View {
     private var actions: BoardResultSheetView.Actions {
         let state = state
         let scanAgain: @MainActor @Sendable () -> Void = {
-            // The board's own scan in place, as the Review sheet's Scan Again: the sheet closes, the tile shows the scan.
+            // The board's own scan, as the Review sheet's Scan Again: this sheet closes and that one shows the scan.
             state.boardSheet = nil
             state.boardScanSmartClean()
         }
@@ -330,7 +326,7 @@ struct BoardResultSheetHost: View {
 }
 
 /// One Stayed cause (D156): the warning, the app's sentence, its one action and the disclosure; open, a 1 pt rule and the cause's paths
-/// largest first, each a 36 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
+/// largest first, each a 26 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
 /// ten largest, `Show N more · <size>` and then `Show fewer`.
 private struct BoardStayedRowView<Action: View>: View {
     let row: BoardResult.Stayed
@@ -342,9 +338,9 @@ private struct BoardStayedRowView<Action: View>: View {
     @FocusState private var focused: Int?
 
     /// Where a path's name starts: under the sentence, after the warning's column and its gap.
-    static var lead: CGFloat { BoardLayout.sheetRowInset + BoardLayout.glyph + Theme.Space.s3 }
+    static var lead: CGFloat { BoardLayout.sheetRowInset + BoardLayout.glyph + BoardLayout.sheetRowSpace }
     /// Where a path's size ends: before the disclosure and its gap.
-    static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3 }
+    static var trail: CGFloat { BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace }
 
     var body: some View {
         // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
@@ -361,12 +357,12 @@ private struct BoardStayedRowView<Action: View>: View {
                 Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowClip()
         .accessibilityElement(children: .contain)
     }
 
     private var line: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                 .frame(width: BoardLayout.glyph).accessibilityHidden(true)
             // A whole sentence in plain digits: only figures take rounded numerals (build line (9)).
@@ -378,14 +374,14 @@ private struct BoardStayedRowView<Action: View>: View {
             } else {
                 // A button with the cause's state for VoiceOver, never a drawn glyph alone (track A build line (3)).
                 BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: BoardResult.discloseLabel(open: open),
-                                 size: BoardLayout.rowButton, action: disclose)
+                                 size: BoardLayout.rowButton, filled: false, action: disclose)
                     .help(BoardResult.discloseLabel(open: open))
                     .accessibilityValue(open ? "expanded" : "collapsed")
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        // A sheet row's 52 pt around its 32 pt action; a sentence that wraps grows it with 8 pt above and below.
-        .padding(.vertical, Theme.Space.s2)
+        // A sheet row's 28 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
+        .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
     }
 
@@ -397,7 +393,7 @@ private struct BoardStayedRowView<Action: View>: View {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.icon(.micro, .value)).accessibilityHidden(true)
             }
             .foregroundStyle(Theme.Look.Board.value)
-            .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+            .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
             .padding(.leading, Self.lead - Theme.Space.s1)
@@ -421,11 +417,11 @@ private struct BoardStayedItemRow: View {
     private var focused: Bool { focus.wrappedValue == item.id }
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
                 Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-                    .truncationMode(.middle).mayCutOff()
+                    .truncationMode(.middle).mayCutOff().help(caption)
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, !gone {

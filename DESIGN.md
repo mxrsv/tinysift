@@ -264,7 +264,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   outline, the toggle, the checkbox, the selection fill and the tab underline. A view takes the
   tokens, never a hex: `Theme.accentFill` and `accentInk` (ink on it), `Theme.ink`, `Theme.selection`,
   `Theme.outline`. Red is the destructive face (`Theme.destructiveFill`) and appears only on Force Quit
-  and final destructive confirmations.
+  and final destructive confirmations. One exception: the words `Uninstall…` on an app's row are red on the gray button (spec D320).
 - **Data is system Blue** (`Theme.data`): the chart line, bars, rings, and Storage's strip, whose ranks step from system Blue toward the tile
   (`StorageTone`). What moved to the Trash is data too: Moved is Blue in the
   hero bars and in the uninstall report's result rows, while Failed and Skipped keep red and orange with their symbol
@@ -330,8 +330,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   look and its Liquid Glass shell like the main window ([`SettingsView`](macos/Sources/Tiny/SettingsView.swift)), with 22 pt page
   headings, 13 pt controls and 12 pt supporting text. Nine sections in this order, opening on General: General, Menu Bar, Monitor,
   Alerts, Agents, Clean, Permissions, Updates and About & Support
-  ([`SettingsSection`](macos/Sources/Tiny/SettingsSections.swift)). The window opens at
-  800×570 and supports 720×500. The kept-path dialog covers the entire Settings window, including navigation.
+  ([`SettingsSection`](macos/Sources/Tiny/SettingsSections.swift)). Settings is a tab of the main
+  window (spec D282). The kept-path dialog covers all of Settings, its list of sections included.
   The switch is the slim one ([`LookSwitchStyle`](macos/Sources/Tiny/LookSwitch.swift), `SettingsSwitchStyle` is it): a 38 × 22 pt
   track, OFF the `well` track with a small grey dot at the leading end, ON the `action` track with a round knob at the trailing end,
   a switch that cannot be changed the same picture dimmed. A native switch keeps a white knob and macOS dims a near-white tint under
@@ -464,9 +464,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `heading` | 17 | 15.3 | New look only: a table's title, Network's two rates | `Top Processes` |
   | `subfigure` | 19 | 17.1 | New look only: Storage's used figure on Overview | `246 GB` |
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
-  | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure | `Overview`; `36%` |
+  | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure; on the board, the Smart Clean sheet's found figure (spec D254, D298) and the Result sheet's lead | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on the board, the Smart Clean sheet's found figure (spec D254) | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;
@@ -628,14 +628,24 @@ they become app-wide at cut-over is an open question in the spec.
 
 ### Direction
 
-- A board of tiles in six strips, two to a row (owner, 2026-12-24, spec D258): **STORAGE** (the Disk) beside **CLEAN** (Projects, then
-  Smart Clean), **TOOLS** (the other features with their own scan) beside **APPS**, **SYSTEM** (CPU and Memory, live, no scan) beside
-  **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt. Every former sidebar page has a tile.
+- A board of tiles in five strips and three rows (owner, 2026-12-27, spec D295): **STORAGE** (the Disk, then the Trash) beside **APPS**;
+  **CLEAN** alone (Smart Clean, then every tool that frees space: Projects, Large Files, Duplicates, Docker, Browsers); **SYSTEM** (CPU and
+  Memory, live, no scan) beside **AGENTS** (each limit, then one tile for every session). The three rows are one width, 810 pt: Smart Clean is
+  240 pt, and Projects is 2x where Docker is not listed. Every former sidebar page has a tile.
+- Behind `DevFlag.boardTabs`, off in a release (owner, 2026-12-28, spec D310 to D312; scenes `board`, `board-apps`, `board-monitor`): the
+  board is three tabs, `Clean | Apps | Monitor | Settings` in the top bar. Every strip is a row of its own, at most four units wide (MANAGE and a single limit hug their tiles), and the window is one
+  size with the first row at one height on every tab. A tile keeps its proportions and is drawn a quarter larger, text and marks included
+  (`BoardTileSize`): never stretch a tile to fill a window. A figure carries its unit or what it counts beside the number (`60 apps`), and the line
+  under it only adds to it, or is absent. A 6 pt orange dot on a tab's name says something there runs low. A new tile goes to the tab of
+  its purpose: frees space, Clean; an app's life, Apps; a live reading, Monitor.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
-  machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), and a circular "…" button whose menu holds Edit Board,
-  Search (⌘K) and Settings… (⌘,).
+  machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), `Board | Settings` in the middle (spec D282), and a circular "…" button
+  whose menu holds Edit Board, Search (⌘K) and Show Welcome.
+- A search row is two lines: its name, and its detail under it in `caption`, which for a page
+  is one line on what it is for. The bar names ↵ by where it goes (`Open Applications`, `Show in Applications`, `Open Settings`), and
+  shows Actions only when there is more than that (owner, 2026-12-26, spec D284; scenes `search-words`, `search-installed`, `search-setting`).
 - Monochrome white on near-black; colour appears only on live data.
 - Details open in a popover or a sheet from a tile, never inside the tile. Sheets are designed anew in the board's
   style; they do not port the old pages' layouts.
@@ -664,12 +674,12 @@ holds its ceilings.
 
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
-| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment. Behind `DevFlag.cleanHighlight`, Smart Clean's whole tile while there is something ticked to clean, in `Board.readyFill` (the app's `#0B6FE4`), its words, bar and arrow's circle white at 4.76:1 (spec D271) | Any other tile's fill; data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
+| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment. Smart Clean's whole tile while there is something ticked to clean, in `Board.readyFill` (the app's `#0B6FE4`), its words, bar and arrow's circle white at 4.76:1 (spec D271). Behind `foundFill`, 10% to 50% of `Board.readyFill` over a tool's tile, by the size its scan found (spec D292) | Any other tile's fill; a tool's figure; data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps, the largest group first; owner 2026-12-14, spec D56) and the Result sheet's freed figure when it leads (spec D72, D76), and on Smart Clean's tile after a Clean (spec D272); on the blue tile the total and its bar are white | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
-| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); the Disk's figure from 85% used and a limit's at 10% left or less, with a small filled triangle after the label (spec D259); a tile's "Scan failed" triangle; the held-app triangle of the Review sheet and of any board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
-| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo") | |
+| Orange (`NSColor.systemOrange`) | `#FF9230` | The top bar's warning chip (orange words and dot on the app's `warningWash`, no rim), shown exactly while the `diskFull` alert would fire (D45); the Disk's figure from 85% used and a limit's at 10% left or less, with a small filled triangle after the label (spec D259); a tile's "Scan failed" triangle; the held-app triangle of a board sheet whose app must quit (the Browsers sheet's `<browser> is open` line; spec D204) and a group's "in use by" line; on the Agents sheet a limit at 10% or less and a repo's "N above one core" warning under its name (with a small filled triangle), and a limit bar's run-out tick with a 1 pt gap each side (spec D137); in a Processes level, a 5-minute memory growth at the critical line and a low `Spends` line (never red: nothing there is irreversible); on the Login Items sheet, an item's `App is gone` (where its switch works) and `Not signed by Apple` with the line triangle (owner, spec D245) | Errors in the top-bar chip |
+| Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo"), and the words `Uninstall…` on an app's row, in `Board.danger` on the gray button (spec D320) | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
 Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
@@ -695,14 +705,14 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 ### Tiles
 
 - Every tile is 100 pt tall. More content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
-  widths include the 10 pt gaps they span).
+  widths include the 10 pt gaps they span). Smart Clean's alone is 240 pt on the board, so CLEAN fills its row (spec D295).
 - Tiles keep their width class and never stretch. A strip hugs its tiles, is centred in the window, and carries its
   label above its own left edge.
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping. The label is `caption` at the title weight (semibold) in `ink`, so the name that tells tiles
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
-- A TOOLS tile with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
+- A tool's tile in CLEAN with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
   app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
   `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), or `scan stopped`. It has no `Scan` pill and
   no value, so the strip's baseline rule skips it; its click opens the tool's sheet, which holds Scan (D94). A scan, a failure and a
@@ -714,6 +724,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
+- An item on the Startup disk sheet leads with an 18 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
+  (`BoardDiskSheet.Mark`, `Board.diskTile`), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a
+  dashed question mark, never an empty square, which reads as a tick box; command-line tools take a graphite outside the twelve tones,
+  as on the approved picture (owner, 2026-12-27, spec D293).
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
   (owner, 2026-12-17; `BoardTileContent.State.nothing`), after a relaunch too: a scan that found nothing is kept at zero (D251). A floor
@@ -733,8 +747,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
   the header's Scan Again waits on it too, and a sheet with no list says it under its Scan. The words are `Wait for <it> to
   finish.` (`Wait for Clean to finish.`), or `Wait for the current task to finish.` when the app cannot name it (owner, 2026-12-19).
-  Under `WaitingStatesSwitch` ([spec](docs/specs/2026-12-24-waiting-states.md); development and canary builds until it is on for
-  release; scenes `board-waiting*`) a job elsewhere is shown, not only named. A sheet with no list gives its body to the job: a title
+  A job elsewhere ([spec](docs/specs/2026-12-24-waiting-states.md); scenes `board-waiting*`) is shown, not only named. A sheet with no list gives its body to the job: a title
   (`Apps are updating`), one reason, a 320 pt card with the step, the count and the white bar where the code knows a total, then gray
   `Show Updates` and blue `Scan When Done`; once pressed the title is `Your scan is next`, over the same card, with `Cancel Scan`. A sheet
   with a list keeps it, and its footer reads `Updating Slack · 3 of 11` after a small spinner, with the way to the job, or a scan's
@@ -751,34 +764,42 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Once this session's scan found something, Smart Clean's caption reads `Review and clean · 2 days ago` beside its round arrow (the words
   alone when the age does not fit), and VoiceOver says it. A scan kept from before a relaunch, which its Review cannot clean, says its
   age alone, as do Nothing to clean and every state before results (spec D260, which moves D252's words from the arrow into the caption
-  because the 2x tile has no room beside the arrow; release 0.17 B13).
-- Behind `DevFlag.settingsTab` (off for release), `Board | Settings` stands in the middle of the top bar: the compact segmented control
+  because the tile has no room beside the arrow; release 0.17 B13).
+- `Board | Settings` stands in the middle of the top bar: the compact segmented control
   (30 pt), both steps one width. Settings' sections are a list of 34 pt rows beside the page, the picked one filled and semibold; the list
-  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-tab`).
-- Behind `DevFlag.cleanHighlight` (off for release), Smart Clean's tile is the board's one filled tile while this session's scan has
+  and the cards stand on the board's 810 pt (owner, 2026-12-26, spec D282; scene `settings-general`).
+- Smart Clean's tile is the board's one fully blue tile while this session's scan has
   something ticked, a scheduled scan's held ticks included: blue, its words and bar white, its arrow blue on a white circle, its selected
   ring and focused rim (`Board.readyFocusRim`) white. With nothing ticked, or for a scan kept from before a relaunch, it stays gray
   (owner, 2026-12-26, spec D271; scene `board-ready`).
-- Behind the same switch, after a Clean the tile leads with what was deleted for good (`13.7 GB freed`, green) over what is left
+- Behind `foundFill`, a tool's tile whose scan found something takes a share of that blue, deeper the more it found and never past half, so
+  Smart Clean's is the deepest whenever it is blue; while it is gray the tools keep theirs. The tile's caption, selected ring and focused
+  rim are white (8:1 at the deepest). Nothing found, a dimmed figure or no scan: gray (owner, 2026-12-27, spec D292; scene `board-ready`).
+- After a Clean the tile leads with what was deleted for good (`13.7 GB freed`, green) over what is left
   (`587 MB left to review`, or `Nothing left to clean`), with a gray arrow and no bar, until the next scan. What only moved to the Trash
-  is never `freed` (spec D272; scene `board-freed`).
-- Smart Clean scans in place: while it scans its round arrow becomes a gray Stop (15% white), the only part of
+  is never `freed`: beside something freed the caption says `2.3 GB in the Trash`, alone the tile says `2.3 GB moved` over
+  `to the Trash`, in white (spec D272, D276; scene `board-freed`).
+- Smart Clean scans in its sheet, and its tile shows the same scan: while it scans its round arrow becomes a gray Stop (15% white), the only part of
   the tile that takes a click until the scan ends (owner 2026-12-24, spec D265); behind `DevFlag.smartCleanScanList` the rest of the tile
   opens the sheet, which lists the scan's groups (owner 2026-12-26, spec D280);
-  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the 2x tile `Xcode · 21 of 54`, and
+  the caption names the place and the count (`Scanning · Xcode · 21 of 54 places`, on the board's tile `Xcode · 21 of 54` where that does not fit, and
   `Scanning · 21 of 54 places` for a place too long for that), and a 4 pt white bar fills in, ending before the Stop. Every bar on a tile's foot (a scan's, a clean's, the green result, a limit) stands on the 10 pt bottom inset,
-  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; a strip
-  or menu bar row that can show one keeps that 8 pt lane under every value, SYSTEM and STORAGE too since they stand
-  beside AGENTS and CLEAN, so a row shares one baseline and never moves when a bar comes or goes; only TOOLS and APPS sit 8 pt lower (owner 2026-12-20, spec D231).
+  4 pt under the caption, its foot level with the arrow's or the Stop's and its round ends clear of the tile's corners; every strip of the
+  board, and a menu bar row that can show one, keeps that 8 pt lane under every value, so a row shares one baseline and never moves when a
+  bar comes or goes (owner 2026-12-20, spec D231, D295).
   A running clean looks the same (owner 2026-12-16, spec D78): the value is what the run has processed so far, in white, the
   caption the page's `Cleaning… N of M · P%` (`SmartCleanRefreshRun.caption`), the bar the run's meter, and the round button alone is Stop,
   held while macOS's password dialog waits (built; scene `board-cleaning`).
-- A TOOLS tile's scan reads as Smart Clean's does, in its caption only (spec D153): `Scanning · 41,203 checked` under the
+- A tool's tile in CLEAN shows its scan as Smart Clean's does, in its caption only (spec D153): `Scanning · 41,203 checked` under the
   dimmed last figure, the words alone for a scan that reports no count; no bar, since the code knows no total, and no Stop,
   which the tool's sheet holds. A 1x tile falls back to the count alone (`41,203 checked`; from 100,000 on `1.3M checked`,
   inferred, agent, so millions still fit 84 pt). A stopped scan is no failure: the tile reads as before a scan (built;
-  scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred).
-- A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the TOOLS,
+  scene `board-scan-failed`); a stopped rescan drops its earlier total, as the sidebar blanks the row (built, inferred),
+  except where the earlier list comes back, which keeps its total with its own date (D280, D291).
+- A tool that cleans, moves or puts back reads the same way (spec D290): its dimmed last figure over
+  `Cleaning · 3 of 12`, with the 4 pt white bar the full width of the tile where the total is known, and the words alone where it is not.
+  The Disk tile does so while it measures, its live figure undimmed. The click opens the sheet, which holds Stop (scene `board-running`).
+- A failed or `Unavailable` tile opens a reason popover under it, never a toast (spec D150, D151): Smart Clean, the tools,
   Applications, Login Items and an unreadable limit. Smart Clean's arrow stays and opens it; VoiceOver names the click
   `Show why`.
 - A tile is one button for VoiceOver, named by its label, value and caption ("Disk, 69.5 GB free of 494.4 GB");
@@ -816,22 +837,28 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   legend two to a line); `Top apps` in 32 pt rows (icon, name, Quit on hover, figure), the icon and the figure on the popover's content
   edges with the hover fill reaching 8 pt into its inset (D230); "Show all processes" in System Blue.
   It hangs centred under the tile pressed, which shows the selected ring meanwhile.
-  The first-scan Full Disk Access popover (D32) hangs under Smart Clean's tile the same way: its title, the draft's one
-  sentence, then `Scan Without It` (10% white) and `Allow Full Disk Access` (System Blue) at their own widths at the trailing
-  edge, neither the default key (`BoardScanAskView`).
   The reason popover (spec D150, D151; render "TinySift — Board — Scan Failed") hangs under a failed or unavailable tile the same
   way: the tile's glyph at `.icon(.medium)` and its name at `lead` with the round close, no quiet `Scan failed` word (the tile says
   it); the state's own failure message in body text at the label ink, wrapping, never cut; then, at their own widths at the
   trailing edge, Smart Clean's gray `Review Last Scan` while its last figures stay on the board and the blue `Scan Again` (a scan)
-  or `Try Again` (Applications' list, Login Items), the first-scan popover's buttons (`BoardPopoverButton`). A retry another
+  or `Try Again` (Applications' list, Login Items) (`BoardPopoverButton`). A retry another
   operation holds (`AppState.boardRetryHeld`) is off, in the quiet gray face, and its reason sits above it in `caption` words
   (`Wait for Clean to finish.`), never a press that closes the popover and changes nothing. A limit's has no
   button: its source is read on its own schedule (`BoardReasonPopoverView`; scenes `board-scan-failed`, `board-reason-worst`).
 - **Sheet** (long lists, file previews): 85% of the window's height (the Result sheet hugs its content up to that; owner
   2026-12-16, spec D75), 760 pt wide, 22 pt top radius (D264), a grab handle, the board
   dimmed; Esc or a click on the dimmed board closes it (`BoardSheetFrame`, `BoardLayout.sheet*`). A sheet's title carries no symbol
-  (spec D157) and is centred on the 32 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
-  card's sides take the rows' 14 pt inset, and a group's heading inside a list starts on it (D229). A level opens in place with a
+  (spec D157) and is centred on the 28 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
+  card's sides take the rows' 12 pt inset, and a group's heading inside a list starts on it (D229).
+  Every sheet is dense, so its list shows as many rows as it can (owner, 2026-12-28, spec D298; `BoardLayout.sheet*`): 20 pt from the
+  sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
+  between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
+  of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
+  whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
+  (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
+  stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group keeps 28 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
+  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
   from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
   drawn and hidden, so Back finds it at its level, open group and scroll. One crumb line per sheet (`BoardSheetCrumb`), under the
@@ -844,50 +871,57 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `slow`; it leaves, or gives way to another sheet, as one fade within `base`. Reduced motion keeps only the fades, within `base`;
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
-  over `<selected> selected of <found> found · scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
-  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; the held-app
-  line under the header; one flat list of 52 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
+  over `scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
+  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 28 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); `TinySift can’t remove these for you`
-  (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with the
-  confirmation's split in its words (D55) and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
+  (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with
+  how many groups are ticked and the blue `Clean <figure>…` (`Clean…` for a selection that adds up to nothing,
   `Clean` while nothing is ticked and it is off; owner, 2026-12-17). After a relaunch the last scan's rows have no tick
-  and the footer's button is Scan Again. Behind `GroupReasonsSwitch` (spec D269) the catalogue's sentence stands under the name in
-  caption gray, one line, unless an app in use takes that line, and an open group that needs a decision starts with
-  **After cleaning:** in `label` gray. Behind `KeptListsSwitch` a tool sheet's last list after a relaunch
+  and the footer's button is Scan Again. The catalogue's sentence (spec D269) follows the name and its pill in
+  caption gray, cut at the row's end, unless an app in use takes that line, and an open group that needs a decision starts with
+  **After cleaning:** in `label` gray. A tool sheet's last list after a relaunch
   ([`BoardKeptListView`](macos/Sources/Tiny/BoardKeptListView.swift)) has no ticks and gray sizes, dims to `Board.dimmed` while a scan
   runs over it, and Scan Again in its header is blue. A held control says why in the footer's words, in the split's place (spec D152):
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
   (scene `board-review-held`). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
-  36 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
+  28 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
   partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
   the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
   Scan Again keeps the last groups at the dimmed figure's opacity under a `Scanning again` line with its bar (spec D281; scene
   `board-review-rescanning`). The Startup disk sheet's status line adds a held Measure's reason
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
-  `board-disk-held`, `board-disk-measuring`).
-  The sheet under `SmartCleanSummarySwitch` (spec D254 to D257; development and canary builds until it is on for release; scenes
-  `board-review*`, the released sheet in `board-review-summary-off`): the header's caption is the scan's age alone. Under it, with no
-  card and on the sheet's inset, the found figure in `cleanable` at `hero` with `found` in caption gray, the ticked amount at the
+  `board-disk-held`, `board-disk-measuring`); the status line keeps `Not measured yet` through a first measurement.
+  A scroll bar that takes room (macOS set to always show it) stands in a sheet's 20 pt inset, so the rows keep their width (`lookTableScroll`, `barInInset`).
+  A group's level has one line between the crumb and the list (spec D300): what to do in `value`, a quiet
+  `caption` line, then a round button per tool, on `toolLine` with a `toolLineRim` edge; macOS, which has no tool, says so in `caption`
+  on a row's fill. An app's row adds `Uninstall…` beside its size with its hover actions (scenes `board-disk-applications`,
+  `board-disk-group`, `board-disk-macos`).
+  Around the list (spec D254 to D257; scenes `board-review*`): the header's caption is the scan's age alone. Under it, with no
+  card and on the sheet's inset, the found figure in `cleanable` at `figure` with `found` in caption gray, the ticked amount at the
   right at `body`/`value` (`Nothing selected` in caption gray), a 10 pt bar (`sheetBar`, `barRadius`) with a part per group in the
   rows' order, 2 pt apart, green for its ticked share and `free` gray for the rest, then the confirmation's split with its words in
   caption gray and its figures in ink. The figure and the warnings scroll away with the groups, here and on the Browsers sheet's Clean
   segment (spec D267): only the header, the crumb, a run's result line, a failure's line and the footer stay, so no number of warnings squeezes a list.
   A scan the person stopped is said in the header's caption (`Scan stopped · scanned 16 minutes ago`), with no triangle.
   The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
-  one 52 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
-  1 pt rule and a 36 pt line per group (symbol, name, reason ending where the figures do, a held app's 24 pt Quit or Scan Again) at
-  the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name over its
-  sentence, its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
-  names (30 pt lines, columns of at least 200 pt, so three across) under one heading per reason.
+  one 28 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
+  1 pt rule and a 26 pt line per group (symbol, name, reason ending where the figures do) at
+  the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name with its
+  sentence after it (under it where the two do not fit), its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
+  names (24 pt lines, columns of at least 200 pt, so three across) under one heading per reason; a group whose own line already says it
+  needs an administrator is not in the grid.
+  An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
+  `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
+  line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
-  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 36 pt items whose tick sits
-  under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), one
-  caption line (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
-  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 24 pt round buttons before the size on
+  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 26 pt items whose tick sits
+  under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
+  caption (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
+  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 20 pt round buttons before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
   `Show fewer`. A group's items slide open below its line, or away, within `base` (at once under Reduce Motion). What was clicked
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
@@ -896,7 +930,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
-  52 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; a footer
+  28 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
+  (spec D291), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
   the five largest, then `Show N more`, one open at a time while their project stays open (D270). Their ticks share the folders' column under its symbol.
@@ -915,49 +950,59 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
   there is one, the title, Close, and the confirm in the same rimmed footer; Close is refused while a move runs (Applications,
   [`BoardApplicationsReviews.swift`](macos/Sources/Tiny/BoardApplicationsReviews.swift), scenes `board-applications*`).
+  On an app's row `Uninstall…` is red (about 3.5:1, the owner's choice on the picture) and `Update` is `actionText` blue (about 4.7:1), both on the gray button; an app that cannot be uninstalled has
+  no `Uninstall…`, only its reason (spec D320). A Homebrew app that only Terminal removes keeps its button: the press puts the reason
+  and `Copy Command` on the result line (spec D321).
   A tool sheet whose rows act one at a time and can be undone has a switch at the row's end and no tick, footer or confirmation: the
   header holds `Read <age>`, the tool's own way out (System Settings with that app's icon) and Refresh (⌘R); the card's figure is what
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo
   with no × until Refresh or the next switch (Login Items, spec D242 to D247, no render (D201);
   [`BoardLoginItemsSheetView.swift`](macos/Sources/Tiny/BoardLoginItemsSheetView.swift), scenes `board-login-items*`).
-  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 52 pt rows, but a
+  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 28 pt rows, but a
   `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
   open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit
   on System Blue, neither ending in `…` (scenes `board-processes*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
-  the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash` with a
-  quiet Empty Trash (under `EmptyTrashSwitch`, development and canary builds until it is on for release: a row in the sheet's 5% under
-  the facts instead, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash`, and Empty
+  Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
-  rule, then 36 pt lines largest first with the name, the folder as one caption line cut in the middle and the size, Show in Finder
+  rule, then 26 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
-  the blue Review over a 1 pt rim. The Review sheet carries `Last clean: …` with Show Result while the run's report stands.
+  the blue Review over a 1 pt rim. While the run's report stands
+  (spec D302; scene `board-review-after-clean`) the Review sheet's found figure gives way to what the clean freed, at
+  `figure` in `cleanable` with Show Result at the right, and what is left stands on the Select all line in caption gray. With nothing ticked
+  the footer's one blue button is `Select 1.1 GB`, or `Done` when what is left is the person's call or nothing is.
   Folders the scan could not read get one tool-sheet warning line (`BoardToolNotice`) on both sheets, over the list on Review and over
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).
-- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); `GuidedCleanSwitch`, development and canary builds until it is on for
-  release; scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
+- **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
   `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
-  way on. The anonymous usage card (`UsageSharingSwitch`; scene `onboarding-share`) lists what is sent and what never is in its picture; its two buttons are
+  way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture, over a line saying that each Clean sends the space it freed either way, until turned off in Settings; its two buttons are
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
-- **Smart Clean's sheet before its first results** (same spec, D1; `ScanInSheetSwitch`, development and canary builds until it is on for release; scenes
+- **Smart Clean's sheet before its first results** (same spec, D1; scenes
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
+- **Scan Everything** (spec D285 to D288; scenes `board-everything*`): the
+  top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 40 pt rows while they run (dotted circle, spinner, check mark
+  with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
+  (white when the person ticked some of it or some may not come back by itself) with the
+  sheet's one blue button, and what to check, white, a 40 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row, level with the first tool.
+  Footnotes in caption gray say what the total counts once and why there may be more.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
 - Never delete in one click on a tile. A destructive button names the size ("Clean 12.1 GB").
 - **Edit Board** edits in place from the "…" menu, the rows staying where they stand (spec D262): the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
-  a right click offers Move Left, Move Right and Hide. The rows' arrows stand on their first strip. An AGENTS limit tile and the
+  a right click offers Move Left, Move Right and Hide. A row's arrows stand on its first strip; CLEAN moves alone. An AGENTS limit tile and the
   Sessions tile are editable (D122, D261); the tile that says no agent runs hides and comes back with Sessions. Smart Clean has no
   "−", so CLEAN always keeps a way to scan (D58). Reset Board acts at once with no confirmation and turns into Undo Reset in
   the same place until Done (D57, D121). Tiles keep full opacity while editing; the approved render "Sift — Edit Board"
@@ -1081,9 +1126,11 @@ A user should never have to watch an animation to understand what happened.
 - **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the
   board, dots leave the cleaned tile once, blue to the Disk for what was deleted, white to the Trash for what was moved
   ([`BoardFlight`](macos/Sources/Tiny/BoardFlight.swift); the owner's call on 2026-12-26). The last lands at 1.5 s, and the Result sheet
-  waits 2 s for it. The tiles they reach light up for a second and their figures roll (`numericText`), as they do when a sheet a clean
-  ended under closes; nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
-  Reduced motion, a closed window and snapshot renders show the final figures alone. It needs the review below.
+  waits 2 s for it. The tiles they reach light up for a second, as they do when a sheet a clean ended under closes, and a figure that
+  changes while its tile is lit rolls (`numericText`); nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
+  A clean that ends while its window is covered, another app is in front or Settings shows keeps the flight, and the Result sheet behind it, until the
+  person is back. Reduced motion and snapshot renders show the final figures alone. It is on for release by the owner's call on
+  2026-12-27, from a still render; the review below is still owed.
 - **Safety pulse (landing).** The one motion outside the tokens below: in the Safety section a dot of light runs each
   lane's connector once, the first time the card scrolls into view.
   It takes 1.6 s on `ease`, crosses the whole connector, starts 70 ms after the lane above, and shows the outcome: it

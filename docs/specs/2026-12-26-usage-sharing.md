@@ -26,20 +26,14 @@ only the download count and the total of bytes freed are known.
 | A signal that fails waits for a later use of the app, an hour at the soonest. A lost answer can make the site count one twice. | Being offline must not read as leaving. |
 | Reset all settings leaves the switch. | As with the cleaned total. |
 | Return presses neither button on the card. | Pressing it through the cards must not turn sharing on. |
+| The card and **What is sent** also name the cleaned total, a switch of its own that is on by default. | Not Now must not read as nothing sent. |
 | Only the release bundle sends or records. | As with `CleanStatsReporter`. |
 
 What it cannot tell: who downloads and never opens, who does not share, and whether two signals came from the same Mac.
 
-## Before it is on for release
-
-- The website's route, its table and the updated privacy page are live.
-- The onboarding cards are on too, or only Settings asks.
-- In the commit that turns it on: the README's "No account and no analytics" and the path to the cleaned-total switch, which moves from
-  Settings › Clean to General; the [desktop guide](../user/desktop.md); and the words of Reset all settings, which name what stays. On the website, the path to
-  the cleaned-total switch (home page, privacy page).
-
 ## Status
 
-- Built behind `DevFlag.usageSharing`: [`UsageSharing.swift`](../../macos/Sources/Tiny/UsageSharing.swift), the card in
-  [`GuidedCleanView.swift`](../../macos/Sources/Tiny/GuidedCleanView.swift), [`SharingSettings.swift`](../../macos/Sources/Tiny/SharingSettings.swift).
-- Open: a run of the native checks, the owner's look at the running app, and whether it is on for release.
+- On for release since 2026-12-27, on the owner's yes that day, with the onboarding cards: [`UsageSharing.swift`](../../macos/Sources/Tiny/UsageSharing.swift),
+  the card in [`GuidedCleanView.swift`](../../macos/Sources/Tiny/GuidedCleanView.swift), [`SharingSettings.swift`](../../macos/Sources/Tiny/SharingSettings.swift).
+- The website's route, its tables and the privacy page went live on 2026-12-27.
+- Open: one real signal sent from a release build, seen in the site's table; the owner's look at the running app.

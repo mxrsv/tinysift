@@ -17,9 +17,11 @@ protocol UninstallEngine: Sendable {
     /// The names-first listing (sizes 0, each app's kind) and one app's size and last use; the Applications table reads them.
     func uninstallListAppNames() async throws -> [FfiNamedApp]
     func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails
-    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview
+    func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview
     func uninstallExecute(_ previewId: String, itemIds: [String], token: CancellationToken,
                           progress: any ProgressListener) async throws -> FfiUninstallReport
+    /// Has Homebrew clear the record of the app the last run moved, when that failed.
+    func uninstallRetryHomebrew() async throws -> FfiHomebrewRemoval
 }
 
 extension Engine: UninstallEngine {}
@@ -28,6 +30,17 @@ extension Engine: UninstallEngine {}
 extension UninstallEngine {
     func uninstallListAppNames() async throws -> [FfiNamedApp] { try await uninstallListApps().map { FfiNamedApp(app: $0, kind: .other) } }
     func uninstallAppDetails(_ appId: String) async throws -> FfiAppDetails { throw FfiError.Io(detail: "no app details") }
+    func uninstallRetryHomebrew() async throws -> FfiHomebrewRemoval { throw FfiError.PreviewInvalid(detail: "nothing to try again") }
+}
+
+extension FfiInstalledApp {
+    /// Core refuses a cask by its name, for `sift`. The app uninstalls casks (D321), so here only `homebrew` says what is one.
+    var withoutCaskRefusal: FfiInstalledApp {
+        guard LookAppSource.engine(blockedReason) == .homebrew else { return self }
+        var row = self
+        row.blockedReason = nil
+        return row
+    }
 }
 
 extension FfiUninstallOwnership {
@@ -93,8 +106,19 @@ final class UninstallState {
     private(set) var unselectedCount = 0
     /// The last run's result for the Apps hero, captured when the run finishes. Closing the sheet keeps it; Done
     /// (`dismissPayoff`) or the next review drops it. Only a copy: nothing in it reaches the review or the run.
-    private(set) var payoff: UninstallPayoff? { didSet { payoffTrash = .offered } }
-    /// What became of Empty Trash on that result (`EmptyTrashSwitch`).
+    private(set) var payoff: UninstallPayoff? {
+        didSet {
+            payoffTrash = .offered
+            homebrew = payoff?.report?.homebrew
+        }
+    }
+    /// What became of that app's Homebrew record; a retry replaces it.
+    private(set) var homebrew: FfiHomebrewRemoval?
+    /// The run has moved the app and Homebrew is clearing its record: Stop has nothing left to stop.
+    var homebrewRuns: Bool { phase == .executing && progress?.operation == "homebrew" }
+    /// Homebrew is being run again for it.
+    private(set) var retryingHomebrew = false
+    /// What became of Empty Trash on that result.
     private(set) var payoffTrash = ProjectsState.TrashFollowUp.offered
     /// Preview ID shown in the open confirmation; it can be confirmed once.
     private(set) var pendingConfirmation: String?
@@ -190,7 +214,7 @@ final class UninstallState {
                 if !quiet { listing = .failed(UninstallCopy.listError(error)) }
                 return
             }
-            let names = named.map(\.app)
+            let names = named.map(\.app.withoutCaskRefusal)
             let newKinds = Dictionary(named.map { ($0.app.path, $0.kind) }, uniquingKeysWith: { first, _ in first })
             // Core releases the Apps slot after reading names. Reviews can use the new IDs while details arrive.
             listingInFlight = false
@@ -258,7 +282,8 @@ final class UninstallState {
     func openReview(_ app: FfiInstalledApp) -> Task<Void, Never>? {
         // A background read in flight would drop the preview when it lands (core replaces it on every list).
         let listed = apps.contains(app) || sizing?.contains { $0.appId == app.appId } == true
-        guard phase == .closed, !isReplacingListing, listed, app.blockedReason == nil, scanElsewhere() == nil else { return nil }
+        guard phase == .closed, !isReplacingListing, listed, app.blockedReason == nil, app.homebrew?.refusal == nil,
+              scanElsewhere() == nil else { return nil }
         self.app = app
         phase = .reviewing
         payoff = nil
@@ -281,7 +306,7 @@ final class UninstallState {
         let engine = engine, byName = NamedLeftoversSwitch.isOn
         return Task {
             do {
-                let result = try await engine.uninstallPreview(app.appId, byName: byName)
+                let result = try await engine.uninstallPreview(app.appId, byName: byName, homebrew: true)
                 guard previewRequest == request, phase == .reviewing else { return }
                 previewRequest = nil
                 previewLoading = false
@@ -323,6 +348,7 @@ final class UninstallState {
         case .unknown(let detail): return UninstallCopy.runStateUnknown(app.name, detail: detail)
         case .notRunning: break
         }
+        if let cask = preview.homebrew, let refusal = cask.refusal { return UninstallCopy.homebrewRefusal(refusal, app: app.name).title }
         guard let bundle else { return "This review lists no app to move." }
         guard bundle.selectable else { return UninstallCopy.appNotSelectable(bundle) }
         guard selection.contains(bundle.itemId) else { return "Select the app to uninstall it." }
@@ -397,6 +423,8 @@ final class UninstallState {
     /// Empty Trash on the Applications sheet emptied the Trash: a result that left nothing on the Mac to explain ends; any other stays.
     func trashEmptiedHere() {
         noteTrashEmptied()
+        // The step still open is Homebrew's.
+        if let homebrew, homebrew.outcome != .removed { return }
         if let payoff, payoff.leftBytes == 0, payoff.figures?.notMoved.count == 0 { dismissPayoff() }
     }
 
@@ -441,7 +469,7 @@ final class UninstallState {
                 let result = try await engine.uninstallExecute(preview.previewId, itemIds: chosen.map(\.itemId), token: token, progress: relay)
                 report = result
                 payoff = UninstallPayoff(app: app, report: result, items: preview.items, chosen: chosen, unknownDetail: nil)
-                actions.onRemoved(BoardRemoval(tile: "applications", moved: result.bytesMovedToTrash))
+                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: result.bytesMovedToTrash))
                 phase = .finished
             } catch let error as FfiError {
                 refused(error)
@@ -451,6 +479,32 @@ final class UninstallState {
                 unknownOutcome = UninstallCopy.unknownDetail
                 payoff = UninstallPayoff(app: app, report: nil, items: preview.items, chosen: chosen, unknownDetail: UninstallCopy.unknownDetail)
                 phase = .finished
+            }
+        }
+    }
+
+    /// `Try Again` on a result whose app is in the Trash and still on Homebrew's list.
+    @discardableResult
+    func retryHomebrew() -> Task<Void, Never>? {
+        guard phase == .closed, !retryingHomebrew, let payoff, let homebrew, homebrew.outcome != .removed else { return nil }
+        if let scan = scanElsewhere() {
+            actions.post(ActionNotice(tone: .warning, text: ActionCopy.waitsForScan(scan)))
+            return nil
+        }
+        let marker = UUID(), summary = UninstallCopy.homebrewSummary(payoff.appName), run = payoff.id
+        guard actions.beginTracked(marker, summary: summary) else { return nil }
+        retryingHomebrew = true
+        let engine = engine
+        return Task {
+            defer {
+                actions.endTracked(marker)
+                retryingHomebrew = false
+            }
+            do {
+                let result = try await engine.uninstallRetryHomebrew()
+                if self.payoff?.id == run { self.homebrew = result }
+            } catch {
+                actions.post(ActionNotice(tone: .warning, text: UninstallCopy.homebrewRetryFailed(payoff.appName, error)))
             }
         }
     }

@@ -11,7 +11,7 @@ import TinyEngine
 /// `board-applications-many`: sixty apps with long names at the window's minimum width. `board-applications-calculating`: sizes arriving.
 /// `board-applications-first`: before the names are in. `board-applications-empty`: no apps. `board-applications-failed`: the list could
 /// not be read. `board-applications-waiting`: another task holds the list. `board-applications-no-match`: a filter nothing matches.
-/// `board-applications-no-homebrew`: the line in place of updates.
+/// `board-applications-no-homebrew`: no Homebrew, so no row has an update.
 /// `board-applications-quit-refused` (D216): the app was asked to quit and did not. `board-applications-updating`: an update running.
 /// `board-applications-updates` (D213): the update review in the sheet's place.
 /// `board-applications-uninstall` (D97): Discord's review. `board-applications-uninstall-running`: Spotify's, with the app-running banner.
@@ -114,7 +114,7 @@ extension Main {
             : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
         let face = sheet.face
         try await renderInTitledWindow(
-            BoardView(content: BoardFixture.busy(), openSearch: {}, openSettings: {})
+            BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {
                     BoardSheetFrame(close: {}) {
                         BoardApplicationsSheetView(sheet: sheet, running: state.runningBundlePaths,

@@ -10,10 +10,10 @@ use super::headless_chrome::{self, HEADLESS_CHROME};
 use super::never_cache::holds_user_data;
 use super::pnpm_stores::{self, SharedStores};
 use super::purged_caches::{real_pip, PIP_FOLDER};
-use super::{execute_per_item, run_tool, CleanProvider};
+use super::{run_tool, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
 
@@ -552,9 +552,6 @@ impl CleanProvider for UserCaches {
             None => return Ok(Vec::new()),
         };
         self.list_home_caches(ctx, &h)
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

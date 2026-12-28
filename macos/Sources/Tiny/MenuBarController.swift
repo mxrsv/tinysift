@@ -538,21 +538,7 @@ private struct RegistersOpenWindow: ViewModifier {
     }
 }
 
-/// Hands the scene's `openSettings` action to the menu bar's `Settings…`, which has no view to read it from (RC3).
-private struct RegistersOpenSettings: ViewModifier {
-    @Environment(\.openSettings) private var openSettings
-    let register: (@escaping () -> Void) -> Void
-
-    func body(content: Content) -> some View {
-        content.onAppear { register { openSettings() } }
-    }
-}
-
 extension View {
-    func registersOpenSettings(_ register: @escaping (@escaping () -> Void) -> Void) -> some View {
-        modifier(RegistersOpenSettings(register: register))
-    }
-
     func registersOpenWindow(id: String, _ register: @escaping (@escaping () -> Void) -> Void) -> some View {
         modifier(RegistersOpenWindow(id: id, register: register))
     }

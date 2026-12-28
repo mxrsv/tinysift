@@ -25,7 +25,7 @@ extension EnvironmentValues {
 struct BoardArranged<Content: View>: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]
-    /// Whether this strip's label carries its row's arrows: one pair for a row's two strips (D26).
+    /// Whether this strip's label carries its row's arrows: one pair of arrows a row, on its first strip (D26).
     var arrows = true
     @ViewBuilder let content: ([BoardTileContent]) -> Content
     @Environment(\.boardEditor) private var editor
@@ -39,8 +39,9 @@ struct BoardArranged<Content: View>: View {
                 content(shown)
             }
         }
-        // A strip showing a tile that can draw a bar keeps the bar's lane under every value, editing or not (D231).
-        .environment(\.boardBarLane, strip.keepsBarLane || shown.contains(where: \.barLane))
+        // Every strip keeps a bar's lane under its values, editing or not, so the board's rows read alike (D231, D295). With the tabs only a
+        // strip that can show a bar does: a large caption takes the room of the others' (D311).
+        .environment(\.boardBarLane, !BoardTabsSwitch.isOn || tiles.contains(where: \.barLane))
     }
 }
 
@@ -49,18 +50,20 @@ private struct BoardEditStrip: View {
     let tiles: [BoardTileContent]
     let arrows: Bool
     let editor: BoardEditor
+    @Environment(\.boardTileSize) private var size
 
     var body: some View {
+        let scale = size.scale
         let shown = editor.arrangement.arranged(tiles, in: strip).shown
         let dragging = editor.drag.map { drag in shown.contains { $0.id == drag.tileID } } ?? false
-        VStack(alignment: .leading, spacing: BoardLayout.labelGap) {
+        VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
             label
-            HStack(alignment: .top, spacing: BoardLayout.gap) {
+            BoardTileLine {
                 if shown.isEmpty {
                     // Says what the empty slot is, as the HIDDEN tray does, not only to VoiceOver.
-                    RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous)
                         .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
-                        .frame(width: BoardLayout.Width.one.points, height: BoardLayout.tileHeight)
+                        .frame(width: BoardLayout.Width.one.points * scale, height: BoardLayout.tileHeight * scale)
                         .overlay {
                             Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                                 .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
@@ -76,27 +79,29 @@ private struct BoardEditStrip: View {
             .coordinateSpace(name: BoardEditTile.space)
             // The insertion line stands in a gap and takes no room: the strip reflows on the drop.
             .overlay(alignment: .topLeading) { insertionLine(shown) }
-            .padding(BoardLayout.stripPadding)
-            .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))
+            .padding(BoardLayout.stripPadding * scale)
+            .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
             .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
         }
         .fixedSize()
         .zIndex(dragging ? 1 : 0)
+        .onAppear { editor.draws(strip, true) }
+        .onDisappear { editor.draws(strip, false) }
         .accessibilityElement(children: .contain)
     }
 
     private var label: some View {
         HStack(spacing: Theme.Space.s1) {
             Text(strip.label.uppercased())
-                .font(.scaled(.caption, .value))
-                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking)
+                .font(.scaled(.caption, .value, by: size.scale))
+                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking * size.scale)
                 .foregroundStyle(Theme.Look.Board.caption)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityActions {
                     if arrows {
-                        if editor.arrangement.canMove(strip.row, by: -1) { Button("Move Up") { move(-1) } }
-                        if editor.arrangement.canMove(strip.row, by: 1) { Button("Move Down") { move(1) } }
+                        if editor.arrangement.canMove(strip.row, by: -1, drawn: editor.drawn) { Button("Move Up") { move(-1) } }
+                        if editor.arrangement.canMove(strip.row, by: 1, drawn: editor.drawn) { Button("Move Down") { move(1) } }
                     }
                 }
             if arrows {
@@ -107,12 +112,12 @@ private struct BoardEditStrip: View {
             }
         }
         // The label line keeps the board's own height, so opening Edit Board moves no strip: the arrows' 20 pt hit area overhangs it.
-        .frame(height: BoardLayout.labelLine)
-        .padding(.leading, BoardLayout.stripPadding)
+        .frame(height: BoardLayout.labelLine(size))
+        .padding(.leading, BoardLayout.stripPadding * size.scale)
     }
 
     @ViewBuilder private func arrow(_ symbol: String, step: Int, words: String) -> some View {
-        let enabled = editor.arrangement.canMove(strip.row, by: step)
+        let enabled = editor.arrangement.canMove(strip.row, by: step, drawn: editor.drawn)
         let face = Image(systemName: symbol).font(.icon(.micro, .value))
             .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
             .opacity(enabled ? 1 : Theme.Look.Board.dimmed)
@@ -130,18 +135,17 @@ private struct BoardEditStrip: View {
     }
 
     private func move(_ step: Int) {
-        editor.change { $0.move(strip.row, by: step) }
+        editor.change { $0.move(strip.row, by: step, drawn: editor.drawn) }
     }
 
     @ViewBuilder private func insertionLine(_ shown: [BoardTileContent]) -> some View {
         let movable = shown.filter { !BoardArrangement.isLocked($0.id) }
         if let drag = editor.drag, let from = movable.firstIndex(where: { $0.id == drag.tileID }),
            let target = editor.dropTarget(in: strip, tiles: tiles),
-           let x = BoardDragMath.line(widths: movable.map(\.width.points), from: from, target: target) {
-            // The line's x counts from the first tile that can move, which a locked one may stand before.
+           let place = BoardDragMath.line(frames: BoardDragMath.frames(ofMovable: shown), from: from, target: target) {
             Capsule().fill(Theme.Look.Board.action)
-                .frame(width: BoardLayout.Edit.line, height: BoardLayout.tileHeight)
-                .offset(x: BoardDragMath.lead(shown) + x - BoardLayout.Edit.line / 2)
+                .frame(width: BoardLayout.Edit.line, height: BoardLayout.tileHeight * size.scale)
+                .offset(x: place.x * size.scale - BoardLayout.Edit.line / 2, y: place.y * size.scale)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -155,6 +159,7 @@ private struct BoardEditTile: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]
     let editor: BoardEditor
+    @Environment(\.boardTileSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The strip's tiles: where a drag's pointer is read.
@@ -162,7 +167,7 @@ private struct BoardEditTile: View {
 
     var body: some View {
         let face = BoardTile(content: tile, selected: editor.selected == tile.id)
-            .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius) { editor.selected = tile.id }
+            .statsActivatable(cornerRadius: Theme.Look.Board.tileRadius * size.scale) { editor.selected = tile.id }
             .accessibilityAddTraits(editor.selected == tile.id ? .isSelected : [])
         if BoardArrangement.isLocked(tile.id) {
             face
@@ -181,7 +186,11 @@ private struct BoardEditTile: View {
                     Button("Hide") { hide() }
                 }
                 .gesture(DragGesture(minimumDistance: BoardLayout.Edit.dragStart, coordinateSpace: .named(Self.space))
-                    .onChanged { editor.dragged(tile.id, by: $0.translation, at: $0.location) }
+                    // The editor counts in the tiles' own points.
+                    .onChanged { drag in
+                        editor.dragged(tile.id, by: CGSize(width: drag.translation.width / size.scale, height: drag.translation.height / size.scale),
+                                       at: CGPoint(x: drag.location.x / size.scale, y: drag.location.y / size.scale))
+                    }
                     .onEnded { _ in editor.dropped(tile.id, in: strip, tiles: tiles) })
                 .overlay(alignment: .topTrailing) {
                     BoardEditBadge(symbol: "minus", fill: Theme.Look.Board.sheet, label: "Hide \(tile.label)", editor: editor, act: hide)
@@ -190,8 +199,14 @@ private struct BoardEditTile: View {
                         .offset(x: BoardLayout.Edit.badgeOut, y: -BoardLayout.Edit.badgeOut)
                 }
                 .scaleEffect(lifted && !reduceMotion ? BoardLayout.Edit.lift : 1)
-                .offset(lifted ? editor.drag?.translation ?? .zero : .zero)
+                .offset(lifted ? carried : .zero)
         }
+    }
+
+    /// How far the lifted tile is drawn from its place.
+    private var carried: CGSize {
+        let translation = editor.drag?.translation ?? .zero
+        return CGSize(width: translation.width * size.scale, height: translation.height * size.scale)
     }
 
     private func can(_ step: Int) -> Bool {
@@ -232,35 +247,36 @@ private struct BoardEditBadge: View {
 
 /// The HIDDEN tray (D24): the hidden tiles at their width classes, by strip, each with `+`. Drawn while editing, empty too.
 struct BoardTray: View {
-    /// Every strip's tiles as derived, hidden or not.
+    /// The page's strips' tiles as derived, hidden or not: with the tabs each has its own tray.
     let tiles: [BoardStripID: [BoardTileContent]]
     let editor: BoardEditor
+    @Environment(\.boardTileSize) private var size
 
     var body: some View {
-        let hidden = editor.arrangement.rowOrder
-            .flatMap { row in BoardStripID.allCases.filter { $0.row == row } }
+        let scale = size.scale
+        let hidden = editor.arrangement.rowOrder.flatMap(\.strips)
             .flatMap { strip in editor.arrangement.arranged(tiles[strip] ?? [], in: strip).hidden }
         let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Edit.trayRoom)
-        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: BoardLayout.labelGap) {
+        let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous)
+        VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
             Text(verbatim: "HIDDEN")
-                .font(.scaled(.caption, .value))
-                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking)
+                .font(.scaled(.caption, .value, by: scale))
+                .tracking(TypeScale.Step.caption.points * BoardLayout.labelTracking * scale)
                 .foregroundStyle(Theme.Look.Board.caption)
-                .padding(.leading, BoardLayout.stripPadding)
+                .padding(.leading, BoardLayout.stripPadding * scale)
                 .accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: BoardLayout.gap) {
+            VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
                 if lines.isEmpty {
                     Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: BoardLayout.Width.one.points, height: BoardLayout.tileHeight)
+                        .frame(width: BoardLayout.Width.one.points * scale, height: BoardLayout.tileHeight * scale)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .top, spacing: BoardLayout.gap) {
+                    HStack(alignment: .top, spacing: BoardLayout.gap * scale) {
                         ForEach(line) { tile in BoardTrayTile(tile: tile, editor: editor) }
                     }
                 }
             }
-            .padding(BoardLayout.stripPadding)
+            .padding(BoardLayout.stripPadding * scale)
             .overlay { shape.strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash) }
         }
         .fixedSize()

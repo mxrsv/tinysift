@@ -65,11 +65,9 @@ import TinyEngine
         try check(layout.empty.map(\.reason) == [.nothingFound, .held(app: "Slack"), .unread, .needsAdministrator, .failed],
                   "each with why: \(layout.empty.map(\.reason))")
         try check(Set(layout.cards.map(\.id)).isDisjoint(with: layout.empty.map(\.id)), "a group is found or empty, never both")
-        let names = OpenAppName { $0 == "Slack" ? "Slack" : nil }
-        let shown = SmartCleanRefreshResults.make(clean: clean, appName: names)
-        try check(shown.empty.map(\.reason) == ["Nothing found", "Quit Slack to scan", "Could not be read", "Needs an administrator", "Scan failed"]
-                  && shown.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
-                  "the rows' words: \(shown.empty)")
+        try check(layout.empty.map(\.name) == ["Browser Caches", "Chat & Streaming", "Font & Quick Look", "Xcode & Simulators", "Homebrew"],
+                  "by the names the groups found have: \(layout.empty.map(\.name))")
+        let shown = SmartCleanRefreshResults.make(clean: clean, appName: OpenAppName { $0 })
         try check(shown.rows.map(\.id) == layout.cards.map(\.id) && shown.footer.hasPrefix("\(shown.selectedCount) of \(layout.cards.count) selected"),
                   "the table's rows, its tick-all and its count stay the groups found: \(shown.footer)")
         let found = T.category("trash", candidates: [item("t-1", 0, "/u/.Trash")])
@@ -88,7 +86,7 @@ import TinyEngine
         let safari = FfiRefusedPath(path: "/Users/alice/Library/Containers/com.apple.Safari/Data/Library/Caches",
                                     reason: "macOS keeps Safari's data private without Full Disk Access", needsAccess: true)
         let closed = SmartCleanCards.emptyReason([T.category("browser-caches", refused: [safari])], heldBy: nil, gone: [])
-        try check(closed == .needsAccess && closed?.text(names) == "Needs Full Disk Access to read Safari", "Safari kept private is no empty Safari")
+        try check(closed == .needsAccess && BoardReviewGap.Cause.needsAccess.reason == "Needs Full Disk Access to read Safari", "Safari kept private is no empty Safari")
         try check(CleanState.reading(of: T.category("browser-caches", refused: [safari]), gone: []) == .noPermission, "nor for a card of its own")
         let kept = T.category("browser-caches", refused: [FfiRefusedPath(path: "/p", reason: "git")])
         try check(SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .nothingFound, "a path a safety check refused asks for no access")

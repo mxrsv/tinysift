@@ -3,7 +3,7 @@
      NAME                                           SIZE  LAST USED
  ❯ ◯ AltTab                                        11 MB  298d ago
    ◯ Pixelmator Pro                               1.2 GB  214d ago
-   – Keynote                                      702 MB  120d ago   Apple app
+   – Safari                                       702 MB  120d ago   macOS app
    ◯ Windows App                                  412 MB  41d ago
    – Docker                                       2.1 GB  3d ago     brew cask
    ◯ Raycast                                      180 MB  today
