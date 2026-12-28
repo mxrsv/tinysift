@@ -724,7 +724,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
-- An item on the Startup disk sheet leads with a 28 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
+- An item on the Startup disk sheet leads with an 18 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
   (`BoardDiskSheet.Mark`, `Board.diskTile`), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a
   dashed question mark, never an empty square, which reads as a tick box; command-line tools take a graphite outside the twelve tones,
   as on the approved picture (owner, 2026-12-27, spec D293).
@@ -855,7 +855,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
   of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
-  (`BoardRowSentence`, `reasonWraps`). The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
+  (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
+  stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group keeps 28 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
   shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
   A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
@@ -990,10 +991,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280) while
   `SmartCleanScanListSwitch` is on; off, the same body holds the bar of places with Stop.
 - **Scan Everything** (spec D285 to D288; scenes `board-everything*`): the
-  top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 28 pt rows while they run (dotted circle, spinner, check mark
+  top bar's one blue button, gray once pressed. Its sheet lists the five tools as one block of 40 pt rows while they run (dotted circle, spinner, check mark
   with its size), then leads with the total at `hero` over two cards of one height: what Smart Clean has ticked, in the cleanable green
   (white when the person ticked some of it or some may not come back by itself) with the
-  sheet's one blue button, and what to check, white, a 26 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row.
+  sheet's one blue button, and what to check, white, a 40 pt row a tool with a chevron. The left card names Smart Clean with its figure in one plain row, level with the first tool.
   Footnotes in caption gray say what the total counts once and why there may be more.
 - **Confirmation**: the app's `ConfirmDialog`, centred over the dimmed board, never a popover, for anything that cannot
   be undone. Cancel is the default for Return and Escape; the destructive button is red and names the action.
