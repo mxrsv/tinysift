@@ -288,9 +288,10 @@ struct BoardClean: Equatable {
 
 // MARK: CLEAN's tools
 
-/// The features with a scan of their own (D13), each with its own page; only Projects' idle build output is in Smart Clean's total too. They stand in the CLEAN
-/// strip after Smart Clean (D295). A tile is listed only where its page is (`NavigationSections.listed`). Figures are each page's found
-/// total, as the sidebar keeps it for 7 days; the age joins the caption (D47).
+/// The features with a scan of their own (D13), each with its own page. Smart Clean's total counts part of two of them too: Projects'
+/// idle build output, and Browsers' caches and offline data. They stand in the CLEAN strip after Smart Clean (D295). A tile is listed
+/// only where its page is (`NavigationSections.listed`). Figures are each page's found total, as the sidebar keeps it for 7 days; the
+/// age joins the caption (D47).
 struct BoardTools: Equatable {
     var tiles: [BoardTileContent]
 
