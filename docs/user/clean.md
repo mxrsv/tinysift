@@ -304,10 +304,16 @@ private-looking downloads and never ticks them for you.
   apply here too.** A kept path, or a folder that holds one, is reported as kept and left in
   place, for Move to Trash and Hard delete alike. If the saved rules cannot be read, nothing
   is cleaned.
-- **App checks run again before cleanup.** For file-based categories, the
-  [executor](../../crates/tiny-core/src/clean/execute.rs) checks each item's owning apps and
-  provider guard immediately before acting. A running app or a failed check keeps the item;
-  tool-backed categories are checked before their batch command.
+- **Every item is checked again before it goes**, with the same
+  [executor](../../crates/tiny-core/src/clean/checked_execute.rs) the desktop app uses. An item stays, with the reason
+  in the report, when it changed since the scan (a file was edited, another folder took its place), when its
+  app runs or that check fails, when a process holds a file in it, or when it is on another volume than your
+  home folder. The Trash is not emptied when something entered or left it since the scan.
+  Tool-backed categories are checked before their batch command.
+- **Hard delete goes on past what it cannot delete.** A locked file inside a folder stays and is reported, with
+  how much of the folder was deleted; the rest of the folder is gone for good.
+- **A tool's cache outside your home folder is left out** (`npm`, `yarn`, `go-cache` pointed elsewhere), and the
+  command says how many paths it refused. `uv`, `pnpm` and the others that run their own tool still clean one there.
 
 > Move to Trash is still deletion if macOS empties the Trash automatically
 > (System Settings → General → Storage). Turn that off or use `--dry-run` first.

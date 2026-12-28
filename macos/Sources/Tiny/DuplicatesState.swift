@@ -259,12 +259,14 @@ final class DuplicatesState {
     /// move or an Undo as busy until then.
     private var endingScan: Int?
     var isEndingScan: Bool { endingScan != nil }
+    /// Core holds its scan slot for this state: a scan runs, or a stopped rescan has not ended yet. A write elsewhere waits for it.
+    var holdsSlot: Bool { isScanning || isEndingScan }
     /// The scan core runs for this state now, stopped or not; it ends when core has answered.
-    var scanInCore: Task<Void, Never>? { isScanning || isEndingScan ? inFlight : nil }
+    var scanInCore: Task<Void, Never>? { holdsSlot ? inFlight : nil }
     @ObservationIgnored private var inFlight: Task<Void, Never>?
     /// The running scan stands over the last list, which stays on the page to look at only (D291).
     var keepsList: Bool {
-        guard RunningStatesSwitch.isOn, isScanning, !groups.isEmpty, let before = beforeScan, before.root == root else { return false }
+        guard isScanning, !groups.isEmpty, let before = beforeScan, before.root == root else { return false }
         return Self.listing(before.phase)
     }
 

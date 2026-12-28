@@ -38,8 +38,7 @@ extension AppState {
         if NavigationSections.listed.contains(.network), case .rows(let rows, _) = self.ports { ports = rows }
         return SearchSources(
             groups: groups, sessions: readsAgents ? agentSessions : [], ports: ports,
-            pages: searchPages, installed: SearchWordsSwitch.isOn ? searchInstalled : [],
-            settings: SearchWordsSwitch.isOn ? searchSettings : [], words: SearchWordsSwitch.isOn, sessionsLocked: locked)
+            pages: searchPages, installed: searchInstalled, settings: searchSettings, sessionsLocked: locked)
     }
 
     /// The Applications list as last read, by name, without the apps that run: those are under `Apps & processes`. Empty until the running
