@@ -39,7 +39,7 @@ private struct SearchSceneView: View {
     }
 
     var body: some View {
-        let results = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources(words: SearchWordsSwitch.isOn)), query: query)
+        let results = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources()), query: query)
         ZStack {
             window
             SearchModalView(query: $query, results: results, selection: $selection, run: { _, _ in }, dismiss: {})

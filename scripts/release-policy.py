@@ -126,6 +126,27 @@ def app_ci(root, commit):
     raise ValueError(f'no green run on main ran and passed the macos job for the native-check inputs of {commit}')
 
 
+# The environments of .github/workflows/release.yml: SIGNING holds the certificate, PUBLISHING the feed key and the token.
+SIGNING_ENVIRONMENT, PUBLISHING_ENVIRONMENT = 'release-signing', 'release-publish'
+
+
+def release_environments():
+    """GitHub creates a missing environment by itself, with no protection, so the workflow checks both before it uses one."""
+    for name in (SIGNING_ENVIRONMENT, PUBLISHING_ENVIRONMENT):
+        path = f'repos/{RELEASES_REPO}/environments/{name}'
+        data = gh_json(path, absent=True)
+        require(data is not None, f'Environment {name} does not exist; see docs/operations/release.md')
+        policy = data.get('deployment_branch_policy') or {}
+        require(policy.get('custom_branch_policies') is True, f'Environment {name} must be limited to the main branch')
+        allowed = gh_json(f'{path}/deployment-branch-policies').get('branch_policies', [])
+        require([(rule.get('name'), rule.get('type', 'branch')) for rule in allowed] == [('main', 'branch')],
+                f'Environment {name} must allow the main branch and nothing else')
+        if name == PUBLISHING_ENVIRONMENT:
+            require(any(rule.get('type') == 'required_reviewers' and rule.get('reviewers')
+                        for rule in data.get('protection_rules', [])),
+                    f'Environment {name} has no required reviewer: a release would publish with nobody approving it')
+
+
 def current_site_state(site_dir):
     remote = os.environ.get('RELEASE_GIT_REMOTE', 'origin')
     # Explicit destination: reads and CAS commits below refer to this exact fetched branch.
@@ -298,6 +319,8 @@ def main():
     action, *args = sys.argv[1:]
     if action == 'core-ci' and len(args) == 1:
         core_ci(args[0])
+    elif action == 'environments' and not args:
+        release_environments()
     elif action == 'rollout-interval' and not args:
         print(PHASED_ROLLOUT_SECONDS)
     elif action == 'app-ci' and len(args) == 2:
@@ -319,7 +342,7 @@ def main():
                 print(json.dumps(update))
     else:
         raise ValueError(
-            'Usage: release-policy.py core-ci COMMIT | rollout-interval | app-ci ROOT COMMIT | '
+            'Usage: release-policy.py core-ci COMMIT | environments | rollout-interval | app-ci ROOT COMMIT | '
             'verify-feed FEED_FILE VERSION BUILD URL LENGTH NOTES_FILE | verify-release VERSION SHA COMMIT | '
             'publication|cask SITE_DIR VERSION BUILD SHA COMMIT LENGTH ED_SIGNATURE'
         )

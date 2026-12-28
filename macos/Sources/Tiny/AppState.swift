@@ -47,7 +47,7 @@ final class AppState {
         /// `browsers` is on; it has no page in today's look (`NavigationSections.listed`).
         case browsers = "Browsers"
         /// Projects, in CLEAN after Large Files (spec 2026-12-04-projects-page): every project's build output with a sleeping flag. Every build
-        /// (`ProjectsPageSwitch`, on); it takes Smart Clean's build-output cards.
+        /// (`ProjectsPageSwitch`, on). Smart Clean takes the idle build output too; DerivedData is only here.
         case projects = "Projects"
         /// Docker, the board's CLEAN tile and sheet: development builds only (`DockerPageSwitch`).
         case docker = "Docker"
@@ -654,7 +654,7 @@ final class AppState {
         browsers.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.browsers) == true }
         docker.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.docker) == true }
         clean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (smartCleanFolderBusy ? "Smart Clean" : nil)
         }
         clean.scanElsewhere = { [weak self] in
@@ -788,9 +788,9 @@ final class AppState {
         if projects.clean.phase == .scanning { scans.append(.projects) }
         // The disk measurement holds Storage's scan slot too, so every write elsewhere waits for it (PR10).
         if storage.holdsSlot || breakdown.holdsSlot { scans.append(.storage) }
-        if largeFiles.isScanning || largeFilesFolderScanning { scans.append(.largeFiles) }
+        if largeFiles.holdsSlot || largeFilesFolderScanning { scans.append(.largeFiles) }
         if browsers.phase == .scanning || browsers.clean.phase == .scanning { scans.append(.browsers) }
-        if duplicates.isScanning || duplicatesFolderScanning { scans.append(.duplicates) }
+        if duplicates.holdsSlot || duplicatesFolderScanning { scans.append(.duplicates) }
         if uninstall.isListing { scans.append(.appList) }
         if cask.isLoadingLists { scans.append(.caskList) }
         if docker.isScanning { scans.append(.docker) }
@@ -879,8 +879,6 @@ final class AppState {
             if scanJob(for: .largeFiles) != nil { queueScan(.largeFiles) }
             return largeFiles.scan(in: nil)
         case .everything:
-            // Kept by a build that has the button, reopened as one that has not: Smart Clean's scan alone.
-            guard ScanEverythingSwitch.isOn else { return findSpaceToClean() }
             // As Smart Clean's above: it may start long after the press, so it takes no other sheet's place.
             if boardSheet == nil {
                 boardTrail = []

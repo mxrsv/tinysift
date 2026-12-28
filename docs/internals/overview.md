@@ -40,8 +40,8 @@ Login list in the user's own session, never as administrator, and delete no file
   applies and no Automation permission is asked; Put Back does not know those items. Emptying
   the Trash always goes through Finder.
 - **Permanent deletion** has two front ends. The CLI's Hard delete and `uninstall --hard` remove
-  through [`remove_recursive_safe`](../../crates/tiny-core/src/clean/fs_safe.rs), bottom-up and never
-  following a symlink; tool-backed categories run their tool instead. In the app, the client's
+  through [`SafeDelete`](../../crates/tiny-core/src/clean/fs_safe.rs), bottom-up, never
+  following a symlink and never entering another volume; tool-backed categories run their tool instead. In the app, the client's
   delete mode decides: Permanent deletes Rebuilt automatically and Project build output through
   `SafeDelete` (never entering another volume), except models and cache folders no app claims,
   which go to the Trash, and prunes uv, pnpm, Bun and pip caches with their tool. Some removals are permanent in either mode: Finder's Empty Trash for the Trash row, a

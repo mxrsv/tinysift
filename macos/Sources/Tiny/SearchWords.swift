@@ -4,18 +4,9 @@ import Foundation
 // what a page is for. Logic only: search opens the place a word names and starts nothing there.
 //
 // Public API
-//   SearchWordsSwitch               off for release until the maintainer turns it on
 //   SearchWords.page(_:)            a page's line and the words that find it
 //   SearchWords.settings            the settings search lists, each with its section
 //   SearchWords.score(_:query:typos:)   how well a query matches such words
-
-/// Search by everyday words, over installed apps and over Settings, is on in a development or canary build (`DevFlag.searchWords`), off
-/// for release.
-enum SearchWordsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.searchWords) }
-}
 
 enum SearchWords {
     struct Page: Equatable, Sendable {

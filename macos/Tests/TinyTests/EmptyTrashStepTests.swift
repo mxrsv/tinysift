@@ -297,7 +297,7 @@ import TinyEngine
         let emptied = state.boardResult(now: Date())
         try check(emptied?.figures.map(\.kind) == [.freed] && emptied?.leadIsCleanable == true && emptied?.trashStep == nil,
                   "freed leads in green, no step left: \(String(describing: emptied?.figures))")
-        try check(state.boardSheet == nil, "read from the Review sheet's `Last clean` line: no sheet opens by itself (D283)")
+        try check(state.boardSheet == nil, "read from the Review sheet's head: no sheet opens by itself (D283)")
     }
 
     /// Emptied in Finder since: the press says so and the step goes, so the sheet never asks for what is done.

@@ -3,10 +3,10 @@ use std::path::Path;
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 const ID: &str = "streaming-caches";
 const LABEL: &str = "Streaming app caches";
@@ -91,9 +91,6 @@ impl CleanProvider for StreamingCaches {
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(home().map(|h| discover_in(ctx, &h)).unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 

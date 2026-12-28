@@ -28,7 +28,7 @@ extension AppState {
         let folderClean = CleanState(engine: engine, actions: actions, defaults: defaults, now: folderClock, recordsLastScan: false)
         folderClean.writeElsewhere = { [weak self] in self?.runningWrite(besides: .clean) != nil || self?.clean.isBusy == true }
         folderClean.heldBy = { [weak self] in
-            guard WaitingStatesSwitch.isOn, let self else { return nil }
+            guard let self else { return nil }
             return runningWrite(besides: .clean) ?? (clean.isBusy ? "Smart Clean" : nil)
         }
         folderClean.scanElsewhere = { [weak self] in
@@ -118,7 +118,7 @@ extension AppState {
             self?.runningWrite(besides: .largeFiles) ?? (self?.largeFiles.isBusy == true ? AppState.Screen.largeFiles.title : nil)
         }
         files.scanElsewhere = { [weak self] in
-            self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFiles.isScanning == true ? RunningScan.largeFiles.holdsUp : nil)
+            self?.runningScan(besides: .largeFiles)?.holdsUp ?? (self?.largeFiles.holdsSlot == true ? RunningScan.largeFiles.holdsUp : nil)
         }
         // A folder's move writes its run report (RM4), as the whole home's does.
         Self.recordRuns(files.runRecorder, as: largeFiles.runRecorder)
@@ -152,7 +152,7 @@ extension AppState {
     }
 
     /// A folder's scan holds Large Files' slot: the folder shown, or one left while it scanned (FS8).
-    var largeFilesFolderScanning: Bool { largeFilesFolder?.files.isScanning == true || largeFilesFolderLeaving != nil }
+    var largeFilesFolderScanning: Bool { largeFilesFolder?.files.holdsSlot == true || largeFilesFolderLeaving != nil }
     /// A folder's state of Large Files scans, moves or undoes.
     var largeFilesFolderBusy: Bool { largeFilesFolder?.files.isBusy == true || largeFilesFolderLeaving != nil }
 
@@ -184,7 +184,7 @@ extension AppState {
         state.writeElsewhere = { [weak self] in self?.runningWrite(besides: .duplicates) != nil || self?.duplicates.isBusy == true }
         state.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicates.isBusy != true }
         state.scanElsewhere = { [weak self] in
-            self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.isScanning == true ? RunningScan.duplicates.holdsUp : nil)
+            self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.holdsSlot == true ? RunningScan.duplicates.holdsUp : nil)
         }
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
         boardShowFolderSheet(.duplicates)
@@ -212,7 +212,7 @@ extension AppState {
     }
 
     /// A folder's scan holds Duplicates' slot: the folder shown, or one left while it scanned.
-    var duplicatesFolderScanning: Bool { duplicatesFolder?.state.isScanning == true || duplicatesFolderLeaving != nil }
+    var duplicatesFolderScanning: Bool { duplicatesFolder?.state.holdsSlot == true || duplicatesFolderLeaving != nil }
     /// A folder's state of Duplicates scans, moves or undoes.
     var duplicatesFolderBusy: Bool { duplicatesFolder?.state.isBusy == true || duplicatesFolderLeaving != nil }
 

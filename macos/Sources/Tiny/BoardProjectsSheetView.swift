@@ -145,7 +145,7 @@ struct BoardProjectsSheetView: View {
                 }
             }
             // Lazy: a Mac can hold over a thousand projects once `Show N more` is opened.
-            ForEach(split.shown) { row in
+            BoardRows(split.shown) { row in
                 projectRow(row, logos: logos)
             }
             if !split.hidden.isEmpty {
@@ -166,7 +166,7 @@ struct BoardProjectsSheetView: View {
     }
 
     private func tile(_ side: CGFloat, @ViewBuilder _ content: () -> some View) -> some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Look.Board.button)
+        RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.Look.Board.button)
             .frame(width: side, height: side)
             .overlay { content() }
     }
@@ -188,7 +188,7 @@ struct BoardProjectsSheetView: View {
                             reasonTail: BoardProjectsSheet.worktreeTail(row, open: open), size: BoardProjectsSheet.size(row),
                             sizeQuiet: row.tick == .off || row.tick == .disabled, tick: tick, open: open,
                             columns: columns(state: BoardProjectsSheet.state(row),
-                                             detailsLeading: BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3),
+                                             detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
                             disclose: {
                                 // The open project's worktrees go with the change: a focused one hands the arrows to the clicked project.
@@ -199,7 +199,7 @@ struct BoardProjectsSheetView: View {
                             },
                             picture: {
                                 tile(BoardLayout.sheetPicture) {
-                                    Image(systemName: symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                                    Image(systemName: symbol).font(.icon(.micro, .value)).foregroundStyle(Theme.Look.Board.value)
                                 }
                             },
                             hover: { EmptyView() },
@@ -213,7 +213,7 @@ struct BoardProjectsSheetView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let note = BoardProjectsSheet.activityNote(project, now: now) {
                 Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, BoardLayout.sheetPicture + Theme.Space.s3)
+                    .padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             }
             if !row.worktrees.isEmpty, !project.outputs.isEmpty { sectionHeading(BoardProjectsSheet.outputHeading) }
             ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
@@ -236,7 +236,7 @@ struct BoardProjectsSheetView: View {
         let opened = split.shown.first { $0.id == projects.openedWorktree }
         return BoardToolNestedRows(ids: split.shown.map(\.focusID), openRow: opened?.focusID) {
             // The arrows scroll to a row by its focus id.
-            ForEach(split.shown, id: \.focusID) { worktree in
+            BoardRows(split.shown, id: \.focusID) { worktree in
                 worktreeRow(worktree, tool: logos[worktree.id]).id(worktree.focusID)
             }
             if !split.hidden.isEmpty {
@@ -247,14 +247,14 @@ struct BoardProjectsSheetView: View {
         }
         // A worktree row has its own inset inside the details': its tick stays in the folders' column under the project's symbol, and its
         // size ends where every size does.
-        .padding(.leading, -LookTickBox.side / 2)
+        .padding(.leading, BoardLayout.sheetPicture / 2 - BoardLayout.sheetRowInset - BoardLayout.sheetTick / 2)
         .padding(.trailing, -BoardLayout.sheetRowInset)
     }
 
     private func folderLine(_ folder: ProjectsModel.Folder, in project: FfiProject) -> some View {
         let size = CleanFigure.sizeText(folder.bytes)
         let line = ProjectsModel.folderLine(folder, in: project)
-        return HStack(spacing: Theme.Space.s3) {
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
             Group {
                 if let id = folder.candidateID {
                     BoardToolTickView(tick: BoardToolTick(mark: folder.ticked ? .on : .off, label: "\(folder.kind), \(line), \(size)",
@@ -264,7 +264,7 @@ struct BoardProjectsSheetView: View {
                 }
             }
             .frame(width: BoardLayout.sheetPicture)
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(verbatim: folder.kind).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
                     .lineLimit(1).truncationMode(.middle).mayCutOff()
                 Text(verbatim: line).font(.scaled(.caption)).foregroundStyle(folder.leftToYou ? Theme.Look.Board.value : Theme.Look.Board.caption)
@@ -272,7 +272,7 @@ struct BoardProjectsSheetView: View {
             }
             .accessibilityHidden(folder.candidateID != nil)
             Spacer(minLength: Theme.Space.s2)
-            Text(verbatim: size).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(folder.ticked ? Theme.Look.Board.value : Theme.Look.Board.caption)
                 .accessibilityHidden(folder.candidateID != nil)
             // The row's chevron column, so the size ends where every size does.
@@ -304,7 +304,7 @@ struct BoardProjectsSheetView: View {
                                 projects.openWorktree(open ? nil : worktree.id)
                             },
                             picture: {
-                                tile(BoardLayout.sheetPicture - Theme.Space.s2) {
+                                tile(BoardLayout.sheetPicture) {
                                     if let tool {
                                         ToolLogo(tool: tool, size: BoardLayout.glyph)
                                     } else {
