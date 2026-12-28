@@ -52,7 +52,7 @@ struct SearchModal: View {
             let actions = chosen.actions
             run(selection.actionsOpen ? actions[min(selection.actionIndex, actions.count - 1)] : actions[0], on: chosen)
         case .commandK:
-            selection.toggleActions(hasResult: chosen != nil)
+            selection.toggleActions(hasResult: chosen?.offersActions ?? false)
         case .escape:
             if selection.escape() { state.closeSearch() }
         }
