@@ -133,11 +133,12 @@ A notification when the disk or an agent limit runs low. CPU, memory and heat ar
 </tr>
 </table>
 
-Applications also updates the apps you installed with Homebrew, and the full process list opens from CPU or Memory.
+**Applications** also finds newer versions of your apps, with or without Homebrew ([how each one updates](docs/user/desktop.md#sheets)). The full process
+list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: the new board, Trash on the board, Intel Macs, From Disk to the right tool, Build output in Smart Clean and Scan Everything. You are here, 0.17.4. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Build output in Smart Clean, Scan Everything, A calmer first scan, Uninstall Homebrew apps, Updates for more apps and File previews. You are here, 0.17.5. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
@@ -147,12 +148,11 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 | Next, being built now | Later, decided |
 | --- | --- |
-| **Uninstall Homebrew apps** from the same list as every other app | **What filled the disk**: compare it with last week and see which folders grew |
-| **Updates for more apps**, not only the ones from Homebrew | **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles |
-| **A calmer first scan** that says which folders macOS will ask about, and why | **Leftovers of removed apps**: files left by apps no longer on your Mac |
 | **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
 | **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
-| **File previews** for photos, videos and PDFs in the lists | **When space runs low**: a scan below a level you set, off until you turn it on |
+| **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles | **When space runs low**: a scan below a level you set, off until you turn it on |
+| **What filled the disk**: compare it with last week and see which folders grew | |
+| **Leftovers of removed apps**: files left by apps no longer on your Mac | |
 
 </details>
 
