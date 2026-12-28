@@ -725,7 +725,9 @@ extension AppState {
             // press on the Trash tile is what the person wants now: the Review sheet's head still opens the result.
             // The Review sheet brought back by a click and in use again stays too.
             guard let self, clean.reportRun == mark,
-                  boardSheet == nil || boardSheet?.kind == .disk || overReview && boardSheet?.kind == .review && !usesSheet(), trash.press == .none,
+                  boardSheet == nil || boardSheet?.kind == .disk
+                    || overReview && boardSheet?.kind == .review && (boardSheetAside || !usesSheet()),
+                  trash.press == .none,
                   !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
             showCleanEnd(mark)
         }

@@ -467,6 +467,8 @@ import TinyEngine
             }
             try await EmptyTrashStepTests.until { state.boardFlight != nil && state.boardCleanRun == nil && state.boardResultFollows }
             try check(state.boardSheet?.kind == .review && state.boardSheetAside, "the running sheet stepped aside")
+            // The menu bar popover opened meanwhile is no use of the sheet that is out of sight.
+            state.usesSheet = { true }
             await state.boardFlightTask?.value
             try check(state.boardSheet == .result || state.boardSheetAside, "it does not come back before the result")
             try await EmptyTrashStepTests.until { state.boardSheet == .result }
