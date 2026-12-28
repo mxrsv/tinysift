@@ -50,8 +50,6 @@ to let an app delete it, even after an administrator's password.
 
 `app-offline-data`, `npx-packages`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
 other apps' containers, so macOS may ask whether your terminal may access data from other apps.
-`app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
-other apps' containers, so macOS may ask whether your terminal may access data from other apps.
 
 ## Choosing what to clean
 
