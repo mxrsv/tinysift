@@ -37,6 +37,7 @@ struct ConfirmationCopy: Equatable {
         let name: String
         let caption: String
         let size: String?
+        /// Empty when TinySift cannot close it: the row has no button.
         let button: String
         /// The button's name for VoiceOver and its tooltip.
         let spoken: String
@@ -61,12 +62,14 @@ struct ConfirmationCopy: Equatable {
         var stays: String?
     }
 
-    /// The words the dialog shows with its box ticked: red, since nothing brings those items back.
+    /// The words the dialog shows with its box ticked: red, since nothing brings those items back. The orange line speaks for the rest of the
+    /// clean, so it stays.
     var ticked: ConfirmationCopy {
         guard let tick else { return self }
         var copy = ConfirmationCopy(title: tick.title, message: tick.message, confirmLabel: tick.confirmLabel, isDestructive: true,
                                     cancelLabel: cancelLabel, detail: detail)
         copy.rows = tick.rows
+        copy.warning = warning
         copy.note = tick.stays
         copy.tick = tick
         copy.added = added

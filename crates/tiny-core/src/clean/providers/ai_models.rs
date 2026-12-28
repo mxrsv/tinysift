@@ -13,22 +13,13 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::error::Result;
 
-use super::{execute_per_item, root_as_item, CleanProvider};
+use super::{root_as_item, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children, read_entries};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 
 fn file_name(path: &Path) -> Option<&str> {
     path.file_name().and_then(|name| name.to_str())
-}
-
-/// The CLI's hard delete moves a model to the Trash too, as the desktop's
-/// Permanent mode does (`trash_in_every_mode`, AM5).
-fn trash_instead_of_delete(action: ExecAction) -> ExecAction {
-    match action {
-        ExecAction::HardDelete => ExecAction::Trash,
-        other => other,
-    }
 }
 
 fn visible_dir(path: &Path) -> bool {
@@ -81,9 +72,6 @@ impl CleanProvider for HuggingFace {
         Ok(home()
             .map(|h| hugging_face_items(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, trash_instead_of_delete(action), HUGGING_FACE_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match home() {
@@ -234,9 +222,6 @@ impl CleanProvider for LmStudio {
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         Ok(home().map(|h| lm_studio_items(ctx, &h)).unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, trash_instead_of_delete(action), LM_STUDIO_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         match home() {
@@ -419,22 +404,6 @@ mod tests {
                 assert!(!private.starts_with(&item.path), "{:?}", item.path);
             }
         }
-    }
-
-    #[test]
-    fn a_hard_delete_moves_a_model_to_the_trash() {
-        assert_eq!(
-            trash_instead_of_delete(ExecAction::HardDelete),
-            ExecAction::Trash
-        );
-        assert_eq!(
-            trash_instead_of_delete(ExecAction::Trash),
-            ExecAction::Trash
-        );
-        assert_eq!(
-            trash_instead_of_delete(ExecAction::EmptyTrash),
-            ExecAction::EmptyTrash
-        );
     }
 
     #[test]

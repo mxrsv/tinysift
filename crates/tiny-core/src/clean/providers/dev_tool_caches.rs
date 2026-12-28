@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use super::dev_caches::{prunable_cache, still_tool_path, tool_path};
 use super::tool_command::{run_tool_command, DesktopTool};
-use super::{execute_per_item, execute_tool_command, home, root_as_item, CleanProvider};
+use super::{execute_tool_command, home, root_as_item, CleanProvider};
 use crate::clean::fs_safe::is_dir_safe;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
@@ -158,9 +158,6 @@ impl CleanProvider for DevToolCaches {
         Ok(home()
             .map(|h| self.discover_in(ctx, &h))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;

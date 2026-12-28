@@ -1,4 +1,5 @@
-//! The desktop's cleanup: each planned path is revalidated right before it
+//! The one checked cleanup of paths, for the desktop and for `sift clean`
+//! (`execute.rs`): each planned path is revalidated right before it
 //! is moved to the Trash, deleted for good (as administrator for root-owned
 //! caches), handed to its category's own tool
 //! (`CleanProvider::run_desktop_tool`) or, for the Trash row, emptied, as its
@@ -31,7 +32,8 @@ use super::providers::{desktop_report_only, CleanProvider, DesktopTool};
 use super::put_back::TrashedItem;
 use super::scan_context::ScanContext;
 use super::trash_plan::{
-    can_skip_trash, inside_system, protected_reason, removal_for, DeleteMode, PlannedItem, Removal,
+    can_hard_delete, can_skip_trash, inside_system, protected_reason, removal_for, DeleteMode,
+    PlannedItem, Removal,
 };
 use super::undo::UndoItem;
 
@@ -53,8 +55,8 @@ pub struct ExecContext<'a> {
     /// deletion.
     pub open_files: &'a dyn OpenFiles,
     pub trash: &'a dyn Trash,
-    /// Permanent deletion, for items planned as `Removal::Delete` or
-    /// `Removal::DeleteAsAsked`.
+    /// Permanent deletion, for items planned as `Removal::Delete`,
+    /// `Removal::DeleteAsAsked` or `Removal::HardDelete`.
     pub delete: &'a dyn Delete,
     /// Deletion as administrator, for items planned as
     /// `Removal::DeleteAsAdministrator`: one call per run, one dialog.
@@ -202,7 +204,7 @@ fn execution_order(plan: &[PlannedItem]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..plan.len()).collect();
     order.sort_by_key(|&index| match plan[index].removal {
         Removal::DeleteAsAdministrator => 0,
-        Removal::Delete | Removal::DeleteAsAsked => 1,
+        Removal::Delete | Removal::DeleteAsAsked | Removal::HardDelete => 1,
         Removal::RunTool(DesktopTool::Remove { .. }) => 5,
         Removal::RunTool(_) => 2,
         Removal::EmptyTrash => 3,
@@ -432,7 +434,7 @@ fn act_on(
             Err(error) => Err(error),
         },
         Removal::EmptyTrash => ctx.trash.empty_trash().map(|()| ItemOutcome::TrashEmptied),
-        Removal::Delete | Removal::DeleteAsAsked => {
+        Removal::Delete | Removal::DeleteAsAsked | Removal::HardDelete => {
             // Pinned on the descriptor too: a root replaced after the last
             // check is refused whole.
             let identity = planned.fingerprint.as_ref().map(PathFingerprint::identity);
@@ -668,7 +670,7 @@ pub fn validate(
 fn not_in_use(planned: &PlannedItem, ctx: &ExecContext<'_>) -> Result<(), SkipReason> {
     if !matches!(
         planned.removal,
-        Removal::MoveToTrash | Removal::Delete | Removal::DeleteAsAsked
+        Removal::MoveToTrash | Removal::Delete | Removal::DeleteAsAsked | Removal::HardDelete
     ) {
         return Ok(());
     }
@@ -729,7 +731,8 @@ pub(crate) fn home_device(home: Option<&Path>) -> Result<u64, SkipReason> {
 /// one of them in Rebuilt automatically or Project build output
 /// (`removal_for`), so a plan never deletes what only goes to the Trash, and
 /// never a tool's store. A deletion the person asked for needs every one of
-/// them to pass `can_skip_trash`. Deletion as administrator needs every one of them
+/// them to pass `can_skip_trash`, and `sift clean`'s Hard delete needs
+/// `can_hard_delete` of them. Deletion as administrator needs every one of them
 /// to `needs_admin`, and such a category gets no other removal.
 fn gated_items<'a>(
     planned: &'a PlannedItem,
@@ -752,6 +755,11 @@ fn gated_items<'a>(
                 Removal::EmptyTrash if index == 0 => provider.desktop_empties_trash(),
                 Removal::RunTool(planned_tool) if index == 0 => tool == Some(planned_tool),
                 Removal::MoveToTrash if index == 0 && tool == Some(DesktopTool::Prune) => true,
+                Removal::HardDelete if !can_hard_delete(provider.as_ref(), item) => {
+                    return Err(SkipReason::ProviderGuard(
+                        "only the Trash may take it".into(),
+                    ))
+                }
                 _ => desktop_report_only(provider.as_ref()).is_none(),
             };
             if !allowed {

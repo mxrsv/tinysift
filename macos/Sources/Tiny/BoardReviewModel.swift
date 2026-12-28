@@ -14,14 +14,6 @@ import TinyEngine
 //                                       open inside it (`BoardReviewItems`, D80)
 //   BoardReviewClean                    the scope Clean confirms and the operations that ask for it (D28: Trash alone reads "the Trash")
 
-/// The group's sentence on a Review row, and `After cleaning` in an open group (spec 2026-12-24-kept-lists-and-group-reasons, Part B): on in
-/// a development or canary build (`DevFlag.groupReasons`), off for release.
-enum GroupReasonsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.groupReasons) }
-}
-
 /// Where the Review sheet opens (D29): the Smart Clean tile's arrow at the top, a link to one group at its own row.
 enum BoardReviewFocus: Equatable, Sendable {
     case top
@@ -46,7 +38,7 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
-        /// All it holds asks for a tick of its own (`Not in git` alone) and nothing is ticked: its box opens and closes the row.
+        /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens and closes the row.
         var opensToTick = false
         /// What the group is, the catalogue's sentence; nil while an app in use takes its line.
         var about: String?
@@ -89,6 +81,8 @@ struct BoardReview: Equatable {
     static let scanStopped = "Scan stopped"
     /// The line over the groups that ticks them all, or clears them all when every one is on (release 0.17 B12).
     static let selectAll = "Select all"
+    /// Beside it after a clean, over what is left.
+    static let stillHere = "what is still here"
     /// Its VoiceOver name, 0.16.4's tick-all's words.
     static let selectAllSpoken = "Select all groups"
 
@@ -129,6 +123,12 @@ struct BoardReview: Equatable {
     var canClean = false
     /// Why Clean is off now (`CleanCardsOperations.blocker`); nil when it can act or nothing is ticked.
     var cleanHeld: String?
+    /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D302); nil otherwise.
+    var nextStep: SmartCleanNextStep?
+    /// A listed group's size counts as left whatever is ticked: projects in use alone count only their ticks.
+    var countsLeft = false
+    /// What is left, for the head after a clean, where no Select all line says it.
+    var leftUnlisted: String? { allCheck == nil && countsLeft ? summary?.found : nil }
     /// Why the last scan, preview or Clean failed (`CleanState.error`), as Smart Clean's page shows it in its notices; nil when none, and
     /// for a scan the person stopped (`stopped`).
     var notice: String?
@@ -137,7 +137,7 @@ struct BoardReview: Equatable {
     /// Why a tick does nothing now (a scan or a clean runs, `CleanReviewPanelModel.lockReason`).
     var locked: String?
     /// Select all's box: on when all it takes is ticked, off when no group has anything ticked, mixed otherwise
-    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `Not in git`).
+    /// (`SmartCleanRefreshResults.allCheck`); nil when it takes nothing (a kept scan, no groups, only projects in use or `ownTicks`).
     /// Locked by `locked`, as the rows' ticks are.
     var allCheck: ListCheck?
     /// A scan runs: the header's Scan Again reads Stop.
@@ -158,13 +158,13 @@ struct BoardReview: Equatable {
     /// The scan ticks something of what it found, so its Clean can open the confirmation. It does not follow the ticks: clearing them by
     /// hand moves nothing in the list.
     var scanTicks = true
-    /// A group was skipped for something open that no line names (a build tool, or an app whose files a scan never ticks), so an empty
+    /// A group was skipped for something open that no line gives a size for (a build tool, or an app whose files a scan never ticks), so an empty
     /// list says only what could be scanned.
     var skipsUnsaid = false
     /// The open apps under a list the scan ticked nothing in: no confirmation can open to say what was skipped. Else empty.
     var listedApps: [SmartCleanHeldCaches.OpenApp] {
         guard body == .nothing || body == .groups && (!scanTicks || rows.allSatisfy(\.heldOnly)) else { return [] }
-        return openApps.filter { $0.line.isOffered || $0.line.working != nil }
+        return openApps
     }
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
     var adding: String?
@@ -256,12 +256,14 @@ struct BoardReview: Equatable {
             review.openApps = SmartCleanHeldCaches.apps(categories: clean.heldCategories, entries: clean.smartCards, appName: appName, line: heldLine)
             // A group an app holds whole is never said to hold nothing.
             let whole = SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName)
-            let said = Set(review.openApps.filter(\.line.isOffered).flatMap(\.line.held.processes))
+            // One with no size was not read, so its line alone does not make the list whole.
+            let said = Set(review.openApps.filter { $0.line.held.bytes != nil }.flatMap(\.line.held.processes))
             review.skipsUnsaid = whole.values.joined().contains { !said.contains($0.process) }
             review.scanTicks = review.openApps.isEmpty || ticksAhead(clean)
         }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding
+            review.nextStep = nil
             review.cleanHeld = adding
         }
         review.folder = folder
@@ -304,6 +306,7 @@ struct BoardReview: Equatable {
                 // `scanTracker` is not observed; the sheet's host reads `progress` so each of core's updates redraws it.
                 review.scan = scanning && clean.progress != nil ? clean.scanTracker.line : nil
                 review.scanList = scanning ? SmartCleanScanList.of(clean) : nil
+                if folder == nil, !scanning { review.nextStep = SmartCleanNextStep.afterAll(clean: clean, results: results) }
                 review.manual = scanning ? [] : SmartCleanManual.lines(clean: clean, xcode: xcode)
                 if !scanning { review.readGaps(results, clean: clean, appName: appName) }
                 return review
@@ -316,6 +319,7 @@ struct BoardReview: Equatable {
             review.cleanHeld = blocked
             review.locked = CleanReviewPanelModel.lockReason(clean)
             review.scanning = scanning
+            if folder == nil, !scanning, review.locked == nil { review.nextStep = SmartCleanNextStep.make(clean: clean, results: results) }
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
@@ -333,7 +337,7 @@ struct BoardReview: Equatable {
         if !rows.contains(where: { $0.id == id }) {
             rows.append(Row(id: id, name: CleanCatalog.cardNames[id] ?? card.title, symbol: SmartCleanGroupSymbol.of(id), pill: card.pill,
                             pillWarns: card.tone == .danger, figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil,
-                            about: GroupReasonsSwitch.isOn ? card.caption : nil, heldOnly: true))
+                            about: card.caption, heldOnly: true))
         }
         for index in rows.indices where rows[index].id == id { rows[index].sandboxed = sandboxed }
         emptySections = emptySections.compactMap { $0.without(id) }
@@ -350,7 +354,7 @@ struct BoardReview: Equatable {
             rows.append(Row(id: entry.card.id, name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title,
                             symbol: SmartCleanGroupSymbol.of(entry.card.id), pill: entry.card.pill, pillWarns: entry.card.tone == .danger,
                             figure: "", figureSpoken: "", of: nil, check: .off, inUse: nil,
-                            about: GroupReasonsSwitch.isOn ? entry.card.caption : nil, locked: lines, heldOnly: true))
+                            about: entry.card.caption, locked: lines, heldOnly: true))
         }
     }
 
@@ -403,7 +407,7 @@ struct BoardReview: Equatable {
         let ordered = order.compactMap { byID[$0] } + results.rows.filter { !order.contains($0.id) }
         let rows = ordered.map { row in
             let inUse: String? = if case .inUse(let text) = row.line { text } else { nil }
-            let about: String? = if GroupReasonsSwitch.isOn, case .caption(let text) = row.line { text } else { nil }
+            let about: String? = if case .caption(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
                        opensToTick: row.groupClick == .nothing && row.check == .off, about: about)
@@ -416,6 +420,7 @@ struct BoardReview: Equatable {
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.allCheck = results.offersSelectAll ? results.allCheck : nil
+        review.countsLeft = results.layout.cards.contains { !$0.isInUse && $0.foundBytes > 0 }
         let parts = split.total > 0 || split.toPrune > 0
         review.footer = results.band.canClean ? (parts ? CleanCopy.splitLine(split) : nil) : nil
         let figure = CleanFigure(bytes: found, mark: foundMark)
@@ -447,15 +452,16 @@ struct BoardReview: Equatable {
         let catalogue = CleanCatalog.smartCards(projectsOn: ProjectsPageSwitch.isOn)
         let entries = Dictionary(catalogue.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
         let groups = BoardClean.ordered(cards.filter { entries[$0.id] != nil }.map { (id: $0.id, bytes: $0.found, mark: $0.foundMark ?? .exact) })
+        let noBuild = Dictionary(cards.compactMap { card in card.noBuild.map { (card.id, $0) } }, uniquingKeysWith: { first, _ in first })
         let rows = groups.compactMap { group -> Row? in
             guard let entry = entries[group.id] else { return nil }
             let figure = CleanFigure.amount(group.bytes, mark: group.mark)
             let spoken = [group.mark.spokenLead, CleanCopy.bytes(group.bytes)].filter { !$0.isEmpty }.joined(separator: " ")
             // The scan kept a group in use for what was ticked of it, so that part is counted.
-            let isInUse = SmartCleanBuildOutputSwitch.isOn && group.id == CleanCatalog.recentProjectsID
+            let isInUse = group.id == CleanCatalog.recentProjectsID
             return Row(id: group.id, name: CleanCatalog.cardNames[group.id] ?? entry.title, symbol: SmartCleanGroupSymbol.of(group.id),
-                       pill: isInUse ? SmartCleanBuildOutputCopy.inUse : entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
-                       inUse: nil, about: GroupReasonsSwitch.isOn ? entry.caption : nil)
+                       pill: isInUse ? SmartCleanBuildOutputCopy.inUse : noBuild[group.id]?.pill ?? entry.pill, pillWarns: entry.tone == .danger, figure: figure, figureSpoken: spoken, of: nil, check: nil,
+                       inUse: nil, about: entry.caption)
         }
         let found = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let foundText = "\(CleanFigure.amount(found, mark: BoardClean.mark(groups))) found"

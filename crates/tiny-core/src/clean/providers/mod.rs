@@ -4,9 +4,8 @@ use crate::runner::{CommandOutcome, CommandRunner, RealRunner, TOOL_TIMEOUT};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::fs_safe::{dir_size_checked, list_children, remove_recursive_safe};
+use super::fs_safe::{dir_size_checked, list_children};
 use super::scan_context::ScanContext;
-use super::trash_plan::inside_system;
 use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 
 pub(crate) use project_roots::dev_search_roots;
@@ -322,7 +321,18 @@ pub trait CleanProvider {
     /// cancellation and record what could not be read.
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>>;
 
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport>;
+    /// Runs the category's own tool on `items` for `sift clean`. A category
+    /// of paths (`desktop_trash_paths`, `desktop_empties_trash`) keeps this
+    /// refusal: only `checked_execute` removes a path.
+    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+        refuse_every_item(items, action, self.id(), NO_TOOL)
+    }
+
+    /// Why `sift clean`'s Hard delete never takes `item`, when only the Trash
+    /// may. `None` lets the person's choice stand.
+    fn hard_delete_refusal(&self, _item: &CleanItem) -> Option<&'static str> {
+        None
+    }
 
     /// Deny by default. True only when cleanup is exactly "move each listed
     /// path to Trash": the desktop then moves those paths itself and never
@@ -387,8 +397,8 @@ pub trait CleanProvider {
     }
 
     /// Right before `item` is acted on: `Err` when what it was offered for
-    /// no longer holds. Build output offered as Safe, and a virtualenv,
-    /// were offered because their project was idle at the scan, which can be
+    /// no longer holds. Build output `offered_as_idle`, and a virtualenv,
+    /// were listed because their project was idle at the scan, which can be
     /// days old; they are judged again now. `run` is one context for the
     /// whole run, so a project is asked once however many items it holds.
     fn recheck_idle(
@@ -417,6 +427,9 @@ pub trait CleanProvider {
         false
     }
 }
+
+/// Why `CleanProvider::execute` refuses a category that has no tool of its own.
+const NO_TOOL: &str = "removed only through the checked executor";
 
 /// Why the CLI refuses a category that `needs_admin`.
 pub(crate) const NEEDS_ADMIN: &str = "needs administrator rights; the sift CLI never runs sudo";
@@ -929,41 +942,6 @@ pub(crate) fn run_tool(
         .map_err(|e| engine_error!("{e}"))
 }
 
-/// Default per-item executor used by every provider except Trash. Rejects
-/// `ExecAction::EmptyTrash`, and refuses any path inside `/System`.
-pub(crate) fn execute_per_item(
-    items: &[CleanItem],
-    action: ExecAction,
-    provider_id: &'static str,
-) -> Result<ExecReport> {
-    if matches!(action, ExecAction::EmptyTrash) {
-        return Err(engine_error!(
-            "{} provider does not accept EmptyTrash",
-            provider_id
-        ));
-    }
-    let mut report = ExecReport::default();
-    for item in items {
-        if inside_system(&item.path) {
-            report
-                .failed
-                .push((item.path.clone(), "inside /System".to_string()));
-            continue;
-        }
-        let result = match action {
-            ExecAction::Trash => move_to_trash(&item.path),
-            ExecAction::HardDelete => remove_recursive_safe(&item.path)
-                .map_err(|e| engine_error!("remove {}: {}", item.path.display(), e)),
-            ExecAction::EmptyTrash => unreachable!(),
-        };
-        match result {
-            Ok(()) => report.removed_paths.push(item.path.clone()),
-            Err(e) => report.failed.push((item.path.clone(), e.to_string())),
-        }
-    }
-    Ok(report)
-}
-
 /// Runs a tool's own cleanup (`bin args...`) once for all `items`: the tool
 /// decides what it removes, so every item shares the outcome. Unbounded, like
 /// Docker's prune, because pruning a large cache can take minutes. Rejects
@@ -1000,14 +978,6 @@ pub(crate) fn execute_tool_command(
         }
     }
     Ok(report)
-}
-
-/// Move a path to the user's Trash via Finder, never through a symlink.
-pub(crate) fn move_to_trash(path: &Path) -> Result<()> {
-    use super::finder_trash::{FinderTrash, Trash};
-    FinderTrash
-        .move_to_trash(path)
-        .map_err(|e| engine_error!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

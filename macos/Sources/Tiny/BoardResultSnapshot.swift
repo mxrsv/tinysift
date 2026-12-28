@@ -15,7 +15,7 @@ import TinyEngine
 /// because a new one is in its place, one whose app is open and one no longer in the Trash.
 /// `board-put-back-many`: the same list with 60 more items, scrolling.
 /// `board-result-worst`: every group ticked, every cause, at the window's minimum width.
-/// `board-review-after-clean`: the Review sheet after that run, with `Last clean` and Show Result (D84).
+/// `board-review-after-clean`: the Review sheet after that run, led by what it freed, with Show Result and its one next step (D84, D302).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
 /// scrolling under a fixed header (D156; render "— Stayed Open").
 /// `board-result-unread` (release 0.17 T3): `board-result-clean` after a scan without Full Disk Access, at the window's minimum width.
@@ -87,7 +87,7 @@ extension Main {
         let sheet: AnyView = if scene == .boardReviewAfterClean {
             AnyView(BoardSheetFrame(close: {}) {
                 BoardReviewSheetView(review: BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent),
-                                     lastClean: result.lastClean)
+                                     cleaned: BoardReviewCleaned(result))
             })
         } else if lists.contains(scene) {
             AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
@@ -110,7 +110,7 @@ extension Main {
                 .overlay { sheet }
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
             size: size, to: url, pageScrolls: scene == .boardReviewAfterClean)
-        print("Rendered \(scene.rawValue) (\(result.lastClean); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
+        print("Rendered \(scene.rawValue) (\(result.spokenFigures); \(result.stayed.count) stayed; left \(result.left?.line ?? "nothing")) to \(url.path)")
     }
 
     /// The run's moves with the largest one put back.

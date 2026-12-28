@@ -28,12 +28,12 @@ use super::app_orphans::spotlight_bundle_ids;
 use super::electron_app_caches::{listed_elsewhere, real_below};
 use super::never_cache::holds_user_data;
 use super::user_caches::{is_apple_cache, is_bundle_id};
-use super::{execute_per_item, home, CleanProvider};
+use super::{home, CleanProvider};
 use crate::browsers::privacy::LiveBundles;
 use crate::clean::fs_safe::{is_dir_safe, list_children, size_all_newest_checked};
 use crate::clean::open_files::{OpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::error::Result;
 use crate::options::CleanOptions;
 use crate::runner::CommandRunner;
@@ -557,9 +557,6 @@ impl CleanProvider for SandboxCaches {
             .map(|h| self.0.discover_in(ctx, &h, SANDBOX_ID, SANDBOX_LABEL))
             .unwrap_or_default())
     }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, SANDBOX_ID)
-    }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         self.0.check_in(&home().ok_or("HOME is not set")?, path)
     }
@@ -600,9 +597,6 @@ impl CleanProvider for GroupCaches {
         Ok(home()
             .map(|h| self.0.discover_in(ctx, &h, GROUP_ID, GROUP_LABEL))
             .unwrap_or_default())
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, GROUP_ID)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         self.0.check_in(&home().ok_or("HOME is not set")?, path)

@@ -390,10 +390,9 @@ pub(crate) fn finish_freed(root: &Path, ctx: &ScanContext<'_>, freed: FreedBytes
 
 /// Calls `file` for `root` itself or for every regular file under it on
 /// `root`'s device. A folder on another device (a volume mounted inside
-/// `root`) is not entered, as the app's and uninstall's deletion
-/// (`remove_recursive_one_device`) never enters one, so no size counts bytes
-/// they leave. The CLI's `--hard` (`remove_recursive_safe`) does not stop
-/// there yet.
+/// `root`) is not entered, as no deletion (`remove_recursive_one_device`,
+/// `remove_recursive_one_device_each`) enters one, so no size counts bytes
+/// they leave.
 pub(crate) fn walk_files(
     root: &Path,
     ctx: &ScanContext<'_>,
@@ -455,8 +454,8 @@ pub fn remove_recursive_one_device(root: &Path) -> std::io::Result<()> {
 
 /// `remove_recursive_one_device`, best effort: an entry that fails stays
 /// (every guard still applies to it) and the rest of `root` is removed.
-/// Clean's permanent deletion only; uninstall and the CLI stop at the first
-/// failure.
+/// Clean's permanent deletion only, in the app and `sift clean`; uninstall
+/// stops at the first failure.
 /// `identity`, when given, must still be the file at `root`, checked on the
 /// descriptor the removal starts from, so a root replaced after the last
 /// check is refused whole.

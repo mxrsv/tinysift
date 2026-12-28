@@ -51,7 +51,7 @@ struct BoardPutBackSheetView: View {
                     rows.lookTableScroll(rows: sheet.rows.count)
                 }
             } else {
-                inset(LazyVStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { rowViews }).lookTableScroll(rows: sheet.rows.count)
+                inset(LazyVStack(alignment: .leading, spacing: 0) { rowViews }).lookTableScroll(rows: sheet.rows.count)
             }
             if sheet.deleted != nil || !sheet.all.isEmpty { foot }
         }
@@ -60,9 +60,9 @@ struct BoardPutBackSheetView: View {
 
     private static let fits = 20
 
-    private var rows: some View { inset(VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) { rowViews }) }
+    private var rows: some View { inset(VStack(alignment: .leading, spacing: 0) { rowViews }) }
 
-    private var rowViews: some View { ForEach(sheet.rows) { row in rowView(row) } }
+    private var rowViews: some View { BoardRows(sheet.rows) { row in rowView(row) } }
 
     private func inset(_ list: some View) -> some View {
         list.padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, BoardLayout.sheetInset)
@@ -95,7 +95,7 @@ struct BoardPutBackSheetView: View {
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.vertical, Theme.Space.s2)
         .frame(minHeight: BoardLayout.sheetRow)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .boardRowFace()
         .accessibilityElement(children: .contain)
     }
 

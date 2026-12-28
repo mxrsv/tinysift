@@ -1,9 +1,91 @@
 use super::*;
+use crate::clean::open_files::NoOpenFiles;
 use crate::clean::process::test_support::{FailingProbe, MockChecker};
+use crate::clean::protection::RuleScope;
 use crate::clean::types::RiskLevel;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+mod paths;
+
+/// A protection store in a temporary folder of its own.
+pub(super) struct TestStore {
+    _dir: tempfile::TempDir,
+    pub store: ProtectionStore,
+}
+
+impl TestStore {
+    pub fn empty() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        Self {
+            store: ProtectionStore::at(root.join("clean-protection")),
+            _dir: dir,
+        }
+    }
+
+    /// Saves a rule, as the app does.
+    pub fn keep(&self, path: &Path, scope: RuleScope) {
+        let mut lease = self.store.lease().unwrap();
+        let revision = lease.snapshot().revision;
+        lease.add(revision, path, scope).unwrap();
+    }
+}
+
+/// Fails the test when a run reaches the Trash or a deletion.
+pub(super) struct NoPaths;
+
+impl Trash for NoPaths {
+    fn move_to_trash(
+        &self,
+        path: &Path,
+    ) -> std::result::Result<(), crate::clean::finder_trash::TrashError> {
+        panic!("{} was moved", path.display());
+    }
+}
+
+impl Delete for NoPaths {
+    fn delete(&self, path: &Path) -> std::io::Result<()> {
+        panic!("{} was deleted", path.display());
+    }
+}
+
+/// Routes that reach no path, for categories a tool cleans.
+pub(super) fn tool_routes<'a>(
+    providers: &'a [Box<dyn CleanProvider>],
+    probe: &'a dyn AppProbe,
+) -> Routes<'a> {
+    Routes {
+        providers,
+        home: Path::new("/"),
+        probe,
+        open_files: &NoOpenFiles,
+        trash: &NoPaths,
+        delete: &NoPaths,
+    }
+}
+
+fn execute_with_providers(
+    groups: &[&CategoryGroup],
+    action: CleanAction,
+    excluded_paths: &HashSet<PathBuf>,
+    store: &TestStore,
+    providers: &[Box<dyn CleanProvider>],
+    probe: &dyn AppProbe,
+) -> Result<ExecReport> {
+    let routes = tool_routes(providers, probe);
+    execute_observed_in(
+        &store.store,
+        groups,
+        action,
+        excluded_paths,
+        &routes,
+        &mut |_| ControlFlow::Continue(()),
+    )
+    .map(|run| run.report)
+}
+
+/// A category a tool cleans: its items reach `execute` as one batch.
 struct CountingProvider {
     id: &'static str,
     calls: Arc<AtomicUsize>,
@@ -27,16 +109,6 @@ impl CleanProvider for CountingProvider {
         _ctx: &crate::clean::scan_context::ScanContext<'_>,
     ) -> Result<Vec<CleanItem>> {
         Ok(Vec::new())
-    }
-    fn desktop_trash_paths(&self) -> bool {
-        self.id == "vscode"
-    }
-    fn item_apps(&self, _: &std::path::Path) -> Vec<String> {
-        if self.id == "vscode" {
-            vec!["Code".into()]
-        } else {
-            vec![]
-        }
     }
     fn check_item(&self, path: &std::path::Path) -> std::result::Result<(), String> {
         if path.ends_with("denied") {
@@ -81,6 +153,7 @@ fn group_with(items: Vec<CleanItem>, id: &str) -> CategoryGroup {
         label: id.into(),
         risk: RiskLevel::Safe,
         total_size: 0,
+        seen: SeenAtScan::default(),
         items,
     }
 }
@@ -106,7 +179,7 @@ fn drill_down_filter_removes_empty_categories() {
         &groups,
         CleanAction::Trash,
         &excluded,
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -143,7 +216,7 @@ fn execute_filters_only_excluded_items() {
         &groups,
         CleanAction::Trash,
         &excluded,
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -158,25 +231,13 @@ fn execute_filters_only_excluded_items() {
 
 #[test]
 fn always_keep_rules_hold_items_before_any_provider_runs() {
-    use crate::clean::protection::{ProtectionRule, RuleScope, RulesDocument};
     let dir = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(dir.path()).unwrap();
     let (kept, free) = (root.join("kept"), root.join("free"));
     std::fs::write(&kept, b"k").unwrap();
     std::fs::write(&free, b"f").unwrap();
-    let policy = PolicySnapshot::from_document(
-        RulesDocument {
-            version: 1,
-            revision: 1,
-            next_id: 2,
-            rules: vec![ProtectionRule {
-                id: "r1".into(),
-                path: kept.clone(),
-                scope: RuleScope::File,
-            }],
-        },
-        Vec::new(),
-    );
+    let store = TestStore::empty();
+    store.keep(&kept, RuleScope::File);
     let calls = Arc::new(AtomicUsize::new(0));
     let last_len = Arc::new(AtomicUsize::new(0));
     let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(CountingProvider {
@@ -195,7 +256,7 @@ fn always_keep_rules_hold_items_before_any_provider_runs() {
         &[&group],
         CleanAction::HardDelete,
         &HashSet::new(),
-        &policy,
+        &store,
         &providers,
         &MockChecker::none(),
     )
@@ -231,7 +292,7 @@ fn excluded_descendant_blocks_ancestor_for_both_actions() {
             &[&parent, &child],
             action,
             &excluded,
-            &PolicySnapshot::absent(Vec::new()),
+            &TestStore::empty(),
             &providers,
             &MockChecker::none(),
         )
@@ -275,7 +336,7 @@ fn exclusions_keep_nested_items_but_not_similar_sibling_names() {
         &[&group],
         CleanAction::Trash,
         &excluded,
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -290,114 +351,62 @@ fn exclusions_keep_nested_items_but_not_similar_sibling_names() {
 }
 
 #[test]
-fn hard_delete_maps_to_empty_trash_for_trash_provider() {
-    assert_eq!(
-        map_action(CleanAction::HardDelete, "trash").unwrap(),
-        ExecAction::EmptyTrash
-    );
-}
-
-#[test]
-fn execution_refuses_running_apps_failed_probes_and_provider_guards() {
-    let running = MockChecker::with_running(["Code"]);
-    let absent = MockChecker::none();
-    for (probe, path) in [
-        (&running as &dyn AppProbe, "/cache"),
-        (&FailingProbe, "/cache"),
-        (&absent, "/denied"),
-    ] {
+fn a_running_app_or_a_failed_probe_keeps_a_tool_from_running() {
+    struct Gated(CountingProvider);
+    impl CleanProvider for Gated {
+        fn id(&self) -> &'static str {
+            self.0.id()
+        }
+        fn label(&self) -> &'static str {
+            "test"
+        }
+        fn risk(&self) -> RiskLevel {
+            RiskLevel::Safe
+        }
+        fn inclusion_reason(&self) -> String {
+            "fixture".into()
+        }
+        fn requires_app_quit(&self) -> Option<&'static str> {
+            Some("uv")
+        }
+        fn discover(
+            &self,
+            _: &crate::clean::scan_context::ScanContext<'_>,
+        ) -> Result<Vec<CleanItem>> {
+            Ok(Vec::new())
+        }
+        fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
+            self.0.execute(items, action)
+        }
+    }
+    let running = MockChecker::with_running(["uv"]);
+    for probe in [&running as &dyn AppProbe, &FailingProbe] {
         let calls = Arc::new(AtomicUsize::new(0));
-        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(CountingProvider {
-            id: "vscode",
+        let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(Gated(CountingProvider {
+            id: "uv",
             calls: calls.clone(),
             last_len: Arc::new(AtomicUsize::new(0)),
-        })];
-        let group = group_with(vec![item(path, "vscode")], "vscode");
+        }))];
+        let group = group_with(vec![item("/cache", "uv")], "uv");
         let report = execute_with_providers(
             &[&group],
             CleanAction::Trash,
             &HashSet::new(),
-            &PolicySnapshot::absent(Vec::new()),
+            &TestStore::empty(),
             &providers,
             probe,
         )
         .unwrap();
-        assert_eq!(
-            calls.load(Ordering::SeqCst),
-            0,
-            "unsafe item must not reach the provider"
-        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
         assert_eq!(report.failed.len(), 1);
     }
 }
 
 #[test]
-fn app_is_rechecked_between_individual_path_mutations() {
-    struct OpensAfterFirst(Arc<AtomicUsize>);
-    impl AppProbe for OpensAfterFirst {
-        fn probe(&self, _: &str) -> std::result::Result<bool, String> {
-            Ok(self.0.load(Ordering::SeqCst) > 0)
-        }
-    }
-    let calls = Arc::new(AtomicUsize::new(0));
-    let last_len = Arc::new(AtomicUsize::new(0));
-    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(CountingProvider {
-        id: "vscode",
-        calls: calls.clone(),
-        last_len: last_len.clone(),
-    })];
-    let group = group_with(
-        vec![item("/first", "vscode"), item("/second", "vscode")],
-        "vscode",
-    );
-    let report = execute_with_providers(
-        &[&group],
-        CleanAction::HardDelete,
-        &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
-        &providers,
-        &OpensAfterFirst(calls.clone()),
-    )
-    .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(last_len.load(Ordering::SeqCst), 1);
-    assert_eq!(report.failed[0].0, PathBuf::from("/second"));
-}
-
-#[test]
-fn per_path_execution_preserves_success_guard_refusal_and_provider_failure() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(CountingProvider {
-        id: "vscode",
-        calls: calls.clone(),
-        last_len: Arc::new(AtomicUsize::new(0)),
-    })];
-    let group = group_with(
-        ["/first", "/denied", "/failure"]
-            .map(|p| item(p, "vscode"))
-            .to_vec(),
-        "vscode",
-    );
-    let report = execute_with_providers(
-        &[&group],
-        CleanAction::Trash,
-        &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
-        &providers,
-        &MockChecker::none(),
-    )
-    .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-    assert_eq!(report.removed_paths, vec![PathBuf::from("/first")]);
+fn hard_delete_maps_to_empty_trash_for_trash_provider() {
     assert_eq!(
-        report.failed,
-        vec![
-            (
-                PathBuf::from("/denied"),
-                "kept: provider refused fixture".into()
-            ),
-            (PathBuf::from("/failure"), "fixture mutation failed".into()),
-        ]
+        map_action(CleanAction::HardDelete, "trash").unwrap(),
+        ExecAction::EmptyTrash
     );
 }
 
@@ -455,7 +464,7 @@ fn the_cli_refuses_categories_that_need_admin_before_the_provider_runs() {
             &[&group],
             action,
             &HashSet::new(),
-            &PolicySnapshot::absent(Vec::new()),
+            &TestStore::empty(),
             &providers,
             &FailingProbe,
         )
@@ -497,7 +506,7 @@ fn no_cli_execute_path_accepts_a_path_inside_system() {
         &refs,
         CleanAction::HardDelete,
         &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -557,7 +566,7 @@ fn symlinked_ancestor_never_reaches_the_provider_in_either_mode() {
             &[&group],
             action,
             &HashSet::new(),
-            &PolicySnapshot::absent(Vec::new()),
+            &TestStore::empty(),
             &providers,
             &MockChecker::none(),
         )
@@ -580,7 +589,7 @@ fn relative_files_cannot_impersonate_a_tool_identifier() {
         &[&group],
         CleanAction::Trash,
         &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -606,7 +615,7 @@ fn provider_owned_tool_ids_pass_policy_without_becoming_filesystem_paths() {
         &[&group],
         CleanAction::Trash,
         &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
+        &TestStore::empty(),
         &providers,
         &MockChecker::none(),
     )
@@ -616,36 +625,4 @@ fn provider_owned_tool_ids_pass_policy_without_becoming_filesystem_paths() {
         *runner.run_calls.lock().unwrap(),
         ["docker image prune -af"]
     );
-}
-
-#[test]
-fn changed_policy_keeps_completed_outcomes_and_stops_later_mutations() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let providers: Vec<Box<dyn CleanProvider>> = vec![Box::new(CountingProvider {
-        id: "vscode",
-        calls: calls.clone(),
-        last_len: Arc::new(AtomicUsize::new(0)),
-    })];
-    let group = group_with(vec![item("/a", "vscode"), item("/b", "vscode")], "vscode");
-    let readings = AtomicUsize::new(0);
-    let report = execute_with_policy(
-        &[&group],
-        CleanAction::Trash,
-        &HashSet::new(),
-        &PolicySnapshot::absent(Vec::new()),
-        &providers,
-        &MockChecker::none(),
-        &|| {
-            if readings.fetch_add(1, Ordering::SeqCst) >= 3 {
-                Err(engine_error!("policy changed"))
-            } else {
-                Ok(())
-            }
-        },
-    )
-    .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    assert_eq!(report.removed_paths, [PathBuf::from("/a")]);
-    assert_eq!(report.failed.len(), 1);
-    assert_eq!(report.failed[0].0, PathBuf::from("/b"));
 }

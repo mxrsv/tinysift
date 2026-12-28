@@ -82,13 +82,13 @@ fn refused_apps_are_greyed_with_the_reason_and_cannot_be_ticked() {
     assert!(buffer[(5, y)].modifier.contains(Modifier::DIM));
 
     screen.press(KeyCode::Down).press(KeyCode::Down).settle();
-    assert!(line_with(&mut screen, "– Keynote").contains("❯ – Keynote"));
+    assert!(line_with(&mut screen, "– Safari").contains("❯ – Safari"));
     assert!(screen.text().contains(APPLE_REFUSAL));
     screen.press(KeyCode::Char(' ')).settle();
     screen.press(KeyCode::Enter).settle();
     let text = screen.text();
     assert!(text.contains(" 0 apps picked") && !text.contains('◉') && !text.contains('╭'));
-    assert!(!engine.calls().contains(&Call::Plan("Keynote".into())));
+    assert!(!engine.calls().contains(&Call::Plan("Safari".into())));
 }
 
 #[test]

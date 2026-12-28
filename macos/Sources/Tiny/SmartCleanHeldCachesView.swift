@@ -9,7 +9,7 @@ struct SmartCleanHeldLineView: View {
     let act: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Group {
                 if line.working != nil {
                     ProgressView().controlSize(.mini)
@@ -43,19 +43,19 @@ struct SmartCleanLockedLineView: View {
     let line: SmartCleanLockedCaches.Line
 
     var body: some View {
-        HStack(spacing: Theme.Space.s3) {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: "circle.slash").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.glyph).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.Space.s1 / 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 // A store's folder and a drive's name may be any length.
-                Text(verbatim: line.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+                Text(verbatim: line.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(line.name)
                 Text(verbatim: line.reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                    .help(line.reason)
             }
-            .help(line.reason)
             Spacer(minLength: Theme.Space.s3)
             Text(CleanCopy.bytes(line.bytes)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
         }
-        .padding(.leading, BoardLayout.sheetRowInset + LookTickBox.side + Theme.Space.s3).padding(.trailing, BoardReviewItemsList.trail)
+        .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardReviewItemsList.trail)
         .frame(minHeight: BoardLayout.sheetItemRow)
         .accessibilityElement(children: .combine)
     }

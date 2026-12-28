@@ -1,15 +1,13 @@
-use crate::engine_error;
 use crate::error::Result;
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::CleanProvider;
 use crate::clean::freed_size::FreedBytes;
 use crate::clean::fs_safe::{finish_freed, walk_files};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 
 const ID: &str = "trash";
 const LABEL: &str = "User Trash";
@@ -51,21 +49,6 @@ impl CleanProvider for TrashProvider {
         // empties every volume's Trash and whatever arrived since the listing.
         ctx.add_root(&root);
         Ok(vec![trash_item(root, ctx)])
-    }
-
-    /// Trash provider rejects every action except `EmptyTrash`. The
-    /// orchestrator (`execute.rs`) is responsible for producing this
-    /// mapping; tests here pin the rejection behaviour.
-    fn execute(&self, _items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        match action {
-            ExecAction::EmptyTrash => empty_trash(),
-            ExecAction::Trash => Err(engine_error!(
-                "trash provider rejects ExecAction::Trash — empty Trash via Hard delete only"
-            )),
-            ExecAction::HardDelete => Err(engine_error!(
-                "trash provider rejects ExecAction::HardDelete — execute.rs must map UI HardDelete → ExecAction::EmptyTrash for trash"
-            )),
-        }
     }
 }
 
@@ -337,42 +320,9 @@ fn added_at(_: &Path) -> Option<i64> {
     None
 }
 
-fn empty_trash() -> Result<ExecReport> {
-    let script = "tell application \"Finder\" to empty trash";
-    let output = Command::new("osascript")
-        .arg("-e")
-        .arg(script)
-        .output()
-        .map_err(|e| engine_error!("failed to spawn osascript: {}", e))?;
-    let mut report = ExecReport::default();
-    if output.status.success() {
-        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            report.removed_paths.push(home.join(".Trash"));
-        }
-        Ok(report)
-    } else {
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(engine_error!("Finder empty trash failed: {}", err))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn rejects_trash_action() {
-        let p = TrashProvider;
-        let err = p.execute(&[], ExecAction::Trash).unwrap_err();
-        assert!(err.to_string().contains("rejects ExecAction::Trash"));
-    }
-
-    #[test]
-    fn rejects_hard_delete() {
-        let p = TrashProvider;
-        let err = p.execute(&[], ExecAction::HardDelete).unwrap_err();
-        assert!(err.to_string().contains("rejects ExecAction::HardDelete"));
-    }
 
     fn write(path: &Path, bytes: usize) {
         std::fs::write(path, vec![0xA5; bytes]).unwrap();

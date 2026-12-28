@@ -80,7 +80,12 @@ final class BrowsersState {
 
     private(set) var phase: Phase = .idle
     private(set) var report: FfiBrowsersReport?
+    /// When the last scan ended whole. One whose Clean half was stopped or failed leaves the earlier date, if any: its sizes are of then (D291).
     private(set) var scannedAt: Date?
+    /// Why the Clean half of the last scan failed, while the profile half gave its report; nil once another scan starts.
+    private(set) var cacheScanFailure: String?
+    /// Why the last scan failed, either half.
+    var scanFailure: String? { if case .failed(let message) = phase { message } else { cacheScanFailure } }
     /// The browser the scan reads now ("" before the first); nil while no Browsers scan runs.
     private(set) var scanning: String?
     /// The browsers core's discovery lists, in scan order (`browsers_discover`): what the hub draws on its ring before a scan and
@@ -169,6 +174,15 @@ final class BrowsersState {
     /// A scan pressed on this page runs: core's Browsers scan or the Clean scan of its categories (status-display SR1).
     var ownScanRunning: Bool { ownScan != nil }
 
+    /// This page's own scan runs over the last report, which the sheet keeps to look at only (D291).
+    var keepsList: Bool { report != nil && (ownScanRunning || phase == .scanning) }
+
+    /// The last scan failed and the list from the one before it stays (D291).
+    var showsEarlierList: Bool {
+        guard report != nil, !ownScanRunning, case .failed = phase else { return false }
+        return true
+    }
+
     /// The Clean button is working: a browser's quit before it and the scan after, the preview, the confirmation or a run (FE-L2:
     /// pending at the control that started it).
     var isWorking: Bool { cleaning || quitThenClean != nil || clean.previewLoading || clean.pendingConfirmation != nil }
@@ -180,7 +194,7 @@ final class BrowsersState {
     var settledProfiles: [BrowserProfileModel] { settledPage.profiles }
 
     /// `page` as the last finished scans left it: a category another page is scanning reads its last result, not `.scanning`.
-    private var settledPage: BrowsersPageModel {
+    var settledPage: BrowsersPageModel {
         BrowsersPageModel.build(report: report, browsersScanning: false, categories: clean.categories, state: settledState,
                                 basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
     }
@@ -208,27 +222,34 @@ final class BrowsersState {
         ownScan = id
         self.token = token
         phase = .scanning
+        cacheScanFailure = nil
         scanning = ""
         reading = nil
         // Undo of a privacy write lasts until the next scan (B25); the new counts are core's.
-        session = BrowsersPageModel.Session()
+        // A kept list keeps what the last Clean took from it until the new report shows.
+        if !keepsList { session = BrowsersPageModel.Session() }
         notice = nil
         unfinishedUndo = false
         let probe = safariData
         let safariAccess = Task.detached { probe() }
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
-        let browsers = Task {
+        let browsers = Task { () -> Bool in
+            var reported = false
             do {
                 let found = try await engine.browsersScan(token: token, progress: relay)
-                guard operation == id else { return }
+                guard operation == id else { return false }
                 // Before the report shows, so Safari never reads as readable for a moment.
-                if case .blocked = await safariAccess.value { session.noAccess.insert(.safari) }
+                var next = BrowsersPageModel.Session()
+                if case .blocked = await safariAccess.value { next.noAccess.insert(.safari) }
+                guard operation == id else { return false }
+                session = next
                 report = found
-                scannedAt = now()
+                if scannedAt == nil { scannedAt = now() }
                 phase = .ready
+                reported = true
                 if page.profile(detail) == nil { detail = nil }
             } catch {
-                guard operation == id else { return }
+                guard operation == id else { return false }
                 if case .Cancelled? = error as? FfiError {
                     phase = report == nil ? .idle : .ready
                 } else {
@@ -241,10 +262,18 @@ final class BrowsersState {
                 scanning = nil
                 reading = nil
             }
+            return reported
         }
         let task = Task {
             await cleanScan?.value
-            await browsers.value
+            // Read at once: the next operation on this Clean clears them.
+            let cachesRead = cleanScan != nil && !clean.scanCancelled && !clean.scanFailed
+            let cacheFailure = cleanScan == nil ? nil : clean.scanFailure
+            let reported = await browsers.value
+            if ownScan == id, phase == .ready {
+                if cachesRead, reported { scannedAt = now() }
+                cacheScanFailure = cacheFailure
+            }
             // Both halves have ended: a profile the scan no longer names takes its panel with it.
             if page.profile(detail) == nil { detail = nil }
             if ownScan == id { ownScan = nil }

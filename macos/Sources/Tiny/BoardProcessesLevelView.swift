@@ -69,7 +69,7 @@ struct BoardProcessesLevelView: View {
                 BoardSheetButton(symbol: "xmark", label: "Close", action: actions.close).keyboardShortcut(.cancelAction).help("Close")
             }
             HStack(spacing: Theme.Space.s3) {
-                StatsRowIconView(icon: level.model.mark, size: BoardLayout.sheetPicture)
+                StatsRowIconView(icon: level.model.mark, size: BoardLayout.sheetButton)
                 VStack(alignment: .leading, spacing: Theme.Space.s1) {
                     HStack(spacing: Theme.Space.s2) {
                         Text(verbatim: level.title).font(.scaled(.title, .title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
@@ -99,9 +99,9 @@ struct BoardProcessesLevelView: View {
     /// `ProcessDetailClustersModel.stats`, where `5 min` is the signed memory change; the 5-minute strip on CPU only.
     private var figures: some View {
         let model = level.model
-        return VStack(alignment: .leading, spacing: Theme.Space.s4) {
+        return VStack(alignment: .leading, spacing: Theme.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: model.figure).font(Theme.number(.figure)).lineLimit(1).fixedSize()
+                Text(verbatim: model.figure).font(Theme.number(.title)).lineLimit(1).fixedSize()
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(verbatim: model.unit).foregroundStyle(Theme.Look.Board.label)
                     if !model.figureMark.trail.isEmpty { Text(verbatim: model.figureMark.trail).foregroundStyle(Theme.Look.Board.caption) }
@@ -157,24 +157,25 @@ struct BoardProcessesLevelView: View {
     private var figureWidth: CGFloat { BoardProcessesLayout.cpuFigure }
 
     private func processes(_ shown: BoardProcessesLevel, expanded: Set<ProcessKindGroup.Key>) -> some View {
-        VStack(alignment: .leading, spacing: BoardLayout.sheetRowGap) {
-            HStack(spacing: Theme.Space.s3) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BoardLayout.sheetRowSpace) {
                 Text(BoardProcessesSheet.processesHeading).font(.scaled(.label, .title)).foregroundStyle(Theme.Look.Board.value)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.Space.s3)
                 // The columns are CPU then Memory on every row, the sheet's measure first in the order of the rows (D223).
                 Text(BoardProcessesSheet.cpuColumn).frame(width: figureWidth, alignment: .trailing)
                 Text(BoardProcessesSheet.memoryColumn).frame(width: BoardProcessesLayout.memoryFigure, alignment: .trailing)
-                Color.clear.frame(width: 2 * BoardLayout.rowButton + Theme.Space.s3 + Theme.Space.s1, height: 1)
+                Color.clear.frame(width: 2 * BoardLayout.rowButton + BoardLayout.sheetRowSpace + Theme.Space.s1, height: 1)
             }
             .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+            .padding(.bottom, Theme.Space.s1)
             // The heading starts on the level's left edge with its figures, strip and Ports; the column titles end where the rows' do.
             .padding(.trailing, BoardLayout.sheetRowInset)
-            ForEach(shown.rows) { row in rowView(row, expanded: expanded) }
+            BoardRows(shown.rows) { row in rowView(row, expanded: expanded) }
         }
     }
 
-    /// A kind group or one process, 52 pt (D90); a group opens its processes inside itself as 36 pt rows (D91, D222), none cut.
+    /// A kind group or one process, 28 pt (D90); a group opens its processes inside itself as 26 pt rows (D91, D222), none cut.
     private func rowView(_ row: BoardProcessesLevel.Row, expanded: Set<ProcessKindGroup.Key>) -> some View {
         let source = row.source
         let isOpen = expanded.contains(row.id)
@@ -188,7 +189,7 @@ struct BoardProcessesLevelView: View {
             disclose: source.count > 1 ? { toggle(row.id, expanded: expanded) } : nil,
             picture: { picture(source.icon) }, hover: { EmptyView() },
             details: {
-                VStack(spacing: Theme.Space.s1) {
+                VStack(spacing: 0) {
                     ForEach(row.children) { child in childRow(child) }
                 }
                 .padding(.vertical, Theme.Space.s1)
@@ -206,8 +207,8 @@ struct BoardProcessesLevelView: View {
         -> (accessory: AnyView, actions: [BoardToolRowAction]) {
         let ended = level.model.ended
         let accessory = AnyView(
-            HStack(spacing: Theme.Space.s3) {
-                Text(verbatim: memory.mark.write(memory.text)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            HStack(spacing: BoardLayout.sheetRowSpace) {
+                Text(verbatim: memory.mark.write(memory.text)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(ended ? Theme.Look.Board.caption : Theme.Look.Board.value)
                     .frame(width: BoardProcessesLayout.memoryFigure, alignment: .trailing).accessibilityHidden(true)
                 BoardProcessMenu(line: ended ? nil : line, perform: actions.performLine).padding(.leading, Theme.Space.s1)
@@ -226,19 +227,19 @@ struct BoardProcessesLevelView: View {
         }
     }
 
-    /// One process under an open group: its name over `PID n`, its CPU and Memory in the columns of the rows above, its `⋯`.
+    /// One process under an open group: its name, then `PID n`, its CPU and Memory in the columns of the rows above, its `⋯`.
     private func childRow(_ child: BoardProcessesLevel.Child) -> some View {
         let ended = level.model.ended
-        return HStack(spacing: Theme.Space.s3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: child.line.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+        return HStack(spacing: BoardLayout.sheetRowSpace) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(verbatim: child.line.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     .truncationMode(.middle).mayCutOff()
-                Text(verbatim: "PID \(child.line.pid)").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                Text(verbatim: "PID \(child.line.pid)").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
             }
             Spacer(minLength: Theme.Space.s2)
-            Text(verbatim: child.cpu.mark.write(child.cpu.text)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: child.cpu.mark.write(child.cpu.text)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(ended ? Theme.Look.Board.caption : Theme.Look.Board.value).frame(width: figureWidth, alignment: .trailing)
-            Text(verbatim: child.memory.mark.write(child.memory.text)).font(.scaled(.label, .value)).numerals().lineLimit(1).fixedSize()
+            Text(verbatim: child.memory.mark.write(child.memory.text)).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(ended ? Theme.Look.Board.caption : Theme.Look.Board.value)
                 .frame(width: BoardProcessesLayout.memoryFigure, alignment: .trailing)
             BoardProcessMenu(line: ended ? nil : child.line, perform: actions.performLine).padding(.leading, Theme.Space.s1)
@@ -300,7 +301,7 @@ struct BoardProcessesLevelView: View {
         // An ended process leaves only words: the footer keeps a button's height, so its rim does not move.
         .frame(minHeight: BoardLayout.sheetButton)
         .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.vertical, Theme.Space.s4)
+        .padding(.vertical, BoardLayout.sheetCard)
         .overlay(alignment: .top) { Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1) }
     }
 
@@ -328,7 +329,7 @@ private struct BoardProcessMenu: View {
 
     var body: some View {
         if let line, line.isLive, !line.actions.isEmpty {
-            // The shared boxed `⋯` at the row button's size: a borderless `Menu` drops its label's circle and 24 pt frame, which moved
+            // The shared boxed `⋯` at the row button's size: a borderless `Menu` drops its label's circle and 20 pt frame, which moved
             // this row's figures off the columns of the rows without one.
             let refusal = line.refusal.map { [LookMenuItem(title: $0, enabled: false, action: {})] } ?? []
             LookMenuButton(items: refusal + line.actions.map { action in LookMenuItem(title: action.title) { perform(action, line) } },

@@ -9,9 +9,9 @@ use super::project_activity::{
     BUILD_OUTPUT_SAFE_DAYS,
 };
 use super::project_walk::{project_walk, Walker};
-use super::{cache_tag, dev_search_roots, execute_per_item, is_idle, search_roots, CleanProvider};
+use super::{cache_tag, dev_search_roots, is_idle, search_roots, CleanProvider};
 use crate::clean::scan_context::ScanContext;
-use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
+use crate::clean::types::{CleanItem, RiskLevel};
 use crate::options::CleanOptions;
 use crate::runner::{CommandRunner, RealRunner};
 
@@ -104,7 +104,7 @@ impl CleanProvider for RustTargets {
         item: &CleanItem,
         run: &ScanContext<'_>,
     ) -> std::result::Result<(), String> {
-        if item.risk != RiskLevel::Safe {
+        if !item.offered_as_idle() {
             return Ok(());
         }
         self.safe
@@ -137,9 +137,6 @@ impl CleanProvider for RustTargets {
             }
         }
         Ok(size_and_guard(candidates, ID, self.label(), ctx))
-    }
-    fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
-        execute_per_item(items, action, ID)
     }
 }
 
