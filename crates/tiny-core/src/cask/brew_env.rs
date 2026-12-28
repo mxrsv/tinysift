@@ -15,10 +15,10 @@
 //! (`ToolLookup::isolated`), and one in a file is applied by `brew` over it.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
-/// More than any real `brew.env`; the rest of a larger file is not read.
+/// More than any real `brew.env`; a larger file is not read.
 const READ_LIMIT: u64 = 64 * 1024;
 
 /// Variables the cask operations rely on. Matched on the name before `=`.
@@ -62,21 +62,64 @@ pub fn brew_env_warnings(brew: &Path, home: Option<&Path>) -> Vec<BrewEnvWarning
         .collect()
 }
 
+/// Whether these files let `brew uninstall` do more than its one cask, or ask
+/// for a password: one turns off a setting that call relies on, or moves the
+/// user's file to a place not read here. `brew` takes these words as off
+/// (`env_config.rb`).
+pub(super) fn undoes_removal_settings(brew: &Path, home: Option<&Path>) -> bool {
+    env_files(brew, home).iter().any(|file| undoes_in(file))
+}
+
+fn undoes_in(file: &Path) -> bool {
+    const RELIED_ON: &[&str] = &[
+        "HOMEBREW_NO_AUTOREMOVE",
+        "HOMEBREW_NO_SUDO",
+        "HOMEBREW_NO_AUTO_UPDATE",
+        "HOMEBREW_NO_INSTALL_CLEANUP",
+    ];
+    const OFF: &[&str] = &["", "0", "false", "no", "off", "nil"];
+    // One that is there but cannot be read in full may hold anything.
+    let Some(settings) = settings_in(file) else {
+        return true;
+    };
+    settings.iter().any(|(name, value)| {
+        let off = OFF.contains(&value.trim().to_lowercase().as_str());
+        name == "HOMEBREW_XDG_CONFIG_HOME" || (off && RELIED_ON.contains(&name.as_str()))
+    })
+}
+
 fn warnings_in(file: &Path) -> Vec<BrewEnvWarning> {
-    let mut text = String::new();
-    let read = File::open(file).and_then(|f| f.take(READ_LIMIT).read_to_string(&mut text));
-    if read.is_err() {
-        return Vec::new();
-    }
-    text.lines()
-        // `bin/brew` reads each line with `read -r`, which trims its ends.
-        .filter_map(|line| line.trim().split_once('='))
+    settings_in(file)
+        .unwrap_or_default()
+        .into_iter()
         .filter(|(name, _)| matters(name))
-        .map(|(name, _)| BrewEnvWarning {
+        .map(|(variable, _)| BrewEnvWarning {
             file: file.to_path_buf(),
-            variable: name.to_string(),
+            variable,
         })
         .collect()
+}
+
+/// The `NAME=value` lines of a file, none when there is no file; `None` for one
+/// that cannot be read or is too large. `bin/brew` reads line by line whatever
+/// the text's encoding.
+fn settings_in(file: &Path) -> Option<Vec<(String, String)>> {
+    let mut text = Vec::new();
+    let read = match File::open(file) {
+        Ok(file) => file.take(READ_LIMIT).read_to_end(&mut text),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Some(Vec::new()),
+        Err(_) => return None,
+    };
+    if read.ok()? as u64 == READ_LIMIT {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&text);
+    let settings = text
+        .lines()
+        // `bin/brew` reads each line with `read -r`, which trims its ends.
+        .filter_map(|line| line.trim().split_once('='))
+        .map(|(name, value)| (name.to_string(), value.to_string()));
+    Some(settings.collect())
 }
 
 #[cfg(test)]
