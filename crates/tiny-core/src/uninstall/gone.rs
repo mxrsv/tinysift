@@ -13,6 +13,8 @@
 //!   another vendor are read from inside the installed apps;
 //! - the identifier was an app's, not a library's: it has a container or a
 //!   saved window state, or settings and data under the same identifier;
+//! - no installed command-line tool has a name the identifier gives the app or
+//!   its vendor: `paint` and `com.acme.paint`;
 //! - all of it could be read, and nothing in it changed for [`IDLE_DAYS`].
 //!   One that fails this keeps every app of its vendor off the list: the rest
 //!   may be its parts.
@@ -21,8 +23,8 @@
 //! app so (`Notion` and `notion.id`), when nothing on this Mac goes by it and no
 //! program is inside it.
 //!
-//! What fails only the vendor test, and folders with a plain name that nothing
-//! explains, are told apart ([`UnsureLeftovers`]): they are for looking, and no
+//! What fails only the vendor test, a gone app whose container holds documents,
+//! and folders with a plain name that nothing explains, are told apart ([`UnsureLeftovers`]): they are for looking, and no
 //! route moves them.
 //!
 //! An app on a disk that is not connected, or one outside the app folders that
@@ -40,7 +42,7 @@ use rayon::prelude::*;
 
 mod names;
 
-use names::{join_folders, names_of, plain_folders, plain_name, tools_and_system_parts};
+use names::{installed_tools, join_folders, names_of, plain_folders, plain_name, system_parts};
 
 use super::named::SHARED_NAMES;
 use super::ownership::valid_bundle_id;
@@ -135,6 +137,9 @@ pub struct PresentApps {
     /// labels of every identifier and, from [`present_apps`], the names of apps,
     /// tools and parts of macOS.
     names: HashSet<String>,
+    /// [`normalise`]d names of the command-line tools a person installed: one may
+    /// keep its files under an identifier that nothing on this Mac declares.
+    tools: HashSet<String>,
     /// Where apps, running programs and the programs of launch jobs are: a folder
     /// that holds one is in use, whatever it is called.
     programs: Vec<PathBuf>,
@@ -181,6 +186,15 @@ impl PresentApps {
         self.runs_from(path)
             || (is_dir_safe(path)
                 && name.is_some_and(|name| !valid_bundle_id(name) && self.uses_name(name)))
+    }
+
+    /// Whether an installed command-line tool goes by a label of `id`: `paintcli`
+    /// and `com.robots.tools.paintcli`, `docker` and `com.docker.docker`. The first
+    /// label of three or more is a domain's, and shared ones name a host.
+    pub(super) fn has_tool_of(&self, id: &str) -> bool {
+        let domain = usize::from(id.split('.').count() > 2);
+        let mut labels = id.split('.').skip(domain);
+        labels.any(|label| !is_shared_label(label) && self.tools.contains(&normalise(label)))
     }
 
     /// Whether something on this Mac has the vendor of `id`.
@@ -267,16 +281,21 @@ pub fn present_apps(
     }
     let mut unidentified: Vec<PathBuf> = spotlight.unidentified;
     unidentified.retain(|path| {
-        if full_access && is_contained(path) && !is_data(path) {
-            // An application after all: its files say what Spotlight does not.
-            let (inside, told) = ids_of_app(path, None);
-            ids.extend(inside);
-            return !told;
+        if path.starts_with("/System") || inventory.iter().any(|app| path.starts_with(&app.path)) {
+            return false;
         }
-        !is_contained(path)
-            && !is_data(path)
-            && !path.starts_with("/System")
-            && !inventory.iter().any(|app| path.starts_with(&app.path))
+        if !full_access {
+            return !is_contained(path) && !is_data(path);
+        }
+        // Spotlight has no identifier for some builds that name themselves, and
+        // one it cannot tell would lock the whole list: their files say.
+        // One that is not there may be on its way back, from an updater say.
+        if fs::symlink_metadata(path).is_ok() && !may_be_app(path) {
+            return false;
+        }
+        let (inside, told) = ids_of_app(path, None);
+        ids.extend(inside);
+        !told
     });
     let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
     let applications = Path::new(super::APPLICATIONS_DIR);
@@ -310,8 +329,21 @@ pub fn present_apps(
             ids.extend(inside);
         }
     }
-    let tools = tools_and_system_parts(home);
-    names.extend(tools.iter().filter_map(|tool| plain_name(tool)));
+    let tools = installed_tools(home);
+    // The link an app put there outlives it: `/usr/local/bin/code`. Without
+    // `full_access` a link is not followed, and nothing may be moved.
+    let tool_names = tools
+        .par_iter()
+        .filter(|tool| !(full_access && leads_to_nothing(tool)))
+        .filter_map(|tool| plain_name(tool))
+        .collect();
+    let parts = system_parts();
+    names.extend(
+        tools
+            .iter()
+            .chain(&parts)
+            .filter_map(|tool| plain_name(tool)),
+    );
     names.extend(SHARED_NAMES.iter().map(|name| normalise(name)));
     let running = crate::processes::running_executables();
     names.extend(running.iter().filter_map(|exe| plain_name(exe)));
@@ -335,11 +367,13 @@ pub fn present_apps(
     unidentified.dedup();
     let mut present = PresentApps::from_ids(ids);
     present.names.extend(names);
+    present.tools = tool_names;
     if full_access {
         // A tool in `/usr/local/bin` is often a link to where it is.
         let links: Vec<PathBuf> = programs
             .par_iter()
             .chain(&tools)
+            .chain(&parts)
             .filter_map(|path| fs::canonicalize(path).ok().filter(|real| real != path))
             .collect();
         programs.extend(links);
@@ -364,6 +398,25 @@ fn is_gone(program: &Path) -> bool {
             )
         })
 }
+
+/// Whether `tool` is a link to a program that is gone ([`is_gone`]). One that
+/// passes through a disk that is not connected may come back.
+fn leads_to_nothing(tool: &Path) -> bool {
+    let mut at = tool.to_path_buf();
+    for hops in 0..MAX_LINKS {
+        let Ok(to) = fs::read_link(&at) else {
+            return hops > 0 && is_gone(&at);
+        };
+        at = at.parent().unwrap_or(Path::new("/")).join(to);
+        // `..` is not resolved, so the folder is looked for anywhere.
+        if at.iter().any(|part| part == "Volumes") {
+            return false;
+        }
+    }
+    false
+}
+/// As many as macOS itself follows.
+const MAX_LINKS: usize = 32;
 
 struct LaunchJob {
     /// The name of its file, which is its identifier by convention.
@@ -743,6 +796,9 @@ pub enum UnsureWhy {
     VendorPresent(String),
     /// Nothing on this Mac goes by the folder's name, and nothing proves an app.
     NameOnly,
+    /// The app is gone, and its container has files where an app keeps what the
+    /// person made ([`holds_documents`]).
+    HoldsDocuments,
 }
 
 /// What may be left over, for looking only.
@@ -811,10 +867,10 @@ pub fn find_gone_apps(
         .into_iter()
         .partition(|found| present.claims(&found.id));
     // An app can have installed others in its own folder, which stay with it. It
-    // still says that its vendor is in use.
+    // still says that its vendor is in use. So does one a tool has the name of.
     let (held, mut kept): (Vec<Group>, Vec<Group>) = groups(found).into_iter().partition(|group| {
         let mut found = group.found.iter();
-        found.any(|found| present.runs_from(&found.path))
+        found.any(|found| present.runs_from(&found.path) || present.has_tool_of(&found.id))
     });
     let mut in_use: HashSet<Option<String>> = held.iter().map(|group| vendor(&group.id)).collect();
     // What proves no app makes no row, but a recent change in it still says
@@ -895,21 +951,23 @@ pub fn find_gone_apps(
             .map(|name| name.to_string_lossy().into_owned())
             .or(group.name);
         let size = sized.iter().map(|(size, ..)| size).sum();
-        let items = sized
+        let items: Vec<GoneItem> = sized
             .into_iter()
             .map(|(size, _, path)| GoneItem { path, size })
             .collect();
         let why = match standing {
+            Standing::Gone if !group.was_an_app => continue,
+            Standing::Gone if items.iter().any(|item| holds_documents(&item.path)) => {
+                UnsureWhy::HoldsDocuments
+            }
             Standing::Gone => {
-                if group.was_an_app {
-                    apps.push(GoneApp {
-                        bundle_id: group.id,
-                        name,
-                        items,
-                        size,
-                        last_changed,
-                    });
-                }
+                apps.push(GoneApp {
+                    bundle_id: group.id,
+                    name,
+                    items,
+                    size,
+                    last_changed,
+                });
                 continue;
             }
             Standing::Sibling => UnsureWhy::VendorPresent(vendor_name(&group.id)),
@@ -926,6 +984,10 @@ pub fn find_gone_apps(
         });
     }
     apps.retain(|app| !in_use.contains(&vendor(&app.bundle_id)));
+    unsure.retain(|one| {
+        let id = one.bundle_id.as_deref();
+        one.why != UnsureWhy::HoldsDocuments || !in_use.contains(&id.and_then(vendor))
+    });
     apps.sort_by(|a, b| {
         b.size
             .cmp(&a.size)
@@ -966,6 +1028,52 @@ fn former_app(container: &Path) -> Option<PathBuf> {
     }
     read_container_app(&container.join(".com.apple.containermanagerd.metadata.plist"))
         .filter(|app| app.is_absolute() && app.extension() == Some(OsStr::new("app")))
+}
+
+/// What macOS makes in every container's `Data`, which stands for the home. The
+/// other folders it makes there are links to the home's own, or `Documents`.
+const CONTAINER_PARTS: [&str; 3] = ["Library", "SystemData", "tmp"];
+/// Where macOS keeps documents a person never saved.
+const UNSAVED_DOCUMENTS: &str = "Library/Autosave Information";
+
+/// Whether `container`, one in [`CONTAINERS`], has something a person can see where
+/// they would see it in their home: a drawing, a recording, a virtual machine. One
+/// that cannot be read may have. What an app keeps below `Library` cannot be told
+/// from its own data.
+fn holds_documents(container: &Path) -> bool {
+    if !container
+        .parent()
+        .is_some_and(|parent| parent.ends_with(CONTAINERS.folder))
+    {
+        return false;
+    }
+    let data = container.join("Data");
+    has_visible(&data.join(UNSAVED_DOCUMENTS), &|_| true)
+        || has_visible(&data, &|entry| {
+            let is_part = CONTAINER_PARTS
+                .iter()
+                .any(|part| entry.file_name() == *part);
+            !is_part
+                && entry.file_type().map_or(true, |kind| {
+                    !kind.is_symlink() && (!kind.is_dir() || has_visible(&entry.path(), &|_| true))
+                })
+        })
+}
+
+/// Whether `folder` has an entry that is not hidden and that `counts`, or cannot be
+/// read to tell. A link or a missing folder has none.
+fn has_visible(folder: &Path, counts: &dyn Fn(&fs::DirEntry) -> bool) -> bool {
+    if fs::symlink_metadata(folder).is_ok_and(|meta| !meta.is_dir()) {
+        return false;
+    }
+    match fs::read_dir(folder) {
+        Ok(mut entries) => entries.any(|entry| {
+            entry.map_or(true, |entry| {
+                !entry.file_name().as_encoded_bytes().starts_with(b".") && counts(&entry)
+            })
+        }),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 /// The label that names the vendor of `id`: `adobe` in `com.adobe.xd`.
@@ -1188,8 +1296,12 @@ mod tests {
     #[test]
     fn a_gone_app_is_one_row_with_everything_it_left() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 9_000, OLD);
-        home.file("Containers/org.acme.Paint.Widget/Data/b", 10, OLD + 5);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 9_000, OLD);
+        home.file(
+            "Containers/org.acme.Paint.Widget/Data/Library/b",
+            10,
+            OLD + 5,
+        );
         home.file("Preferences/org.acme.paint.plist", 10, OLD);
         home.file("HTTPStorages/org.acme.Paint.binarycookies", 10, OLD);
         let scan = home.scan(&["com.other.App"]);
@@ -1206,7 +1318,7 @@ mod tests {
     #[test]
     fn anything_present_from_the_same_vendor_keeps_an_app_off_the_list() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         for present in [
             "org.acme.Paint",
             "ORG.ACME.PAINT",
@@ -1224,12 +1336,12 @@ mod tests {
     #[test]
     fn a_gone_app_whose_vendor_is_still_here_is_only_shown() {
         let home = Home::new();
-        home.file("Containers/com.acme.Draw/Data/a", 9_000, OLD);
+        home.file("Containers/com.acme.Draw/Data/Library/a", 9_000, OLD);
         home.file("Caches/com.acme.Draw.Share/a", 10, OLD);
-        home.file("Containers/com.acme.Fresh/Data/a", 10, NOW);
+        home.file("Containers/com.acme.Fresh/Data/Library/a", 10, NOW);
         // Nothing proves these an app.
         home.file("Caches/com.acme.updater/a", 10, OLD);
-        home.file("Containers/com.acme.Paint.Share/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint.Share/Data/Library/a", 10, OLD);
         let scan = home.scan(&["com.acme.Paint"]);
         assert!(scan.apps.is_empty());
         assert_eq!(scan.unsure.len(), 1, "{:?}", scan.unsure);
@@ -1257,7 +1369,7 @@ mod tests {
             ),
         ] {
             let home = Home::new();
-            home.file(&format!("Containers/{gone}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{gone}/Data/Library/a"), 10, OLD);
             assert_eq!(home.ids(&[other]), [gone]);
             assert!(home.ids(&[same]).is_empty(), "{same}");
         }
@@ -1292,10 +1404,10 @@ mod tests {
     #[test]
     fn a_folder_two_apps_or_a_kind_of_app_could_name_joins_none() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
-        home.file("Containers/org.acme.Draw/Data/a", 10, OLD);
-        home.file("Containers/net.site.Desktop/Data/a", 10, OLD);
-        home.file("Containers/com.kept.Zoomer/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
+        home.file("Containers/org.acme.Draw/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Desktop/Data/Library/a", 10, OLD);
+        home.file("Containers/com.kept.Zoomer/Data/Library/a", 10, OLD);
         for folder in ["Acme", "Desktop", "Zoomer"] {
             home.file(&format!("Application Support/{folder}/a"), 10, OLD);
         }
@@ -1317,7 +1429,7 @@ mod tests {
             ("com.github.Beta", "Beta", false),
         ] {
             let home = Home::new();
-            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{id}/Data/Library/a"), 10, OLD);
             home.file(&format!("Application Support/{folder}/a"), 10, OLD);
             let scan = home.scan(&["net.other.App"]);
             assert_eq!(scan.apps.len(), 1, "{id}");
@@ -1325,7 +1437,7 @@ mod tests {
         }
         // The first label of what is here counts as a name too.
         let home = Home::new();
-        home.file("Containers/net.syncthing.gui/Data/a", 10, OLD);
+        home.file("Containers/net.syncthing.gui/Data/Library/a", 10, OLD);
         home.file("Application Support/Syncthing/a", 10, OLD);
         assert_eq!(home.scan(&["net.other.App"]).apps[0].items.len(), 2);
         assert_eq!(home.scan(&["syncthing.agent"]).apps[0].items.len(), 1);
@@ -1340,7 +1452,7 @@ mod tests {
             OLD,
         );
         home.file("Application Support/Steam/steamapps/common/G/data", 10, OLD);
-        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Application Support/Paint/bin/tool", 10, OLD);
         let mut present = PresentApps::from_ids(["net.other.App"]);
         let scan = |present: &PresentApps| {
@@ -1366,10 +1478,10 @@ mod tests {
     #[test]
     fn an_app_kept_for_a_program_inside_keeps_what_it_would_have_kept() {
         let home = Home::new();
-        home.file("Containers/com.acme.Tool/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Tool/Data/Library/a", 10, OLD);
         home.file("Application Support/com.acme.Tool/bin/tool", 10, OLD);
-        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
-        home.file("Containers/org.other.Tool/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/Library/a", 10, OLD);
+        home.file("Containers/org.other.Tool/Data/Library/a", 10, OLD);
         home.file("Application Support/Tool/a", 10, OLD);
         let mut present = PresentApps::from_ids(["net.third.App"]);
         let program = home.path("Application Support/com.acme.Tool/bin/tool");
@@ -1381,6 +1493,56 @@ mod tests {
             .map(|app| (app.bundle_id.as_str(), app.items.len()))
             .collect();
         assert_eq!(listed, [("org.other.Tool", 1)]);
+    }
+
+    /// A tool declares no identifier, so its name is all that ties it to its files.
+    #[test]
+    fn an_installed_tool_keeps_what_goes_by_its_name() {
+        let home = Home::new();
+        for id in [
+            "com.robots.paintcli",
+            "com.robots.Other",
+            "org.tools.kit.paintcli",
+            // One row with the next, named by the shorter.
+            "net.wharf",
+            "net.wharf.paintcli",
+            "zz.paintcli.app",
+        ] {
+            home.file(&format!("Application Support/{id}/a"), 10, OLD);
+            home.file(&format!("Preferences/{id}.plist"), 10, OLD);
+        }
+        home.file("Containers/org.acme.Gone/Data/Library/a", 10, OLD);
+        home.file("Containers/com.github.wharf/Data/Library/a", 10, OLD);
+        home.file("Containers/uk.far.away/Data/Library/a", 10, OLD);
+        // The folder of a temporary directory is behind a link on macOS.
+        let root = fs::canonicalize(home.0.path()).unwrap();
+        let bin = root.join(".local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        for tool in ["paint-cli", "github", "com"] {
+            fs::write(bin.join(tool), "").unwrap();
+        }
+        // What a gone app put there leads nowhere.
+        symlink("../../Gone.app/gone", bin.join("gone")).unwrap();
+        // The disk behind a chain of links may come back.
+        symlink("/Volumes/NotHere/away", root.join("middle")).unwrap();
+        symlink("../../middle", bin.join("away")).unwrap();
+        symlink("loop", bin.join("loop")).unwrap();
+        let runner = crate::clean::runner::test_support::MockRunner::new().with_exit(
+            "mdfind",
+            &crate::clean::providers::app_orphans::MDFIND_ARGS,
+            0,
+            "/Applications/A.app   kMDItemCFBundleIdentifier = net.other.App\n",
+        );
+        let listed = |full_access| {
+            let present = present_apps(&root, &[], &runner, full_access, None).unwrap();
+            assert!(present.has_tool_of("com.robots.PaintCLI"));
+            let apps = find_gone_apps(&root, &present, true, NOW, None).apps;
+            let mut ids: Vec<_> = apps.into_iter().map(|app| app.bundle_id).collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(listed(true), ["com.github.wharf", "org.acme.Gone"]);
+        assert_eq!(listed(false), ["com.github.wharf"]);
     }
 
     #[test]
@@ -1411,7 +1573,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     fn a_container_names_its_app_and_tells_when_that_is_still_there() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         let app = home.0.path().join("Tools/Paint Pro.app");
         let record =
             home.path("Containers/org.acme.Paint/.com.apple.containermanagerd.metadata.plist");
@@ -1435,6 +1597,50 @@ mod tests {
         assert!(home.ids(&["com.other.App"]).is_empty());
     }
 
+    /// What the person made is never offered to be moved with an app's settings.
+    #[test]
+    fn a_gone_app_whose_container_holds_documents_is_only_shown() {
+        let home = Home::new();
+        home.file("Preferences/org.acme.Paint.plist", 5, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Documents/.DS_Store", 1, OLD);
+        // macOS links the others to the home's own.
+        let pictures = home.0.path().join("Pictures");
+        fs::create_dir_all(&pictures).unwrap();
+        fs::write(pictures.join("cat.png"), "x").unwrap();
+        symlink(
+            &pictures,
+            home.path("Containers/org.acme.Paint/Data/Pictures"),
+        )
+        .unwrap();
+        assert_eq!(home.ids(&["com.other.App"]), ["org.acme.Paint"]);
+
+        for folder in [
+            "Documents/Mine.drawing",
+            "Movies/Mine",
+            "Drawings/Mine",
+            "Mine.drawing",
+            "Library/Autosave Information/Unsaved.drawing",
+        ] {
+            let made = format!("Containers/org.acme.Paint/Data/{folder}/a");
+            home.file(&made, 1_000, OLD);
+            let scan = home.scan(&["com.other.App"]);
+            assert!(scan.apps.is_empty(), "{folder}");
+            let [shown] = &scan.unsure[..] else {
+                panic!("{folder}: {:?}", scan.unsure);
+            };
+            assert_eq!(shown.why, UnsureWhy::HoldsDocuments);
+            assert_eq!(shown.bundle_id.as_deref(), Some("org.acme.Paint"));
+            assert_eq!(shown.items.len(), 2);
+            fs::remove_dir_all(home.path(&made).parent().unwrap()).unwrap();
+        }
+
+        // One of its vendor in use says it may not be gone.
+        home.file("Containers/org.acme.Paint/Data/Documents/a", 1, OLD);
+        home.file("Caches/org.acme.Draw/b", 1, NOW);
+        assert_eq!(home.scan(&["com.other.App"]), GoneApps::default());
+    }
+
     #[test]
     fn names_that_are_no_gone_apps_are_left_out() {
         let home = Home::new();
@@ -1445,7 +1651,7 @@ mod tests {
             "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
             "org.acme.My App",
         ] {
-            home.file(&format!("Containers/{name}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{name}/Data/Library/a"), 10, OLD);
         }
         home.file("Group Containers/org.acme.Shared/a", 10, OLD);
         // A file where the place holds folders, and the reverse.
@@ -1480,7 +1686,7 @@ mod tests {
     fn a_recent_change_anywhere_keeps_an_app_off_the_list() {
         let home = Home::new();
         let edge = NOW - IDLE_DAYS * SECONDS_PER_DAY;
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Preferences/org.acme.Paint.plist", 10, edge + 1);
         assert!(home.ids(&["com.other.App"]).is_empty());
         home.file("Preferences/org.acme.Paint.plist", 10, edge);
@@ -1490,9 +1696,9 @@ mod tests {
     #[test]
     fn an_app_that_may_be_in_use_keeps_its_vendors_other_parts_off_the_list() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, NOW);
-        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, NOW);
+        home.file("Containers/org.acme.PaintHelper/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         assert_eq!(home.ids(&["com.other.App"]), ["net.site.Draw"]);
     }
 
@@ -1500,7 +1706,7 @@ mod tests {
     fn a_recent_change_in_data_that_proves_no_app_still_keeps_its_vendor_off_the_list() {
         for recent in ["org.acme.paint.core", "org.acme.Other"] {
             let home = Home::new();
-            home.file("Containers/org.acme.paint.Share/Data/a", 10, OLD);
+            home.file("Containers/org.acme.paint.Share/Data/Library/a", 10, OLD);
             assert_eq!(home.ids(&["com.other.App"]), ["org.acme.paint.Share"]);
             home.file(&format!("Caches/{recent}/a"), 10, NOW);
             assert!(home.ids(&["com.other.App"]).is_empty(), "{recent}");
@@ -1526,7 +1732,7 @@ mod tests {
             "uk.co.maker.One",
             "uk.co.maker.Two",
         ] {
-            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{id}/Data/Library/a"), 10, OLD);
         }
         let mut ids = home.ids(&["com.other.App"]);
         ids.sort();
@@ -1547,7 +1753,7 @@ mod tests {
     #[test]
     fn containers_are_read_only_when_allowed() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         assert!(home.scan_with(&["com.other.App"], false).apps.is_empty());
     }
 
@@ -1571,7 +1777,7 @@ mod tests {
         let home = Home::new();
         home.file("Caches/net.site.Draw/a", 10, OLD);
         home.file("Preferences/net.site.Draw.plist", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, NOW);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, NOW);
         let containers = home.path("Containers");
         let mode =
             |bits| fs::set_permissions(&containers, fs::Permissions::from_mode(bits)).unwrap();
@@ -1584,7 +1790,7 @@ mod tests {
         assert_eq!(scan.unread_places, [containers]);
 
         let home = Home::new();
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         assert!(!home.scan(&["com.other.App"]).unlisted);
         symlink(home.path("Elsewhere"), home.path("Caches")).unwrap();
         assert!(home.scan(&["com.other.App"]).unlisted);
@@ -1802,10 +2008,10 @@ mod tests {
     fn an_app_that_cannot_be_read_in_full_is_left_out() {
         use std::os::unix::fs::PermissionsExt;
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Containers/org.acme.Paint/Closed/b", 10, NOW);
-        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/org.acme.PaintHelper/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         let closed = home.path("Containers/org.acme.Paint/Closed");
         let mode = |bits| fs::set_permissions(&closed, fs::Permissions::from_mode(bits)).unwrap();
         mode(0o000);
@@ -1988,11 +2194,10 @@ mod tests {
     /// a gone app's, and one that names none keeps the list from being moved.
     #[test]
     #[cfg(target_os = "macos")]
-    fn an_app_in_a_container_is_read_with_full_access() {
+    fn an_app_spotlight_cannot_name_is_read_with_full_access() {
         use crate::clean::runner::test_support::MockRunner;
         let home = Home::new();
-        let app = |place: &str, body: &str| {
-            let path = home.path(place);
+        let app_at = |path: PathBuf, body: &str| {
             fs::create_dir_all(path.join("Contents")).unwrap();
             let text = format!(
                 "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>{body}</dict></plist>"
@@ -2000,6 +2205,7 @@ mod tests {
             fs::write(path.join("Contents/Info.plist"), text).unwrap();
             path
         };
+        let app = |place: &str, body: &str| app_at(home.path(place), body);
         let id = |id: &str| format!("<key>CFBundleIdentifier</key><string>{id}</string>");
         let known = app(
             "Containers/org.vm.Host/Data/Zqsketch.app",
@@ -2020,7 +2226,25 @@ mod tests {
         fs::create_dir_all(data.join("text")).unwrap();
         let mut spotlight =
             "/Applications/A.app   kMDItemCFBundleIdentifier = com.other.App\n".to_string();
-        for path in [&known, &pad, &nameless, &data] {
+        // A build of one's own, in no folder of apps.
+        let build = app_at(
+            home.0.path().join("builds/Zqbuild.app"),
+            &id("com.zqbuild.App"),
+        );
+        let odd = app_at(home.0.path().join("builds/Zqnone.app"), "");
+        let only_named = home.0.path().join("builds/Zqnotes.app");
+        fs::create_dir_all(only_named.join("text")).unwrap();
+        let missing = home.0.path().join("builds/Zqupdating.app");
+        for path in [
+            &known,
+            &pad,
+            &nameless,
+            &data,
+            &build,
+            &odd,
+            &only_named,
+            &missing,
+        ] {
             spotlight += &format!("{}   kMDItemCFBundleIdentifier = (null)\n", path.display());
         }
         let runner = MockRunner::new().with_exit(
@@ -2039,10 +2263,15 @@ mod tests {
             paths.retain(|path| path.starts_with(home.0.path()));
             paths
         };
-        assert_eq!(unread_here(&present), [nameless]);
+        assert!(present.claims("com.zqbuild.App"));
+        assert_eq!(
+            unread_here(&present),
+            [nameless, odd.clone(), missing.clone()]
+        );
         // Without it nothing there is opened.
         let asked = present_apps(home.0.path(), &[], &runner, false, None).unwrap();
         assert!(!asked.claims("com.zqsketch.App"));
-        assert!(unread_here(&asked).is_empty());
+        assert!(!asked.claims("com.zqbuild.App"));
+        assert_eq!(unread_here(&asked), [build, odd, only_named, missing]);
     }
 }

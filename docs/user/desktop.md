@@ -266,8 +266,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 In development and canary builds only ([switch](../../macos/Sources/Tiny/BoardPages.swift)), the board is three tabs beside **Settings**, with
-larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile, and MANAGE, with **Leftovers** while that
-list is offered) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
+larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile, and MANAGE, with
+**Leftovers**) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
 of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
 arranges the tab it is opened on.
 
@@ -291,12 +291,12 @@ Updates**. **Scan When Done** leaves its scan to start by itself once that ends;
 drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects
 and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
 
-In development and canary builds only, Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
+Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
-be in use, with the reason: other apps of the same maker are installed, or only a folder's name is known. Those can be opened in Finder,
-never moved. Tick an app and **Move to Trash…** moves everything it left,
+be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container holds something you may have made, or only a folder's name is known. Those can be opened in Finder,
+never moved. Tick an app and **Move to Trash…** moves the files found for it,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
-only with Full Disk Access, and without it nothing can be moved. An app on a drive that is not connected can be listed too.
+only with Full Disk Access, and without it nothing can be moved. Folders that apps share (group containers) are left out. An app on a drive that is not connected can be listed too.
 
 Large Files, Duplicates, Projects and Browsers keep their [last list](../../macos/Sources/Tiny/KeptList.swift) after you quit TinySift, for 7 days
 from its scan. It is for reading, in gray and with no ticks: scan again to choose what to clean. The old list stays in sight while that scan
@@ -357,7 +357,7 @@ are separate entries in System Settings.
 
 ## If TinySift stops mid-action
 
-If TinySift quits or crashes while a Quit, Force Quit, Clean or uninstall is running, the next
+If TinySift quits or crashes while a Quit, Force Quit, Clean, uninstall or Leftovers move is running, the next
 launch shows a notice that the result is unknown. Check the target or the Trash yourself;
 TinySift never repeats an action on its own.
 

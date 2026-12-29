@@ -303,8 +303,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier and titled
   with its name where something it left says it ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
   the CLI's `app-orphans` category, which guesses from folder names.
-- **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use: an app whose vendor is still on this Mac, or
-  a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
+- **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use or be the person's own: an app whose vendor is
+  still on this Mac, a gone app whose container holds documents, or a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
 - **Blocked** — A plan that must not run: an app that is part of macOS, or a Homebrew cask without `--force` (the app uninstalls a
   cask instead).
   One blocked plan stops the whole invocation.
