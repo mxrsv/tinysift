@@ -43,11 +43,11 @@ pub fn discover(home: &Path) -> Vec<Browser> {
         .collect()
 }
 
-fn is_dir(path: &Path) -> bool {
+pub(super) fn is_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
-fn is_file(path: &Path) -> bool {
+pub(super) fn is_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
 }
 
@@ -95,7 +95,7 @@ fn cache_dir(home: &Path, data_dir: &Path) -> Option<PathBuf> {
     is_dir(&cache).then_some(cache)
 }
 
-fn read_issue(path: &Path, error: &io::Error) -> DiscoveryIssue {
+pub(super) fn read_issue(path: &Path, error: &io::Error) -> DiscoveryIssue {
     let kind = if error.kind() == io::ErrorKind::PermissionDenied {
         DiscoveryIssueKind::PermissionDenied
     } else {

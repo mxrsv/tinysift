@@ -170,7 +170,7 @@ struct BoardProcessesLane: Equatable {
         let caption = figure == nil ? nil : [reading.second, status?.text].compactMap { $0 }.joined(separator: " · ")
         let heat: BoardCPUPopover.Heat? = {
             let severity = ActiveWarnings.severity(of: thermal)
-            return kind == .cpu && MenuBarToastSwitch.isOn && severity != .normal ? BoardCPUPopover.Heat(word: thermal.word, severity: severity) : nil
+            return kind == .cpu && severity != .normal ? BoardCPUPopover.Heat(word: thermal.word, severity: severity) : nil
         }()
         return BoardProcessesLane(figure: figure ?? state, isState: figure == nil, caption: caption?.isEmpty == true ? nil : caption, heat: heat,
                                   line: line, axis: axis(span: span, since: since, empty: line.isEmpty), note: line.isEmpty ? state : nil)

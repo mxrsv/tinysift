@@ -10,7 +10,7 @@ use tiny_core::progress::Progress;
 use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 
 use crate::cli::AnalyzeOpts;
-use crate::util::format_bytes;
+use crate::util::{format_bytes, shown_path};
 
 pub fn run(opts: AnalyzeOpts) -> Result<()> {
     let home = tiny_core::clean::trash_plan::account_home();
@@ -103,7 +103,7 @@ fn text_report(report: &SpaceReport, limit: usize, home: Option<&Path>) -> Strin
     let _ = writeln!(
         out,
         "{}  {}",
-        printable(&tilde(&root.path, home)),
+        printable(&shown_path(Path::new(&root.path), home)),
         size(root.bytes, root.unreadable || root.depth_limited)
     );
     if shown.is_empty() && omitted_count == 0 {
@@ -169,14 +169,6 @@ fn share(bytes: u64, total: u64) -> String {
         "<1%".into()
     } else {
         format!("{percent:.0}%")
-    }
-}
-
-fn tilde(path: &str, home: Option<&Path>) -> String {
-    match home.and_then(|home| Path::new(path).strip_prefix(home).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.to_string(),
     }
 }
 
@@ -267,8 +259,8 @@ mod tests {
     #[test]
     fn home_is_shortened_only_on_a_whole_component() {
         let home = Some(Path::new("/Users/me"));
-        assert_eq!(tilde("/Users/me", home), "~");
-        assert_eq!(tilde("/Users/me/code", home), "~/code");
-        assert_eq!(tilde("/Users/meow", home), "/Users/meow");
+        assert_eq!(shown_path(Path::new("/Users/me"), home), "~");
+        assert_eq!(shown_path(Path::new("/Users/me/code"), home), "~/code");
+        assert_eq!(shown_path(Path::new("/Users/meow"), home), "/Users/meow");
     }
 }

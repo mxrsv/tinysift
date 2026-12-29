@@ -4,17 +4,8 @@ import TinyEngine
 // What the wider Large Files scan adds to the page (spec 2026-12-25-large-files-wider-scan). Logic only, no SwiftUI.
 //
 // Public API
-//   LargeFilesWiderSwitch   whether the next scan uses the wider rules
 //   LargeFilesAge           the age filter's choices; `Any age` until the person picks another
 //   LargeFilesLeftOut       the panel that names each place the scan leaves out, and why
-
-/// Whether Large Files searches git projects, lists files of any age and says what it leaves out: on in development and canary builds,
-/// where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks set `override`.
-enum LargeFilesWiderSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.largeFilesWider) }
-}
 
 /// How long ago a file last changed, at least.
 enum LargeFilesAge: String, CaseIterable, Sendable {
@@ -61,8 +52,9 @@ struct LargeFilesLeftOut: Equatable {
 
     let places: [Place]
 
-    /// `unchecked` are the projects git could not answer for in this scan.
-    init(unchecked: [String]) {
+    /// `unchecked` are the projects git could not answer for in this scan; `libraries` says it ran without Full Disk Access, so the libraries
+    /// macOS would ask about were left alone (`LargeFilesState.readsMediaLibraries`).
+    init(unchecked: [String], libraries: Bool = false) {
         var places = [
             Place(name: "App data", why: "The Library folder. Remove it in the app, or with Smart Clean when it is a cache."),
             Place(name: "Hidden folders", why: "Data your tools keep. AI models in them are still listed."),
@@ -70,15 +62,22 @@ struct LargeFilesLeftOut: Equatable {
             Place(name: "Files git tracks", why: "They are part of a project. Removing one changes the project."),
             Place(name: "Files only in iCloud", why: "They take no space on this Mac. A document kept partly in iCloud is left out too."),
         ]
+        if libraries {
+            places.append(Place(name: "Photos, Music and TV libraries", why: "TinySift measures them only with Full Disk Access. Media kept outside a library is listed like any other file."))
+        }
         if !unchecked.isEmpty {
-            let names = unchecked.map { ($0 as NSString).lastPathComponent }
-            let shown = names.prefix(Self.namesShown).joined(separator: ", ")
-            let more = names.count - min(names.count, Self.namesShown)
-            places.append(Place(name: "Projects git could not check",
-                                why: "\(shown)\(more > 0 ? " and \(more) more" : ""). TinySift cannot tell which of their files git has."))
+            places.append(Place(name: "Projects git could not check", why: Self.unchecked(unchecked)))
         }
         self.places = places
     }
 
     static let namesShown = 3
+
+    /// The projects git could not answer for, by name, and what that means for their files.
+    static func unchecked(_ projects: [String]) -> String {
+        let names = projects.map { ($0 as NSString).lastPathComponent }
+        let shown = names.prefix(namesShown).joined(separator: ", ")
+        let more = names.count - min(names.count, namesShown)
+        return "\(shown)\(more > 0 ? " and \(more) more" : ""). TinySift cannot tell which of their files git has."
+    }
 }

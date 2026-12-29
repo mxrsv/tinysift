@@ -52,6 +52,8 @@ struct ActionNotice: Equatable {
     let text: String
     /// It speaks for work done while nobody watched, so it waits for the person (`ActionToast.lingers`).
     var staysUntilDismissed = false
+    /// The runs it speaks for left a list of what they were about to take: the notice offers it (`BoardSheet.interrupted`).
+    var offersItems = false
 }
 
 /// User-facing copy for every action, outcome and refusal. Rust decides; Swift explains.
@@ -72,12 +74,6 @@ enum ActionCopy {
         text: "Another confirmation is waiting for an answer. Nothing was quit; answer it first.")
 
     static func label(_ process: FfiProcessInfo) -> String { "“\(process.name)” (PID \(process.pid))" }
-
-    static func memberResourceLabel(_ process: FfiProcessInfo, memory: Bool) -> String {
-        let reading = memory ? "Memory \(ResourceFormat.memory(process))"
-            : "CPU \(ResourceFormat.cpu(process, digits: 0))" + (process.cpuMeasured && process.cpuPercent != nil ? " of one core" : "")
-        return "\(label(process)), \(reading)"
-    }
 
     static func request(_ process: FfiProcessInfo, kind: FfiTerminateKind) -> ActionRequest {
         let target = label(process)
@@ -224,12 +220,22 @@ enum ActionCopy {
         ActionNotice(tone: .unknown, text: "TinySift could not confirm the result of: \(summary). Check whether the target is still running before trying again.")
     }
 
-    static func interrupted(_ summaries: [String]) -> ActionNotice {
-        ActionNotice(tone: .unknown, text: "TinySift stopped during: \(summaries.joined(separator: "; ")). Its result is unknown. Check the target before trying again; nothing is repeated automatically.")
+    /// `listed`: those that left their list, so what is gone and what is still there can be told. The others keep their warning.
+    static func interrupted(_ summaries: [String], listed: [String] = []) -> ActionNotice {
+        if !listed.isEmpty {
+            let warning = summaries.isEmpty ? "" : " The result of \(summaries.joined(separator: "; ")) is unknown: check the target before trying again."
+            return ActionNotice(tone: .unknown,
+                                text: "TinySift stopped during: \((listed + summaries).joined(separator: "; ")). It may not have finished; nothing is repeated automatically.\(warning)",
+                                offersItems: true)
+        }
+        return ActionNotice(tone: .unknown, text: "TinySift stopped during: \(summaries.joined(separator: "; ")). Its result is unknown. Check the target before trying again; nothing is repeated automatically.")
     }
 
     static func markerFailed(_ summary: String, _ error: any Error) -> ActionNotice {
-        ActionNotice(tone: .failure, text: "\(summary) was not started: TinySift could not record it safely. \(error.localizedDescription)")
+        if InFlightMarker.isDiskFull(error) {
+            return ActionNotice(tone: .failure, text: "\(summary) was not started: the disk is full. Empty the Trash or delete one large file in Finder, then try again.")
+        }
+        return ActionNotice(tone: .failure, text: "\(summary) was not started: TinySift could not record it safely. \(error.localizedDescription)")
     }
 
     /// " after 15 minutes": the lifetime Rust gave a preview, never a fixed number; empty when unknown.
@@ -307,6 +313,10 @@ final class ActionState {
     /// Markers found at launch; dismissing their own notice clears only these.
     @ObservationIgnored private var interrupted: [UUID] = []
     @ObservationIgnored private var interruptedNotice: ActionNotice?
+    /// Those that left a list of what they were about to take, for `BoardSheet.interrupted`; kept in memory until the app quits.
+    let interruptedRuns: [InFlightMarker.Entry]
+    /// The app's own state keeps a reserve for a full disk (`keepReserve`); checks and scenes write none.
+    @ObservationIgnored private var keepsReserve = false
 
     init(terminate: @escaping Terminate, quitApp: @escaping QuitApp, stopTool: @escaping StopTool = { _ in .refused(state: .unsupported) },
          marker: InFlightMarker) {
@@ -315,9 +325,10 @@ final class ActionState {
         self.stopTool = stopTool
         self.marker = marker
         let leftover = marker.pending
+        interruptedRuns = leftover.filter { !$0.items.isEmpty }
         if !leftover.isEmpty {
             interrupted = leftover.map(\.id)
-            let launchNotice = ActionCopy.interrupted(leftover.map(\.summary))
+            let launchNotice = ActionCopy.interrupted(leftover.filter(\.items.isEmpty).map(\.summary), listed: interruptedRuns.map(\.summary))
             interruptedNotice = launchNotice
             notice = launchNotice
             unresolved = [launchNotice]
@@ -325,6 +336,14 @@ final class ActionState {
     }
 
     var isRunning: Bool { running != nil }
+
+    /// Keeps room aside for the marker, the list and the moves of an action started on a full disk, from launch and after each run.
+    func keepReserve() {
+        keepsReserve = true
+        let marker = marker
+        Task.detached(priority: .utility) { marker.keepReserve() }
+    }
+
     /// Progress takes the banner slot temporarily; an earlier notice is never cleared just to show it.
     var banner: Banner? {
         if let running { return .running(running) }
@@ -381,10 +400,11 @@ final class ActionState {
     }
 
     /// Claims the shared guard for a mutation owned elsewhere (cleanup), with the
-    /// same durable marker. Returns false, with a notice, when it must not start.
-    func beginTracked(_ id: UUID, summary: String) -> Bool {
+    /// same durable marker. Returns false, with a notice, when it must not start. `items`: what it is about to take, kept beside
+    /// the marker so that a run cut short can still be told apart, item by item, at the next launch.
+    func beginTracked(_ id: UUID, summary: String, items: [PlannedRemoval] = []) -> Bool {
         guard running == nil else { notice = ActionCopy.busy; return false }
-        do { try marker.begin(id, summary: summary) } catch {
+        do { try marker.begin(id, summary: summary, items: items) } catch {
             notice = ActionCopy.markerFailed(summary, error)
             return false
         }
@@ -398,6 +418,7 @@ final class ActionState {
         guard running?.id == id else { return }
         marker.clear(id)
         running = nil
+        if keepsReserve { keepReserve() }
         onTrackedEnd()
     }
 
@@ -433,6 +454,7 @@ final class ActionState {
         defer {
             marker.clear(request.id)
             running = nil
+            if keepsReserve { keepReserve() }
             onFinish()
         }
         let result: ActionNotice

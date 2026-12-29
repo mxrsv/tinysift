@@ -120,6 +120,11 @@ pub struct FfiLargeFilesScanOptions {
     /// Off keeps the rules without them.
     #[uniffi(default = false)]
     pub wider: bool,
+    /// With `wider`: list the Photos, Music and TV libraries. macOS asks the
+    /// person before an app without Full Disk Access reads one, so the app
+    /// sets it only with that access.
+    #[uniffi(default = false)]
+    pub media_libraries: bool,
 }
 
 /// The sizes the Large Files page offers (LV-L5), so the app types none.
@@ -237,30 +242,27 @@ pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
     let copy = file.copy.as_ref();
     FfiLargeFile {
         id: id.to_string(),
-        path: file.path.to_string_lossy().into_owned(),
+        path: crate::lossy(&file.path),
         name: file.name.clone(),
         group: file.group.id().to_string(),
         reason: file.reason.clone(),
         frees_bytes: file.frees.bytes,
         frees_is_exact: file.frees.exact,
-        matched_app_path: file
-            .matched_app
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned()),
+        matched_app_path: file.matched_app.as_ref().map(|p| crate::lossy(p)),
         kind: facts.map(|e| e.kind.clone()),
         app_name: facts.and_then(|e| e.app_name.clone()),
         app_bundle_id: facts.and_then(|e| e.app_bundle_id.clone()),
         app_running: facts.is_some_and(|e| e.app_running),
         preview_path: facts
             .and_then(|e| e.preview.as_ref())
-            .map(|p| p.to_string_lossy().into_owned()),
+            .map(|p| crate::lossy(p)),
         shared_bytes: facts.and_then(|e| e.shared_bytes),
         shared_with: facts.and_then(|e| e.shared_with.clone()),
         last_changed: facts
             .and_then(|e| e.last_changed)
             .or(file.changed)
             .map(unix_seconds),
-        keeper_path: copy.map(|c| c.keeper.to_string_lossy().into_owned()),
+        keeper_path: copy.map(|c| crate::lossy(&c.keeper)),
         keeper_bytes: copy.map(|c| c.keeper_bytes),
         keep_rule: copy.map(|c| c.keep_rule.id().to_string()),
         duration_ms: copy.map(|c| c.facts.duration_ms),
@@ -270,10 +272,7 @@ pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
         audio_tracks: copy.map(|c| c.facts.audio_tracks),
         lens: file.lens.id().to_string(),
         downloaded_from: file.downloaded_from.clone(),
-        extracted_path: file
-            .extracted
-            .as_ref()
-            .map(|e| e.beside.to_string_lossy().into_owned()),
+        extracted_path: file.extracted.as_ref().map(|e| crate::lossy(&e.beside)),
         extracted_entries: file.extracted.as_ref().map(|e| e.entries),
         follows_size_filter: file.follows_size_filter(),
     }

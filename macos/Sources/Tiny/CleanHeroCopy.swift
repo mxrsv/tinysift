@@ -123,11 +123,4 @@ enum CleanHeroCopy {
         if summary.requestedBytes > 0 { return (.exact, summary.requestedBytes, "requested, macOS frees it later") }
         return nil
     }
-
-    /// The caption over the result figure: what else the run left, or that it finished.
-    static func resultCaption(_ summary: CleanRunSummary) -> String {
-        summary.notCleaned > 0 ? "\(CleanCopy.items(summary.notCleaned)) not cleaned" : "Clean finished"
-    }
-
-    static let resultDetails = "Details"
 }

@@ -597,11 +597,6 @@ fn civil_seconds(date: &str, time: &str) -> Option<i64> {
         .map(|p| p.split('.').next().and_then(|p| p.parse::<i64>().ok()));
     let (year, month, day) = (date.next()??, date.next()??, date.next()??);
     let (hour, minute, second) = (time.next()??, time.next()??, time.next()??);
-    // Days from 1970-01-01 in the proleptic Gregorian calendar.
-    let year = year - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
+    let days = crate::unix_time::days_from_civil(year, month, day);
     Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
 }

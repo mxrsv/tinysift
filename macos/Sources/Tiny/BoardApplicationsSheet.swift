@@ -10,7 +10,7 @@ import TinyEngine
 // Public API
 //   BoardApplicationsSheet         the sheet's state: its face, filter and sort, the row and toolbar presses, Back and Close
 //   BoardApplicationsSheet.Line    the result line under the header: an update running or done, an uninstall's result, a refused quit, a wait
-//   BoardApplicationsSheet.Segment what the list lists: the installed apps, or what removed ones left (`LeftoversSwitch`)
+//   BoardApplicationsSheet.Segment what the list lists: the installed apps, or what removed ones left
 //   BoardApplicationsSheet.caption the header's caption: how many apps, in the tile's words
 
 @MainActor @Observable
@@ -65,7 +65,7 @@ final class BoardApplicationsSheet {
         return "\(count) \(count == 1 ? "app" : "apps")"
     }
 
-    /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
+    /// The segment picked.
     /// Picking one, a filter or a sort lets go of the row Search opened the sheet at, and it or a held press (`waitPressed`) drops an ask
     /// from another sheet: the person has moved on (D300, D284).
     var segment = Segment.installed { didSet { if segment != oldValue { movedOn() } } }
@@ -173,9 +173,9 @@ final class BoardApplicationsSheet {
 
     // MARK: Segments
 
-    /// The Leftovers list on screen; nil while the installed apps are, or with its switch off.
+    /// The Leftovers list on screen; nil while the installed apps are.
     var shownLeftovers: LeftoversState? { segment == .leftovers && offersLeftovers ? leftovers : nil }
-    var offersLeftovers: Bool { leftovers != nil && LeftoversSwitch.isOn }
+    var offersLeftovers: Bool { leftovers != nil }
 
     /// How many apps a segment lists; nil until it is known.
     func count(_ segment: Segment) -> Int? {

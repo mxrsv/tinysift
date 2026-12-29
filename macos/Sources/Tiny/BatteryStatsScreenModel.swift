@@ -27,27 +27,5 @@ extension BatteryApps {
     var rows: [BatteryAppRow] {
         if case .ranked(let rows) = self { rows } else { [] }
     }
-
-    /// `.hidden` draws no list at all (the owner may turn the list off before this merges, criterion 16).
-    var drawsList: Bool { self != .hidden }
-
-    /// The list is on its way: the window's first seconds, or a sample about to arrive. Quiet and unavailable are answers.
-    var isPending: Bool { self == .collecting || self == .waiting }
-
-    /// The words where the rows would be, from the shared copy. `.waiting` has none: it is a sample about to arrive, and neither
-    /// "quiet" nor "collecting" is true of it.
-    var listNote: String? {
-        switch self {
-        case .collecting: BatteryScreenCopy.collecting
-        case .quiet: BatteryPage.quietCopy
-        case .unavailable: BatteryPage.unavailableCopy
-        case .ranked, .waiting, .hidden: nil
-        }
-    }
-}
-
-enum BatteryScreenCopy {
-    /// The window ranks only once `BatteryPage.windowMinimum` seconds have passed since it opened.
-    static var collecting: String { "Apps show after \(Int(BatteryPage.windowMinimum)) seconds." }
 }
 

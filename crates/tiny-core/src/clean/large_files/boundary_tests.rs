@@ -81,6 +81,7 @@ impl Home {
                 limits,
                 last_used,
                 repos: None,
+                media_libraries: false,
                 now: self.now,
                 claimed: &claimed,
             },

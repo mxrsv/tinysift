@@ -63,13 +63,13 @@ import TinyEngine
     private static func aRowsTickIsTheProfile() async throws {
         let (state, _, _, cleanup) = await make()
         defer { cleanup() }
-        let work = try unwrap(state.page.profile(chromeA))
+        let work = try require(state.page.profile(chromeA), "missing value")
         try check(work.rowTickable && state.rowMark(of: work) == .mixed, "Work starts with Space ticked and Privacy not: mixed")
         state.toggleRow(chromeA)
         try check(state.page.profile(chromeA).map(state.rowMark(of:)) == .off && state.page.plan(chromeA).isEmpty,
                   "a press on mixed unticks both: Work's Clean takes nothing")
         state.toggleRow(chromeA)
-        let ticked = try unwrap(state.page.profile(chromeA))
+        let ticked = try require(state.page.profile(chromeA), "missing value")
         let plan = state.page.plan(chromeA)
         try check(state.rowMark(of: ticked) == .on && plan.itemIDs == ["a-cache", "a-code", "a-gpu"] && plan.privacy[chromeA]?.cookies == 420,
                   "a press on off ticks Space and Privacy: \(plan.itemIDs) \(plan.cookies)")
@@ -83,7 +83,7 @@ import TinyEngine
 
         let (locked, _, _, lockedCleanup) = await make(BrowsersPageTests.report(safariIssue: .permissionDenied))
         defer { lockedCleanup() }
-        let safariProfile = try unwrap(locked.page.profile(safari))
+        let safariProfile = try require(locked.page.profile(safari), "missing value")
         let before = locked.page.plan(safari)
         locked.toggleRow(safari)
         try check(!safariProfile.rowTickable && locked.page.plan(safari) == before, "a profile macOS refuses to read cannot be ticked")
@@ -99,7 +99,7 @@ import TinyEngine
         }
         let (state, _, _, cleanup) = await make(found: found)
         defer { cleanup() }
-        let home = try unwrap(state.page.profile(chromeB))
+        let home = try require(state.page.profile(chromeB), "missing value")
         try check(!home.canTick(.space) && home.canTick(.privacy) && home.rowTickable && state.rowMark(of: home) == .off,
                   "Home has no cache but 3 cookies: tickable, off at the start")
         state.toggleRow(chromeB)
@@ -263,10 +263,5 @@ import TinyEngine
         await state.scan()?.value
         try check(state.page.profile(chromeB) == nil, "the profile is out of the scan")
         try check(state.detail == nil, "its panel closed with it")
-    }
-
-    private static func unwrap<Value>(_ value: Value?, _ message: String = "missing value") throws -> Value {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
     }
 }

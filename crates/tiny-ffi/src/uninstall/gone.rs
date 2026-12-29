@@ -53,6 +53,8 @@ pub enum FfiUnsureWhy {
     VendorPresent { vendor: String },
     /// A folder nothing on this Mac goes by, with nothing that proves an app.
     NameOnly,
+    /// The app is gone, and its container may hold documents the person made.
+    HoldsDocuments,
 }
 
 /// What may be left over, for looking only: it has no ID, so no call can name it.
@@ -405,6 +407,7 @@ fn unsure(found: UnsureLeftovers) -> FfiUnsureLeftovers {
         why: match found.why {
             UnsureWhy::VendorPresent(vendor) => FfiUnsureWhy::VendorPresent { vendor },
             UnsureWhy::NameOnly => FfiUnsureWhy::NameOnly,
+            UnsureWhy::HoldsDocuments => FfiUnsureWhy::HoldsDocuments,
         },
     }
 }
@@ -460,7 +463,10 @@ mod tests {
     fn world() -> World {
         let world = World::new();
         for id in ["zz.gone.App", "zz.kept.App", "zz.home.App"] {
-            old_file(&world.lib("Containers").join(id).join("Data/blob"), b"1234");
+            old_file(
+                &world.lib("Containers").join(id).join("Data/Library/blob"),
+                b"1234",
+            );
         }
         let user = app_entry(&world.home, "Home", Some("zz.home.App"));
         declare(&user.path, "Home");
@@ -498,7 +504,10 @@ mod tests {
     #[test]
     fn a_gone_app_of_a_vendor_still_here_is_only_shown() {
         let world = world();
-        old_file(&world.lib("Containers/zz.kept.Other/Data/blob"), b"1234");
+        old_file(
+            &world.lib("Containers/zz.kept.Other/Data/Library/blob"),
+            b"1234",
+        );
         old_file(
             &world.lib("Application Support/TinySift Test Folder/blob"),
             &[1; 10_000_001],
@@ -680,7 +689,11 @@ mod tests {
     fn an_app_used_since_keeps_its_files() {
         let world = world();
         let found = list(&world, true, KNOWN).unwrap();
-        std::fs::write(world.lib("Containers/zz.gone.App/Data/blob"), b"5678").unwrap();
+        std::fs::write(
+            world.lib("Containers/zz.gone.App/Data/Library/blob"),
+            b"5678",
+        )
+        .unwrap();
         let trash = FakeTrash::default();
         let app = found.apps[0].app_id.as_str();
         let report = move_apps(&world, &trash, &found.listing_id, &[app], KNOWN).unwrap();
@@ -694,7 +707,7 @@ mod tests {
         let world = world();
         let found = list(&world, true, KNOWN).unwrap();
         old_file(
-            &world.lib("Containers/zz.gone.App/Data/restored"),
+            &world.lib("Containers/zz.gone.App/Data/Library/restored"),
             &[1; 9_000],
         );
         let trash = FakeTrash::default();
@@ -708,7 +721,7 @@ mod tests {
     #[test]
     fn an_app_installed_during_the_run_keeps_its_files() {
         let world = world();
-        old_file(&world.lib("Containers/yy.late.App/Data/blob"), b"1");
+        old_file(&world.lib("Containers/yy.late.App/Data/Library/blob"), b"1");
         let found = list(&world, true, KNOWN).unwrap();
         assert_eq!(found.apps.len(), 2);
         let ids: Vec<&str> = found.apps.iter().map(|a| a.app_id.as_str()).collect();

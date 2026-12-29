@@ -31,9 +31,9 @@ use tiny_core::clean::large_files::owned::scan_known_locations;
 use tiny_core::clean::large_files::repos::{GitRepoFiles, RepoFiles};
 use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::large_files::{
-    scan_elsewhere, scan_home, scan_installers_above, ElsewhereRoots, HomeWalk, InstallerRoots,
-    LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES, INSTALLER_MIN_BYTES, SCAN_FLOOR_BYTES,
-    SIZE_FILTER_BYTES,
+    drop_tracked, scan_elsewhere, scan_home, scan_installers_above, ElsewhereRoots, HomeWalk,
+    InstallerRoots, LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES, INSTALLER_MIN_BYTES,
+    SCAN_FLOOR_BYTES, SIZE_FILTER_BYTES,
 };
 use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
@@ -168,7 +168,14 @@ impl TinySession {
     ) -> Result<FfiLargeFilesScan, FfiError> {
         let home = self.clean_home()?;
         let limits = Limits::default();
-        self.scan_large_files_of_home(&home, None, limits, false, &token, progress.as_ref())
+        self.scan_large_files_of_home(
+            &home,
+            None,
+            limits,
+            WalkRules::Plain,
+            &token,
+            progress.as_ref(),
+        )
     }
 
     /// `large_files_scan` or `large_files_scan_in` with the size filter for
@@ -193,11 +200,17 @@ impl TinySession {
             Some(root) => Some(large_files_root(&home, Path::new(root))?),
             None => None,
         };
+        let rules = match options.wider {
+            true => WalkRules::Wider {
+                media_libraries: options.media_libraries,
+            },
+            false => WalkRules::Plain,
+        };
         self.scan_large_files_of_home(
             &home,
             root.as_deref(),
             limits,
-            options.wider,
+            rules,
             &token,
             progress.as_ref(),
         )
@@ -220,7 +233,14 @@ impl TinySession {
         let home = self.clean_home()?;
         let root = large_files_root(&home, Path::new(&root))?;
         let limits = Limits::default();
-        self.scan_large_files_of_home(&home, Some(&root), limits, false, &token, progress.as_ref())
+        self.scan_large_files_of_home(
+            &home,
+            Some(&root),
+            limits,
+            WalkRules::Plain,
+            &token,
+            progress.as_ref(),
+        )
     }
 
     /// Builds a preview from file IDs of the current scan. Unknown or stale
@@ -316,7 +336,7 @@ impl TinySession {
             }
             results.push(FfiLargeFileUndoResult {
                 file_id,
-                path: file.path.to_string_lossy().into_owned(),
+                path: crate::lossy(&file.path),
                 outcome: outcome.into(),
             });
         }
@@ -341,6 +361,13 @@ pub fn large_files_size_filters() -> FfiLargeFilesSizeFilters {
     }
 }
 
+/// What the home walk of a scan looks into (`FfiLargeFilesScanOptions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WalkRules {
+    Plain,
+    Wider { media_libraries: bool },
+}
+
 /// The home walk of a scan (groups 3 and 4), injectable for tests.
 pub(crate) struct HomeSettings<'a> {
     pub home: &'a std::path::Path,
@@ -348,6 +375,8 @@ pub(crate) struct HomeSettings<'a> {
     pub last_used: &'a dyn LastUsed,
     /// Set for the wider rules (`FfiLargeFilesScanOptions::wider`).
     pub repos: Option<&'a dyn RepoFiles>,
+    /// `FfiLargeFilesScanOptions::media_libraries`.
+    pub media_libraries: bool,
     /// Whether UTM or Cap is running (group 5).
     pub probe: &'a dyn AppProbe,
 }
@@ -373,14 +402,14 @@ impl TinySession {
         home: &Path,
         within: Option<&Path>,
         limits: Limits,
-        wider: bool,
+        rules: WalkRules,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiLargeFilesScan, FfiError> {
         let runner = app_runner();
         let versions = PlutilVersions(runner.as_ref());
         let last_used = SpotlightLastUsed(runner.as_ref());
-        let repos = GitRepoFiles(runner.as_ref());
+        let repos = GitRepoFiles::new(runner.as_ref());
         let probe = RunnerProbe(runner.as_ref());
         self.scan_large_files_within(
             &InstallerRoots::for_home(home),
@@ -390,7 +419,13 @@ impl TinySession {
                 home,
                 limits,
                 last_used: &last_used,
-                repos: wider.then_some(&repos as &dyn RepoFiles),
+                repos: (!matches!(rules, WalkRules::Plain)).then_some(&repos as &dyn RepoFiles),
+                media_libraries: matches!(
+                    rules,
+                    WalkRules::Wider {
+                        media_libraries: true
+                    }
+                ),
                 probe: &probe,
             }),
             within,
@@ -437,6 +472,10 @@ impl TinySession {
         let mut scanned_roots = roots.folders.clone();
         let mut unchecked = Vec::new();
         if let Some(walk) = walk {
+            if let Some(repos) = walk.repos {
+                unchecked = drop_tracked(&mut found.files, repos, walk.home, Some(token.flag()));
+                token.check()?;
+            }
             let claimed = found.files.iter().map(|f| f.path.clone()).collect();
             let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
             let home = scan_home(
@@ -445,6 +484,7 @@ impl TinySession {
                     limits: walk.limits,
                     last_used: walk.last_used,
                     repos: walk.repos,
+                    media_libraries: walk.media_libraries,
                     now: SystemTime::now(),
                     claimed: &claimed,
                 },
@@ -481,7 +521,9 @@ impl TinySession {
             found.files.extend(home.files);
             found.files.extend(elsewhere);
             found.unreadable.extend(home.unreadable);
-            unchecked = home.unchecked_projects;
+            unchecked.extend(home.unchecked_projects);
+            unchecked.sort();
+            unchecked.dedup();
             found.unreadable.extend(known.unreadable);
             // A move may reach any file the walk listed, still through real folders.
             scanned_roots.push(walk.home.to_path_buf());
@@ -519,15 +561,8 @@ impl TinySession {
         Ok(FfiLargeFilesScan {
             scan_id: format!("l{id}"),
             files: records,
-            unreadable_folders: found
-                .unreadable
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-            unchecked_projects: unchecked
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
+            unreadable_folders: found.unreadable.iter().map(|p| crate::lossy(p)).collect(),
+            unchecked_projects: unchecked.iter().map(|p| crate::lossy(p)).collect(),
         })
     }
 
@@ -682,11 +717,14 @@ impl TinySession {
             self.consume_large_files_preview(scope, preview_id, policy.snapshot())?;
         let plan: Vec<PlannedMove> = items.iter().map(|(_, p)| p.clone()).collect();
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
+        let runner = app_runner();
+        let repos = GitRepoFiles::new(runner.as_ref());
         let ctx = MoveContext {
             home: &home,
             roots: &roots,
             trash,
             open_files,
+            repos: Some(&repos),
             cancel: Some(token.flag()),
             progress: Some(&on_progress),
             policy: &policy,
@@ -780,7 +818,7 @@ impl TinySession {
             }
             results.push(FfiLargeFileMoveResult {
                 file_id: id.clone(),
-                path: result.path.to_string_lossy().into_owned(),
+                path: crate::lossy(&result.path),
                 outcome: ffi_outcome(&result.outcome),
                 cause: cause(result.failure.as_ref()),
                 raw_error: result
@@ -789,7 +827,7 @@ impl TinySession {
                     .map(|f: &Failure| f.raw_error.clone()),
                 bytes_moved: result.bytes_moved,
                 bytes_moved_is_upper_bound: result.bytes_moved_is_upper_bound,
-                trashed_path: trashed_path.map(|p| p.to_string_lossy().into_owned()),
+                trashed_path: trashed_path.map(|p| crate::lossy(&p)),
             });
         }
         let mut guard = self.large_files_state();

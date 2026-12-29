@@ -59,17 +59,6 @@ import TinyEngine
         controller?.checkForUpdates(nil)
     }
 
-    /// The rail's grey box: a check that opens no window; its answer lands in `mark` (UF3, UF4).
-    func checkQuietly() {
-        #if TINY_SNAPSHOTS
-        if fake { fakeCheck(); return }
-        #endif
-        guard let controller, canCheckForUpdates else { return }
-        change { $0.checkStarted() }
-        // A scheduled check already running answers through the same delegates; starting another would be refused.
-        if !controller.updater.sessionInProgress { controller.updater.checkForUpdateInformation() }
-    }
-
     /// Sparkle owns persistence and its first-run opt-in. Only an explicit Settings change writes this property.
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
         guard let controller, enabled != automaticallyChecksForUpdates else { return }
@@ -227,6 +216,7 @@ import TinyEngine
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
+        state.actions.keepReserve()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
 #if !TINY_LOGIC_CHECKS
         // Never from the checks' binary: it would read and write the person's own lists.
@@ -373,7 +363,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target(board: true).place }
+        controller.toastPlace = { kind in kind.target.place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -445,14 +435,9 @@ import TinyEngine
     }
 
     /// A clicked notification or toast opens the window on its alert's place, also while TinySift has no window and no Dock icon (UG-A7).
-    /// With the toasts' switch on that place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2,
-    /// T16); with it off, the page AL1 names.
+    /// That place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2, T16).
     private func openAlert(_ kind: AlertKind) {
-        guard MenuBarToastSwitch.isOn else {
-            openAlertWindow { state.openAlertPage(kind.page) }
-            return
-        }
-        let target = kind.target(board: true)
+        let target = kind.target
         if target == .menuBarPopover {
             menuBar?.showPopoverForAlert()
             return

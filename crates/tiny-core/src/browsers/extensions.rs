@@ -18,12 +18,12 @@ mod manifest;
 mod tests;
 
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::discovery::{is_file, read_issue};
 use super::{BrowserFamily, BrowserKind, BrowserProfile, DiscoveryIssue, DiscoveryIssueKind};
 
 const SECURE_PREFERENCES: &str = "Secure Preferences";
@@ -140,7 +140,7 @@ fn read_settings(profile_dir: &Path) -> Result<Map<String, Value>, DiscoveryIssu
     let mut parsed = false;
     for name in [SECURE_PREFERENCES, PREFERENCES] {
         let path = profile_dir.join(name);
-        if !manifest::is_file(&path) {
+        if !is_file(&path) {
             missing.get_or_insert_with(|| {
                 issue(
                     DiscoveryIssueKind::Unreadable,
@@ -182,15 +182,6 @@ fn read_prefs(path: &Path) -> Result<Option<Map<String, Value>>, DiscoveryIssue>
         .pointer("/extensions/settings")
         .and_then(Value::as_object)
         .cloned())
-}
-
-fn read_issue(path: &Path, error: &io::Error) -> DiscoveryIssue {
-    let kind = if error.kind() == io::ErrorKind::PermissionDenied {
-        DiscoveryIssueKind::PermissionDenied
-    } else {
-        DiscoveryIssueKind::Unreadable
-    };
-    issue(kind, path, error.to_string())
 }
 
 fn issue(kind: DiscoveryIssueKind, path: &Path, detail: impl Into<String>) -> DiscoveryIssue {

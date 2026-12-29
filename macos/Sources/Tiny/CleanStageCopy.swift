@@ -6,11 +6,7 @@ import TinyEngine
 enum CleanStageCopy {
     static let idleTitle = "Scan this Mac"
     static let scanningTitle = "Scanning this Mac"
-    static let scanningText = "Sizes arrive when every place is checked."
     static let scanningCaption = "Read-only. Stopping changes nothing."
-    static let nothingTitle = "Nothing worth moving"
-    static let cancelledTitle = "Scan stopped"
-    static let cancelledText = "Nothing was changed."
     static let failedTitle = "The scan couldn’t finish"
 
     static func idleText(places: Int?) -> String {

@@ -67,8 +67,8 @@ struct BoardLargeFilesSheetView: View {
 
     var body: some View {
         let sheet = BoardLargeFilesSheet.make(files: files, folder: folder, now: now, saved: saved)
-        if showsLeftOut, files.phase == .found || files.keepsList, let leftOut = sheet.leftOut {
-            BoardLargeFilesLeftOutView(leftOut: leftOut, folderHeld: folderHeld, back: { showsLeftOut = false }, scanFolder: actions.scanFolder,
+        if showsLeftOut, files.phase == .found || files.keepsList {
+            BoardLargeFilesLeftOutView(leftOut: sheet.leftOut, folderHeld: folderHeld, back: { showsLeftOut = false }, scanFolder: actions.scanFolder,
                                        close: actions.close)
         } else {
             page(sheet)
@@ -142,8 +142,8 @@ struct BoardLargeFilesSheetView: View {
     private func selectKind(_ id: String) { files.showKind(LargeFilesLens(rawValue: id)) }
 
     private func filterMenus(_ sheet: BoardLargeFilesSheet) -> [BoardToolChipMenu] {
-        let age = sheet.ageLabel.map { BoardToolChipMenu(label: $0, accessibility: "Age, \($0)", items: ageItems) }
-        return [age, BoardToolChipMenu(label: sheet.sizeLabel, accessibility: "Size, \(sheet.sizeLabel)", items: sizeItems)].compactMap { $0 }
+        [BoardToolChipMenu(label: sheet.ageLabel, accessibility: "Age, \(sheet.ageLabel)", items: ageItems),
+         BoardToolChipMenu(label: sheet.sizeLabel, accessibility: "Size, \(sheet.sizeLabel)", items: sizeItems)]
     }
 
     private var ageItems: [BoardToolMenuItem] {
@@ -236,22 +236,20 @@ struct BoardLargeFilesSheetView: View {
         }
     }
 
-    /// The list's last line on a scan with the wider rules: some places are never searched, and why is one click away.
-    @ViewBuilder private var leftOutLine: some View {
-        if files.listedWider {
-            HStack(spacing: Theme.Space.s1) {
-                Text(LargeFilesLeftOut.line).foregroundStyle(Theme.Look.Board.caption)
-                Text(LargeFilesLeftOut.link).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
-                    .contentShape(Rectangle())
-                    .statsActivatable(cornerRadius: Theme.Radius.small) { showsLeftOut = true }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(LargeFilesLeftOut.link)
-                    .accessibilityAddTraits(.isButton)
-            }
-            .font(.scaled(.body))
-            .padding(.top, Theme.Space.s2)
+    /// The list's last line of a scan: some places are never searched, and why is one click away.
+    private var leftOutLine: some View {
+        HStack(spacing: Theme.Space.s1) {
+            Text(LargeFilesLeftOut.line).foregroundStyle(Theme.Look.Board.caption)
+            Text(LargeFilesLeftOut.link).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
+                .contentShape(Rectangle())
+                .statsActivatable(cornerRadius: Theme.Radius.small) { showsLeftOut = true }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(LargeFilesLeftOut.link)
+                .accessibilityAddTraits(.isButton)
         }
+        .font(.scaled(.body))
+        .padding(.top, Theme.Space.s2)
     }
 
     /// The filters hide every row (the page's `emptyFilter`): what is missing, and `Show all`.
@@ -350,7 +348,7 @@ struct BoardLargeFilesSheetView: View {
                         help: sheet.moveHeld ?? (files.pickedFiles.isEmpty ? "Select the files to move first" : "Review what moves before anything does"),
                         nothingSelected: sheet.footerWords == BoardLargeFilesSheet.nothingSelected, action: actions.move) {
             if sheet.hiddenPicks != nil {
-                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind\(files.listedWider ? " and age" : ""), at a size that shows every selected file")
+                BoardSheetButton(title: "Show All") { files.showAll() }.help("Show every kind and age, at a size that shows every selected file")
             }
             if sheet.selectedCount > 0 {
                 BoardSheetButton(title: "Clear") { files.clearPicks() }.disabled(files.ticksLocked)

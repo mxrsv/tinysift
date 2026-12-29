@@ -138,7 +138,7 @@ struct CleanConfirmed {
     /// Shows the path in Finder; the note says why nothing opened. Reveal can never reach cleanup.
     func reveal(_ path: String) -> String? {
         guard (try? FileManager.default.attributesOfItem(atPath: path)) != nil else { return CleanCopy.revealMissing }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        Finder.reveal(path)
         return nil
     }
 
@@ -157,8 +157,6 @@ struct CleanConfirmed {
         guard let scope = adapter(busy: busy).rowControl(id) else { return }
         requestClean(scope, rowID: id, busy: busy)
     }
-
-    func requestRoundClean(busy: Bool) { requestClean(adapter(busy: busy).roundControl(), rowID: nil, busy: busy) }
 
     /// Why a Clean of `scope` would not start now, in the words a disabled control shows; nil when it can. `requestClean` refuses on
     /// exactly these, so a page that disables its button on them never has a press that does nothing.

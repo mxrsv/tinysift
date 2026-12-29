@@ -446,13 +446,19 @@ impl Containers {
             if entries.is_empty() {
                 continue;
             }
-            // An unknown answer keeps the entries, as `known_running` does:
-            // the removal asks again and refuses.
-            if let Use::By(process) = self.in_use(&container, &owner) {
-                for entry in &entries {
-                    ctx.note_held(entry, &process);
+            match self.in_use(&container, &owner) {
+                Use::Free => {}
+                Use::By(process) => {
+                    for entry in &entries {
+                        ctx.note_held(entry, &process);
+                    }
+                    continue;
                 }
-                continue;
+                // The removal would refuse them, so they are not offered.
+                Use::CannotTell(why) => {
+                    ctx.note_refused(&caches, why);
+                    continue;
+                }
             }
             found.extend(entries.into_iter().map(|entry| (entry, app.clone())));
         }

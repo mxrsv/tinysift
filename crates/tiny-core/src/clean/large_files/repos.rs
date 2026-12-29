@@ -7,9 +7,11 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 
 use crate::clean::providers::project_activity::{fetch_refusal, run_git};
 use crate::runner::CommandRunner;
+use crate::worktrees::git_missing;
 
 /// Paths given to one `git` at most, far below the argument limit.
 const PATHS_PER_CALL: usize = 200;
@@ -32,8 +34,37 @@ pub trait RepoFiles {
     ) -> Option<Vec<PathBuf>>;
 }
 
-/// Asks the Mac's `git`.
-pub struct GitRepoFiles<'r>(pub &'r dyn CommandRunner);
+/// Asks the Mac's `git`. Without Apple's command line tools it answers for no
+/// project: `/usr/bin/git` would then offer to install them mid-scan.
+pub struct GitRepoFiles<'r> {
+    runner: &'r dyn CommandRunner,
+    missing: OnceLock<bool>,
+}
+
+impl<'r> GitRepoFiles<'r> {
+    pub fn new(runner: &'r dyn CommandRunner) -> Self {
+        Self {
+            runner,
+            missing: OnceLock::new(),
+        }
+    }
+
+    /// For tests on a machine whose git is not Apple's.
+    #[cfg(test)]
+    pub(super) fn with_git(runner: &'r dyn CommandRunner) -> Self {
+        Self {
+            runner,
+            missing: OnceLock::from(false),
+        }
+    }
+
+    /// Looked for once, at the first project with a large file.
+    fn is_missing(&self) -> bool {
+        *self
+            .missing
+            .get_or_init(|| git_missing(self.runner).is_some())
+    }
+}
 
 impl RepoFiles for GitRepoFiles<'_> {
     fn untracked(
@@ -44,7 +75,10 @@ impl RepoFiles for GitRepoFiles<'_> {
         cancel: Option<&AtomicBool>,
     ) -> Option<Vec<PathBuf>> {
         let folder = repo.to_str()?;
-        if !matches!(fetch_refusal(self.0, folder), Ok(None)) {
+        if self.is_missing() {
+            return None;
+        }
+        if !matches!(fetch_refusal(self.runner, folder), Ok(None)) {
             return None;
         }
         let asking = self.asking(repo, folder, around)?;
@@ -87,7 +121,7 @@ impl GitRepoFiles<'_> {
     /// own project: that one keeps worktrees and never had an index.
     fn asking<'a>(&self, repo: &'a Path, folder: &'a str, around: bool) -> Option<Asking<'a>> {
         let line = |args: &[&str]| {
-            run_git(self.0, folder, args)
+            run_git(self.runner, folder, args)
                 .ok()
                 .filter(|outcome| outcome.success())
                 .map(|outcome| PathBuf::from(outcome.stdout.trim_end_matches('\n')))
@@ -116,9 +150,13 @@ impl GitRepoFiles<'_> {
             return Some(asking);
         }
         // No commit yet: `--verify` ends with status 1 and says nothing.
-        run_git(self.0, folder, &["rev-parse", "--verify", "-q", "HEAD"])
-            .is_ok_and(|outcome| outcome.status == Some(1))
-            .then_some(asking)
+        run_git(
+            self.runner,
+            folder,
+            &["rev-parse", "--verify", "-q", "HEAD"],
+        )
+        .is_ok_and(|outcome| outcome.status == Some(1))
+        .then_some(asking)
     }
 
     /// Adds the untracked ones of `paths`, all ASCII: a group git lists
@@ -183,7 +221,7 @@ impl GitRepoFiles<'_> {
         }
         args.extend(["ls-files", "-z", "--"]);
         args.extend(specs.iter().map(String::as_str));
-        let outcome = run_git(self.0, asking.folder, &args).ok()?;
+        let outcome = run_git(self.runner, asking.folder, &args).ok()?;
         outcome.success().then_some(outcome.stdout)
     }
 }

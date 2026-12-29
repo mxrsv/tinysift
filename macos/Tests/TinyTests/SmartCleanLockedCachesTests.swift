@@ -5,17 +5,13 @@ import TinyEngine
 /// Fakes only: no pnpm runs and nothing is cleaned.
 @MainActor enum SmartCleanLockedCachesTests {
     static func run() async throws {
-        ToolLeftoversSwitch.override = true
-        defer {
-            ToolLeftoversSwitch.override = nil
-        }
-        try await theScanAsksOnlyWithTheSwitch()
+        try await onlySmartCleansScanAsks()
         try await aStoreAndTheLeftoversSayWhatTheyAre()
         try await aLockedCacheIsListedAndNeverCounted()
         try await onlyLockedCachesFoundStillShowTheirGroups()
         try aKeptFolderHasNoLine()
         try everyReasonHasWords()
-        print("PASS: 6 locked cache checks (asked for only with the switch and by Smart Clean, the rows' names and words, a locked cache listed "
+        print("PASS: 6 locked cache checks (asked for by Smart Clean's scan only, the rows' names and words, a locked cache listed "
               + "outside the total, a scan with nothing else, a Kept folder left out, each reason's words)")
     }
 
@@ -51,16 +47,17 @@ import TinyEngine
         BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent)
     }
 
-    private static func theScanAsksOnlyWithTheSwitch() async throws {
-        defer { ToolLeftoversSwitch.override = true }
-        for on in [true, false] {
-            ToolLeftoversSwitch.override = on
-            let (_, engine, cleanup) = await scanned(found())
-            defer { cleanup() }
-            let asked = await engine.requestedOptions
-            try check(!asked.isEmpty && asked.allSatisfy { $0.everyPnpmStore == on && $0.headlessChrome == on }, "switch \(on)")
-        }
-        try check(ToolLeftovers.name(categoryID: "pnpm", path: "\(stores)/v11") == nil, "off, a row keeps the name it had")
+    private static func onlySmartCleansScanAsks() async throws {
+        let (_, engine, cleanup) = await scanned(found())
+        defer { cleanup() }
+        let asked = await engine.requestedOptions
+        try check(!asked.isEmpty && asked.allSatisfy { $0.everyPnpmStore && $0.headlessChrome }, "Smart Clean's scan")
+        let (folder, other, _, done) = T.make(recordsLastScan: false)
+        defer { done() }
+        await other.useCategories(found())
+        await folder.scan(categoryIDs: ["user-caches", "pnpm"])?.value
+        let page = await other.requestedOptions
+        try check(!page.isEmpty && page.allSatisfy { !$0.everyPnpmStore && !$0.headlessChrome }, "a folder's or a page's scan")
     }
 
     private static func aStoreAndTheLeftoversSayWhatTheyAre() async throws {

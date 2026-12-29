@@ -71,11 +71,6 @@ struct VerdictContent: Equatable, Sendable {
     var badge: VerdictBadge?
     var note: VerdictReading?
 
-    /// The figure column holds more than the total and its line, so it takes its own width instead of the style's. CPU's badge (its
-    /// `High load` pill) sits on the headroom line instead, inside the standard width, so a busy Mac does not stack the tile.
-    var widensFigure: Bool { note != nil || (badge != nil && !badgeOnSecondLine) }
-    var badgeOnSecondLine: Bool { side != .none }
-
     /// The whole tile as one VoiceOver element, arrows spoken as words.
     var spoken: String {
         var parts = ["\(total) \(unit)", second.spoken]

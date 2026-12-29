@@ -5,21 +5,6 @@ import TinyEngine
 
 // MARK: Scene start
 
-/// Where a scene opens the level: its picked row (a bundle path) and a press on a button held by a wait. The running app never sets it.
-struct AppsLevelStart: Equatable {
-    var pick: String?
-    var waitPressed = false
-}
-
-private struct AppsLevelStartKey: EnvironmentKey { static let defaultValue: AppsLevelStart? = nil }
-
-extension EnvironmentValues {
-    var appsLevelStart: AppsLevelStart? {
-        get { self[AppsLevelStartKey.self] }
-        set { self[AppsLevelStartKey.self] = newValue }
-    }
-}
-
 // MARK: Disabled press
 
 extension View {

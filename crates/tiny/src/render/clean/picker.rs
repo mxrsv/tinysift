@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use dialoguer::{theme::ColorfulTheme, Confirm, MultiSelect, Select};
 
-use crate::util::format_bytes;
+use crate::util::{format_bytes, plural};
 
 use super::discover::CategoryGroup;
 use super::picker_drill;
@@ -167,9 +167,8 @@ pub fn pick_action_with_review(prefer_hard: bool, offer_review: bool) -> Result<
 
 pub fn confirm_hard_delete(item_count: usize, total_size: u64) -> Result<bool> {
     let prompt = format!(
-        "PERMANENTLY DELETE {} item{} ({}) — this CANNOT be undone. Are you sure?",
-        item_count,
-        if item_count == 1 { "" } else { "s" },
+        "PERMANENTLY DELETE {} ({}) — this CANNOT be undone. Are you sure?",
+        plural(item_count, "item"),
         format_bytes(total_size),
     );
     Confirm::with_theme(&ColorfulTheme::default())
