@@ -304,7 +304,7 @@ extension AppState {
             for part in [profile.space.bytes, profile.offline.bytes].compactMap({ $0 }) { ids.formUnion(part.ids) }
         }
         var room = browsers.settledProfiles.compactMap(\.space.bytes).filter(\.ids.isEmpty).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
-        let held = SmartCleanHeldCaches.outermost(FoundMore.heldFolders(in: clean, of: Set(BrowsersPageModel.categoryIDs)))
+        let held = SmartCleanHeldCaches.outermost(FoundMore.heldFolders(in: clean, of: [BrowsersPageModel.cachesID]))
             .map { folder -> ScanEverythingFound.Item in
                 let bytes = min(room, folder.sizeBytes)
                 room -= bytes
