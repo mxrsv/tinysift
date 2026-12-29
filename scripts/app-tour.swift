@@ -447,12 +447,14 @@ final class Tour {
         guard let start = try wait(6, { nodes in starts.lazy.compactMap { self.control($0, in: nodes) }.first { $0.enabled } }) else {
             throw Failure(words: "No button starts the scan (looked for \(starts.joined(separator: ", "))).")
         }
-        let before = Set(try nodes().filter { $0.isControl && !$0.label.isEmpty }.map(\.label))
+        func fresh(_ nodes: [Node]) -> Int { nodes.filter { $0.words.contains { $0.contains("just now") } }.count }
+        let before = fresh(try nodes())
         try press(start)
-        // Stop or the question about access shows that it began; a very fast scan shows only in the buttons it leaves.
+        // Stop or the question about access shows that it began. A very fast scan shows only in what it leaves: another button in the place
+        // of the one pressed, or an age that now reads "just now".
         let began = try wait(6) { nodes -> Bool? in
             if self.control("Stop", in: nodes) != nil || self.control("Scan Without It", in: nodes) != nil { return true }
-            return self.control(start.label, in: nodes) == nil && Set(nodes.filter(\.isControl).map(\.label)) != before ? true : nil
+            return self.control(start.label, in: nodes) == nil || fresh(nodes) > before ? true : nil
         }
         guard began != nil else { throw Failure(words: "A click on \(start.label) started nothing.") }
         try waitForScan(limit: limit)
@@ -544,9 +546,12 @@ final class Tour {
                 else { try scan(starts, limit: slow) }
                 photograph(slug(name) + "-scanned")
                 if let finds, !shows(finds, in: try nodes()) { throw Failure(words: "The scan did not find \(finds), which is on this Mac.") }
-                // Every Mac has some cache to list.
-                if name == "Smart Clean", shows("Nothing to clean", in: try nodes()) { throw Failure(words: "Smart Clean found nothing on this Mac.") }
                 try closeSheet()
+                // Every Mac has some cache, so its tile ends on a size.
+                if name == "Smart Clean" {
+                    let label = try findTile(name).label
+                    guard label.range(of: "[0-9] (KB|MB|GB|TB)", options: .regularExpression) != nil else { throw Failure(words: "Smart Clean found nothing on this Mac: \(label).") }
+                }
             }
         }
         for name in ["Applications", "Login Items"] {
@@ -686,6 +691,13 @@ final class Tour {
         // General is picked already when Settings opens.
         if section != Allowed.settings[0], try self.nodes().map(\.label) == before { throw Failure(words: "A click on \(section) changed nothing.") }
         photograph("settings-" + slug(section))
+        if section == "Permissions" {
+            // Its first status is Full Disk Access. The later round is only worth its name when the app has it.
+            let states = ["Access observed", "Access blocked", "Not verified"]
+            let state = try wait(6) { nodes in nodes.lazy.flatMap(\.words).first { word in states.contains { word.contains($0) } } }
+            notes.append("Full Disk Access: \(state ?? "no status").")
+            if !firstLaunch, state?.contains(states[0]) != true { problems.append("The app does not see the Full Disk Access this Mac gave it.") }
+        }
     }
 
     func menuBar() throws {
@@ -704,7 +716,8 @@ final class Tour {
         click(CGPoint(x: item.frame.midX, y: item.frame.midY), right: true)
         pause(0.8)
         photographScreen("menu-bar-menu")
-        let menu = AX.walk([item.element], cap: 200).contains { $0.role == "AXMenuItem" } || (try nodes().contains { $0.role == "AXMenuItem" })
+        let shown = AX.walk([item.element], cap: 200) + (try nodes())
+        let menu = shown.contains { $0.role == "AXMenuItem" }
         try key(53)
         if !menu { warnings.append("A right click on the menu bar item showed no menu the tour could read.") }
     }
