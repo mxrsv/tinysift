@@ -149,6 +149,10 @@ import TinyEngine
         try check(claude.spoken.contains("81% of weekly limit left") && !claude.spoken.contains("9% of weekly"), "VoiceOver: \(claude.spoken)")
         let weeklyLow = BoardGrid.place(monitor(windows: [limit(.claudeCode, window: "Weekly", left: 3)]))[1].tile
         try check(weeklyLow.spoken.contains("warning, 3% of weekly limit left") && !weeklyLow.low, "a second window that runs low says so: \(weeklyLow.spoken)")
+        var ending = weekly
+        ending.runsOut = "Mon 13:50"
+        let early = BoardGrid.place(monitor(windows: [limit(.claudeCode), ending]))[1].tile
+        try check(early.spoken.contains("81% of weekly limit left · out ~Mon 13:50"), "a second window's run-out is said: \(early.spoken)")
         let unread = BoardGrid.place(monitor(limits: [limit(.claudeCode, window: nil)], windows: [weekly]))[1].tile
         try check(unread.detail == nil, "a limit that was not read has none")
         var timed = limit(.claudeCode)
@@ -188,6 +192,9 @@ import TinyEngine
             let fresh = BoardGrid.place([smart(mark, cleanable: true)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
             try check(fresh.caption == "\(found) · review and clean", "a fresh result says what the button does: \(fresh.caption ?? "nil")")
         }
+        let queued = BoardGrid.place([smart(.upTo).queued(after: "app updates", opens: nil)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
+        try check(queued.tall && queued.figure == WaitingCopy.nextTile && queued.caption == "after app updates" && queued.detail == nil,
+                  "a queued scan stands over the last result: \(queued)")
         let medium = BoardGrid.place([smart(.upTo)])[0].tile
         try check(!medium.tall && medium.figure == "up to 992 MB found", "a tile one row high keeps its words: \(medium.figure ?? "nil")")
     }

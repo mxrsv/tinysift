@@ -87,9 +87,11 @@ struct BoardTile: View {
     private var tight: Bool { size == .large && content.lead && lane }
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
-        // With no figure over it a tall tile's state is what it says. A scan's words change with every place, so they keep one size.
-        if content.tall, content.figure == nil { return content.progress == nil ? [.title, .subfigure, .body] : [.micro] }
-        if content.tall { return [.caption, .micro] }
+        // A run's words change with every place or app, so they keep one size. With no figure over it a tall tile's state is what it says.
+        if content.tall {
+            if content.progress != nil { return [.micro] }
+            return content.figure == nil ? [.title, .subfigure, .body] : [.caption, .micro]
+        }
         return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
     }
 
@@ -532,7 +534,7 @@ private struct BoardTileDetail: View {
                             // The first limit's share is the tile's figure, so its row says when it resets. The figure's caption says that
                             // every share here is what is left.
                             if index > 0 {
-                                Text("\(limit.percentLeft)%").numerals().fixedSize().help("\(limit.percentLeft)% left")
+                                Text("\(limit.percentLeft)%").numerals().fixedSize().help(["\(limit.percentLeft)% left", limit.runsOut.map { "out ~\($0)" }].compactMap { $0 }.joined(separator: ", "))
                             } else {
                                 time(limit)
                             }

@@ -56,7 +56,7 @@ extension BoardTileContent {
         case .rows(let rows): return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.spoken)" }.joined(separator: ", ")
         case .limits(let limits):
             let others = limits.dropFirst().compactMap { limit in
-                limit.window.map { "\(limit.isLow ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left" }
+                limit.window.map { "\(limit.isLow ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left\(limit.runsOut.map { " · out ~\($0)" } ?? "")" }
             }
             let said = [limits.first?.time].compactMap { $0 } + others
             return said.isEmpty ? nil : said.joined(separator: ", ")
