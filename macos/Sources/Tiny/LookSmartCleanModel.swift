@@ -52,7 +52,8 @@ enum SmartCleanUnread {
         var seen: Set<String> = []
         let groups = cards.compactMap { entry -> (id: String, name: String)? in
             guard !unread.isDisjoint(with: entry.card.categoryIDs), seen.insert(entry.card.id).inserted else { return nil }
-            // Project Output reads the same categories and says it for both.
+            // Project Output, or App Caches, reads the same categories and says it for both.
+            if entry.part == .unclaimed { return nil }
             if entry.part == .recent { return nil }
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
         }

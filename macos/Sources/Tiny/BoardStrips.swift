@@ -93,9 +93,12 @@ struct BoardClean: Equatable {
     /// `locked`: these results cannot be cleaned as they stand (`CleanState.locksCleanTile`), so the tile does not stand out.
     /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
     /// `list` is the running scan's groups (`SmartCleanScanList.of`): what they hold so far is a first scan's figure.
+    /// `held` is what open apps hold back of this session's scan (`FoundMore.heldBytes`): part of the total beside the groups, never without
+    /// one listed, one that counts only once ticked included. A kept scan has its own (`CleanLastScan.held`).
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
-         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil, now: Date) {
+         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil,
+         held: UInt64 = 0, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: BoardLayout.smartCleanWidth,
                                      state: .neverScanned, target: .smartClean)
@@ -126,7 +129,7 @@ struct BoardClean: Equatable {
             // D35: a rescan keeps the last figures dimmed (filtered to the active catalogue); a first scan has none.
             let kept = Self.keptGroups(from: lastScan, activeIDs: pills)
             if !kept.isEmpty {
-                let total = kept.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+                let total = Self.total(kept, held: Self.keptHeld(lastScan))
                 smart.state = .rescanning(CleanFigure.amount(total, mark: Self.mark(kept)))
                 self.smart = smart
                 foundBytes = total
@@ -146,7 +149,7 @@ struct BoardClean: Equatable {
             let previous = cards.isEmpty ? Self.keptGroups(from: lastScan, activeIDs: pills)
                 : Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
             if !previous.isEmpty {
-                let total = previous.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+                let total = Self.total(previous, held: cards.isEmpty ? Self.keptHeld(lastScan) : held)
                 smart.state = .failed(CleanFigure.amount(total, mark: Self.mark(previous)))
                 self.smart = smart
                 foundBytes = total
@@ -167,7 +170,8 @@ struct BoardClean: Equatable {
             return
         }
         let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
-        let total = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let heldBeside = cards.isEmpty ? 0 : held
+        let total = Self.total(groups, held: heldBeside)
         foundBytes = total
         let amount = CleanFigure.amount(total, mark: Self.mark(groups))
         if total > 0 { foundAmount = amount }
@@ -205,12 +209,21 @@ struct BoardClean: Equatable {
         smart.state = .value("\(amount) \(Self.found)")
         smart.valueTone = .cleanable
         smart.caption = age
-        smart.segments = Self.segments(groups, total: total)
+        let ready = Self.ready(cards)
+        if FoundMoreSwitch.isOn {
+            let bar = Self.segments(cards, held: heldBeside, total: total)
+            smart.segments = bar.shares
+            smart.solidSegments = bar.solid
+        } else {
+            smart.segments = Self.segments(groups, total: total)
+        }
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
-            smart.caption = BoardTools.caption(Self.reviewAndClean, age: lastScan?.age(at: now))
-            smart.shortCaption = Self.reviewAndClean
+            // The second figure, while something is ticked: what the total holds beside it is not ready.
+            let words = ready.map { "\($0) \(Self.readyToClean)" } ?? Self.reviewAndClean
+            smart.caption = BoardTools.caption(words, age: lastScan?.age(at: now))
+            smart.shortCaption = words
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
             if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
         }
@@ -224,11 +237,36 @@ struct BoardClean: Equatable {
     static func ordered(_ groups: [Group]) -> [Group] {
         let order = Dictionary(CleanCatalog.smartCards(projectsOn: false).enumerated().map { ($1.card.id, $0) },
                                uniquingKeysWith: { first, _ in first })
-        let last = CleanCatalog.recentProjectsID
+        // A group whose figure comes and goes with its tick keeps its place under one.
+        let rank = { (id: String) -> Int in id == CleanCatalog.recentProjectsID ? 2 : FoundMore.countsOnlyTicks(id) ? 1 : 0 }
         return groups.filter { $0.bytes > 0 }.sorted {
-            if $0.id != $1.id, $0.id == last || $1.id == last { return $1.id == last }
+            if rank($0.id) != rank($1.id) { return rank($0.id) < rank($1.id) }
             return $0.bytes != $1.bytes ? $0.bytes > $1.bytes : (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
         }
+    }
+
+    private static func total(_ groups: [Group], held: UInt64) -> UInt64 {
+        groups.reduce(held) { $0.saturatingAdd($1.bytes) }
+    }
+
+    /// What open apps held at the last scan, part of the total only while the sheet lists it.
+    private static func keptHeld(_ lastScan: CleanLastScan?) -> UInt64 { FoundMoreSwitch.isOn ? lastScan?.held ?? 0 : 0 }
+
+    /// `2.8 GB`: what is ticked now; nil while nothing is, and while the tile says one figure (`FoundMoreSwitch`).
+    private static func ready(_ cards: [SmartCleanCard]) -> String? {
+        let ticked = cards.filter { $0.selectedBytes > 0 }
+        guard FoundMoreSwitch.isOn, !ticked.isEmpty else { return nil }
+        return CleanFigure.amount(ticked.reduce(UInt64(0)) { $0.saturatingAdd($1.selectedBytes) }, mark: CleanSizeMark.combined(ticked.map(\.selected.mark)))
+    }
+
+    /// The bar while the tile says both figures: what is ticked as one solid part, then what is not, the largest `segmentCount` parts and the
+    /// rest as one, faded.
+    static func segments(_ cards: [SmartCleanCard], held: UInt64, total: UInt64) -> (shares: [Double], solid: Int) {
+        let ticked = cards.reduce(UInt64(0)) { $0.saturatingAdd(min($1.selectedBytes, $1.foundBytes)) }
+        let left = (cards.map { $0.foundBytes - min($0.selectedBytes, $0.foundBytes) } + [held]).filter { $0 > 0 }.sorted(by: >)
+        let faded = segments(left.map { (id: "", bytes: $0, mark: .exact) }, total: total)
+        guard ticked > 0, total > 0 else { return (faded, 0) }
+        return ([Double(ticked) / Double(total)] + faded, 1)
     }
 
     /// Kept groups from a previous scan, dropping any id no longer in the active catalogue.
@@ -265,6 +303,8 @@ struct BoardClean: Equatable {
         return "\(place) · \(scan.completed) of \(scan.total)"
     }
 
+    /// After the ticked amount (`2.8 GB ready to clean`).
+    static let readyToClean = "ready to clean"
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"

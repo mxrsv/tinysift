@@ -98,6 +98,16 @@ pub struct CleanOptions {
     #[serde(default)]
     pub headless_chrome: bool,
 
+    /// Also list the simulator runtimes a simulator uses, each as Review
+    /// (`simulator-runtimes`). The desktop sets it; the CLI never does.
+    #[serde(default)]
+    pub used_simulator_runtimes: bool,
+
+    /// List the packages `npx` downloaded to run (`npx-packages`). The CLI
+    /// sets it only when the category is named.
+    #[serde(default)]
+    pub npx_packages: bool,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -164,6 +174,8 @@ impl Default for CleanOptions {
             app_containers: false,
             every_pnpm_store: false,
             headless_chrome: false,
+            used_simulator_runtimes: false,
+            npx_packages: false,
             root: None,
         }
     }

@@ -272,6 +272,7 @@ struct CleanRowsContent: Equatable {
         "agent-releases": "Old coding agent releases", "nvm-versions": "Unused Node versions (nvm)", "rustup-toolchains": "Unused Rust toolchains",
         "sandbox-caches": "Sandboxed app caches", "group-caches": "Shared app caches", "app-offline-data": "Offline app data",
         "agent-transcripts": "Old coding agent transcripts", "device-updates": "iPhone and iPad updates", "macos-installers": "macOS installers",
+        "npx-packages": "npx",
     ]
 }
 

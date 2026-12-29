@@ -104,7 +104,7 @@ enum SceneSurface: Equatable {
                                          "board-review-unread-open",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",
                                          "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
-                                         "board-review-open-apps-all", "board-review-locked",
+                                         "board-review-open-apps-all", "board-review-locked", "board-review-found-more", "board-review-found-more-open",
                                          "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
                                          "board-waiting", "board-waiting-next"]),
         (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",

@@ -84,6 +84,7 @@ extension Main {
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
              boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
              boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
+             boardReviewFoundMore = "board-review-found-more", boardReviewFoundMoreOpen = "board-review-found-more-open",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
@@ -193,6 +194,8 @@ extension Main {
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
         snapshotAppearance = light ? .aqua : .darkAqua
+        // Everything Smart Clean found: its own scenes draw both figures and the two sections.
+        FoundMoreSwitch.override = foundMoreScenes.contains(scene)
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-snapshot-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)

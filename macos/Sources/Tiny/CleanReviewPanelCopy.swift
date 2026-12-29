@@ -157,6 +157,10 @@ extension CleanCopy {
     /// only what follows for the kinds found, and Recent Projects names Python environments only where it holds one. Project Output's line
     /// goes by what its pill does (`noBuild`): only `Review first` has one.
     static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory], noBuild: NoBuildRestores? = nil) -> String? {
+        if card.id == FoundMore.simulatorsID {
+            let used = categories.flatMap(\.candidates).contains(where: FoundMore.isUsedSystem)
+            return used ? "\(afterRuntimes) \(FoundMore.simulatorsStop)" : afterRuntimes
+        }
         guard decidingPills.contains(card.pill) || card.id == CleanCatalog.projectOutputID else { return nil }
         switch card.id {
         case "trash": return afterTrash

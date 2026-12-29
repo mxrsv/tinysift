@@ -146,7 +146,7 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
+                    BoardSegmentBar(shares: segments, solid: content.solidSegments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset * scale)
@@ -520,14 +520,16 @@ struct BoardBar: View {
 /// white on the blue tile (D271).
 private struct BoardSegmentBar: View {
     let shares: [Double]
+    /// The parts drawn whole; nil for all of them.
+    let solid: Int?
     let color: Color
     @Environment(\.boardTileSize) private var size
 
     var body: some View {
         GeometryReader { geometry in
             HStack(spacing: BoardLayout.segmentGap * size.scale) {
-                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width / size.scale).enumerated()), id: \.offset) { _, width in
-                    Capsule().fill(color).frame(width: width * size.scale)
+                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width / size.scale).enumerated()), id: \.offset) { index, width in
+                    Capsule().fill(color).frame(width: width * size.scale).opacity(solid.map { index >= $0 } == true ? Theme.Look.Board.fadedPart : 1)
                 }
             }
         }

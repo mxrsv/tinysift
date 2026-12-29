@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
+    /// Everything Smart Clean found, beside what is ready to clean (`FoundMoreSwitch`).
+    case foundMore = "TinyDevFoundMore"
     /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
     case boardTabs = "TinyDevBoardTabs"
 
@@ -29,6 +31,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
+        case .foundMore: "Everything Smart Clean Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
         }
     }

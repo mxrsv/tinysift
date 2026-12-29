@@ -76,7 +76,7 @@ fn category_glyph(id: &str) -> char {
         | "simulator-runtimes"
         | "simulator-runtime-images" => '\u{F011C}', // nf-md-cellphone
         "node-modules" => '\u{F0399}',                // nf-md-nodejs
-        "npm" => '\u{F06F7}',                         // nf-md-npm
+        "npm" | "npx-packages" => '\u{F06F7}',        // nf-md-npm
         "pnpm" | "yarn" | "bun-cache" => '\u{F03D7}', // nf-md-package_variant_closed
         "homebrew" => '\u{F1116}',                    // nf-md-glass_mug_variant
         "crash-reports" => '\u{F0A30}',               // nf-md-bug_outline
