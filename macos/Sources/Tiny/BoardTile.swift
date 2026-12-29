@@ -88,7 +88,7 @@ struct BoardTile: View {
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
         // With no figure over it a tall tile's state is what it says. A scan's words change with every place, so they keep one size.
-        if content.tall, content.figure == nil { return content.progress == nil ? [.title, .subfigure, .body] : [.caption, .micro] }
+        if content.tall, content.figure == nil { return content.progress == nil ? [.title, .subfigure, .body] : [.micro] }
         if content.tall { return [.caption, .micro] }
         return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
     }

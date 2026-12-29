@@ -24,7 +24,7 @@ import TinyEngine
         try theRoundButtonStandsInTheFiguresRow()
         try aSmallNetworkTileKeepsItsRate()
         try theArrowsCrossALargeTile()
-        print("PASS: 11 board grid checks (one strip a tab, the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, a small Network, the arrow keys)")
+        print("PASS: 13 board grid checks (one strip a tab, the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, the arrow keys)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
