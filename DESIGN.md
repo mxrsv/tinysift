@@ -714,6 +714,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping. The label is `caption` at the title weight (semibold) in `ink`, so the name that tells tiles
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
+- A figure from a scan before this launch is gray, its caption `Last scan 2 days ago` after a clock, and Smart Clean's round button scans
+  again; a sheet's gray list stands under a banner with the age and Scan Again (owner, 2026-12-29, spec D353; behind `lastScanLook`).
 - A tool's tile in CLEAN with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
   app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
   `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), `scan stopped`, or `needs access` (Browsers, D332). It has no `Scan` pill and

@@ -54,13 +54,14 @@ struct BoardProjectsSheetView: View {
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: projects.isScanning) }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardProjectsSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: projects.isScanning,
+                            offersScan: !banner && (projects.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
@@ -83,7 +84,7 @@ struct BoardProjectsSheetView: View {
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
-                                  picture: .folder)
+                                  picture: .folder, now: now, scan: scan)
             } else {
                 BoardSheetCentred { message }
             }

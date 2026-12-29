@@ -398,7 +398,7 @@ extension AppState {
     fileprivate var boardSystem: BoardSystem {
         let capacity = storage.diskCapacity ?? machine?.disk
         let bar = DiskGrowthSwitch.isOn ? capacity.map {
-            BoardDiskBar(capacity: $0, report: breakdown.result?.report, record: machine?.diskRecord ?? DiskRecord(), now: Date())
+            BoardDiskBar(capacity: $0, report: breakdown.result?.report, measuredAt: breakdown.result?.at, record: machine?.diskRecord ?? DiskRecord(), now: Date())
         } : nil
         return BoardSystem(usage: systemUsage, capacity: capacity, sampling: sampledAt == nil && listError == nil,
                     awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press),

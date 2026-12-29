@@ -169,6 +169,7 @@ struct BoardClean: Equatable {
         let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
         let total = groups.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         foundBytes = total
+        let fromLastScan = LastScanSwitch.isOn && !cleanable && lastScan != nil
         let amount = CleanFigure.amount(total, mark: Self.mark(groups))
         if total > 0 { foundAmount = amount }
         if let freed, freed.bytes == 0 {
@@ -198,6 +199,7 @@ struct BoardClean: Equatable {
             // D37: Smart Clean alone, "Nothing to clean".
             smart.state = .value(Self.nothing)
             smart.caption = age
+            if fromLastScan { Self.showLastScan(&smart, lastScan, waiting: waiting, now: now) }
             self.smart = smart
             return
         }
@@ -213,8 +215,26 @@ struct BoardClean: Equatable {
             smart.shortCaption = Self.reviewAndClean
             // D271: it stands out only while its Review has something ticked, so an untouched leftover never asks for attention.
             if !locked, heldTicks || cards.contains(where: { $0.selectedBytes > 0 }) { smart.emphasis = .ready }
+        } else if fromLastScan {
+            Self.showLastScan(&smart, lastScan, waiting: waiting, now: now)
         }
         self.smart = smart
+    }
+
+    /// D353: a scan from before this launch is gray, says when it ran, and its round button scans again; a click beside it opens its list.
+    private static func showLastScan(_ smart: inout BoardTileContent, _ scan: CleanLastScan?, waiting: Bool, now: Date) {
+        guard let age = scan?.age(at: now) else { return }
+        smart.fromLastScan = true
+        smart.caption = LastScanLook.caption(age)
+        smart.shortCaption = age
+        if waiting {
+            smart.caption = waitingToScan
+            smart.shortCaption = nil
+        } else {
+            smart.graphic = .rescan
+            smart.target = .smartCleanScan
+            smart.faceTarget = .smartClean
+        }
     }
 
     typealias Group = (id: String, bytes: UInt64, mark: CleanSizeMark)
@@ -392,14 +412,20 @@ struct BoardTools: Equatable {
                     sizes[tile.id] = kept.bytes
                     tile.caption = Self.caption(words, age: kept.age(at: now))
                     tile.shortCaption = words
-                } else if let kept, kept.standing(at: now) != .stale {
+                    if LastScanSwitch.isOn {
+                        // D353: not this launch's scan, so its age leads and is never dropped.
+                        tile.fromLastScan = true
+                        tile.caption = LastScanLook.caption(kept.age(at: now))
+                        tile.shortCaption = kept.age(at: now)
+                    }
+                } else if let kept, kept.standing(at: now) != .stale, !LastScanSwitch.isOn {
                     // A fresh scan that found nothing, kept at zero across a relaunch (`recordFound`): Smart Clean's words (D37), never
                     // `not scanned yet`.
                     tile.state = .nothing
                     tile.caption = Self.caption(BoardClean.nothing, age: kept.age(at: now))
                     tile.shortCaption = BoardClean.nothing
                 } else if let kept {
-                    // Older than 7 days: a door that says when the tool last ran, never that it never did (D251).
+                    // Older than 7 days, or a kept scan that found nothing (D353: what was clean then may not be now): a door that says when the tool last ran, never that it never did (D251).
                     tile.caption = "\(Self.scanned) \(kept.age(at: now))"
                     tile.shortCaption = kept.age(at: now)
                 } else {

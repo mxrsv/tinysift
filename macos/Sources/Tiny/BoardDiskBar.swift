@@ -5,7 +5,7 @@ import TinyEngine
 // the colours the Disk sheet gives them, and how the week changed it. `BoardTile.swift` draws it.
 //
 // Public API
-//   BoardDiskBar(capacity:report:record:now:)   the bar's parts, the names under it and the week's change
+//   BoardDiskBar(capacity:report:measuredAt:record:now:)   the bar's parts, the names under it and the week's change
 
 struct BoardDiskBar: Equatable {
     struct Part: Equatable, Identifiable {
@@ -24,6 +24,10 @@ struct BoardDiskBar: Equatable {
     let change: String?
     /// The change in words, `18.6 GB more used this week`: beside a free figure a spoken sign would read backwards.
     let spokenChange: String?
+    /// How long ago the split was measured (`2 days ago`): the figure over it is read now, the split is not (D353). Nil before a measurement.
+    let age: String?
+    /// Measured a day or more ago: the bar and its names are gray.
+    let old: Bool
     /// The words of a measurement that runs, in the names' place.
     var measuring: String?
 
@@ -31,12 +35,13 @@ struct BoardDiskBar: Equatable {
     static let named = 4
     /// A smaller change is a day's ordinary coming and going.
     static let minimumChange: UInt64 = 1_000_000_000
+    static let oldAfter: TimeInterval = 86_400
     /// Under a day of samples there is no week to speak of.
     static let minimumSpan = DiskRecord.changeWindow - DiskRecord.fullDayTolerance
 
     /// `capacity` is the reading the tile's figure shows. The used part is that reading's; the measurement only says how it is split, so
     /// the bar never disagrees with the figure over it, and it writes no size of its own.
-    init(capacity: FfiDiskCapacity, report: FfiDiskBreakdown?, record: DiskRecord, now: Date) {
+    init(capacity: FfiDiskCapacity, report: FfiDiskBreakdown?, measuredAt: Date? = nil, record: DiskRecord, now: Date) {
         let total = Double(max(capacity.totalBytes, 1))
         let free = min(capacity.availableBytes, capacity.totalBytes)
         let used = Double(capacity.totalBytes - free) / total
@@ -47,6 +52,9 @@ struct BoardDiskBar: Equatable {
         parts = (split + [Part(name: BoardDiskSheet.freeName, share: 1 - used, fill: .free)]).filter { $0.share > 0 }
         let largest = Set(split.filter { $0.share > 0 }.sorted { $0.share > $1.share }.prefix(Self.named).map(\.id))
         legend = sum > 0 ? split.filter { largest.contains($0.id) } : []
+        let measuredAt = legend.isEmpty ? nil : measuredAt
+        age = measuredAt.map { CleanLastScan.age(of: $0, at: now) }
+        old = measuredAt.map { now.timeIntervalSince($0) >= Self.oldAfter } ?? false
         let moved = Self.change(free: free, record: record, now: now)
         change = moved.map { "\($0.freed ? "\u{2212}" : "+")\($0.size) \($0.when)" }
         spokenChange = moved.map { "\($0.size) \($0.freed ? "freed" : "more used") \($0.when)" }
@@ -66,6 +74,6 @@ struct BoardDiskBar: Equatable {
     /// What VoiceOver adds to the tile's figure: the change, then the largest parts or the measurement's words.
     var spoken: [String] {
         let most = legend.isEmpty ? nil : "mostly " + legend.map(\.name).joined(separator: ", ")
-        return [spokenChange, measuring ?? most].compactMap { $0 }
+        return [spokenChange, measuring ?? most, measuring == nil ? age.map { "measured \($0)" } : nil].compactMap { $0 }
     }
 }

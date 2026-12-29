@@ -342,6 +342,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
   "$ROOT/macos/Sources/Tiny/KeptList.swift"
+  "$ROOT/macos/Sources/Tiny/LastScanLook.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -824,6 +825,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskBarTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LastScanLookTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskGrowthTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \

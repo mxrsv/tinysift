@@ -8,9 +8,10 @@ import TinyEngine
         try theBarSplitsTheLiveReading()
         try beforeAMeasurementItIsOnePiece()
         try theWeeksChangeNeedsADayAndAGigabyte()
+        try theSplitSaysItsAge()
         try theTileTakesItInPlaceOfTheDots()
         try theSheetTakesTheSameColours()
-        print("PASS: 5 disk bar checks (the live reading split by the measurement, one piece before it, the week's change, in place of the dots, the sheet's colours)")
+        print("PASS: 6 disk bar checks (the split's age, the live reading split by the measurement, one piece before it, the week's change, in place of the dots, the sheet's colours)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -52,6 +53,19 @@ import TinyEngine
         try check(self.bar(report: empty).legend.map(\.name) == [BoardDiskSheet.notMeasured], "a measurement that read nothing names only the gap")
         empty.notMeasuredBytes = 0
         try check(self.bar(report: empty).parts.map(\.name) == bar.parts.map(\.name), "and one with no bytes at all is one piece again")
+    }
+
+    /// D353: the figure is read now and the split is not, so the split says when it was measured, gray from a day on.
+    private static func theSplitSaysItsAge() throws {
+        func bar(_ ago: TimeInterval, report: FfiDiskBreakdown? = DiskBreakdownTests.report()) -> BoardDiskBar {
+            BoardDiskBar(capacity: capacity(freeGB: 41.2), report: report, measuredAt: now.addingTimeInterval(-ago), record: DiskRecord(), now: now)
+        }
+        try check(bar(3 * 3600).age == "3 hours ago" && !bar(3 * 3600).old, "today's measurement: \(bar(3 * 3600))")
+        var two = bar(2 * day + 60)
+        try check(two.age == "2 days ago" && two.old && two.spoken.last == "measured 2 days ago", "an old one is gray and said: \(two.spoken)")
+        two.measuring = "Measuring…"
+        try check(!two.spoken.contains("measured 2 days ago"), "a running measurement speaks for itself")
+        try check(bar(2 * day, report: nil).age == nil && !bar(2 * day, report: nil).old, "no split, no age")
     }
 
     private static func record(_ samples: [(daysAgo: Double, freeGB: Double)]) -> DiskRecord {

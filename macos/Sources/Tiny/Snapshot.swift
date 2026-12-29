@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardLastScan = "board-last-scan"
         case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",

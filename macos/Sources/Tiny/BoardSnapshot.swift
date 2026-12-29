@@ -8,6 +8,7 @@ import TinyEngine
 /// 12 cores, 14.8 of 24 GB, 69.5 GB free of 494.4 GB) and a Smart Clean scan from 2 days ago. `board-first-scan`: never scanned, so
 /// Smart Clean says Scan this Mac and the tools are doors (D32, D251). `board-scanning`: a rescan keeps the last
 /// figures dimmed (D35), Smart Clean's caption names the place and the count over its white bar, and its arrow is Stop (D34).
+/// `board-last-scan`: opened again two days later: every scan is from before this launch, so gray with its age (D353).
 /// `board-cleaning`: Smart Clean's own Clean a quarter through, its processed figure in white over the bar (D78).
 /// `board-running`: the Disk measuring, a Clean in Projects, a move in Large Files and an Undo in Duplicates, each on its tile (D290).
 /// `board-worst`: CPU warming up, Memory unreadable, the disk nearly full with the chip (D45), failed and
@@ -23,7 +24,7 @@ import TinyEngine
 /// `board-apps` Apps, the others Clean. `board-apps-worst` has no Homebrew and login items that could not be read; `board-monitor-worst` a
 /// nearly empty battery, a hot Mac, unread CPU and Memory, three limits on two lines and the longest speeds; both dot the other tabs.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
+    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
                                                   .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst]
@@ -74,6 +75,7 @@ extension Main {
             case .boardFirstScan: BoardFixture.firstScan()
             case .boardScanning: BoardFixture.scanning()
             case .boardCleaning: BoardFixture.cleaning()
+            case .boardLastScan: BoardFixture.lastScanned()
             case .boardRunning: BoardFixture.running()
             case .boardReady: BoardFixture.ready()
             case .boardFreed: BoardFixture.freed()
@@ -127,13 +129,13 @@ enum BoardFixture {
     }
 
     /// The Disk tile's bar while its switch is on (D323): the sheet's own fixture measurement, or none yet, and 18.6 GB more used in a week.
-    static func diskBar(freeGB: Double, measured: Bool = true) -> BoardDiskBar? {
+    static func diskBar(freeGB: Double, measured: Bool = true, at measuredAt: Date = now.addingTimeInterval(-600)) -> BoardDiskBar? {
         guard DiskGrowthSwitch.isOn else { return nil }
         let capacity = disk(freeGB: freeGB)
         var record = DiskRecord()
         record.append(DiskSample(at: now.addingTimeInterval(-DiskRecord.retention + 60), free: capacity.availableBytes + 18_600_000_000,
                                  total: capacity.totalBytes))
-        return BoardDiskBar(capacity: capacity, report: measured ? DisplayDiskEngine.report(access: true) : nil, record: record, now: now)
+        return BoardDiskBar(capacity: capacity, report: measured ? DisplayDiskEngine.report(access: true) : nil, measuredAt: measuredAt, record: record, now: now)
     }
 }
 
@@ -209,9 +211,10 @@ extension BoardFixture {
         BoardAgents.Session(id: "e", tool: .codex, label: "tiny-cli", cpu: nil),
     ]
 
-    static func system(free: Double = 69.5, trash: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact)) -> BoardSystem {
+    static func system(free: Double = 69.5, trash: TrashTileState.Phase = .holds(bytes: 2_300_000_000, items: 6, mark: .exact),
+                       measured: Date = now.addingTimeInterval(-600)) -> BoardSystem {
         BoardSystem(usage: usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0), capacity: disk(freeGB: free), sampling: false,
-                    awaitsDisk: false, trash: trashTile(trash), extras: monitorTiles(), diskBar: diskBar(freeGB: free))
+                    awaitsDisk: false, trash: trashTile(trash), extras: monitorTiles(), diskBar: diskBar(freeGB: free, at: measured))
     }
 
     static var listed: [AppState.Screen] { NavigationSections.listed }
@@ -282,6 +285,20 @@ extension BoardFixture {
             apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0)),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)], sessions: Array(sessions.prefix(2))),
             chip: nil)
+    }
+
+    /// `board-last-scan`: nothing scanned since the app opened, the last scans two days old (D353); one of them found nothing.
+    static func lastScanned() -> BoardContent {
+        var content = busy()
+        content.system = system(measured: twoDaysAgo)
+        content.clean = BoardClean(phase: .results, cards: cards(cleanBytes, ceilings: ceilings), lastScan: lastScan(cleanBytes, at: twoDaysAgo, ceilings: ceilings),
+                                   pills: pills, now: now)
+        content.tools = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept(48_300_000_000)),
+                                                           .duplicates: BoardTools.Found(page: .notScanned, kept: kept(0)),
+                                                           .projects: BoardTools.Found(page: .notScanned, kept: kept(8_400_000_000)),
+                                                           .browsers: BoardTools.Found(page: .notScanned, kept: kept(2_600_000_000))],
+                                   docker: .idle, largeFilesFloor: "100 MB", now: now)
+        return content
     }
 
     /// `board-cleaning`: a Clean of 3 of 12 items a quarter through, (D78).

@@ -209,6 +209,7 @@ import TinyEngine
             try await CulpritRecordTests.run()
             try DiskRecordTests.run()
             try BoardDiskBarTests.run()
+            try LastScanLookTests.run()
             try await DiskGrowthTests.run()
             try ChangeArrowTests.run()
             try PopoverContentTests.run()

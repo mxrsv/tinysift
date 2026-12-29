@@ -48,7 +48,7 @@ extension EnvironmentValues {
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
-    /// What a click beside the round Stop does while a scan runs (`BoardTileContent.faceTarget`, D280); `open` is then the Stop's alone.
+    /// What a click beside the round Stop or Scan Again does (`BoardTileContent.faceTarget`, D280, D353); `open` is then that button's alone.
     var openFace: (() -> Void)? = nil
     /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
@@ -77,7 +77,7 @@ struct BoardTile: View {
     private var ready: Bool { content.emphasis == .ready }
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
-    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : quietInk }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : content.fromLastScan ? Theme.Look.Board.label : quietInk }
     /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311).
     private var quietInk: Color { size == .large ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
@@ -121,7 +121,7 @@ struct BoardTile: View {
                 // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
                 .accessibilityAction(.default, openFace ?? open)
                 .accessibilityActions {
-                    if openFace != nil { Button(BoardTileContent.stop, action: open) }
+                    if openFace != nil { Button(content.graphic == .rescan ? LastScanLook.scanAgain : BoardTileContent.stop, action: open) }
                 }
         } else {
             face
@@ -146,7 +146,8 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
+                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk
+                        : content.fromLastScan ? Theme.Look.Board.tileTrack : Theme.Look.Board.cleanable)
                 }
             }
             .padding(.leading, BoardLayout.tileSideInset * scale)
@@ -323,6 +324,7 @@ struct BoardTile: View {
             if case .failed = content.state {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro, by: scale)).foregroundStyle(Theme.Look.Board.warning)
             }
+            if content.fromLastScan { Image(systemName: "clock").font(.icon(.micro, by: scale)).foregroundStyle(captionInk) }
             Text(text).font(.scaled(step, by: scale)).foregroundStyle(captionInk)
                 .lineLimit(content.state.wraps ? 2 : 1)
                 .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)
@@ -499,6 +501,11 @@ private struct BoardTileGraphic: View {
                 .frame(width: BoardLayout.goButton * size.scale, height: BoardLayout.goButton * size.scale)
                 .background(Theme.Look.Board.stopFill, in: Circle())
                 .accessibilityHidden(true)
+        case .rescan:
+            Image(systemName: "arrow.clockwise").font(.icon(.small, .value, by: size.scale)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.goButton * size.scale, height: BoardLayout.goButton * size.scale)
+                .background(Theme.Look.Board.stopFill, in: Circle())
+                .accessibilityHidden(true)
         case .line(let line):
             // A picture of the last hour: the tile says the rates, so the line has no tooltip of its own.
             LookLineChart(line: line, color: Theme.Look.Board.label, format: { _ in "" }, showsLiveDot: false)
@@ -596,15 +603,27 @@ private struct BoardDiskBarView: View {
                                        hatched: part.fill == .hatched)
             }, gap: BoardLayout.sheetBarGap * scale)
             .frame(height: BoardLayout.sheetBar * scale)
+            .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
             ZStack(alignment: .leading) {
                 // Its line stays without a name in it, so the figure does not move when a first measurement ends.
                 Text(verbatim: " ").font(.scaled(.micro, by: scale)).hidden()
                 if let words = bar.measuring {
                     Text(words).font(.scaled(.micro, by: scale)).foregroundStyle(ink).numerals().lineLimit(1).fixedSize()
                 } else if !bar.legend.isEmpty {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
-                            names(bar.legend.prefix(last + 1), scale: scale)
+                    HStack(spacing: BoardLayout.gap * scale) {
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
+                                names(bar.legend.prefix(last + 1), scale: scale)
+                            }
+                        }
+                        .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
+                        if let age = bar.age {
+                            Spacer(minLength: 0)
+                            HStack(spacing: Theme.Space.s1 * scale) {
+                                Image(systemName: "clock").font(.icon(.micro, by: scale))
+                                Text(age).font(.scaled(.micro, by: scale)).numerals().lineLimit(1).fixedSize()
+                            }
+                            .foregroundStyle(Theme.Look.Board.label)
                         }
                     }
                 }

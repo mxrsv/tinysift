@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case boardTabs = "TinyDevBoardTabs"
     /// The daily disk measurement, the Disk sheet's What Changed and the Disk's coloured bar (`DiskGrowthSwitch`).
     case diskGrowth = "TinyDevDiskGrowth"
+    /// Figures from before this launch in gray with their age, and Scan Again beside them (`LastScanSwitch`).
+    case lastScanLook = "TinyDevLastScanLook"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
         case .diskGrowth: "Where the Disk Grew"
+        case .lastScanLook: "Last Scan in Gray"
         }
     }
 }

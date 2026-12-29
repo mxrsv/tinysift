@@ -52,6 +52,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case go
         /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D265).
         case stop
+        /// Smart Clean's round gray Scan Again over a scan from before this launch (D353): a click on it scans, one beside it opens the list.
+        case rescan
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
         /// A reading's last hour as a small line (Network).
@@ -61,7 +63,7 @@ struct BoardTileContent: Equatable, Identifiable {
         var isDots: Bool {
             switch self {
             case .dots, .halfDots: true
-            case .go, .stop, .bar, .line: false
+            case .go, .stop, .rescan, .bar, .line: false
             }
         }
     }
@@ -85,6 +87,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var faceTarget: BoardTarget?
     /// The dimmed figure is what the running scan found so far, not the last scan's.
     var soFar = false
+    /// The figure is of a scan from before this launch (D353): gray, its caption after a clock.
+    var fromLastScan = false
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
@@ -132,7 +136,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
 
     /// Smart Clean's arrow or Stop, which its bar ends before.
-    var hasRoundButton: Bool { graphic == .go || graphic == .stop }
+    var hasRoundButton: Bool { graphic == .go || graphic == .stop || graphic == .rescan }
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -150,10 +154,11 @@ struct BoardTileContent: Equatable, Identifiable {
         }
     }
 
-    /// The figure is the last one kept, not a current one (D35, D38).
+    /// The figure is the last one kept, not a current one (D35, D38, D353).
     var dimmed: Bool {
         switch state {
         case .rescanning, .failed: true
+        case .value: fromLastScan
         default: false
         }
     }
@@ -176,7 +181,7 @@ struct BoardTileContent: Equatable, Identifiable {
         var parts = [spokenLabel ?? label]
         if let shown = figure {
             let said = spokenFigure ?? shown
-            parts.append(soFar ? "\(said) \(SmartCleanScanList.foundSoFar)" : dimmed ? "last \(said)" : said)
+            parts.append(soFar ? "\(said) \(SmartCleanScanList.foundSoFar)" : dimmed && !fromLastScan ? "last \(said)" : said)
         }
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
         // With a face of its own, Stop is the tile's named action instead.
