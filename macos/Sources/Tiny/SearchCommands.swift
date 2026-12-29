@@ -101,10 +101,17 @@ struct SearchCommandSources: Equatable, Sendable {
         var groups: [SearchFact] = []
         /// `scanned 2 hours ago`.
         var age: String?
+        /// The last scan failed; `found` is then the figure before it.
+        var failed = false
+        /// Scan was pressed while something else ran, and starts after it.
+        var waiting = false
+        /// This session's results, which the review can clean; a scan kept from before a relaunch only shows its figures.
+        var cleanable = false
     }
 
     struct Trash: Equatable, Sendable {
-        let size: String
+        /// Nil when its items take no space.
+        let size: String?
         let items: UInt64
     }
 
@@ -115,7 +122,7 @@ struct SearchCommandSources: Equatable, Sendable {
         /// Nil while it is still being read, or could not be.
         var bytes: UInt64?
         var lastUsed: String?
-        /// Why it can never be uninstalled, in words.
+        /// Why it can never be uninstalled, in the Applications sheet's words.
         var blocked: String?
         /// Nil until the running apps are known.
         var running: Bool?
@@ -133,7 +140,10 @@ struct SearchCommandSources: Equatable, Sendable {
     struct File: Equatable, Sendable {
         let name: String
         let path: String
-        let bytes: UInt64
+        /// What moving it frees, as its own row writes it; nil when that is nothing, or could not be read.
+        let size: String?
+        /// `4.2 GB, shared with UTM`, for one that frees nothing.
+        var onDisk: String?
     }
 
     struct Login: Equatable, Sendable {
@@ -168,6 +178,8 @@ struct SearchCommandSources: Equatable, Sendable {
 
     /// Every newer version the Applications sheet offers, each app with the version it goes to.
     var updates: [SearchFact] = []
+    /// They are the least there are: a source has not answered yet.
+    var updatesPartly = false
 }
 
 enum SearchCommands {
@@ -182,17 +194,21 @@ enum SearchCommands {
 
     // MARK: Results
 
-    @MainActor static func results(_ search: SearchSources, _ sources: SearchCommandSources, query: String) -> SearchResults {
+    @MainActor static func results(_ search: SearchSources, _ sources: SearchCommandSources, query: String, keep: String? = nil) -> SearchResults {
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let places = placeItems(search, sources)
-        guard !typed.isEmpty else { return unasked(places, sources) }
+        guard !typed.isEmpty else { return unasked(places, sources, keep: keep) }
         let all = commandItems(sources) + places + loginItems(sources) + fileItems(sources) + browserItems(sources)
-        guard let (verb, rest) = SearchVerb.parse(typed) else { return ranked(all, search: search, query: typed) }
-        if verb == .open { return rest.isEmpty ? ranked(all, search: search, query: typed) : ranked(all, search: search, query: rest) }
-        let own = verbItems(verb, rest: rest, places: places, sources)
+        guard let (verb, rest) = SearchVerb.parse(typed) else { return ranked(all, search: search, query: typed, keep: keep) }
+        if verb == .open { return ranked(all, search: search, query: rest.isEmpty ? typed : rest, keep: keep) }
+        let own = verbItems(verb, rest: rest, places: places, sources, keep: keep)
+        guard !own.isEmpty else {
+            // The verb takes nothing of that name: what does have it, Empty Trash for `delete trash`, or the app itself, which says why.
+            let named = rest.isEmpty ? .init(sections: []) : ranked(all, search: search, query: rest, keep: keep)
+            return named.sections.isEmpty ? ranked(all, search: search, query: typed, keep: keep) : named
+        }
         // The words may be a name after all (`Update Assistant`), so what they find as typed stays under the verb's own answer.
-        let others = ranked(all, search: search, query: typed).sections
-        guard !own.isEmpty else { return SearchResults(sections: others) }
+        let others = ranked(all, search: search, query: typed, keep: keep).sections
         let taken = Set(own.map(\.id))
         return SearchResults(sections: [.init(group: .actions, items: own)] + others.compactMap { section in
             let items = section.items.filter { !taken.contains($0.id) }
@@ -213,8 +229,8 @@ enum SearchCommands {
     }
 
     /// The best match's group first, but what else the Mac holds of a name (`onThisMac`, `processes`) never stands above the app itself.
-    @MainActor private static func ranked(_ items: [SearchItem], search: SearchSources, query: String) -> SearchResults {
-        SearchIndex.results(for: items + processItems(search, query: query), query: query) { group, best in
+    @MainActor private static func ranked(_ items: [SearchItem], search: SearchSources, query: String, keep: String?) -> SearchResults {
+        SearchIndex.results(for: items + processItems(search, query: query, keep: keep), query: query, keep: keep) { group, best in
             switch group {
             case .onThisMac, .processes: 0
             default: best
@@ -222,24 +238,24 @@ enum SearchCommands {
         }
     }
 
-    @MainActor private static func unasked(_ places: [SearchItem], _ sources: SearchCommandSources) -> SearchResults {
+    @MainActor private static func unasked(_ places: [SearchItem], _ sources: SearchCommandSources, keep: String?) -> SearchResults {
         let commands = [smartCleanItem(sources.smartClean), trashItem(sources), updatesItem(sources), everythingItem(sources)].compactMap { $0 }
             .map { item in
                 var item = item
                 item.group = .suggested
                 return item
             }
-        let busy = places.filter { $0.group == .apps && $0.isApp }.prefix(busiest).map { item in
+        let busy = SearchIndex.cut(places.filter { $0.group == .apps && $0.isApp }, to: busiest, keep: keep).map { item in
             var item = item
             item.group = .busy
             return item
         }
-        return SearchResults(sections: [.init(group: .suggested, items: commands), .init(group: .busy, items: Array(busy))].filter { !$0.items.isEmpty })
+        return SearchResults(sections: [.init(group: .suggested, items: commands), .init(group: .busy, items: busy)].filter { !$0.items.isEmpty })
     }
 
     // MARK: A verb and an app
 
-    @MainActor private static func verbItems(_ verb: SearchVerb, rest: String, places: [SearchItem], _ sources: SearchCommandSources) -> [SearchItem] {
+    @MainActor private static func verbItems(_ verb: SearchVerb, rest: String, places: [SearchItem], _ sources: SearchCommandSources, keep: String?) -> [SearchItem] {
         let candidates: [SearchItem] = switch verb {
         case .quit, .forceQuit: places.filter { $0.group == .apps && $0.isApp && $0.canQuit }.map { quitItem($0, force: verb == .forceQuit) }
         // The largest first: a listing with no size yet stands last.
@@ -247,14 +263,18 @@ enum SearchCommands {
         case .update: sources.apps.filter { $0.update != nil }.map(updateItem)
         case .open: []
         }
-        guard !rest.isEmpty else { return Array(candidates.prefix(appsForVerb)) }
+        guard !rest.isEmpty else { return SearchIndex.cut(candidates, to: appsForVerb, keep: keep) }
         // By the app's name alone: the row's own title starts with the verb.
         func matched(typos: Bool) -> [SearchItem] {
-            candidates.enumerated().map { (index: $0.offset, item: $0.element, score: $0.element.names.map { SearchIndex.score($0, query: rest, typos: typos) }.max() ?? 0) }
-                .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.prefix(SearchIndex.itemsPerGroup).map(\.item)
+            let found = candidates.enumerated().map { (index: $0.offset, item: $0.element, score: $0.element.names.map { SearchIndex.score($0, query: rest, typos: typos) }.max() ?? 0) }
+                .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }.map(\.item)
+            return SearchIndex.cut(found, to: SearchIndex.itemsPerGroup, keep: keep)
         }
         let exact = matched(typos: false)
-        return exact.isEmpty ? matched(typos: true) : exact
+        guard exact.isEmpty else { return exact }
+        // `quit word` with Word closed must not offer WorkFlowy: a typo is forgiven only when no app this Mac has goes by what was typed.
+        let known = sources.apps.map(\.name) + places.filter { $0.group == .apps || $0.group == .installed }.flatMap(\.names)
+        return known.contains { SearchIndex.score($0, query: rest) > 0 } ? [] : matched(typos: true)
     }
 
     private static func quitItem(_ app: SearchItem, force: Bool) -> SearchItem {
@@ -322,6 +342,7 @@ enum SearchCommands {
             item.opening = .run(.scanSmartClean, "Scan")
             item.about?.status = "Not scanned yet"
             item.about?.note = "A scan only reads. You choose what to clean."
+            if clean.failed { item.about?.status = scanFailed }
         case .scanning:
             item.title = "Smart Clean is scanning"
             item.detail = "A scan only reads"
@@ -331,28 +352,55 @@ enum SearchCommands {
             item.title = "Smart Clean is cleaning"
             item.about?.status = "Cleaning now"
         case .results:
+            guard clean.cleanable, !clean.failed else {
+                // Its sheet has nothing to tick: the figures are from before, so the way on is a new scan.
+                item.title = "Smart Clean"
+                item.detail = clean.failed ? scanFailed : age
+                item.value = clean.found
+                item.opening = .run(.scanSmartClean, "Scan Again")
+                item.extra = [.run(.reviewSmartClean, "Open Smart Clean")]
+                item.about?.status = clean.failed ? scanFailed : age
+                item.about?.facts = facts(clean)
+                item.about?.note = clean.found == nil ? nil : "These are the figures of the last scan that finished. Scan again to clean."
+                break
+            }
             item.extra = [.run(.scanSmartClean, "Scan Again")]
-            guard let found = clean.found else {
+            guard clean.found != nil else {
                 item.title = "Smart Clean"
                 item.detail = "Nothing to clean"
                 break
             }
             item.title = "Clean with Smart Clean…"
             item.detail = age
-            item.value = found
+            item.value = clean.found
             item.opening = .run(.reviewSmartClean, "Review and Clean…")
-            let left = clean.groups.count - groupsShown
-            item.about?.facts = Array(clean.groups.prefix(groupsShown)) + (left > 0 ? [SearchFact(label: left == 1 ? "1 more group" : "\(left) more groups", value: "")] : [])
-                + [SearchFact(label: "Total", value: found)]
+            item.about?.facts = facts(clean)
             item.about?.note = "You see the full list before anything is cleaned."
+        }
+        if clean.waiting, clean.phase == .never || clean.phase == .results {
+            item.detail = "Scan starts after what is running"
+            item.about?.status = item.detail
+            item.extra.removeAll { $0 == .run(.scanSmartClean, "Scan Again") }
+            if case .run(.scanSmartClean, _) = item.opens {
+                item.extra.removeAll { $0 == .run(.reviewSmartClean, "Open Smart Clean") }
+                item.opening = .run(.reviewSmartClean, "Open Smart Clean")
+            }
         }
         item.extra.append(.run(.settings(.clean), "Scan Automatically"))
         return item
     }
 
+    private static let scanFailed = "Scan failed"
+
+    private static func facts(_ clean: SearchCommandSources.SmartClean) -> [SearchFact] {
+        let left = clean.groups.count - groupsShown
+        return Array(clean.groups.prefix(groupsShown)) + (left > 0 ? [SearchFact(label: left == 1 ? "1 more group" : "\(left) more groups", value: "")] : [])
+            + (clean.found.map { [SearchFact(label: "Total", value: $0)] } ?? [])
+    }
+
     /// Listed beside the review once there is one to open; before that the first row is the scan itself.
     private static func scanItem(_ clean: SearchCommandSources.SmartClean) -> SearchItem? {
-        guard clean.phase == .results else { return nil }
+        guard clean.phase == .results, clean.cleanable, !clean.failed, !clean.waiting else { return nil }
         return SearchItem(id: "command:scan-smart-clean", group: .actions, mark: .command(.broom), title: "Scan Smart Clean Again",
                           names: ["Scan Smart Clean Again"], words: ["scan", "rescan"], detail: clean.age.map { $0.prefix(1).uppercased() + $0.dropFirst() },
                           landing: .page(.smartClean), destination: "Smart Clean", opening: .run(.scanSmartClean, "Scan Again"))
@@ -364,7 +412,7 @@ enum SearchCommands {
         var item = SearchItem(id: "command:empty-trash", group: .actions, mark: .command(.symbol("trash")), title: "Empty Trash…", names: ["Empty Trash"],
                               words: ["trash", "bin", "empty bin"], detail: count, value: trash.size, landing: .page(.overview), destination: "",
                               opening: .run(.emptyTrash, "Empty Trash…"))
-        item.about = SearchDetail(title: "Trash", status: count, facts: [SearchFact(label: "Size", value: trash.size), SearchFact(label: "Items", value: ResourceFormat.count(Int(clamping: trash.items)))],
+        item.about = SearchDetail(title: "Trash", status: count, facts: (trash.size.map { [SearchFact(label: "Size", value: $0)] } ?? []) + [SearchFact(label: "Items", value: ResourceFormat.count(Int(clamping: trash.items)))],
                                   note: "TinySift asks before it empties the Trash. What is in it is then gone for good.")
         return item
     }
@@ -378,11 +426,11 @@ enum SearchCommands {
         default: "\(first.label), \(updates[1].label) and \(updates.count - 2) more"
         }
         var item = SearchItem(id: "command:update-apps", group: .actions, mark: .command(.symbol("arrow.down.circle")), title: "Update apps…", names: ["Update apps"],
-                              words: ["updates", "upgrade", "outdated", "homebrew"], detail: line, value: ResourceFormat.count(updates.count), landing: .page(.apps),
+                              words: ["updates", "upgrade", "outdated", "homebrew"], detail: line, value: ResourceFormat.count(updates.count) + (sources.updatesPartly ? CleanSizeMark.trailMark : ""), landing: .page(.apps),
                               destination: AppState.Screen.apps.title, opening: .run(.updateApps, "Review Updates…"),
                               extra: [.openPage(AppState.Screen.apps.title)])
         let left = updates.count - groupsShown
-        item.about = SearchDetail(title: "App updates", status: updates.count == 1 ? "1 app" : "\(updates.count) apps",
+        item.about = SearchDetail(title: "App updates", status: (sources.updatesPartly ? "At least " : "") + (updates.count == 1 ? "1 app" : "\(updates.count) apps"),
                                   facts: updates.prefix(groupsShown)
                                       + (left > 0 ? [SearchFact(label: "\(left) more", value: "")] : []),
                                   note: "You pick which apps to update first.")
@@ -426,7 +474,7 @@ enum SearchCommands {
                 item.value = cpu.map { "\($0) CPU" }
                 item.detail = app?.update == nil ? memory.map { "\($0) of memory" } ?? found.detail : "Running · update ready"
                 item.about = SearchDetail(title: found.title, status: found.detail.map { "Running · \($0)" } ?? "Running",
-                                          facts: usage(cpu, memory) + (app.map(appFacts) ?? []))
+                                          facts: usage(cpu, memory) + (app.map(appFacts) ?? []), note: app?.blocked)
                 item.extra = app.map(appActions) ?? []
             case (.sessions, .session(let id)):
                 guard let session = sessions[id] else { break }
@@ -437,7 +485,7 @@ enum SearchCommands {
                 if app.update != nil { item.detail = "Not running · update ready" }
                 item.value = app.bytes.map(ResourceFormat.fileBytes)
                 if app.update == nil { item.detail = "Not running" }
-                item.about = SearchDetail(title: app.name, status: "Not running", facts: appFacts(app))
+                item.about = SearchDetail(title: app.name, status: "Not running", facts: appFacts(app), note: app.blocked)
                 item.extra = appActions(app)
             case (.settings, _):
                 guard let toggle = toggle(of: found), let on = sources.toggles[toggle] else { break }
@@ -475,13 +523,13 @@ enum SearchCommands {
     }
 
     /// The other processes of the app a query names best, by CPU: a browser's helpers, which its row counts together.
-    @MainActor private static func processItems(_ search: SearchSources, query: String) -> [SearchItem] {
+    @MainActor private static func processItems(_ search: SearchSources, query: String, keep: String?) -> [SearchItem] {
         let best = listed(search).filter { $0.isApplication && $0.members.count > 1 }
             .map { (group: $0, score: SearchIndex.score($0.name, query: query)) }.filter { $0.score > 1 }
             .max { ($0.score, $0.group.cpuPercent ?? 0) < ($1.score, $1.group.cpuPercent ?? 0) }
         guard let group = best?.group, let main = SearchIndex.mainProcess(of: group) else { return [] }
-        return group.members.filter { $0.identity != main.identity }
-            .sorted { (($0.cpuPercent ?? 0), $1.pid) > (($1.cpuPercent ?? 0), $0.pid) }.prefix(processesShown).map { process in
+        let items = group.members.filter { $0.identity != main.identity }
+            .sorted { (($0.cpuPercent ?? 0), $1.pid) > (($1.cpuPercent ?? 0), $0.pid) }.map { process in
                 let cpu = AgentsFormat.cpu(process).map { ResourceFormat.percent($0) }
                 return SearchItem(
                     id: "process:\(process.pid):\(process.startTime)", group: .processes, mark: .process, title: process.name, names: [process.name],
@@ -491,6 +539,7 @@ enum SearchCommands {
                     about: SearchDetail(title: process.name, status: "Part of \(group.name)", facts: usage(cpu, process.memoryBytes.map { ResourceFormat.bytes(Double($0)) })
                         + [SearchFact(label: "PID", value: String(process.pid))]))
             }
+        return SearchIndex.cut(items, to: processesShown, keep: keep)
     }
 
     // MARK: What the last scans hold
@@ -513,11 +562,12 @@ enum SearchCommands {
     private static func fileItems(_ sources: SearchCommandSources) -> [SearchItem] {
         sources.files.map { file in
             let title = AppState.Screen.largeFiles.title, folder = URL(fileURLWithPath: file.path).deletingLastPathComponent().lastPathComponent
-            let name = URL(fileURLWithPath: file.path).lastPathComponent, size = ResourceFormat.fileBytes(file.bytes)
+            let name = URL(fileURLWithPath: file.path).lastPathComponent
+            let facts = file.size.map { [SearchFact(label: "Frees", value: $0)] } ?? file.onDisk.map { [SearchFact(label: "Frees", value: "Nothing"), SearchFact(label: "On disk", value: $0)] } ?? []
             return SearchItem(
-                id: "file:\(file.path)", group: .onThisMac, mark: .command(.symbol("doc")), title: name, names: [name, file.name], detail: "\(title) · \(folder)", value: size,
+                id: "file:\(file.path)", group: .onThisMac, mark: .command(.symbol("doc")), title: name, names: [name, file.name], detail: "\(title) · \(folder)", value: file.size,
                 landing: .page(.largeFiles), destination: title, opening: .openPage(title), revealPath: file.path,
-                about: SearchDetail(title: name, status: folder, facts: [SearchFact(label: "Size", value: size)], note: "From the last \(title) scan."))
+                about: SearchDetail(title: name, status: folder, facts: facts, note: "From the last \(title) scan."))
         }
     }
 

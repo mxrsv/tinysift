@@ -428,25 +428,31 @@ enum SearchIndex {
     }
 
     /// Groups with the best match first (equal matches keep the declared order), each with its four best items (equal matches keep the
-    /// index's order, which is by CPU). A typo is forgiven only when nothing matched as typed. `weigh` changes how good a group's best
+    /// index's order, which is by CPU). A typo is forgiven only when nothing matched as typed. `keep`: see `cut`. `weigh` changes how good a group's best
     /// match counts as when the groups are put in order.
-    static func results(for items: [SearchItem], query: String, weigh: (SearchGroup, Int) -> Int = { $1 }) -> SearchResults {
+    static func results(for items: [SearchItem], query: String, keep: String? = nil, weigh: (SearchGroup, Int) -> Int = { $1 }) -> SearchResults {
         let query = query.trimmingCharacters(in: .whitespaces)
-        let exact = results(for: items, query: query, typos: false, weigh: weigh)
-        return exact.sections.isEmpty ? results(for: items, query: query, typos: true, weigh: weigh) : exact
+        let exact = results(for: items, query: query, typos: false, keep: keep, weigh: weigh)
+        return exact.sections.isEmpty ? results(for: items, query: query, typos: true, keep: keep, weigh: weigh) : exact
     }
 
-    private static func results(for items: [SearchItem], query: String, typos: Bool, weigh: (SearchGroup, Int) -> Int) -> SearchResults {
+    private static func results(for items: [SearchItem], query: String, typos: Bool, keep: String?, weigh: (SearchGroup, Int) -> Int) -> SearchResults {
         let prepared = Query(query)
         let sections = SearchGroup.allCases.compactMap { group -> (section: SearchResults.Section, best: Int)? in
             let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query, prepared: prepared, typos: typos)) }
                 .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }
             guard let best = ranked.first?.score else { return nil }
-            return (SearchResults.Section(group: group, items: ranked.prefix(itemsPerGroup).map(\.item)), weigh(group, best))
+            return (SearchResults.Section(group: group, items: cut(ranked.map(\.item), to: itemsPerGroup, keep: keep)), weigh(group, best))
         }
         // `sorted` is not stable, so the declared order breaks a tie explicitly.
         let ordered = sections.enumerated().sorted { ($1.element.best, $0.offset) < ($0.element.best, $1.offset) }
         return SearchResults(sections: ordered.map(\.element.section))
+    }
+
+    /// The first `count`, with `keep` in the last place when it stands further down: the row a person is on stays while others pass it.
+    static func cut(_ items: [SearchItem], to count: Int, keep: String?) -> [SearchItem] {
+        guard let kept = items.dropFirst(count).first(where: { $0.id == keep }) else { return Array(items.prefix(count)) }
+        return items.prefix(count - 1) + [kept]
     }
 
     /// The stretches of `text` a result draws in bold: the whole query where it is found, else each word of it where found.

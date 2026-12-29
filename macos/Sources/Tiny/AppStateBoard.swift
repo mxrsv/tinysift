@@ -173,6 +173,13 @@ extension AppState {
                           now: now)
     }
 
+    /// The update count is the least there is (`8+`): a source was not asked yet, or did not answer. One dead feed alone does not count.
+    var updatesPartly: Bool {
+        let listed = if case .loaded = cask.outdated { true } else { false }
+        return releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates) == nil || releases?.incomplete == true
+            || (!listed && cask.homebrew != .missing)
+    }
+
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
     func boardCleaning(now: Date) -> BoardClean.Cleaning? {
         // Reading `progress` redraws the strip on each of core's run events, as it does for a scan.

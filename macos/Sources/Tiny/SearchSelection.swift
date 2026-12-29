@@ -17,6 +17,13 @@ struct SearchSelection: Equatable, Sendable {
         return selected.flatMap { ids.firstIndex(of: $0) } ?? 0
     }
 
+    /// What the detail shows and the keys act on: the row the person moved to, else the best match. Theirs gone, nothing is chosen: another
+    /// row's buttons never slide under the pointer.
+    func chosen(in rows: [SearchItem]) -> SearchItem? {
+        if let moved, moved == selected { return rows.first { $0.id == moved } }
+        return index(in: rows.map(\.id)).map { rows[$0] }
+    }
+
     /// ↑↓ wraps at both ends.
     mutating func move(_ step: Int, in ids: [String]) {
         guard let current = index(in: ids) else { return }

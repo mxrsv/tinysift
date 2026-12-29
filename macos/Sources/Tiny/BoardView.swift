@@ -462,8 +462,6 @@ extension AppState {
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
         case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
-        // A source that was not asked, or did not answer, may have more; one dead feed alone does not count here either.
-        let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
         case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
@@ -471,7 +469,7 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn, partly: partly)
+                         leftovers: LeftoversSwitch.isOn, partly: updatesPartly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
@@ -551,7 +549,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             }
             .opacity(page == nil ? 1 : 0)
             .allowsHitTesting(page == nil)
-            .disabled(page != nil)
+            .disabled(page != nil || search != nil)
             .accessibilityHidden(page != nil || search != nil)
             .overlay { if let page { page } else if let search { search } }
         }

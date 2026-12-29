@@ -297,6 +297,11 @@ import TinyEngine
         rig.sheet.ask(.app(path: discord))
         await rig.sheet.answerUpdate(running: [])?.value
         try check(rig.sheet.face == .updates && rig.sheet.cask.updatePreview?.updates.count == 1, "one app's review, whatever the filter held")
+        await rig.sheet.updateChosen(running: [])?.value
+        try check(rig.sheet.cask.report != nil, "the run ended")
+        rig.sheet.ask(.all)
+        try check(rig.sheet.askedUpdate == nil && rig.sheet.cask.report != nil, "a result nobody has closed is not closed by an ask")
+        rig.sheet.cask.close()
         rig.sheet.back()
         rig.sheet.ask(.app(path: "/Applications/Gone.app"))
         try check(rig.sheet.answerUpdate(running: []) == nil && rig.sheet.face == .list, "an app that is gone opens nothing")
