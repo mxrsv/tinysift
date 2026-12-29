@@ -11,6 +11,8 @@ struct PopoverActions {
     var openWindow: () -> Void = {}
     /// A search result's `Quit <app>` (UG-PO8): the window's confirmation first, nothing sent before it.
     var quitApp: (AppGroup) -> Void = { _ in }
+    /// A Top apps row's Quit (M34), asked the same way.
+    var quitRow: (PopoverProcessRow) -> Void = { _ in }
     /// The footer's Settings button (UR-P1): the popover has no scene environment, so the app opens Settings for it.
     var openSettings: () -> Void = {}
     /// A tile (menu bar spec M10): the window on what its board tile opens (`AppState.openFromPopoverBoard`).
@@ -45,6 +47,11 @@ struct MenuBarPopover: View {
         let readings = PopoverReadings(state: state, recorder: recorder)
         let model = state.menuBarBoard(readings: readings, recorder: recorder)
         let searching = !PopoverSearch.text(search).isEmpty
+        var actions = actions
+        // The app as it runs now: one that left, or started again, since the row was drawn is not asked about.
+        actions.quitRow = { [quit = actions.quitApp] row in
+            if let group = state.groups.first(where: { $0.id == row.id && $0.popoverLead == row.quitKey }) { quit(group) }
+        }
         return MenuBarBoardFrame(board: model, search: $search, searchFocus: searchFocus, pending: searching && readings.searchList == nil,
                                  visit: readings.visit, actions: actions, height: placement.height) {
             PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id) }, clear: { search = "" },
@@ -53,6 +60,14 @@ struct MenuBarPopover: View {
             }
             .overlay {
                 PopoverResultLine(banner: state.popoverQuit?.banner(state.actions, visit: state.popoverVisit)) { state.actions.dismissNotice() }
+            }
+        }
+        // A Top apps row's Quit says how it went over the list's foot, as a result's does over the results'.
+        .overlay {
+            if !searching, PopoverRefreshSwitch.isOn {
+                PopoverResultLine(banner: state.popoverQuit?.banner(state.actions, visit: state.popoverVisit)) { state.actions.dismissNotice() }
+                    .padding(.horizontal, MenuBarBoardSize.inset)
+                    .padding(.bottom, MenuBarBoardSize.inset + MenuBarBoardSize.footer + MenuBarBoardSize.gap)
             }
         }
     }

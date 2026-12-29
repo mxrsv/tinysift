@@ -1033,6 +1033,10 @@ which hold here in the released app.
   opens Review in the window and starts nothing, so before a scan it reads `No cleanup scan yet`. Disk is 2x with a
   10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: a limit and two sessions, or one session
   and More `+N`.
+- **Refresh (owner, 2026-12-29, M32 to M35; behind `PopoverRefreshSwitch`, off in a release).** Smart Clean takes the board's blue while its
+  scan has something ticked, and the board's gray Scan Again over a scan from before this launch (`LastScanSwitch`). The AGENTS row shows two limits; a tool's sessions are a dot and two words at the end of its label's row (green
+  with `N working`, an empty ring with `N idle`), and the reset is an arrow and a time at the end of the caption's line. A Top apps row
+  under the pointer or keyboard focus shows a Quit pill at the end of the name's column, which gives up its room; it asks first.
 - **A reading in warning (owner, M14).** Its value takes the warning or critical tone (`Severity.lookInk`), its size unit stays
   `Board.label`, and the severity's symbol in the tone follows its label: the line triangle for a warning, the filled octagon for
   critical (App colour; owner, 2026-12-17, replacing M14's filled triangle). Only the reading's own tile is marked: a hot Mac or

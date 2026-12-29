@@ -14,7 +14,10 @@ import TinyEngine
         try theSizeFollowsTheList()
         try aTileOpensWhatItsBoardTileOpens()
         try theSlotBesideASessionGoesToTheLowestLimit()
-        print("PASS: 8 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets, the lowest limit beside a session)")
+        try bothLimitsFillTheRow()
+        try smartCleanStandsOutAsOnTheBoard()
+        try aTopAppsRowQuitsOnlyAnAppCoreAllows()
+        print("PASS: 11 board popover checks (board figures, five apps, no scan, one AGENTS row, own-tile warnings, size, tile targets, the lowest limit beside a session, both limits, Smart Clean ready, Quit's rows)")
     }
 
     private static let gibibyte = Double(1 << 30)
@@ -164,6 +167,86 @@ import TinyEngine
                   "a low weekly window leaves the 5-hour tile with room unmarked; the footer names it")
     }
 
+    /// M32: two limits fill the row, each naming its own tool's sessions; one limit leaves the other half to the Sessions tile.
+    private static func bothLimitsFillTheRow() throws {
+        defer { PopoverRefreshSwitch.override = nil }
+        PopoverRefreshSwitch.override = true
+        var working = session("a", cpu: 90)
+        working.working = true
+        let claude = BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 41, share: 0.41, resets: "18:10")
+        let row = { (limits: [BoardAgents.Limit], sessions: [BoardAgents.Session]) in board(limits: limits, sessions: sessions).rows[2] }
+        let both = row([codex, claude], [working, session("b", cpu: 1), BoardAgents.Session(id: "c", tool: .codex, label: "c", cpu: 1)])
+        try check(both.map(\.id) == ["limit-codex", "limit-claudeCode"] && both.map(\.width) == [.two, .two], "both limits: \(both.map(\.id))")
+        try check(both[1].sessions == .init(words: "1 working", working: true) && both[0].sessions == .init(words: "1 idle", working: false),
+                  "each names its own tool's sessions: \(both.map(\.sessions))")
+        try check(both[1].captionText == "of 5-hour limit left" && both[1].resetMark == "18:10" && both[0].resetMark == nil,
+                  "the reset stands apart from the caption: \(both[1])")
+        try check(both[1].spoken.contains("resets 18:10") && both[1].spoken.contains("1 working sessions"), "VoiceOver says both: \(both[1].spoken)")
+        var out = claude
+        out.runsOut = "13:50"
+        var stale = codex
+        stale.age = "2h ago"
+        let odd = row([stale, out], [working, BoardAgents.Session(id: "c", tool: .codex, label: "c", cpu: 1)])
+        try check(odd[1].resetMark == nil && odd[1].captionText == out.caption, "a projected run-out keeps its words")
+        try check(odd[0].sessions == nil, "a stale limit's age keeps the label's row")
+        let twin = BoardAgents.Limit(tool: .claudeCode, account: "work", window: "5-hour", percentLeft: 80, share: 0.8)
+        try check(row([claude, twin], [working]).filter { $0.sessions != nil }.count == 1, "two accounts name one tool's sessions once")
+        let one = row([codex], [working, session("b", cpu: 1)])
+        try check(one.map(\.id) == ["limit-codex", "sessions"] && one[1].width == .two && one[0].sessions == nil, "one limit, then Sessions: \(one.map(\.id))")
+        try check(row([], [working]).map(\.width) == [.two] && row([], []).map(\.id) == ["agents-none"], "no limit: Sessions alone, or none")
+        try check(row([codex], []).map(\.id) == ["limit-codex"], "a limit alone")
+    }
+
+    /// M33: the tile takes the board's blue and its words while the scan has something ticked, and nothing else.
+    private static func smartCleanStandsOutAsOnTheBoard() throws {
+        defer { PopoverRefreshSwitch.override = nil }
+        PopoverRefreshSwitch.override = true
+        let scan = CleanLastScan(bytes: 9_000_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-3_600))
+        func clean(ticked: UInt64, cleanable: Bool) -> BoardClean {
+            let card = SmartCleanCard(id: "xc", name: "xc", family: .developer, categoryIDs: [], available: CleanFigure(bytes: 9_000_000_000),
+                                      availableBytes: 9_000_000_000, selected: CleanFigure(bytes: ticked), selectedBytes: ticked,
+                                      mark: ticked > 0 ? .on : .off)
+            return BoardClean(phase: .results, cards: [card], lastScan: scan, pills: [:], cleanable: cleanable, now: now)
+        }
+        let ready = clean(ticked: 9_000_000_000, cleanable: true)
+        let blue = board(clean: ready).rows[0][0]
+        try check(blue.emphasis == .ready && blue.caption == ready.smart.caption && blue.target == .smartClean, "ready is the board's: \(blue)")
+        let untouched = board(clean: clean(ticked: 0, cleanable: true)).rows[0][0]
+        try check(untouched.emphasis == .none && untouched.caption == "scanned 1 hour ago", "nothing ticked stays gray: \(untouched)")
+        defer { LastScanSwitch.override = nil }
+        LastScanSwitch.override = false
+        let plain = board(clean: clean(ticked: 0, cleanable: false)).rows[0][0]
+        try check(plain.emphasis == .none && plain.graphic == .go && plain.target == .smartClean, "a kept scan keeps the arrow: \(plain)")
+        LastScanSwitch.override = true
+        let old = board(clean: clean(ticked: 0, cleanable: false)).rows[0][0]
+        try check(old.fromLastScan && old.graphic == .rescan && old.target == .smartCleanScan && old.faceTarget == .smartClean
+                  && old.caption == LastScanLook.caption("1 hour ago"), "M35: gray, dated, and its button scans again: \(old)")
+        let tile = board(clean: ready).rows[0][0]
+        try check(tile.graphic == .go && tile.target == .smartClean && tile.faceTarget == nil, "this launch's scan keeps the arrow")
+        PopoverRefreshSwitch.override = false
+        try check(board(clean: clean(ticked: 0, cleanable: false)).rows[0][0].graphic == .go, "off, the popover scans nothing")
+        PopoverRefreshSwitch.override = true
+        PopoverRefreshSwitch.override = false
+        try check(board(clean: ready).rows[0][0].emphasis == .none, "off, the tile is as it was")
+    }
+
+    /// M34: a Top apps row offers Quit for an app whose lead process core allows, never for a refused one or a lone process.
+    private static func aTopAppsRowQuitsOnlyAnAppCoreAllows() throws {
+        func group(_ name: String, bundle: Bool = true, refusal: FfiRefusal? = nil) -> AppGroup {
+            let path = "/Applications/\(name).app"
+            return AppGroup(id: "app:\(path)", name: name, bundlePath: bundle ? path : nil, members: [
+                FfiProcessInfo(pid: 40, name: name, user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10, cpuPercent: 20,
+                               cpuMeasured: true, memoryBytes: 1024, executablePath: nil, refusal: refusal)
+            ])
+        }
+        func key(_ group: AppGroup) -> PopoverProcessKey? {
+            board(list: [PopoverSearchApp(group, key: group.popoverLead)]).apps?.first?.quitKey
+        }
+        try check(key(group("Editor")) == PopoverProcessKey(pid: 40, startTime: 10), "an app's row is held by its lead process")
+        try check(key(group("Guard", refusal: .protected(name: "Guard"))) == nil, "a refused app has no Quit")
+        try check(key(group("tool", bundle: false)) == nil, "a lone process has no Quit")
+    }
+
     /// The width puts the tiles' edges at 20 and 450; five rows make 640 pt, under the 660 cap; a short screen shows fewer whole rows.
     private static func theSizeFollowsTheList() throws {
         try check(MenuBarBoardSize.width == 470, "470 pt wide: \(MenuBarBoardSize.width)")
@@ -186,6 +269,10 @@ import TinyEngine
         state.openFromPopoverBoard(.smartClean)
         try check(state.screen == .overview && state.boardSheet == .review(.top) && state.clean.phase != .scanning,
                   "on the board, Smart Clean opens the Review sheet and scans nothing")
+        state.boardSheet = nil
+        state.openFromPopoverBoard(.smartCleanScan)
+        try check(state.screen == .overview && state.boardSheet != nil, "Scan Again opens the sheet that shows the scan or its question")
+        state.boardSheet = nil
         state.openFromPopoverBoard(.diskSheet)
         try check(state.boardSheet == .disk, "on the board, the disk opens its sheet")
         state.boardSheet = nil

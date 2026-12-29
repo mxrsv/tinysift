@@ -191,7 +191,10 @@ the window's. Top to bottom:
   low", orange or red as it is a warning or critical; then **Open TinySift**. The words are not a button.
 
 Nothing in the popover scans, ends or cleans: tiles, rows and buttons only open the window, and the one thing that acts is a search
-result's **Quit**, after the window's confirmation. The popover has no Network or Battery surface.
+result's **Quit**, after the window's confirmation. A development build can also show, before a release does, Smart Clean in blue while
+its scan has something ticked, both agents' limits with their sessions counted beside the name, and **Quit** on a Top apps row under the
+pointer, after the same confirmation. With **Last Scan in Gray** on too, a scan from before this launch is gray with its age, and the
+button on its tile opens the window and scans again (Develop menu, **Menu Bar Popover Refresh**). The popover has no Network or Battery surface.
 
 Right-click or Control-click the logo for a [menu](../../macos/Sources/Tiny/MenuBarMenu.swift): **Open TinySift**,
 **Smart Clean…** (opens Smart Clean without scanning), **Settings…**, **Open at Login**, **Check for Updates…**, **Report a
