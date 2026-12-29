@@ -136,6 +136,22 @@ impl Slot {
     }
 }
 
+impl TinySession {
+    /// Drops every scan's list and preview (`set_left_out_folders`).
+    pub(crate) fn forget_clean_results(&self) {
+        let mut state = self.clean_state();
+        let state = &mut *state;
+        for slot in [
+            &mut state.home,
+            &mut state.folder,
+            &mut state.projects,
+            &mut state.browsers,
+        ] {
+            *slot = Slot::default();
+        }
+    }
+}
+
 /// Session-held cleanup state. Never locked across provider work, Trash
 /// calls or progress callbacks.
 #[derive(Default)]
@@ -686,7 +702,8 @@ impl TinySession {
         let ctx = ScanContext::new(Some(token.flag()), probe)
             .refusing_protected_paths(home)
             .skipping_packages(options.root.is_some())
-            .measuring_held(options.measure_held);
+            .measuring_held(options.measure_held)
+            .leaving_out(self.left_out_folders());
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).

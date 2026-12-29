@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use tiny_core::clean::left_out::LeftOutFolders;
 use tiny_core::clean::trash_plan::trusted_account_home;
 use tiny_core::processes::working_dir::{
     all_program_files, all_working_directories, is_running, working_directory,
@@ -14,8 +15,8 @@ use tiny_core::processes::working_dir::{
 use tiny_core::runner::RealRunner;
 use tiny_core::worktrees::trash::PlannedWorktree;
 use tiny_core::worktrees::{
-    self, size, ListInputs, Listing, ManagedBy, RepoMemory, Sighting, SizeCache, SizeKey,
-    WorktreeStatus,
+    self, size, ListInputs, Listing, ManagedBy, RepoMemory, RepoWorktrees, Sighting, SizeCache,
+    SizeKey, WorktreeStatus,
 };
 
 use crate::{FfiError, TinySession};
@@ -107,6 +108,26 @@ pub struct FfiWorktreeSize {
     pub bytes: Option<u64>,
 }
 
+/// `repos` without the worktrees whose move would take something in a folder
+/// the user leaves alone.
+fn without_left_out(
+    mut repos: Vec<RepoWorktrees>,
+    left_out: &LeftOutFolders,
+) -> Vec<RepoWorktrees> {
+    for repo in &mut repos {
+        repo.worktrees
+            .retain(|worktree| !left_out.touched_by(&worktree.path));
+    }
+    repos
+}
+
+impl TinySession {
+    /// The last listing's worktrees can no longer be moved.
+    pub(crate) fn forget_worktrees(&self) {
+        self.worktrees().listed.clear();
+    }
+}
+
 /// The last listing's worktrees and the sizes measured so far.
 #[derive(Debug, Default)]
 pub(crate) struct WorktreesState {
@@ -170,6 +191,10 @@ impl TinySession {
             Listing::Repos(repos) => repos,
         };
         let mut state = self.worktrees();
+        // Read under the lock: a list that changed while git ran is either
+        // seen here or clears what is stored below (`forget_worktrees`).
+        let left_out = self.left_out_folders();
+        let repos = without_left_out(repos, &left_out);
         state.listed = repos
             .iter()
             .flat_map(|repo| {
@@ -333,6 +358,7 @@ mod tests {
     use super::*;
     use std::fs;
     use std::path::Path;
+    use tiny_core::worktrees::Worktree;
 
     fn git(dir: &Path, args: &[&str]) {
         let out = std::process::Command::new("/usr/bin/git")
@@ -359,6 +385,33 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_worktree_in_or_around_a_folder_left_alone_is_not_listed() {
+        let listed = |left_out: &[&str]| -> Vec<String> {
+            let worktree = |path: &str| Worktree {
+                path: path.into(),
+                branch: None,
+                head: "0".into(),
+                status: WorktreeStatus::Merged,
+                tool: None,
+            };
+            let repo = RepoWorktrees {
+                git_dir: "/r/app/.git".into(),
+                name: "app".into(),
+                worktrees: vec![worktree("/r/trees/a"), worktree("/r/other/b")],
+            };
+            let folders: Vec<PathBuf> = left_out.iter().map(PathBuf::from).collect();
+            without_left_out(vec![repo], &LeftOutFolders::new(&folders))
+                .iter()
+                .flat_map(|repo| &repo.worktrees)
+                .map(|w| w.path.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(listed(&[]), ["/r/trees/a", "/r/other/b"]);
+        assert_eq!(listed(&["/r/trees"]), ["/r/other/b"]);
+        assert_eq!(listed(&["/r/other/b/notes"]), ["/r/trees/a"]);
     }
 
     #[test]
@@ -410,5 +463,17 @@ mod tests {
         // The cache answers the next listing without measuring again.
         let again = session.worktree_list(Vec::new()).unwrap();
         assert_eq!(again.repos[0].worktrees[0].bytes, Some(measured));
+
+        // One in a folder to leave alone, or that holds one, is not listed,
+        // and what an earlier list showed can no longer be named to a move.
+        for folder in [root.clone(), wt.join("deep")] {
+            session.worktree_list(Vec::new()).unwrap();
+            let folder = folder.to_string_lossy().into_owned();
+            session.set_left_out_folders(vec![folder]).unwrap();
+            assert!(session.worktrees().listed.is_empty());
+            let left = session.worktree_list(Vec::new()).unwrap();
+            assert!(left.repos.is_empty(), "{:?}", left.repos);
+            session.set_left_out_folders(Vec::new()).unwrap();
+        }
     }
 }

@@ -218,6 +218,19 @@ final class LargeFilesState {
         emptyTrashRefused = false
     }
 
+    /// The folders to leave alone changed and core dropped its list: the page is as before a scan. A move's Undo is core's still, and stays.
+    func forgetList() {
+        guard !isBusy else { return }
+        beforeScan = nil
+        found = []
+        picked = []
+        scannedAt = nil
+        focusedID = nil
+        detailsID = nil
+        problem = nil
+        phase = .idle
+    }
+
     /// Core counts entries visited in `completed`; its first and last events are markers (0 and 1), so only a larger count is kept.
     private func receive(_ update: FfiProgress, for id: Int) {
         guard generation == id, isScanning, update.completed > checked else { return }
@@ -558,7 +571,8 @@ final class LargeFilesState {
                 let report = try await engine.largeFilesUndo(moveID)
                 let back = Set(report.results.filter { $0.outcome == .restored }.map(\.fileId))
                 // Back in the list in core's order: what each frees, largest first.
-                found = (found + move.files.filter { back.contains($0.id) }).sorted { $0.freesBytes > $1.freesBytes }
+                // Not while the page is as before a scan (`forgetList`): core has no list to act on.
+                if phase != .idle { found = (found + move.files.filter { back.contains($0.id) }).sorted { $0.freesBytes > $1.freesBytes } }
                 let stayed = move.files.filter { !back.contains($0.id) }
                 lastMove = stayed.isEmpty ? nil : move.keeping(stayed)
                 notice = LargeFilesCopy.undone(report)

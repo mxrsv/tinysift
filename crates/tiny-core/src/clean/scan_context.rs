@@ -15,6 +15,7 @@ use crate::engine_error;
 use crate::error::Result;
 
 use super::freed_size::SharedBlocks;
+use super::left_out::LeftOutFolders;
 use super::process::{AppProbe, PgrepChecker};
 use super::providers::launch_agents::LaunchAgents;
 use super::providers::project_activity::Activity;
@@ -124,6 +125,8 @@ pub struct ScanContext<'a> {
     skips_packages: bool,
     /// Whether held folders are measured (`CleanOptions::measure_held`).
     measures_held: bool,
+    /// Folders nothing is listed in (`CleanOptions::left_out`).
+    left_out: LeftOutFolders,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -153,6 +156,7 @@ impl<'a> ScanContext<'a> {
             project_walks: RefCell::default(),
             skips_packages: false,
             measures_held: false,
+            left_out: LeftOutFolders::default(),
             activities: RefCell::default(),
             repositories: RefCell::default(),
             quiet: QuietAnswers::default(),
@@ -201,6 +205,18 @@ impl<'a> ScanContext<'a> {
             measures_held: measures,
             ..self
         }
+    }
+
+    /// List nothing in `folders`, nor a folder that holds one.
+    pub fn leaving_out(self, folders: LeftOutFolders) -> Self {
+        Self {
+            left_out: folders,
+            ..self
+        }
+    }
+
+    pub(crate) fn left_out(&self) -> &LeftOutFolders {
+        &self.left_out
     }
 
     pub(crate) fn measures_held(&self) -> bool {

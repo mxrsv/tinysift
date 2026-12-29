@@ -298,7 +298,7 @@ extension AppState {
             isOn: isOn,
             isQuiet: isQuiet,
             clean: {
-                let outcome = await self.clean.cleanUnattended(stillWanted: { isOn() && isQuiet() })
+                let outcome = await self.clean.cleanUnattended(stillWanted: { isOn() && isQuiet() && self.leftOutFoldersStand })
                 // A sheet opened while it ran could not take the held ticks then.
                 self.showDeferredStartIfOpen()
                 return outcome
@@ -318,7 +318,7 @@ extension AppState {
     /// which finds and lists, and `nil` is returned where it did not start. CA2: it ticks nothing (`selecting: false`); its figure is still what a
     /// hand scan's start selection would free, so the last scan the app shows is the same.
     func startScheduledCleanScan() -> Task<Void, Never>? {
-        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs, selecting: false)
+        clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
     }
 }
 

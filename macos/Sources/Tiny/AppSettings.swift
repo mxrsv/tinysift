@@ -26,8 +26,8 @@ enum AppLook: String, CaseIterable, Sendable {
 /// defaults sees every change. Defaults are today's behaviour, except `menuBarOnlyAtLogin` (SW3).
 @MainActor @Observable
 final class AppSettings {
-    /// One stored key per setting. `reset()` removes exactly these but `look`, `addsToCleanedTotal`, `sharesUsage` and
-    /// `asksClaudeServer`, and no other key (SW4, Settings spec S21).
+    /// One stored key per setting. `reset()` removes exactly these but `look`, `addsToCleanedTotal`, `sharesUsage`,
+    /// `asksClaudeServer` and `leftOutFolders`, and no other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
@@ -51,6 +51,8 @@ final class AppSettings {
         static let scanHour = "settings.scanHour"
         static let scanNeedsPower = "settings.scanNeedsPower"
         static let scanAlsoCleans = "settings.scanAlsoCleans"
+        static let smartCleanGroupsOff = "settings.smartCleanGroupsOff"
+        static let leftOutFolders = "settings.leftOutFolders"
     }
 
     /// One default per setting.
@@ -311,6 +313,27 @@ final class AppSettings {
         }
     }
 
+    /// S25: the Smart Clean groups switched off, by card ID. An ID no group has, and a list of them all, count for nothing
+    /// (`SmartCleanGroups.valid`); what applies is `hiddenSmartCleanCards`.
+    var smartCleanGroupsOff: Set<String> {
+        get {
+            access(keyPath: \.smartCleanGroupsOff)
+            return SmartCleanGroups.valid(Set(strings(Key.smartCleanGroupsOff) ?? []))
+        }
+        set { withMutation(keyPath: \.smartCleanGroupsOff) { defaults.set(newValue.sorted(), forKey: Key.smartCleanGroupsOff) } }
+    }
+
+    /// S26: the folders Smart Clean, Projects, Large Files and Duplicates leave alone, in the order they were added. `reset()` leaves them, like
+    /// Kept paths: a reset never lets a scan into a folder the person closed. Write it through `AppState.changeLeftOutFolders`.
+    var leftOutFolders: [String] {
+        get {
+            access(keyPath: \.leftOutFolders)
+            var seen = Set<String>()
+            return (strings(Key.leftOutFolders) ?? []).filter { $0.hasPrefix("/") && $0 != "/" && seen.insert($0).inserted }
+        }
+        set { withMutation(keyPath: \.leftOutFolders) { defaults.set(newValue, forKey: Key.leftOutFolders) } }
+    }
+
     /// After each Clean, a release build adds the bytes it freed to the total on tinysift.app (`CleanStatsReporter`). On by
     /// default (owner, 2026-11-18); `reset()` leaves it, because sharing is the person's choice, not a layout preference.
     var addsToCleanedTotal: Bool {
@@ -412,6 +435,7 @@ final class AppSettings {
         forget(\.scanHour, Key.scanHour)
         forget(\.scanNeedsPower, Key.scanNeedsPower)
         forget(\.scanAlsoCleans, Key.scanAlsoCleans)
+        forget(\.smartCleanGroupsOff, Key.smartCleanGroupsOff)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
@@ -421,7 +445,9 @@ final class AppSettings {
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days, "
-                + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, permissions, Open at login, "
+                + (CleanChoicesSwitch.isOn ? "which groups Smart Clean leaves out, " : "")
+                + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
+                + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + "permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

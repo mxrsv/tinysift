@@ -871,3 +871,41 @@ mod folder_groups {
         );
     }
 }
+
+#[test]
+fn a_folder_left_alone_has_no_copy_listed_and_is_part_of_no_folder_group() {
+    let world = World::new();
+    let kept = world.file("Documents/keep/a.bin", 1);
+    let first = world.file("Documents/a.bin", 1);
+    let second = world.file("Downloads/a.bin", 1);
+    world
+        .session
+        .set_left_out_folders(vec![world
+            .home
+            .join("Documents/keep")
+            .to_string_lossy()
+            .into_owned()])
+        .unwrap();
+    let scan = world.scan_for(
+        None,
+        &FfiDuplicatesOptions {
+            identical_folders: true,
+            ..FfiDuplicatesOptions::default()
+        },
+        &Listener::default(),
+    );
+    let found = format!("{:?}", scan.groups);
+    let selection = all_copies(&scan.groups[0]);
+    world
+        .session
+        .duplicates_preview(vec![selection.clone()])
+        .unwrap();
+    world.session.set_left_out_folders(Vec::new()).unwrap();
+    assert!(matches!(
+        world.session.duplicates_preview(vec![selection]),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    assert!(!found.contains(kept.to_str().unwrap()), "{found}");
+    assert!(found.contains(first.to_str().unwrap()), "{found}");
+    assert!(found.contains(second.to_str().unwrap()), "{found}");
+}

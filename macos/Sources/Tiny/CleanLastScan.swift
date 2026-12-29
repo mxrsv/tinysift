@@ -44,6 +44,14 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// `words` as VoiceOver says it: `at least 4,38 GB`.
     var spokenWords: String? { bytes == 0 ? nil : [mark.spokenLead, CleanCopy.bytes(bytes)].filter { !$0.isEmpty }.joined(separator: " ") }
 
+    /// The result less the groups `ids`; nil when it was kept before groups were, so nothing says what of it is theirs.
+    func without(_ ids: Set<String>) -> CleanLastScan? {
+        guard let cards else { return nil }
+        let left = cards.filter { !ids.contains($0.id) }
+        return CleanLastScan(bytes: left.reduce(0) { $0.saturatingAdd($1.ticked) }, isLowerBound: isLowerBound, finishedAt: finishedAt,
+                             isUpperBound: isUpperBound, cards: left)
+    }
+
     static let defaultsKey = "cleanLastScan"
     /// From this much, a fresh result is a reason to open Clean's card in the sidebar.
     static let reasonBytes: UInt64 = 5_000_000_000
@@ -127,6 +135,6 @@ extension CleanState {
     }
 
     private func roundButtonPass(by ticked: Set<String>, basis: CleanHeadroomBasis) -> (whole: CleanRemoval, byGroup: [String: CleanScopeTotals]) {
-        basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories), groups: SmartCleanCards.groups(basis, smartCards))
+        basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories).subtracting(hiddenCategories), groups: SmartCleanCards.groups(basis, smartCards))
     }
 }

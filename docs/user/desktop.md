@@ -147,6 +147,13 @@ smaller window sizes.
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
   clean or another action runs.
+  In development and canary builds only ([switch](../../macos/Sources/Tiny/CleanChoicesSwitch.swift)), the page also has **Smart Clean groups**
+  and **Folders to leave alone** ([panels](../../macos/Sources/Tiny/CleanChoicesPanels.swift)). A group that is off is not listed, selected,
+  counted or cleaned by Smart Clean, by hand or on a schedule; one group always stays on. **Leave Out of Smart Clean** in a group's right-click
+  menu on Smart Clean's sheet turns it off too, and the sheet then says how many are off, with a way back. Nothing in a folder on the second list
+  is listed by Smart Clean, Projects, Browsers, Large Files or Duplicates. Changing that list discards what those pages found, so each asks for a new scan.
+  Storage still counts the folders, uninstalling an app does not read the list, and your home folder or one above it cannot be added.
+  **Reset all settings** turns every group on and keeps the folders. Neither can be changed while a scan, a clean or another action runs.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the

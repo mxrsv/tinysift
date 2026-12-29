@@ -17,6 +17,7 @@ pub mod disk_breakdown;
 pub mod docker;
 pub mod duplicates;
 pub mod large_files;
+mod left_out;
 pub mod login_items;
 pub mod processes;
 pub mod session;

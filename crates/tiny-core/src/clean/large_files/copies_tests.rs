@@ -182,6 +182,7 @@ impl Home {
         let claimed = Default::default();
         scan_home(
             &HomeWalk {
+                left_out: &Default::default(),
                 home: &self.root,
                 limits: Limits {
                     copy_min_bytes,

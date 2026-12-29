@@ -92,10 +92,12 @@ struct BoardClean: Equatable {
     /// `heldTicks`: a scheduled scan ticked nothing yet and holds what opening the Review will tick (`CleanState.holdsUnshownStart`).
     /// `locked`: these results cannot be cleaned as they stand (`CleanState.locksCleanTile`), so the tile does not stand out.
     /// `freed` is what Smart Clean's own last Clean deleted for good (`BoardFreed.of`).
+    /// `places` is what a scan names now, less the groups turned off.
     /// `list` is the running scan's groups (`SmartCleanScanList.of`): what they hold so far is a first scan's figure.
     init(phase: OverviewCleanLists.Phase, cards: [SmartCleanCard], lastScan: CleanLastScan?, pills: [String: String],
          failed: Bool = false, scan: SmartCleanScanLine? = nil, waiting: Bool = false, cleaning: Cleaning? = nil, cleanable: Bool = false,
-         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil, now: Date) {
+         heldTicks: Bool = false, locked: Bool = false, freed: BoardFreed? = nil, list: SmartCleanScanList? = nil,
+         places: Int = SmartCleanPlaces.placeCount, now: Date) {
         age = lastScan.map { "scanned \($0.age(at: now))" }
         var smart = BoardTileContent(id: Self.smartCleanID, label: "Smart Clean", glyph: .broom, width: BoardLayout.smartCleanWidth,
                                      state: .neverScanned, target: .smartClean)
@@ -161,7 +163,7 @@ struct BoardClean: Equatable {
             // D32 and the draft's never-scanned copy: "Scan this Mac" over the place count the scan names, read-only.
             smart.state = .value(Self.scanThisMac)
             smart.target = .smartCleanScan
-            smart.caption = waiting ? Self.waitingToScan : "\(SmartCleanPlaces.placeCount) places · read-only"
+            smart.caption = waiting ? Self.waitingToScan : "\(places) places · read-only"
             self.smart = smart
             foundBytes = nil
             return

@@ -541,6 +541,10 @@ final class AppState {
     /// What `settingsChanged` last applied, to tell a new pace or a newly hidden sidebar page from a change it already handled.
     @ObservationIgnored private var appliedInterval = AppSettings.Default.refreshInterval
     @ObservationIgnored private var appliedHiddenPages = Set<Screen>()
+    /// What Smart Clean and core were last given (`applyCleanChoices`).
+    @ObservationIgnored var appliedHiddenCards: Set<String> = []
+    @ObservationIgnored var appliedLeftOutFolders: [String] = []
+    @ObservationIgnored var leftOutRetry: Task<Void, Never>?
     @ObservationIgnored private var appliedIdleDays = AppSettings.Default.buildOutputIdleDays
     /// What the menu bar's readings last asked of the background reads (thermal observing, the limit read), to tell a change.
     @ObservationIgnored private var appliedMenuBarNeeds = MenuBarNeeds(heat: false, limits: false)
@@ -702,6 +706,7 @@ final class AppState {
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
         for state in pageCleanStates { nameTrashedWorktrees(in: state) }
+        clean.hiddenCards = { [settings = self.settings] in settings.hiddenSmartCleanCards }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
@@ -718,6 +723,10 @@ final class AppState {
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
         CriticalLevels.apply(self.settings.alertLevels)
+        // Before anything can scan: core is idle here, so it always takes the list.
+        appliedHiddenCards = self.settings.hiddenSmartCleanCards
+        let leftOut = self.settings.appliedLeftOutFolders
+        if !leftOut.isEmpty, (try? clean.useLeftOutFolders(leftOut)) != nil { appliedLeftOutFolders = leftOut }
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
@@ -1158,6 +1167,8 @@ final class AppState {
             _ = settings.refreshInterval
             _ = settings.hiddenSidebarPages
             _ = settings.buildOutputIdleDays
+            _ = settings.hiddenSmartCleanCards
+            _ = settings.appliedLeftOutFolders
             _ = settings.menuBarStyle
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder
@@ -1197,6 +1208,7 @@ final class AppState {
         for state in [clean] + smartCleanFolderStates + pageCleanStates {
             if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
         }
+        applyCleanChoices()
     }
 
     /// BR3, BR11: the menu bar now shows or no longer shows Thermal or Agent limit, so thermal observing and the limit read follow at

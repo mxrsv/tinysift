@@ -285,6 +285,20 @@ final class BrowsersState {
     /// The task of the scan pressed on this page last: what a Clean waiting on a quit awaits when the quit's own scan started first.
     @ObservationIgnored private var ownScanTask: Task<Void, Never>?
 
+    /// The folders to leave alone changed and core dropped the page's scan: the page is as before a scan. A Clean's Undo is core's still, and
+    /// stays.
+    func forgetList() {
+        guard !ownScanRunning, phase != .scanning, !cleaning else { return }
+        report = nil
+        scannedAt = nil
+        cacheScanFailure = nil
+        detail = nil
+        ticks = BrowserTicks()
+        session = BrowsersPageModel.Session()
+        phase = .idle
+        discover()
+    }
+
     /// Stop: both halves of the page's own scan, core's Browsers scan and the page's Clean scan of its categories (IS1).
     func cancel() {
         token?.cancel()

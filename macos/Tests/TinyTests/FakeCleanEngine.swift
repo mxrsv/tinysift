@@ -1,8 +1,20 @@
 import Foundation
 import TinyEngine
 
+/// The folder lists a check's core was given, in order, and whether it refuses the next as busy.
+final class FakeLeftOut: @unchecked Sendable {
+    var given: [[String]] = []
+    var busy = false
+}
+
 /// Scripted cleanup engine for checks; it never touches the filesystem.
 actor FakeCleanEngine: CleanEngine {
+    nonisolated let leftOut = FakeLeftOut()
+    nonisolated func setLeftOutFolders(_ folders: [String]) throws {
+        if leftOut.busy { throw FfiError.Busy }
+        leftOut.given.append(folders)
+    }
+
     private(set) var executed: [String] = []
     /// The delete mode of every preview request, in order.
     private(set) var previewModes: [FfiDeleteMode] = []
@@ -317,8 +329,10 @@ actor FakeCleanEngine: CleanEngine {
     private var vanishedItems: Set<String> = []
     /// What core would let a scheduled Clean take; nil, as before a check sets it, is nothing.
     private var unattendedIDs: [String]?
+    private(set) var unattendedSkips: [[String]] = []
     func allowUnattended(_ ids: [String]) { unattendedIDs = ids }
-    func cleanPreviewUnattended() async throws -> FfiPreview? {
+    func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview? {
+        unattendedSkips.append(skipping)
         guard let unattendedIDs else { return nil }
         return try await cleanPreview(unattendedIDs, mode: .trash)
     }

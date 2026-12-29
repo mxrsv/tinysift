@@ -575,7 +575,7 @@ fn named(report: &FfiBrowsersReport) -> Vec<FfiDiscoveredBrowser> {
 fn discovery_names_the_browsers_a_scan_lists_in_its_order() {
     let home = Home::new();
     four_browsers(home.path());
-    let found = discovered(home.path());
+    let found = discovered(home.path(), &Default::default());
     let kinds: Vec<FfiBrowserKind> = found.iter().map(|b| b.kind).collect();
     assert_eq!(
         kinds,
@@ -590,7 +590,11 @@ fn discovery_names_the_browsers_a_scan_lists_in_its_order() {
     assert_eq!(found[0].bundle_id, "com.google.Chrome");
     let report = scan(&TinySession::new(), home.path());
     assert_eq!(found, named(&report));
-    assert_eq!(discovered(home.path()), found, "a scan changes nothing");
+    assert_eq!(
+        discovered(home.path(), &Default::default()),
+        found,
+        "a scan changes nothing"
+    );
 }
 
 /// Discovery opens no profile database: with every database unreadable it
@@ -600,7 +604,7 @@ fn discovery_names_the_browsers_a_scan_lists_in_its_order() {
 fn discovery_reads_no_profile_database_and_ends_no_undo() {
     let home = Home::new();
     let default = four_browsers(home.path());
-    let readable = discovered(home.path());
+    let readable = discovered(home.path(), &Default::default());
     let undo_store = home
         .path()
         .join("Library/Application Support/Tiny/browser-privacy");
@@ -609,7 +613,7 @@ fn discovery_reads_no_profile_database_and_ends_no_undo() {
     for path in &locked {
         chmod(path, 0o000);
     }
-    let unreadable = discovered(home.path());
+    let unreadable = discovered(home.path(), &Default::default());
     let scanned = scan_with(&TinySession::new(), home.path(), &Probe::default());
     for path in &locked {
         chmod(path, 0o644);
@@ -628,7 +632,7 @@ fn discovery_reads_no_profile_database_and_ends_no_undo() {
     for path in &locked {
         fs::remove_file(path).unwrap();
     }
-    assert_eq!(discovered(home.path()), readable);
+    assert_eq!(discovered(home.path(), &Default::default()), readable);
 }
 
 /// Discovery holds no slot of the gate: it answers while a write or a
@@ -645,7 +649,7 @@ fn discovery_answers_while_the_gate_is_held() {
     let held = session.begin_scan(ScanSlot::Browsers).unwrap();
     assert_eq!(
         session.browsers_discover().unwrap(),
-        discovered(home.path())
+        discovered(home.path(), &Default::default())
     );
     drop(held);
     assert!(session.browsers_state().scan.is_none());
@@ -766,4 +770,41 @@ fn chromes_ai_model_is_measured_apart_from_the_profiles_space() {
             .collect()
     };
     assert_eq!(spaces(&after), spaces(&before));
+}
+
+/// A profile in, or around, a folder to leave alone is not listed, and what
+/// an earlier scan counted can no longer be cleaned.
+#[test]
+fn a_profile_left_alone_is_not_listed_and_the_old_scan_cannot_be_cleaned() {
+    let home = Home::new();
+    let default = four_browsers(home.path());
+    let session = TinySession::new();
+    let before = scan(&session, home.path());
+    let chrome = browser(&before, FfiBrowserKind::Chrome).profiles[0]
+        .id
+        .clone();
+    let kind = tiny_core::browsers::BrowserKind::Chrome;
+    let consented = |generation| {
+        let state = session.browsers_state();
+        state.consented(generation, kind, &chrome).is_ok()
+    };
+    assert!(consented(before.generation));
+
+    for folder in [default.clone(), default.join("Extensions")] {
+        let folder = folder.to_string_lossy().into_owned();
+        session.set_left_out_folders(vec![folder]).unwrap();
+        assert!(!consented(before.generation));
+        let after = scan(&session, home.path());
+        assert!(!consented(after.generation));
+        assert!(after
+            .browsers
+            .iter()
+            .filter(|b| b.kind == FfiBrowserKind::Chrome)
+            .all(|b| b.profiles.iter().all(|p| p.id != chrome)));
+        assert_eq!(
+            discovered(home.path(), &session.left_out_folders()),
+            named(&after)
+        );
+        assert!(after.browsers.len() >= 3, "the others stay");
+    }
 }

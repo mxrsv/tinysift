@@ -5,6 +5,8 @@ import TinyEngine
 /// Where keyboard focus returns when a kept-path panel closes: the control that opened it.
 enum ProtectionFocus: Hashable {
     case keptPaths
+    case groups
+    case folders
     case keep(String)
 }
 
@@ -121,6 +123,8 @@ private struct ProtectionPanelHost: ViewModifier {
                 let origin: ProtectionFocus? = switch old {
                 case .none: nil
                 case .rules: .keptPaths
+                case .groups: .groups
+                case .folders: .folders
                 case .keep(let id): .keep(id)
                 }
                 // The content is enabled again only after this update.
@@ -157,6 +161,8 @@ struct CleanProtectionPanel: View {
                     switch panel {
                     case .none: EmptyView()
                     case .rules: rules(availableHeight: geometry.size.height - Self.panelInset * 2)
+                    case .groups: SmartCleanGroupsPanel(clean: clean, height: listLimit(geometry), done: dismiss)
+                    case .folders: LeftOutFoldersPanel(clean: clean, height: listLimit(geometry), done: dismiss)
                     case .keep(let id): keep(id)
                     }
                 }
@@ -172,6 +178,11 @@ struct CleanProtectionPanel: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, dismiss)
         .onAppear { focus = panel == .rules ? .done : .cancel }
+    }
+
+    /// What a panel's list may take of the window, as the saved rules' does.
+    private func listLimit(_ geometry: GeometryProxy) -> CGFloat {
+        max(80, min(Self.maximumRulesContentHeight, geometry.size.height - Self.panelInset * 2 - Self.rulesChromeHeight))
     }
 
     private func dismiss() { if canDismiss { panel = .none } }

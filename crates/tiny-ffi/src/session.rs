@@ -136,6 +136,8 @@ pub struct TinySession {
     pub(crate) clean: Mutex<CleanState>,
     pub(crate) uninstall: Mutex<UninstallState>,
     pub(crate) large_files: Mutex<LargeFilesState>,
+    /// Folders Smart Clean, Large Files and Duplicates leave alone.
+    pub(crate) left_out: Mutex<Vec<std::path::PathBuf>>,
     pub(crate) duplicates: Mutex<DuplicatesState>,
     /// The last Docker scan, kept as the consent basis of a removal.
     pub(crate) docker: Mutex<DockerState>,

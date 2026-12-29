@@ -417,6 +417,14 @@ pub trait CleanProvider {
         Ok(Vec::new())
     }
 
+    /// For an item that names no file: the folders its tool takes something
+    /// from. One on, inside or above a folder the user leaves alone takes the
+    /// item off the list. `tool_touches` unless the tool works somewhere a
+    /// saved rule is not asked about.
+    fn tool_works_in(&self) -> std::result::Result<Vec<std::path::PathBuf>, String> {
+        self.tool_touches()
+    }
+
     /// True when acting on the items needs administrator rights. The
     /// desktop never moves or deletes them unprivileged
     /// (`desktop_report_only`), only as administrator

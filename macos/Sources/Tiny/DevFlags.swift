@@ -28,6 +28,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case foundFill = "TinyDevFoundFill"
     /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
     case boardTabs = "TinyDevBoardTabs"
+    /// Settings › Clean's `Smart Clean groups` and `Folders to leave alone` (`CleanChoicesSwitch`).
+    case cleanChoices = "TinyDevCleanChoices"
 
     var id: String { rawValue }
 
@@ -45,6 +47,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
+        case .cleanChoices: "Smart Clean Groups and Left-Out Folders"
         }
     }
 }

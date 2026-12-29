@@ -9,7 +9,10 @@ protocol CleanEngine: Sendable {
     /// Rust freezes `mode` in the preview, with each item's route (`permanent`, `needsAdmin`).
     func cleanPreview(_ candidateIds: [String], mode: FfiDeleteMode) async throws -> FfiPreview
     /// What a scheduled Clean may take, picked by core; nil when that is nothing.
-    func cleanPreviewUnattended() async throws -> FfiPreview?
+    /// `skipping`: the categories of the groups the person turned off, which the last scan may still hold.
+    func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview?
+    /// The folders every later scan leaves alone (`Folders to leave alone`). Throws while core is busy, and changes nothing then.
+    func setLeftOutFolders(_ folders: [String]) throws
     /// The saved "always keep" rules and what they say about each discovered candidate. Read-only.
     func cleanProtection() async throws -> FfiProtection
     /// Rule writes name a discovered candidate or a saved rule by ID, never a path, and pass back
@@ -42,7 +45,8 @@ extension CleanEngine {
     }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
-    func cleanPreviewUnattended() async throws -> FfiPreview? { nil }
+    func cleanPreviewUnattended(skipping _: [String]) async throws -> FfiPreview? { nil }
+    func setLeftOutFolders(_: [String]) throws {}
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
     /// An engine that does not say stops nothing.
     func cleanToolState(_ process: String) async -> FfiToolState { .unsupported }
@@ -276,9 +280,27 @@ final class CleanState {
 
     /// Smart Clean's cards for this state. The Projects page lists the whole home's DerivedData (`ProjectsPageSwitch`), so only
     /// the whole home's state leaves it out; a folder's state keeps it, since build output is what a folder scan looks for.
-    var smartCards: [CleanCatalog.SmartEntry] { CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput) }
+    var smartCards: [CleanCatalog.SmartEntry] {
+        let hidden = hiddenCards()
+        return CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput).filter { !hidden.contains($0.card.id) }
+    }
+    /// The groups the person turned off (`SmartCleanGroups`). Only the app's own whole-home state is given any: a folder's scan and the
+    /// pages' own are asked for by name.
+    @ObservationIgnored var hiddenCards: @MainActor () -> Set<String> = { [] }
+    /// The categories only hidden groups hold. A scan may still read one, so an open group's outer folder never takes what is in it
+    /// (`CleanCatalog.overlapPartners`): what it finds there is not listed, ticked, summed or cleaned.
+    var hiddenCategories: Set<String> {
+        let hidden = hiddenCards()
+        guard !hidden.isEmpty else { return [] }
+        let all = CleanCatalog.smartCards(projectsOn: projectsOwnBuildOutput)
+        return Set(all.filter { hidden.contains($0.card.id) }.flatMap(\.card.categoryIDs))
+            .subtracting(all.filter { !hidden.contains($0.card.id) }.flatMap(\.card.categoryIDs))
+    }
     /// The categories this state's cards sum and its Smart Clean scan names: `smartCards`' scope.
-    var smartScanIDs: [String] { CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput) }
+    var smartScanIDs: [String] {
+        let hidden = hiddenCategories
+        return CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput).filter { !hidden.contains($0) }
+    }
     var smartScanSet: Set<String> { Set(smartScanIDs) }
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
     /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
@@ -332,6 +354,49 @@ final class CleanState {
         CleanLastScan.forget(from: defaults)
     }
 
+    /// The person turned Smart Clean groups on or off. What a hidden group had ticked goes, and Last scan no longer counts it; every other
+    /// tick stays. A group turned on again is listed when the last scan read it, else after the next scan.
+    func hiddenCardsChanged() {
+        // A run or a scan holds the switches off; only Reset comes here then, which hides nothing.
+        guard phase != .scanning, phase != .executing else { return }
+        let hidden = hiddenCategories
+        unlistedSinceScan.formUnion(hidden)
+        let gone = Set(categories.filter { hidden.contains($0.id) }.flatMap { $0.candidates.map(\.id) })
+        if let held = deferredStart { deferredStart = (held.discovery, held.ids.subtracting(gone)) }
+        selection.subtract(gone)
+        selectionChanged()
+        let cards = hiddenCards()
+        // A result kept from before this session has only its own record to follow.
+        guard recordsLastScan, let kept = lastScan, kept.cards?.contains(where: { cards.contains($0.id) }) != false, !cards.isEmpty else { return }
+        if let left = kept.without(cards) { remember(left) } else { forgetLastScan() }
+    }
+
+    /// The categories of groups that were off at some point since their last scan.
+    @ObservationIgnored private var unlistedSinceScan: Set<String> = []
+
+    /// Gives core the folders to leave alone. Every state of the app shares the one session, so this is asked of the whole home's alone.
+    func useLeftOutFolders(_ folders: [String]) throws { try engine.setLeftOutFolders(folders) }
+
+    /// The folders to leave alone changed: core dropped every result found under the old list, so this is as before a first scan. What the
+    /// person had unticked stays known, by path. `AppState` changes the list only while nothing runs.
+    func leftOutFoldersChanged() {
+        forgetLastScan()
+        guard phase == .ready || phase == .idle else { return }
+        discardResult(nil)
+        discoveryVersion += 1
+        discovery = nil
+        scopeLedger = CleanScopeLedger()
+        scannedIdleDays = [:]
+        unlistedSinceScan = []
+        protection.invalidate()
+        runOutcomes = nil
+        report = nil
+        cleanBeforeTrash = nil
+        reportRun = nil
+        showsResult = false
+        phase = .idle
+    }
+
     /// CA1: results sorted by another number than the one now chosen are never cleanable. They go the way an expired review goes
     /// (`requireRescan`): the ticks and the preview are dropped and only a new scan clears the error. The whole result goes, not
     /// only the build-output categories, because a rescan error blocks every review and Clean until then. A category keeps the number
@@ -339,15 +404,20 @@ final class CleanState {
     /// run in progress is answered when it ends (`finish`), since the row is off then and only `Reset…` can still move the number.
     func idleDaysChanged() {
         guard phase == .ready, discovery != nil, scannedIdleDays.values.contains(where: { $0 != chosenIdleDays }) else { return }
+        discardResult("The idle days changed. Nothing was changed; scan again.")
+    }
+
+    /// `message` nil leaves no line: the whole result goes, and the screens ask for a scan by themselves.
+    private func discardResult(_ message: String?) {
         // A scheduled scan's ticks belong to the result being discarded: never apply them on the next visit.
         deferredStart = nil
         selection = []
         safeSelection = []
-        clearedBuildOutput = []
+        if message != nil { clearedBuildOutput = [] }
         selectionVersion += 1
         runMeter = nil
         invalidatePreview()
-        error = CleanError(message: "The idle days changed. Nothing was changed; scan again.", needsRescan: true)
+        error = message.map { CleanError(message: $0, needsRescan: true) }
         reviewing = false
         reviewCategoryIDs = []
     }
@@ -485,13 +555,14 @@ final class CleanState {
         let held = unshownHeldStart
         // A scan by hand makes its own start selection: a scheduled scan's held one is gone.
         if selecting { deferredStart = nil }
-        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered, partners: overlapPartners)
+        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: overlapPartners)
         let scoped = !request.isEmpty
         let id = start(.scanning, keepingFeedback: keepingFeedback)
         scanFailure = nil
         scanStartedAt = now()
         // Read before the discovery is replaced: the ticks a rescan keeps, by path.
-        let carried = carriedTicks(adding: held)
+        // Turning a group off took its ticks: the scan that lists it again starts it afresh, unless the person ticked in it since.
+        let carried = carriedTicks(adding: held).filter { !$0.value.isEmpty || !unlistedSinceScan.contains($0.key) || (scoped && !request.contains($0.key)) }
         let released = Set(categories.flatMap(\.held).map(\.path))
         let stale = staleIdleDayIDs
         scopeLedger.begin(scanning: scoped ? Set(request) : Self.fullScanIDs, keepingResults: scoped)
@@ -549,22 +620,26 @@ final class CleanState {
                 for id in options.categories.isEmpty ? found.categories.map(\.id) : Array(replaced) { scannedIdleDays[id] = Int(options.buildOutputSafeDays) }
                 scopeLedger.finish(covering: (options.categories.isEmpty ? Self.fullScanIDs : replaced)
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
+                // Never ticked, so the start leaves alone a folder around one of them too.
+                let hidden = hiddenCategories
+                let unlisted = found.categories.filter { hidden.contains($0.id) }.flatMap(\.candidates)
+                unlistedSinceScan = unlistedSinceScan.subtracting(options.categories.isEmpty ? unlistedSinceScan : replaced).union(hidden)
                 // What a click on a safe category may add, whatever the mode; the start follows the mode.
                 safeSelection = Self.preselected(found, includingAdministrator: true, includingYourFiles: true).subtracting(cleanedIDs)
                 let start = options.categories.isEmpty ? Self.preselected(found, mode: deleteMode)
                     : Self.scopedStart(found, mode: deleteMode, carried: carried, scanned: replaced, released: released,
                                        buildOutputStartsAgain: options.quietWorktrees,
                                        cleared: clearedBeforeHeld(in: found.categories, released: released, carried: Set(carried.keys), stale: stale)
-                                           .union(options.quietWorktrees ? clearedBuildOutput : []))
+                                           .union(options.quietWorktrees ? clearedBuildOutput : []).union(unlisted.map(\.path)))
                 // Without a reading nothing is known to be free to move, so nothing starts selected.
                 // CA2: a scheduled scan (`selecting` false) leaves nothing ticked; the figure below is still the one a hand scan would show.
-                let started = protection.status == .available ? start.subtracting(protection.heldIDs) : []
+                let started = protection.status == .available ? start.subtracting(protection.heldIDs).subtracting(unlisted.map(\.id)) : []
                 selection = selecting ? started : []
                 selectionVersion += 1
                 deferredStart = selecting || started.isEmpty ? nil : (discoveryVersion, started)
                 // After the rules apply and the start selection is set: what that selection surely frees (FG1); nothing found replaces a
                 // larger total. A scan of some categories is not the machine's total, so only one that refreshed every offered category writes it.
-                if Self.isFullScan(options.categories) {
+                if isFullScan(options.categories) {
                     remember(lastScanRecord(by: started, finishedAt: now()))
                 } else if selecting {
                     // A scoped scan set the selection without `selectionChanged()`: the button moved, so Last scan follows (HC27).
@@ -940,7 +1015,7 @@ final class CleanState {
     /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has. `stillWanted` is asked after the wait
     /// for core: the person may have turned it off, or opened something the run would disturb.
     func cleanUnattended(stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
-        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended() else { return .nothing }
+        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended(skipping: hiddenCategories.sorted()) else { return .nothing }
         guard phase == .ready, !isBusy, pendingConfirmation == nil, stillWanted(), let run = execute(preview) else { return .nothing }
         let id = operation
         unattendedRun = id
@@ -1254,7 +1329,7 @@ final class CleanState {
     /// has written one, and only while the discovery covers every offered category: a session that scanned some categories only is
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
-        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).isSubset(of: scopeLedger.covered) else { return }
+        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).subtracting(hiddenCategories).isSubset(of: scopeLedger.covered) else { return }
         // A scheduled scan's ticks that nobody has seen count: with nothing ticked the figure would fall to 0 after the schedule's Clean.
         let next = lastScanRecord(by: selection.union(unshownHeldStart), basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
         if next != lastScan { remember(next) }

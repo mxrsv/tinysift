@@ -77,6 +77,7 @@ impl Home {
         let claimed = HashSet::new();
         scan_home(
             &HomeWalk {
+                left_out: &Default::default(),
                 home: &self.root,
                 limits,
                 last_used,

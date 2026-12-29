@@ -59,6 +59,14 @@ final class AgentWorktreesState {
         return read(keeping: nil)
     }
 
+    /// The folders to leave alone changed and core forgot its list: a list on the card is read again, and nothing of the old one stays.
+    func forgetList() {
+        guard !isMoving, model.phase != .waiting || reading != nil else { return }
+        pending = nil
+        model = .waiting
+        _ = read(keeping: nil)
+    }
+
     /// The page closed: a read still running is dropped when it returns. A move goes on.
     func close() {
         reading?.cancel()

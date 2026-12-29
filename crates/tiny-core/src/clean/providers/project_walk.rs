@@ -28,6 +28,7 @@ use super::rust_targets::is_cargo_written;
 use super::CACHE_TAG;
 use crate::clean::fs_safe::read_kinds;
 use crate::clean::large_files::package_dir::is_package;
+use crate::clean::left_out::LeftOutFolders;
 use crate::clean::scan_context::{ScanContext, ScanFindings};
 
 /// The project walkers, one bit each in a folder's set of active walkers.
@@ -139,6 +140,14 @@ fn marked_for(dir: &Path, name: &OsStr) -> Option<Walker> {
     is_swiftpm(dir).then_some(Walker::BuildFolders)
 }
 
+/// What a walk of a root is told about the scan it is made for.
+#[derive(Clone, Copy)]
+struct Rules<'a> {
+    cancel: Option<&'a std::sync::atomic::AtomicBool>,
+    skips_packages: bool,
+    left_out: &'a LeftOutFolders,
+}
+
 /// What one walk of a root found, per walker.
 #[derive(Debug, Default)]
 pub(crate) struct ProjectWalk {
@@ -172,19 +181,25 @@ impl ProjectWalk {
                 return walk;
             }
         };
-        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        if meta.file_type().is_symlink()
+            || !meta.file_type().is_dir()
+            || ctx.left_out().covers(root)
+        {
             return walk;
         }
         local.add_root(root);
         walk.attribute(ALL, local.take_findings());
         let active = walk.visit(ALL, root, root);
         if active != 0 {
-            let cancel = ctx.cancel_flag();
-            let skips_packages = ctx.skips_packages();
+            let rules = Rules {
+                cancel: ctx.cancel_flag(),
+                skips_packages: ctx.skips_packages(),
+                left_out: ctx.left_out(),
+            };
             if let Some(pool) = walk_pool() {
-                pool.install(|| walk.descend(root, root, active, cancel, skips_packages, true));
+                pool.install(|| walk.descend(root, root, active, rules, true));
             } else {
-                walk.descend(root, root, active, cancel, skips_packages, false);
+                walk.descend(root, root, active, rules, false);
             }
         }
         walk
@@ -235,15 +250,8 @@ impl ProjectWalk {
     /// their directory entry records ([`read_kinds`]): the walk reads no
     /// inode of the files it passes, only of folders and of the manifests
     /// a walker checks beside a candidate.
-    fn descend(
-        &mut self,
-        root: &Path,
-        dir: &Path,
-        active: u8,
-        cancel: Option<&std::sync::atomic::AtomicBool>,
-        skips_packages: bool,
-        parallel: bool,
-    ) {
+    fn descend(&mut self, root: &Path, dir: &Path, active: u8, rules: Rules<'_>, parallel: bool) {
+        let cancel = rules.cancel;
         let local = ScanContext::worker(cancel);
         let entries = read_kinds(root, dir, &local);
         self.attribute(active, local.take_findings());
@@ -272,7 +280,10 @@ impl ProjectWalk {
                 continue;
             }
             // A folder scan steps over an app or another package (FS15).
-            if skips_packages && is_package(&path) {
+            if rules.skips_packages && is_package(&path) {
+                continue;
+            }
+            if rules.left_out.stops_at(&path) {
                 continue;
             }
             let next = self.visit(active, &path, root);
@@ -285,7 +296,7 @@ impl ProjectWalk {
         }
         if !parallel || children.len() <= 1 {
             for (path, next) in children {
-                self.descend(root, &path, next, cancel, skips_packages, parallel);
+                self.descend(root, &path, next, rules, parallel);
             }
             return;
         }
@@ -294,7 +305,7 @@ impl ProjectWalk {
             .par_iter()
             .map(|(path, next)| {
                 let mut sub = ProjectWalk::default();
-                sub.descend(root, path, *next, cancel, skips_packages, true);
+                sub.descend(root, path, *next, rules, true);
                 sub
             })
             .collect();

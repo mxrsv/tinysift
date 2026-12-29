@@ -601,6 +601,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/CleanChoices.swift"
+  "$ROOT/macos/Sources/Tiny/CleanChoicesSwitch.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
@@ -726,6 +728,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanReviewPanelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanReviewFlowTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanIdleDaysTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanChoicesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanDoneTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \

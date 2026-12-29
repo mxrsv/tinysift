@@ -58,6 +58,8 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | S22 | An Alerts card holds one alert's controls together (Notify, its level, how long it holds) on a second line, an exception to DESIGN.md's one trailing control per row; with Notify off the card's other controls dim (owner, 2026-12-17). | DESIGN.md's Settings rule names the exception. | AC3 |
 | S23 | Pause all alerts stops notifications and the toasts under the menu bar item; the board's disk chip (master D45) still shows, since it is a state on screen, not an interruption; the Alerts cards do not dim (owner, 2026-12-17). | Paused: no notification, no toast; the chip follows `diskFull` as before. | AC7 |
 | S24 | Changes S3: the schedule is also set on Smart Clean, by one compact button beside Scan Again (Off, every week, every month) over the same setting. Settings › Clean keeps the whole schedule. The 0.16 choices ship ahead of this redesign in 0.17.0 ([release 0.17](2026-12-20-release-0.17.md) R12, B14); the daily and 2-week choices stay with the redesign (owner, 2026-12-22; the split of the choices is the agent's). S17 ships with it, narrowed by the agent to a Mac never scanned, so a 0.16 schedule keeps running. | Both places read and write `AppSettings.scanSchedule`. | AC4 |
+| S25 | Smart Clean groups are switches in Settings › Clean, and **Leave Out of Smart Clean** in a group's right-click menu on Smart Clean's sheet turns one off (owner, 2026-12-29, from the agent's proposal). The last group on cannot be turned off; Recent Projects follows Project Output (agent). | A group that is off is not listed, ticked, summed or cleaned, by hand or on a schedule; the sheet says how many are off. The CLEAN strip does not (agent; changes the table below). | AC9 |
+| S26 | S8's excluded folders become **Folders to leave alone** and also cover Smart Clean, Projects and Browsers (owner, 2026-12-29, from the agent's proposal). `.tinyignore` works as before beside it. A folder on another volume may be added and a link is resolved to its folder, since the list only takes away; the home, or a folder above it, is refused (agent). | One list in core's session, read by every cleanup scan; a change drops what was found. | AC9 |
 
 ## Inferred, not decided
 
@@ -245,6 +247,8 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
   today's Settings › Agents while `WidgetBoardSwitch` is on, Reset leaving it (S21) and naming it; AC10's logic check is in `ClaudeUsageTests`.
   This redesign redraws the row; its disabled state where Claude Code is not set up (Render review) comes with the redraw.
 - 2026-12-17: S11's row is on for release, without the board's switch (owner; master D141).
+- 2026-12-29: S25 and S26 built ahead of step 2 in today's Settings › Clean, behind `CleanChoicesSwitch` (`cleanChoices`), off for release. S8's
+  project search folders are not built.
 - Remaining: step 2 onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.
