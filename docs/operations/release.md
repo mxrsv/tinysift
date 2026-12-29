@@ -24,13 +24,29 @@ DMGs, and signed archives of the [command-line tool](#the-command-line-tool). Th
 Versions follow [SemVer](https://semver.org). The app version is independent of the crate
 versions in [Cargo.toml](../../Cargo.toml); never reuse or move a published tag.
 
+## Close the list first
+
+Before a release starts, the maintainer agrees to a list of the pull requests it holds. From then on the list only shrinks
+(maintainer, 2026-12-29, for every version after 0.17.5):
+
+- A pull request that is not merged, reviewed and tried in the app when the release starts moves to the next version. The release
+  never waits for it, and a new idea goes to the next list.
+- A merged change that fails its try is reverted or switched off, and moves too. Only a fix for a defect the release itself would
+  ship may join a closed list.
+- From the start of the release until its tag, nothing else is merged into `main`. A run on GitHub builds the commit it
+  started on, so a fix found before the approval means rejecting `publish`, merging the fix and starting a new run.
+- The report for approval names what moved, so nothing is lost.
+
+Why: gathering pull requests up to the last hour, then trying them all at once, took most of the time of 0.17.4 and 0.17.5.
+Nothing checks this.
+
 ## Release on GitHub
 
-[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in three jobs:
+[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in three jobs, and a fourth when [CI is skipped](#skip-ci-for-one-version):
 
 | Job | What it does | What it can reach |
 | --- | --- | --- |
-| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main`, notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
+| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main` (unless [CI is skipped](#skip-ci-for-one-version)), notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
 | `build` | `release-app.sh prepare`: builds, signs, notarizes and checks the DMG, then shows the notes, commit and SHA-256 on the run's page | the `release-signing` environment |
 | `publish` | waits for the maintainer's approval, then runs `release-app.sh publish --dry-run` and `publish` on that exact DMG | the `release-publish` environment |
 
@@ -56,6 +72,15 @@ environments or their secrets, even where the maintainer's login on their Mac wo
 - It uses the `xcode-27` runner and the Xcode named in `DEVELOPER_DIR`. Raise that by hand: the SDK decides how macOS draws the app.
 - It never posts on Discord. Gatekeeper may be off on GitHub's Macs, so its `spctl` check proves nothing there; the notarization ticket is
   still checked, and so is [a real install](#app-release-checklist) on another Mac, by hand.
+
+### Skip CI for one version
+
+The default needs a green full CI run on `main`. When the maintainer says to skip it for a version, add `-f skip_ci=true` to the command
+above. That word covers one version, never the next one.
+
+- A `rust` job then runs the same Rust checks as CI, the deletion tests among them, on a Mac that holds no secret. `publish` waits for
+  it, so a failure there stops the release. The DMG is built beside it, and is already in the run's public artifact by then.
+- The native macOS checks and the scene renders are not required. The run's page says so, and lists any CI run on that commit, a failed one too.
 
 ### Set up once
 
