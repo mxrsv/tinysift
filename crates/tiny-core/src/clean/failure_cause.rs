@@ -27,6 +27,8 @@ pub enum FailureCause {
     AutomationDenied,
     /// Gone before the run reached it.
     AlreadyGone,
+    /// The volume has no room left, not even to record a removal.
+    DiskFull,
     Other,
 }
 
@@ -64,6 +66,7 @@ pub fn cause_of_io(path: &Path, error: &io::Error) -> FailureCause {
     match error.raw_os_error() {
         Some(libc::ENOENT) => FailureCause::AlreadyGone,
         Some(libc::EBUSY | libc::ETXTBSY) => FailureCause::InUse,
+        Some(libc::ENOSPC | libc::EDQUOT) => FailureCause::DiskFull,
         Some(libc::EROFS) => FailureCause::ProtectedByMacOs,
         // A folder that gained entries after it was listed.
         Some(libc::ENOTEMPTY | libc::ELOOP | libc::ENOTDIR) => FailureCause::ChangedSinceScan,

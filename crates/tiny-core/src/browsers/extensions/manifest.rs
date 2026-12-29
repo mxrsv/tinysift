@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::Value;
 
 use super::ExtensionSource;
+use crate::browsers::discovery::{is_dir, is_file};
 
 const MANIFEST: &str = "manifest.json";
 const LOCALES_DIR: &str = "_locales";
@@ -32,14 +33,6 @@ pub(super) struct ManifestInfo {
     /// The largest `icons` entry of at most [`ICON_MAX_PX`] that is a
     /// readable regular file inside the folder, as an absolute path.
     pub icon: Option<PathBuf>,
-}
-
-pub(super) fn is_file(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
-}
-
-fn is_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
 /// `relative` when it only goes down: no `..`, root or prefix.

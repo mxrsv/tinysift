@@ -22,7 +22,7 @@ struct LookStackedBar: View {
     var swatch: LookSwatch.Form = .square
     /// The part under the pointer, shared with the legend so hovering either lights the same part; nil keeps it to the bar.
     var lit: Binding<String?>?
-    /// Look v2's stepped bar (`LookSteppedBar`, mock `.pbar`): each part its own rounded block, `gap` apart, never thinner than
+    /// Look v2's stepped bar (mock `.pbar`): each part its own rounded block, `gap` apart, never thinner than
     /// `minimum` while it has any share. Both 0 draw the parts edge to edge, as before.
     var gap: CGFloat = 0
     var minimum: CGFloat = 0

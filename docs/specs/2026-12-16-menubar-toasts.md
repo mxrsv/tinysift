@@ -81,7 +81,7 @@ Review for a scan that found space. The menu bar item itself never grows to say 
   one; a step up to critical only toasts (built 2026-12-16, simpler than two told flags).
 - The screen is locked or the display asleep (a scheduled scan overnight): the toast is not yet told and shows once the user is back.
 - The window is closed: the click opens it at the target, as a notification click does (`openAlert`).
-- The board is off (a release): the click opens the page in T2's release column.
+- T2's release column and AC3's "board off" are history: the board is the whole window in every build.
 - An unmeasured figure: an alert never starts on a missing reading (`AlertEpisodes.observe`), so the toast always has its figure.
 - Reduce Motion: the toast appears and goes without animation, as the close notice does.
 
@@ -130,7 +130,9 @@ Review for a scan that found space. The menu bar item itself never grows to say 
   `fix/toast-popover-size`: `MenuBarToastPopover` sizes it before it shows, and `MenuBarToastPopoverTests` shows it and compares the
   two sizes. Measured on the canary's disk toast: 251 x 105 before, 226 x 79 after, each with a screenshot of the real toast (the
   2026-12-16 reading that the agent's terminal cannot capture the screen was wrong).
-- Remaining: one click on a toast with another app in front (AC4); owner acceptance.
+- 2026-12-28: on for release (the owner's choice, after 0.17.3): `MenuBarToastSwitch` (T17), the item's drive icon (M28) and the
+  sidebar window's targets are deleted.
+- Remaining: one click on a toast with another app in front (AC4).
 - Checkout / branch / PR: `tinysift-core`; built in #170 (merged 2026-12-16), the sizing fix on `fix/toast-popover-size`.
 - Checks run: see the PR.
 - Blockers: Stitch generation fails from the agent's tools on this project; the owner renders the prompts in the web app.

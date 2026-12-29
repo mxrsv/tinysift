@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::clean::fs_safe::PathFingerprint;
 
-use super::discovery::is_dataless;
+use super::discovery::{is_dataless, lower_extension};
 use super::video_facts::{read_video_facts, VideoFacts};
 
 /// 100 MB, decimal (GR3), judged on private bytes for the row.
@@ -185,14 +185,8 @@ fn is_as_scanned(file: &File, entry: &VideoEntry) -> io::Result<bool> {
     Ok(PathFingerprint::of(&file.metadata()?) == entry.fingerprint)
 }
 
-fn extension(path: &Path) -> Option<String> {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_lowercase)
-}
-
 fn keep_rank(path: &Path) -> u8 {
-    match extension(path).as_deref() {
+    match lower_extension(path).as_deref() {
         Some("mp4") => 0,
         Some("mov") => 1,
         _ => 2,

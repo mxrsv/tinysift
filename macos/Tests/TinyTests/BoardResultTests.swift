@@ -521,7 +521,7 @@ import TinyEngine
             ("Close", { state.boardSheet = nil }, nil),
             ("a link", { state.boardFollow(.largeFiles) }, .largeFiles),
             ("Back", { state.boardBack() }, .disk),
-            ("a CPU alert", { state.openAlertPage(.cpu) }, nil),
+            ("a CPU alert", { state.openAlertTarget(.boardPopover(.cpu)) }, nil),
         ]
         for way in ways {
             state.openDiskSheet()
@@ -566,7 +566,7 @@ import TinyEngine
         try await Task.sleep(nanoseconds: 50_000_000)
         try check(first == 0 && second == 1 && state.clean.pendingConfirmation != nil, "one confirmation, the second press's: \(first) \(second)")
         // Once the confirmation is up it is the person's to answer: the sheet going under it drops nothing.
-        state.openAlertPage(.cpu)
+        state.openAlertTarget(.boardPopover(.cpu))
         try check(state.clean.pendingConfirmation != nil, "an open confirmation stands")
         answer?(false)
         try check(state.clean.pendingConfirmation == nil, "and its answer is taken")

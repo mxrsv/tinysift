@@ -299,7 +299,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   other apps and unselected data on Apps) is grey (`Theme.textMuted`), never a faded Blue or a light
   `heat` step, which fall under 3:1. Blue and grey side by side are told apart by the bar's 2 pt gap
   and the legend, not by colour. On a warning or critical tile, captions and hero suffixes use
-  secondary text ([`Severity.quietTextColor`](macos/Sources/Tiny/SeverityViews.swift)), because muted
+  secondary text (`Theme.textSecondary`), because muted
   text falls under 4.5:1 on the wash.
 - **Forward button: Capsule** (2026-10-22). One forward action per screen (Scan this Mac, Clean… or
   Move to Trash…, Scan Again): a 36 pt full-radius pill with the neutral face, a `body` semibold label (14 pt until 2026-11-15, when every button's label became one token) and a
@@ -349,9 +349,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
   memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
-  top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` adds a drive icon with
-  the dot before the readings unless Free disk is shown: the only warning that widens the item, because a dot on another reading's icon read
-  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. In `Numbers` the item
+  top-right corner. The startup disk almost full puts the orange dot on the logo's corner; in `Numbers` it adds
+  nothing, because the item shows only the readings the person chose (owner, 2026-12-16, M28): the disk's alert toast says it, and the
+  tooltip and VoiceOver name it. A reading's own warning never widens the item. In `Numbers` the item
   keeps 12 pt from each edge to its ink, macOS's own 10 pt included, and 8 pt between two readings; it is as wide as what it
   shows, so it changes width as a value gains or loses a digit, but never
   narrows while a popover or toast hangs from it (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
@@ -372,7 +372,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) | `field` | `Glass.field` (white 8%), a step of the glass under a picked tab's 14%, never a solid slab |
 
   Liquid Glass reverses two Default choices on purpose, and Default keeps both: the solid dark shell above, and the solid detail
-  panel (`StatsDetailPanelFrame`). Darken glass with a shade over it, never its tint: the
+  panel. Darken glass with a shade over it, never its tint: the
   system's tint lightens the glass, even a dark one. A card's glass bends only what is inside the window, so the panel under it
   stays a shade: on a glass panel the card had only a flat shade to bend and read as a grey box (owner, 2026-11-20). Measured in a probe app compiled against the app's own `LookSurface`, `Palette`
   and `Theme` and captured in-process (not the shipped app window), over the owner's wallpaper, a dark desktop and a white, yellow or
@@ -524,7 +524,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   owner read them as large and small icons. `Theme.LookSize.logo` (18 pt) stays for logos outside these rows.
 - **macOS category icons are System Settings tiles (2026-12-03).** An icon that stands for a macOS place or category at the
   head of a row or card is drawn as System Settings › Storage draws it: a white `.fill` SF Symbol on a rounded tile in the
-  category's own tone (rule below), at the row-mark size above (`LookCategoryTile`). The sites: Storage's groups,
+  category's own tone (rule below), at the row-mark size above (`LookCategoryTile`). The Startup disk sheet's items take one gray instead (spec D331). The sites: Storage's groups,
   Overview's Cleanup rows (Smart Clean's categories, [`SmartCleanGroupSymbol.tiles`](macos/Sources/Tiny/SmartCleanGroupSymbol.swift)),
   Smart Clean's category list, where the tile replaces the segment's dot and the row's bar keeps the segment's tone, and Done's
   `Left to clean` card, which had no mark before (`LookSmartCleanRow`), and
@@ -706,7 +706,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - A kept figure (D35, D38) is text, not disabled: it dims to `Board.dimmedFigure` (0.52, 4.7:1 on the tile), not a disabled
   control's `Board.dimmed` (0.45, 3.9:1) (owner, 2026-12-21).
-- Every bar part and mark reaches 3:1: on a tile the startup disk's free dots, a bar's track and the ring's track take
+- Every bar part and mark reaches 3:1, but the white symbol at the top of the Startup disk sheet's gray tile (2.8:1, D331): on a tile the startup disk's free dots, a bar's track and the ring's track take
   `Board.tileTrack` (`#767678`, 3.2:1; the 14% and 10% whites read 1.6:1 and 1.4:1, owner, 2026-12-21; Stitch's `#2A2A2A` is
   invisible on the tile), an unticked checkbox's edge is at least 45% white, and Smart Clean's bar and Memory's parts are told apart by
   gaps and words, never by faded opacity alone. The Startup disk sheet's group shades run white to `#6B6B6B` (`Board.diskShades`,
@@ -728,7 +728,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
 - A tool's tile in CLEAN with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
   app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
-  `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), or `scan stopped`. It has no `Scan` pill and
+  `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), `scan stopped`, or `needs access` (Browsers, D332). It has no `Scan` pill and
   no value, so the strip's baseline rule skips it; its click opens the tool's sheet, which holds Scan (D94). A scan, a failure and a
   figure keep the reading above. VoiceOver says the label and the words (`Large Files, not scanned yet`).
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in
@@ -738,10 +738,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
-- An item on the Startup disk sheet leads with an 18 pt tile (`BoardLayout.sheetRowMark`, `LookCategoryTile`): one filled symbol and tone per kind
-  (`BoardDiskSheet.Mark`, `Board.diskTile`), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a
-  dashed question mark, never an empty square, which reads as a tick box; command-line tools take a graphite outside the twelve tones,
-  as on the approved picture (owner, 2026-12-27, spec D293).
+- An item on the Startup disk sheet, but a file (spec D333), leads with a 20 pt tile (`BoardLayout.sheetRowMark`): one filled white symbol
+  per kind (`BoardDiskSheet.Mark`) on one light gray, nearly flat, as macOS 27's Storage draws its groups (`Board.itemTile`; owner, 2026-12-28,
+  spec D331, in place of the one icon-tile style on this sheet), or the installed app's own icon with its artwork at that size. App data no installed app claims takes a dashed question mark,
+  never an empty square, which reads as a tick box (owner, 2026-12-27, spec D293).
 - A tools tile whose finished scan found nothing says Smart Clean's words, `Nothing to clean`, never `0 KB`: on the caption's line
   with the scan's age, its value slot empty, as `Unavailable` sits there, since the words are wider than a 1x tile's value
   (owner, 2026-12-17; `BoardTileContent.State.nothing`), after a relaunch too: a scan that found nothing is kept at zero (D251). A floor
@@ -867,7 +867,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Every sheet is dense, so its list shows as many rows as it can (owner, 2026-12-28, spec D298; `BoardLayout.sheet*`): 20 pt from the
   sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
-  of at most 18 pt, the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
+  of at most 18 pt (a disk item's tile, 20 pt, spec D331; a file's, 30 by 22 pt: a photo, a video or a PDF shows itself, whole and in its own shape, any other file the icon
+  Finder shows; `FilePictureView`, spec D333), the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
   (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
   stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group keeps 28 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
@@ -1050,7 +1051,7 @@ which hold here in the released app.
   green marks only Smart Clean's total and the cleanable dot, for this footer only. A warning is the board's chip (6 pt dot and
   the words in the tone, on the tone's wash, no rim) in orange, or red when the worst warning is critical; the words are
   `PopoverStatePill`'s. `Open TinySift` is System Blue text ending on the tiles' right edge.
-- **Alert toast (spec [menubar-toasts](docs/specs/2026-12-16-menubar-toasts.md); development and canary builds only).** A small
+- **Alert toast (spec [menubar-toasts](docs/specs/2026-12-16-menubar-toasts.md)).** A small
   popover under the item, dark on either menu bar, on `Board.popover` with its arrow in the same fill
   ([`MenuBarToastView`](macos/Sources/Tiny/MenuBarToastView.swift)). 12 pt padding; the reading's own icon at `.icon(.medium)` in the
   alert's tone (an agent's logo as one flat mark in the tone, never its brand colour); the alert's title at `.scaled(.body, .title)`

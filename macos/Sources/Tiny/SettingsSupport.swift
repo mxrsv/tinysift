@@ -45,8 +45,7 @@ struct AppMetadata: Equatable {
     static func presentFailure(_ url: URL) {
         ConfirmDialog.present(failureCopy(url), on: ConfirmDialog.hostWindow()) { response in
             guard response == .confirm else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            Finder.copy(url.absoluteString)
         }
     }
 }

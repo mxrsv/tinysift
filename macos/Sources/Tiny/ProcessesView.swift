@@ -67,7 +67,7 @@ struct ProcessesView: View {
 
     @ViewBuilder private var actionToast: some View {
         if state.drawsActionToast, let banner = state.actions.banner {
-            ActionToast(banner: banner) { state.actions.dismissNotice() }
+            ActionToast(banner: banner, dismiss: { state.actions.dismissNotice() }, showItems: { state.openInterrupted() })
                 // Its × and its text are about the action just done: a press on it leaves an open detail panel open.
                 .keepsEveryDetailPanelOpen()
                 .padding(Theme.Space.s5)

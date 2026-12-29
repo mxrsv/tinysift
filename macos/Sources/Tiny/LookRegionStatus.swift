@@ -21,11 +21,10 @@ enum LookRegionStatus {
         return .severity(reading.severity, reading.severity.word(for: .cpu))
     }
 
-    /// `Thermal state Serious` or `Critical` in its tone while the Mac is hot (menubar-toasts T11); nil while it is not, and with the
-    /// toasts' switch off.
+    /// `Thermal state Serious` or `Critical` in its tone while the Mac is hot (menubar-toasts T11); nil while it is not.
     static func heat(_ thermal: ThermalLevel) -> LookPageStatus? {
         let severity = ActiveWarnings.severity(of: thermal)
-        guard MenuBarToastSwitch.isOn, severity != .normal else { return nil }
+        guard severity != .normal else { return nil }
         return .severity(severity, "Thermal state \(thermal.word)")
     }
 

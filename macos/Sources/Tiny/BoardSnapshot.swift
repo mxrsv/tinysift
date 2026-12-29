@@ -220,7 +220,7 @@ extension BoardFixture {
             tools: BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3), leftovers: true),
+            apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3)),
             agents: BoardAgents(limits: limits, sessions: sessions),
             activity: activity(),
             chip: nil)
@@ -229,7 +229,7 @@ extension BoardFixture {
     /// `board-apps-worst`: no Homebrew, a list that could not be read, and a tab that needs a look on each side.
     static func appsWorst() -> BoardContent {
         var content = busy()
-        content.apps = BoardApps(installed: .count(1_234), updates: nil, loginItemsOn: .failed, outdated: .unchecked, leftovers: true)
+        content.apps = BoardApps(installed: .count(1_234), updates: nil, loginItemsOn: .failed, outdated: .unchecked)
         content.attention = [.clean, .monitor]
         return content
     }
@@ -250,7 +250,7 @@ extension BoardFixture {
             system: system(),
             clean: BoardClean(phase: .never, cards: [], lastScan: nil, pills: pills, now: now),
             tools: BoardTools(listed: listed, found: [:], docker: .idle, largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading, leftovers: true),
+            apps: BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading),
             agents: BoardAgents(limits: [], sessions: []),
             chip: nil)
     }
@@ -268,7 +268,7 @@ extension BoardFixture {
                                                      .duplicates: BoardTools.Found(page: .scanning, kept: nil),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .scanning, largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0), leftovers: true),
+            apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0)),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)], sessions: Array(sessions.prefix(2))),
             chip: nil)
     }
@@ -350,7 +350,7 @@ extension BoardFixture {
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                               docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .unchecked, leftovers: true),
+            apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .unchecked),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 100, share: 1, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, account: "work", window: "30-day", percentLeft: 6, share: 0.06, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, account: "a-long-account-name", window: nil, percentLeft: 0, share: 0)],

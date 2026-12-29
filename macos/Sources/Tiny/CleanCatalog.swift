@@ -43,31 +43,15 @@ enum CleanCatalog {
         Card(id: id, title: title, pill: pill, tone: tone, caption: caption, categoryIDs: ids.isEmpty ? [id] : ids, isGroup: !ids.isEmpty)
     }
 
-    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size).
-    static var cards: [Screen: [Card]] { SandboxAndWebCachesSwitch.isOn ? withSandboxAndWebCaches : releasedCards }
-
-    /// `releasedCards` with what `SandboxAndWebCachesSwitch` adds. The cut-over moves these into that table.
-    static let withSandboxAndWebCaches: [Screen: [Card]] = {
-        var cards = releasedCards
-        cards[.cachesLogs] = (cards[.cachesLogs] ?? []).flatMap { old -> [Card] in
-            guard old.id == "user-caches" else { return [old] }
-            return [card(old.id, old.title, old.pill, old.tone, old.caption, old.categoryIDs + ["sandbox-caches"]),
-                    // No single app owns a shared folder, so none can be asked to quit: never ticked ahead.
-                    card("group-caches", "Shared App Caches", "Review first", .warn, "Caches that several apps of one developer share")]
-        }
-        cards[.filesTrash] = (cards[.filesTrash] ?? []).flatMap { old -> [Card] in
-            guard old.id == "browser-offline-data" else { return [old] }
-            // As a site's offline copy: it can hold what the person saved to read offline.
-            return [old, card("app-offline-data", "Offline App Data", "Your files", .warn, "Copies apps keep to work offline · moves to the Trash")]
-        }
-        return cards
-    }()
-
-    /// What a release offers; `scripts/export-site-metadata.mjs` reads this table.
-    static let releasedCards: [Screen: [Card]] = [
+    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size); `scripts/export-site-metadata.mjs`
+    /// reads this table.
+    static let cards: [Screen: [Card]] = [
         .cachesLogs: [
             // Wave A (CE-A6): Electron apps' caches in Application Support join App Caches.
-            card("user-caches", "App Caches", "Rebuilds itself", .ok, "Apps recreate these when needed", ["user-caches", "electron-app-caches"]),
+            card("user-caches", "App Caches", "Rebuilds itself", .ok, "Apps recreate these when needed",
+                 ["user-caches", "electron-app-caches", "sandbox-caches"]),
+            // No single app owns a shared folder, so none can be asked to quit: never ticked ahead.
+            card("group-caches", "Shared App Caches", "Review first", .warn, "Caches that several apps of one developer share"),
             // CE-A7 (owner, 2026-11-30): the Chromium browsers' GPU and shader caches join Browser Caches; the Browsers page this card opens
             // (B7) shows them in each profile's Space, so the page lists every byte the card's tick takes.
             card("browser-caches", "Browser Caches", "Rebuilds itself", .ok, "Safari, Arc, Firefox… recreate these", ["browser-caches", "browser-profiles"]),
@@ -106,6 +90,8 @@ enum CleanCatalog {
             // B33: sites' offline copies can hold a page saved for offline reading, so this is
             // one of your files, never `Browser Caches` and never ticked ahead.
             card("browser-offline-data", "Offline Site Data", "Your files", .warn, "Copies sites keep to work offline · moves to the Trash"),
+            // As a site's offline copy: it can hold what the person saved to read offline.
+            card("app-offline-data", "Offline App Data", "Your files", .warn, "Copies apps keep to work offline · moves to the Trash"),
             // CE-A5, I1: a conversation is the only copy, so it is one of your files, never ticked ahead and always moved to the Trash.
             card("agent-transcripts", "Agent Transcripts", "Your files", .warn, "Sessions idle for 14+ days · moves to the Trash"),
             // CE-A8: large downloads Finder and the App Store fetch again; only Finder's updates are ticked ahead (D2).

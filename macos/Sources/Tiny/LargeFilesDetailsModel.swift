@@ -59,17 +59,17 @@ struct LargeFilesDetails: Equatable {
         goes = file.isCopy || file.isUnpackedArchive ? LargeFilesCopiesCopy.goes(file) : nil
         stays = file.isCopy ? LargeFilesCopiesCopy.stays(file) : file.isUnpackedArchive ? LargeFilesCopiesCopy.unpacked(file) : nil
         from = file.downloadedFrom
-        switch file.group {
-        case LargeFilesGroup.copies.rawValue where file.isUnpackedArchive:
+        switch file.groupKind {
+        case .copies where file.isUnpackedArchive:
             whatItIs = LargeFilesCopiesCopy.archiveWhatItIs(file)
             ifRemoved = LargeFilesCopiesCopy.archiveIfRemoved(file)
-        case LargeFilesGroup.copies.rawValue:
+        case .copies:
             whatItIs = LargeFilesCopiesCopy.whatItIs(file)
             ifRemoved = LargeFilesCopiesCopy.ifRemoved(file)
-        case LargeFilesGroup.elsewhere.rawValue:
+        case .elsewhere:
             whatItIs = LargeFilesElsewhereCopy.whatItIs(file)
             ifRemoved = LargeFilesElsewhereCopy.ifRemoved(file)
-        case "installers":
+        case .installers:
             whatItIs = appName.map { "The disk image \($0) was installed from." } ?? "An installer for an app."
             ifRemoved = appName.map { "\($0) keeps working. \(Self.trashSentence)" } ?? Self.trashSentence
         default:
@@ -89,9 +89,9 @@ struct LargeFilesDetails: Equatable {
 
     /// A Copies row is a recording saved twice or an archive unpacked beside it (LV-L6); the lens tells which.
     static func kindName(_ file: FfiLargeFile) -> String {
-        switch file.group {
-        case "installers": "Installer"
-        case "copies": file.lensKind == .archive ? "Archive" : "Video"
+        switch file.groupKind {
+        case .installers: "Installer"
+        case .copies: file.lensKind == .archive ? "Archive" : "Video"
         default: "File"
         }
     }

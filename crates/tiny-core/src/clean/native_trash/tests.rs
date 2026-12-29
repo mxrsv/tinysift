@@ -38,6 +38,11 @@ fn a_move_never_runs_osascript_and_reports_the_posix_error() {
     assert!(calls[0].contains("osascript"), "{calls:?}");
 }
 
+#[test]
+fn a_full_disk_has_its_posix_code() {
+    assert_eq!(errno_of_cocoa(640), Some(libc::ENOSPC));
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn foundation_errors_carry_their_posix_code() {
