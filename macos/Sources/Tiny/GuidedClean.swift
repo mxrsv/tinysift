@@ -23,7 +23,7 @@ import Observation
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 
-    /// A launch that finds neither the key every launch writes nor a stored look. Read before this launch writes either.
+    /// A launch that finds neither the key every launch writes nor the look earlier versions stored. Read before this launch writes any key.
     nonisolated static func isFreshInstall(storedKeys: Set<String>) -> Bool {
         !storedKeys.contains(PermissionsState.introKey) && !storedKeys.contains(AppSettings.Key.look)
     }

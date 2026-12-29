@@ -44,6 +44,7 @@ pub(crate) mod launch_agents;
 pub mod mail_attachments;
 mod never_cache;
 pub mod node_modules;
+pub mod npx_packages;
 pub mod ollama_models;
 mod pnpm_stores;
 pub mod project_activity;
@@ -104,7 +105,9 @@ impl Family {
 pub fn category_family(category_id: &str) -> Family {
     match category_id {
         // Dev family
-        "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" => Family::Dev,
+        "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" | "npx-packages" => {
+            Family::Dev
+        }
         "puppeteer" | "huggingface" | "codex-runtimes" | "codex-releases" => Family::Dev,
         "playwright" | "cypress" => Family::Dev,
         "agent-releases" | "agent-transcripts" | "agent-logs" => Family::Dev,
@@ -154,7 +157,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "cargo" | "npm" | "pnpm" | "yarn" | "gradle-maven" | "android-sdk" | "docker"
         | "homebrew" => Some(ComesBack::Redownload),
         "streaming-caches" | "chat-caches" => Some(ComesBack::Redownload),
-        "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
+        "uv" | "bun-cache" | "pip-cache" | "npx-packages" => Some(ComesBack::Redownload),
         "dev-tool-caches" | "conda-cache" => Some(ComesBack::Redownload),
         "nvm-versions" | "rustup-toolchains" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
@@ -205,13 +208,18 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
 /// Categories that go to the Trash in Permanent mode too, although a
 /// download brings most of their items back: a model imported or built on
 /// this Mac does not download again (AM5), and a macOS installer takes hours
-/// to download again, so a mistaken Clean must stay one Put Back away. Single
+/// to download again, so a mistaken Clean must stay one Put Back away. A package
+/// npx downloaded may keep its own data beside its code (an MCP server's
+/// memory file), which no download brings back. Single
 /// items go there too when no app claims them (`Evidence::OwningAppUnknown`,
 /// in `removal_for`).
 pub fn trash_in_every_mode(category_id: &str) -> bool {
     matches!(
         category_id,
-        ai_models::HUGGING_FACE_ID | ai_models::LM_STUDIO_ID | device_updates::INSTALLERS_ID
+        ai_models::HUGGING_FACE_ID
+            | ai_models::LM_STUDIO_ID
+            | device_updates::INSTALLERS_ID
+            | npx_packages::ID
     )
 }
 
@@ -521,13 +529,17 @@ pub fn all_providers_with(
             installed.clone(),
             open_files.clone(),
         )),
-        Box::new(app_containers::GroupCaches::new(installed, open_files)),
+        Box::new(app_containers::GroupCaches::new(
+            installed,
+            open_files.clone(),
+        )),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
         Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
+        Box::new(npx_packages::NpxPackages::new(runner.clone(), open_files)),
         Box::new(dev_caches::PnpmStore::with_options(
             opts,
             runner.clone(),
@@ -574,7 +586,8 @@ pub fn all_providers_with(
         Box::new(system_simulator_caches::SystemSimulatorCaches::with_runner(
             runner.clone(),
         )),
-        Box::new(simulator_runtimes::SimulatorRuntimes::with_runner(
+        Box::new(simulator_runtimes::SimulatorRuntimes::with_options(
+            opts,
             runner.clone(),
         )),
         Box::new(simulator_runtime_images::SimulatorRuntimeImages::with_runner(runner.clone())),
@@ -670,6 +683,7 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-caches",
         "cargo",
         "npm",
+        "npx-packages",
         "pnpm",
         "yarn",
         "uv",

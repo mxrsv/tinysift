@@ -71,7 +71,8 @@ import TinyEngine
         let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
         for entry in entries {
             let after = CleanCopy.afterCleaning(entry.card, categories: [])
-            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+            // A simulator system downloads again, by hand only.
+            try check((after != nil) == (decides.contains(entry.card.pill) || entry.card.id == FoundMore.simulatorsID), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
         }
         try check(entries.contains { $0.card.id == "group-caches" }, "the shared caches' group is among them")
         let output = try require(entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")

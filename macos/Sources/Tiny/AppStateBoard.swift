@@ -167,8 +167,7 @@ extension AppState {
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
                           heldTicks: clean.holdsUnshownStart, locked: trash.press == .none && clean.locksCleanTile, freed: boardFreed, list: SmartCleanScanList.of(clean),
-                          places: clean.smartScanIDs.count,
-                          now: now)
+                          places: clean.smartScanIDs.count, held: FoundMore.heldBytes(in: clean, kept: kept), now: now)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.

@@ -437,7 +437,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `HardDelete` | never by the desktop: `sift clean`'s Hard delete, which the person confirmed for these paths; refused where only the Trash may take the item | `SafeDelete` |
 | `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
@@ -733,6 +733,17 @@ the runtime list names an image by its full version ("iOS 26.4.1") while devices
 short one ("iOS 26.4"). An image is offered only when it is Ready, deletable, the only image for
 its identifier and used by no device; `check_item` repeats the join before the delete. Deletion is
 asynchronous and can stick in "Deleting", so it is reported as requested.
+With `CleanOptions::used_simulator_runtimes`, an image devices use is offered too, as Review with
+`Evidence::SimulatorsUse`, while every one of them is shut down; the check before the delete asks
+again. One listed as unused must still be unused (`recheck_idle`), and one with a recent `lastUsedAt` but
+no device in the sets read is left out. Deleting it leaves those devices unavailable, with their apps' data, until Xcode downloads
+the runtime again ([`simulator_runtimes.rs`](../../crates/tiny-core/src/clean/providers/simulator_runtimes.rs)).
+
+`npx-packages` lists `<npm cache>/_npx/<hash>` only with `CleanOptions::npx_packages` or when
+`sift` names it, as Review and to the Trash in every mode (`trash_in_every_mode`): a package may keep
+its own data beside its code. A folder is locked while a process was started from it or holds a file
+in it, or while something in it changed within the last day
+([`npx_packages.rs`](../../crates/tiny-core/src/clean/providers/npx_packages.rs)).
 
 Without `simctl` (Xcode not installed), `simulator-runtime-images` reports the runtimes from
 CoreSimulator's image registry and nothing more: only System Settings > General > Storage removes

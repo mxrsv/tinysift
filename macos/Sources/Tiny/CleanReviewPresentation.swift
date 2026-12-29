@@ -107,7 +107,8 @@ enum CleanReviewPresentation {
                 // A transcript shows the project its session ran in, not the session file's ID (core 05b841f, `AgentProject`).
                 let project = agentProject(candidate)
                 let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path)
-                return ReviewRow(candidate: candidate, size: ReviewSize(candidate), name: runtime ?? model ?? project ?? leftover ?? names[candidate.path] ?? candidate.path,
+                return ReviewRow(candidate: candidate, size: ReviewSize(candidate),
+                                 name: runtime ?? model ?? project ?? leftover ?? FoundMore.packages(candidate) ?? names[candidate.path] ?? candidate.path,
                                  parentPath: runtime == nil ? parent(of: candidate.path, home: home) : CleanCopy.placeholderKind(path: candidate.path),
                                  sharesPath: (counts[components(candidate.path).joined(separator: "/")] ?? 0) > 1)
             }

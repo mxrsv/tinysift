@@ -614,6 +614,8 @@ final class CleanState {
         options.appContainers = readsContainers()
         options.everyPnpmStore = recordsLastScan
         options.headlessChrome = recordsLastScan
+        options.usedSimulatorRuntimes = recordsLastScan
+        options.npxPackages = recordsLastScan
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage
         options.projectFolders = projectFolders()
@@ -931,7 +933,13 @@ final class CleanState {
     /// The confirmation's line on what the person installs again.
     var previewInstalledAgain: String? {
         let takes = previewTakes
-        return CleanCopy.installedAgain(Set(takes.map(\.id)), virtualenv: takes.flatMap(\.candidates).contains(where: Self.isMadeByHand))
+        return CleanCopy.installedAgain(Set(takes.map(\.id)), virtualenv: takes.flatMap(\.candidates).contains(where: Self.isMadeByHand),
+                                        stopsSimulators: previewStopsSimulators)
+    }
+
+    var previewStopsSimulators: Bool {
+        let used = Set(categories.flatMap(\.candidates).filter(FoundMore.isUsedSystem).map(\.id))
+        return preview?.items.contains { used.contains($0.candidateId) } == true
     }
 
     /// Every previewed item comes from Rebuilt automatically or Project build output, so a build or an app makes it again; not a

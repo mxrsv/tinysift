@@ -98,7 +98,8 @@ import TinyEngine
         }
         let ready = tile(ticked: ["logs"])
         try check(ready.emphasis == .ready, "a ticked group turns it blue")
-        try check(ready.figure == tile().figure && ready.caption == tile().caption && ready.target == .smartClean, "its words and its click stay: \(ready)")
+        try check(ready.figure == tile().figure && ready.caption != tile().caption && ready.target == .smartClean,
+                  "its found figure and its click stay, and it says what is ready: \(ready)")
         try check(tile(held: true).emphasis == .ready, "a scheduled scan's ticks, held until the Review opens, count")
         try check(tile(ticked: ["logs"], held: true, locked: true).emphasis == .none, "results that cannot be cleaned right now stay gray")
         try check(tile().emphasis == .none, "nothing ticked: as before")

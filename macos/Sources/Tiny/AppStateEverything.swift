@@ -182,7 +182,7 @@ extension AppState {
 
     /// Whose ticks Smart Clean's are, and whether all of it is made again: a scan also ticks what a person has to install again.
     var smartCleanTicks: BoardEverythingSheet.Ticks {
-        guard let discovery = clean.discovery,
+        guard let discovery = clean.discovery, !FoundMore.isTickedByHand(in: clean),
               clean.selection.isSubset(of: CleanState.preselected(discovery, held: clean.protection.heldIDs, mode: clean.deleteMode)) else { return .chosen }
         return SmartCleanSelectedToClean.ticksRebuild(clean) ? .safe : .scanned
     }
@@ -225,19 +225,21 @@ extension AppState {
         let basis = clean.cachedHeadroomBasis
         let layout = SmartCleanCards.make(clean: clean, basis: basis)
         // A card's ticks can hold more than a click on it takes (a private-looking item ticked by hand): what is found is never less.
-        let bytes = layout.cards.reduce(UInt64(0)) { $0.saturatingAdd(max($1.foundBytes, $1.selectedBytes)) }
+        // What open apps hold joins it where the tile's figure does, never without a group.
+        let held = layout.cards.isEmpty ? [] : FoundMore.heldFolders(in: clean)
+        let bytes = layout.cards.reduce(SmartCleanHeldCaches.bytes(held)) { $0.saturatingAdd(max($1.foundBytes, $1.selectedBytes)) }
         let ticked = layout.cards.reduce(UInt64(0)) { $0.saturatingAdd($1.selectedBytes) }
         var part = ScanEverythingFound(tool: .smartClean, bytes: bytes, mark: CleanSizeMark.combined(layout.cards.map(\.foundMark)), ticked: ticked,
                                        tickedMark: CleanSizeMark.combined(layout.cards.filter { $0.selectedBytes > 0 }.map(\.selected.mark)),
-                                       unread: everythingSmartCleanUnread(layout), skipsOpenApps: everythingSkipsOpenApps)
+                                       unread: everythingSmartCleanUnread(layout), skipsOpenApps: Self.skipsOpenApps(everythingListed, counted: Set(held.map(\.path))))
         guard items else { return part }
         var ids = layout.selection.candidateIDs
-        // Projects someone works in count only what is ticked of them, as in the found figure.
-        for card in layout.cards where !card.isInUse {
+        // Projects someone works in count only what is ticked of them, as in the found figure, and so does a pnpm store.
+        for card in layout.cards where !card.isInUse && !card.countsOnlyTicks {
             let cardPart = clean.smartCards.first { $0.card.id == card.id }?.part ?? .idle
             ids.formUnion(basis.ownClean(in: Set(card.categoryIDs), part: cardPart).candidateIDs)
         }
-        part.items = Self.items(ids, in: clean.categories)
+        part.items = Self.items(ids, in: clean.categories) + held.map { ScanEverythingFound.Item(path: $0.path, bytes: $0.sizeBytes) }
         return part
     }
 
@@ -263,13 +265,12 @@ extension AppState {
         return clean.heldCategories.filter { shown.contains($0.id) }
     }
 
-    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
-    private var everythingSkipsOpenApps: Bool { Self.skipsOpenApps(everythingListed) }
-
-    private static func skipsOpenApps(_ categories: [FfiCleanCategory]) -> Bool {
+    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`). The folders
+    /// `counted` are in the figure already.
+    private static func skipsOpenApps(_ categories: [FfiCleanCategory], counted: Set<String> = []) -> Bool {
         categories.contains { category in
             if case .appRunning = category.status { return true }
-            return !category.held.isEmpty || category.locked.contains { $0.reason == .headlessChromeRunning }
+            return category.held.contains { !counted.contains($0.path) } || category.locked.contains { $0.reason == .headlessChromeRunning }
         }
     }
 
@@ -296,12 +297,20 @@ extension AppState {
         }
     }
 
-    /// An open browser's folders come with no path from core, and Smart Clean lists none of an open app either.
+    /// An open browser's caches come with a size and no path from core. Smart Clean lists none of an open app but
+    /// counts them: the folders it counted then stand for that size, or the total would count it twice.
     private var everythingBrowserItems: [ScanEverythingFound.Item] {
         let ids = browsers.settledProfiles.reduce(into: Set<String>()) { ids, profile in
             for part in [profile.space.bytes, profile.offline.bytes].compactMap({ $0 }) { ids.formUnion(part.ids) }
         }
-        return Self.items(ids, in: browsers.clean.categories)
+        var room = browsers.settledProfiles.compactMap(\.space.bytes).filter(\.ids.isEmpty).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let held = SmartCleanHeldCaches.outermost(FoundMore.heldFolders(in: clean, of: [BrowsersPageModel.cachesID]))
+            .map { folder -> ScanEverythingFound.Item in
+                let bytes = min(room, folder.sizeBytes)
+                room -= bytes
+                return ScanEverythingFound.Item(path: folder.path, bytes: bytes)
+            }
+        return Self.items(ids, in: browsers.clean.categories) + held
     }
 
     private static func items(_ ids: Set<String>, in categories: [FfiCleanCategory]) -> [ScanEverythingFound.Item] {

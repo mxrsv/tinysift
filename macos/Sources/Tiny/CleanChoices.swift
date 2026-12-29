@@ -11,7 +11,8 @@ import Foundation
 //   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, the Develop menu)
 
 enum SmartCleanGroups {
-    /// Every group that can be off, in catalogue order. Recent Projects is Project Output's second row and follows it.
+    /// Every group that can be off, in catalogue order. Recent Projects is Project Output's second row and follows it;
+    /// Caches of unknown apps is App Caches' own.
     static var all: [CleanCatalog.Card] { CleanCatalog.smartCards.filter { $0.part == .idle }.map(\.card) }
 
     static func name(_ card: CleanCatalog.Card) -> String { CleanCatalog.cardNames[card.id] ?? card.title }
@@ -35,7 +36,10 @@ enum SmartCleanGroups {
 
     /// The cards `off` hides.
     static func hiddenCards(_ off: Set<String>) -> Set<String> {
-        off.contains(CleanCatalog.projectOutputID) ? off.union([CleanCatalog.recentProjectsID]) : off
+        var hidden = off
+        if off.contains(CleanCatalog.projectOutputID) { hidden.insert(CleanCatalog.recentProjectsID) }
+        if off.contains(CleanCatalog.appCachesID) { hidden.insert(FoundMore.unknownID) }
+        return hidden
     }
 
     static func value(_ off: Set<String>) -> String { off.isEmpty ? "All on" : "\(off.count) off" }

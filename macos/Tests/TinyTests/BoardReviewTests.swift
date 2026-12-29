@@ -220,14 +220,16 @@ import TinyEngine
                   "Clean names the round button's figure: \(sheet.cleanTitle)")
     }
 
-    /// D29, D30, D258: one flat list, largest first in CLEAN's order (`BoardClean.ordered`); a group opens at its own row.
+    /// D29, D30, D258: what a scan ticks first, then the rest, each largest first in CLEAN's order (`BoardClean.ordered`); a group opens at its own row.
     private static func groupsComeLargestFirst() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         let sheet = review(clean)
         let source = OverviewCleanLists.source(clean: clean, now: Date())
-        let largest = BoardClean.ordered(source.cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) }).prefix(4).map(\.id)
-        try check(sheet.rows.count > 4 && Array(sheet.rows.prefix(4).map(\.id)) == largest, "largest first: \(sheet.rows.map(\.id)) vs \(largest)")
+        let ready = FoundMore.ready(in: clean)
+        let largest = BoardClean.ordered(source.cards.map { (id: $0.id, bytes: $0.availableBytes, mark: $0.available.mark) }).map(\.id)
+        let expected = largest.filter(ready.contains) + largest.filter { !ready.contains($0) }
+        try check(sheet.rows.count > 4 && sheet.rows.map(\.id) == expected && ready == ["user-caches", "logs", "pkg"], "\(sheet.rows.map(\.id)) vs \(expected)")
         try check(sheet.row(for: .group("logs")) == "logs" && sheet.row(for: .top) == nil, "a group at its row, the arrow at the top")
         let trash = sheet.rows.first { $0.id == "trash" }
         try check(trash?.pill == "Can’t undo" && trash?.pillWarns == true, "the Trash's pill is red: \(String(describing: trash))")

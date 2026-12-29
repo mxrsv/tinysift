@@ -10,7 +10,7 @@ struct ProcessesView: View {
     var body: some View {
         window
         .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
-        .background { WindowShell().ignoresSafeArea() }
+        .background { WindowShell(behindBoard: true).ignoresSafeArea() }
         .environment(\.lookActive, true)
         .environment(\.lookSearchShowing, state.searchIsShowing)
         .tint(Theme.accentFill)
@@ -106,12 +106,14 @@ struct ProcessesView: View {
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).
 /// Light: the system sidebar glass, blurring the desktop behind the window. Liquid Glass: the `shell` role on every page.
 struct WindowShell: View {
+    /// The board draws its own window material (`LookSurfaceRole.board(.window)`), so on Liquid Glass no second glass goes under it.
+    var behindBoard = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.lookActive) private var lookActive
     @Environment(\.lookMaterial) private var material
 
     var body: some View {
-        if lookActive || material == .glass { Color.clear.lookSurface(.shell, in: Rectangle()) } else if scheme == .dark { Color(nsColor: Theme.charcoalWindow) } else { WindowGlass() }
+        if behindBoard, material == .glass { Color.clear } else if lookActive || material == .glass { Color.clear.lookSurface(.shell, in: Rectangle()) } else if scheme == .dark { Color(nsColor: Theme.charcoalWindow) } else { WindowGlass() }
     }
 }
 

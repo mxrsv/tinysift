@@ -18,6 +18,8 @@ fn opts() -> CleanOpts {
         every_pnpm_store: false,
         headless_chrome: false,
         project_folders: Vec::new(),
+        used_simulator_runtimes: false,
+        npx_packages: false,
         root: None,
     }
 }

@@ -336,7 +336,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
   "$ROOT/macos/Sources/Tiny/LaunchPresentation.swift"
-  "$ROOT/macos/Sources/Tiny/FirstRunLook.swift"
   "$ROOT/macos/Sources/Tiny/WindowAppearance.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarCloseNotice.swift"
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
@@ -366,6 +365,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/FoundMore.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/FoundFill.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanNextStep.swift"
@@ -882,11 +882,12 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/FoundMoreTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \

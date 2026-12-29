@@ -84,11 +84,16 @@ struct HeadroomReading: Equatable, Sendable {
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
 /// section and all of Project Output's categories (`SmartCleanBuildOutput`), `python-caches` among them. What a scan leaves to the person
 /// though nobody works on it stays in Project Output (`CleanState.isIdleUnticked`, D4).
+/// `unclaimed`: App Caches' caches no app claims, a group of their own; `idle` leaves them out.
 enum CleanBuildOutputPart: Hashable, Sendable {
-    case idle, recent
+    case idle, recent, unclaimed
 
     /// The items of `category` this part holds.
     func items(of category: FfiCleanCategory) -> [FfiCleanCandidate] {
+        if FoundMore.splits(category.id) {
+            return self == .recent ? [] : category.candidates.filter { CleanState.isUnclaimed($0) == (self == .unclaimed) }
+        }
+        guard self != .unclaimed else { return [] }
         let covered = SmartCleanBuildOutput.covers(category.id)
         guard covered || CleanState.group(of: category) == .buildOutput else { return self == .idle ? category.candidates : [] }
         return category.candidates.filter { candidate in
@@ -194,15 +199,26 @@ struct CleanRemoval: Equatable {
         return own
     }
 
-    /// What a click on a whole card ticks: its `ownClean`, less `ownTicks`, which a closed row would tick unseen.
+    /// What a click on a whole card ticks: its `ownClean`, less `ownTickOnly`, which a closed row would tick unseen.
     func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
         let key = CardKey(ids: categoryIDs, part: part)
         if let kept = cardMemo.clicks[key] { return kept }
-        let apart = ownTicks(in: categoryIDs)
+        let apart = ownTickOnly(in: categoryIDs)
         let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
             : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
         cardMemo.clicks[key] = click
         return click
+    }
+
+    /// What no click on a whole card or on Select all takes: `ownTicks`, unavailable simulators, and a system
+    /// simulators use beside one nothing uses. Deleting a system makes its simulators unavailable, and their apps' data goes with them.
+    func ownTickOnly(in categoryIDs: Set<String>) -> Set<String> {
+        let simulators = live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id)
+        let systems = live.filter { categoryIDs.contains($0.id) }.flatMap(\.candidates)
+        let used = systems.filter(FoundMore.isUsedSystem).map(\.id)
+        // Alone they are all the group is, and its line names them.
+        let apart = used.count < systems.count ? used : []
+        return ownTicks(in: categoryIDs).union(simulators).union(apart)
     }
 
     /// Build output that asks for a tick of its own: Project Output's `Not in git` and `Hard to get

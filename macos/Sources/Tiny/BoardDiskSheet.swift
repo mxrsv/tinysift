@@ -33,11 +33,16 @@ struct BoardSheetFrame<Content: View>: View {
     @State private var lines = CountedLines()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsEntryMotion) private var playsEntryMotion
+    @Environment(\.lookMaterial) private var material
 
     var body: some View {
+        // On Liquid Glass a sheet floats clear of the window's foot, round on every corner (D336).
+        let floats = material == .glass
+        let foot = floats ? Theme.Look.Board.stripRadius : 0
         let settled = shown || !playsEntryMotion
         GeometryReader { geometry in
-            let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Look.Board.stripRadius, topTrailingRadius: Theme.Look.Board.stripRadius)
+            let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Look.Board.stripRadius, bottomLeadingRadius: foot,
+                                               bottomTrailingRadius: foot, topTrailingRadius: Theme.Look.Board.stripRadius)
             ZStack(alignment: .bottom) {
                 Theme.Look.Board.sheetScrim
                     .opacity(settled ? 1 : 0)
@@ -55,22 +60,42 @@ struct BoardSheetFrame<Content: View>: View {
                 }
                 .frame(width: min(BoardLayout.sheetWidth, geometry.size.width - 2 * BoardLayout.sheetInset),
                        height: hugsContent ? nil : geometry.size.height * BoardLayout.sheetHeightShare, alignment: .top)
-                .background(Theme.Look.Board.sheetFill, in: shape)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
-                .clipShape(shape)
-                .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
+                .modifier(BoardSheetSurface(shape: shape))
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .opacity(settled ? 1 : 0)
                 .offset(y: settled ? 0 : BoardLayout.sheetRise(reduceMotion: reduceMotion))
                 // A flexible frame would take its whole room: the gap above a hugging sheet keeps it to its share and lets it be shorter.
                 .padding(.top, hugsContent ? geometry.size.height * (1 - BoardLayout.sheetHeightShare) : 0)
+                .padding(.bottom, floats ? Theme.Space.s2 : 0)
             }
         }
         .environment(\.colorScheme, .dark)
         .environment(\.countedLines, lines)
         .onAppear { withAnimation(BoardSheetMotion.entry(reduceMotion: reduceMotion)) { shown = true } }
+    }
+}
+
+/// A board sheet's own surface: the sheet's fill with its rim and the shadow cast upward, or the system's glass, which draws its own edge
+/// and shadow (D336). The look changes only what is behind and over the content, never its place in the view tree: a sheet stays open under
+/// Settings, and a new identity there would lose its scroll and its opened rows (D282).
+private struct BoardSheetSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.lookMaterial) private var material
+
+    func body(content: Content) -> some View {
+        content
+            .clipShape(shape)
+            .background {
+                if material == .glass {
+                    Color.clear.lookSurface(.board(.sheet), in: shape)
+                } else {
+                    shape.fill(Theme.Look.Board.sheetFill)
+                        .background(.ultraThinMaterial, in: shape)
+                        .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
+                }
+            }
+            .overlay { if material != .glass { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 
@@ -290,7 +315,7 @@ struct BoardDiskSheetView: View {
                     Text(smartClean).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     Spacer(minLength: Theme.Space.s2)
                     Button(action: actions.review) {
-                        Text("Review").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.action)
+                        Text("Review").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.actionInk)
                     }
                     .buttonStyle(.handPlain)
                     .accessibilityLabel("Review Smart Clean")
@@ -823,7 +848,7 @@ struct BoardScheduleButton: View {
     }
 }
 
-/// The board's blue push button (D40): System Blue with a white label.
+/// The board's blue push button (D296): the app's action blue with a white label.
 struct BoardActionButton: View {
     let title: String
     var height = BoardLayout.sheetButton

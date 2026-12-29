@@ -11,7 +11,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     let backgroundMoves = BackgroundMouseMoveFilter()
     private let recorder: MachineRecorder
     private let defaults: UserDefaults
-    /// The app's settings store, for the close notice's look.
+    /// The app's settings store, for the close notice's and the toast's look.
     private let settings: AppSettings
     /// Only while the first close's line is up; it takes no clicks and goes by itself.
     private var closeNotice: NSPopover?
@@ -359,7 +359,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         dismissCloseNotice()
         let place = toastPlace(toast.kind)
         let notice = MenuBarToastPopover.make(MenuBarToastView(toast: toast, place: place, open: { [weak self] in self?.openToast(toast) },
-                                                              hover: { [weak self] inside in self?.toastHover(inside) }))
+                                                              hover: { [weak self] inside in self?.toastHover(inside) })
+            .lookMaterialRoot(settings))
         notice.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard notice.isShown else {
             // AppKit refused (the item still settling into the menu bar): the toast keeps its place and is tried again shortly.

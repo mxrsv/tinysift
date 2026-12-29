@@ -9,6 +9,7 @@ import TinyEngine
         try theStoreKeepsOnlyWhatCanApply()
         try whatMayJoinTheFolderList()
         try await aGroupThatIsOffIsNotScannedTickedOrCounted()
+        try await appCachesTakesTheUnknownAppsWithIt()
         try await aGroupReadForAnotherIsNeverTakenByTheSchedule()
         try await aFolderAroundAHiddenGroupStays()
         try await turningAGroupOffTakesOnlyItsTicks()
@@ -16,7 +17,7 @@ import TinyEngine
         try await theFoldersReachCoreFirstAndDropWhatWasFound()
         try await aBusyCoreIsAskedAgain()
         try await offTheFeatureAppliesNothing()
-        print("PASS: 10 clean choice checks (the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
+        print("PASS: 11 clean choice checks (App Caches takes the unknown apps' caches with it, the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
               + "that is off neither scanned nor ticked nor counted, one read for another group never taken by the schedule, turning one off keeps "
               + "every other tick, a kept scan forgets the group, folders reach core before they are stored and drop old results, a busy core is asked again, a folder around a hidden group stays, the switch off "
               + "applies nothing)")
@@ -85,6 +86,18 @@ import TinyEngine
         try check(!review.rows.contains { $0.id == "logs" } && review.groupsOff == 1 && review.places == app.clean.smartScanIDs.count,
                   "the sheet lists the rest and says one is off: \(review.groupsOff)")
         try check(review.canLeaveOut.contains("user-caches") && !review.canLeaveOut.contains("logs"), "a listed group's menu can turn it off")
+    }
+
+    /// Caches of unknown apps is a second group over App Caches' categories, so they stay in the scan unless both go.
+    private static func appCachesTakesTheUnknownAppsWithIt() async throws {
+        let (app, _, settings, _, cleanup) = await launch()
+        defer { cleanup() }
+        settings.smartCleanGroupsOff = [CleanCatalog.appCachesID]
+        app.applyCleanChoices()
+        try check(!app.clean.smartCards.contains { $0.card.id == CleanCatalog.appCachesID || $0.card.id == FoundMore.unknownID }, "neither group is listed")
+        try check(app.clean.hiddenCategories.isSuperset(of: FoundMore.claimedOrNot) && FoundMore.claimedOrNot.isDisjoint(with: app.clean.smartScanIDs),
+                  "and no scan names what they hold")
+        try check(!SmartCleanGroups.all.contains { $0.id == FoundMore.unknownID }, "it has no switch of its own")
     }
 
     /// App Caches lists the folder a browser's cache is in, so its scan reads Browser Caches too, off or not.

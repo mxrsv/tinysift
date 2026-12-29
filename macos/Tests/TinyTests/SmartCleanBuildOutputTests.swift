@@ -173,7 +173,7 @@ import TinyEngine
         BoardReview.tickAll(in: both)
         BoardReview.tickAll(in: both)
         try check(both.selection == ["nm-idle", "pc-idle"], "nor does Select all tick either: \(both.selection.sorted())")
-        both.toggle(card: "user-caches")
+        both.toggle(card: FoundMore.unknownID)
         try check(both.selection == ["nm-idle", "pc-idle", "uc-release"], "the cache's own card does: \(both.selection.sorted())")
     }
 

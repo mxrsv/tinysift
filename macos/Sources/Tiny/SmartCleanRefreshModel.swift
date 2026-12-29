@@ -205,7 +205,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
             : card.noBuild?.pill ?? entry.pill
         isInUse = card.isInUse
-        skipsSelectAll = card.isInUse || card.isUnclaimed
+        skipsSelectAll = card.isInUse || card.isUnclaimed || FoundMore.skipsSelectAll(card.id)
         groupClick = card.click
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
@@ -444,7 +444,8 @@ struct SmartCleanSelectedToClean: Equatable {
         // What another item carries along goes too, so this reads every item, not `unique`.
         let items = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
-                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand)), models: models,
+                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand),
+                                                                       stopsSimulators: items.contains(where: FoundMore.isUsedSystem)), models: models,
                                       warning: SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: categories, mode: clean.deleteMode))
     }
 

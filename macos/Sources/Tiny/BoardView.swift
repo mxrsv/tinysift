@@ -539,7 +539,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             .accessibilityHidden(page != nil)
             .overlay { if let page { page } }
         }
-        .background(Theme.Look.Board.window)
+        .background { Color.clear.lookSurface(.board(.window), in: Rectangle()).ignoresSafeArea() }
         // A clean's dots fly over the strips, from tile to tile (D277).
         .overlayPreferenceValue(BoardTileAnchors.self) { anchors in if page == nil { BoardFlightLayer(anchors: anchors) } }
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
@@ -902,6 +902,7 @@ private struct BoardTopBar: View {
     var welcome: BoardWelcome? = nil
     /// `Scan Everything` before the `…` button (D285).
     let everything: BoardEverythingButton
+    @Environment(\.lookMaterial) private var material
 
     var body: some View {
         ZStack {
@@ -932,6 +933,8 @@ private struct BoardTopBar: View {
                 .fixedSize()
         }
         .frame(height: BoardLayout.topBar)
+        // The bar's tabs and `…` are the board's glass controls (D336); the tiles and a sheet's own buttons are content and stay solid.
+        .environment(\.lookGlassControls, material == .glass)
     }
 
     private var menu: [LookMenuItem] {
